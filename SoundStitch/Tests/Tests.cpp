@@ -665,6 +665,29 @@ static void nullTests()
         r = nullTest (p, 48000.0, 24, dir, "i24");
         check (r.residualDb < -125.0, "export (24-bit) nulls with playback to the 24-bit floor" + juce::String (hq ? " (HQ)" : "") + ": " + juce::String (r.residualDb, 1) + " dB left");
     }
+    // a loud stitch (Sound A at +12 dB): each level mode
+    const char* names[] { "SOFT CLIP", "NORMALIZE", "OFF" };
+    for (int lv = 0; lv < 3; ++lv)
+    {
+        SoundStitchProcessor p;
+        p.setSoundForTests (0, makeKick());
+        p.setSoundForTests (1, make808());
+        p.hq = true;
+        p.edit ([lv] (Settings& s) { s.volDbA = 12.0f; s.volDbB = 6.0f; s.level = lv; });
+        const auto r = nullTest (p, 96000.0, 24, dir, "loud");
+        const auto& inf = p.getRenderedResult()->info;
+        const juce::String what = juce::String (names[lv]) + " (raw peak " + juce::String (inf.rawPeakDb, 1) + " dB, now " + juce::String (inf.peakDb, 1) + " dB)";
+        check (inf.rawPeakDb > 1.0f, "the loud test really goes over 0 dB: " + juce::String (inf.rawPeakDb, 1) + " dB");
+        if (lv == 0) check (inf.peakDb <= -0.09f && r.residualDb < -125.0, what + ": never passes -0.1 dB, the 24-bit export nulls (" + juce::String (r.residualDb, 1) + " dB)");
+        if (lv == 1) check (std::abs (inf.peakDb + 0.3f) < 0.01f && r.residualDb < -125.0, what + ": peak at -0.3 dB, the 24-bit export nulls (" + juce::String (r.residualDb, 1) + " dB)");
+        if (lv == 2) check (r.residualDb > -20.0, what + ": OFF still clips in 24-bit, as the warning says (" + juce::String (r.residualDb, 1) + " dB left)");
+    }
+    {
+        check (juce::approximatelyEqual (softClip (0.4f), 0.4f) && juce::approximatelyEqual (softClip (-0.5f), -0.5f), "soft clip leaves everything up to -6 dB untouched");
+        float prev = 0.0f; bool smooth = true;
+        for (int i = 1; i <= 4000; ++i) { const float y = softClip (i * 0.001f); smooth = smooth && y >= prev && y < 0.98856f; prev = y; }
+        check (smooth, "soft clip rises smoothly and stays under -0.1 dB up to +12 dB in");
+    }
 }
 
 

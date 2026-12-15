@@ -229,6 +229,8 @@ std::shared_ptr<SoundStitchProcessor::Rendered> SoundStitchProcessor::doRender (
     // the edits made on the combined sound, on top of the stitch
     for (const auto& e : edits) ss::applyEdit (r->audio, sampleRate, e);
     if (! edits.empty()) r->info.lengthS = r->audio.getNumSamples() / sampleRate;
+    // the last stage: what plays, previews, drags and saves all come from here, so they are the same sound
+    ss::applyLevel (r->audio, s.level, r->info);
     return r;
 }
 

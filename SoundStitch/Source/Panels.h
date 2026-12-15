@@ -221,6 +221,7 @@ private:
     Context& ctx;
     juce::TextEditor name;
     juce::ComboBox format;
+    Segmented level { { "SOFT CLIP", "NORMALIZE", "OFF" }, juce::Colour (0xffe8b15c) };
     FlatButton savePreset { "Save preset" }, saveSound { "Save sound..." };
     std::unique_ptr<DragTile> dragTile;
     std::unique_ptr<juce::FileChooser> chooser;

@@ -308,6 +308,7 @@ juce::ValueTree Settings::toTree() const
     t.setProperty ("xfadeMs", xfadeMs, nullptr);
     t.setProperty ("balance", balance, nullptr);
     t.setProperty ("outputDb", outputDb, nullptr);
+    t.setProperty ("level", level, nullptr);
     t.setProperty ("subFrom", subFrom, nullptr);
     t.setProperty ("midFrom", midFrom, nullptr);
     t.setProperty ("subMix", subMix, nullptr);
@@ -366,6 +367,7 @@ void Settings::fromTree (const juce::ValueTree& t)
     xfadeMs = t.getProperty ("xfadeMs", d.xfadeMs);
     balance = t.getProperty ("balance", d.balance);
     outputDb = t.getProperty ("outputDb", d.outputDb);
+    level = juce::jlimit (0, 2, (int) t.getProperty ("level", d.level));
     subFrom = t.getProperty ("subFrom", d.subFrom);
     midFrom = juce::jlimit (0, 2, (int) t.getProperty ("midFrom", d.midFrom));
     subFrom = juce::jlimit (0, 2, subFrom);
@@ -942,6 +944,37 @@ bool loadSound (const juce::File& file, Sound& sound, juce::String& error)
     sound.path = file.getFullPathName();
     sound.analysis = analyse (sound.audio, sound.sampleRate);
     return true;
+}
+
+float softClip (float x) noexcept
+{
+    constexpr float knee = 0.5f, ceiling = 0.98855f;   // -6 dB, -0.1 dB
+    const float a = std::abs (x);
+    if (a <= knee) return x;
+    const float y = knee + (ceiling - knee) * std::tanh ((a - knee) / (ceiling - knee));
+    return x < 0 ? -y : y;
+}
+void applyLevel (juce::AudioBuffer<float>& buf, int mode, RenderInfo& info)
+{
+    const int n = buf.getNumSamples();
+    const float before = n > 0 ? buf.getMagnitude (0, n) : 0.0f;
+    info.rawPeakDb = juce::Decibels::gainToDecibels (before, -100.0f);
+    if (n > 0 && before > 0.0f)
+    {
+        if (mode == 0)
+        {
+            for (int ch = 0; ch < buf.getNumChannels(); ++ch)
+            {
+                auto* d = buf.getWritePointer (ch);
+                for (int i = 0; i < n; ++i) d[i] = softClip (d[i]);
+            }
+        }
+        else if (mode == 1)
+            buf.applyGain (juce::Decibels::decibelsToGain (-0.3f) / before);
+    }
+    const float after = n > 0 ? buf.getMagnitude (0, n) : 0.0f;
+    info.peakDb = juce::Decibels::gainToDecibels (after, -100.0f);
+    info.levelDb = info.peakDb - info.rawPeakDb;
 }
 
 bool writeWav (const juce::File& file, const juce::AudioBuffer<float>& buf, double sr, int bits)

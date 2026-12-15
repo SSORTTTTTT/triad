@@ -1707,6 +1707,10 @@ ExportBar::ExportBar (Context& c) : ctx (c)
     format.addItem ("WAV  32-bit float  48 kHz", 6);
     format.onChange = [this] { applyFormat(); };
     addAndMakeVisible (format);
+    level.onChange = [this] (int m) { ctx.edit ([m] (Settings& s) { s.level = m; }); };
+    level.setTooltip ("The last stage, on what you hear and what you export.  SOFT CLIP: untouched up to -6 dB, then rounded off so nothing passes -0.1 dB.  "
+                      "NORMALIZE: one volume change that puts the peak at -0.3 dB.  OFF: nothing (a 24-bit file cuts off anything over 0 dB)");
+    addAndMakeVisible (level);
     for (auto* b : { &savePreset, &saveSound }) addAndMakeVisible (*b);
     saveSound.lit = true;
     saveSound.litColour = juce::Colour (0xffe8b15c);
@@ -1762,6 +1766,7 @@ juce::File ExportBar::renderToFile()
 void ExportBar::refresh()
 {
     if (! name.hasKeyboardFocus (true)) name.setText (ctx.proc.exportName, false);
+    level.setSelected (ctx.proc.getSettings().level);
     int id = 1;
     const int b = ctx.proc.exportBits; const double r = ctx.proc.exportRate;
     if (b == 16) id = 2; else if (b == 32) id = 6;
@@ -1778,11 +1783,22 @@ void ExportBar::paint (juce::Graphics& g)
     if (ctx.rendered != nullptr && ctx.rendered->audio.getNumSamples() > 0)
     {
         static const char* notes[] { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
-        const auto& s = ctx.proc.getSettings();
-        juce::String info;
-        info << (s.keyAuto ? juce::String ("key ") + notes[s.keyNote] : juce::String ("manual key")) << "  |  "
-             << juce::String (ctx.rendered->info.lengthS, 2) << " s  |  peak " << juce::String (ctx.rendered->info.peakDb, 1) << " dB";
-        g.drawText (info, name.getRight() + 12, name.getY(), 300, name.getHeight(), juce::Justification::centredLeft);
+        juce::ignoreUnused (notes);
+        const auto& inf = ctx.rendered->info;
+        const int lv = ctx.proc.getSettings().level;
+        const juce::String info = juce::String (inf.lengthS, 2) + " s  |  peak " + juce::String (inf.peakDb, 1) + " dB";
+        juce::String note;
+        if (lv == 0 && inf.rawPeakDb > -6.0f) note = "soft clip -" + juce::String (inf.rawPeakDb - inf.peakDb, 1) + " dB";
+        else if (lv == 1) note = "normalized " + juce::String (inf.levelDb >= 0 ? "+" : "") + juce::String (inf.levelDb, 1) + " dB";
+        else if (lv == 2 && inf.peakDb > 0.0f) note = "over 0 dB: clips in 24-bit";
+        const int x = name.getRight() + 12;
+        g.drawText (info, x, name.getY(), 200, name.getHeight(), juce::Justification::centredLeft);
+        if (note.isNotEmpty())
+        {
+            const int w = juce::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), info + "  ");
+            g.setColour (lv == 2 ? juce::Colour (0xffff5a4e) : juce::Colour (0xffe8b15c));
+            g.drawText (note, x + w, name.getY(), juce::jmax (0, level.getX() - 8 - x - w), name.getHeight(), juce::Justification::centredLeft, true);
+        }
     }
 
 }
@@ -1790,14 +1806,16 @@ void ExportBar::resized()
 {
     auto row = getLocalBounds().reduced (16, 0).withSizeKeepingCentre (getWidth() - 32, 32);
     row.removeFromLeft (70);
-    name.setBounds (row.removeFromLeft (220));
+    name.setBounds (row.removeFromLeft (150));
     saveSound.setBounds (row.removeFromRight (120));
     row.removeFromRight (8);
     dragTile->setBounds (row.removeFromRight (190).withSizeKeepingCentre (190, 38));
     row.removeFromRight (8);
-    savePreset.setBounds (row.removeFromRight (104));
+    savePreset.setBounds (row.removeFromRight (100));
     row.removeFromRight (8);
-    format.setBounds (row.removeFromRight (200));
+    format.setBounds (row.removeFromRight (190));
+    row.removeFromRight (8);
+    level.setBounds (row.removeFromRight (226));
 }
 
 // ---- Overlays -------------------------------------------------------------------------------------------------------------------------

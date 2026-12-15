@@ -69,6 +69,7 @@ struct Settings
     float xfadeMs = 4.0f;                 // 0: off (a hard splice, zero crossing to zero crossing)
     float balance = 0.0f;                 // -1 more hit .. +1 more body
     float outputDb = -0.8f;
+    int level = 0;                        // the last stage, on what you hear and export: 0 SOFT CLIP, 1 NORMALIZE (peak to -0.3 dB), 2 OFF
     int subFrom = 2, midFrom = 2;         // 0 = A, 1 = B, 2 = A + B: where the hit section's sub and mids come from
     float subMix = 0.5f, midMix = 0.5f;   // A + B: how much is B (0 .. 1)
     float volDbA = 0.0f, volDbB = 0.0f;   // each sound's VOLUME (on top of auto-match)
@@ -99,7 +100,9 @@ struct RenderInfo
     float keepMs = 0, bodyStartMs = 0;      // what was used (auto or set)
     int stitchSample = 0;                   // where the seam is in the result
     double lengthS = 0;
-    float peakDb = -100;
+    float peakDb = -100;                    // after the level stage (what plays and exports)
+    float rawPeakDb = -100;                 // before it
+    float levelDb = 0;                      // how much the level stage moved the peak (soft clip: what it took off)
 };
 
 // An edit on a waveform (Edison style). Times in seconds; paste inserts clip at `a` (replacing a..b when b > a).
@@ -121,5 +124,9 @@ juce::AudioBuffer<float> render (const Sound& a, const Sound& b, const Settings&
 
 // Reads an audio file (WAV, AIFF, FLAC, MP3 where the system decodes it) into a Sound and analyses it.
 bool loadSound (const juce::File&, Sound&, juce::String& error);
+// The level stage. SOFT CLIP: untouched up to -6 dB, then a smooth curve that never passes -0.1 dB.
+// NORMALIZE: one gain that puts the peak at -0.3 dB. OFF: nothing (a 24-bit file clips anything over 0 dB).
+void applyLevel (juce::AudioBuffer<float>&, int mode, RenderInfo&);
+float softClip (float x) noexcept;
 bool writeWav (const juce::File&, const juce::AudioBuffer<float>&, double sampleRate, int bits);
 }
