@@ -187,9 +187,11 @@ Analysis analyse (const juce::AudioBuffer<float>& audio, double sr)
     endMs = juce::jlimit (2, 80, endMs);
     r.transientEnd = nearestZeroCrossing (m.data(), n, r.onset + endMs * hop, (int) (0.003 * sr), 0);
 
-    // The note: the tail after the click, up to 300 ms of it.
-    const int start = juce::jmin (n - 1, r.transientEnd + (int) (0.02 * sr));
-    const int len = juce::jmin (n - start, (int) (0.3 * sr));
+    // The note: where the sound has settled. 808s start a little sharp (their pitch drops into the note over the first
+    // 100 ms or so), so the note is read from 150 ms in, over half a second; shorter sounds use what they have.
+    int start = juce::jmax (r.transientEnd + (int) (0.02 * sr), r.onset + (int) (0.15 * sr));
+    if (n - start < (int) (0.2 * sr)) start = juce::jmin (n - 1, r.transientEnd + (int) (0.02 * sr));
+    const int len = juce::jmin (n - start, (int) (0.5 * sr));
     float conf = 0;
     r.pitchHz = len > (int) (0.05 * sr) ? detectPitch (m.data() + start, len, sr, &conf) : 0.0;
     r.confidence = conf;

@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 ROOT="$PWD"
 
-VERSION="1.0.0"
+VERSION="1.0.1"
 PRODUCT="Sound Stitch"
 JUCE_COMMIT="29396c22c93392d6738e021b83196283d6e4d850"   # JUCE 8.0.12 (as Triad)
 BUILD_DIR="$ROOT/build-mac"

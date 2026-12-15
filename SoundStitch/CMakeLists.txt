@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(SoundStitch VERSION 1.0.0 LANGUAGES C CXX)
+project(SoundStitch VERSION 1.0.1 LANGUAGES C CXX)
 # Sound Stitch v1: the hit from one sound and the body from another, stitched in the middle.
 # Built like Triad (JUCE 8.0.12, AU + VST3, Apple Silicon .pkg from Build-Mac.command).
 set(SS_PRODUCT_NAME "Sound Stitch")

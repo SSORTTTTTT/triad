@@ -200,6 +200,133 @@ static void engineTests()
     check (loadSound (tmp, back, err) && back.audio.getNumSamples() == out.getNumSamples(), "exported WAV loads again");
 }
 
+
+// ---- Real files: analysis, a second pitch check (FFT), and every pair stitched ----------------------------------
+static double fftPitch (const juce::AudioBuffer<float>& b, double rate, int start, int len)
+{
+    int order = 14;
+    while ((1 << order) < len && order < 17) ++order;
+    const int size = 1 << order;
+    juce::dsp::FFT fft (order);
+    std::vector<float> data ((size_t) size * 2, 0.0f);
+    const int n = juce::jmin (len, size, b.getNumSamples() - start);
+    for (int i = 0; i < n; ++i)
+    {
+        const float w = 0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * i / (float) n);
+        float s = 0; for (int ch = 0; ch < b.getNumChannels(); ++ch) s += b.getSample (ch, start + i);
+        data[(size_t) i] = s * w;
+    }
+    fft.performFrequencyOnlyForwardTransform (data.data());
+    const double binHz = rate / size;
+    int best = 0; float bestMag = 0;
+    for (int k = (int) (22.0 / binHz); k < (int) (250.0 / binHz); ++k) if (data[(size_t) k] > bestMag) { bestMag = data[(size_t) k]; best = k; }
+    // a strong peak an octave down is the real fundamental
+    const int half = juce::roundToInt (best / 2.0);
+    if (half * binHz > 22.0 && data[(size_t) half] > bestMag * 0.35f) best = half;
+    const double a = data[(size_t) best - 1], c = data[(size_t) best], d = data[(size_t) best + 1];
+    const double off = (a - 2 * c + d) != 0 ? 0.5 * (a - d) / (a - 2 * c + d) : 0.0;
+    return (best + off) * binHz;
+}
+static double cents (double a, double b) { return a > 0 && b > 0 ? 1200.0 * std::log2 (a / b) : 9999.0; }
+
+static void drawCut (const Sound& s, const juce::File& out, double bodyStartMs)
+{
+    const int W = 900, H = 260;
+    juce::Image img (juce::Image::RGB, W, H, true);
+    juce::Graphics g (img);
+    g.fillAll (juce::Colour (0xff17191a));
+    const int from = juce::jmax (0, s.analysis.onset - (int) (0.005 * s.sampleRate)), to = juce::jmin (s.audio.getNumSamples(), s.analysis.onset + (int) (0.12 * s.sampleRate));
+    auto xOf = [&] (int i) { return (float) (i - from) / (float) (to - from) * W; };
+    g.setColour (juce::Colour (0xff3a3f42)); g.drawHorizontalLine (H / 2, 0, (float) W);
+    juce::Path p;
+    for (int i = from; i < to; ++i)
+    {
+        const float v = (s.audio.getSample (0, i) + s.audio.getSample (1, i)) * 0.5f;
+        const float y = H * 0.5f - v / juce::jmax (0.01f, s.analysis.peak) * H * 0.42f;
+        if (i == from) p.startNewSubPath (xOf (i), y); else p.lineTo (xOf (i), y);
+    }
+    g.setColour (juce::Colour (0xff67c6b8)); g.strokePath (p, juce::PathStrokeType (1.4f));
+    auto mark = [&] (int i, juce::Colour c, const juce::String& t, int row)
+    {
+        g.setColour (c); g.fillRect (xOf (i) - 1.0f, 0.0f, 2.0f, (float) H);
+        g.setFont (13.0f); g.drawText (t, (int) xOf (i) + 4, 4 + row * 16, 300, 15, juce::Justification::left);
+    };
+    mark (s.analysis.onset, juce::Colours::white, "start", 0);
+    mark (s.analysis.transientEnd, juce::Colour (0xffe8b15c), "click ends", 1);
+    mark (s.analysis.onset + (int) (bodyStartMs * 0.001 * s.sampleRate), juce::Colour (0xff9bd85c), "body starts " + juce::String (bodyStartMs, 1) + " ms", 2);
+    g.setColour (juce::Colour (0xffa3aca2)); g.setFont (13.0f);
+    g.drawText (s.name + "   first 120 ms", 8, H - 20, W, 16, juce::Justification::left);
+    out.deleteFile();
+    juce::FileOutputStream fos (out);
+    juce::PNGImageFormat().writeImageToStream (img, fos);
+}
+
+static int analyseFiles (const juce::StringArray& files, const juce::File& outDir)
+{
+    std::vector<Sound> sounds;
+    for (const auto& f : files)
+    {
+        Sound s; juce::String err;
+        if (! loadSound (juce::File (f), s, err)) { std::cout << "cannot load " << f << ": " << err << std::endl; continue; }
+        sounds.push_back (std::move (s));
+    }
+    std::cout << "PER FILE" << std::endl;
+    for (auto& s : sounds)
+    {
+        const double sr2 = s.sampleRate;
+        const int on = s.analysis.onset;
+        auto yinAt = [&] (double t) { std::vector<float> m; const int st = on + (int) (t * sr2), len = (int) (0.25 * sr2);
+            if (st + len >= s.audio.getNumSamples()) return 0.0;
+            for (int i = 0; i < len; ++i) m.push_back ((s.audio.getSample (0, st + i) + s.audio.getSample (1, st + i)) * 0.5f);
+            return detectPitch (m.data(), len, sr2); };
+        const double fft = fftPitch (s.audio, sr2, s.analysis.transientEnd + (int) (0.02 * sr2), (int) (0.5 * sr2));
+        Settings st; RenderInfo info;
+        Sound none;
+        render (none, s, st, sr2, &info);   // body-only render gives the auto body start
+        Settings two; RenderInfo inf2;
+        render (s, s, two, sr2, &inf2);
+        std::cout << "  " << s.name << "  " << juce::String (s.audio.getNumSamples() / sr2, 2) << " s  " << (int) sr2 << " Hz" << std::endl
+                  << "      start " << juce::String (on * 1000.0 / sr2, 1) << " ms   click ends +" << juce::String ((s.analysis.transientEnd - on) * 1000.0 / sr2, 1)
+                  << " ms   body starts +" << juce::String (inf2.bodyStartMs, 1) << " ms" << std::endl
+                  << "      note (YIN) " << juce::String (s.analysis.pitchHz, 2) << " Hz = " << noteName (s.analysis.pitchHz)
+                  << " conf " << juce::String (s.analysis.confidence, 2)
+                  << "   FFT " << juce::String (fft, 2) << " Hz = " << noteName (fft) << "   diff " << juce::String (cents (s.analysis.pitchHz, fft), 0) << " cents" << std::endl
+                  << "      over time: 50ms " << noteName (yinAt (0.05)) << " " << juce::String (yinAt (0.05), 1)
+                  << "  150ms " << noteName (yinAt (0.15)) << " " << juce::String (yinAt (0.15), 1)
+                  << "  400ms " << noteName (yinAt (0.4)) << " " << juce::String (yinAt (0.4), 1)
+                  << "  800ms " << noteName (yinAt (0.8)) << " " << juce::String (yinAt (0.8), 1) << std::endl;
+        drawCut (s, outDir.getChildFile ("cut-" + juce::File::createLegalFileName (s.name) + ".png"), inf2.bodyStartMs);
+    }
+    std::cout << "PAIRS (hit from A, body from B)" << std::endl;
+    int bad = 0, pairs = 0;
+    for (size_t a = 0; a < sounds.size(); ++a)
+        for (size_t b = 0; b < sounds.size(); ++b)
+        {
+            if (a == b) continue;
+            Settings st; RenderInfo info;
+            const double sr2 = 44100.0;
+            const auto t0 = juce::Time::getMillisecondCounterHiRes();
+            auto out = render (sounds[a], sounds[b], st, sr2, &info);
+            const double ms = juce::Time::getMillisecondCounterHiRes() - t0;
+            const int seam = info.stitchSample;
+            auto jump = [&] (int from, int to) { float j = 0; for (int i = juce::jmax (1, from); i < juce::jmin (out.getNumSamples(), to); ++i) j = juce::jmax (j, std::abs (out.getSample (0, i) - out.getSample (0, i - 1))); return j; };
+            // a click: the seam jumps clearly more than both what comes before it and what comes after it
+            const float js = jump (seam - 60, seam + 60), jb = juce::jmax (jump (seam - 600, seam - 60), jump (seam + 60, seam + 3000));
+            const double hz = pitchOf (out, seam + (int) (0.35 * sr2), (int) (0.4 * sr2));
+            const double m = hzToMidi (hz);
+            const double offC = m - std::round (m / 12.0) * 12.0;
+            const bool clickOk = js < jb * 1.5f + 0.005f, keyOk = std::abs (offC) < 0.15;
+            ++pairs; if (! clickOk || ! keyOk) ++bad;
+            std::cout << "  " << (clickOk && keyOk ? "ok   " : "CHECK") << " A " << sounds[a].name.substring (0, 22).paddedRight (' ', 22)
+                      << " B " << sounds[b].name.substring (0, 22).paddedRight (' ', 22)
+                      << " seam jump " << juce::String (js, 3) << " vs body " << juce::String (jb, 3)
+                      << "  result " << noteName (hz) << " (" << juce::String (offC * 100, 0) << " c)  " << juce::String (ms, 0) << " ms" << std::endl;
+            if (a == 0) { auto f = outDir.getChildFile ("stitched-" + juce::String ((int) b) + ".wav"); writeWav (f, out, sr2, 24); }
+        }
+    std::cout << pairs - bad << " / " << pairs << " pairs clean and in key" << std::endl;
+    return 0;
+}
+
 #if ! SS_ENGINE_ONLY
 static void interfaceTests (const juce::String& snapshotFolder)
 {
@@ -263,6 +390,12 @@ static void interfaceTests (const juce::String& snapshotFolder)
 
 int main (int argc, char** argv)
 {
+    if (argc > 2 && juce::String (argv[1]) == "--analyse")
+    {
+        juce::ScopedJuceInitialiser_GUI gui;
+        juce::StringArray files; for (int i = 3; i < argc; ++i) files.add (argv[i]);
+        return analyseFiles (files, juce::File (argv[2]));
+    }
     engineTests();
    #if ! SS_ENGINE_ONLY
     interfaceTests (argc > 1 ? juce::String (argv[1]) : juce::File::getCurrentWorkingDirectory().getFullPathName());
