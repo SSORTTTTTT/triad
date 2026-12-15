@@ -599,6 +599,95 @@ static void interfaceTests (const juce::String& snapshotFolder)
 
 #if ! SS_ENGINE_ONLY
 // ---- Undo, redo and waveform edits through the processor ----------------------------------------------------------------
+
+// ---- Null test: the exported file against what the plugin plays ----------------------------------------------------------
+// Renders the export file exactly like the Save sound / Drag to DAW buttons do, reads it back from disk, plays the sound
+// through processBlock with a MIDI note (the way the DAW hears it), flips one and adds them. What's left is the difference.
+struct NullResult { double residualDb = 0, peakDb = 0; int clipped = 0; int samples = 0; };
+static NullResult nullTest (SoundStitchProcessor& p, double rate, int bits, const juce::File& dir, const juce::String& name)
+{
+    NullResult res;
+    p.prepareToPlay (rate, 512);
+    p.renderNow();
+    // 1. the export, written and read back like any WAV the DAW would load
+    const auto rendered = p.renderForExport (rate);
+    const auto file = dir.getChildFile (name + ".wav");
+    writeWav (file, rendered, rate, bits);
+    juce::AudioFormatManager fm; fm.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> rd (fm.createReaderFor (file));
+    juce::AudioBuffer<float> exported (2, (int) rd->lengthInSamples);
+    rd->read (&exported, 0, exported.getNumSamples(), 0, true, true);
+    // 2. playback: one note at C3 (original pitch), full velocity, in 512-sample blocks
+    juce::AudioBuffer<float> played (2, exported.getNumSamples());
+    played.clear();
+    juce::AudioBuffer<float> block (2, 512);
+    for (int pos = 0; pos < played.getNumSamples(); pos += 512)
+    {
+        juce::MidiBuffer midi;
+        if (pos == 0) midi.addEvent (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 127), 0);
+        const int n = juce::jmin (512, played.getNumSamples() - pos);
+        block.setSize (2, n, false, false, true);
+        p.processBlock (block, midi);
+        for (int ch = 0; ch < 2; ++ch) played.copyFrom (ch, pos, block, ch, 0, n);
+    }
+    // 3. flip one, add, measure
+    double peak = 0, resid = 0;
+    for (int ch = 0; ch < 2; ++ch)
+        for (int i = 0; i < played.getNumSamples(); ++i)
+        {
+            const double a = played.getSample (ch, i), e = exported.getSample (ch, i);
+            peak = juce::jmax (peak, std::abs (a));
+            resid = juce::jmax (resid, std::abs (a - e));
+            if (std::abs (e) >= 0.9999 && std::abs (a) > 1.0) ++res.clipped;
+        }
+    res.residualDb = juce::Decibels::gainToDecibels (resid, -200.0);
+    res.peakDb = juce::Decibels::gainToDecibels (peak, -200.0);
+    res.samples = played.getNumSamples();
+    file.deleteFile();
+    return res;
+}
+
+static void nullTests()
+{
+    std::cout << "Null test: export vs playback" << std::endl;
+    juce::ScopedJuceInitialiser_GUI gui;
+    const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("ss-null");
+    dir.createDirectory();
+    for (int hq = 0; hq < 2; ++hq)
+    {
+        SoundStitchProcessor p;
+        p.setSoundForTests (0, makeKick());
+        p.setSoundForTests (1, make808());
+        p.hq = hq == 1;
+        p.edit ([] (Settings& s) { s.outputDb = -6.0f; });   // below 0 dB
+        auto r = nullTest (p, 48000.0, 32, dir, "f32");
+        check (r.residualDb < -120.0, "export (32-bit float) nulls with playback" + juce::String (hq ? " (HQ)" : "") + ": " + juce::String (r.residualDb, 1) + " dB left");
+        r = nullTest (p, 48000.0, 24, dir, "i24");
+        check (r.residualDb < -125.0, "export (24-bit) nulls with playback to the 24-bit floor" + juce::String (hq ? " (HQ)" : "") + ": " + juce::String (r.residualDb, 1) + " dB left");
+    }
+}
+
+
+// --null kick.wav body.wav: the null test on real files, with the settings from a real session (Sound A at +12 dB)
+static int nullFiles (const juce::String& a, const juce::String& b)
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("ss-null");
+    dir.createDirectory();
+    for (float outDb : { -0.8f, -8.0f })
+        for (int bits : { 24, 32 })
+        {
+            SoundStitchProcessor p; juce::String err;
+            p.loadSound (0, juce::File (a), err); p.loadSound (1, juce::File (b), err);
+            p.hq = true;
+            p.edit ([outDb] (Settings& s) { s.keyAuto = false; s.volDbA = 12.0f; s.keepMs = 65.9f; s.fadeMs = 6.0f; s.xfadeMs = 24.9f; s.outputDb = outDb; });
+            const auto r = nullTest (p, 96000.0, bits, dir, "real");
+            std::cout << "OUTPUT " << outDb << " dB, " << (bits == 32 ? "32-bit float" : "24-bit") << ": peak " << juce::String (r.peakDb, 1)
+                      << " dB, left after the null " << juce::String (r.residualDb, 1) << " dB, clipped samples " << r.clipped << std::endl;
+        }
+    return 0;
+}
+
 static void undoTests()
 {
     std::cout << "Undo and editing" << std::endl;
@@ -657,9 +746,13 @@ int main (int argc, char** argv)
         juce::StringArray files; for (int i = 3; i < argc; ++i) files.add (argv[i]);
         return analyseFiles (files, juce::File (argv[2]));
     }
+   #if ! SS_ENGINE_ONLY
+    if (argc > 3 && juce::String (argv[1]) == "--null") return nullFiles (argv[2], argv[3]);
+   #endif
     engineTests();
    #if ! SS_ENGINE_ONLY
     undoTests();
+    nullTests();
     interfaceTests (argc > 1 ? juce::String (argv[1]) : juce::File::getCurrentWorkingDirectory().getFullPathName());
    #else
     juce::ignoreUnused (argc, argv);

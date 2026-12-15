@@ -354,7 +354,7 @@ void SoundStitchProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
             const int len = a.getNumSamples();
             for (int i = from; i < to; ++i)
             {
-                if (v.pos >= len - 1)
+                if (v.pos > len - 1)
                 {
                     if (&v == &voices[0] && loop.load() && previewOn.load()) v.pos = 0;
                     else { v.on = false; break; }
