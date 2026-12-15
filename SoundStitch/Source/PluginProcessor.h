@@ -24,12 +24,30 @@ public:
     // Edits the settings while the render thread is kept out, then re-renders.
     template <typename Fn> void edit (Fn&& fn)
     {
+        checkpoint();
         {
             const juce::ScopedLock sl (modelLock);
             fn (settings);
         }
         settingsChanged();
     }
+
+    // ---- editing the waveforms (Edison style). index 0 = Sound A, 1 = Sound B, 2 = the combined sound ----
+    void applyWaveEdit (int index, const ss::Edit&);
+    // Copies [a, b) seconds of a waveform to the clipboard (the combined sound as last rendered).
+    bool copyToClipboard (int index, double a, double b);
+    bool hasClipboard() const { return clipboard != nullptr; }
+    ss::Edit makePaste (double a, double b) const;   // an insert edit with the clipboard (replaces a..b when b > a)
+    const std::vector<ss::Edit>& getCombinedEdits() const { return combinedEdits; }
+    void clearCombinedEdits();
+
+    // ---- undo (every change to the sounds, the settings and the edits) ----
+    void undo();
+    void redo();
+    void undoToggle();          // ⌘Z, FL Studio style: undo the last change, again to bring it back
+    bool canUndo() const { return ! undoStack.empty(); }
+    bool canRedo() const { return ! redoStack.empty(); }
+    void checkpoint (bool force = false);   // remember the state before a change (changes within 0.5 s merge)
     void setSoundForTests (int index, const ss::Sound&);
 
     // ---- the result ----
@@ -91,6 +109,23 @@ private:
     std::shared_ptr<Rendered> doRender (double sampleRate);
     juce::ValueTree stateTree (bool withSounds) const;
     void applyStateTree (const juce::ValueTree&, bool withSounds);
+
+    struct Snapshot
+    {
+        juce::ValueTree settings;
+        std::array<std::shared_ptr<const ss::Sound>, 2> sounds;
+        std::vector<ss::Edit> edits;
+    };
+    Snapshot snapshot();
+    void restore (const Snapshot&);
+    std::vector<Snapshot> undoStack, redoStack;
+    std::array<std::shared_ptr<const ss::Sound>, 2> soundCache;
+    std::array<int, 2> soundVersion { 0, 0 }, cachedVersion { -1, -1 };
+    double lastCheckpoint = 0;
+    bool toggledBack = false;
+    std::vector<ss::Edit> combinedEdits;
+    std::shared_ptr<const juce::AudioBuffer<float>> clipboard;
+    double clipboardRate = 44100.0;
 
     std::array<ss::Sound, 2> sounds;
     ss::Settings settings;

@@ -23,9 +23,11 @@ bool SoundStitchProcessor::loadSound (int index, const juce::File& file, juce::S
 {
     ss::Sound s;
     if (! ss::loadSound (file, s, error)) return false;
+    checkpoint (true);
     {
         const juce::ScopedLock sl (modelLock);
         sounds[(size_t) juce::jlimit (0, 1, index)] = std::move (s);
+        ++soundVersion[(size_t) juce::jlimit (0, 1, index)];
     }
     settingsChanged();
     return true;
@@ -35,19 +37,23 @@ void SoundStitchProcessor::setSoundForTests (int index, const ss::Sound& s)
     {
         const juce::ScopedLock sl (modelLock);
         sounds[(size_t) juce::jlimit (0, 1, index)] = s;
+        ++soundVersion[(size_t) juce::jlimit (0, 1, index)];
     }
     settingsChanged();
 }
 void SoundStitchProcessor::clearSound (int index)
 {
+    checkpoint (true);
     {
         const juce::ScopedLock sl (modelLock);
         sounds[(size_t) juce::jlimit (0, 1, index)] = ss::Sound();
+        ++soundVersion[(size_t) juce::jlimit (0, 1, index)];
     }
     settingsChanged();
 }
 void SoundStitchProcessor::swapSounds()
 {
+    checkpoint (true);
     {
         const juce::ScopedLock sl (modelLock);
         settings.swapped = ! settings.swapped;
@@ -61,16 +67,140 @@ void SoundStitchProcessor::settingsChanged()
     sendChangeMessage();
 }
 
+// ---- Editing the waveforms --------------------------------------------------------------------------------------------------
+void SoundStitchProcessor::applyWaveEdit (int index, const ss::Edit& e)
+{
+    checkpoint (true);
+    {
+        const juce::ScopedLock sl (modelLock);
+        if (index == 2) combinedEdits.push_back (e);
+        else
+        {
+            auto& s = sounds[(size_t) juce::jlimit (0, 1, index)];
+            if (! s.loaded()) return;
+            ss::applyEdit (s.audio, s.sampleRate, e);
+            s.analysis = ss::analyse (s.audio, s.sampleRate);   // auto-cut, hit and key follow the edited audio
+            ++soundVersion[(size_t) juce::jlimit (0, 1, index)];
+        }
+    }
+    settingsChanged();
+}
+bool SoundStitchProcessor::copyToClipboard (int index, double a, double b)
+{
+    const juce::AudioBuffer<float>* src = nullptr;
+    double rate = 44100.0;
+    auto r = getRenderedResult();
+    if (index == 2) { if (r == nullptr) return false; src = &r->audio; rate = r->sampleRate; }
+    else { const auto& s = sounds[(size_t) juce::jlimit (0, 1, index)]; src = &s.audio; rate = s.sampleRate; }
+    const int n = src->getNumSamples();
+    const int i0 = juce::jlimit (0, n, (int) std::round (a * rate)), i1 = juce::jlimit (i0, n, (int) std::round (b * rate));
+    if (i1 <= i0) return false;
+    auto c = std::make_shared<juce::AudioBuffer<float>> (2, i1 - i0);
+    for (int ch = 0; ch < 2; ++ch) c->copyFrom (ch, 0, *src, juce::jmin (ch, src->getNumChannels() - 1), i0, i1 - i0);
+    clipboard = c;
+    clipboardRate = rate;
+    return true;
+}
+ss::Edit SoundStitchProcessor::makePaste (double a, double b) const
+{
+    ss::Edit e;
+    e.type = ss::Edit::insert;
+    e.a = a; e.b = juce::jmax (a, b);
+    e.clip = clipboard;
+    e.clipRate = clipboardRate;
+    return e;
+}
+void SoundStitchProcessor::clearCombinedEdits()
+{
+    checkpoint (true);
+    {
+        const juce::ScopedLock sl (modelLock);
+        combinedEdits.clear();
+    }
+    settingsChanged();
+}
+
+// ---- Undo ------------------------------------------------------------------------------------------------------------------
+SoundStitchProcessor::Snapshot SoundStitchProcessor::snapshot()
+{
+    const juce::ScopedLock sl (modelLock);
+    Snapshot s;
+    s.settings = settings.toTree();
+    for (size_t i = 0; i < 2; ++i)
+    {
+        // a sound is copied only when it changed since the last snapshot; otherwise the snapshots share it
+        if (cachedVersion[i] != soundVersion[i] || soundCache[i] == nullptr)
+        {
+            soundCache[i] = std::make_shared<const ss::Sound> (sounds[i]);
+            cachedVersion[i] = soundVersion[i];
+        }
+        s.sounds[i] = soundCache[i];
+    }
+    s.edits = combinedEdits;
+    return s;
+}
+void SoundStitchProcessor::restore (const Snapshot& s)
+{
+    {
+        const juce::ScopedLock sl (modelLock);
+        settings.fromTree (s.settings);
+        for (size_t i = 0; i < 2; ++i)
+        {
+            if (s.sounds[i] != nullptr) sounds[i] = *s.sounds[i];
+            ++soundVersion[i];
+            soundCache[i] = s.sounds[i];
+            cachedVersion[i] = soundVersion[i];
+        }
+        combinedEdits = s.edits;
+    }
+    settingsChanged();
+}
+void SoundStitchProcessor::checkpoint (bool force)
+{
+    const double now = juce::Time::getMillisecondCounterHiRes();
+    toggledBack = false;
+    if (! force && now - lastCheckpoint < 500.0 && ! undoStack.empty()) { lastCheckpoint = now; return; }   // one knob move = one step
+    lastCheckpoint = now;
+    undoStack.push_back (snapshot());
+    if (undoStack.size() > 200) undoStack.erase (undoStack.begin());
+    redoStack.clear();
+}
+void SoundStitchProcessor::undo()
+{
+    if (undoStack.empty()) return;
+    redoStack.push_back (snapshot());
+    auto s = std::move (undoStack.back());
+    undoStack.pop_back();
+    restore (s);
+    lastCheckpoint = 0;
+}
+void SoundStitchProcessor::redo()
+{
+    if (redoStack.empty()) return;
+    undoStack.push_back (snapshot());
+    auto s = std::move (redoStack.back());
+    redoStack.pop_back();
+    restore (s);
+    lastCheckpoint = 0;
+}
+void SoundStitchProcessor::undoToggle()
+{
+    if (toggledBack && canRedo()) { redo(); toggledBack = false; }
+    else if (canUndo()) { undo(); toggledBack = true; }
+}
+
 // ---- Rendering -----------------------------------------------------------------------------------------------------------
 std::shared_ptr<SoundStitchProcessor::Rendered> SoundStitchProcessor::doRender (double sampleRate)
 {
     ss::Sound a, b;
     ss::Settings s;
+    std::vector<ss::Edit> edits;
     int v;
     {
         const juce::ScopedLock sl (modelLock);
         a = sounds[0]; b = sounds[1];
         s.fromTree (settings.toTree());
+        edits = combinedEdits;
         v = version.load();
     }
     auto r = std::make_shared<Rendered>();
@@ -96,6 +226,9 @@ std::shared_ptr<SoundStitchProcessor::Rendered> SoundStitchProcessor::doRender (
     }
     else
         r->audio = ss::render (a, b, s, sampleRate, &r->info);
+    // the edits made on the combined sound, on top of the stitch
+    for (const auto& e : edits) ss::applyEdit (r->audio, sampleRate, e);
+    if (! edits.empty()) r->info.lengthS = r->audio.getNumSamples() / sampleRate;
     return r;
 }
 
@@ -266,6 +399,9 @@ juce::ValueTree SoundStitchProcessor::stateTree (bool withSounds) const
     t.appendChild (settings.toTree(), nullptr);
     if (withSounds)
     {
+        juce::ValueTree ed ("EDITS");
+        for (const auto& e : combinedEdits) ed.appendChild (e.toTree(), nullptr);
+        t.appendChild (ed, nullptr);
         auto a = sounds[0].toTree(); a.setProperty ("slot", 0, nullptr); t.appendChild (a, nullptr);
         auto b = sounds[1].toTree(); b.setProperty ("slot", 1, nullptr); t.appendChild (b, nullptr);
         t.setProperty ("loop", loop.load(), nullptr);
@@ -281,11 +417,15 @@ juce::ValueTree SoundStitchProcessor::stateTree (bool withSounds) const
 void SoundStitchProcessor::applyStateTree (const juce::ValueTree& t, bool withSounds)
 {
     if (! t.hasType ("SOUNDSTITCH")) return;
+    if (! withSounds) checkpoint (true);   // loading a preset can be undone
     {
         const juce::ScopedLock sl (modelLock);
         settings.fromTree (t.getChildWithName ("SETTINGS"));
         if (withSounds)
         {
+            combinedEdits.clear();
+            for (const auto& e : t.getChildWithName ("EDITS")) combinedEdits.push_back (ss::Edit::fromTree (e));
+            ++soundVersion[0]; ++soundVersion[1];
             for (const auto& c : t)
                 if (c.hasType ("SOUND"))
                     sounds[(size_t) juce::jlimit (0, 1, (int) c.getProperty ("slot", 0))].fromTree (c);
@@ -338,6 +478,7 @@ bool SoundStitchProcessor::loadPreset (const juce::File& f)
 }
 void SoundStitchProcessor::initPreset()
 {
+    checkpoint (true);
     {
         const juce::ScopedLock sl (modelLock);
         settings = ss::Settings();

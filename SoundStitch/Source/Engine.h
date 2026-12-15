@@ -16,7 +16,19 @@ struct Analysis
     float confidence = 0.0f;    // 0..1 how periodic it is
     float peak = 0.0f;
 };
+// HIT DETECT: how a sound's hit is found. ATTACK is the detector's time (longer reads a slow, soft rise as one hit);
+// RELEASE is where the hit ends (-1: auto, from the click's high frequencies); SENSITIVITY sets how quiet a start counts.
+struct Detect
+{
+    float attackMs = 1.0f;       // 0.2 .. 20
+    float releaseMs = -1.0f;     // -1 auto, else 1 .. 250
+    float sensitivity = 0.7f;    // 0 .. 1
+    bool isDefault() const { return std::abs (attackMs - 1.0f) < 1.0e-4f && releaseMs < 0 && std::abs (sensitivity - 0.7f) < 1.0e-4f; }
+};
 Analysis analyse (const juce::AudioBuffer<float>&, double sampleRate);
+// The hit's start and end with these detect settings (the note is kept from the sound's own analysis). Quick.
+Analysis detectHit (const juce::AudioBuffer<float>&, double sampleRate, const Detect&, const Analysis& base);
+float autoReleaseMs (const juce::AudioBuffer<float>&, double sampleRate, const Detect&);   // what RELEASE "auto" finds
 double detectPitch (const float* mono, int numSamples, double sampleRate, float* confidence = nullptr);
 int nearestZeroCrossing (const float* mono, int numSamples, int index, int radius, int wantSlope = 0);   // slope +1 rising, -1 falling
 juce::String noteName (double hz);   // "F#1" (+cents is dropped)
@@ -44,10 +56,14 @@ struct Settings
     int keyNote = 0;                      // 0 = C .. 11 = B
     float semisA = 0.0f, semisB = 0.0f;   // Manual: each sound's own shift (semitones, fractions = cents)
     bool autoMatch = true, phaseAlign = true, snapZero = true;
-    float xfadeMs = 4.0f;
+    float xfadeMs = 4.0f;                 // 0: off (a hard splice, zero crossing to zero crossing)
     float balance = 0.0f;                 // -1 more hit .. +1 more body
     float outputDb = -0.8f;
-    int subFrom = 1, midFrom = 0;         // 0 = A, 1 = B: where the hit section's sub and mids come from
+    int subFrom = 1, midFrom = 0;         // 0 = A, 1 = B, 2 = A + B: where the hit section's sub and mids come from
+    float subMix = 0.5f, midMix = 0.5f;   // A + B: how much is B (0 .. 1)
+    float volDbA = 0.0f, volDbB = 0.0f;   // each sound's VOLUME (on top of auto-match)
+    bool invA = false, invB = false;      // each sound's polarity
+    Detect detA, detB;                    // each sound's HIT DETECT
     float subSplitHz = 120.0f, midSplitHz = 1500.0f;
     Chain chainA, chainB, chainC;         // Sound A's, Sound B's, the combined sound's
     juce::ValueTree toTree() const;
@@ -65,6 +81,20 @@ struct RenderInfo
     double lengthS = 0;
     float peakDb = -100;
 };
+
+// An edit on a waveform (Edison style). Times in seconds; paste inserts clip at `a` (replacing a..b when b > a).
+struct Edit
+{
+    enum Type { remove, silence, fadeIn, fadeOut, insert, reverse };
+    int type = remove;
+    double a = 0, b = 0;
+    std::shared_ptr<const juce::AudioBuffer<float>> clip;
+    double clipRate = 44100.0;
+    juce::ValueTree toTree() const;
+    static Edit fromTree (const juce::ValueTree&);
+};
+void applyEdit (juce::AudioBuffer<float>&, double sampleRate, const Edit&);
+juce::AudioBuffer<float> resampleBuffer (const juce::AudioBuffer<float>&, double fromRate, double toRate);
 
 // Renders the stitched sound at the given sample rate. Thread-safe as long as each call gets its own copies.
 juce::AudioBuffer<float> render (const Sound& a, const Sound& b, const Settings&, double sampleRate, RenderInfo* info = nullptr);

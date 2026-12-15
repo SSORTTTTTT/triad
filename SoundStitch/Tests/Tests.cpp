@@ -133,6 +133,94 @@ static void engineTests()
     Sound empty;
     check (render (kick, empty, st, sr).getNumSamples() > 0, "one sound only renders");
 
+    // ---- v1.1: volume, polarity, hit detect, longer fades, hard splice, sub / mid A + B ----
+    {
+        auto finiteAll = [] (const juce::AudioBuffer<float>& b)
+        { for (int ch = 0; ch < b.getNumChannels(); ++ch) for (int i = 0; i < b.getNumSamples(); ++i) if (! std::isfinite (b.getSample (ch, i))) return false; return true; };
+        auto tailRms = [] (const juce::AudioBuffer<float>& b, int from, int len)
+        { double s = 0; for (int i = from; i < juce::jmin (b.getNumSamples(), from + len); ++i) s += b.getSample (0, i) * b.getSample (0, i); return std::sqrt (s / juce::jmax (1, len)); };
+        Settings v; v.autoMatch = false; v.phaseAlign = false;
+        RenderInfo i0, i1;
+        auto plain = render (kick, bass, v, sr, &i0);
+        v.volDbB = 6.0f;
+        auto louder = render (kick, bass, v, sr, &i1);
+        const int at = i0.stitchSample + (int) (0.1 * sr);
+        const double ratio = tailRms (louder, at, (int) (0.2 * sr)) / juce::jmax (1.0e-9, tailRms (plain, at, (int) (0.2 * sr)));
+        check (std::abs (ratio - 2.0) < 0.1, "VOLUME B +6 dB doubles the body (" + juce::String (ratio, 2) + "x)");
+        v.volDbB = 0.0f; v.invB = true;
+        auto flipped = render (kick, bass, v, sr);
+        double dot = 0;
+        for (int i = at; i < juce::jmin (plain.getNumSamples(), flipped.getNumSamples(), at + (int) (0.2 * sr)); ++i) dot += plain.getSample (0, i) * flipped.getSample (0, i);
+        check (dot < 0, "polarity flip on B turns the body upside down");
+        v.invB = false;
+
+        Detect d; d.releaseMs = 12.0f;
+        const auto hb = detectHit (bass.audio, sr, d, bass.analysis);
+        const double relMs = (hb.transientEnd - hb.onset) * 1000.0 / sr;
+        check (std::abs (relMs - 12.0) < 3.5, "RELEASE 12 ms ends the hit at " + juce::String (relMs, 1) + " ms");
+        v.detB = d;
+        RenderInfo i2;
+        render (kick, bass, v, sr, &i2);
+        check (i2.bodyStartMs > 11.0f && i2.bodyStartMs < 20.0f, "body starts after a 12 ms release (" + juce::String (i2.bodyStartMs, 1) + " ms)");
+        Detect slow; slow.attackMs = 8.0f; slow.sensitivity = 0.3f;
+        const auto hs = detectHit (kick.audio, sr, slow, kick.analysis);
+        check (hs.transientEnd > hs.onset, "slow ATTACK and low SENSITIVITY still find the hit");
+        check (autoReleaseMs (kick.audio, sr, Detect{}) > 1.0f, "RELEASE auto value is shown (" + juce::String (autoReleaseMs (kick.audio, sr, Detect{}), 1) + " ms)");
+        v.detB = Detect();
+
+        Settings longF; longF.fadeMs = 200.0f; longF.xfadeMs = 220.0f;
+        auto lf = render (kick, bass, longF, sr);
+        check (lf.getNumSamples() > 0 && finiteAll (lf), "fade 200 ms and crossfade 220 ms render cleanly");
+
+        Settings hardS; hardS.xfadeMs = 0.0f; hardS.fadeMs = 0.0f;
+        RenderInfo ih;
+        auto hs2 = render (kick, bass, hardS, sr, &ih);
+        const int K = ih.stitchSample;
+        const float peakH = hs2.getMagnitude (0, hs2.getNumSamples());
+        const float a0 = std::abs (hs2.getSample (0, K - 1)) / peakH, a1 = std::abs (hs2.getSample (0, K)) / peakH;
+        check (a0 < 0.06f && a1 < 0.06f, "crossfade off: both sides of the splice sit near zero (" + juce::String (a0, 3) + ", " + juce::String (a1, 3) + ")");
+        float jmp = 0, jb = 0;
+        for (int i = K - 30; i < K + 30; ++i) jmp = juce::jmax (jmp, std::abs (hs2.getSample (0, i) - hs2.getSample (0, i - 1)));
+        for (int i = K + 3000; i < K + 9000; ++i) jb = juce::jmax (jb, std::abs (hs2.getSample (0, i) - hs2.getSample (0, i - 1)));
+        if (jmp > jb * 2.5f + 0.01f) for (int i = K - 30; i < K + 30; ++i) if (std::abs (hs2.getSample (0, i) - hs2.getSample (0, i - 1)) > 0.05f) std::cout << "    jump at K" << (i - K) << ": " << hs2.getSample (0, i - 1) << " -> " << hs2.getSample (0, i) << std::endl;
+        check (jmp < jb * 2.5f + 0.01f, "crossfade off: no click (jump " + juce::String (jmp, 4) + " vs body " + juce::String (jb, 4) + ")");
+
+        Settings ab; ab.subFrom = 2; ab.midFrom = 2; ab.subMix = 0.7f; ab.midMix = 0.3f;
+        auto abOut = render (kick, bass, ab, sr);
+        check (abOut.getNumSamples() > 0 && finiteAll (abOut), "sub and mid A + B blend renders");
+        auto st2 = ab.toTree(); Settings back2; back2.fromTree (st2);
+        check (back2.subFrom == 2 && juce::approximatelyEqual (back2.subMix, 0.7f) && back2.invA == ab.invA, "new settings save and load");
+        Settings dt; dt.detA.releaseMs = 9.0f; dt.volDbA = -3.0f; dt.invB = true;
+        Settings dt2; dt2.fromTree (dt.toTree());
+        check (juce::approximatelyEqual (dt2.detA.releaseMs, 9.0f) && juce::approximatelyEqual (dt2.volDbA, -3.0f) && dt2.invB, "hit detect, volume and polarity save and load");
+    }
+
+    // ---- v1.1: editing (Edison style) ----
+    {
+        juce::AudioBuffer<float> buf (2, 44100);
+        for (int i = 0; i < 44100; ++i) for (int ch = 0; ch < 2; ++ch) buf.setSample (ch, i, (float) i / 44100.0f);
+        auto b = buf;
+        Edit del; del.type = Edit::remove; del.a = 0.1; del.b = 0.3;
+        applyEdit (b, 44100.0, del);
+        check (b.getNumSamples() == 44100 - 8820 && std::abs (b.getSample (0, 4410) - 0.3f) < 0.001f, "delete removes the selection");
+        Edit sil; sil.type = Edit::silence; sil.a = 0.0; sil.b = 0.05;
+        applyEdit (b, 44100.0, sil);
+        check (b.getSample (0, 100) == 0.0f && b.getSample (0, 3000) != 0.0f, "silence clears the selection");
+        auto clip = std::make_shared<juce::AudioBuffer<float>> (2, 441); clip->clear(); for (int i = 0; i < 441; ++i) clip->setSample (0, i, -1.0f);
+        Edit ins; ins.type = Edit::insert; ins.a = 0.5; ins.b = 0.5; ins.clip = clip; ins.clipRate = 44100.0;
+        const int before = b.getNumSamples();
+        applyEdit (b, 44100.0, ins);
+        check (b.getNumSamples() == before + 441 && b.getSample (0, 22050) == -1.0f, "paste inserts at the cursor");
+        Edit fo; fo.type = Edit::fadeOut; fo.a = 0.6; fo.b = 0.7;
+        applyEdit (b, 44100.0, fo);
+        check (std::abs (b.getSample (0, (int) (0.7 * 44100) - 1)) < 0.01f, "fade out ends at zero");
+        Edit back3 = Edit::fromTree (ins.toTree());
+        check (back3.clip != nullptr && back3.clip->getNumSamples() == 441 && back3.type == Edit::insert, "a pasted clip saves and loads");
+        ins.clipRate = 22050.0; auto c2 = buf; const int n2 = c2.getNumSamples();
+        applyEdit (c2, 44100.0, ins);
+        check (std::abs (c2.getNumSamples() - (n2 + 882)) <= 2, "a clip from another sample rate is converted");
+    }
+
     std::cout << "Effects" << std::endl;
     juce::AudioBuffer<float> noise (2, (int) (0.3 * sr));
     juce::Random r (3);
@@ -321,6 +409,18 @@ static int analyseFiles (const juce::StringArray& files, const juce::File& outDi
                       << " B " << sounds[b].name.substring (0, 22).paddedRight (' ', 22)
                       << " seam jump " << juce::String (js, 3) << " vs body " << juce::String (jb, 3)
                       << "  result " << noteName (hz) << " (" << juce::String (offC * 100, 0) << " c)  " << juce::String (ms, 0) << " ms" << std::endl;
+            {
+                Settings hs; hs.xfadeMs = 0.0f; hs.fadeMs = 0.0f; RenderInfo hi;
+                auto ho = render (sounds[a], sounds[b], hs, sr2, &hi);
+                const int K2 = hi.stitchSample;
+                float hj = 0, hb = 0;
+                for (int i = juce::jmax (1, K2 - 60); i < juce::jmin (ho.getNumSamples(), K2 + 60); ++i) hj = juce::jmax (hj, std::abs (ho.getSample (0, i) - ho.getSample (0, i - 1)));
+                for (int i = juce::jmax (1, K2 - 600); i < K2 - 60; ++i) hb = juce::jmax (hb, std::abs (ho.getSample (0, i) - ho.getSample (0, i - 1)));
+                for (int i = K2 + 60; i < juce::jmin (ho.getNumSamples(), K2 + 3000); ++i) hb = juce::jmax (hb, std::abs (ho.getSample (0, i) - ho.getSample (0, i - 1)));
+                const bool hok = hj < hb * 1.5f + 0.005f;
+                if (! hok) ++bad;
+                std::cout << "        hard splice " << (hok ? "ok   " : "CHECK") << " jump " << juce::String (hj, 3) << " vs around " << juce::String (hb, 3) << std::endl;
+            }
             if (a == 0) { auto f = outDir.getChildFile ("stitched-" + juce::String ((int) b) + ".wav"); writeWav (f, out, sr2, 24); }
         }
     std::cout << pairs - bad << " / " << pairs << " pairs clean and in key" << std::endl;
@@ -388,6 +488,59 @@ static void interfaceTests (const juce::String& snapshotFolder)
 }
 #endif
 
+
+#if ! SS_ENGINE_ONLY
+// ---- Undo, redo and waveform edits through the processor ----------------------------------------------------------------
+static void undoTests()
+{
+    std::cout << "Undo and editing" << std::endl;
+    juce::ScopedJuceInitialiser_GUI gui;
+    SoundStitchProcessor p;
+    p.setSoundForTests (0, makeKick());
+    p.setSoundForTests (1, make808());
+    p.checkpoint (true);
+    p.edit ([] (Settings& s) { s.volDbA = -6.0f; });
+    p.edit ([] (Settings& s) { s.volDbA = -9.0f; });   // within 0.5 s: the same step
+    check (juce::approximatelyEqual (p.getSettings().volDbA, -9.0f), "a knob change is made");
+    p.undo();
+    check (juce::approximatelyEqual (p.getSettings().volDbA, 0.0f), "undo brings the knob back (one knob move = one step)");
+    p.redo();
+    check (juce::approximatelyEqual (p.getSettings().volDbA, -9.0f), "redo puts it back");
+
+    const int lenB = p.getSound (1).audio.getNumSamples();
+    Edit del; del.type = Edit::remove; del.a = 0.2; del.b = 0.4;
+    p.applyWaveEdit (1, del);
+    check (p.getSound (1).audio.getNumSamples() == lenB - (int) std::round (0.2 * 44100), "delete on Sound B shortens it");
+    check (p.getSound (1).analysis.pitchHz > 40, "Sound B is analysed again after the edit");
+    p.undoToggle();
+    check (p.getSound (1).audio.getNumSamples() == lenB, "Cmd+Z undoes the edit");
+    p.undoToggle();
+    check (p.getSound (1).audio.getNumSamples() == lenB - (int) std::round (0.2 * 44100), "Cmd+Z again brings it back (FL Studio style)");
+    p.undo(); p.undo();
+    check (juce::approximatelyEqual (p.getSettings().volDbA, 0.0f) && p.getSound (1).audio.getNumSamples() == lenB, "Cmd+Opt+Z steps further back");
+    p.redo();
+    check (juce::approximatelyEqual (p.getSettings().volDbA, -9.0f), "Cmd+Shift+Z steps forward");
+
+    p.renderNow();
+    const int before = p.getRendered().getNumSamples();
+    check (p.copyToClipboard (2, 0.0, 0.05), "copy from the combined sound");
+    p.applyWaveEdit (2, p.makePaste (0.1, 0.1));
+    p.renderNow();
+    check (std::abs (p.getRendered().getNumSamples() - (before + (int) std::round (0.05 * p.getHostRate()))) <= 2, "paste on the combined sound adds the clip");
+    p.edit ([] (Settings& s) { s.balance = 0.3f; });
+    p.renderNow();
+    check (std::abs (p.getRendered().getNumSamples() - (before + (int) std::round (0.05 * p.getHostRate()))) <= 2, "combined edits stay when a setting changes");
+    juce::MemoryBlock state;
+    p.getStateInformation (state);
+    SoundStitchProcessor q;
+    q.setStateInformation (state.getData(), (int) state.getSize());
+    check (q.getCombinedEdits().size() == 1 && q.getCombinedEdits()[0].clip != nullptr, "combined edits are saved with the project");
+    p.undo(); p.undo();
+    p.renderNow();
+    check (p.getRendered().getNumSamples() == before, "undo removes the paste");
+}
+#endif
+
 int main (int argc, char** argv)
 {
     if (argc > 2 && juce::String (argv[1]) == "--analyse")
@@ -398,6 +551,7 @@ int main (int argc, char** argv)
     }
     engineTests();
    #if ! SS_ENGINE_ONLY
+    undoTests();
     interfaceTests (argc > 1 ? juce::String (argv[1]) : juce::File::getCurrentWorkingDirectory().getFullPathName());
    #else
     juce::ignoreUnused (argc, argv);

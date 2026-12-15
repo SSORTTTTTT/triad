@@ -147,31 +147,31 @@ double detectPitch (const float* x, int n, double sr, float* confidence)
     return fs / t;
 }
 
-Analysis analyse (const juce::AudioBuffer<float>& audio, double sr)
+namespace
 {
-    Analysis r;
-    const auto m = monoOf (audio);
+// onset and click end for one set of detect settings; returns the click length the detector found (ms)
+float findHit (const std::vector<float>& m, double sr, const Detect& det, float peak, int& onset, int& transientEnd)
+{
     const int n = (int) m.size();
-    if (n == 0) return r;
-    for (auto v : m) r.peak = juce::jmax (r.peak, std::abs (v));
-    const float thr = juce::jmax (r.peak * 0.03f, 1.0e-4f);
+    const float sens = juce::jlimit (0.0f, 1.0f, det.sensitivity);
+    const float thr = juce::jmax (peak * 0.1f * (1.0f - sens) + peak * 0.002f, 1.0e-5f);   // 0.7 -> about 3 % of the peak
     int on = 0;
     while (on < n && std::abs (m[(size_t) on]) < thr) ++on;
     if (on >= n) on = 0;
-    // back to where the wave leaves zero
+    // back to where the wave leaves zero (further for a slow attack)
     int z = on;
-    const int back = (int) (0.01 * sr);
+    const int back = (int) (juce::jmax (0.01, det.attackMs * 0.004) * sr);
     while (z > 0 && on - z < back && (m[(size_t) z - 1] > 0) == (m[(size_t) on] > 0) && std::abs (m[(size_t) z - 1]) > 1.0e-5f) --z;
-    r.onset = z;
+    onset = z;
 
-    // The click: high-frequency energy (above ~1.5 kHz) in 1 ms steps; the snap is over when it falls 20 dB below its peak.
-    const int hop = juce::jmax (1, (int) (0.001 * sr));
+    // The click: high-frequency energy (above ~1.5 kHz) in ATTACK-long steps; the click is over 20 dB below its peak.
+    const int hop = juce::jmax (1, (int) (juce::jlimit (0.2f, 20.0f, det.attackMs) * 0.001 * sr));
     std::vector<float> env;
     {
         double lp = 0;
         const double a = std::exp (-juce::MathConstants<double>::twoPi * 1500.0 / sr);
         double acc = 0; int cnt = 0;
-        for (int i = r.onset; i < juce::jmin (n, r.onset + (int) (0.15 * sr)); ++i)
+        for (int i = onset; i < juce::jmin (n, onset + (int) (0.3 * sr)); ++i)
         {
             lp = a * lp + (1 - a) * m[(size_t) i];
             const double hp = m[(size_t) i] - lp;
@@ -179,13 +179,37 @@ Analysis analyse (const juce::AudioBuffer<float>& audio, double sr)
             if (cnt == hop) { env.push_back ((float) std::sqrt (acc / cnt)); acc = 0; cnt = 0; }
         }
     }
+    const double hopMs = hop * 1000.0 / sr;
     int peakAt = 0;
-    for (int i = 0; i < juce::jmin ((int) env.size(), 60); ++i) if (env[(size_t) i] > env[(size_t) peakAt]) peakAt = i;
-    int endMs = peakAt;
+    for (int i = 0; i < juce::jmin ((int) env.size(), (int) (60.0 / hopMs) + 1); ++i) if (env[(size_t) i] > env[(size_t) peakAt]) peakAt = i;
+    int endHop = peakAt;
     const float floor = env.empty() ? 0.0f : env[(size_t) peakAt] * 0.1f;
-    while (endMs < (int) env.size() && env[(size_t) endMs] > floor) ++endMs;
-    endMs = juce::jlimit (2, 80, endMs);
-    r.transientEnd = nearestZeroCrossing (m.data(), n, r.onset + endMs * hop, (int) (0.003 * sr), 0);
+    while (endHop < (int) env.size() && env[(size_t) endHop] > floor) ++endHop;
+    const float autoMs = (float) juce::jlimit (2.0, 80.0, endHop * hopMs);
+    const float useMs = det.releaseMs > 0 ? juce::jlimit (0.5f, 250.0f, det.releaseMs) : autoMs;
+    const int target = juce::jlimit (0, juce::jmax (0, n - 2), onset + (int) (useMs * 0.001 * sr));
+    if (det.releaseMs > 0)
+    {
+        // set by hand: the first zero crossing at or after it (never earlier than asked)
+        transientEnd = target;
+        for (int i = target; i < juce::jmin (n - 1, target + (int) (0.004 * sr)); ++i)
+            if ((m[(size_t) i] <= 0.0f && m[(size_t) i + 1] > 0.0f) || (m[(size_t) i] >= 0.0f && m[(size_t) i + 1] < 0.0f))
+            { transientEnd = std::abs (m[(size_t) i]) <= std::abs (m[(size_t) i + 1]) ? i : i + 1; break; }
+    }
+    else
+        transientEnd = nearestZeroCrossing (m.data(), n, target, (int) (0.003 * sr), 0);
+    return autoMs;
+}
+}
+
+Analysis analyse (const juce::AudioBuffer<float>& audio, double sr)
+{
+    Analysis r;
+    const auto m = monoOf (audio);
+    const int n = (int) m.size();
+    if (n == 0) return r;
+    for (auto v : m) r.peak = juce::jmax (r.peak, std::abs (v));
+    findHit (m, sr, Detect{}, r.peak, r.onset, r.transientEnd);
 
     // The note: where the sound has settled. 808s start a little sharp (their pitch drops into the note over the first
     // 100 ms or so), so the note is read from 150 ms in, over half a second; shorter sounds use what they have.
@@ -196,6 +220,24 @@ Analysis analyse (const juce::AudioBuffer<float>& audio, double sr)
     r.pitchHz = len > (int) (0.05 * sr) ? detectPitch (m.data() + start, len, sr, &conf) : 0.0;
     r.confidence = conf;
     return r;
+}
+
+Analysis detectHit (const juce::AudioBuffer<float>& audio, double sr, const Detect& det, const Analysis& base)
+{
+    Analysis r = base;
+    if (det.isDefault() || audio.getNumSamples() == 0) return r;
+    findHit (monoOf (audio), sr, det, base.peak, r.onset, r.transientEnd);
+    return r;
+}
+
+float autoReleaseMs (const juce::AudioBuffer<float>& audio, double sr, const Detect& det)
+{
+    if (audio.getNumSamples() == 0) return 0.0f;
+    const auto m = monoOf (audio);
+    float peak = 0; for (auto v : m) peak = juce::jmax (peak, std::abs (v));
+    Detect d = det; d.releaseMs = -1.0f;
+    int on = 0, te = 0;
+    return findHit (m, sr, d, peak, on, te);
 }
 
 // ---- Sound / Settings state ----------------------------------------------------------------------------------------
@@ -257,6 +299,21 @@ juce::ValueTree Settings::toTree() const
     t.setProperty ("outputDb", outputDb, nullptr);
     t.setProperty ("subFrom", subFrom, nullptr);
     t.setProperty ("midFrom", midFrom, nullptr);
+    t.setProperty ("subMix", subMix, nullptr);
+    t.setProperty ("midMix", midMix, nullptr);
+    t.setProperty ("volDbA", volDbA, nullptr);
+    t.setProperty ("volDbB", volDbB, nullptr);
+    t.setProperty ("invA", invA, nullptr);
+    t.setProperty ("invB", invB, nullptr);
+    for (int i = 0; i < 2; ++i)
+    {
+        const auto& d = i == 0 ? detA : detB;
+        juce::ValueTree dt (i == 0 ? "DETECT_A" : "DETECT_B");
+        dt.setProperty ("attackMs", d.attackMs, nullptr);
+        dt.setProperty ("releaseMs", d.releaseMs, nullptr);
+        dt.setProperty ("sensitivity", d.sensitivity, nullptr);
+        t.appendChild (dt, nullptr);
+    }
     t.appendChild (chainA.toTree ("CHAIN_A"), nullptr);
     t.appendChild (chainB.toTree ("CHAIN_B"), nullptr);
     t.appendChild (chainC.toTree ("CHAIN_C"), nullptr);
@@ -281,7 +338,26 @@ void Settings::fromTree (const juce::ValueTree& t)
     balance = t.getProperty ("balance", d.balance);
     outputDb = t.getProperty ("outputDb", d.outputDb);
     subFrom = t.getProperty ("subFrom", d.subFrom);
-    midFrom = t.getProperty ("midFrom", d.midFrom);
+    midFrom = juce::jlimit (0, 2, (int) t.getProperty ("midFrom", d.midFrom));
+    subFrom = juce::jlimit (0, 2, subFrom);
+    subMix = t.getProperty ("subMix", d.subMix);
+    midMix = t.getProperty ("midMix", d.midMix);
+    volDbA = t.getProperty ("volDbA", d.volDbA);
+    volDbB = t.getProperty ("volDbB", d.volDbB);
+    invA = t.getProperty ("invA", d.invA);
+    invB = t.getProperty ("invB", d.invB);
+    for (int i = 0; i < 2; ++i)
+    {
+        auto& dd = i == 0 ? detA : detB;
+        const auto dt = t.getChildWithName (i == 0 ? "DETECT_A" : "DETECT_B");
+        dd = Detect();
+        if (dt.isValid())
+        {
+            dd.attackMs = dt.getProperty ("attackMs", dd.attackMs);
+            dd.releaseMs = dt.getProperty ("releaseMs", dd.releaseMs);
+            dd.sensitivity = dt.getProperty ("sensitivity", dd.sensitivity);
+        }
+    }
     chainA.fromTree (t.getChildWithName ("CHAIN_A"));
     chainB.fromTree (t.getChildWithName ("CHAIN_B"));
     chainC.fromTree (t.getChildWithName ("CHAIN_C"));
@@ -293,8 +369,21 @@ juce::AudioBuffer<float> render (const Sound& a, const Sound& b, const Settings&
     RenderInfo localInfo;
     auto& inf = info ? *info : localInfo;
     inf = {};
-    const Sound& hit = s.swapped ? b : a;
-    const Sound& body = s.swapped ? a : b;
+    // each sound as this render sees it: its polarity, and its hit found with its own HIT DETECT settings
+    Sound aW, bW;
+    for (int i = 0; i < 2; ++i)
+    {
+        const Sound& src = i == 0 ? a : b;
+        Sound& w = i == 0 ? aW : bW;
+        w.sampleRate = src.sampleRate; w.name = src.name; w.path = src.path;
+        w.audio.makeCopyOf (src.audio);
+        if (i == 0 ? s.invA : s.invB) w.audio.applyGain (-1.0f);
+        w.analysis = detectHit (w.audio, w.sampleRate, i == 0 ? s.detA : s.detB, src.analysis);
+    }
+    const Sound& hit = s.swapped ? bW : aW;
+    const Sound& body = s.swapped ? aW : bW;
+    const float hitVol = juce::Decibels::decibelsToGain (s.swapped ? s.volDbB : s.volDbA);
+    const float bodyVol = juce::Decibels::decibelsToGain (s.swapped ? s.volDbA : s.volDbB);
     const Chain& hitChain = s.swapped ? s.chainB : s.chainA;
     const Chain& bodyChain = s.swapped ? s.chainA : s.chainB;
     const float manualHit = s.swapped ? s.semisB : s.semisA, manualBody = s.swapped ? s.semisA : s.semisB;
@@ -342,6 +431,7 @@ juce::AudioBuffer<float> render (const Sound& a, const Sound& b, const Settings&
         const float shift = hit.loaded() ? hitShift : bodyShift;
         const double speed = (one.sampleRate / sr) * std::pow (2.0, shift / 12.0);
         auto out = resample (one.audio, one.analysis.onset, one.audio.getNumSamples() - one.analysis.onset, speed);
+        out.applyGain (hit.loaded() ? hitVol : bodyVol);
         (hit.loaded() ? hitChain : bodyChain).process (out, sr);
         return finish (std::move (out));
     }
@@ -363,7 +453,8 @@ juce::AudioBuffer<float> render (const Sound& a, const Sound& b, const Settings&
         const int z = nearestZeroCrossing (hitMono.data(), (int) hitMono.size(), inPos, (int) (0.004 * hit.sampleRate));
         K = juce::jmax (1, (int) ((z - hit.analysis.onset) / hitSpeed));
     }
-    const int X = juce::jmax (1, (int) (s.xfadeMs * 0.001 * sr));
+    const bool hard = s.xfadeMs < 0.05f;              // CROSSFADE off: a hard splice
+    const int X = hard ? 0 : juce::jmax (1, (int) (s.xfadeMs * 0.001 * sr));
     const int F = juce::jmax (X, (int) (s.fadeMs * 0.001 * sr));
     inf.keepMs = (float) (K * 1000.0 / sr);
 
@@ -425,6 +516,15 @@ juce::AudioBuffer<float> render (const Sound& a, const Sound& b, const Settings&
         }
         bodySeam = juce::jlimit (0, juce::jmax (0, bodyTrack.getNumSamples() - 1), bodySeam + bestD);
     }
+    if (hard && s.snapZero && K > 1 && K < hitTrack.getNumSamples())
+    {
+        // a hard splice meets zero to zero: the body starts on its own crossing going the same way as the hit's
+        auto monoAt = [] (const juce::AudioBuffer<float>& t, int i) { return (t.getSample (0, i) + t.getSample (1, i)) * 0.5f; };
+        const int slope = monoAt (hitTrack, K) >= monoAt (hitTrack, K - 1) ? 1 : -1;
+        const auto bm = monoOf (bodyTrack);
+        const double period = body.analysis.pitchHz > 0 ? sr / (body.analysis.pitchHz * std::pow (2.0, bodyShift / 12.0)) : sr * 0.02;
+        bodySeam = nearestZeroCrossing (bm.data(), (int) bm.size(), bodySeam, juce::jlimit (8, (int) (0.02 * sr), (int) period), slope);
+    }
 
     // ---- Levels ----
     float hitGain = 1.0f, bodyGain = 1.0f;
@@ -439,8 +539,8 @@ juce::AudioBuffer<float> render (const Sound& a, const Sound& b, const Settings&
             bodyGain = std::sqrt (ratio);
         }
     }
-    hitGain *= juce::Decibels::decibelsToGain (-s.balance * 6.0f);
-    bodyGain *= juce::Decibels::decibelsToGain (s.balance * 6.0f);
+    hitGain *= juce::Decibels::decibelsToGain (-s.balance * 6.0f) * hitVol;
+    bodyGain *= juce::Decibels::decibelsToGain (s.balance * 6.0f) * bodyVol;
     hitTrack.applyGain (hitGain);
     bodyTrack.applyGain (bodyGain);
     inf.hitGainDb = juce::Decibels::gainToDecibels (hitGain);
@@ -459,7 +559,7 @@ juce::AudioBuffer<float> render (const Sound& a, const Sound& b, const Settings&
         }
 
     // ---- The hit section: its sub and mids can come from either sound ----
-    const int secLen = juce::jmin (outLen, K + X);
+    const int secLen = juce::jmin (outLen, K + juce::jmax (X, (int) (0.016 * sr)));   // a little past the seam, for the splice search
     juce::AudioBuffer<float> hitSec (2, secLen), bodySec (2, secLen);
     hitSec.clear();
     for (int ch = 0; ch < 2; ++ch)
@@ -467,12 +567,29 @@ juce::AudioBuffer<float> render (const Sound& a, const Sound& b, const Settings&
         hitSec.copyFrom (ch, 0, hitTrack, ch, 0, juce::jmin (secLen, hitTrack.getNumSamples()));
         bodySec.copyFrom (ch, 0, aligned, ch, 0, secLen);
     }
-    const bool subFromHit = (s.subFrom == 0) != s.swapped, midFromHit = (s.midFrom == 0) != s.swapped;
+    // how much of each band is the hit (A, B or a blend of both)
+    auto hitShare = [&] (int from, float mixB)
+    {
+        const float wA = from == 0 ? 1.0f : from == 1 ? 0.0f : 1.0f - juce::jlimit (0.0f, 1.0f, mixB);
+        return s.swapped ? 1.0f - wA : wA;   // A is the body when swapped
+    };
+    const float subHit = hitShare (s.subFrom, s.subMix), midHit = hitShare (s.midFrom, s.midMix);
+    auto blend = [&] (float h)
+    {
+        juce::AudioBuffer<float> r (2, secLen);
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            r.copyFrom (ch, 0, hitSec, ch, 0, secLen);
+            r.applyGain (ch, 0, secLen, h);
+            r.addFrom (ch, 0, bodySec, ch, 0, secLen, 1.0f - h);
+        }
+        return r;
+    };
     juce::AudioBuffer<float> section (2, secLen);
-    if (subFromHit && midFromHit) section = hitSec;
+    if (subHit > 0.999f && midHit > 0.999f) section = hitSec;
     else
     {
-        juce::AudioBuffer<float> sub (subFromHit ? hitSec : bodySec), mid (midFromHit ? hitSec : bodySec), top (hitSec);
+        juce::AudioBuffer<float> sub (blend (subHit)), mid (blend (midHit)), top (hitSec);
         crossoverFilter (sub, false, s.subSplitHz, sr);  crossoverAllpass (sub, s.midSplitHz, sr);
         crossoverFilter (mid, true, s.subSplitHz, sr);   crossoverFilter (mid, false, s.midSplitHz, sr);
         crossoverFilter (top, true, s.subSplitHz, sr);   crossoverFilter (top, true, s.midSplitHz, sr);
@@ -485,18 +602,52 @@ juce::AudioBuffer<float> render (const Sound& a, const Sound& b, const Settings&
         }
     }
 
+    // ---- CROSSFADE off: a hand splice, like in Edison: the hit is cut on its own zero crossing, and the body is slid
+    // (by under half a cycle) so it starts on a zero crossing going the same way. Zero meets zero, slope meets slope.
+    int bodyShiftSamples = 0;
+    if (hard && s.snapZero)
+    {
+        auto sm = [&] (int t) { return t >= 0 && t < secLen ? (section.getSample (0, t) + section.getSample (1, t)) * 0.5f : 0.0f; };
+        const double period = body.analysis.pitchHz > 0 ? sr / (body.analysis.pitchHz * std::pow (2.0, bodyShift / 12.0)) : sr * 0.02;
+        const int w = juce::jlimit ((int) (0.002 * sr), secLen - K - 2, (int) (0.012 * sr));
+        int P = K;
+        for (int p = juce::jmax (1, K); p < K + w; ++p)
+            if ((sm (p - 1) <= 0.0f && sm (p) > 0.0f) || (sm (p - 1) >= 0.0f && sm (p) < 0.0f))
+            { P = std::abs (sm (p - 1)) < std::abs (sm (p)) ? p - 1 : p; break; }
+        const int slope = sm (P + 1) >= sm (P - 1) ? 1 : -1;
+        std::vector<float> bmono ((size_t) outLen);
+        for (int t = 0; t < outLen; ++t) bmono[(size_t) t] = (aligned.getSample (0, t) + aligned.getSample (1, t)) * 0.5f;
+        // the body's crossing at or after its own start (never back into its click)
+        const int q = nearestZeroCrossing (bmono.data(), outLen, P + (int) (period * 0.5), (int) (period * 0.5) + 2, slope);
+        bodyShiftSamples = q - P;
+        K = P;
+        inf.keepMs = (float) (K * 1000.0 / sr);
+        if (bodyShiftSamples != 0)
+        {
+            juce::AudioBuffer<float> moved (2, outLen);
+            moved.clear();
+            for (int ch = 0; ch < 2; ++ch)
+                for (int t = 0; t < outLen; ++t)
+                {
+                    const int from = t + bodyShiftSamples;
+                    if (from >= 0 && from < outLen) moved.setSample (ch, t, aligned.getSample (ch, from));
+                }
+            aligned = std::move (moved);
+        }
+    }
+
     // ---- Stitch: the hit fades out (F) as the body fades in (X), both centred on K ----
     juce::AudioBuffer<float> out (2, outLen);
     out.clear();
     const int xStart = K - X / 2, xEnd = xStart + X;
-    const int fStart = xEnd - F;
+    const int fStart = juce::jmax (0, xEnd - F);
     for (int t = 0; t < outLen; ++t)
     {
         float gh = 0.0f, gb = 0.0f;
         if (t < fStart) gh = 1.0f;
-        else if (t < xEnd) gh = 0.5f * (1.0f + std::cos (juce::MathConstants<float>::pi * (float) (t - fStart) / (float) juce::jmax (1, xEnd - fStart)));
+        else if (t < xEnd && xEnd > fStart) gh = 0.5f * (1.0f + std::cos (juce::MathConstants<float>::pi * (float) (t - fStart) / (float) juce::jmax (1, xEnd - fStart)));
         if (t >= xEnd) gb = 1.0f;
-        else if (t >= xStart) gb = 0.5f * (1.0f - std::cos (juce::MathConstants<float>::pi * (float) (t - xStart) / (float) X));
+        else if (t >= xStart && X > 0) gb = 0.5f * (1.0f - std::cos (juce::MathConstants<float>::pi * (float) (t - xStart) / (float) X));
         for (int ch = 0; ch < 2; ++ch)
         {
             const float h = t < secLen ? section.getSample (ch, t) : 0.0f;
@@ -511,6 +662,101 @@ juce::AudioBuffer<float> render (const Sound& a, const Sound& b, const Settings&
 
     inf.stitchSample = K;
     return finish (std::move (out));
+}
+
+// ---- Edits --------------------------------------------------------------------------------------------------------------
+juce::AudioBuffer<float> resampleBuffer (const juce::AudioBuffer<float>& in, double fromRate, double toRate)
+{
+    if (std::abs (fromRate - toRate) < 0.5) { juce::AudioBuffer<float> c; c.makeCopyOf (in); return c; }
+    auto out = resample (in, 0, in.getNumSamples(), fromRate / toRate);
+    out.setSize (2, juce::jmax (1, (int) std::round (in.getNumSamples() * toRate / fromRate)), true);
+    return out;
+}
+
+void applyEdit (juce::AudioBuffer<float>& buf, double sr, const Edit& e)
+{
+    const int n = buf.getNumSamples();
+    const int a = juce::jlimit (0, n, (int) std::round (e.a * sr)), b = juce::jlimit (a, n, (int) std::round (e.b * sr));
+    const int chans = buf.getNumChannels();
+    switch (e.type)
+    {
+        case Edit::remove:
+        {
+            if (b <= a) return;
+            juce::AudioBuffer<float> out (chans, juce::jmax (1, n - (b - a)));
+            for (int ch = 0; ch < chans; ++ch)
+            {
+                out.copyFrom (ch, 0, buf, ch, 0, a);
+                if (n - b > 0) out.copyFrom (ch, a, buf, ch, b, n - b);
+            }
+            buf = std::move (out);
+            return;
+        }
+        case Edit::silence: for (int ch = 0; ch < chans; ++ch) buf.clear (ch, a, b - a); return;
+        case Edit::fadeIn:  for (int ch = 0; ch < chans; ++ch) buf.applyGainRamp (ch, a, b - a, 0.0f, 1.0f); return;
+        case Edit::fadeOut: for (int ch = 0; ch < chans; ++ch) buf.applyGainRamp (ch, a, b - a, 1.0f, 0.0f); return;
+        case Edit::reverse: if (b > a) buf.reverse (a, b - a); return;
+        case Edit::insert:
+        {
+            if (e.clip == nullptr || e.clip->getNumSamples() == 0) return;
+            const auto clip = resampleBuffer (*e.clip, e.clipRate, sr);
+            const int c = clip.getNumSamples();
+            juce::AudioBuffer<float> out (chans, n - (b - a) + c);
+            for (int ch = 0; ch < chans; ++ch)
+            {
+                out.copyFrom (ch, 0, buf, ch, 0, a);
+                out.copyFrom (ch, a, clip, juce::jmin (ch, clip.getNumChannels() - 1), 0, c);
+                if (n - b > 0) out.copyFrom (ch, a + c, buf, ch, b, n - b);
+            }
+            buf = std::move (out);
+            return;
+        }
+        default: return;
+    }
+}
+
+juce::ValueTree Edit::toTree() const
+{
+    juce::ValueTree t ("EDIT");
+    t.setProperty ("type", type, nullptr);
+    t.setProperty ("a", a, nullptr);
+    t.setProperty ("b", b, nullptr);
+    if (clip != nullptr && clip->getNumSamples() > 0)
+    {
+        juce::FlacAudioFormat flac;
+        juce::MemoryBlock block;
+        std::unique_ptr<juce::OutputStream> stream = std::make_unique<juce::MemoryOutputStream> (block, false);
+        if (auto w = flac.createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (clipRate)
+                                                       .withNumChannels (clip->getNumChannels()).withBitsPerSample (24)))
+        {
+            w->writeFromAudioSampleBuffer (*clip, 0, clip->getNumSamples());
+            w.reset();
+            t.setProperty ("flac", block.toBase64Encoding(), nullptr);
+            t.setProperty ("rate", clipRate, nullptr);
+        }
+    }
+    return t;
+}
+Edit Edit::fromTree (const juce::ValueTree& t)
+{
+    Edit e;
+    e.type = t.getProperty ("type", 0);
+    e.a = t.getProperty ("a", 0.0);
+    e.b = t.getProperty ("b", 0.0);
+    e.clipRate = t.getProperty ("rate", 44100.0);
+    juce::MemoryBlock block;
+    if (block.fromBase64Encoding (t.getProperty ("flac").toString()) && block.getSize() > 0)
+    {
+        juce::FlacAudioFormat flac;
+        if (auto reader = std::unique_ptr<juce::AudioFormatReader> (flac.createReaderFor (new juce::MemoryInputStream (block, false), true)))
+        {
+            auto c = std::make_shared<juce::AudioBuffer<float>> (2, (int) reader->lengthInSamples);
+            reader->read (c.get(), 0, (int) reader->lengthInSamples, 0, true, true);
+            if (reader->numChannels == 1) c->copyFrom (1, 0, *c, 0, 0, c->getNumSamples());
+            e.clip = c;
+        }
+    }
+    return e;
 }
 
 // ---- Files --------------------------------------------------------------------------------------------------------------
