@@ -7,13 +7,14 @@ set -euo pipefail
 cd "$(dirname "$0")"
 ROOT="$PWD"
 
-VERSION="1.1.0"
-PRODUCT="Sound Stitch"
+GEN="$(sed -n 's/^set(SS_GEN \([0-9]*\)).*/\1/p' "$(dirname "$0")/CMakeLists.txt")"
+VERSION="$GEN.0.0"
+PRODUCT="Sound Stitch V$GEN"
 JUCE_COMMIT="29396c22c93392d6738e021b83196283d6e4d850"   # JUCE 8.0.12 (as Triad)
 BUILD_DIR="$ROOT/build-mac"
 DEPS_DIR="$ROOT/deps"
 OUT_DIR="$ROOT/Installer"
-PKG_PATH="$OUT_DIR/Sound-Stitch-$VERSION-macOS-AppleSilicon.pkg"
+PKG_PATH="$OUT_DIR/Sound-Stitch-V$GEN-macOS-AppleSilicon.pkg"
 LOG="$ROOT/build-mac.log"
 
 export PATH="/opt/homebrew/bin:/usr/local/bin:/Applications/CMake.app/Contents/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
@@ -109,9 +110,9 @@ component_plist "$AU_ROOT"   "$PKG_WORK/au-components.plist"
 printf '#!/bin/sh\n/usr/bin/killall -9 AudioComponentRegistrar >/dev/null 2>&1 || true\nexit 0\n' > "$PKG_WORK/scripts-au/postinstall"
 chmod 755 "$PKG_WORK/scripts-au/postinstall"
 pkgbuild --quiet --root "$VST3_ROOT" --component-plist "$PKG_WORK/vst3-components.plist" \
-    --identifier audio.thomasross.soundstitch.vst3 --version "$VERSION" --install-location / "$PKG_WORK/components/SoundStitch-VST3.pkg"
+    --identifier audio.thomasross.soundstitch.v$GEN.vst3 --version "$VERSION" --install-location / "$PKG_WORK/components/SoundStitch-VST3.pkg"
 pkgbuild --quiet --root "$AU_ROOT" --component-plist "$PKG_WORK/au-components.plist" --scripts "$PKG_WORK/scripts-au" \
-    --identifier audio.thomasross.soundstitch.au --version "$VERSION" --install-location / "$PKG_WORK/components/SoundStitch-AU.pkg"
+    --identifier audio.thomasross.soundstitch.v$GEN.au --version "$VERSION" --install-location / "$PKG_WORK/components/SoundStitch-AU.pkg"
 
 cat > "$PKG_WORK/resources/welcome.html" <<EOF
 <html><body style="font-family: -apple-system, Helvetica; font-size: 13px;">
@@ -145,13 +146,13 @@ cat > "$PKG_WORK/distribution.xml" <<EOF
     <volume-check><allowed-os-versions><os-version min="12.0"/></allowed-os-versions></volume-check>
     <choices-outline><line choice="au"/><line choice="vst3"/></choices-outline>
     <choice id="au" title="$PRODUCT Audio Unit (AU)" description="Installs $PRODUCT.component in /Library/Audio/Plug-Ins/Components.">
-        <pkg-ref id="audio.thomasross.soundstitch.au"/>
+        <pkg-ref id="audio.thomasross.soundstitch.v$GEN.au"/>
     </choice>
     <choice id="vst3" title="$PRODUCT VST3" description="Installs $PRODUCT.vst3 in /Library/Audio/Plug-Ins/VST3.">
-        <pkg-ref id="audio.thomasross.soundstitch.vst3"/>
+        <pkg-ref id="audio.thomasross.soundstitch.v$GEN.vst3"/>
     </choice>
-    <pkg-ref id="audio.thomasross.soundstitch.au" version="$VERSION" onConclusion="none">SoundStitch-AU.pkg</pkg-ref>
-    <pkg-ref id="audio.thomasross.soundstitch.vst3" version="$VERSION" onConclusion="none">SoundStitch-VST3.pkg</pkg-ref>
+    <pkg-ref id="audio.thomasross.soundstitch.v$GEN.au" version="$VERSION" onConclusion="none">SoundStitch-AU.pkg</pkg-ref>
+    <pkg-ref id="audio.thomasross.soundstitch.v$GEN.vst3" version="$VERSION" onConclusion="none">SoundStitch-VST3.pkg</pkg-ref>
 </installer-gui-script>
 EOF
 rm -f "$PKG_PATH"

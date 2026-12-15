@@ -1,8 +1,16 @@
 cmake_minimum_required(VERSION 3.22)
-project(SoundStitch VERSION 1.1.0 LANGUAGES C CXX)
+# Every new build for Thomas is the next generation: Sound Stitch V2, V3, ... Each is its own plug-in (own name and codes),
+# so a DAW always shows the new one next to the old ones and never mixes them up. Raise SS_GEN for the next version.
+set(SS_GEN 2)
+project(SoundStitch VERSION ${SS_GEN}.0.0 LANGUAGES C CXX)
 # Sound Stitch v1: the hit from one sound and the body from another, stitched in the middle.
 # Built like Triad (JUCE 8.0.12, AU + VST3, Apple Silicon .pkg from Build-Mac.command).
-set(SS_PRODUCT_NAME "Sound Stitch")
+set(SS_PRODUCT_NAME "Sound Stitch V${SS_GEN}")
+if(SS_GEN LESS 10)
+    set(SS_PLUGIN_CODE "SSt${SS_GEN}")
+else()
+    set(SS_PLUGIN_CODE "S${SS_GEN}")
+endif()
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 option(SS_BUILD_TESTS "Build the engine and interface tests" ON)
@@ -27,7 +35,7 @@ set(SS_UI_SOURCES Source/Triad/Look.cpp Source/Triad/Theme.cpp Source/Triad/Sett
     Source/Ui.cpp Source/Panels.cpp Source/PluginEditor.cpp Source/PluginProcessor.cpp)
 set(SS_DEFS JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0
     JUCE_USE_XRANDR=0 JUCE_USE_XINERAMA=0 JUCE_USE_XCURSOR=0 JUCE_USE_XSHM=0 JUCE_USE_XRENDER=0
-    SS_PRODUCT_NAME="${SS_PRODUCT_NAME}" SS_VERSION="${PROJECT_VERSION}")
+    SS_PRODUCT_NAME="${SS_PRODUCT_NAME}" SS_VERSION="${PROJECT_VERSION}" SS_GEN=${SS_GEN})
 
 if(SS_BUILD_PLUGIN)
     set(SS_FORMATS VST3)
@@ -35,8 +43,8 @@ if(SS_BUILD_PLUGIN)
         list(APPEND SS_FORMATS AU)
     endif()
     juce_add_plugin(SoundStitch
-        COMPANY_NAME "Thomas Ross" BUNDLE_ID "audio.thomasross.soundstitch"
-        PLUGIN_MANUFACTURER_CODE Tsrt PLUGIN_CODE SStc
+        COMPANY_NAME "Thomas Ross" BUNDLE_ID "audio.thomasross.soundstitch.v${SS_GEN}"
+        PLUGIN_MANUFACTURER_CODE Tsrt PLUGIN_CODE ${SS_PLUGIN_CODE}
         PRODUCT_NAME "${SS_PRODUCT_NAME}" FORMATS ${SS_FORMATS}
         IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE NEEDS_MIDI_OUTPUT FALSE IS_MIDI_EFFECT FALSE
         EDITOR_WANTS_KEYBOARD_FOCUS FALSE COPY_PLUGIN_AFTER_BUILD FALSE

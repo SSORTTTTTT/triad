@@ -67,6 +67,11 @@ struct SoundStitchEditor::Content final : public juce::Component
         g.setColour (text());
         g.setFont (heading (40.0f));
         g.drawText ("SOUND STITCH", 22, 12, 260, 46, juce::Justification::centredLeft);
+       #ifdef SS_GEN
+        g.setColour (soundColours().c);
+        g.setFont (heading (20.0f));
+        g.drawText ("V" + juce::String (SS_GEN), 236, 14, 40, 22, juce::Justification::centredLeft);
+       #endif
         g.setColour (dim());
         g.setFont (mono (10.5f));
         if (tabs.selected == 0) g.drawText ("SWAP", swap.getX() - 10, swap.getBottom() + 4, swap.getWidth() + 20, 14, juce::Justification::centred);
