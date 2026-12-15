@@ -244,6 +244,7 @@ public:
     void setView (double start, double end);   // samples
     void setViewAnimated (double start, double end);   // eases there over a few frames
     bool isInteracting() const noexcept { return dragMode != 0; }
+    bool instantSwap = false;   // the next new data is drawn straight away, with no fade from the old picture (a live preview)
     void zoomAround (double centre, double factor);
     void zoomIn()  { zoomStep (0.5); }
     void zoomOut() { zoomStep (2.0); }

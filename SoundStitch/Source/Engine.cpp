@@ -527,6 +527,19 @@ juce::AudioBuffer<float> renderBlend (const Sound& a, const Sound& b, const Sett
         (*weights)[(size_t) i] = tot > 1.0e-12f ? (envB + 0.5f * envR) / tot : (i > 0 ? (*weights)[(size_t) i - 1] : 0.5f);
     }
     inf.mixB = weights;
+    {
+        auto parts = std::make_shared<BlendParts>();
+        parts->sr = sr;
+        parts->a.resize ((size_t) L); parts->b.resize ((size_t) L); parts->ring.resize ((size_t) L);
+        for (int i = 0; i < L; ++i)
+        {
+            parts->a[(size_t) i] = s.dryA * 0.5f * (at (ta, 0, i) + at (ta, 1, i));
+            parts->b[(size_t) i] = s.dryB * 0.5f * (at (tb, 0, i) + at (tb, 1, i));
+            parts->ring[(size_t) i] = 0.5f * (ring.getSample (0, i) + ring.getSample (1, i));
+        }
+        parts->mix = s.ringMix; parts->envA = s.envA; parts->envD = s.envD; parts->envS = s.envS; parts->envR = s.envR; parts->outputDb = s.outputDb;
+        inf.blendParts = parts;
+    }
     const int endFade = juce::jmin (L, (int) (0.005 * sr));
     for (int i = 0; i < endFade; ++i)
         for (int ch = 0; ch < 2; ++ch)
@@ -538,6 +551,43 @@ juce::AudioBuffer<float> renderBlend (const Sound& a, const Sound& b, const Sett
     inf.peakDb = juce::Decibels::gainToDecibels (out.getMagnitude (0, out.getNumSamples()), -100.0f);
     return out;
 }
+}
+
+bool BlendParts::usedFor (const Settings& s) const
+{
+    return mix == s.ringMix && envA == s.envA && envD == s.envD && envS == s.envS && envR == s.envR && outputDb == s.outputDb;
+}
+void blendPreview (const BlendParts& p, const Settings& s, std::vector<float>& mono, std::vector<float>& wB)
+{
+    // the same sums as renderBlend, on the mono parts
+    const int L = (int) p.a.size();
+    mono.assign ((size_t) L, 0.0f);
+    wB.assign ((size_t) L, 0.5f);
+    if (L == 0) return;
+    const double sr = p.sr;
+    const double aS = s.envA * 0.001 * sr, dS = s.envD * 0.001 * sr, rS = s.envR * 0.001 * sr;
+    const double relStart = juce::jmax (aS + dS, (double) L - rS);
+    const float mix = juce::jlimit (0.0f, 1.0f, s.ringMix);
+    const float g = juce::Decibels::decibelsToGain (s.outputDb) * p.scale;
+    const float follow = 1.0f - std::exp (-1.0f / (float) (0.004 * sr));
+    const int endFade = juce::jmin (L, (int) (0.005 * sr));
+    float eA = 0.0f, eB = 0.0f, eR = 0.0f;
+    for (int i = 0; i < L; ++i)
+    {
+        double e;
+        if (i < aS) e = i / juce::jmax (1.0, aS);
+        else if (i < aS + dS) e = 1.0 - (1.0 - s.envS) * (i - aS) / juce::jmax (1.0, dS);
+        else e = s.envS;
+        if (i >= relStart) e = s.envS * juce::jmax (0.0, 1.0 - (i - relStart) / juce::jmax (1.0, (double) L - relStart));
+        const float w = (float) e * mix;
+        const float va = p.a[(size_t) i] * (1.0f - w), vb = p.b[(size_t) i] * (1.0f - w), vr = p.ring[(size_t) i] * w;
+        float v = va + vb + vr;
+        if (i >= L - endFade) v *= (float) (L - 1 - i) / (float) endFade;
+        mono[(size_t) i] = v * g;
+        eA += (va * va - eA) * follow; eB += (vb * vb - eB) * follow; eR += (vr * vr - eR) * follow;
+        const float tot = eA + eB + eR;
+        wB[(size_t) i] = tot > 1.0e-12f ? (eB + 0.5f * eR) / tot : (i > 0 ? wB[(size_t) i - 1] : 0.5f);
+    }
 }
 
 // ---- Render ------------------------------------------------------------------------------------------------------------

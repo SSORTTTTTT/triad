@@ -425,6 +425,8 @@ void SoundStitchEditor::syncForTests() { proc.renderNow(); ctx.rendered = proc.g
 ss::ui::WaveView& SoundStitchEditor::combinedWaveForTests() { return content->combined.waveView(); }
 ss::ui::ArcKnob& SoundStitchEditor::keepKnobForTests() { return content->hit.keepKnobForTests(); }
 ss::ui::WaveView& SoundStitchEditor::blendWaveForTests() { return content->blendPanel.waveView(); }
+ss::ui::ArcKnob& SoundStitchEditor::mixKnobForTests() { return content->blendPanel.mixKnobForTests(); }
+bool SoundStitchEditor::blendShowingPreviewForTests() const { return content->blendPanel.showingPreviewForTests(); }
 void SoundStitchEditor::lookChangedForTests()
 {
     look.applyLook();

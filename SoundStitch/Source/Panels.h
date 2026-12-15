@@ -190,6 +190,12 @@ private:
     std::vector<std::pair<juce::String, juce::Rectangle<int>>> groups;
     std::shared_ptr<const SoundStitchProcessor::Rendered> shown;
     bool zoomedOnce = false;
+    void showWave();                                   // the render, or (while Mix / the ADSR / Output move) the instant mix of its parts
+    juce::AudioBuffer<float> preview;
+    bool showingPreview = false;
+public:
+    bool showingPreviewForTests() const noexcept { return showingPreview; }
+    ArcKnob& mixKnobForTests() { return mix; }
 };
 
 // ---- The Effects tab: the combined sound to listen to, the three chains side by side, the selected effect big below ----

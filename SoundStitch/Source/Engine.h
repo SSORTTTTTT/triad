@@ -92,6 +92,16 @@ struct Settings
 };
 
 // The numbers the interface shows next to the result.
+// BLEND, kept apart so the panel can redraw the blend instantly while Mix or the ADSR turns (mono, at the output rate)
+struct BlendParts
+{
+    std::vector<float> a, b, ring;   // A's dry part, B's dry part, the ring part: before the ADSR and Mix
+    double sr = 44100.0;
+    float scale = 1.0f;              // what the effects on the blend and the level stage did to the peak
+    float mix = 0, envA = 0, envD = 0, envS = 0, envR = 0, outputDb = 0;   // what this render used
+    bool usedFor (const Settings&) const;
+};
+
 struct RenderInfo
 {
     double hitNoteHz = 0, bodyNoteHz = 0;   // detected (before shifting)
@@ -107,7 +117,10 @@ struct RenderInfo
     // BLEND: for each output sample, how much of what you hear is B (0 = all A, 1 = all B; the ring-modded part counts
     // as half of each). Smoothed over ~4 ms. The waveform colours itself from it: A's colour, B's colour, mixed like paint.
     std::shared_ptr<const std::vector<float>> mixB;
+    std::shared_ptr<BlendParts> blendParts;   // BLEND only
 };
+// The blend for these settings from its parts: the waveform (mono) and how much of it is B, sample by sample
+void blendPreview (const BlendParts&, const Settings&, std::vector<float>& mono, std::vector<float>& weightsB);
 
 // An edit on a waveform (Edison style). Times in seconds; paste inserts clip at `a` (replacing a..b when b > a).
 struct Edit

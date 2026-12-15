@@ -1458,7 +1458,7 @@ BlendPanel::BlendPanel (Context& c)
         k.setRange (lo, hi, 0.01);
         if (mid > 0) k.setSkewFactorFromMidPoint (mid);
         k.defaultValue = def;
-        k.onValueChange = [this, &k, set] { const float v = (float) k.getValue(); ctx.edit ([set, v] (Settings& s) { set (s, v); }); };
+        k.onValueChange = [this, &k, set] { const float v = (float) k.getValue(); ctx.edit ([set, v] (Settings& s) { set (s, v); }); showWave(); };
         addAndMakeVisible (k);
     };
     setup (attack, 0.1, 2000.0, 40.0, 6.0, [] (Settings& s, float v) { s.envA = v; });
@@ -1477,29 +1477,8 @@ void BlendPanel::refresh()
     const auto& s = ctx.proc.getSettings();
     const auto amber = soundColours().c;
     shown = ctx.rendered;
-    if (shown != nullptr && shown->audio.getNumSamples() > 0 && s.mode == 1)
-    {
-        wave.setAudio (&shown->audio, shown->sampleRate);
-        const double sr = shown->sampleRate, L = shown->audio.getNumSamples();
-        wave.colour = paintMix (soundColours().a, soundColours().b, 0.5f);
-        wave.setMix (shown->info.mixB, soundColours().a, soundColours().b);
-        wave.colourAfter = {};
-        wave.split = -1;
-        wave.snapToZero = s.snapZero;
-        wave.envColour = amber;
-        const double aS = s.envA * 0.001 * sr, dS = s.envD * 0.001 * sr, rS = s.envR * 0.001 * sr;
-        const double relStart = juce::jmax (aS + dS, L - rS);
-        if (! wave.isInteracting())
-            wave.envelope = { { 0.0, 0.0f, false, {} }, { aS, 1.0f, true, "A" }, { aS + dS, s.envS, true, "D" }, { relStart, s.envS, true, "S" }, { L, 0.0f, false, "R" } };
-        if (! zoomedOnce) { wave.showAll(); wave.fitHeight(); zoomedOnce = true; }
-    }
-    else
-    {
-        wave.setAudio (nullptr, 44100.0);
-        wave.setMix (nullptr, {}, {});
-        wave.envelope.clear();
-        zoomedOnce = false;
-    }
+    wave.envColour = amber;
+    showWave();
     keyMode.setSelected (s.keyAuto ? 0 : 1);
     keyBox.setSelectedItemIndex (s.keyNote, juce::dontSendNotification);
     keyBox.setEnabled (s.keyAuto);
@@ -1514,6 +1493,51 @@ void BlendPanel::refresh()
     clearEdits.setButtonText ("Clear " + juce::String ((int) nEdits) + (nEdits == 1 ? " edit" : " edits"));
     resized();
     repaint();
+}
+void BlendPanel::showWave()
+{
+    const auto& s = ctx.proc.getSettings();
+    if (shown == nullptr || shown->audio.getNumSamples() == 0 || s.mode != 1)
+    {
+        wave.setAudio (nullptr, 44100.0);
+        wave.setMix (nullptr, {}, {});
+        wave.envelope.clear();
+        zoomedOnce = false;
+        showingPreview = false;
+        return;
+    }
+    const double sr = shown->sampleRate, L = shown->audio.getNumSamples();
+    const auto* parts = shown->info.blendParts.get();
+    if (parts != nullptr && ! parts->usedFor (s))
+    {
+        // the render for these settings isn't here yet: mix the parts now, every frame, so the waveform morphs with the knob
+        std::vector<float> mono;
+        auto w = std::make_shared<std::vector<float>>();
+        blendPreview (*parts, s, mono, *w);
+        preview.setSize (1, (int) mono.size(), false, false, true);
+        std::copy (mono.begin(), mono.end(), preview.getWritePointer (0));
+        wave.instantSwap = true;
+        wave.setAudio (&preview, sr);
+        wave.setMix (w, soundColours().a, soundColours().b);
+        showingPreview = true;
+    }
+    else
+    {
+        if (showingPreview) wave.instantSwap = false;   // the real render fades in over the preview
+        wave.setAudio (&shown->audio, sr);
+        wave.setMix (shown->info.mixB, soundColours().a, soundColours().b);
+        showingPreview = false;
+    }
+    wave.colour = paintMix (soundColours().a, soundColours().b, 0.5f);
+    wave.colourAfter = {};
+    wave.split = -1;
+    wave.snapToZero = s.snapZero;
+    const double aS = s.envA * 0.001 * sr, dS = s.envD * 0.001 * sr, rS = s.envR * 0.001 * sr;
+    const double relStart = juce::jmax (aS + dS, L - rS);
+    if (! wave.isInteracting())
+        wave.envelope = { { 0.0, 0.0f, false, {} }, { aS, 1.0f, true, "A" }, { aS + dS, s.envS, true, "D" }, { relStart, s.envS, true, "S" }, { L, 0.0f, false, "R" } };
+    if (! zoomedOnce) { wave.showAll(); wave.fitHeight(); zoomedOnce = true; }
+    wave.repaint();
 }
 void BlendPanel::timerCallback()
 {

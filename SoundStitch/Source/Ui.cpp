@@ -1559,7 +1559,8 @@ void WaveView::paint (juce::Graphics& g)
     if (key != layerKey || layer.isNull())
     {
         // the same view with new data (the sound changed): the old picture fades out over the new one
-        if (lookId() != 0 && ! layer.isNull() && viewKey == layerViewKey && ! isInteracting()) { prevLayer = layer; prevAlpha = 1.0f; }
+        if (lookId() != 0 && ! layer.isNull() && viewKey == layerViewKey && ! isInteracting() && ! instantSwap) { prevLayer = layer; prevAlpha = 1.0f; }
+        instantSwap = false;
         layerViewKey = viewKey;
         const int w = juce::jmax (1, juce::roundToInt (getWidth() * scale)), hh = juce::jmax (1, juce::roundToInt (getHeight() * scale));
         layer = juce::Image (juce::Image::ARGB, w, hh, true);

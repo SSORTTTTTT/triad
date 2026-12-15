@@ -24,6 +24,8 @@ public:
     ss::ui::WaveView& combinedWaveForTests();
     ss::ui::ArcKnob& keepKnobForTests();
     ss::ui::WaveView& blendWaveForTests();
+    ss::ui::ArcKnob& mixKnobForTests();
+    bool blendShowingPreviewForTests() const;
     juce::Rectangle<int> presetButtonBoundsForTests() const;
     juce::StringPairArray frameTimesForTests();   // ms: a waveform redraw (first and cached) and one marker drag step
 

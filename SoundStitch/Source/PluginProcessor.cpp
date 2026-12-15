@@ -237,6 +237,21 @@ std::shared_ptr<SoundStitchProcessor::Rendered> SoundStitchProcessor::doRender (
             for (size_t i = 0; i < half->size(); ++i) (*half)[i] = (*info.mixB)[juce::jmin (info.mixB->size() - 1, i * 2)];
             info.mixB = half;
         }
+        if (info.blendParts != nullptr)   // the parts too (display only: a pair average is enough)
+        {
+            auto& p = *info.blendParts;
+            for (auto* v : { &p.a, &p.b, &p.ring })
+            {
+                std::vector<float> h ((size_t) juce::jmax (1, n), 0.0f);
+                for (size_t i = 0; i < h.size(); ++i)
+                {
+                    const size_t j = juce::jmin (v->size() - 1, i * 2), k = juce::jmin (v->size() - 1, i * 2 + 1);
+                    h[i] = v->empty() ? 0.0f : 0.5f * ((*v)[j] + (*v)[k]);
+                }
+                *v = std::move (h);
+            }
+            p.sr = sampleRate;
+        }
         r->info = info;
     }
     else
@@ -246,6 +261,28 @@ std::shared_ptr<SoundStitchProcessor::Rendered> SoundStitchProcessor::doRender (
     if (! edits.empty()) r->info.lengthS = r->audio.getNumSamples() / sampleRate;
     // the last stage: what plays, previews, drags and saves all come from here, so they are the same sound
     ss::applyLevel (r->audio, s.level, r->info);
+    // the blend's parts give the waveform while Mix or the ADSR turns: matched to the peak of what really came out
+    if (r->info.blendParts != nullptr)
+    {
+        auto& p = *r->info.blendParts;
+        if (! edits.empty() || (int) p.a.size() != r->audio.getNumSamples()) r->info.blendParts = nullptr;
+        else
+        {
+            std::vector<float> mono, w;
+            p.scale = 1.0f;
+            ss::blendPreview (p, s, mono, w);
+            float pk = 0.0f, real = 0.0f;
+            for (auto v : mono) pk = juce::jmax (pk, std::abs (v));
+            const int nc = r->audio.getNumChannels();
+            for (int i = 0; i < r->audio.getNumSamples(); ++i)
+            {
+                float m = 0.0f;
+                for (int ch = 0; ch < nc; ++ch) m += r->audio.getSample (ch, i);
+                real = juce::jmax (real, std::abs (m / (float) juce::jmax (1, nc)));
+            }
+            p.scale = pk > 1.0e-9f ? real / pk : 1.0f;
+        }
+    }
     return r;
 }
 

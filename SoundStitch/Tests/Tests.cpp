@@ -944,6 +944,28 @@ static void blendColourTests()
         for (int i = 0; i < juce::jmin (ab.getNumSamples(), ab2.getNumSamples()); ++i) d2 = juce::jmax (d2, (double) std::abs (ab.getSample (0, i) - ab2.getSample (0, i)));
         check (d > 0.01 && d2 < 1.0e-6, "BLEND swap: B x A differs from A x B (AM), and swapping back is the same sound again");
     }
+    // the instant preview while Mix / the ADSR turn: the parts of one render, mixed for other settings, are that sound
+    {
+        Settings s; s.mode = 1; s.ringMix = 0.2f;
+        RenderInfo info;
+        const auto first = render (makeKick(), make808(), s, 44100.0, &info);
+        check (info.blendParts != nullptr && (int) info.blendParts->a.size() == first.getNumSamples(), "BLEND keeps its parts for the live preview");
+        double worst = 0, peak = 0;
+        const Settings before = s;
+        for (float m : { 0.0f, 0.35f, 0.65f, 1.0f })
+        {
+            Settings t = before; t.ringMix = m; t.envD = 60.0f + 300.0f * m; t.envS = 0.3f + 0.5f * m; t.outputDb = -3.0f * m;
+            const auto real = render (makeKick(), make808(), t, 44100.0, nullptr);
+            std::vector<float> mono, w;
+            blendPreview (*info.blendParts, t, mono, w);
+            for (int i = 0; i < juce::jmin (real.getNumSamples(), (int) mono.size()); ++i)
+            {
+                const double r = 0.5 * (real.getSample (0, i) + real.getSample (1, i));
+                worst = juce::jmax (worst, std::abs (r - mono[(size_t) i])); peak = juce::jmax (peak, std::abs (r));
+            }
+        }
+        check (worst < 1.0e-4 * juce::jmax (1.0, peak), "BLEND live preview = the real render at other Mix / ADSR / Output (worst " + juce::String (worst, 7) + ")");
+    }
 }
 
 
@@ -981,9 +1003,15 @@ static int motion6 (const juce::String& a, const juce::String& b, const juce::St
     auto& bw = e->blendWaveForTests();
     bw.setView (0, 1.4 * 44100.0);
     for (int i = 0; i < 12; ++i) shot();
-    auto turn = [&] (float from, float to, int n) { for (int i = 1; i <= n; ++i) { setMix ((float) (from + (to - from) * ease (i / (double) n))); bw.setView (0, 1.4 * 44100.0); shot(); } };
+    // the Mix knob turned the way a hand does: the panel's own live preview, no render between frames
+    auto& mk = e->mixKnobForTests();
+    mk.heldForTests = true;
+    int previewFrames = 0, turnFrames = 0;
+    auto turn = [&] (float from, float to, int n) { for (int i = 1; i <= n; ++i) { mk.setValue (from + (to - from) * ease (i / (double) n), juce::sendNotificationSync); previewFrames += e->blendShowingPreviewForTests() ? 1 : 0; ++turnFrames; bw.setView (0, 1.4 * 44100.0); shot(); } };
     turn (0.0f, 1.0f, 54); for (int i = 0; i < 14; ++i) shot();
     turn (1.0f, 0.35f, 36); for (int i = 0; i < 14; ++i) shot();
+    mk.heldForTests = false;
+    std::cout << "  mix turned: live preview on " << previewFrames << " of " << turnFrames << " frames" << std::endl;
     // 3. KEEP turned slowly left to right and back: markers glide, the stitched sound fades into its new shape
     {
         seq = "7-keep-turn"; frame = 0;
