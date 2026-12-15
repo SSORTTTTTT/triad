@@ -29,7 +29,8 @@ public:
     void rebuild();
     int getIdealHeight() const;
     int selected = 0;
-    std::function<void()> onSelectionChanged, onLayoutChanged;
+    std::function<void()> onSelectionChanged, onLayoutChanged, onUserSelect;
+    bool showSelection = true;
     juce::String splitterTitle;
     juce::Colour colour;
     void resized() override;
@@ -89,7 +90,7 @@ private:
     juce::Component content;
 };
 
-// ---- Sound A (the hit) or Sound B (the body) ----
+// ---- Sound A (the hit) or Sound B (the body): a big Edison-style waveform, CUT / LEVEL / HIT DETECT knobs ----
 class SoundPanel final : public juce::Component, public juce::FileDragAndDropTarget
 {
 public:
@@ -104,21 +105,23 @@ public:
     void fileDragExit (const juce::StringArray&) override { dragOver = false; repaint(); }
     void browse();
     int soundIndex() const;
-    ChainArea& chainArea() { return chains; }
+    WaveView& waveView() { return wave; }
 private:
     Context& ctx;
     const int role;
     bool dragOver = false;
     WaveView wave;
-    FlatButton loadButton { "Replace..." }, zoomOut { "-" }, zoomIn { "+" }, trim { "Trim" }, autoTag { "AUTO-CUT" };
-    ArcKnob k1, k2, k3;
-    ChainArea chains;
+    FlatButton loadButton { "Replace..." }, zoomOut { "-" }, zoomIn { "+" }, autoTag { "AUTO-CUT" }, polarity { juce::String::fromUTF8 ("\xc3\x98") };
+    ArcKnob k1, k2, k3, volume, attack, release, sensitivity;
     std::unique_ptr<juce::FileChooser> chooser;
-    juce::Rectangle<int> waveBox, dropZone;
+    juce::Rectangle<int> header, waveBox, dropZone, knobRow;
+    juce::String lastSoundId;
+    std::vector<std::pair<juce::String, juce::Rectangle<int>>> groups;
     void updateMarkers();
+    ss::Detect& detect (Settings&) const;
 };
 
-// ---- The combined sound ----
+// ---- The combined sound: full width under A and B ----
 class CombinedPanel final : public juce::Component, private juce::Timer
 {
 public:
@@ -126,21 +129,48 @@ public:
     void refresh();
     void paint (juce::Graphics&) override;
     void resized() override;
-    void mouseUp (const juce::MouseEvent&) override;
-    ChainArea& chainArea() { return chains; }
+    WaveView& waveView() { return wave; }
 private:
     void timerCallback() override;
     Context& ctx;
     WaveView wave;
-    FlatButton swap { juce::String::fromUTF8 ("\xe2\x87\x84 Swap A / B") }, loopButton { "Loop" }, playButton { "" };
-    Segmented keyMode { { "Auto", "Manual" }, juce::Colour (0xffe8b15c) };
+    FlatButton zoomOut { "-" }, zoomIn { "+" }, zoomSeam { "Zoom to seam" }, fit { "Fit" }, playButton { "Preview" }, loopButton { "Loop" },
+               clearEdits { "Clear edits" }, matchButton { "Auto-match volume" }, alignButton { "Phase align" }, snapButton { "Snap to zero" };
+    Segmented keyMode { { "AUTO", "MANUAL" }, juce::Colour (0xffe8b15c) };
     juce::ComboBox keyBox;
-    FlatButton aDown { "-" }, aUp { "+" }, bDown { "-" }, bUp { "+" };
-    SwitchCard autoMatch { "Auto-match volume", juce::Colour (0xffe8b15c) }, phaseAlign { juce::String::fromUTF8 ("Phase align"), juce::Colour (0xffe8b15c) };
-    ArcKnob stitch, xfade, balance, output;
-    Segmented subFrom { { "A", "B" }, juce::Colour (0xffe7eae5) }, midFrom { { "A", "B" }, juce::Colour (0xffe7eae5) };
-    ChainArea chains;
-    juce::Rectangle<int> headerArea, keyRow, subRow;
+    ArcKnob xfade, balance, output;
+    Segmented subFrom { { "A", "A + B", "B" }, juce::Colour (0xffe7eae5) }, midFrom { { "A", "A + B", "B" }, juce::Colour (0xffe7eae5) };
+    MixBar subMix, midMix;
+    juce::Rectangle<int> header, controls;
+    std::shared_ptr<const SoundStitchProcessor::Rendered> shown;
+    std::vector<std::pair<juce::String, juce::Rectangle<int>>> groups;
+    bool zoomedOnce = false;
+};
+
+// ---- The Effects tab: the combined sound to listen to, the three chains side by side, the selected effect big below ----
+class EffectsPage final : public juce::Component
+{
+public:
+    explicit EffectsPage (Context&);
+    void refresh();
+    void rebuild();
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void select (int column, int effectIndex);   // tests
+    int effectCount() const;
+private:
+    void showCard();
+    Context& ctx;
+    WaveView strip;
+    FlatButton playButton { "Preview" };
+    std::array<std::unique_ptr<ChainView>, 3> chains;
+    EffectCard card;
+    juce::Viewport cardView;
+    juce::Component cardHolder;
+    int active = 0;
+    std::array<juce::String, 3> signatures;
+    juce::Rectangle<int> stripBox, cardBox;
+    std::array<juce::Rectangle<int>, 3> columns;
     std::shared_ptr<const SoundStitchProcessor::Rendered> shown;
 };
 

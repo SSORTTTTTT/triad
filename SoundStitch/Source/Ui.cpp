@@ -161,6 +161,7 @@ void ArcKnob::paint (juce::Graphics& g)
     g.setColour (dim());
     g.setFont (mono (10.5f));
     g.drawText (getName(), r.removeFromTop (13.0f), juce::Justification::centred);
+    auto noteArea = note.isNotEmpty() ? r.removeFromBottom (12.0f) : juce::Rectangle<float>();
     auto valueArea = r.removeFromBottom (15.0f);
     const float d = juce::jmin (r.getWidth(), r.getHeight()) - 2.0f;
     auto k = r.withSizeKeepingCentre (d, d);
@@ -187,6 +188,12 @@ void ArcKnob::paint (juce::Graphics& g)
     g.setColour (text());
     g.setFont (mono (11.5f));
     g.drawText (format ? format (getValue()) : juce::String (getValue(), 2), valueArea, juce::Justification::centred);
+    if (note.isNotEmpty())
+    {
+        g.setColour (noteColour.isTransparent() ? dim() : noteColour);
+        g.setFont (mono (10.0f));
+        g.drawText (note, noteArea, juce::Justification::centred);
+    }
 }
 void ArcKnob::mouseDoubleClick (const juce::MouseEvent&) { if (onReset) onReset(); else setValue (defaultValue, juce::sendNotificationSync); }
 
@@ -256,6 +263,34 @@ void Segmented::setSelected (int s, bool notify)
     if (notify && onChange) onChange (s);
 }
 
+// ---- MixBar ---------------------------------------------------------------------------------------------------------------------
+MixBar::MixBar() { setMouseCursor (juce::MouseCursor::LeftRightResizeCursor); }
+void MixBar::paint (juce::Graphics& g)
+{
+    auto r = getLocalBounds().toFloat().reduced (0.5f);
+    g.setColour (field());
+    g.fillRoundedRectangle (r, 5.0f);
+    auto fillA = r.withWidth (r.getWidth() * (1.0f - value));
+    g.setColour (a.withAlpha (0.35f));
+    g.fillRoundedRectangle (fillA, 5.0f);
+    g.setColour (b.withAlpha (0.35f));
+    g.fillRoundedRectangle (r.withLeft (fillA.getRight()), 5.0f);
+    g.setColour (line());
+    g.drawRoundedRectangle (r, 5.0f, 1.0f);
+    g.setColour (text());
+    g.fillRect (fillA.getRight() - 1.0f, r.getY() + 2.0f, 2.0f, r.getHeight() - 4.0f);
+    g.setFont (mono (11.0f));
+    const int pb = juce::roundToInt (value * 100.0f);
+    g.drawText ("A " + juce::String (100 - pb) + " / " + juce::String (pb) + " B", getLocalBounds(), juce::Justification::centred);
+}
+void MixBar::mouseDrag (const juce::MouseEvent&)
+{
+    const auto p = getMouseXYRelative();
+    value = juce::jlimit (0.0f, 1.0f, (float) p.x / (float) juce::jmax (1, getWidth()));
+    repaint();
+    if (onChange) onChange (value);
+}
+
 // ---- SwitchCard ------------------------------------------------------------------------------------------------------------------
 SwitchCard::SwitchCard (const juce::String& t, juce::Colour c) : title (t), colour (c) { setMouseCursor (juce::MouseCursor::PointingHandCursor); }
 void SwitchCard::paint (juce::Graphics& g)
@@ -287,235 +322,639 @@ void SwitchCard::mouseUp (const juce::MouseEvent& e)
 }
 
 // ---- WaveView ------------------------------------------------------------------------------------------------------------------
-WaveView::WaveView() { setMouseCursor (juce::MouseCursor::NormalCursor); }
+namespace
+{
+juce::Colour mixTo (juce::Colour c, juce::Colour to, float amount) { return c.interpolatedWith (to, amount); }
+juce::String msLabel (double ms)
+{
+    const double a = std::abs (ms);
+    return juce::String (ms, a < 10 ? 3 : (a < 100 ? 2 : 1)) + " ms";
+}
+}
+
+// The small bar of edit buttons that floats over a selection.
+struct WaveView::EditBar final : public juce::Component
+{
+    explicit EditBar (WaveView& o) : owner (o)
+    {
+        const std::pair<const char*, int> items[] { { "Cut", cut }, { "Copy", copy }, { "Paste", paste }, { "Duplicate", duplicate },
+                                                    { "Delete", remove }, { "Silence", silence }, { "Fade in", fadeIn }, { "Fade out", fadeOut } };
+        const char* tips[] { "Cut  (Cmd+X)", "Copy  (Cmd+C)", "Paste over the selection  (Cmd+V)", "Duplicate: a copy right after it  (Cmd+D)",
+                             "Delete  (Backspace)", "Silence", "Fade in across the selection", "Fade out across the selection" };
+        int k = 0;
+        for (auto& it : items)
+        {
+            auto b = std::make_unique<FlatButton> (it.first);
+            b->textSize = 11.0f;
+            b->setTooltip (tips[k++]);
+            const int cmd = it.second;
+            b->onClick = [this, cmd] { owner.editCommand (cmd); };
+            addAndMakeVisible (*b);
+            buttons.push_back (std::move (b));
+        }
+    }
+    int idealWidth() const
+    {
+        int w = 8;
+        for (auto& b : buttons) w += juce::GlyphArrangement::getStringWidthInt (mono (11.0f), b->getButtonText()) + 18 + 3;
+        return w;
+    }
+    void paint (juce::Graphics& g) override
+    {
+        auto r = getLocalBounds().toFloat();
+        g.setColour (juce::Colours::black.withAlpha (0.35f));
+        g.fillRoundedRectangle (r.translated (0.0f, 3.0f), 7.0f);
+        g.setColour (control());
+        g.fillRoundedRectangle (r.reduced (0.5f), 7.0f);
+        g.setColour (line().brighter (0.15f));
+        g.drawRoundedRectangle (r.reduced (0.5f), 7.0f, 1.0f);
+    }
+    void resized() override
+    {
+        auto r = getLocalBounds().reduced (4);
+        for (auto& b : buttons)
+        {
+            b->setBounds (r.removeFromLeft (juce::GlyphArrangement::getStringWidthInt (mono (11.0f), b->getButtonText()) + 18));
+            r.removeFromLeft (3);
+        }
+        if (! buttons.empty()) buttons[2]->setEnabled (owner.canPaste != nullptr && owner.canPaste());
+    }
+    WaveView& owner;
+    std::vector<std::unique_ptr<FlatButton>> buttons;
+};
+
+WaveView::WaveView()
+{
+    setMouseCursor (juce::MouseCursor::IBeamCursor);
+    setWantsKeyboardFocus (true);
+    editBar = std::make_unique<EditBar> (*this);
+    addChildComponent (*editBar);
+    setTooltip ("Drag to select  |  scroll or pinch to zoom  |  Option + scroll: taller  |  Cmd + drag or the ruler: move  |  right-click for edits");
+}
+WaveView::~WaveView() = default;
+
 void WaveView::setAudio (const juce::AudioBuffer<float>* a, double sr)
 {
-    const bool changed = a != audio || (a != nullptr && audio != nullptr && a->getNumSamples() != audio->getNumSamples());
+    const bool wasEmpty = audio == nullptr || audio->getNumSamples() == 0;
     audio = a;
     rate = sr;
-    if (changed) showAll();
+    rebuildPeaks();
+    const double total = audio != nullptr ? (double) audio->getNumSamples() : 0.0;
+    if (audio == nullptr || total <= 0) { clearSelection(); repaint(); return; }
+    if (wasEmpty) showAll();
+    else setView (viewStart, viewEnd);   // kept, inside the new length
+    if (selEnd > total) { selEnd = total; if (selStart >= selEnd) clearSelection(); }
     repaint();
+}
+void WaveView::rebuildPeaks()
+{
+    monoData.clear(); peaks.clear();
+    if (audio == nullptr || audio->getNumSamples() == 0) return;
+    const int n = audio->getNumSamples(), chans = juce::jmax (1, audio->getNumChannels());
+    monoData.assign ((size_t) n, 0.0f);
+    for (int ch = 0; ch < audio->getNumChannels(); ++ch)
+    {
+        const auto* d = audio->getReadPointer (ch);
+        for (int i = 0; i < n; ++i) monoData[(size_t) i] += d[i] / (float) chans;
+    }
+    peaks.reserve ((size_t) (n / 64 + 1));
+    for (int b = 0; b < n; b += 64)
+    {
+        Peak p { 1.0e9f, -1.0e9f, 0.0f };
+        for (int i = b; i < juce::jmin (n, b + 64); ++i) { const float v = monoData[(size_t) i]; p.lo = juce::jmin (p.lo, v); p.hi = juce::jmax (p.hi, v); p.sq += v * v; }
+        peaks.push_back (p);
+    }
 }
 float WaveView::sampleAt (int i) const
 {
-    if (audio == nullptr || i < 0 || i >= audio->getNumSamples()) return 0.0f;
-    float s = 0;
-    for (int ch = 0; ch < audio->getNumChannels(); ++ch) s += audio->getSample (ch, i);
-    return s / (float) juce::jmax (1, audio->getNumChannels());
+    return (i < 0 || i >= (int) monoData.size()) ? 0.0f : monoData[(size_t) i];
+}
+float WaveView::sincAt (double pos) const
+{
+    // a band-limited value between samples (Blackman-windowed sinc, 9 taps each side): the smooth line a DAW draws
+    const int i = (int) std::floor (pos);
+    const double f = pos - i;
+    if (f < 1.0e-7) return sampleAt (i);
+    double s = 0;
+    for (int k = -8; k <= 9; ++k)
+    {
+        const double x = f - k;
+        const double w = 0.42 + 0.5 * std::cos (juce::MathConstants<double>::pi * x / 9.5) + 0.08 * std::cos (2.0 * juce::MathConstants<double>::pi * x / 9.5);
+        s += sampleAt (i + k) * std::sin (juce::MathConstants<double>::pi * x) / (juce::MathConstants<double>::pi * x) * w;
+    }
+    return (float) s;
 }
 void WaveView::showAll()
 {
     viewStart = 0;
     viewEnd = audio != nullptr ? juce::jmax (64, audio->getNumSamples()) : 1;
+    placeEditBar();
     repaint();
+    if (onViewChanged) onViewChanged();
 }
 void WaveView::setView (double s, double e)
 {
     const double total = audio != nullptr ? (double) audio->getNumSamples() : 1.0;
-    double span = juce::jlimit (16.0, juce::jmax (16.0, total), e - s);
+    double span = juce::jlimit (6.0, juce::jmax (6.0, total), e - s);   // down to a few samples across the whole width
     s = juce::jlimit (0.0, juce::jmax (0.0, total - span), s);
     viewStart = s;
     viewEnd = s + span;
+    placeEditBar();
     repaint();
+    if (onViewChanged) onViewChanged();
 }
 void WaveView::zoomAround (double centre, double factor)
 {
     const double span = (viewEnd - viewStart) * factor;
-    const double t = (centre - viewStart) / juce::jmax (1.0, viewEnd - viewStart);
+    const double t = (centre - viewStart) / juce::jmax (1.0e-9, viewEnd - viewStart);
     setView (centre - span * t, centre - span * t + span);
 }
 juce::String WaveView::zoomText() const
 {
-    if (audio == nullptr) return "1x";
-    const double z = audio->getNumSamples() / juce::jmax (1.0, viewEnd - viewStart);
-    if (z < 10) return juce::String (z, 1).trimCharactersAtEnd ("0").trimCharactersAtEnd (".") + "x";
-    return juce::String (juce::roundToInt (z)) + "x";
+    if (audio == nullptr) return {};
+    const double spp = (viewEnd - viewStart) / juce::jmax (1, getWidth());
+    juce::String t = spp >= 1.0 ? juce::String (juce::roundToInt (spp)) + " samples / px" : juce::String (juce::roundToInt (1.0 / spp)) + " px / sample";
+    if (vZoom > 1.05f) t << "  |  height " << juce::String (vZoom, vZoom < 10 ? 1 : 0) << "x";
+    return t;
+}
+juce::String WaveView::rangeText() const
+{
+    if (audio == nullptr) return {};
+    return msLabel (viewStart / rate * 1000.0).upToLastOccurrenceOf (" ms", false, false) + " - " + msLabel (viewEnd / rate * 1000.0);
+}
+juce::Rectangle<float> WaveView::plotArea() const
+{
+    return getLocalBounds().toFloat().withTrimmedBottom (showRuler ? 18.0f : 0.0f);
 }
 double WaveView::xToSample (float x) const { return viewStart + (viewEnd - viewStart) * (double) x / juce::jmax (1, getWidth()); }
 float WaveView::sampleToX (double s) const { return (float) ((s - viewStart) / juce::jmax (1.0e-9, viewEnd - viewStart) * getWidth()); }
 int WaveView::markerAt (float x) const
 {
     for (int i = (int) markers.size() - 1; i >= 0; --i)
-        if (markers[(size_t) i].draggable && std::abs (sampleToX (markers[(size_t) i].pos) - x) < 7.0f) return i;
+        if (markers[(size_t) i].draggable && ! markers[(size_t) i].ghost && std::abs (sampleToX (markers[(size_t) i].pos) - x) < 7.0f) return i;
     return -1;
+}
+double WaveView::snapped (double s, bool freely) const
+{
+    if (audio == nullptr) return s;
+    s = juce::jlimit (0.0, (double) audio->getNumSamples(), s);
+    if (! snapToZero || freely) return std::round (s);
+    // the sample nearest zero at the closest zero crossing (Option / Alt: place freely)
+    const int c = (int) std::round (s), radius = (int) juce::jmax (4.0, (viewEnd - viewStart) / juce::jmax (1, getWidth()) * 14.0);
+    for (int d = 0; d < radius; ++d)
+        for (int i : { c - d, c + d - 1 })
+        {
+            const float a = sampleAt (i), b = sampleAt (i + 1);
+            if ((a <= 0.0f && b > 0.0f) || (a >= 0.0f && b < 0.0f)) return std::abs (a) <= std::abs (b) ? i : i + 1;
+        }
+    return std::round (s);
 }
 
 void WaveView::paint (juce::Graphics& g)
 {
-    const auto r = getLocalBounds().toFloat();
-    const float mid = r.getCentreY(), half = r.getHeight() * 0.46f;
+    const auto r = plotArea();
+    const float scale = juce::jmax (1.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
+    const float px = 1.0f / scale;                 // one physical pixel
+    const float mid = r.getCentreY(), half = r.getHeight() * 0.47f * vZoom;
+    auto yOf = [&] (float v) { return mid - v * half; };
+
+    // the grid: dB lines and time lines
+    for (float db : { -3.0f, -6.0f, -12.0f, -24.0f })
+    {
+        const float a = juce::Decibels::decibelsToGain (db) * half;
+        if (a > r.getHeight() * 0.5f) continue;
+        g.setColour (line().withAlpha (db == -6.0f ? 0.55f : 0.3f));
+        g.fillRect (r.getX(), std::round ((mid - a) * scale) / scale, r.getWidth(), px);
+        g.fillRect (r.getX(), std::round ((mid + a) * scale) / scale, r.getWidth(), px);
+    }
+    double step = 0.001;
+    const double spanMs = (viewEnd - viewStart) / rate * 1000.0;
+    for (double s : { 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0 })
+        if (spanMs / s <= juce::jmax (4.0, getWidth() / 90.0)) { step = s; break; } else step = s;
+    const double firstMs = std::ceil (viewStart / rate * 1000.0 / step) * step;
+    g.setColour (line().withAlpha (0.28f));
+    for (double ms = firstMs; ms < viewEnd / rate * 1000.0; ms += step)
+        g.fillRect (std::round (sampleToX (ms * rate / 1000.0) * scale) / scale, r.getY(), px, r.getHeight());
+
     for (const auto& s : shades)
     {
         const float x0 = juce::jmax (0.0f, sampleToX (s.from)), x1 = juce::jmin (r.getWidth(), sampleToX (s.to));
-        if (x1 > x0) { g.setColour (s.colour); g.fillRect (x0, 0.0f, x1 - x0, r.getHeight()); }
+        if (x1 > x0) { g.setColour (s.colour); g.fillRect (x0, r.getY(), x1 - x0, r.getHeight()); }
     }
     g.setColour (line());
-    g.drawHorizontalLine ((int) mid, 0.0f, r.getWidth());
-    if (audio != nullptr && audio->getNumSamples() > 0)
+    g.fillRect (r.getX(), std::round (mid * scale) / scale, r.getWidth(), px);
+
+    if (audio != nullptr && ! monoData.empty())
     {
-        const double spp = (viewEnd - viewStart) / juce::jmax (1.0f, r.getWidth());
+        const int cols = (int) std::ceil (r.getWidth() * scale);
+        const double spp = (viewEnd - viewStart) / juce::jmax (1, cols);     // samples per physical pixel
         const auto after = colourAfter.isTransparent() ? colour : colourAfter;
+        auto colourAt = [&] (double s) { return (dimFrom >= 0 && s >= dimFrom && ! colourDim.isTransparent()) ? colourDim : ((split >= 0 && s >= split) ? after : colour); };
+        const juce::Colour bg = field();
         if (spp >= 1.0)
         {
-            juce::Path pa, pb;
-            for (int x = 0; x < (int) r.getWidth(); ++x)
+            // zoomed out: every sample under each physical pixel, min / max, filled from the zero line
+            std::map<juce::uint32, std::array<juce::RectangleList<float>, 3>> lists;   // per colour: body, core, edge
+            for (int c = 0; c < cols; ++c)
             {
-                const int s0 = (int) xToSample ((float) x), s1 = juce::jmax (s0 + 1, (int) xToSample ((float) x + 1.0f));
-                float lo = 0, hi = 0;
-                for (int i = s0; i < s1; i += juce::jmax (1, (s1 - s0) / 64))
+                const double a = viewStart + c * spp, b = viewStart + (c + 1) * spp;
+                const int i0 = juce::jmax (0, (int) a), i1 = juce::jmin ((int) monoData.size(), juce::jmax (i0 + 1, (int) std::ceil (b)));
+                if (i0 >= (int) monoData.size()) break;
+                float lo = 1.0e9f, hi = -1.0e9f; double sq = 0; int cnt = 0;
+                int i = i0;
+                while (i < i1)
                 {
-                    const float v = sampleAt (i);
-                    lo = juce::jmin (lo, v); hi = juce::jmax (hi, v);
+                    if ((i & 63) == 0 && i + 64 <= i1 && (size_t) (i >> 6) < peaks.size())
+                    { const auto& p = peaks[(size_t) (i >> 6)]; lo = juce::jmin (lo, p.lo); hi = juce::jmax (hi, p.hi); sq += p.sq; cnt += 64; i += 64; }
+                    else { const float v = monoData[(size_t) i]; lo = juce::jmin (lo, v); hi = juce::jmax (hi, v); sq += v * v; ++cnt; ++i; }
                 }
-                auto& p = (split >= 0 && s0 >= split) ? pb : pa;
-                p.addRectangle ((float) x, mid - hi * half, 1.0f, juce::jmax (1.0f, (hi - lo) * half));
+                const float x = r.getX() + (float) c * px;
+                const float y1 = yOf (hi), y2 = yOf (lo);
+                auto& l = lists[colourAt (a).getARGB()];
+                const float f1 = juce::jmin (y1, mid), f2 = juce::jmax (y2, mid);
+                l[0].addWithoutMerging ({ x, f1, px, f2 - f1 });
+                if (spp > 40.0)
+                {
+                    const float rr = (float) std::sqrt (sq / juce::jmax (1, cnt)) * half;
+                    const float c1 = juce::jmax (y1, mid - rr), c2 = juce::jmin (y2, mid + rr);
+                    if (c2 > c1) l[1].addWithoutMerging ({ x, c1, px, c2 - c1 });
+                    l[2].addWithoutMerging ({ x, y1 - 0.6f, px, 1.2f });
+                    l[2].addWithoutMerging ({ x, y2 - 0.6f, px, 1.2f });
+                }
+                else
+                    l[2].addWithoutMerging ({ x, y1 - 0.7f, px, (y2 - y1) + 1.4f });   // the edge: a sharp line at least 1.4 px thick
             }
-            g.setColour (colour);
-            g.fillPath (pa);
-            g.setColour (after);
-            g.fillPath (pb);
+            for (auto& [argb, l] : lists)
+            {
+                const juce::Colour col (argb);
+                g.setColour (mixTo (col, bg, 0.5f)); g.fillRectList (l[0]);
+                g.setColour (mixTo (col, bg, 0.2f)); g.fillRectList (l[1]);
+                g.setColour (mixTo (col, juce::Colours::white, 0.12f)); g.fillRectList (l[2]);
+            }
         }
         else
         {
-            // close up: the samples themselves, joined; dots on each sample when very close
-            const int s0 = juce::jmax (0, (int) viewStart - 1), s1 = juce::jmin (audio->getNumSamples() - 1, (int) viewEnd + 1);
-            juce::Path pa, pb;
-            bool startedA = false, startedB = false;
-            for (int i = s0; i <= s1; ++i)
+            // zoomed in: the smooth line between the samples, filled from the zero line
+            std::map<juce::uint32, juce::RectangleList<float>> fills;
+            std::map<juce::uint32, juce::Path> linesByColour;
+            juce::uint32 last = 0;
+            juce::Point<float> prev;
+            for (int c = 0; c <= cols; ++c)
             {
-                const auto pt = juce::Point<float> (sampleToX (i), mid - sampleAt (i) * half);
-                const bool isB = split >= 0 && i >= split;
-                auto& p = isB ? pb : pa;
-                bool& st = isB ? startedB : startedA;
-                if (! st) { p.startNewSubPath (pt); st = true; } else p.lineTo (pt);
-                if (isB && ! startedA) {}
+                const double pos = viewStart + c * spp;
+                const float x = r.getX() + (float) c * px, y = yOf (sincAt (pos));
+                const auto argb = colourAt (pos).getARGB();
+                if (c < cols) fills[argb].addWithoutMerging ({ x, juce::jmin (y, mid), px, std::abs (y - mid) });
+                auto& p = linesByColour[argb];
+                if (c == 0 || argb != last) { p.startNewSubPath (c == 0 ? juce::Point<float> (x, y) : prev); }
+                p.lineTo (x, y);
+                prev = { x, y };
+                last = argb;
             }
-            g.setColour (colour);
-            g.strokePath (pa, juce::PathStrokeType (1.8f));
-            g.setColour (after);
-            g.strokePath (pb, juce::PathStrokeType (1.8f));
-            if (spp < 0.25)
-                for (int i = s0; i <= s1; ++i)
-                {
-                    g.setColour (split >= 0 && i >= split ? after : colour);
-                    g.fillEllipse (sampleToX (i) - 2.5f, mid - sampleAt (i) * half - 2.5f, 5.0f, 5.0f);
-                }
-        }
-        // zero crossings: ticks along the bottom once close enough to see them
-        if (spp < 40.0)
-        {
-            g.setColour (dim().withAlpha (0.8f));
-            const int s0 = juce::jmax (0, (int) viewStart), s1 = juce::jmin (audio->getNumSamples() - 1, (int) viewEnd);
-            for (int i = s0; i < s1; ++i)
+            for (auto& [argb, l] : fills) { g.setColour (mixTo (juce::Colour (argb), bg, 0.5f)); g.fillRectList (l); }
+            for (auto& [argb, p] : linesByColour)
             {
-                const float a = sampleAt (i), b = sampleAt (i + 1);
+                g.setColour (juce::Colour (argb));
+                g.strokePath (p, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            }
+            // every sample as a dot once there is room
+            const double pxPerSample = 1.0 / (spp * scale);
+            if (pxPerSample > 5.0)
+            {
+                const float dot = pxPerSample > 14.0 ? 3.2f : 2.3f;
+                for (int i = juce::jmax (0, (int) viewStart); i <= juce::jmin ((int) monoData.size() - 1, (int) viewEnd + 1); ++i)
+                {
+                    const float x = sampleToX (i), y = yOf (monoData[(size_t) i]);
+                    const auto col = colourAt (i);
+                    g.setColour (mixTo (col, bg, 0.45f));
+                    g.fillRect (x - px * 0.5f, juce::jmin (y, mid), px, std::abs (y - mid));
+                    g.setColour (bg);
+                    g.fillEllipse (x - dot, y - dot, dot * 2.0f, dot * 2.0f);
+                    g.setColour (col);
+                    g.drawEllipse (x - dot, y - dot, dot * 2.0f, dot * 2.0f, 1.4f);
+                }
+            }
+        }
+        // zero crossings: small diamonds on the zero line, once close enough to see them
+        if (spp * scale < 12.0)
+        {
+            juce::Path dia;
+            int count = 0;
+            for (int i = juce::jmax (0, (int) viewStart); i < juce::jmin ((int) monoData.size() - 1, (int) viewEnd + 1) && count < 300; ++i)
+            {
+                const float a = monoData[(size_t) i], b = monoData[(size_t) i + 1];
                 if ((a <= 0.0f && b > 0.0f) || (a >= 0.0f && b < 0.0f))
                 {
                     const float x = sampleToX (i + std::abs (a) / juce::jmax (1.0e-9f, std::abs (a) + std::abs (b)));
-                    g.drawLine (x, r.getBottom() - 7.0f, x, r.getBottom() - 1.0f, 1.2f);
+                    dia.addQuadrilateral (x, mid - 4.0f, x + 3.0f, mid, x, mid + 4.0f, x - 3.0f, mid);
+                    ++count;
                 }
             }
+            g.setColour (text().withAlpha (0.9f));
+            g.fillPath (dia);
         }
     }
+
     // fades (dashed)
     for (const auto& f : fades)
     {
         juce::Path p;
-        for (int k = 0; k <= 24; ++k)
+        for (int k = 0; k <= 32; ++k)
         {
-            const double t = k / 24.0;
+            const double t = k / 32.0;
             const float x = sampleToX (f.from + (f.to - f.from) * t);
             const float gain = (float) (f.out ? 0.5 * (1 + std::cos (juce::MathConstants<double>::pi * t)) : 0.5 * (1 - std::cos (juce::MathConstants<double>::pi * t)));
-            const float y = r.getBottom() - 4.0f - gain * (r.getHeight() - 8.0f);
+            const float y = r.getBottom() - 3.0f - gain * (r.getHeight() - 6.0f);
             if (k == 0) p.startNewSubPath (x, y); else p.lineTo (x, y);
         }
         juce::Path d;
         const float dash[] { 4.0f, 3.0f };
-        juce::PathStrokeType (1.3f).createDashedStroke (d, p, dash, 2);
-        g.setColour (text().withAlpha (0.8f));
+        juce::PathStrokeType (1.5f).createDashedStroke (d, p, dash, 2);
+        g.setColour (f.colour.isTransparent() ? text().withAlpha (0.8f) : f.colour);
         g.fillPath (d);
     }
+
+    // the selection
+    if (hasSelection())
+    {
+        const float x0 = sampleToX (selStart), x1 = sampleToX (selEnd);
+        g.setColour (text().withAlpha (0.11f));
+        g.fillRect (juce::jmax (0.0f, x0), r.getY(), juce::jmin (r.getWidth(), x1) - juce::jmax (0.0f, x0), r.getHeight());
+        g.setColour (text());
+        g.fillRect (x0 - 1.0f, r.getY(), 2.0f, r.getHeight());
+        g.fillRect (x1 - 1.0f, r.getY(), 2.0f, r.getHeight());
+        const juce::String t = "selected " + msLabel (selStart / rate * 1000.0).upToLastOccurrenceOf (" ms", false, false) + " - " + msLabel (selEnd / rate * 1000.0)
+                             + "  |  " + msLabel ((selEnd - selStart) / rate * 1000.0) + "  |  " + juce::String (juce::roundToInt (selEnd - selStart)) + " samples";
+        g.setFont (mono (11.0f));
+        const float w = (float) juce::GlyphArrangement::getStringWidthInt (mono (11.0f), t) + 10.0f;
+        auto box = juce::Rectangle<float> (juce::jlimit (2.0f, juce::jmax (2.0f, r.getWidth() - w - 2.0f), x0 + 4.0f), r.getBottom() - 20.0f, w, 16.0f);
+        g.setColour (field().withAlpha (0.85f));
+        g.fillRoundedRectangle (box, 3.0f);
+        g.setColour (text());
+        g.drawText (t, box, juce::Justification::centred);
+    }
+    else if (cursorPos >= 0 && editable)
+    {
+        juce::Path p, d;
+        const float x = sampleToX (cursorPos);
+        p.startNewSubPath (x, r.getY()); p.lineTo (x, r.getBottom());
+        const float dash[] { 3.0f, 3.0f };
+        juce::PathStrokeType (1.2f).createDashedStroke (d, p, dash, 2);
+        g.setColour (text().withAlpha (0.7f));
+        g.fillPath (d);
+    }
+
+    // markers: a line, a handle at the top and a label
     for (const auto& m : markers)
     {
-        const float x = sampleToX (m.pos);
+        const float x = std::round (sampleToX (m.pos) * scale) / scale;
         if (x < -10 || x > r.getWidth() + 10) continue;
-        g.setColour (m.colour);
-        g.fillRect (x - 1.0f, 0.0f, 2.5f, r.getHeight());
-        if (m.draggable) g.fillRoundedRectangle (x - 6.0f, mid - 10.0f, 12.0f, 20.0f, 3.0f);
+        g.setColour (m.colour.withMultipliedAlpha (m.ghost ? 0.65f : 1.0f));
+        if (m.ghost)
+        {
+            juce::Path p, d;
+            p.startNewSubPath (x, r.getY()); p.lineTo (x, r.getBottom());
+            const float dash[] { 3.0f, 3.0f };
+            juce::PathStrokeType (1.5f).createDashedStroke (d, p, dash, 2);
+            g.fillPath (d);
+        }
+        else
+        {
+            g.fillRect (x - 1.0f, r.getY(), 2.0f, r.getHeight());
+            juce::Path tri;
+            tri.addTriangle (x - 6.0f, r.getY(), x + 6.0f, r.getY(), x, r.getY() + 8.0f);
+            g.fillPath (tri);
+        }
         if (m.label.isNotEmpty())
         {
-            g.setFont (mono (10.5f, true));
-            const float w = (float) juce::GlyphArrangement::getStringWidthInt (mono (10.5f, true), m.label) + 10.0f;
-            auto box = juce::Rectangle<float> (juce::jlimit (0.0f, r.getWidth() - w, x - w * 0.5f), 2.0f, w, 15.0f);
-            g.setColour (m.colour);
-            g.fillRoundedRectangle (box, 3.0f);
-            g.setColour (ink());
+            const auto f = mono (11.0f, ! m.ghost);
+            g.setFont (f);
+            const float w = (float) juce::GlyphArrangement::getStringWidthInt (f, m.label) + 8.0f;
+            const bool left = x + 6.0f + w > r.getWidth();
+            auto box = juce::Rectangle<float> (left ? x - w - 6.0f : x + 6.0f, r.getY() + 2.0f + (float) m.row * 17.0f, w, 15.0f);
+            g.setColour (field().withAlpha (0.82f));
+            g.fillRect (box);
+            g.setColour (m.colour.withMultipliedAlpha (m.ghost ? 0.8f : 1.0f));
             g.drawText (m.label, box, juce::Justification::centred);
         }
     }
     if (playhead >= 0)
     {
         g.setColour (text());
-        g.fillRect (sampleToX (playhead) - 0.5f, 0.0f, 1.5f, r.getHeight());
+        g.fillRect (sampleToX (playhead) - 0.75f, r.getY(), 1.5f, r.getHeight());
     }
     if (showRuler && audio != nullptr)
     {
-        g.setFont (mono (10.0f));
-        g.setColour (dim());
-        const double spanMs = (viewEnd - viewStart) / rate * 1000.0;
-        double step = 0.01;
-        for (double s : { 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 200.0, 500.0 })
-            if (spanMs / s <= 8.0) { step = s; break; } else step = s;
-        const double startMs = std::ceil (viewStart / rate * 1000.0 / step) * step;
-        for (double ms = startMs; ms < viewEnd / rate * 1000.0; ms += step)
+        auto ruler = getLocalBounds().toFloat().removeFromBottom (18.0f);
+        g.setColour (line());
+        g.fillRect (ruler.getX(), ruler.getY(), ruler.getWidth(), px);
+        g.setFont (mono (10.5f));
+        for (double ms = firstMs; ms < viewEnd / rate * 1000.0; ms += step)
         {
             const float x = sampleToX (ms * rate / 1000.0);
-            g.drawText ((step < 1 ? juce::String (ms, 2) : juce::String (juce::roundToInt (ms))) + " ms", (int) x + 3, (int) r.getBottom() - 24, 70, 12, juce::Justification::left);
+            g.setColour (line().brighter (0.2f));
+            g.fillRect (x, ruler.getY(), px, 5.0f);
+            g.setColour (dim());
+            const juce::String t = step < 0.1 ? juce::String (ms, 2) : (step < 1 ? juce::String (ms, 1) : juce::String (juce::roundToInt (ms)));
+            g.drawText (t + " ms", (int) x + 3, (int) ruler.getY() + 2, 80, 15, juce::Justification::left);
         }
     }
+}
+void WaveView::resized() { placeEditBar(); }
+void WaveView::placeEditBar()
+{
+    if (editBar == nullptr) return;
+    const bool show = editable && hasSelection() && dragMode == 0 && onApplyEdit != nullptr;
+    editBar->setVisible (show);
+    if (! show) return;
+    const int w = editBar->idealWidth(), h = 32;
+    const float x0 = sampleToX (selStart);
+    const int x = juce::jlimit (4, juce::jmax (4, getWidth() - w - 4), (int) x0 - 10);
+    editBar->setBounds (x, juce::jmin (54, juce::jmax (4, getHeight() / 2 - 60)), w, h);
+    editBar->resized();
+}
+void WaveView::setSelection (double from, double to)
+{
+    selStart = juce::jmin (from, to);
+    selEnd = juce::jmax (from, to);
+    placeEditBar();
+    repaint();
+}
+void WaveView::clearSelection()
+{
+    selStart = selEnd = 0;
+    placeEditBar();
+    repaint();
+}
+
+void WaveView::editCommand (int command)
+{
+    if (audio == nullptr || monoData.empty()) return;
+    const double total = (double) audio->getNumSamples();
+    const double a = hasSelection() ? selStart : juce::jmax (0.0, cursorPos), b = hasSelection() ? selEnd : a;
+    auto apply = [&] (int type, double from, double to)
+    {
+        ss::Edit e;
+        e.type = type; e.a = from / rate; e.b = to / rate;
+        if (onApplyEdit) onApplyEdit (e);
+    };
+    switch (command)
+    {
+        case selectAll: setSelection (0, total); return;
+        case zoomToSelection: if (hasSelection()) setView (selStart - (selEnd - selStart) * 0.05, selEnd + (selEnd - selStart) * 0.05); return;
+        case copy: if (hasSelection() && onCopy) onCopy (a / rate, b / rate); return;
+        case cut:
+            if (! hasSelection()) return;
+            if (onCopy) onCopy (a / rate, b / rate);
+            apply (ss::Edit::remove, a, b);
+            clearSelection(); cursorPos = a; return;
+        case remove:
+            if (! hasSelection()) return;
+            apply (ss::Edit::remove, a, b);
+            clearSelection(); cursorPos = a; return;
+        case paste:
+        {
+            if (canPaste == nullptr || ! canPaste() || makePaste == nullptr || ! onApplyEdit) return;
+            auto e = makePaste (a / rate, b / rate);
+            const double len = e.clip != nullptr ? e.clip->getNumSamples() * rate / e.clipRate : 0.0;
+            onApplyEdit (e);
+            setSelection (a, a + len);   // the pasted part stays selected
+            return;
+        }
+        case duplicate:
+        {
+            if (! hasSelection() || ! onApplyEdit) return;
+            const int i0 = (int) std::round (a), i1 = (int) std::round (b);
+            auto clip = std::make_shared<juce::AudioBuffer<float>> (2, i1 - i0);
+            for (int ch = 0; ch < 2; ++ch) clip->copyFrom (ch, 0, *audio, juce::jmin (ch, audio->getNumChannels() - 1), i0, i1 - i0);
+            ss::Edit e;
+            e.type = ss::Edit::insert; e.a = e.b = b / rate; e.clip = clip; e.clipRate = rate;
+            onApplyEdit (e);
+            setSelection (b, b + (b - a));   // the copy is selected, ready to duplicate again
+            return;
+        }
+        case silence: if (hasSelection()) apply (ss::Edit::silence, a, b); return;
+        case fadeIn:  if (hasSelection()) apply (ss::Edit::fadeIn, a, b); return;
+        case fadeOut: if (hasSelection()) apply (ss::Edit::fadeOut, a, b); return;
+        case reverse: if (hasSelection()) apply (ss::Edit::reverse, a, b); return;
+        default: return;
+    }
+}
+void WaveView::showMenu()
+{
+    juce::PopupMenu m;
+    const bool sel = hasSelection(), paste_ = canPaste != nullptr && canPaste();
+    const bool ed = editable && onApplyEdit != nullptr;
+    m.addItem (cut, "Cut", ed && sel, false);
+    m.addItem (copy, "Copy", sel && onCopy != nullptr, false);
+    m.addItem (paste, sel ? "Paste over the selection" : "Paste at the cursor", ed && paste_, false);
+    m.addItem (duplicate, "Duplicate", ed && sel, false);
+    m.addItem (remove, "Delete", ed && sel, false);
+    m.addSeparator();
+    m.addItem (silence, "Silence", ed && sel, false);
+    m.addItem (fadeIn, "Fade in", ed && sel, false);
+    m.addItem (fadeOut, "Fade out", ed && sel, false);
+    m.addItem (reverse, "Reverse", ed && sel, false);
+    m.addSeparator();
+    m.addItem (selectAll, "Select all");
+    m.addItem (zoomToSelection, "Zoom to the selection", sel);
+    m.addItem (100, "Show all");
+    juce::Component::SafePointer<WaveView> safe (this);
+    m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [safe] (int r)
+    {
+        if (safe == nullptr || r == 0) return;
+        if (r == 100) safe->showAll(); else safe->editCommand (r);
+    });
+}
+bool WaveView::keyPressed (const juce::KeyPress& k)
+{
+    const auto mods = k.getModifiers();
+    const bool cmd = mods.isCommandDown() && ! mods.isAltDown() && ! mods.isShiftDown();
+    const int c = juce::CharacterFunctions::toLowerCase (k.getTextCharacter() != 0 ? k.getTextCharacter() : (juce::juce_wchar) k.getKeyCode());
+    if (cmd && c == 'c') { editCommand (copy); return true; }
+    if (cmd && c == 'x' && editable) { editCommand (cut); return true; }
+    if (cmd && c == 'v' && editable) { editCommand (paste); return true; }
+    if (cmd && c == 'd' && editable) { editCommand (duplicate); return true; }
+    if (cmd && c == 'a') { editCommand (selectAll); return true; }
+    if ((k.getKeyCode() == juce::KeyPress::backspaceKey || k.getKeyCode() == juce::KeyPress::deleteKey) && editable && hasSelection()) { editCommand (remove); return true; }
+    if (k.getKeyCode() == juce::KeyPress::escapeKey && hasSelection()) { clearSelection(); return true; }
+    return false;   // Cmd+Z and the rest go to the window
 }
 
 void WaveView::mouseDown (const juce::MouseEvent& e)
 {
-    dragging = markerAt ((float) e.x);
+    grabKeyboardFocus();
+    moved = false;
+    if (audio == nullptr) return;
+    if (e.mods.isPopupMenu()) { showMenu(); return; }
+    const float x = (float) e.x;
     panAnchor = e.x;
     panStart = viewStart;
+    if ((dragging = markerAt (x)) >= 0) { dragMode = 1; return; }
+    if (e.mods.isCommandDown() || (showRuler && e.y > getHeight() - 18)) { dragMode = 5; setMouseCursor (juce::MouseCursor::DraggingHandCursor); return; }
+    if (hasSelection() && std::abs (sampleToX (selStart) - x) < 5.0f) { dragMode = 3; return; }
+    if (hasSelection() && std::abs (sampleToX (selEnd) - x) < 5.0f) { dragMode = 4; return; }
+    dragMode = 2;
+    anchor = snapped (xToSample (x), e.mods.isAltDown());
 }
 void WaveView::mouseDrag (const juce::MouseEvent& e)
 {
-    if (dragging >= 0 && audio != nullptr)
+    if (audio == nullptr) return;
+    if (e.getDistanceFromDragStart() > 2) moved = true;
+    const double here = xToSample ((float) e.x);
+    switch (dragMode)
     {
-        double s = juce::jlimit (0.0, (double) audio->getNumSamples() - 1, xToSample ((float) e.x));
-        if (snapToZero && ! e.mods.isAltDown())
+        case 1:
         {
-            // nearest zero crossing (hold Alt / Option to place it freely)
-            const int c = (int) s, radius = (int) juce::jmax (4.0, (viewEnd - viewStart) / juce::jmax (1, getWidth()) * 20.0);
-            for (int d = 0; d < radius; ++d)
-            {
-                bool found = false;
-                for (int i : { c - d, c + d })
-                {
-                    const float a = sampleAt (i), b = sampleAt (i + 1);
-                    if ((a <= 0.0f && b > 0.0f) || (a >= 0.0f && b < 0.0f)) { s = std::abs (a) <= std::abs (b) ? i : i + 1; found = true; break; }
-                }
-                if (found) break;
-            }
+            const double s = snapped (here, e.mods.isAltDown());
+            markers[(size_t) dragging].pos = s;
+            repaint();
+            if (onMarkerMoved) onMarkerMoved (dragging, s);
+            return;
         }
-        markers[(size_t) dragging].pos = s;
-        repaint();
-        if (onMarkerMoved) onMarkerMoved (dragging, s);
-        return;
+        case 2: if (moved) { selStart = juce::jmin (anchor, snapped (here, e.mods.isAltDown())); selEnd = juce::jmax (anchor, snapped (here, e.mods.isAltDown())); repaint(); } return;
+        case 3: { const double s = snapped (here, e.mods.isAltDown()); selStart = juce::jmin (s, selEnd); repaint(); return; }
+        case 4: { const double s = snapped (here, e.mods.isAltDown()); selEnd = juce::jmax (s, selStart); repaint(); return; }
+        case 5:
+        {
+            const double perPixel = (viewEnd - viewStart) / juce::jmax (1, getWidth());
+            setView (panStart - (e.x - panAnchor) * perPixel, panStart - (e.x - panAnchor) * perPixel + (viewEnd - viewStart));
+            return;
+        }
+        default: return;
     }
-    const double perPixel = (viewEnd - viewStart) / juce::jmax (1, getWidth());
-    setView (panStart - (e.x - panAnchor) * perPixel, panStart - (e.x - panAnchor) * perPixel + (viewEnd - viewStart));
 }
-void WaveView::mouseUp (const juce::MouseEvent&) { dragging = -1; }
+void WaveView::mouseUp (const juce::MouseEvent& e)
+{
+    if (dragMode == 2 && ! moved)
+    {
+        // a click: the cursor goes here (paste lands here), the selection is cleared
+        cursorPos = snapped (xToSample ((float) e.x), e.mods.isAltDown());
+        clearSelection();
+    }
+    dragMode = 0;
+    dragging = -1;
+    setMouseCursor (juce::MouseCursor::IBeamCursor);
+    placeEditBar();
+    repaint();
+}
 void WaveView::mouseMove (const juce::MouseEvent& e)
 {
-    setMouseCursor (markerAt ((float) e.x) >= 0 ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::DraggingHandCursor);
+    const float x = (float) e.x;
+    if (markerAt (x) >= 0 || (hasSelection() && (std::abs (sampleToX (selStart) - x) < 5.0f || std::abs (sampleToX (selEnd) - x) < 5.0f)))
+        setMouseCursor (juce::MouseCursor::LeftRightResizeCursor);
+    else if (showRuler && e.y > getHeight() - 18) setMouseCursor (juce::MouseCursor::DraggingHandCursor);
+    else setMouseCursor (juce::MouseCursor::IBeamCursor);
 }
 void WaveView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
 {
+    if (e.mods.isAltDown())
+    {
+        // taller / shorter (vertical zoom)
+        vZoom = juce::jlimit (1.0f, 32.0f, vZoom * (w.deltaY > 0 ? 1.15f : 1.0f / 1.15f));
+        repaint();
+        return;
+    }
     if (std::abs (w.deltaX) > std::abs (w.deltaY) || e.mods.isShiftDown())
     {
         const double span = viewEnd - viewStart;
@@ -523,10 +962,22 @@ void WaveView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheel
         setView (viewStart + move, viewStart + move + span);
         return;
     }
-    zoomAround (xToSample ((float) e.x), w.deltaY > 0 ? 0.8 : 1.25);
+    zoomAround (xToSample ((float) e.x), w.isSmooth ? std::exp (-w.deltaY * 2.5) : (w.deltaY > 0 ? 0.8 : 1.25));
+}
+void WaveView::fitHeight()
+{
+    float pk = 0.0f;
+    for (int i = juce::jmax (0, (int) viewStart); i < juce::jmin ((int) monoData.size(), (int) viewEnd + 1); ++i) pk = juce::jmax (pk, std::abs (monoData[(size_t) i]));
+    vZoom = pk > 1.0e-6f ? juce::jlimit (1.0f, 64.0f, 0.8f / pk) : 1.0f;
+    repaint();
 }
 void WaveView::mouseMagnify (const juce::MouseEvent& e, float scale) { zoomAround (xToSample ((float) e.x), 1.0 / juce::jmax (0.1f, scale)); }
-void WaveView::mouseDoubleClick (const juce::MouseEvent&) { if (onDoubleClick) onDoubleClick(); else showAll(); }
+void WaveView::mouseDoubleClick (const juce::MouseEvent&)
+{
+    if (onDoubleClick) onDoubleClick();
+    else { vZoom = 1.0f; showAll(); }
+}
+
 
 // ---- EqGraph ---------------------------------------------------------------------------------------------------------------------
 EqGraph::EqGraph() {}

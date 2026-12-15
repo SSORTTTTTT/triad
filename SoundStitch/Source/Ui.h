@@ -55,6 +55,8 @@ public:
     void mouseDoubleClick (const juce::MouseEvent&) override;
     double defaultValue = 0.0;
     std::function<void()> onReset;   // double-click: this instead of the default value (e.g. back to auto)
+    juce::String note;               // a small line under the value ("auto", "was 46 ms", "1-250 ms")
+    juce::Colour noteColour;
 };
 
 // A flat button in the mockups' style: mono text; `lit` fills it with its colour.
@@ -69,7 +71,7 @@ public:
 };
 
 // A row of choices (Auto | Manual, A | B, 2 bands | 3 bands).
-class Segmented final : public juce::Component
+class Segmented final : public juce::Component, public juce::SettableTooltipClient
 {
 public:
     Segmented (juce::StringArray options, juce::Colour);
@@ -82,6 +84,20 @@ public:
     juce::StringArray options;
 private:
     int selected = 0;
+};
+
+// A thin bar you drag left / right: how much of a blend is B ("mix 30 / 70").
+class MixBar final : public juce::Component
+{
+public:
+    MixBar();
+    float value = 0.5f;          // 0 = all A .. 1 = all B
+    juce::Colour a, b;
+    std::function<void (float)> onChange;
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent& e) override { mouseDrag (e); }
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override { value = 0.5f; repaint(); if (onChange) onChange (value); }
 };
 
 // An on/off switch with a title and a line under it (Auto-match volume, Phase align).
@@ -97,12 +113,15 @@ public:
     std::function<void (bool)> onChange;
 };
 
-// ---- The waveform (Edison-style): zooms from the whole sound down to single samples, shows zero crossings when close,
-// and has cut lines you drag (snapping to the nearest zero crossing).
-class WaveView final : public juce::Component
+// ---- The waveform (Edison-style). Drawn for every physical pixel of the screen (Retina): zoomed out, the exact min / max
+// of every sample filled from the zero line with a sharp edge; zoomed in, a smooth band-limited line through the samples;
+// all the way in, every sample as a dot. Drag to select, then cut / copy / paste / duplicate / delete / silence / fade.
+class WaveView final : public juce::Component, public juce::SettableTooltipClient
 {
 public:
     WaveView();
+    ~WaveView() override;
+    // Shows a buffer. The view stays where it is (kept inside the new length); call showAll() or setView() to move it.
     void setAudio (const juce::AudioBuffer<float>* audio, double sampleRate);
     struct Marker
     {
@@ -110,31 +129,48 @@ public:
         juce::Colour colour;
         juce::String label;
         bool draggable = true;
+        int row = 0;               // label row (0 = top)
+        bool ghost = false;        // dashed (an old position, for reference)
     };
     std::vector<Marker> markers;
     struct Shade { double from = 0, to = 0; juce::Colour colour; };
     std::vector<Shade> shades;
-    struct Fade { double from = 0, to = 0; bool out = true; };   // drawn dashed
+    struct Fade { double from = 0, to = 0; bool out = true; juce::Colour colour; };   // drawn dashed
     std::vector<Fade> fades;
     // Colour runs: the waveform drawn in colour A up to `split`, colour B after (the combined sound).
-    juce::Colour colour { 0xff9bd85c }, colourAfter;
-    double split = -1;
+    juce::Colour colour { 0xff9bd85c }, colourAfter, colourDim;   // colourDim: drawn after `dimFrom` (the part not used)
+    double split = -1, dimFrom = -1;
     double playhead = -1;          // samples
-    bool snapToZero = true, showRuler = false;
+    bool snapToZero = true, showRuler = true, editable = true;
+    float vZoom = 1.0f;            // vertical zoom (Option + scroll)
     std::function<void (int markerIndex, double samples)> onMarkerMoved;
-    std::function<void()> onDoubleClick;
+    std::function<void()> onDoubleClick, onViewChanged;
+
+    // editing: the view builds the edit; the owner applies it (and keeps the clipboard)
+    std::function<void (const ss::Edit&)> onApplyEdit;
+    std::function<void (double fromSeconds, double toSeconds)> onCopy;
+    std::function<bool()> canPaste;
+    std::function<ss::Edit (double fromSeconds, double toSeconds)> makePaste;
+    bool hasSelection() const noexcept { return selEnd > selStart; }
+    void setSelection (double from, double to);   // samples
+    void clearSelection();
+    void editCommand (int command);               // one of the Command values below
+    enum Command { cut = 1, copy, paste, duplicate, remove, silence, fadeIn, fadeOut, reverse, selectAll, zoomToSelection };
 
     void setView (double start, double end);   // samples
     void zoomAround (double centre, double factor);
-    void zoomIn()  { zoomAround (viewCentre(), 0.5); }
+    void zoomIn()  { zoomAround (hasSelection() ? (selStart + selEnd) * 0.5 : viewCentre(), 0.5); }
     void zoomOut() { zoomAround (viewCentre(), 2.0); }
     void showAll();
+    void fitHeight();   // vertical zoom so what is in view fills the height
     double viewCentre() const { return (viewStart + viewEnd) * 0.5; }
     double getViewStart() const noexcept { return viewStart; }
     double getViewEnd() const noexcept { return viewEnd; }
-    juce::String zoomText() const;   // "8x", "1 sample"
+    juce::String zoomText() const;   // "8x", "35 px / sample"
+    juce::String rangeText() const;  // "0 - 700 ms"
 
     void paint (juce::Graphics&) override;
+    void resized() override;
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
@@ -142,15 +178,30 @@ public:
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     void mouseMagnify (const juce::MouseEvent&, float scale) override;
     void mouseDoubleClick (const juce::MouseEvent&) override;
+    bool keyPressed (const juce::KeyPress&) override;
 private:
+    struct EditBar;
     double xToSample (float x) const;
     float sampleToX (double s) const;
     int markerAt (float x) const;
     float sampleAt (int i) const;
+    float sincAt (double pos) const;
+    double snapped (double s, bool freely) const;
+    juce::Rectangle<float> plotArea() const;
+    void showMenu();
+    void placeEditBar();
+    void rebuildPeaks();
     const juce::AudioBuffer<float>* audio = nullptr;
     double rate = 44100.0, viewStart = 0, viewEnd = 1;
-    int dragging = -1;
+    int dragging = -1;           // marker
+    int dragMode = 0;            // 0 none, 1 marker, 2 select, 3 selection start edge, 4 selection end edge, 5 pan
+    double selStart = 0, selEnd = 0, anchor = 0, cursorPos = -1;
     double panAnchor = 0, panStart = 0;
+    bool moved = false;
+    std::vector<float> monoData; // the audio as one channel
+    struct Peak { float lo, hi, sq; };
+    std::vector<Peak> peaks;     // per 64 samples
+    std::unique_ptr<EditBar> editBar;
 };
 
 // ---- An EQ curve with numbered nodes (EQ Eight's numbering, in a small Kilohearts-size box) ----

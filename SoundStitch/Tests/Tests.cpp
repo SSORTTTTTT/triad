@@ -458,10 +458,11 @@ static void interfaceTests (const juce::String& snapshotFolder)
     check (ed != nullptr, "editor opens");
     if (auto* e = dynamic_cast<SoundStitchEditor*> (ed.get()))
     {
+        e->setUiScale (1.0f);
         e->selectEffectForTests (1, 1);
         juce::Thread::sleep (50);
         for (int i = 0; i < 3; ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (30);
-        auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+        auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);   // a Retina screen
         juce::File out (snapshotFolder + "/SoundStitch-main.png");
         out.deleteFile();
         juce::FileOutputStream fos (out);
@@ -472,7 +473,7 @@ static void interfaceTests (const juce::String& snapshotFolder)
             auto im = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
             view();
             for (int i = 0; i < 3; ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (30);
-            im = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+            im = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
             juce::File f (snapshotFolder + "/SoundStitch-" + name + ".png");
             f.deleteFile();
             juce::FileOutputStream fo (f);

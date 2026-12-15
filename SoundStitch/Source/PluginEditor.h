@@ -1,8 +1,9 @@
 #pragma once
 #include "Panels.h"
 
-// Sound Stitch's window: the top bar, Sound A (the hit), the combined sound, Sound B (the body), the export bar, and
-// the screens laid over them (Splitter, Trim, Colors & settings, the Triad theme editor).
+// Sound Stitch's window: the top bar (MAIN | EFFECTS, undo, presets), the MAIN page (Sound A and Sound B on top, the
+// combined sound under them, the export bar), the EFFECTS page, and the screens laid over them (Splitter, Colors &
+// settings, the Triad theme editor). Cmd+Z undo / redo the last change, Cmd+Option+Z step back, Cmd+Shift+Z forward.
 class SoundStitchEditor final : public juce::AudioProcessorEditor, private juce::ChangeListener
 {
 public:
@@ -14,9 +15,11 @@ public:
 
     // tests
     void selectEffectForTests (int panel, int index);
+    void showTab (int tab);   // 0 MAIN, 1 EFFECTS
+    bool keyPressed (const juce::KeyPress&) override;
     std::vector<std::pair<juce::String, std::function<void()>>> snapshotViewsForTests();
 
-    static constexpr int baseWidth = 1360, baseHeight = 880;
+    static constexpr int baseWidth = 1440, baseHeight = 900;
 private:
     struct Content;
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
