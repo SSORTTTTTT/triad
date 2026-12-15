@@ -18,6 +18,11 @@ public:
     void showTab (int tab);   // 0 STITCH, 1 BLEND, 2 FX
     bool keyPressed (const juce::KeyPress&) override;
     std::vector<std::pair<juce::String, std::function<void()>>> snapshotViewsForTests();
+    void showStitchForTests();
+    void lookChangedForTests();
+    void syncForTests();                                  // render now and let every panel re-read it
+    ss::ui::WaveView& combinedWaveForTests();
+    juce::Rectangle<int> presetButtonBoundsForTests() const;
     juce::StringPairArray frameTimesForTests();   // ms: a waveform redraw (first and cached) and one marker drag step
 
     static constexpr int baseWidth = 1440, baseHeight = 900;
@@ -31,7 +36,7 @@ private:
     void showPresetMenu();
 
     SoundStitchProcessor& proc;
-    triad::ui::TriadLook look;
+    ss::ui::StitchLook look;
     std::unique_ptr<triad::ui::ThemeWatcher> themeWatcher;
     ss::ui::Context ctx;
     std::unique_ptr<Content> content;

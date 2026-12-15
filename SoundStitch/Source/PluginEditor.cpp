@@ -10,6 +10,7 @@ struct TabBar final : public juce::Component
     juce::String effectsCount;
     void paint (juce::Graphics& g) override
     {
+        if (lookId() != 0) { paintLook (g); return; }
         auto r = getLocalBounds().toFloat().reduced (0.5f);
         g.setColour (field());
         g.fillRoundedRectangle (r, 7.0f);
@@ -28,6 +29,38 @@ struct TabBar final : public juce::Component
             g.setColour (i == selected ? text() : dim());
             g.setFont (heading (19.0f));
             g.drawText (i == 0 ? juce::String ("STITCH") : (i == 1 ? juce::String ("BLEND") : "FX" + (effectsCount.isNotEmpty() ? "  " + effectsCount : juce::String())),
+                        tab (i), juce::Justification::centred);
+        }
+    }
+    void paintLook (juce::Graphics& g)
+    {
+        const auto& l = ss::ui::look();
+        auto r = getLocalBounds().toFloat().reduced (0.5f);
+        const float rad = r.getHeight() * 0.5f;
+        g.setColour (l.light ? juce::Colour (0xffdcdee2) : field());
+        g.fillRoundedRectangle (r, rad);
+        g.setColour (l.light ? juce::Colours::black.withAlpha (0.05f) : juce::Colours::white.withAlpha (0.06f));
+        g.drawRoundedRectangle (r, rad, 1.0f);
+        for (int i = 0; i < 3; ++i)
+        {
+            auto t = tab (i).toFloat();
+            const bool on = i == selected;
+            if (on)
+            {
+                if (l.light) { g.setColour (juce::Colours::black.withAlpha (0.08f)); g.fillRoundedRectangle (t.translated (0.0f, 1.0f), t.getHeight() * 0.5f); }
+                juce::ColourGradient cg (l.light ? juce::Colours::white : control().brighter (0.14f), t.getX(), t.getY(),
+                                         l.light ? juce::Colour (0xfff3f3f5) : control(), t.getX(), t.getBottom(), false);
+                g.setGradientFill (cg);
+                g.fillRoundedRectangle (t, t.getHeight() * 0.5f);
+                if (! l.light) { g.setColour (juce::Colours::white.withAlpha (0.1f)); g.drawRoundedRectangle (t.reduced (0.5f), t.getHeight() * 0.5f, 1.0f); }
+                const auto dot = lookColour (soundColours().c);
+                if (l.glow) drawGlow (g, { t.getX() + 19.0f, t.getCentreY() }, 9.0f, dot, 0.6f);
+                g.setColour (dot);
+                g.fillEllipse (t.getX() + 16.0f, t.getCentreY() - 3.0f, 6.0f, 6.0f);
+            }
+            g.setColour (on ? text() : dim());
+            g.setFont (ss::ui::body (15.0f, true));
+            g.drawText (i == 0 ? juce::String ("Stitch") : (i == 1 ? juce::String ("Blend") : "Effects" + (effectsCount.isNotEmpty() ? "  " + effectsCount : juce::String())),
                         tab (i), juce::Justification::centred);
         }
     }
@@ -61,8 +94,53 @@ struct SoundStitchEditor::Content final : public juce::Component
         swap.textSize = 20.0f;
         swap.setTooltip ("Swap A and B: the hit comes from the other sound (each keeps its own effects)");
     }
+    void paintLookPage (juce::Graphics& g)
+    {
+        const auto& l = ss::ui::look();
+        // the room: dark, with a soft light from the top left (Porcelain: daylight from above)
+        juce::ColourGradient bg (l.page.brighter (l.light ? 0.04f : 0.06f), 0.0f, 0.0f, l.page.darker (l.light ? 0.06f : 0.2f), 0.0f, (float) getHeight(), false);
+        g.setGradientFill (bg);
+        g.fillAll();
+        if (! l.light)
+        {
+            const auto lightCol = colourLight() ? lookColour (soundColours().c) : juce::Colours::white;
+            juce::ColourGradient lamp (lightCol.withAlpha (colourLight() ? 0.06f : 0.05f), getWidth() * 0.3f, 0.0f,
+                                       lightCol.withAlpha (0.0f), getWidth() * 0.3f + getWidth() * 0.7f, 0.0f, true);
+            g.setGradientFill (lamp);
+            g.fillAll();
+        }
+        // soft shadows under the panels
+        for (auto* p : std::initializer_list<juce::Component*> { &hit, &body, &combined, &blendA, &blendB, &blendPanel, &exportBar, &effects })
+        {
+            if (! p->isVisible() || p == &effects) continue;
+            auto b = p->getBounds().toFloat();
+            for (int i = 1; i <= 6; ++i)
+            {
+                g.setColour (juce::Colours::black.withAlpha ((l.light ? 0.035f : 0.06f) / (float) i * 2.0f));
+                g.fillRoundedRectangle (b.expanded ((float) i * 1.6f).translated (0.0f, (float) i * 1.2f + 1.0f), l.radius + (float) i * 1.6f);
+            }
+        }
+        // the mark: two short strokes meeting (a stitch), then the name
+        const auto ca = lookColour (soundColours().a), cb = lookColour (soundColours().b);
+        if (l.glow) { drawGlow (g, { 34.0f, 33.0f }, 16.0f, ca, 0.35f); drawGlow (g, { 46.0f, 40.0f }, 16.0f, cb, 0.35f); }
+        g.setColour (ca); g.fillRoundedRectangle (26.0f, 30.0f, 15.0f, 5.0f, 2.5f);
+        g.setColour (cb); g.fillRoundedRectangle (38.0f, 37.0f, 15.0f, 5.0f, 2.5f);
+        g.setColour (text());
+        g.setFont (ss::ui::body (21.0f, true));
+        g.drawText ("Sound Stitch", 64, 14, 190, 42, juce::Justification::centredLeft);
+       #ifdef SS_GEN
+        g.setColour (dim());
+        g.setFont (ss::ui::body (12.0f));
+        g.drawText ("V" + juce::String (SS_GEN), 64 + juce::GlyphArrangement::getStringWidthInt (ss::ui::body (21.0f, true), "Sound Stitch") + 8, 18, 40, 38, juce::Justification::centredLeft);
+       #endif
+        g.setColour (dim());
+        g.setFont (ss::ui::body (11.0f));
+        if (tabs.selected == 0) g.drawText ("Swap", swap.getX() - 10, swap.getBottom() + 4, swap.getWidth() + 20, 14, juce::Justification::centred);
+        if (tabs.selected == 1) g.drawText ("A x B", times.getX() - 10, times.getBottom() + 4, times.getWidth() + 20, 14, juce::Justification::centred);
+    }
     void paint (juce::Graphics& g) override
     {
+        if (lookId() != 0) { paintLookPage (g); return; }
         g.fillAll (page());
         g.setColour (text());
         g.setFont (heading (40.0f));
@@ -79,8 +157,9 @@ struct SoundStitchEditor::Content final : public juce::Component
     }
     void resized() override
     {
-        auto r = getLocalBounds().reduced (22, 0);
-        auto top = r.removeFromTop (66).withTrimmedTop (14).withTrimmedBottom (10);
+        const bool lk = lookId() != 0;
+        auto r = getLocalBounds().reduced (lk ? 26 : 22, 0);
+        auto top = r.removeFromTop (lk ? 70 : 66).withTrimmedTop (14).withTrimmedBottom (lk ? 12 : 10);
         top.removeFromLeft (262);
         tabs.setBounds (top.removeFromLeft (330).withSizeKeepingCentre (330, 40));
         settings.setBounds (top.removeFromRight (176).withSizeKeepingCentre (176, 32));
@@ -94,21 +173,21 @@ struct SoundStitchEditor::Content final : public juce::Component
         redoButton.setBounds (top.removeFromRight (62).withSizeKeepingCentre (62, 32));
         top.removeFromRight (6);
         undoButton.setBounds (top.removeFromRight (62).withSizeKeepingCentre (62, 32));
-        r.removeFromBottom (12);
+        r.removeFromBottom (lk ? 18 : 12);
         auto page_ = r;
-        exportBar.setBounds (r.removeFromBottom (52));
-        r.removeFromBottom (10);
+        exportBar.setBounds (r.removeFromBottom (lk ? 56 : 52));
+        r.removeFromBottom (lk ? 16 : 10);
         // A and B side by side on top, the combined sound full width under them
-        auto row = r.removeFromTop (r.getHeight() * 47 / 100);
-        const int swapW = 44;
-        const int side = (row.getWidth() - swapW - 20) / 2;
+        auto row = r.removeFromTop (r.getHeight() * (lk ? 48 : 47) / 100);
+        const int swapW = lk ? 34 : 44;
+        const int side = (row.getWidth() - swapW - (lk ? 16 : 20)) / 2;
         hit.setBounds (row.removeFromLeft (side));
         blendA.setBounds (hit.getBounds());
         body.setBounds (row.removeFromRight (side));
         blendB.setBounds (body.getBounds());
-        swap.setBounds (row.withSizeKeepingCentre (swapW, 44).translated (0, -10));
+        swap.setBounds (row.withSizeKeepingCentre (swapW, lk ? 34 : 44).translated (0, -10));
         times.setBounds (swap.getBounds());
-        r.removeFromTop (10);
+        r.removeFromTop (lk ? 16 : 10);
         combined.setBounds (r);
         blendPanel.setBounds (r);
         effects.setBounds (page_.withTrimmedBottom (0));
@@ -144,6 +223,7 @@ struct SoundStitchEditor::Content final : public juce::Component
 SoundStitchEditor::SoundStitchEditor (SoundStitchProcessor& p)
     : juce::AudioProcessorEditor (p), proc (p), ctx { p, {}, {}, {}, {}, {} }
 {
+    look.applyLook();
     setLookAndFeel (&look);
     ctx.rendered = proc.getRenderedResult();
     ctx.refresh = [this] { refreshAll(); };
@@ -176,7 +256,7 @@ SoundStitchEditor::SoundStitchEditor (SoundStitchProcessor& p)
     setWantsKeyboardFocus (true);
     themeWatcher = std::make_unique<triad::ui::ThemeWatcher> ([this]
     {
-        look.applyTheme();
+        look.applyLook();
         sendLookAndFeelChange();
         refreshAll();
     });
@@ -337,6 +417,17 @@ void SoundStitchEditor::selectEffectForTests (int panel, int index)
     content->effects.select (panel, index);
 }
 
+void SoundStitchEditor::syncForTests() { proc.renderNow(); ctx.rendered = proc.getRenderedResult(); refreshAll(); }
+ss::ui::WaveView& SoundStitchEditor::combinedWaveForTests() { return content->combined.waveView(); }
+void SoundStitchEditor::lookChangedForTests()
+{
+    look.applyLook();
+    sendLookAndFeelChange();
+    ss::ui::relayoutAll (*this);
+    refreshAll();
+}
+void SoundStitchEditor::showStitchForTests() { closeOverlay(); showTab (0); content->combined.zoomToSeamForTests(); }
+juce::Rectangle<int> SoundStitchEditor::presetButtonBoundsForTests() const { return getLocalArea (&content->presetButton, content->presetButton.getLocalBounds()); }
 std::vector<std::pair<juce::String, std::function<void()>>> SoundStitchEditor::snapshotViewsForTests()
 {
     return {

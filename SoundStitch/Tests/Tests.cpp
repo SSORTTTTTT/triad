@@ -711,6 +711,185 @@ static int nullFiles (const juce::String& a, const juce::String& b)
     return 0;
 }
 
+
+// --looks kick.wav body.wav outdir: the plug-in in each look, with real sounds (STITCH, BLEND, effects, and the preset menu open)
+static int lookShots (const juce::String& a, const juce::String& b, const juce::String& outDir)
+{
+    using namespace ss::ui;
+    juce::ScopedJuceInitialiser_GUI gui;
+    SoundStitchProcessor p; juce::String err;
+    p.loadSound (0, juce::File (a), err); p.loadSound (1, juce::File (b), err);
+    p.edit ([] (Settings& s) { s.keyAuto = false; s.volDbA = 12.0f; s.keepMs = 65.9f; s.fadeMs = 6.0f; s.xfadeMs = 24.9f; });
+    p.prepareToPlay (44100.0, 512);
+    p.renderNow();
+    std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
+    auto* e = dynamic_cast<SoundStitchEditor*> (ed.get());
+    if (e == nullptr) return 1;
+    e->setUiScale (1.0f);
+    const juce::File dir (outDir); dir.createDirectory();
+    auto pump = [] { for (int i = 0; i < 4; ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (25); };
+    auto save = [&] (const juce::Image& im, const juce::String& name)
+    {
+        auto f = dir.getChildFile (name + ".png"); f.deleteFile();
+        juce::FileOutputStream fo (f); juce::PNGImageFormat png; png.writeImageToStream (im, fo);
+    };
+    const auto views = e->snapshotViewsForTests();
+    auto view = [&] (const juce::String& n) { for (auto& [name, fn] : views) if (name == n) fn(); };
+    for (int lk : { 4, 1, 2, 0 })
+    {
+        setLook (lk);
+        e->lookChangedForTests();
+        relayoutAll (*ed);
+        const auto name = lookNames()[lk];
+        view ("blend"); pump(); save (ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f), name + " 2 Blend");
+        view ("effects-eq"); pump(); save (ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f), name + " 3 Effects");
+        e->showStitchForTests(); pump();
+        auto main = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
+        save (main, name + " 1 Stitch");
+        // the preset menu, open under its button
+        juce::PopupMenu m;
+        m.addSectionHeader ("PRESETS");
+        m.addItem (1, "Init (start fresh)");
+        for (auto n : { "Avalanche x Hijack", "Hard 808 splice", "Punchy kick, long tail", "Soft clip demo" }) m.addItem (10, n, true, juce::String (n) == "Avalanche x Hijack");
+        m.addSeparator();
+        m.addItem (2, "Show presets folder");
+        const auto btn = e->presetButtonBoundsForTests();
+        auto pic = menuPicture (ed->getLookAndFeel(), m, juce::jmax (260, btn.getWidth()), 2.0f, 3);
+        {
+            juce::Graphics g (main);
+            g.setOpacity (1.0f);
+            for (int i = 1; i <= 8; ++i)   // the menu's shadow
+            {
+                g.setColour (juce::Colours::black.withAlpha (0.05f));
+                g.fillRoundedRectangle (juce::Rectangle<float> ((float) btn.getX() * 2.0f, (float) btn.getBottom() * 2.0f + 12.0f, (float) pic.getWidth(), (float) pic.getHeight())
+                                            .expanded ((float) i * 3.0f).translated (0.0f, (float) i * 2.0f), 28.0f + (float) i * 3.0f);
+            }
+            g.setOpacity (1.0f);
+            g.drawImageAt (pic, btn.getX() * 2, btn.getBottom() * 2 + 12);
+        }
+        save (main, name + " 4 Menu open");
+        std::cout << name << " done" << std::endl;
+    }
+    setLook (0);
+    ed.reset();
+    return 0;
+}
+
+
+// --motion kick.wav body.wav outdir: frames of the plug-in in use (Studio look), for GIFs
+static int motionShots (const juce::String& a, const juce::String& b, const juce::String& outDir)
+{
+    using namespace ss::ui;
+    juce::ScopedJuceInitialiser_GUI gui;
+    SoundStitchProcessor p; juce::String err;
+    p.loadSound (0, juce::File (a), err); p.loadSound (1, juce::File (b), err);
+    p.edit ([] (Settings& s) { s.keyAuto = false; s.volDbA = 12.0f; s.keepMs = 65.9f; s.fadeMs = 6.0f; s.xfadeMs = 24.9f; });
+    p.prepareToPlay (44100.0, 512);
+    p.renderNow();
+    setLook (4);
+    std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
+    auto* e = dynamic_cast<SoundStitchEditor*> (ed.get());
+    if (e == nullptr) return 1;
+    e->setUiScale (1.0f);
+    e->lookChangedForTests();
+    e->showStitchForTests();
+    const juce::File dir (outDir); dir.createDirectory();
+    int frame = 0; juce::String seq;
+    auto shot = [&]
+    {
+        auto im = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+        auto f = dir.getChildFile (seq + juce::String::formatted ("_%04d.png", frame++)); f.deleteFile();
+        juce::FileOutputStream fo (f); juce::PNGImageFormat png; png.writeImageToStream (im, fo);
+    };
+    auto ease = [] (double t) { return t < 0.5 ? 4 * t * t * t : 1 - std::pow (-2 * t + 2, 3) / 2; };
+    const auto& rr = *p.getRenderedResult();
+    const double sr = rr.sampleRate, seam = rr.info.stitchSample, len = rr.audio.getNumSamples();
+    auto& cw = e->combinedWaveForTests();
+    // 1. zoom: the whole sound into the seam, hold, back out a little
+    seq = "1-zoom"; frame = 0;
+    const double a0 = 0, b0 = len, a1 = seam - 0.045 * sr, b1 = seam + 0.03 * sr;
+    for (int i = 0; i < 12; ++i) { cw.setView (a0, b0); cw.fitHeight(); shot(); }
+    for (int i = 0; i <= 54; ++i)
+    {
+        const double t = ease (i / 54.0);
+        const double la = std::log (b0 - a0), lb = std::log (b1 - a1), w = std::exp (la + (lb - la) * t);
+        // anchored on the seam: it stays put on screen while everything around it opens up
+        const double f0 = (seam - a0) / (b0 - a0), f1 = (seam - a1) / (b1 - a1), fr = f0 + (f1 - f0) * t;
+        cw.setView (juce::jmax (0.0, seam - w * fr), seam + w * (1.0 - fr));
+        shot();
+    }
+    for (int i = 0; i < 18; ++i) shot();
+    // 2. the crossfade knob turned: 24.9 -> 2 -> 60 -> 24.9 ms, the seam redrawn as it goes
+    seq = "2-crossfade"; frame = 0;
+    auto xf = [&] (double from, double to, int n)
+    {
+        for (int i = 1; i <= n; ++i)
+        {
+            const float v = (float) (from + (to - from) * ease (i / (double) n));
+            p.edit ([v] (Settings& s) { s.xfadeMs = v; });
+            e->syncForTests();
+            shot();
+        }
+    };
+    e->syncForTests();
+    cw.setView (a1 - 0.02 * sr, b1 + 0.03 * sr);
+    for (int i = 0; i < 8; ++i) shot();
+    xf (24.9, 2.0, 24); for (int i = 0; i < 6; ++i) shot();
+    xf (2.0, 60.0, 34); for (int i = 0; i < 6; ++i) shot();
+    xf (60.0, 24.9, 22); for (int i = 0; i < 10; ++i) shot();
+    // 3. KEEP moved on the hit: the marker, the seam and the stitched sound follow
+    seq = "3-keep"; frame = 0;
+    auto keep = [&] (double from, double to, int n)
+    {
+        for (int i = 1; i <= n; ++i)
+        {
+            const float v = (float) (from + (to - from) * ease (i / (double) n));
+            p.edit ([v] (Settings& s) { s.keepMs = v; });
+            e->syncForTests();
+            shot();
+        }
+    };
+    for (int i = 0; i < 8; ++i) shot();
+    keep (65.9, 30.0, 30); for (int i = 0; i < 6; ++i) shot();
+    keep (30.0, 95.0, 40); for (int i = 0; i < 6; ++i) shot();
+    keep (95.0, 65.9, 26); for (int i = 0; i < 10; ++i) shot();
+    // 4. the preset menu: fades in (140 ms, eased) under its button, a row lit, then the next row
+    seq = "4-menu"; frame = 0;
+    juce::PopupMenu m;
+    m.addSectionHeader ("PRESETS");
+    m.addItem (1, "Init (start fresh)");
+    for (auto n : { "Avalanche x Hijack", "Hard 808 splice", "Punchy kick, long tail", "Soft clip demo" }) m.addItem (10, n, true, juce::String (n) == "Avalanche x Hijack");
+    m.addSeparator();
+    m.addItem (2, "Show presets folder");
+    const auto btn = e->presetButtonBoundsForTests();
+    auto base = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+    auto put = [&] (float alpha, int lit)
+    {
+        auto im = base.createCopy();
+        auto pic = menuPicture (ed->getLookAndFeel(), m, juce::jmax (260, btn.getWidth()), 1.0f, lit);
+        {
+            juce::Graphics g (im);
+            for (int i = 1; i <= 8; ++i)
+            {
+                g.setColour (juce::Colours::black.withAlpha (0.05f * alpha));
+                g.fillRoundedRectangle (juce::Rectangle<float> ((float) btn.getX(), (float) btn.getBottom() + 6.0f, (float) pic.getWidth(), (float) pic.getHeight())
+                                            .expanded ((float) i * 1.5f).translated (0.0f, (float) i), 14.0f + (float) i * 1.5f);
+            }
+            g.setOpacity (alpha);
+            g.drawImageAt (pic, btn.getX(), btn.getBottom() + 6);
+        }
+        auto f = dir.getChildFile (seq + juce::String::formatted ("_%04d.png", frame++)); f.deleteFile();
+        juce::FileOutputStream fo (f); juce::PNGImageFormat png; png.writeImageToStream (im, fo);
+    };
+    for (int i = 0; i < 10; ++i) put (0.0f, -1);
+    for (int i = 0; i <= 5; ++i) { const float t = i / 5.0f; put (1.0f - std::pow (1.0f - t, 3.0f), -1); }   // 140 ms at 30 fps
+    for (int i = 0; i < 10; ++i) put (1.0f, -1);
+    for (int row : { 1, 2, 3, 4 }) for (int i = 0; i < 9; ++i) put (1.0f, row);
+    for (int i = 0; i < 12; ++i) put (1.0f, 3);
+    ed.reset();
+    return 0;
+}
+
 static void undoTests()
 {
     std::cout << "Undo and editing" << std::endl;
@@ -771,6 +950,8 @@ int main (int argc, char** argv)
     }
    #if ! SS_ENGINE_ONLY
     if (argc > 3 && juce::String (argv[1]) == "--null") return nullFiles (argv[2], argv[3]);
+    if (argc > 4 && juce::String (argv[1]) == "--looks") return lookShots (argv[2], argv[3], argv[4]);
+    if (argc > 4 && juce::String (argv[1]) == "--motion") return motionShots (argv[2], argv[3], argv[4]);
    #endif
     engineTests();
    #if ! SS_ENGINE_ONLY

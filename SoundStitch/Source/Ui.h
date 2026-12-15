@@ -14,6 +14,32 @@ namespace ss::ui
 juce::Font heading (float height);                  // condensed bold (Fira Sans Bold, narrowed)
 juce::Font body (float height, bool medium = false);
 juce::Font mono (float height, bool bold = false);
+juce::Font light (float height);                    // the look's light weight (big numbers, titles)
+
+// ---- Looks ----
+// Classic is the original (its colours follow the Triad theme). The others carry their own colours, type, lighting,
+// knobs and waveforms: Graphite (charcoal, white light, waveforms as fine particles), Halo (deep blue-black, each
+// sound's colour as light), Porcelain (light, soft shadows).
+struct LookSpec
+{
+    juce::String name;
+    juce::Colour page, card, cardTop, control, field, line, text, dim, ink;
+    float radius = 9.0f;        // panel corners
+    bool particles = false;     // waveforms as a cloud of fine particles
+    bool glow = false;          // light around lines, arcs and the lit things
+    bool light = false;         // a light look
+    float tint = 1.0f;          // how much of each sound's own colour the waveforms and knobs take (0: white light)
+};
+int lookId();                                        // 0 Classic, 1 Graphite, 2 Halo, 3 Porcelain, 4 Studio (the default)
+void setLook (int);
+juce::StringArray lookNames();
+const LookSpec& look();
+bool colourLight();                                  // Halo, Studio: light in the sounds' colours
+bool whitePills();                                   // Graphite, Studio: selected switches are white pills
+juce::Colour lookColour (juce::Colour soundColour);  // a sound's colour as this look draws it
+juce::String lookText (const juce::String&);         // Classic: as written; the others: "HIT DETECT" -> "Hit detect"
+void drawGlow (juce::Graphics&, juce::Point<float> centre, float radius, juce::Colour, float alpha);
+void relayoutAll (juce::Component&);                 // after a look change: every component lays itself out and redraws
 
 // ---- Colours ----
 struct SoundColours
@@ -43,6 +69,27 @@ juce::Colour ink();         // dark text on a bright fill
 void drawCard (juce::Graphics&, juce::Rectangle<float>, juce::Colour stripe, bool strong);
 void drawTag (juce::Graphics&, juce::Rectangle<float>, const juce::String&, juce::Colour);
 
+// The window's look: Triad's (Classic), or menus, dropdowns and tooltips in the chosen look. Menus fade in with the display.
+class StitchLook final : public triad::ui::TriadLook
+{
+public:
+    juce::Font getPopupMenuFont() override;
+    void drawPopupMenuBackgroundWithOptions (juce::Graphics&, int width, int height, const juce::PopupMenu::Options&) override;
+    void drawPopupMenuItemWithOptions (juce::Graphics&, const juce::Rectangle<int>& area, bool isHighlighted,
+                                       const juce::PopupMenu::Item&, const juce::PopupMenu::Options&) override;
+    void drawPopupMenuSectionHeaderWithOptions (juce::Graphics&, const juce::Rectangle<int>&, const juce::String&, const juce::PopupMenu::Options&) override;
+    void getIdealPopupMenuItemSizeWithOptions (const juce::String& text, bool isSeparator, int standardMenuItemHeight,
+                                               int& idealWidth, int& idealHeight, const juce::PopupMenu::Options&) override;
+    int getPopupMenuBorderSizeWithOptions (const juce::PopupMenu::Options&) override;
+    void preparePopupMenuWindow (juce::Component&) override;
+    void drawComboBox (juce::Graphics&, int width, int height, bool down, int, int, int, int, juce::ComboBox&) override;
+    juce::Font getComboBoxFont (juce::ComboBox&) override;
+    void drawTooltip (juce::Graphics&, const juce::String& text, int width, int height) override;
+    void applyLook();   // the colours JUCE's own widgets take (text boxes, dropdowns, menus) for the chosen look
+};
+// Draws a menu, open, into an image (the snapshots: what the menu looks like without opening a window).
+juce::Image menuPicture (juce::LookAndFeel&, const juce::PopupMenu&, int width, float scale, int highlighted);
+
 // ---- Widgets ----
 // A round knob with an arc (the mockups'): its name above, its value below. Double-click: back to default.
 class ArcKnob final : public juce::Slider
@@ -52,6 +99,7 @@ public:
     juce::Colour colour { 0xff9bd85c };
     std::function<juce::String (double)> format;
     void paint (juce::Graphics&) override;
+    void paintLook (juce::Graphics&);
     void mouseDoubleClick (const juce::MouseEvent&) override;
     double defaultValue = 0.0;
     std::function<void()> onReset;   // double-click: this instead of the default value (e.g. back to auto)

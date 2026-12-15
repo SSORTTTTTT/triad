@@ -848,10 +848,10 @@ void SoundPanel::paint (juce::Graphics& g)
     auto left = r.removeFromLeft (150);
     g.setColour (dim());
     g.setFont (mono (11.0f));
-    g.drawText (blend ? (role == 0 ? "CARRIER" : "MODULATOR") : (role == 0 ? "THE HIT" : "THE BODY"), left.removeFromTop (14), juce::Justification::centredLeft);
+    g.drawText (lookText (blend ? (role == 0 ? "CARRIER" : "MODULATOR") : (role == 0 ? "THE HIT" : "THE BODY")), left.removeFromTop (14), juce::Justification::centredLeft);
     g.setColour (col);
     g.setFont (heading (29.0f));
-    g.drawText (idx == 0 ? "SOUND A" : "SOUND B", left, juce::Justification::centredLeft);
+    g.drawText (lookText (idx == 0 ? "SOUND A" : "SOUND B"), left, juce::Justification::centredLeft);
     if (! snd.loaded())
     {
         auto z = dropZone.toFloat();
@@ -903,7 +903,7 @@ void SoundPanel::paint (juce::Graphics& g)
     for (const auto& gr : groups)
     {
         g.setColour (dim());
-        g.drawText (gr.first, gr.second.getX(), kr.getY(), gr.second.getWidth(), 13, juce::Justification::centredLeft);
+        g.drawText (lookText (gr.first), gr.second.getX(), kr.getY(), gr.second.getWidth(), 13, juce::Justification::centredLeft);
     }
     g.setColour (line());
     for (size_t i = 1; i < groups.size(); ++i)
@@ -931,13 +931,14 @@ void SoundPanel::resized()
         dropZone = r;
         return;
     }
-    knobRow = r.removeFromBottom (100);
-    r.removeFromBottom (8);
+    knobRow = r.removeFromBottom (lookId() ? 90 : 100);
+    r.removeFromBottom (lookId() ? 12 : 8);
     waveBox = r;
     wave.setBounds (waveBox.reduced (1));
     // CUT | LEVEL | HIT DETECT
-    auto kr = knobRow.withTrimmedTop (14);
-    const int kw = blend ? juce::jmin (84, (kr.getWidth() - 54) / 9) : juce::jmin (84, (kr.getWidth() - 36) / 7);
+    auto kr = knobRow.withTrimmedTop (lookId() ? 18 : 14);
+    const int kmax = lookId() ? 74 : 84;
+    const int kw = blend ? juce::jmin (kmax, (kr.getWidth() - 54) / 9) : juce::jmin (kmax, (kr.getWidth() - 36) / 7);
     groups.clear();
     auto group = [&] (const juce::String& name, std::initializer_list<ArcKnob*> ks)
     {
@@ -1157,8 +1158,18 @@ void CombinedPanel::paint (juce::Graphics& g)
 {
     const auto amber = soundColours().c;
     const int hitIdx = ctx.proc.getSettings().swapped ? 1 : 0;
-    drawCard (g, getLocalBounds().toFloat(), juce::Colours::transparentBlack, true);
-    // the stripe: A's colour into B's
+    drawCard (g, getLocalBounds().toFloat(), juce::Colours::transparentBlack, lookId() == 0);
+    // the stripe: A's colour into B's (the looks: a short lit edge from A's colour to B's)
+    if (lookId() != 0)
+    {
+        const auto r = getLocalBounds().toFloat();
+        juce::ColourGradient grad (lookColour (soundColours()[hitIdx]).withAlpha (0.0f), r.getX() + 20.0f, 0.0f, lookColour (soundColours()[1 - hitIdx]).withAlpha (0.0f), r.getRight() - 20.0f, 0.0f, false);
+        grad.addColour (0.3, lookColour (soundColours()[hitIdx]).withAlpha (look().light ? 0.9f : 0.6f));
+        grad.addColour (0.6, lookColour (soundColours()[1 - hitIdx]).withAlpha (look().light ? 0.9f : 0.6f));
+        g.setGradientFill (grad);
+        g.fillRect (r.getX() + 20.0f, r.getY() + 0.5f, r.getWidth() - 40.0f, 1.2f);
+    }
+    else
     {
         auto top = getLocalBounds().toFloat().removeFromTop (4.0f);
         juce::ColourGradient grad (soundColours()[hitIdx], top.getX() + top.getWidth() * 0.45f, 0.0f, soundColours()[1 - hitIdx], top.getX() + top.getWidth() * 0.55f, 0.0f, false);
@@ -1170,7 +1181,7 @@ void CombinedPanel::paint (juce::Graphics& g)
     auto h = header;
     g.setColour (text());
     g.setFont (heading (29.0f));
-    g.drawText ("COMBINED SOUND", h.removeFromLeft (230), juce::Justification::centredLeft);
+    g.drawText (lookText ("COMBINED SOUND"), h.removeFromLeft (230), juce::Justification::centredLeft);
     const auto& s = ctx.proc.getSettings();
     juce::String info;
     if (shown != nullptr && shown->audio.getNumSamples() > 0)
@@ -1204,7 +1215,7 @@ void CombinedPanel::paint (juce::Graphics& g)
     for (const auto& gr : groups)
     {
         g.setColour (dim());
-        g.drawText (gr.first, gr.second.getX(), controls.getY(), gr.second.getWidth() + 120, 13, juce::Justification::centredLeft);
+        g.drawText (lookText (gr.first), gr.second.getX(), controls.getY(), gr.second.getWidth() + 120, 13, juce::Justification::centredLeft);
     }
     g.setColour (line());
     for (size_t i = 1; i < groups.size(); ++i) g.fillRect (groups[i].second.getX() - 11, controls.getY() + 6, 1, controls.getHeight() - 12);
@@ -1402,7 +1413,7 @@ void BlendPanel::paint (juce::Graphics& g)
     auto h = header;
     g.setColour (text());
     g.setFont (heading (29.0f));
-    g.drawText ("BLENDED SOUND", h.removeFromLeft (230), juce::Justification::centredLeft);
+    g.drawText (lookText ("BLENDED SOUND"), h.removeFromLeft (230), juce::Justification::centredLeft);
     const auto& s = ctx.proc.getSettings();
     juce::String info;
     if (shown != nullptr && shown->audio.getNumSamples() > 0)
@@ -1433,7 +1444,7 @@ void BlendPanel::paint (juce::Graphics& g)
     for (const auto& gr : groups)
     {
         g.setColour (dim());
-        g.drawText (gr.first, gr.second.getX(), controls.getY(), gr.second.getWidth() + 60, 13, juce::Justification::centredLeft);
+        g.drawText (lookText (gr.first), gr.second.getX(), controls.getY(), gr.second.getWidth() + 60, 13, juce::Justification::centredLeft);
     }
     g.setColour (line());
     for (size_t i = 1; i < groups.size(); ++i) g.fillRect (groups[i].second.getX() - 11, controls.getY() + 6, 1, controls.getHeight() - 12);
@@ -1614,7 +1625,7 @@ void EffectsPage::paint (juce::Graphics& g)
     auto eh = cardBox.reduced (16, 0).withTrimmedTop (12).removeFromTop (30);
     g.setColour (dim());
     g.setFont (mono (11.0f));
-    g.drawText ("EDITING", eh.removeFromLeft (70), juce::Justification::centredLeft);
+    g.drawText (lookText ("EDITING"), eh.removeFromLeft (70), juce::Justification::centredLeft);
     auto& cv = *chains[(size_t) active];
     const auto* ch = cv.chain();
     g.setColour (soundColours()[active]);
@@ -1766,6 +1777,15 @@ juce::File ExportBar::renderToFile()
 void ExportBar::refresh()
 {
     if (! name.hasKeyboardFocus (true)) name.setText (ctx.proc.exportName, false);
+    if (lookId() != 0 || name.findColour (juce::TextEditor::backgroundColourId) != field())
+    {
+        // the look may have changed: the box takes its colours and type again
+        name.setColour (juce::TextEditor::backgroundColourId, look().light ? juce::Colours::white : field());
+        name.setColour (juce::TextEditor::outlineColourId, lookId() ? (look().light ? juce::Colours::black.withAlpha (0.1f) : juce::Colours::white.withAlpha (0.08f)) : line());
+        name.setColour (juce::TextEditor::textColourId, text());
+        name.applyFontToAllText (body (14.0f));
+        name.applyColourToAllText (text());
+    }
     level.setSelected (ctx.proc.getSettings().level);
     int id = 1;
     const int b = ctx.proc.exportBits; const double r = ctx.proc.exportRate;
@@ -1779,7 +1799,7 @@ void ExportBar::paint (juce::Graphics& g)
     drawCard (g, getLocalBounds().toFloat(), juce::Colours::transparentBlack, false);
     g.setColour (dim());
     g.setFont (mono (11.0f));
-    g.drawText ("EXPORT", getLocalBounds().reduced (16, 0).removeFromLeft (70), juce::Justification::centredLeft);
+    g.drawText (lookText ("EXPORT"), getLocalBounds().reduced (16, 0).removeFromLeft (70), juce::Justification::centredLeft);
     if (ctx.rendered != nullptr && ctx.rendered->audio.getNumSamples() > 0)
     {
         static const char* notes[] { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
@@ -2066,7 +2086,7 @@ void SplitterOverlay::paint (juce::Graphics& g)
     auto bx = box().reduced (20, 0);
     if (! spectrum) g.drawText ("CROSSOVER  drag a divider, double-click to type the Hz", bx.getX(), strip->getY() - 18, 420, 14, juce::Justification::left);
     else g.drawText ("CROSSOVER  drag a node", bx.getX(), graph.getY() - 18, 300, 14, juce::Justification::left);
-    g.drawText ("BANDS", bands.getX() - 52, bands.getY(), 48, bands.getHeight(), juce::Justification::centredRight);
+    g.drawText (lookText ("BANDS"), bands.getX() - 52, bands.getY(), 48, bands.getHeight(), juce::Justification::centredRight);
 }
 void SplitterOverlay::resized()
 {
@@ -2211,7 +2231,7 @@ void TrimOverlay::paint (juce::Graphics& g)
     g.fillRoundedRectangle (seamWave.getBounds().expanded (8, 6).toFloat(), 6.0f);
     g.setColour (soundColours().c);
     g.setFont (heading (22.0f));
-    g.drawText ("THE SEAM  NO CLICK, NO CLIP", seamWave.getX() - 2, seamWave.getY() - 36, 500, 28, juce::Justification::centredLeft);
+    g.drawText (lookText ("THE SEAM  NO CLICK, NO CLIP"), seamWave.getX() - 2, seamWave.getY() - 36, 500, 28, juce::Justification::centredLeft);
     g.setColour (dim());
     g.setFont (mono (11.0f));
     g.drawText ("Scroll or pinch to zoom, drag to move. Lines snap to zero crossings (hold Alt / Option to place them freely).",
@@ -2267,6 +2287,17 @@ SettingsOverlay::SettingsOverlay (Context& c, std::function<void (float)> s, std
     picker.setCurrentColour (soundColours().a, juce::dontSendNotification);
     picker.addChangeListener (pickerListener.get());
     addAndMakeVisible (picker);
+    static constexpr int lookIds[] { 4, 1, 2, 0 };
+    lookSel.setSelected (lookId() == 4 ? 0 : (lookId() == 1 ? 1 : (lookId() == 2 ? 2 : 3)));
+    lookSel.setTooltip ("The plug-in's look: Studio, Graphite, Halo, or Classic (the Triad theme's colours)");
+    lookSel.onChange = [this] (int i)
+    {
+        setLook (lookIds[juce::jlimit (0, 3, i)]);
+        if (auto* lf = dynamic_cast<StitchLook*> (&getLookAndFeel())) lf->applyLook();
+        if (auto* top = getTopLevelComponent()) { top->sendLookAndFeelChange(); relayoutAll (*top); }
+        if (ctx.refresh) ctx.refresh();
+    };
+    addAndMakeVisible (lookSel);
     presetName.setFont (body (14.0f));
     presetName.setText (currentColourPreset() == "Custom" ? "My colours" : currentColourPreset());
     presetName.setColour (juce::TextEditor::backgroundColourId, field());
@@ -2357,7 +2388,7 @@ void SettingsOverlay::paint (juce::Graphics& g)
     g.setColour (dim());
     g.setFont (mono (11.0f));
     g.drawText ("SOUND COLOURS  presets", r.getX(), presetButtons.empty() ? 100 : presetButtons[0]->getY() - 20, 400, 14, juce::Justification::left);
-    g.drawText ("NAME", presetName.getX() - 50, presetName.getY(), 44, presetName.getHeight(), juce::Justification::centredRight);
+    g.drawText (lookText ("NAME"), presetName.getX() - 50, presetName.getY(), 44, presetName.getHeight(), juce::Justification::centredRight);
     const juce::String names[] { "Sound A", "Sound B", "Combined sound" }, hints[] { "left panel, waveform", "right panel, waveform", "middle panel, stitch line" };
     for (int i = 0; i < 3; ++i)
     {
@@ -2380,12 +2411,13 @@ void SettingsOverlay::paint (juce::Graphics& g)
     }
     g.setColour (dim());
     g.drawText ("INTERFACE  the Triad theme (shared with Triad, Triad Time and Triad Split)", themeMenu.getX(), themeMenu.getY() - 20, 600, 14, juce::Justification::left);
-    g.drawText ("WINDOW SIZE", sizeButtons[0]->getX(), sizeButtons[0]->getY() - 20, 200, 14, juce::Justification::left);
-    g.drawText ("PLAYING", gate.getX(), gate.getY() - 20, 200, 14, juce::Justification::left);
-    g.drawText ("TUNING", tuneNew.getX(), tuneNew.getY() - 20, 200, 14, juce::Justification::left);
-    g.drawText ("KEY TO TUNE TO", keySel.getX() - 130, keySel.getY(), 124, keySel.getHeight(), juce::Justification::centredLeft);
-    g.drawText ("OCTAVE", octaveSel.getX() - 70, octaveSel.getY(), 64, octaveSel.getHeight(), juce::Justification::centredLeft);
-    g.drawText ("FINE TUNE", fineSel.getX() - 90, fineSel.getY(), 84, fineSel.getHeight(), juce::Justification::centredLeft);
+    g.drawText (lookText ("LOOK"), lookSel.getX(), lookSel.getY() - 20, 200, 14, juce::Justification::left);
+    g.drawText (lookText ("WINDOW SIZE"), sizeButtons[0]->getX(), sizeButtons[0]->getY() - 20, 200, 14, juce::Justification::left);
+    g.drawText (lookText ("PLAYING"), gate.getX(), gate.getY() - 20, 200, 14, juce::Justification::left);
+    g.drawText (lookText ("TUNING"), tuneNew.getX(), tuneNew.getY() - 20, 200, 14, juce::Justification::left);
+    g.drawText (lookText ("KEY TO TUNE TO"), keySel.getX() - 130, keySel.getY(), 124, keySel.getHeight(), juce::Justification::centredLeft);
+    g.drawText (lookText ("OCTAVE"), octaveSel.getX() - 70, octaveSel.getY(), 64, octaveSel.getHeight(), juce::Justification::centredLeft);
+    g.drawText (lookText ("FINE TUNE"), fineSel.getX() - 90, fineSel.getY(), 84, fineSel.getHeight(), juce::Justification::centredLeft);
     g.drawText ("The STITCH and BLEND tabs each have AUTO | AS LOADED too, to switch one project without changing this default.",
                 tuneNew.getRight() + 14, tuneNew.getY(), 760, tuneNew.getHeight(), juce::Justification::centredLeft);
 }
@@ -2422,6 +2454,8 @@ void SettingsOverlay::resized()
     themeMenu.setBounds (bottom.removeFromLeft (170));
     bottom.removeFromLeft (8);
     editTheme.setBounds (bottom.removeFromLeft (220));
+    bottom.removeFromLeft (40);
+    lookSel.setBounds (bottom.removeFromLeft (juce::jmin (420, bottom.getWidth())));
     r.removeFromTop (34);
     auto row2 = r.removeFromTop (32);
     auto sizes = row2.removeFromLeft (360);

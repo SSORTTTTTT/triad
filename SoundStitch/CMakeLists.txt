@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 # Every new build for Thomas is the next generation: Sound Stitch V2, V3, ... Each is its own plug-in (own name and codes),
 # so a DAW always shows the new one next to the old ones and never mixes them up. Raise SS_GEN for the next version.
-set(SS_GEN 4)
+set(SS_GEN 5)
 project(SoundStitch VERSION ${SS_GEN}.0.0 LANGUAGES C CXX)
 # Sound Stitch v1: the hit from one sound and the body from another, stitched in the middle.
 # Built like Triad (JUCE 8.0.12, AU + VST3, Apple Silicon .pkg from Build-Mac.command).
@@ -27,7 +27,9 @@ endif()
 
 juce_add_binary_data(SoundStitchFonts SOURCES
     Resources/Fonts/FiraSans-Regular.ttf Resources/Fonts/FiraSans-Medium.ttf Resources/Fonts/FiraSans-Bold.ttf
-    Resources/Fonts/AnonymousPro-Regular.ttf Resources/Fonts/AnonymousPro-Bold.ttf)
+    Resources/Fonts/AnonymousPro-Regular.ttf Resources/Fonts/AnonymousPro-Bold.ttf
+    Resources/Fonts/Poppins-Light.ttf Resources/Fonts/Poppins-Regular.ttf Resources/Fonts/Poppins-Medium.ttf Resources/Fonts/Poppins-Bold.ttf
+    Resources/Fonts/Inter-Light.otf Resources/Fonts/Inter-Regular.otf Resources/Fonts/Inter-Medium.otf Resources/Fonts/Inter-SemiBold.otf)
 set_target_properties(SoundStitchFonts PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 set(SS_ENGINE_SOURCES Source/Effects.cpp Source/Engine.cpp)

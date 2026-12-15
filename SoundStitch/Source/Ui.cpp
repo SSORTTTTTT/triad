@@ -15,10 +15,123 @@ const juce::Typeface::Ptr& mediumFace() { static auto f = face (BinaryData::Fira
 const juce::Typeface::Ptr& regularFace(){ static auto f = face (BinaryData::FiraSansRegular_ttf, BinaryData::FiraSansRegular_ttfSize); return f; }
 const juce::Typeface::Ptr& monoFace()   { static auto f = face (BinaryData::AnonymousProRegular_ttf, BinaryData::AnonymousProRegular_ttfSize); return f; }
 const juce::Typeface::Ptr& monoBold()   { static auto f = face (BinaryData::AnonymousProBold_ttf, BinaryData::AnonymousProBold_ttfSize); return f; }
+const juce::Typeface::Ptr& iLight()     { static auto f = face (BinaryData::InterLight_otf, BinaryData::InterLight_otfSize); return f; }
+const juce::Typeface::Ptr& iRegular()   { static auto f = face (BinaryData::InterRegular_otf, BinaryData::InterRegular_otfSize); return f; }
+const juce::Typeface::Ptr& iMedium()    { static auto f = face (BinaryData::InterMedium_otf, BinaryData::InterMedium_otfSize); return f; }
+const juce::Typeface::Ptr& iSemi()      { static auto f = face (BinaryData::InterSemiBold_otf, BinaryData::InterSemiBold_otfSize); return f; }
+const juce::Typeface::Ptr& pLight()     { static auto f = face (BinaryData::PoppinsLight_ttf, BinaryData::PoppinsLight_ttfSize); return f; }
+const juce::Typeface::Ptr& pRegular()   { static auto f = face (BinaryData::PoppinsRegular_ttf, BinaryData::PoppinsRegular_ttfSize); return f; }
+const juce::Typeface::Ptr& pMedium()    { static auto f = face (BinaryData::PoppinsMedium_ttf, BinaryData::PoppinsMedium_ttfSize); return f; }
+juce::Font f (const juce::Typeface::Ptr& t, float h) { return juce::Font (juce::FontOptions (t).withHeight (h)); }
 }
-juce::Font heading (float h) { return juce::Font (juce::FontOptions (boldFace()).withHeight (h).withHorizontalScale (0.86f)); }
-juce::Font body (float h, bool medium) { return juce::Font (juce::FontOptions (medium ? mediumFace() : regularFace()).withHeight (h)); }
-juce::Font mono (float h, bool bold) { return juce::Font (juce::FontOptions (bold ? monoBold() : monoFace()).withHeight (h)); }
+// Classic: Fira Sans (headings narrowed) and Anonymous Pro. Graphite and Porcelain: Inter. Halo: Poppins.
+juce::Font heading (float h)
+{
+    switch (lookId())
+    {
+        case 1: case 4: return f (iLight(), h * 0.86f);
+        case 2:  return f (pRegular(), h * 0.8f);
+        case 3:  return f (iMedium(), h * 0.82f);
+        default: return juce::Font (juce::FontOptions (boldFace()).withHeight (h).withHorizontalScale (0.86f));
+    }
+}
+juce::Font body (float h, bool medium)
+{
+    switch (lookId())
+    {
+        case 1: case 3: case 4: return f (medium ? iMedium() : iRegular(), h * 0.92f);
+        case 2:         return f (medium ? pMedium() : pRegular(), h * 0.9f);
+        default:        return f (medium ? mediumFace() : regularFace(), h);
+    }
+}
+juce::Font mono (float h, bool bold)
+{
+    switch (lookId())
+    {
+        case 1: case 3: case 4: return f (bold ? iMedium() : iRegular(), h * 0.9f);
+        case 2:         return f (bold ? pMedium() : pRegular(), h * 0.88f);
+        default:        return f (bold ? monoBold() : monoFace(), h);
+    }
+}
+juce::Font light (float h)
+{
+    switch (lookId())
+    {
+        case 1: case 3: case 4: return f (iLight(), h);
+        case 2:         return f (pLight(), h);
+        default:        return f (regularFace(), h);
+    }
+}
+
+// ---- Looks -----------------------------------------------------------------------------------------------------------
+namespace
+{
+int& lookRef() { static int l = -1; return l; }
+const LookSpec* specs()
+{
+    static const LookSpec s[] {
+        { "Classic" },
+        { "Graphite", juce::Colour (0xff0e0e0f), juce::Colour (0xff171718), juce::Colour (0xff1f1f21), juce::Colour (0xff222224), juce::Colour (0xff0b0b0c),
+          juce::Colour (0xff2b2b2e), juce::Colour (0xffeeeeec), juce::Colour (0xff8b8c90), juce::Colour (0xff0e0e0f), 20.0f, true, true, false, 0.22f },
+        { "Halo", juce::Colour (0xff06080c), juce::Colour (0xff0d1118), juce::Colour (0xff131924), juce::Colour (0xff171d28), juce::Colour (0xff05070b),
+          juce::Colour (0xff222a37), juce::Colour (0xffe8eef7), juce::Colour (0xff7e8899), juce::Colour (0xff06080c), 18.0f, true, true, false, 1.0f },
+        { "Porcelain", juce::Colour (0xffd3d5d9), juce::Colour (0xffe9eaed), juce::Colour (0xfff5f6f7), juce::Colour (0xfff7f7f8), juce::Colour (0xfff4f5f6),
+          juce::Colour (0xffc8cad0), juce::Colour (0xff1b1c1f), juce::Colour (0xff6a6d74), juce::Colour (0xffffffff), 18.0f, false, false, true, 1.0f },
+        // Studio (V5's own): Graphite's rounded pills, particles and type, lit by each sound's colour like Halo
+        { "Studio", juce::Colour (0xff090a0d), juce::Colour (0xff111318), juce::Colour (0xff181b22), juce::Colour (0xff1a1e26), juce::Colour (0xff07080b),
+          juce::Colour (0xff252a33), juce::Colour (0xffedeef1), juce::Colour (0xff868c97), juce::Colour (0xff090a0d), 20.0f, true, true, false, 0.8f },
+    };
+    return s;
+}
+}
+int lookId()
+{
+    auto& l = lookRef();
+    if (l < 0) l = juce::jlimit (0, 4, prefs().getIntValue ("look", 4));   // Studio unless chosen otherwise
+    return l;
+}
+void setLook (int i)
+{
+    lookRef() = juce::jlimit (0, 4, i);
+    prefs().setValue ("look", lookRef());
+    prefs().saveIfNeeded();
+}
+juce::StringArray lookNames() { return { "Classic", "Graphite", "Halo", "Porcelain", "Studio" }; }
+bool colourLight() { return lookId() == 2 || lookId() == 4; }   // panels, knobs and the room lit by the sounds' colours
+bool whitePills()  { return lookId() == 1 || lookId() == 4; }   // selected switches as white pills
+const LookSpec& look() { return specs()[lookId()]; }
+juce::Colour lookColour (juce::Colour c)
+{
+    const auto& l = look();
+    if (lookId() == 0) return c;
+    if (l.light) return c.withMultipliedSaturation (1.25f).withMultipliedBrightness (0.62f);
+    return juce::Colour (0xfff2f2f0).interpolatedWith (c, l.tint);
+}
+juce::String lookText (const juce::String& s)
+{
+    if (lookId() == 0 || s.isEmpty() || s != s.toUpperCase()) return s;
+    juce::StringArray w; w.addTokens (s, " ", "");
+    for (int i = 0; i < w.size(); ++i)
+    {
+        const auto& t = w[i];
+        static const juce::StringArray keep { "FX", "HQ", "DB", "ADSR", "AM", "XF", "LFO", "EQ", "MS", "ST", "OK", "DAW", "WAV", "AU", "VST3" };
+        if (t.length() == 1 || keep.contains (t) || t.containsAnyOf ("0123456789()<>/")) continue;
+        w.set (i, i == 0 ? t.substring (0, 1) + t.substring (1).toLowerCase() : t.toLowerCase());
+    }
+    return w.joinIntoString (" ");
+}
+void relayoutAll (juce::Component& c)
+{
+    c.resized();
+    c.repaint();
+    for (auto* ch : c.getChildren()) relayoutAll (*ch);
+}
+void drawGlow (juce::Graphics& g, juce::Point<float> c, float radius, juce::Colour col, float alpha)
+{
+    juce::ColourGradient gr (col.withAlpha (alpha), c.x, c.y, col.withAlpha (0.0f), c.x + radius, c.y, true);
+    g.setGradientFill (gr);
+    g.fillEllipse (c.x - radius, c.y - radius, radius * 2.0f, radius * 2.0f);
+}
 
 // ---- Colours -------------------------------------------------------------------------------------------------------------
 juce::PropertiesFile& prefs()
@@ -114,19 +227,55 @@ bool deleteColourPreset (const juce::String& name)
     return true;
 }
 
-juce::Colour page()    { return triad::ui::currentPalette.panel; }
-juce::Colour card()    { return triad::ui::currentPalette.background; }
-juce::Colour control() { return triad::ui::currentPalette.controls; }
-juce::Colour field()   { return triad::ui::currentPalette.grid; }
-juce::Colour line()    { return triad::ui::currentPalette.separator; }
-juce::Colour text()    { return triad::ui::currentPalette.text; }
-juce::Colour dim()     { return triad::ui::currentPalette.dimText; }
-juce::Colour ink()     { return triad::ui::inkColour; }
+juce::Colour page()    { return lookId() ? look().page : triad::ui::currentPalette.panel; }
+juce::Colour card()    { return lookId() ? look().card : triad::ui::currentPalette.background; }
+juce::Colour control() { return lookId() ? look().control : triad::ui::currentPalette.controls; }
+juce::Colour field()   { return lookId() ? look().field : triad::ui::currentPalette.grid; }
+juce::Colour line()    { return lookId() ? look().line : triad::ui::currentPalette.separator; }
+juce::Colour text()    { return lookId() ? look().text : triad::ui::currentPalette.text; }
+juce::Colour dim()     { return lookId() ? look().dim : triad::ui::currentPalette.dimText; }
+juce::Colour ink()     { return lookId() ? look().ink : triad::ui::inkColour; }
 juce::Colour bandColour (int band) { return triad::ui::bandColour (band); }
 juce::String formatHz (double hz) { return triad::ui::formatHz ((float) hz); }
 
 void drawCard (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour stripe, bool strong)
 {
+    if (lookId() != 0)
+    {
+        // lit from above: a gradient body, a soft sheen in the top-left, a faint rim and a bright top edge
+        const auto& l = look();
+        const float rad = l.radius;
+        juce::ColourGradient body (l.cardTop, r.getX(), r.getY(), l.card, r.getX(), r.getY() + juce::jmin (r.getHeight(), 260.0f), false);
+        g.setGradientFill (body);
+        g.fillRoundedRectangle (r, rad);
+        g.saveState();
+        juce::Path clip; clip.addRoundedRectangle (r, rad);
+        g.reduceClipRegion (clip);
+        const bool lit = colourLight() && ! stripe.isTransparent();
+        const auto sheenCol = l.light ? juce::Colours::white : (lit ? lookColour (stripe) : juce::Colours::white);
+        const float sheenA = l.light ? 0.55f : (lit ? (lookId() == 4 ? 0.085f : 0.10f) : 0.045f);
+        juce::ColourGradient sheen (sheenCol.withAlpha (sheenA), r.getX() + r.getWidth() * 0.2f, r.getY(),
+                                    sheenCol.withAlpha (0.0f), r.getX() + r.getWidth() * 0.2f + r.getWidth() * 0.62f, r.getY(), true);
+        g.setGradientFill (sheen);
+        g.fillRect (r);
+        g.restoreState();
+        g.setColour (l.light ? juce::Colours::black.withAlpha (0.07f) : juce::Colours::white.withAlpha (strong ? 0.16f : 0.06f));
+        g.drawRoundedRectangle (r.reduced (0.5f), rad, 1.0f);
+        // the top edge catches the light (Halo: in the sound's colour)
+        const auto rim = lit ? lookColour (stripe) : juce::Colours::white;
+        const float rimA = l.light ? 0.9f : (lit ? 0.75f : (lookId() == 4 ? 0.2f : 0.16f));
+        juce::ColourGradient edge (rim.withAlpha (0.0f), r.getX() + rad, r.getY(), rim.withAlpha (0.0f), r.getRight() - rad, r.getY(), false);
+        edge.addColour (0.3, rim.withAlpha (rimA));
+        edge.addColour (0.55, rim.withAlpha (rimA * 0.5f));
+        g.setGradientFill (edge);
+        g.fillRect (r.getX() + rad, r.getY() + 0.5f, r.getWidth() - rad * 2.0f, 1.0f);
+        if (l.light && ! stripe.isTransparent())
+        {
+            g.setColour (lookColour (stripe));
+            g.fillRoundedRectangle (r.getX() + 22.0f, r.getY() + 0.5f, 30.0f, 3.0f, 1.5f);
+        }
+        return;
+    }
     g.setColour (card());
     g.fillRoundedRectangle (r, 9.0f);
     g.setColour (strong ? stripe : line());
@@ -138,6 +287,16 @@ void drawCard (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour stripe,
 }
 void drawTag (juce::Graphics& g, juce::Rectangle<float> r, const juce::String& t, juce::Colour c)
 {
+    if (lookId() != 0)
+    {
+        const auto lc = lookColour (c);
+        g.setColour (lc.withAlpha (look().light ? 0.14f : 0.12f));
+        g.fillRoundedRectangle (r, r.getHeight() * 0.5f);
+        g.setColour (lc);
+        g.setFont (body (11.0f, true));
+        g.drawText (lookText (t), r, juce::Justification::centred);
+        return;
+    }
     g.setColour (c.withAlpha (0.55f));
     g.drawRoundedRectangle (r.reduced (0.5f), 3.0f, 1.0f);
     g.setColour (c);
@@ -157,6 +316,7 @@ ArcKnob::ArcKnob (const juce::String& n, std::function<juce::String (double)> f)
 }
 void ArcKnob::paint (juce::Graphics& g)
 {
+    if (lookId() != 0) { paintLook (g); return; }
     auto r = getLocalBounds().toFloat();
     g.setColour (dim());
     g.setFont (mono (10.5f));
@@ -195,6 +355,71 @@ void ArcKnob::paint (juce::Graphics& g)
         g.drawText (note, noteArea, juce::Justification::centred);
     }
 }
+void ArcKnob::paintLook (juce::Graphics& g)
+{
+    // name above, a ring, the value under it (and a note under that)
+    const auto& l = look();
+    int id = lookId();
+    auto r = getLocalBounds().toFloat();
+    g.setColour (dim());
+    g.setFont (body (11.0f));
+    g.drawText (lookText (getName()), r.removeFromTop (15.0f), juce::Justification::centred);
+    auto noteArea = note.isNotEmpty() ? r.removeFromBottom (12.0f) : juce::Rectangle<float>();
+    auto valueArea = r.removeFromBottom (17.0f);
+    const float d = juce::jmin (r.getWidth(), r.getHeight(), 40.0f) - 4.0f;
+    auto k = r.withSizeKeepingCentre (d, d);
+    const float radius = d * 0.5f - 3.0f;
+    const auto c = k.getCentre();
+    const float a0 = getRotaryParameters().startAngleRadians, a1 = getRotaryParameters().endAngleRadians;
+    const float pos = (float) valueToProportionOfLength (getValue());
+    const float ang = a0 + (a1 - a0) * pos;
+    const auto col = isEnabled() ? lookColour (colour) : dim();
+    const juce::Point<float> tip (c.x + std::sin (ang) * radius, c.y - std::cos (ang) * radius);
+    juce::Path track, arc;
+    track.addCentredArc (c.x, c.y, radius, radius, 0.0f, a0, a1, true);
+    arc.addCentredArc (c.x, c.y, radius, radius, 0.0f, a0, ang, true);
+    auto stroke = [&] (const juce::Path& p, float w, juce::Colour cc) { g.setColour (cc); g.strokePath (p, juce::PathStrokeType (w, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); };
+    if (id == 3)
+    {
+        // Porcelain: a raised white cap with a soft shadow, the arc around it
+        stroke (track, 3.0f, juce::Colours::black.withAlpha (0.07f));
+        stroke (arc, 3.0f, col);
+        const float cr = radius * 0.72f;
+        g.setColour (juce::Colours::black.withAlpha (0.08f)); g.fillEllipse (c.x - cr - 1.0f, c.y - cr + 1.5f, cr * 2.0f + 2.0f, cr * 2.0f + 2.0f);
+        g.setColour (juce::Colours::black.withAlpha (0.07f)); g.fillEllipse (c.x - cr, c.y - cr + 2.5f, cr * 2.0f, cr * 2.0f);
+        juce::ColourGradient cap (juce::Colours::white, c.x, c.y - cr, juce::Colour (0xffe3e4e8), c.x, c.y + cr, false);
+        g.setGradientFill (cap); g.fillEllipse (c.x - cr, c.y - cr, cr * 2.0f, cr * 2.0f);
+        g.setColour (text());
+        g.drawLine (c.x + std::sin (ang) * cr * 0.3f, c.y - std::cos (ang) * cr * 0.3f, c.x + std::sin (ang) * cr * 0.78f, c.y - std::cos (ang) * cr * 0.78f, 1.8f);
+    }
+    else
+    {
+        // Graphite: a hairline ring with a point of light; Halo: the arc in the sound's colour, lit
+        if (id == 4) id = 2;   // Studio's knobs are Halo's
+        stroke (track, id == 1 ? 1.4f : 2.2f, id == 1 ? juce::Colours::white.withAlpha (0.09f) : col.withAlpha (0.12f));
+        if (l.glow) { stroke (arc, id == 1 ? 5.0f : 8.0f, col.withAlpha (id == 1 ? 0.07f : 0.16f)); }
+        stroke (arc, id == 1 ? 1.6f : 2.4f, col.withAlpha (id == 1 ? 0.85f : 1.0f));
+        if (id == 2)
+        {
+            const float cr = radius * 0.62f;
+            juce::ColourGradient cap (card().brighter (0.25f), c.x, c.y - cr, field(), c.x, c.y + cr, false);
+            g.setGradientFill (cap); g.fillEllipse (c.x - cr, c.y - cr, cr * 2.0f, cr * 2.0f);
+            g.setColour (juce::Colours::white.withAlpha (0.08f)); g.drawEllipse (c.x - cr, c.y - cr, cr * 2.0f, cr * 2.0f, 1.0f);
+        }
+        drawGlow (g, tip, id == 1 ? 9.0f : 11.0f, col, id == 1 ? 0.45f : 0.55f);
+        g.setColour (id == 1 ? juce::Colours::white : col.brighter (0.4f));
+        g.fillEllipse (tip.x - 2.6f, tip.y - 2.6f, 5.2f, 5.2f);
+    }
+    g.setColour (text());
+    g.setFont (body (12.5f, true));
+    g.drawText (format ? format (getValue()) : juce::String (getValue(), 2), valueArea, juce::Justification::centred);
+    if (note.isNotEmpty())
+    {
+        g.setColour (noteColour.isTransparent() ? dim() : lookColour (noteColour));
+        g.setFont (body (10.0f));
+        g.drawText (note, noteArea, juce::Justification::centred);
+    }
+}
 void ArcKnob::mouseDoubleClick (const juce::MouseEvent&) { if (onReset) onReset(); else setValue (defaultValue, juce::sendNotificationSync); }
 
 // ---- FlatButton -------------------------------------------------------------------------------------------------------------
@@ -204,6 +429,40 @@ FlatButton::FlatButton (const juce::String& t, juce::Colour c) : juce::Button (t
 }
 void FlatButton::paintButton (juce::Graphics& g, bool over, bool down)
 {
+    if (lookId() != 0)
+    {
+        const auto& l = look();
+        auto r = getLocalBounds().toFloat().reduced (0.5f);
+        const float rad = juce::jmin (10.0f, r.getHeight() * 0.5f);
+        const auto lc = lookId() == 1 ? juce::Colour (0xffeeeeec) : lookColour (litColour);
+        if (dashed)
+        {
+            juce::Path p; p.addRoundedRectangle (r, rad);
+            juce::Path d; const float dash[] { 4.0f, 3.0f };
+            juce::PathStrokeType (1.0f).createDashedStroke (d, p, dash, 2);
+            g.setColour (over ? ss::ui::text() : dim()); g.fillPath (d);
+        }
+        else if (lit)
+        {
+            if (l.glow) drawGlow (g, r.getCentre(), r.getWidth() * 0.7f, lc, 0.0f);
+            juce::ColourGradient fill (lc.brighter (0.15f), r.getX(), r.getY(), lc.darker (0.08f), r.getX(), r.getBottom(), false);
+            g.setGradientFill (fill); g.fillRoundedRectangle (r, rad);
+        }
+        else
+        {
+            auto base = tinted ? lc.withAlpha (0.14f).overlaidWith (control().withAlpha (0.0f)) : control();
+            if (over) base = l.light ? base.darker (0.03f) : base.brighter (0.1f);
+            if (down) base = base.darker (0.1f);
+            juce::ColourGradient fill (l.light ? juce::Colours::white : base.brighter (0.06f), r.getX(), r.getY(), base, r.getX(), r.getBottom(), false);
+            g.setGradientFill (fill); g.fillRoundedRectangle (r, rad);
+            g.setColour (tinted ? lc.withAlpha (0.5f) : (l.light ? juce::Colours::black.withAlpha (0.08f) : juce::Colours::white.withAlpha (0.07f)));
+            g.drawRoundedRectangle (r, rad, 1.0f);
+        }
+        g.setColour (lit ? ink() : (tinted ? lc : (isEnabled() ? ss::ui::text() : dim())));
+        g.setFont (bigText ? heading (textSize) : body (textSize + 0.5f, true));
+        g.drawText (lookText (getButtonText()), getLocalBounds().reduced (4, 0), juce::Justification::centred);
+        return;
+    }
     auto r = getLocalBounds().toFloat().reduced (0.5f);
     juce::Colour fill = lit ? litColour : (tinted ? litColour.withAlpha (0.16f).overlaidWith (card().withAlpha (0.0f)) : control());
     if (! lit && over) fill = fill.brighter (0.08f);
@@ -238,10 +497,11 @@ void PolarityButton::paintButton (juce::Graphics& g, bool over, bool down)
     juce::Colour fill = flipped ? litColour.withAlpha (0.16f).overlaidWith (card().withAlpha (0.0f)) : control();
     if (over) fill = fill.brighter (0.08f);
     if (down) fill = fill.darker (0.1f);
+    const float rad = lookId() ? juce::jmin (10.0f, r.getHeight() * 0.5f) : 5.0f;
     g.setColour (fill);
-    g.fillRoundedRectangle (r, 5.0f);
-    g.setColour (flipped ? litColour.withAlpha (0.8f) : line());
-    g.drawRoundedRectangle (r, 5.0f, 1.0f);
+    g.fillRoundedRectangle (r, rad);
+    g.setColour (flipped ? litColour.withAlpha (0.8f) : (lookId() ? (look().light ? juce::Colours::black.withAlpha (0.08f) : juce::Colours::white.withAlpha (0.07f)) : line()));
+    g.drawRoundedRectangle (r, rad, 1.0f);
     // the wave (one cycle), upside down when flipped
     auto icon = r.withSizeKeepingCentre (juce::jmin (r.getWidth() - 16.0f, r.getHeight() * 1.2f), r.getHeight() * 0.5f);
     auto waveBox = icon.removeFromLeft (icon.getWidth() * 0.64f);
@@ -271,6 +531,45 @@ void PolarityButton::paintButton (juce::Graphics& g, bool over, bool down)
 Segmented::Segmented (juce::StringArray o, juce::Colour c) : colour (c), options (std::move (o)) {}
 void Segmented::paint (juce::Graphics& g)
 {
+    if (lookId() != 0)
+    {
+        const auto& l = look();
+        auto r = getLocalBounds().toFloat();
+        const float rad = juce::jmin (10.0f, r.getHeight() * 0.5f);
+        g.setColour (l.light ? juce::Colour (0xffdcdee2) : field());
+        g.fillRoundedRectangle (r, rad);
+        g.setColour (l.light ? juce::Colours::black.withAlpha (0.05f) : juce::Colours::white.withAlpha (0.06f));
+        g.drawRoundedRectangle (r.reduced (0.5f), rad, 1.0f);
+        const float w = (r.getWidth() - 6.0f) / (float) juce::jmax (1, options.size());
+        const auto lc = whitePills() ? juce::Colour (0xffeeeeec) : lookColour (colour);
+        for (int i = 0; i < options.size(); ++i)
+        {
+            auto b = juce::Rectangle<float> (r.getX() + 3.0f + w * (float) i, r.getY() + 3.0f, w, r.getHeight() - 6.0f);
+            const bool on = i == selected;
+            if (on)
+            {
+                if (l.light)
+                {
+                    g.setColour (juce::Colours::black.withAlpha (0.08f)); g.fillRoundedRectangle (b.translated (0.0f, 1.0f), rad - 3.0f);
+                    g.setColour (juce::Colours::white); g.fillRoundedRectangle (b, rad - 3.0f);
+                }
+                else if (lookId() == 2)
+                {
+                    g.setColour (lc.withAlpha (0.2f)); g.fillRoundedRectangle (b, rad - 3.0f);
+                    g.setColour (lc.withAlpha (0.55f)); g.drawRoundedRectangle (b.reduced (0.5f), rad - 3.0f, 1.0f);
+                }
+                else
+                {
+                    juce::ColourGradient fill (lc, b.getX(), b.getY(), lc.darker (0.12f), b.getX(), b.getBottom(), false);
+                    g.setGradientFill (fill); g.fillRoundedRectangle (b, rad - 3.0f);
+                }
+            }
+            g.setColour (on ? (l.light ? text() : (lookId() == 2 ? lc.brighter (0.3f) : ink())) : dim());
+            g.setFont (body (12.0f, on));
+            g.drawText (lookText (options[i]), b, juce::Justification::centred);
+        }
+        return;
+    }
     auto r = getLocalBounds().toFloat();
     g.setColour (field());
     g.fillRoundedRectangle (r, 6.0f);
@@ -304,6 +603,20 @@ MixBar::MixBar() { setMouseCursor (juce::MouseCursor::LeftRightResizeCursor); }
 void MixBar::paint (juce::Graphics& g)
 {
     auto r = getLocalBounds().toFloat().reduced (0.5f);
+    if (lookId() != 0)
+    {
+        const float rad = juce::jmin (10.0f, r.getHeight() * 0.5f);
+        g.setColour (look().light ? juce::Colour (0xffdcdee2) : field());
+        g.fillRoundedRectangle (r, rad);
+        auto fillA = r.withWidth (r.getWidth() * (1.0f - value));
+        g.setColour (lookColour (a).withAlpha (0.24f)); g.fillRoundedRectangle (fillA, rad);
+        g.setColour (lookColour (b).withAlpha (0.24f)); g.fillRoundedRectangle (r.withLeft (fillA.getRight()), rad);
+        g.setColour (text()); g.fillRoundedRectangle (fillA.getRight() - 1.0f, r.getY() + 4.0f, 2.0f, r.getHeight() - 8.0f, 1.0f);
+        g.setFont (body (11.5f, true));
+        const int pb = juce::roundToInt (value * 100.0f);
+        g.drawText ("A " + juce::String (100 - pb) + "  /  " + juce::String (pb) + " B", getLocalBounds(), juce::Justification::centred);
+        return;
+    }
     g.setColour (field());
     g.fillRoundedRectangle (r, 5.0f);
     auto fillA = r.withWidth (r.getWidth() * (1.0f - value));
@@ -628,6 +941,31 @@ void WaveView::drawLayer (juce::Graphics& g, float scale)
     const float mid = r.getCentreY(), half = r.getHeight() * 0.47f * vZoom;
     auto yOf = [&] (float v) { return mid - v * half; };
 
+    if (lookId() != 0)
+    {
+        // the grid as fine dots (time steps across, dB steps down), the zero line as a hairline
+        double step = 0.001;
+        const double spanMs = (viewEnd - viewStart) / rate * 1000.0;
+        for (double s : { 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0 })
+            if (spanMs / s <= juce::jmax (4.0, getWidth() / 90.0)) { step = s; break; } else step = s;
+        const double firstMs = std::ceil (viewStart / rate * 1000.0 / (step / 4.0)) * (step / 4.0);
+        const auto dotCol = look().light ? juce::Colours::black.withAlpha (0.13f) : juce::Colours::white.withAlpha (0.11f);
+        const float rowGap = 14.0f;
+        juce::RectangleList<float> dots;
+        for (double ms = firstMs; ms < viewEnd / rate * 1000.0; ms += step / 4.0)
+        {
+            const float x = std::round (sampleToX (ms * rate / 1000.0) * scale) / scale;
+            const bool major = std::abs (std::fmod (ms + 1.0e-9, step)) < step * 0.01;
+            for (float y = mid - rowGap; y > r.getY() + 4.0f; y -= rowGap) dots.addWithoutMerging ({ x, std::round (y * scale) / scale, px * (major ? 2.0f : 1.0f), px * (major ? 2.0f : 1.0f) });
+            for (float y = mid + rowGap; y < r.getBottom() - 4.0f; y += rowGap) dots.addWithoutMerging ({ x, std::round (y * scale) / scale, px * (major ? 2.0f : 1.0f), px * (major ? 2.0f : 1.0f) });
+        }
+        g.setColour (dotCol);
+        g.fillRectList (dots);
+        g.setColour (look().light ? juce::Colours::black.withAlpha (0.12f) : juce::Colours::white.withAlpha (0.1f));
+        g.fillRect (r.getX(), std::round (mid * scale) / scale, r.getWidth(), px);
+    }
+    else
+    {
     // the grid: dB lines and time lines
     for (float db : { -3.0f, -6.0f, -12.0f, -24.0f })
     {
@@ -649,14 +987,133 @@ void WaveView::drawLayer (juce::Graphics& g, float scale)
     g.setColour (line());
     g.fillRect (r.getX(), std::round (mid * scale) / scale, r.getWidth(), px);
 
+    }
     if (audio != nullptr && ! monoData.empty())
     {
         const int cols = (int) std::ceil (r.getWidth() * scale);
         const double spp = (viewEnd - viewStart) / juce::jmax (1, cols);     // samples per physical pixel
         const auto after = colourAfter.isTransparent() ? colour : colourAfter;
-        auto colourAt = [&] (double s) { return (dimFrom >= 0 && s >= dimFrom && ! colourDim.isTransparent()) ? colourDim : ((split >= 0 && s >= split) ? after : colour); };
+        auto colourAt = [&] (double s) { return lookColour ((dimFrom >= 0 && s >= dimFrom && ! colourDim.isTransparent()) ? colourDim : ((split >= 0 && s >= split) ? after : colour)); };
         const juce::Colour bg = field();
-        if (spp > 8.0)
+        if (look().particles && spp >= 1.0)
+        {
+            // a cloud of fine particles, one physical pixel each, densest where the sound is loudest, under a lit outline
+            std::vector<float> hiA ((size_t) cols, 0.0f), loA ((size_t) cols, 0.0f), rmsA ((size_t) cols, 0.0f);
+            std::vector<juce::uint32> colA ((size_t) cols, 0);
+            int used = 0;
+            for (int c = 0; c < cols; ++c)
+            {
+                const double a = viewStart + c * spp, b = viewStart + (c + 1) * spp;
+                const int i0 = juce::jmax (0, (int) a), i1 = juce::jmin ((int) monoData.size(), juce::jmax (i0 + 1, (int) std::ceil (b)));
+                if (i0 >= (int) monoData.size()) break;
+                float lo = 1.0e9f, hi = -1.0e9f; double sq = 0; int cnt = 0;
+                int i = i0;
+                while (i < i1)
+                {
+                    if ((i & 63) == 0 && i + 64 <= i1 && (size_t) (i >> 6) < peaks.size())
+                    { const auto& p = peaks[(size_t) (i >> 6)]; lo = juce::jmin (lo, p.lo); hi = juce::jmax (hi, p.hi); sq += p.sq; cnt += 64; i += 64; }
+                    else { const float v = monoData[(size_t) i]; lo = juce::jmin (lo, v); hi = juce::jmax (hi, v); sq += v * v; ++cnt; ++i; }
+                }
+                hiA[(size_t) c] = juce::jmax (0.0f, hi); loA[(size_t) c] = juce::jmin (0.0f, lo);
+                rmsA[(size_t) c] = (float) std::sqrt (sq / juce::jmax (1, cnt));
+                colA[(size_t) c] = colourAt (a).getARGB();
+                used = c + 1;
+            }
+            if (spp > 8.0)
+            {
+                std::vector<float> o;
+                for (auto* v : { &hiA, &loA, &rmsA })
+                {
+                    o = *v;
+                    for (int c = 1; c < used - 1; ++c) o[(size_t) c] = 0.25f * (*v)[(size_t) c - 1] + 0.5f * (*v)[(size_t) c] + 0.25f * (*v)[(size_t) c + 1];
+                    *v = o;
+                }
+            }
+            const int rows = juce::jmax (1, (int) std::ceil (r.getHeight() * scale));
+            std::vector<float> acc ((size_t) used * (size_t) rows, 0.0f);
+            const float midP = (mid - r.getY()) * scale, halfP = half * scale;
+            const long long first = (long long) std::floor (viewStart / juce::jmax (1.0e-9, spp));   // particles stay put while scrolling
+            for (int c = 0; c < used; ++c)
+            {
+                const float yHi = juce::jlimit (0.0f, (float) rows - 1.0f, midP - hiA[(size_t) c] * halfP);
+                const float yLo = juce::jlimit (0.0f, (float) rows - 1.0f, midP - loA[(size_t) c] * halfP);
+                const float h = yLo - yHi;
+                const float sigma = juce::jmax (1.5f, rmsA[(size_t) c] * halfP * 1.05f);
+                const int n = juce::jlimit (3, 1400, (int) (h * 0.62f) + 3);
+                juce::uint64 s = (juce::uint64) (first + c) * 0xD1B54A32D192ED03ull;   // each column its own stream
+                s ^= s >> 31; s *= 0x94D049BB133111EBull; s ^= s >> 29; s *= 0xBF58476D1CE4E5B9ull; s ^= s >> 32;
+                auto next = [&s]
+                {
+                    s += 0x9E3779B97F4A7C15ull;
+                    juce::uint64 z = s;
+                    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull; z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+                    return (float) ((z ^ (z >> 31)) >> 40) / (float) (1ull << 24);
+                };
+                for (int k = 0; k < n; ++k)
+                {
+                    float y;
+                    if (next() < 0.42f) y = yHi + next() * h;
+                    else
+                    {
+                        // a gaussian around the zero line, as wide as the loudness (Box-Muller)
+                        const float u1 = juce::jmax (1.0e-6f, next()), u2 = next();
+                        y = midP + std::sqrt (-2.0f * std::log (u1)) * std::cos (6.2831853f * u2) * sigma;
+                        if (y < yHi || y > yLo) y = yHi + next() * h;
+                    }
+                    acc[(size_t) c * (size_t) rows + (size_t) juce::jlimit (0, rows - 1, (int) y)] += 1.0f;
+                }
+            }
+            juce::Image cloud (juce::Image::ARGB, used, rows, true);
+            {
+                juce::Image::BitmapData bd (cloud, juce::Image::BitmapData::writeOnly);
+                for (int c = 0; c < used; ++c)
+                {
+                    const juce::Colour col (colA[(size_t) c]);
+                    for (int y = 0; y < rows; ++y)
+                    {
+                        const float v = acc[(size_t) c * (size_t) rows + (size_t) y];
+                        if (v <= 0.0f) continue;
+                        const float a = 1.0f - std::exp (-v * 0.85f);
+                        bd.setPixelColour (c, y, col.interpolatedWith (juce::Colours::white, juce::jmin (0.5f, v * 0.06f)).withAlpha (a));
+                    }
+                }
+            }
+            // a faint body under the grain, the cloud, then the outline (with light around it)
+            for (int pass = 0; pass < 2; ++pass)
+            {
+                int c0 = 0;
+                while (c0 < used)
+                {
+                    int c1 = c0;
+                    while (c1 < used && colA[(size_t) c1] == colA[(size_t) c0]) ++c1;
+                    const int last = juce::jmin (used - 1, c1);
+                    juce::Path body, top, bottom;
+                    for (int c = c0; c <= last; ++c)
+                    {
+                        const float x = r.getX() + (float) c * px;
+                        if (c == c0) { body.startNewSubPath (x, yOf (hiA[(size_t) c])); top.startNewSubPath (x, yOf (hiA[(size_t) c])); bottom.startNewSubPath (x, yOf (loA[(size_t) c])); }
+                        else { body.lineTo (x, yOf (hiA[(size_t) c])); top.lineTo (x, yOf (hiA[(size_t) c])); bottom.lineTo (x, yOf (loA[(size_t) c])); }
+                    }
+                    for (int c = last; c >= c0; --c) body.lineTo (r.getX() + (float) c * px, yOf (loA[(size_t) c]));
+                    body.closeSubPath();
+                    const juce::Colour col (colA[(size_t) c0]);
+                    if (pass == 0) { g.setColour (col.withAlpha (0.07f)); g.fillPath (body); }
+                    else
+                    {
+                        if (look().glow)
+                        {
+                            const juce::PathStrokeType wide (4.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+                            g.setColour (col.withAlpha (0.08f)); g.strokePath (top, wide); g.strokePath (bottom, wide);
+                        }
+                        const juce::PathStrokeType edge (spp > 8.0 ? 1.0f : 0.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+                        g.setColour (col.withAlpha (0.75f)); g.strokePath (top, edge); g.strokePath (bottom, edge);
+                    }
+                    c0 = c1;
+                }
+                if (pass == 0) g.drawImageTransformed (cloud, juce::AffineTransform::scale (1.0f / scale).translated (r.getX(), r.getY()));
+            }
+        }
+        else if (spp > 8.0)
         {
             // far out: the whole shape as one smooth, solid body (a soft outline, the loudness as a brighter core)
             std::vector<float> hiA ((size_t) cols, 0.0f), loA ((size_t) cols, 0.0f), rmsA ((size_t) cols, 0.0f);
@@ -780,6 +1237,13 @@ void WaveView::drawLayer (juce::Graphics& g, float scale)
             for (auto& [argb, l] : fills) { g.setColour (mixTo (juce::Colour (argb), bg, 0.5f)); g.fillRectList (l); }
             for (auto& [argb, p] : linesByColour)
             {
+                if (look().glow)
+                {
+                    g.setColour (juce::Colour (argb).withAlpha (0.07f));
+                    g.strokePath (p, juce::PathStrokeType (9.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+                    g.setColour (juce::Colour (argb).withAlpha (0.14f));
+                    g.strokePath (p, juce::PathStrokeType (4.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+                }
                 g.setColour (juce::Colour (argb));
                 g.strokePath (p, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
             }
@@ -816,14 +1280,38 @@ void WaveView::drawLayer (juce::Graphics& g, float scale)
                     ++count;
                 }
             }
-            g.setColour (text().withAlpha (0.9f));
-            g.fillPath (dia);
+            if (lookId() != 0)
+            {
+                // the looks: small points of light on the zero line instead of diamonds
+                juce::Path pts;
+                for (int i = juce::jmax (0, (int) viewStart); i < juce::jmin ((int) monoData.size() - 1, (int) viewEnd + 1) && count > 0; ++i)
+                {
+                    const float a = monoData[(size_t) i], b = monoData[(size_t) i + 1];
+                    if ((a <= 0.0f && b > 0.0f) || (a >= 0.0f && b < 0.0f))
+                    {
+                        const float x = sampleToX (i + std::abs (a) / juce::jmax (1.0e-9f, std::abs (a) + std::abs (b)));
+                        pts.addEllipse (x - 1.6f, mid - 1.6f, 3.2f, 3.2f);
+                    }
+                }
+                g.setColour (text().withAlpha (0.55f));
+                g.fillPath (pts);
+            }
+            else
+            {
+                g.setColour (text().withAlpha (0.9f));
+                g.fillPath (dia);
+            }
         }
     }
 
     if (showRuler && audio != nullptr)
     {
         auto ruler = getLocalBounds().toFloat().removeFromBottom (18.0f);
+        double step = 0.001;
+        const double spanMs = (viewEnd - viewStart) / rate * 1000.0;
+        for (double s : { 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0 })
+            if (spanMs / s <= juce::jmax (4.0, getWidth() / 90.0)) { step = s; break; } else step = s;
+        const double firstMs = std::ceil (viewStart / rate * 1000.0 / step) * step;
         g.setColour (line());
         g.fillRect (ruler.getX(), ruler.getY(), ruler.getWidth(), px);
         g.setFont (mono (10.5f));
@@ -1473,5 +1961,197 @@ void SplitterGraph::mouseDrag (const juce::MouseEvent& e)
     splitter->params[(size_t) dragging].value = (float) f;
     repaint();
     if (onChange) onChange();
+}
+
+// ---- StitchLook: menus in the chosen look -------------------------------------------------------------------------------
+namespace
+{
+// fades a menu window in over a few display frames (and slides it 6 px into place)
+struct MenuFade final : public juce::ComponentListener
+{
+    explicit MenuFade (juce::Component& c) : comp (&c), vb (&c, [this] { step(); })
+    {
+        c.setAlpha (0.0f);
+        c.addComponentListener (this);
+    }
+    void step()
+    {
+        if (comp == nullptr) return;
+        if (start == 0.0) start = juce::Time::getMillisecondCounterHiRes();
+        const float t = juce::jlimit (0.0f, 1.0f, (float) ((juce::Time::getMillisecondCounterHiRes() - start) / 140.0));
+        const float e = 1.0f - std::pow (1.0f - t, 3.0f);
+        comp->setAlpha (e);
+        if (t >= 1.0f) { comp->removeComponentListener (this); comp = nullptr; juce::MessageManager::callAsync ([this] { delete this; }); }
+    }
+    void componentBeingDeleted (juce::Component& c) override { c.removeComponentListener (this); comp = nullptr; juce::MessageManager::callAsync ([this] { delete this; }); }
+    juce::Component* comp;
+    juce::VBlankAttachment vb;
+    double start = 0.0;
+};
+}
+juce::Font StitchLook::getPopupMenuFont() { return lookId() ? body (14.0f) : TriadLook::getPopupMenuFont(); }
+int StitchLook::getPopupMenuBorderSizeWithOptions (const juce::PopupMenu::Options& o) { return lookId() ? 8 : TriadLook::getPopupMenuBorderSizeWithOptions (o); }
+void StitchLook::preparePopupMenuWindow (juce::Component& w)
+{
+    if (lookId() != 0) new MenuFade (w);   // deletes itself once the menu is in, or goes
+}
+void StitchLook::drawPopupMenuBackgroundWithOptions (juce::Graphics& g, int width, int height, const juce::PopupMenu::Options& o)
+{
+    if (lookId() == 0) { TriadLook::drawPopupMenuBackgroundWithOptions (g, width, height, o); return; }
+    const auto& l = look();
+    const auto r = juce::Rectangle<float> ((float) width, (float) height).reduced (0.5f);
+    if (! juce::Desktop::canUseSemiTransparentWindows()) g.fillAll (l.card);
+    juce::ColourGradient body (l.light ? juce::Colours::white : l.cardTop.brighter (0.05f), 0.0f, 0.0f, l.card, 0.0f, (float) height, false);
+    g.setGradientFill (body);
+    g.fillRoundedRectangle (r, 14.0f);
+    if (! l.light)
+    {
+        juce::ColourGradient sheen (juce::Colours::white.withAlpha (0.05f), (float) width * 0.25f, 0.0f, juce::Colours::white.withAlpha (0.0f), (float) width * 0.25f + (float) width * 0.8f, 0.0f, true);
+        g.setGradientFill (sheen);
+        g.fillRoundedRectangle (r, 14.0f);
+    }
+    g.setColour (l.light ? juce::Colours::black.withAlpha (0.1f) : juce::Colours::white.withAlpha (0.09f));
+    g.drawRoundedRectangle (r, 14.0f, 1.0f);
+}
+void StitchLook::drawPopupMenuItemWithOptions (juce::Graphics& g, const juce::Rectangle<int>& area, bool isHighlighted,
+                                               const juce::PopupMenu::Item& item, const juce::PopupMenu::Options& o)
+{
+    if (lookId() == 0) { TriadLook::drawPopupMenuItemWithOptions (g, area, isHighlighted, item, o); return; }
+    const auto& l = look();
+    if (item.isSeparator)
+    {
+        g.setColour (l.light ? juce::Colours::black.withAlpha (0.07f) : juce::Colours::white.withAlpha (0.06f));
+        g.fillRect (juce::Rectangle<float> ((float) area.getX() + 14.0f, (float) area.getCentreY() - 0.5f, (float) area.getWidth() - 28.0f, 1.0f));
+        return;
+    }
+    const auto row = area.toFloat().reduced (4.0f, 1.5f);
+    const auto accent = lookId() == 1 ? juce::Colours::white : lookColour (soundColours().c);
+    if (isHighlighted && item.isEnabled)
+    {
+        g.setColour (l.light ? juce::Colours::black.withAlpha (0.05f) : juce::Colours::white.withAlpha (0.07f));
+        g.fillRoundedRectangle (row, 9.0f);
+    }
+    float x = row.getX() + 14.0f;
+    const float cy = row.getCentreY();
+    if (item.isTicked)
+    {
+        if (l.glow) drawGlow (g, { x + 2.5f, cy }, 9.0f, accent, 0.55f);
+        g.setColour (accent);
+        g.fillEllipse (x, cy - 2.5f, 5.0f, 5.0f);
+    }
+    x += 16.0f;
+    auto ink = item.colour.isTransparent() ? (item.isTicked || isHighlighted ? text() : text().withAlpha (0.82f)) : lookColour (item.colour);
+    if (! item.isEnabled) ink = dim().withMultipliedAlpha (0.7f);
+    g.setColour (ink);
+    g.setFont (body (14.0f, item.isTicked));
+    auto t = row.withLeft (x).withTrimmedRight (14.0f);
+    if (item.subMenu != nullptr)
+    {
+        juce::Path arrow;
+        const float ax = row.getRight() - 16.0f;
+        arrow.startNewSubPath (ax - 3.0f, cy - 4.0f); arrow.lineTo (ax + 1.0f, cy); arrow.lineTo (ax - 3.0f, cy + 4.0f);
+        g.setColour (dim());
+        g.strokePath (arrow, juce::PathStrokeType (1.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.setColour (ink);
+        t.removeFromRight (16.0f);
+    }
+    if (item.shortcutKeyDescription.isNotEmpty())
+    {
+        g.setColour (dim());
+        g.setFont (body (12.5f));
+        g.drawText (item.shortcutKeyDescription, t, juce::Justification::centredRight, true);
+        g.setColour (ink);
+        g.setFont (body (14.0f, item.isTicked));
+    }
+    g.drawText (item.text, t, juce::Justification::centredLeft, true);
+}
+void StitchLook::drawPopupMenuSectionHeaderWithOptions (juce::Graphics& g, const juce::Rectangle<int>& area, const juce::String& t, const juce::PopupMenu::Options& o)
+{
+    if (lookId() == 0) { TriadLook::drawPopupMenuSectionHeaderWithOptions (g, area, t, o); return; }
+    g.setColour (dim());
+    g.setFont (body (11.5f, true));
+    g.drawText (lookText (t), area.reduced (18, 0).withTrimmedTop (6), juce::Justification::centredLeft);
+}
+void StitchLook::getIdealPopupMenuItemSizeWithOptions (const juce::String& t, bool sep, int standard, int& w, int& h, const juce::PopupMenu::Options& o)
+{
+    if (lookId() == 0) { TriadLook::getIdealPopupMenuItemSizeWithOptions (t, sep, standard, w, h, o); return; }
+    h = sep ? 11 : 32;
+    w = juce::GlyphArrangement::getStringWidthInt (body (14.0f, true), t) + 74;
+}
+void StitchLook::drawComboBox (juce::Graphics& g, int width, int height, bool down, int bx, int by, int bw, int bh, juce::ComboBox& box)
+{
+    if (lookId() == 0) { TriadLook::drawComboBox (g, width, height, down, bx, by, bw, bh, box); return; }
+    const auto& l = look();
+    auto r = juce::Rectangle<float> ((float) width, (float) height).reduced (0.5f);
+    const float rad = juce::jmin (10.0f, r.getHeight() * 0.5f);
+    juce::ColourGradient fill (l.light ? juce::Colours::white : l.control.brighter (0.06f), 0.0f, 0.0f, l.control, 0.0f, (float) height, false);
+    g.setGradientFill (fill);
+    g.fillRoundedRectangle (r, rad);
+    g.setColour (l.light ? juce::Colours::black.withAlpha (0.08f) : juce::Colours::white.withAlpha (box.isMouseOver (true) ? 0.14f : 0.07f));
+    g.drawRoundedRectangle (r, rad, 1.0f);
+    juce::Path chev;
+    const float cx = r.getRight() - 18.0f, cy = r.getCentreY();
+    chev.startNewSubPath (cx - 4.0f, cy - 2.0f); chev.lineTo (cx, cy + 2.0f); chev.lineTo (cx + 4.0f, cy - 2.0f);
+    g.setColour (dim());
+    g.strokePath (chev, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+}
+juce::Font StitchLook::getComboBoxFont (juce::ComboBox& b) { return lookId() ? body (14.0f, true) : TriadLook::getComboBoxFont (b); }
+void StitchLook::drawTooltip (juce::Graphics& g, const juce::String& t, int width, int height)
+{
+    if (lookId() == 0) { TriadLook::drawTooltip (g, t, width, height); return; }
+    drawPopupMenuBackgroundWithOptions (g, width, height, {});
+    g.setColour (text());
+    g.setFont (body (13.0f));
+    g.drawFittedText (t, juce::Rectangle<int> (width, height).reduced (12, 6), juce::Justification::centredLeft, 6);
+}
+void StitchLook::applyLook()
+{
+    applyTheme();
+    if (lookId() == 0) return;
+    const auto& l = look();
+    setColour (juce::ComboBox::textColourId, l.text);
+    setColour (juce::ComboBox::backgroundColourId, l.control);
+    setColour (juce::ComboBox::arrowColourId, l.dim);
+    setColour (juce::ComboBox::outlineColourId, l.line);
+    setColour (juce::TextEditor::backgroundColourId, l.light ? juce::Colours::white : l.field);
+    setColour (juce::TextEditor::textColourId, l.text);
+    setColour (juce::TextEditor::outlineColourId, l.light ? juce::Colours::black.withAlpha (0.1f) : juce::Colours::white.withAlpha (0.08f));
+    setColour (juce::TextEditor::focusedOutlineColourId, lookColour (soundColours().c));
+    setColour (juce::CaretComponent::caretColourId, l.text);
+    setColour (juce::Label::textColourId, l.text);
+    setColour (juce::PopupMenu::backgroundColourId, l.card);
+    setColour (juce::PopupMenu::textColourId, l.text);
+    setColour (juce::PopupMenu::highlightedTextColourId, l.text);
+    setColour (juce::TooltipWindow::textColourId, l.text);
+    setColour (juce::ListBox::backgroundColourId, l.field);
+}
+juce::Image menuPicture (juce::LookAndFeel& lf, const juce::PopupMenu& menu, int width, float scale, int highlighted)
+{
+    juce::PopupMenu::Options o;
+    std::vector<std::pair<juce::PopupMenu::Item, int>> rows;
+    const int border = lf.getPopupMenuBorderSizeWithOptions (o);
+    int h = border * 2;
+    for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+    {
+        int iw = 0, ih = 0;
+        auto& item = it.getItem();
+        if (item.isSectionHeader) lf.getIdealPopupMenuSectionHeaderSizeWithOptions (item.text, 24, iw, ih, o);
+        else lf.getIdealPopupMenuItemSizeWithOptions (item.text, item.isSeparator, 24, iw, ih, o);
+        rows.push_back ({ item, ih });
+        h += ih;
+    }
+    juce::Image img (juce::Image::ARGB, juce::roundToInt ((float) width * scale), juce::roundToInt ((float) h * scale), true);
+    juce::Graphics g (img);
+    g.addTransform (juce::AffineTransform::scale (scale));
+    lf.drawPopupMenuBackgroundWithOptions (g, width, h, o);
+    int y = border, i = 0;
+    for (auto& [item, ih] : rows)
+    {
+        const juce::Rectangle<int> area (0, y, width, ih);
+        if (item.isSectionHeader) lf.drawPopupMenuSectionHeaderWithOptions (g, area, item.text, o);
+        else lf.drawPopupMenuItemWithOptions (g, area, i == highlighted, item, o);
+        y += ih; ++i;
+    }
+    return img;
 }
 }

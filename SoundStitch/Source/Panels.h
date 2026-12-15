@@ -139,6 +139,13 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     WaveView& waveView() { return wave; }
+    void zoomToSeamForTests()
+    {
+        if (shown == nullptr) return;
+        const double k = shown->info.stitchSample, sr = shown->sampleRate, half = 0.08;
+        wave.setView (juce::jmax (0.0, k - half * sr * 0.8), k + half * sr * 1.2);
+        wave.fitHeight();
+    }
 private:
     void timerCallback() override;
     Context& ctx;
@@ -301,6 +308,7 @@ private:
     juce::TextEditor presetName;
     FlatButton savePreset { "Save preset" }, deletePreset { "Delete" }, themeMenu { "Interface theme" }, editTheme { "Edit interface colours..." },
                gate { "Notes: hold to play" }, snap { "Snap cuts to zero crossings" }, reset { "Reset to default" }, tuneNew { "Tune new sounds to the key" };
+    Segmented lookSel { { "Studio", "Graphite", "Halo", "Classic" }, juce::Colour (0xffe8b15c) };   // looks 4, 1, 2, 0
     Segmented keySel { { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }, juce::Colour (0xffe8b15c) },
               octaveSel { { "NEAREST", "C1", "C2" }, juce::Colour (0xffe8b15c) }, fineSel { { "TO THE CENT", "SEMITONES ONLY" }, juce::Colour (0xffe8b15c) };
     juce::ColourSelector picker { juce::ColourSelector::showColourspace | juce::ColourSelector::showSliders };
