@@ -2,12 +2,12 @@
 # Sound Stitch: build the AU and VST3 for Apple Silicon and wrap them in an installer package (as Triad's Build-Mac.command).
 # Double-click in Finder, or run:  bash Build-Mac.command
 #
-# Output: Installer/Sound-Stitch-<version>-macOS-AppleSilicon.pkg  (a full log goes to build-mac.log next to this script)
+# Output: Installer/Sound-Stitch-V<n>-macOS-AppleSilicon.pkg  (a full log goes to build-mac.log next to this script)
 set -euo pipefail
 cd "$(dirname "$0")"
 ROOT="$PWD"
 
-GEN="$(sed -n 's/^set(SS_GEN \([0-9]*\)).*/\1/p' "$(dirname "$0")/CMakeLists.txt")"
+GEN="$(sed -n 's/^set(SS_GEN \([0-9]*\)).*/\1/p' "$ROOT/CMakeLists.txt")"
 VERSION="$GEN.0.0"
 PRODUCT="Sound Stitch V$GEN"
 JUCE_COMMIT="29396c22c93392d6738e021b83196283d6e4d850"   # JUCE 8.0.12 (as Triad)
