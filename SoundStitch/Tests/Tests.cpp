@@ -735,8 +735,8 @@ static int lookShots (const juce::String& a, const juce::String& b, const juce::
     };
     const auto views = e->snapshotViewsForTests();
     auto view = [&] (const juce::String& n) { for (auto& [name, fn] : views) if (name == n) fn(); };
-    // Thomas's own colours: A red, B blue, the third (seam, tags) purple
-    soundColours().a = juce::Colour (0xffe4574e); soundColours().b = juce::Colour (0xff5fb3d9); soundColours().c = juce::Colour (0xffe8b15c);
+    // Thomas's own colours: A red, B blue, the third (accents: seam, tags, lit buttons) purple
+    soundColours().a = juce::Colour (0xffe4574e); soundColours().b = juce::Colour (0xff5fb3d9); soundColours().c = juce::Colour (0xffb466e0);
     for (int lk : { 4, 1, 2, 0 })
     {
         setLook (lk);
@@ -789,7 +789,7 @@ static int motionShots (const juce::String& a, const juce::String& b, const juce
     p.prepareToPlay (44100.0, 512);
     p.renderNow();
     setLook (4);
-    soundColours().a = juce::Colour (0xffe4574e); soundColours().b = juce::Colour (0xff5fb3d9); soundColours().c = juce::Colour (0xffe8b15c);
+    soundColours().a = juce::Colour (0xffe4574e); soundColours().b = juce::Colour (0xff5fb3d9); soundColours().c = juce::Colour (0xffb466e0);
     std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
     auto* e = dynamic_cast<SoundStitchEditor*> (ed.get());
     if (e == nullptr) return 1;
@@ -947,7 +947,7 @@ static int motion6 (const juce::String& a, const juce::String& b, const juce::St
     p.prepareToPlay (44100.0, 512);
     p.renderNow();
     setLook (4);
-    soundColours().a = juce::Colour (0xffe4574e); soundColours().b = juce::Colour (0xff5fb3d9); soundColours().c = juce::Colour (0xffe8b15c);
+    soundColours().a = juce::Colour (0xffe4574e); soundColours().b = juce::Colour (0xff5fb3d9); soundColours().c = juce::Colour (0xffb466e0);
     std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
     auto* e = dynamic_cast<SoundStitchEditor*> (ed.get());
     if (e == nullptr) return 1;

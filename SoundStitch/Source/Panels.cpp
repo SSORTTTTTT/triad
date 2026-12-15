@@ -1933,7 +1933,7 @@ void ExportBar::paint (juce::Graphics& g)
         if (note.isNotEmpty())
         {
             const int w = juce::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), info + "  ");
-            g.setColour (lv == 2 ? juce::Colour (0xffff5a4e) : juce::Colour (0xffe8b15c));
+            g.setColour (lv == 2 ? juce::Colour (0xffff5a4e) : lookColour (juce::Colour (0xffe8b15c)));
             g.drawText (note, x + w, name.getY(), juce::jmax (0, level.getX() - 8 - x - w), name.getHeight(), juce::Justification::centredLeft, true);
         }
     }

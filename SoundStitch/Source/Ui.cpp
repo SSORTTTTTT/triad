@@ -104,6 +104,8 @@ juce::Colour lookColour (juce::Colour c)
 {
     const auto& l = look();
     if (lookId() == 0) return c;
+    // the built-in accent (the stock orange) becomes the third colour chosen in Colors & settings
+    if (c == juce::Colour (0xffe8b15c)) c = soundColours().c;
     if (l.light) return c.withMultipliedSaturation (1.25f).withMultipliedBrightness (0.62f);
     return juce::Colour (0xfff2f2f0).interpolatedWith (c, l.tint);
 }
