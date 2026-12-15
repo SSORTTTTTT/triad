@@ -165,7 +165,7 @@ float findHit (const std::vector<float>& m, double sr, const Detect& det, float 
     onset = z;
 
     // The click: high-frequency energy (above ~1.5 kHz) in ATTACK-long steps; the click is over 20 dB below its peak.
-    const int hop = juce::jmax (1, (int) (juce::jlimit (0.2f, 20.0f, det.attackMs) * 0.001 * sr));
+    const int hop = juce::jmax (1, (int) (juce::jlimit (0.0f, 20.0f, det.attackMs) * 0.001 * sr));   // 0.0 ms: one sample
     std::vector<float> env;
     {
         double lp = 0;
@@ -294,6 +294,7 @@ juce::ValueTree Settings::toTree() const
 {
     juce::ValueTree t ("SETTINGS");
     t.setProperty ("swapped", swapped, nullptr);
+    t.setProperty ("blendSwapped", blendSwapped, nullptr);
     t.setProperty ("keepMs", keepMs, nullptr);
     t.setProperty ("fadeMs", fadeMs, nullptr);
     t.setProperty ("bodyStartMs", bodyStartMs, nullptr);
@@ -353,6 +354,7 @@ void Settings::fromTree (const juce::ValueTree& t)
 {
     Settings d;
     swapped = t.getProperty ("swapped", d.swapped);
+    blendSwapped = t.getProperty ("blendSwapped", d.blendSwapped);
     keepMs = t.getProperty ("keepMs", d.keepMs);
     fadeMs = t.getProperty ("fadeMs", d.fadeMs);
     bodyStartMs = t.getProperty ("bodyStartMs", d.bodyStartMs);
@@ -425,7 +427,8 @@ juce::AudioBuffer<float> renderBlend (const Sound& a, const Sound& b, const Sett
     {
         shA = shB = 0.0f;
         const double ma = hzToMidi (a.analysis.pitchHz), mb = hzToMidi (b.analysis.pitchHz);
-        const double ref = a.analysis.pitchHz > 0 ? ma : mb;
+        // the carrier is the reference (A, or B when swapped)
+        const double ref = s.blendSwapped ? (b.analysis.pitchHz > 0 ? mb : ma) : (a.analysis.pitchHz > 0 ? ma : mb);
         if (ref > 0)
         {
             const double target = s.octave == 0 ? s.keyNote + 12.0 * std::round ((ref - s.keyNote) / 12.0) : 12.0 * (s.octave + 1) + s.keyNote;
@@ -480,7 +483,8 @@ juce::AudioBuffer<float> renderBlend (const Sound& a, const Sound& b, const Sett
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < L; ++i)
             {
-                const float x = at (ta, ch, i) / pa, y = at (tb, ch, i) / pb;
+                const float va = at (ta, ch, i) / pa, vb = at (tb, ch, i) / pb;
+                const float x = s.blendSwapped ? vb : va, y = s.blendSwapped ? va : vb;   // carrier, modulator
                 const float v = s.ringHow == 0 ? x * y : (s.ringHow == 1 ? x * (0.5f + 0.5f * y) : x * std::abs (y));
                 ring.setSample (ch, i, v);
             }
@@ -499,6 +503,9 @@ juce::AudioBuffer<float> renderBlend (const Sound& a, const Sound& b, const Sett
     const double aS = s.envA * 0.001 * sr, dS = s.envD * 0.001 * sr, rS = s.envR * 0.001 * sr;
     const double relStart = juce::jmax (aS + dS, (double) L - rS);
     const float mix = juce::jlimit (0.0f, 1.0f, s.ringMix);
+    auto weights = std::make_shared<std::vector<float>> ((size_t) L, 0.5f);
+    float envA = 0.0f, envB = 0.0f, envR = 0.0f;
+    const float follow = 1.0f - std::exp (-1.0f / (float) (0.004 * sr));   // ~4 ms
     for (int i = 0; i < L; ++i)
     {
         double e;
@@ -507,12 +514,19 @@ juce::AudioBuffer<float> renderBlend (const Sound& a, const Sound& b, const Sett
         else e = s.envS;
         if (i >= relStart) e = s.envS * juce::jmax (0.0, 1.0 - (i - relStart) / juce::jmax (1.0, (double) L - relStart));
         const float w = (float) e * mix;
+        float pA = 0.0f, pB = 0.0f, pR = 0.0f;
         for (int ch = 0; ch < 2; ++ch)
         {
-            const float dry = s.dryA * at (ta, ch, i) + s.dryB * at (tb, ch, i);
-            out.setSample (ch, i, dry * (1.0f - w) + ring.getSample (ch, i) * w);
+            const float va = s.dryA * at (ta, ch, i) * (1.0f - w), vb = s.dryB * at (tb, ch, i) * (1.0f - w), vr = ring.getSample (ch, i) * w;
+            out.setSample (ch, i, va + vb + vr);
+            pA += va * va; pB += vb * vb; pR += vr * vr;
         }
+        // who is sounding right now (energy, followed over ~4 ms)
+        envA += (pA - envA) * follow; envB += (pB - envB) * follow; envR += (pR - envR) * follow;
+        const float tot = envA + envB + envR;
+        (*weights)[(size_t) i] = tot > 1.0e-12f ? (envB + 0.5f * envR) / tot : (i > 0 ? (*weights)[(size_t) i - 1] : 0.5f);
     }
+    inf.mixB = weights;
     const int endFade = juce::jmin (L, (int) (0.005 * sr));
     for (int i = 0; i < endFade; ++i)
         for (int ch = 0; ch < 2; ++ch)

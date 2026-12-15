@@ -120,6 +120,60 @@ juce::String lookText (const juce::String& s)
     }
     return w.joinIntoString (" ");
 }
+namespace
+{
+// RGB hue (degrees) <-> red-yellow-blue hue: red 0, orange 60, yellow 120, green 180, blue 240, purple 300
+constexpr float rgbH[] { 0, 30, 60, 120, 180, 240, 280, 330, 360 };
+constexpr float rybH[] { 0, 60, 120, 180, 215, 240, 285, 330, 360 };
+float mapHue (float h, const float* from, const float* to)
+{
+    h = std::fmod (h + 360.0f, 360.0f);
+    for (int i = 0; i < 8; ++i)
+        if (h <= from[i + 1]) return to[i] + (h - from[i]) / (from[i + 1] - from[i]) * (to[i + 1] - to[i]);
+    return h;
+}
+}
+void backlight (juce::Graphics& g, juce::Component& parent)
+{
+    // the looks: a soft light behind each button, switch and box (stronger behind a lit one, in its colour)
+    if (lookId() == 0 || look().light) return;
+    for (auto* ch : parent.getChildren())
+    {
+        if (! ch->isVisible() || ch->getWidth() < 8) continue;
+        juce::Colour col = juce::Colours::white;
+        float a = 0.05f;
+        if (auto* fb = dynamic_cast<FlatButton*> (ch))
+        {
+            if (fb->lit) { col = lookColour (fb->litColour); a = 0.3f; }
+            else if (fb->tinted) { col = lookColour (fb->litColour); a = 0.14f; }
+            else if (fb->dashed) continue;
+        }
+        else if (auto* pb = dynamic_cast<PolarityButton*> (ch)) { if (pb->flipped) { col = lookColour (pb->litColour); a = 0.24f; } }
+        else if (auto* sg = dynamic_cast<Segmented*> (ch)) { col = whitePills() ? juce::Colours::white : lookColour (sg->colour); a = 0.06f; }
+        else if (dynamic_cast<juce::ComboBox*> (ch) == nullptr) continue;
+        const auto b = ch->getBounds().toFloat();
+        for (int i = 1; i <= 5; ++i)
+        {
+            g.setColour (col.withAlpha (a / (float) (i + 1)));
+            g.fillRoundedRectangle (b.expanded ((float) i * 2.2f).translated (0.0f, 1.0f), juce::jmin (12.0f, b.getHeight() * 0.5f) + (float) i * 2.2f);
+        }
+    }
+}
+juce::Colour paintMix (juce::Colour a, juce::Colour b, float t)
+{
+    t = juce::jlimit (0.0f, 1.0f, t);
+    if (t <= 0.0f) return a;
+    if (t >= 1.0f) return b;
+    const float ha = mapHue (a.getHue() * 360.0f, rgbH, rybH), hb = mapHue (b.getHue() * 360.0f, rgbH, rybH);
+    float d = hb - ha;
+    if (d > 180.0f) d -= 360.0f;
+    if (d < -180.0f) d += 360.0f;
+    const float h = mapHue (ha + d * t, rybH, rgbH) / 360.0f;
+    // in the middle the mix stays vivid (paint does not go grey): keep the saturation up, brightness in between
+    const float sat = juce::jmax (a.getSaturation() + (b.getSaturation() - a.getSaturation()) * t, 0.9f * juce::jmax (a.getSaturation(), b.getSaturation()));
+    const float bri = a.getBrightness() + (b.getBrightness() - a.getBrightness()) * t;
+    return juce::Colour::fromHSV (std::fmod (h + 1.0f, 1.0f), juce::jlimit (0.0f, 1.0f, sat), juce::jlimit (0.0f, 1.0f, bri), 1.0f);
+}
 void relayoutAll (juce::Component& c)
 {
     c.resized();
@@ -357,24 +411,37 @@ void ArcKnob::paint (juce::Graphics& g)
 }
 void ArcKnob::paintLook (juce::Graphics& g)
 {
-    // name above, a ring, the value under it (and a note under that)
     const auto& l = look();
     int id = lookId();
+    if (id == 4) id = 2;   // Studio's knobs are Halo's
     auto r = getLocalBounds().toFloat();
-    g.setColour (dim());
-    g.setFont (body (11.0f));
-    g.drawText (lookText (getName()), r.removeFromTop (15.0f), juce::Justification::centred);
-    auto noteArea = note.isNotEmpty() ? r.removeFromBottom (12.0f) : juce::Rectangle<float>();
-    auto valueArea = r.removeFromBottom (17.0f);
-    const float d = juce::jmin (r.getWidth(), r.getHeight(), 40.0f) - 4.0f;
-    auto k = r.withSizeKeepingCentre (d, d);
-    const float radius = d * 0.5f - 3.0f;
+    juce::Rectangle<float> k, nameArea, noteArea;
+    const juce::String name = lookText (getName());
+    const juce::String value = format ? format (getValue()) : juce::String (getValue(), 2);
+    if (compact)
+    {
+        // ring on the left; name over value beside it (the note after the value, smaller)
+        const float d = juce::jmin (r.getHeight(), 34.0f);
+        k = r.removeFromLeft (d).withSizeKeepingCentre (d, d);
+        r.removeFromLeft (6.0f);
+        auto text = r.withSizeKeepingCentre (r.getWidth(), 30.0f);
+        nameArea = text.removeFromTop (13.0f);
+        valueArea = text;
+    }
+    else
+    {
+        nameArea = r.removeFromTop (15.0f);
+        noteArea = note.isNotEmpty() ? r.removeFromBottom (12.0f) : juce::Rectangle<float>();
+        valueArea = r.removeFromBottom (17.0f);
+        const float d = juce::jmin (r.getWidth(), r.getHeight(), 40.0f) - 4.0f;
+        k = r.withSizeKeepingCentre (d, d);
+    }
+    const float radius = k.getWidth() * 0.5f - 3.0f;
     const auto c = k.getCentre();
     const float a0 = getRotaryParameters().startAngleRadians, a1 = getRotaryParameters().endAngleRadians;
     const float pos = (float) valueToProportionOfLength (getValue());
     const float ang = a0 + (a1 - a0) * pos;
     const auto col = isEnabled() ? lookColour (colour) : dim();
-    const juce::Point<float> tip (c.x + std::sin (ang) * radius, c.y - std::cos (ang) * radius);
     juce::Path track, arc;
     track.addCentredArc (c.x, c.y, radius, radius, 0.0f, a0, a1, true);
     arc.addCentredArc (c.x, c.y, radius, radius, 0.0f, a0, ang, true);
@@ -386,7 +453,6 @@ void ArcKnob::paintLook (juce::Graphics& g)
         stroke (arc, 3.0f, col);
         const float cr = radius * 0.72f;
         g.setColour (juce::Colours::black.withAlpha (0.08f)); g.fillEllipse (c.x - cr - 1.0f, c.y - cr + 1.5f, cr * 2.0f + 2.0f, cr * 2.0f + 2.0f);
-        g.setColour (juce::Colours::black.withAlpha (0.07f)); g.fillEllipse (c.x - cr, c.y - cr + 2.5f, cr * 2.0f, cr * 2.0f);
         juce::ColourGradient cap (juce::Colours::white, c.x, c.y - cr, juce::Colour (0xffe3e4e8), c.x, c.y + cr, false);
         g.setGradientFill (cap); g.fillEllipse (c.x - cr, c.y - cr, cr * 2.0f, cr * 2.0f);
         g.setColour (text());
@@ -394,31 +460,98 @@ void ArcKnob::paintLook (juce::Graphics& g)
     }
     else
     {
-        // Graphite: a hairline ring with a point of light; Halo: the arc in the sound's colour, lit
-        if (id == 4) id = 2;   // Studio's knobs are Halo's
-        stroke (track, id == 1 ? 1.4f : 2.2f, id == 1 ? juce::Colours::white.withAlpha (0.09f) : col.withAlpha (0.12f));
-        if (l.glow) { stroke (arc, id == 1 ? 5.0f : 8.0f, col.withAlpha (id == 1 ? 0.07f : 0.16f)); }
-        stroke (arc, id == 1 ? 1.6f : 2.4f, col.withAlpha (id == 1 ? 0.85f : 1.0f));
-        if (id == 2)
-        {
-            const float cr = radius * 0.62f;
-            juce::ColourGradient cap (card().brighter (0.25f), c.x, c.y - cr, field(), c.x, c.y + cr, false);
-            g.setGradientFill (cap); g.fillEllipse (c.x - cr, c.y - cr, cr * 2.0f, cr * 2.0f);
-            g.setColour (juce::Colours::white.withAlpha (0.08f)); g.drawEllipse (c.x - cr, c.y - cr, cr * 2.0f, cr * 2.0f, 1.0f);
-        }
-        drawGlow (g, tip, id == 1 ? 9.0f : 11.0f, col, id == 1 ? 0.45f : 0.55f);
-        g.setColour (id == 1 ? juce::Colours::white : col.brighter (0.4f));
-        g.fillEllipse (tip.x - 2.6f, tip.y - 2.6f, 5.2f, 5.2f);
+        // lit from behind: a soft light under the ring (stronger the further it is turned), the arc glowing, a dark cap
+        // with a short pointer. No dot at the end of the arc.
+        if (l.glow) drawGlow (g, c, radius * 1.9f, col, 0.05f + 0.13f * pos);
+        stroke (track, id == 1 ? 1.4f : 2.2f, id == 1 ? juce::Colours::white.withAlpha (0.09f) : col.withAlpha (0.13f));
+        if (l.glow) { stroke (arc, id == 1 ? 5.0f : 7.0f, col.withAlpha (id == 1 ? 0.07f : 0.15f)); }
+        stroke (arc, id == 1 ? 1.6f : 2.3f, col.withAlpha (id == 1 ? 0.85f : 1.0f));
+        const float cr = radius * 0.64f;
+        juce::ColourGradient cap (card().brighter (0.28f), c.x, c.y - cr, field(), c.x, c.y + cr, false);
+        g.setGradientFill (cap); g.fillEllipse (c.x - cr, c.y - cr, cr * 2.0f, cr * 2.0f);
+        g.setColour (juce::Colours::white.withAlpha (0.09f)); g.drawEllipse (c.x - cr, c.y - cr, cr * 2.0f, cr * 2.0f, 1.0f);
+        g.setColour (text().withAlpha (0.9f));
+        g.drawLine (c.x + std::sin (ang) * cr * 0.25f, c.y - std::cos (ang) * cr * 0.25f, c.x + std::sin (ang) * cr * 0.78f, c.y - std::cos (ang) * cr * 0.78f, 1.6f);
     }
+    g.setColour (dim());
+    g.setFont (body (compact ? 10.5f : 11.0f));
+    g.drawText (name, nameArea, compact ? juce::Justification::centredLeft : juce::Justification::centred, true);
+    if (typing != nullptr) return;
     g.setColour (text());
-    g.setFont (body (12.5f, true));
-    g.drawText (format ? format (getValue()) : juce::String (getValue(), 2), valueArea, juce::Justification::centred);
-    if (note.isNotEmpty())
+    g.setFont (body (compact ? 12.5f : 12.5f, true));
+    if (compact)
     {
-        g.setColour (noteColour.isTransparent() ? dim() : lookColour (noteColour));
-        g.setFont (body (10.0f));
-        g.drawText (note, noteArea, juce::Justification::centred);
+        const int vw = juce::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), value);
+        g.drawText (value, valueArea, juce::Justification::centredLeft, true);
+        if (note.isNotEmpty() && valueArea.getWidth() - (float) vw > 24.0f)
+        {
+            g.setColour (noteColour.isTransparent() ? dim() : lookColour (noteColour));
+            g.setFont (body (9.5f));
+            g.drawText (note, valueArea.withTrimmedLeft ((float) vw + 5.0f), juce::Justification::centredLeft, true);
+        }
     }
+    else
+    {
+        g.drawText (value, valueArea, juce::Justification::centred);
+        if (note.isNotEmpty())
+        {
+            g.setColour (noteColour.isTransparent() ? dim() : lookColour (noteColour));
+            g.setFont (body (10.0f));
+            g.drawText (note, noteArea, juce::Justification::centred);
+        }
+    }
+}
+void ArcKnob::mouseDown (const juce::MouseEvent& e)
+{
+    if (e.mods.isPopupMenu()) { startTyping(); return; }
+    juce::Slider::mouseDown (e);
+}
+void ArcKnob::startTyping()
+{
+    if (typing != nullptr) return;
+    if (valueArea.isEmpty()) valueArea = getLocalBounds().toFloat().removeFromBottom (18.0f);
+    typing = std::make_unique<juce::TextEditor>();
+    auto& t = *typing;
+    t.setFont (body (12.5f, true));
+    t.setJustification (compact ? juce::Justification::centredLeft : juce::Justification::centred);
+    t.setColour (juce::TextEditor::backgroundColourId, field());
+    t.setColour (juce::TextEditor::textColourId, text());
+    t.setColour (juce::TextEditor::outlineColourId, lookColour (colour).withAlpha (0.6f));
+    t.setColour (juce::TextEditor::focusedOutlineColourId, lookColour (colour));
+    t.setColour (juce::TextEditor::highlightColourId, lookColour (colour).withAlpha (0.35f));
+    t.setIndents (4, 0);
+    t.setText (format ? format (getValue()) : juce::String (getValue(), 2), false);
+    t.setSelectAllWhenFocused (true);
+    t.onReturnKey = [this] { finishTyping (true); };
+    t.onEscapeKey = [this] { finishTyping (false); };
+    t.onFocusLost = [this] { finishTyping (true); };
+    addAndMakeVisible (t);
+    t.setBounds (valueArea.toNearestInt().expanded (compact ? 2 : 4, 1).withHeight (juce::jmax (18, valueArea.toNearestInt().getHeight() + 2)));
+    t.grabKeyboardFocus();
+    t.selectAll();
+    repaint();
+}
+void ArcKnob::finishTyping (bool apply)
+{
+    if (typing == nullptr) return;
+    const auto txt = typing->getText().trim().toLowerCase();
+    // the box is removed after this callback returns (it is the one calling)
+    juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<ArcKnob> (this)]
+    {
+        if (safe != nullptr) { safe->typing.reset(); safe->repaint(); }
+    });
+    typing->setVisible (false);
+    if (! apply || txt.isEmpty()) return;
+    if (txt.startsWith ("auto") || txt == "a") { if (onReset) onReset(); else setValue (defaultValue, juce::sendNotificationSync); return; }
+    if (txt == "off" || txt == "all") { setValue (txt == "off" ? getMinimum() : getMaximum(), juce::sendNotificationSync); return; }
+    const auto shown = (format ? format (getValue()) : juce::String()).toLowerCase();
+    double v = txt.retainCharacters ("0123456789.-+").getDoubleValue();
+    // read it in the knob's own units: "70" on a 0..1 knob shown in % is 70 %; "s" vs "ms"
+    if (shown.contains ("%") && getMaximum() <= 1.0001) v /= 100.0;
+    if (txt.endsWith ("ms") && shown.endsWith (" s")) v /= 1000.0;
+    else if (txt.endsWith ("s") && ! txt.endsWith ("ms") && shown.endsWith ("ms")) v *= 1000.0;
+    if (txt.endsWith ("k") || txt.endsWith ("khz")) v *= 1000.0;
+    setValue (juce::jlimit (getMinimum(), getMaximum(), v), juce::sendNotificationSync);
 }
 void ArcKnob::mouseDoubleClick (const juce::MouseEvent&) { if (onReset) onReset(); else setValue (defaultValue, juce::sendNotificationSync); }
 
@@ -503,9 +636,12 @@ void PolarityButton::paintButton (juce::Graphics& g, bool over, bool down)
     g.setColour (flipped ? litColour.withAlpha (0.8f) : (lookId() ? (look().light ? juce::Colours::black.withAlpha (0.08f) : juce::Colours::white.withAlpha (0.07f)) : line()));
     g.drawRoundedRectangle (r, rad, 1.0f);
     // the wave (one cycle), upside down when flipped
-    auto icon = r.withSizeKeepingCentre (juce::jmin (r.getWidth() - 16.0f, r.getHeight() * 1.2f), r.getHeight() * 0.5f);
-    auto waveBox = icon.removeFromLeft (icon.getWidth() * 0.64f);
-    icon.removeFromLeft (icon.getWidth() * 0.12f);
+    // the looks: a smaller, finer sign (a short wave and a slim arrow), centred
+    const bool lk = lookId() != 0;
+    auto icon = lk ? r.withSizeKeepingCentre (juce::jmin (r.getWidth() - 22.0f, r.getHeight() * 0.82f), r.getHeight() * 0.34f)
+                   : r.withSizeKeepingCentre (juce::jmin (r.getWidth() - 16.0f, r.getHeight() * 1.2f), r.getHeight() * 0.5f);
+    auto waveBox = icon.removeFromLeft (icon.getWidth() * (lk ? 0.66f : 0.64f));
+    icon.removeFromLeft (icon.getWidth() * (lk ? 0.2f : 0.12f));
     juce::Path w;
     for (int i = 0; i <= 40; ++i)
     {
@@ -516,15 +652,15 @@ void PolarityButton::paintButton (juce::Graphics& g, bool over, bool down)
     }
     const auto col = flipped ? litColour : ss::ui::text();
     g.setColour (col);
-    g.strokePath (w, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.strokePath (w, juce::PathStrokeType (lk ? 1.5f : 2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     // the up / down arrow
-    const float ax = icon.getCentreX(), top = icon.getY(), bot = icon.getBottom(), hw = icon.getWidth() * 0.45f;
+    const float ax = icon.getCentreX(), top = icon.getY() - (lk ? 1.5f : 0.0f), bot = icon.getBottom() + (lk ? 1.5f : 0.0f), hw = lk ? 2.6f : icon.getWidth() * 0.45f;
     juce::Path a;
     a.startNewSubPath (ax, top); a.lineTo (ax, bot);
     a.startNewSubPath (ax - hw, top + hw); a.lineTo (ax, top); a.lineTo (ax + hw, top + hw);
     a.startNewSubPath (ax - hw, bot - hw); a.lineTo (ax, bot); a.lineTo (ax + hw, bot - hw);
     g.setColour (flipped ? litColour : dim());
-    g.strokePath (a, juce::PathStrokeType (1.7f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.strokePath (a, juce::PathStrokeType (lk ? 1.3f : 1.7f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
 
 // ---- Segmented ----------------------------------------------------------------------------------------------------------------
@@ -779,6 +915,29 @@ void WaveView::stepMarker (int direction)
     repaint();
     if (onMarkerMoved) onMarkerMoved (selectedMarker, i);
 }
+void WaveView::setMix (std::shared_ptr<const std::vector<float>> w, juce::Colour a, juce::Colour b)
+{
+    if (w == mixWeights && a == mixA && b == mixB) return;
+    mixWeights = std::move (w);
+    mixA = a; mixB = b;
+    mixPrefix.clear();
+    if (mixWeights != nullptr)
+    {
+        mixPrefix.resize (mixWeights->size() + 1, 0.0);
+        for (size_t i = 0; i < mixWeights->size(); ++i) mixPrefix[i + 1] = mixPrefix[i] + (*mixWeights)[i];
+    }
+    ++dataVersion;
+    repaint();
+}
+float WaveView::mixAt (double from, double to) const
+{
+    if (mixPrefix.size() < 2 || audio == nullptr) return 0.5f;
+    // the weights may be at another length than the audio (edits): stretch to fit
+    const double k = (double) (mixPrefix.size() - 1) / juce::jmax (1, audio->getNumSamples());
+    const int i0 = juce::jlimit (0, (int) mixPrefix.size() - 2, (int) (from * k));
+    const int i1 = juce::jlimit (i0 + 1, (int) mixPrefix.size() - 1, (int) std::ceil (to * k));
+    return (float) ((mixPrefix[(size_t) i1] - mixPrefix[(size_t) i0]) / (i1 - i0));
+}
 void WaveView::setViewAnimated (double s, double e)
 {
     const double total = audio != nullptr ? (double) audio->getNumSamples() : 1.0;
@@ -993,7 +1152,17 @@ void WaveView::drawLayer (juce::Graphics& g, float scale)
         const int cols = (int) std::ceil (r.getWidth() * scale);
         const double spp = (viewEnd - viewStart) / juce::jmax (1, cols);     // samples per physical pixel
         const auto after = colourAfter.isTransparent() ? colour : colourAfter;
-        auto colourAt = [&] (double s) { return lookColour ((dimFrom >= 0 && s >= dimFrom && ! colourDim.isTransparent()) ? colourDim : ((split >= 0 && s >= split) ? after : colour)); };
+        const bool mixed = mixWeights != nullptr && ! mixPrefix.empty();
+        auto colourAt = [&] (double s)
+        {
+            if (mixed)
+            {
+                // the colour of this moment: A's and B's mixed like paint, by how much of each it holds (48 steps)
+                const float t = std::round (mixAt (s, s + juce::jmax (1.0, spp)) * 48.0f) / 48.0f;
+                return paintMix (lookColour (mixA), lookColour (mixB), t);
+            }
+            return lookColour ((dimFrom >= 0 && s >= dimFrom && ! colourDim.isTransparent()) ? colourDim : ((split >= 0 && s >= split) ? after : colour));
+        };
         const juce::Colour bg = field();
         if (look().particles && spp >= 1.0)
         {
@@ -1387,7 +1556,7 @@ void WaveView::paint (juce::Graphics& g)
         }
         fill.lineTo (envToXY (envelope.back()).x, r.getBottom() - 10.0f);
         fill.closeSubPath();
-        g.setColour (envColour.withAlpha (0.09f));
+        g.setColour (envColour.withAlpha (lookId() != 0 && mixWeights != nullptr ? 0.025f : 0.09f));   // faint over a coloured blend, so its colours read true
         g.fillPath (fill);
         g.setColour (envColour);
         g.strokePath (p, juce::PathStrokeType (2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));

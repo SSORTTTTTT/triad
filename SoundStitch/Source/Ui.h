@@ -39,7 +39,11 @@ bool whitePills();                                   // Graphite, Studio: select
 juce::Colour lookColour (juce::Colour soundColour);  // a sound's colour as this look draws it
 juce::String lookText (const juce::String&);         // Classic: as written; the others: "HIT DETECT" -> "Hit detect"
 void drawGlow (juce::Graphics&, juce::Point<float> centre, float radius, juce::Colour, float alpha);
-void relayoutAll (juce::Component&);                 // after a look change: every component lays itself out and redraws
+void relayoutAll (juce::Component&);
+// Two colours mixed like paint (on the red-yellow-blue wheel): red + blue = purple, blue + yellow = green,
+// red + yellow = orange. t = 0 gives a, 1 gives b.
+juce::Colour paintMix (juce::Colour a, juce::Colour b, float t);
+void backlight (juce::Graphics&, juce::Component& parent);   // the looks: soft light behind the parent's buttons and switches                 // after a look change: every component lays itself out and redraws
 
 // ---- Colours ----
 struct SoundColours
@@ -101,10 +105,18 @@ public:
     void paint (juce::Graphics&) override;
     void paintLook (juce::Graphics&);
     void mouseDoubleClick (const juce::MouseEvent&) override;
+    void mouseDown (const juce::MouseEvent&) override;          // right-click: type a value
+    void startTyping();
+    void finishTyping (bool apply);
+    juce::TextEditor* typingBox() const { return typing.get(); }
+    bool compact = false;            // the looks' small form: the ring on the left, name and value beside it
     double defaultValue = 0.0;
     std::function<void()> onReset;   // double-click: this instead of the default value (e.g. back to auto)
     juce::String note;               // a small line under the value ("auto", "was 46 ms", "1-250 ms")
     juce::Colour noteColour;
+private:
+    std::unique_ptr<juce::TextEditor> typing;
+    juce::Rectangle<float> valueArea;   // where the value is drawn (the typing box goes there)
 };
 
 // A flat button in the mockups' style: mono text; `lit` fills it with its colour.
@@ -197,6 +209,12 @@ public:
     std::vector<Fade> fades;
     // Colour runs: the waveform drawn in colour A up to `split`, colour B after (the combined sound).
     juce::Colour colour { 0xff9bd85c }, colourAfter, colourDim;   // colourDim: drawn after `dimFrom` (the part not used)
+    // BLEND: colour each moment by how much of it is A or B (per sample, 0 = A, 1 = B), mixing mixA and mixB like paint
+    void setMix (std::shared_ptr<const std::vector<float>> weights, juce::Colour a, juce::Colour b);
+    std::shared_ptr<const std::vector<float>> mixWeights;
+    juce::Colour mixA, mixB;
+    std::vector<double> mixPrefix;   // running sums of the weights (an average over any range in one step)
+    float mixAt (double from, double to) const;
     double split = -1, dimFrom = -1;
     double playhead = -1;          // samples
     bool snapToZero = true, showRuler = true, editable = true;

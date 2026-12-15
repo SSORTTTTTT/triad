@@ -22,6 +22,8 @@ public:
     void lookChangedForTests();
     void syncForTests();                                  // render now and let every panel re-read it
     ss::ui::WaveView& combinedWaveForTests();
+    ss::ui::ArcKnob& keepKnobForTests();
+    ss::ui::WaveView& blendWaveForTests();
     juce::Rectangle<int> presetButtonBoundsForTests() const;
     juce::StringPairArray frameTimesForTests();   // ms: a waveform redraw (first and cached) and one marker drag step
 

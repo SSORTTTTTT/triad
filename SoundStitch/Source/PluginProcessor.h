@@ -18,6 +18,7 @@ public:
     bool loadSound (int index, const juce::File&, juce::String& error);
     void clearSound (int index);
     void swapSounds();                              // the SWAP button: A <-> B (each keeps its own effects)
+    void swapBlend();                               // BLEND: carrier <-> modulator (A x B <-> B x A)
     ss::Settings& editSettings() { return settings; }
     const ss::Settings& getSettings() const { return settings; }
     void settingsChanged();                         // call after editing settings: re-renders in the background

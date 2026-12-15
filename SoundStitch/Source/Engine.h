@@ -20,7 +20,7 @@ struct Analysis
 // RELEASE is where the hit ends (-1: auto, from the click's high frequencies); SENSITIVITY sets how quiet a start counts.
 struct Detect
 {
-    float attackMs = 1.0f;       // 0.2 .. 20
+    float attackMs = 1.0f;       // 0.0 .. 20
     float releaseMs = -1.0f;     // -1 auto, else 1 .. 250
     float sensitivity = 0.7f;    // 0 .. 1
     bool isDefault() const { return std::abs (attackMs - 1.0f) < 1.0e-4f && releaseMs < 0 && std::abs (sensitivity - 0.7f) < 1.0e-4f; }
@@ -56,6 +56,7 @@ struct Settings
 {
     int mode = 0;                         // 0 STITCH (hit of one, body of the other), 1 BLEND (ring mod over the whole sound)
     bool swapped = false;                 // false: A gives the hit and B the body
+    bool blendSwapped = false;            // BLEND: false: A is the carrier and B the modulator (A x B); true: B x A
     float keepMs = -1.0f;                 // the hit's length (-1: auto, from the analysis)
     float fadeMs = 6.0f;                  // the hit's fade-out
     float bodyStartMs = -1.0f;            // where the body starts in its own file (-1: auto, after its click)
@@ -103,6 +104,9 @@ struct RenderInfo
     float peakDb = -100;                    // after the level stage (what plays and exports)
     float rawPeakDb = -100;                 // before it
     float levelDb = 0;                      // how much the level stage moved the peak (soft clip: what it took off)
+    // BLEND: for each output sample, how much of what you hear is B (0 = all A, 1 = all B; the ring-modded part counts
+    // as half of each). Smoothed over ~4 ms. The waveform colours itself from it: A's colour, B's colour, mixed like paint.
+    std::shared_ptr<const std::vector<float>> mixB;
 };
 
 // An edit on a waveform (Edison style). Times in seconds; paste inserts clip at `a` (replacing a..b when b > a).

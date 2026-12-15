@@ -94,10 +94,14 @@ private:
 class SoundPanel final : public juce::Component, public juce::FileDragAndDropTarget
 {
 public:
+    ArcKnob& keepKnobForTests() { return k1; }
     SoundPanel (Context&, int role, bool blend = false);   // 0 = the hit / A (left), 1 = the body / B (right); blend: the BLEND tab's cards
     void refresh();
     void paint (juce::Graphics&) override;
     void resized() override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    bool draggingCard = false;
+    juce::Point<int> dragOffset;
     void mouseUp (const juce::MouseEvent&) override;
     bool isInterestedInFileDrag (const juce::StringArray&) override;
     void filesDropped (const juce::StringArray&, int, int) override;
@@ -138,6 +142,7 @@ public:
     void refresh();
     void paint (juce::Graphics&) override;
     void resized() override;
+    void layoutCompact();
     WaveView& waveView() { return wave; }
     void zoomToSeamForTests()
     {

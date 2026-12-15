@@ -735,6 +735,8 @@ static int lookShots (const juce::String& a, const juce::String& b, const juce::
     };
     const auto views = e->snapshotViewsForTests();
     auto view = [&] (const juce::String& n) { for (auto& [name, fn] : views) if (name == n) fn(); };
+    // Thomas's own colours: A red, B blue, the third (seam, tags) purple
+    soundColours().a = juce::Colour (0xffe4574e); soundColours().b = juce::Colour (0xff5fb3d9); soundColours().c = juce::Colour (0xffe8b15c);
     for (int lk : { 4, 1, 2, 0 })
     {
         setLook (lk);
@@ -787,6 +789,7 @@ static int motionShots (const juce::String& a, const juce::String& b, const juce
     p.prepareToPlay (44100.0, 512);
     p.renderNow();
     setLook (4);
+    soundColours().a = juce::Colour (0xffe4574e); soundColours().b = juce::Colour (0xff5fb3d9); soundColours().c = juce::Colour (0xffe8b15c);
     std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
     auto* e = dynamic_cast<SoundStitchEditor*> (ed.get());
     if (e == nullptr) return 1;
@@ -890,6 +893,104 @@ static int motionShots (const juce::String& a, const juce::String& b, const juce
     return 0;
 }
 
+
+static void blendColourTests()
+{
+    using namespace ss::ui;
+    std::cout << "Blend colours" << std::endl;
+    auto hueOf = [] (juce::Colour c) { return c.getHue() * 360.0f; };
+    const auto red = juce::Colour (0xffe0473c), blue = juce::Colour (0xff3a6fe0), yellow = juce::Colour (0xffe8cf3a), teal = juce::Colour (0xff5fb4d8);
+    const float rb = hueOf (paintMix (red, blue, 0.5f)), by = hueOf (paintMix (blue, yellow, 0.5f)), ry = hueOf (paintMix (red, yellow, 0.5f)), rt = hueOf (paintMix (red, teal, 0.5f));
+    check (rb > 255.0f && rb < 320.0f, "red + blue mix to purple (hue " + juce::String (rb, 0) + ")");
+    check (by > 75.0f && by < 160.0f, "blue + yellow mix to green (hue " + juce::String (by, 0) + ")");
+    check (ry > 15.0f && ry < 50.0f, "red + yellow mix to orange (hue " + juce::String (ry, 0) + ")");
+    check (rt > 250.0f && rt < 330.0f, "red + teal (Thomas's A and B) mix to purple (hue " + juce::String (rt, 0) + ")");
+    check (paintMix (red, blue, 0.0f) == red && paintMix (red, blue, 1.0f) == blue, "all A is A's colour, all B is B's");
+    // the blend says who is sounding
+    auto weightsWith = [] (float dryA, float dryB, float ringMix)
+    {
+        Settings s; s.mode = 1; s.dryA = dryA; s.dryB = dryB; s.ringMix = ringMix; s.envA = 0; s.envD = 0; s.envS = 1; s.envR = 0;
+        RenderInfo info;
+        render (makeKick(), make808(), s, 44100.0, &info);
+        if (info.mixB == nullptr) return -1.0f;
+        double sum = 0; for (auto v : *info.mixB) sum += v;
+        return (float) (sum / juce::jmax ((size_t) 1, info.mixB->size()));
+    };
+    const float onlyA = weightsWith (1.0f, 0.0f, 0.0f), onlyB = weightsWith (0.0f, 1.0f, 0.0f), allRing = weightsWith (1.0f, 1.0f, 1.0f);
+    check (onlyA >= 0.0f && onlyA < 0.05f, "BLEND with only A dry: the colour is A's (" + juce::String (onlyA, 3) + ")");
+    check (onlyB > 0.95f, "BLEND with only B dry: the colour is B's (" + juce::String (onlyB, 3) + ")");
+    check (std::abs (allRing - 0.5f) < 0.05f, "BLEND all ring mod: half and half, the mixed colour (" + juce::String (allRing, 3) + ")");
+    // the BLEND swap: B x A is a different sound when the ring is AM (A x (0.5 + 0.5 B)), and swapping twice is A x B again
+    {
+        auto am = [] (bool swapped)
+        {
+            Settings s; s.mode = 1; s.ringHow = 1; s.ringMix = 1.0f; s.blendSwapped = swapped;
+            RenderInfo info; return render (makeKick(), make808(), s, 44100.0, &info);
+        };
+        const auto ab = am (false), ba = am (true), ab2 = am (false);
+        double d = 0, d2 = 0;
+        for (int i = 0; i < juce::jmin (ab.getNumSamples(), ba.getNumSamples()); ++i) d = juce::jmax (d, (double) std::abs (ab.getSample (0, i) - ba.getSample (0, i)));
+        for (int i = 0; i < juce::jmin (ab.getNumSamples(), ab2.getNumSamples()); ++i) d2 = juce::jmax (d2, (double) std::abs (ab.getSample (0, i) - ab2.getSample (0, i)));
+        check (d > 0.01 && d2 < 1.0e-6, "BLEND swap: B x A differs from A x B (AM), and swapping back is the same sound again");
+    }
+}
+
+
+// --motion6 kick.wav body.wav outdir: V6 in use: the Blend colours while MIX turns, and typing a value into KEEP
+static int motion6 (const juce::String& a, const juce::String& b, const juce::String& outDir)
+{
+    using namespace ss::ui;
+    juce::ScopedJuceInitialiser_GUI gui;
+    SoundStitchProcessor p; juce::String err;
+    p.loadSound (0, juce::File (a), err); p.loadSound (1, juce::File (b), err);
+    p.edit ([] (Settings& s) { s.keyAuto = false; s.volDbA = 12.0f; s.keepMs = 65.9f; s.fadeMs = 6.0f; s.xfadeMs = 24.9f; });
+    p.prepareToPlay (44100.0, 512);
+    p.renderNow();
+    setLook (4);
+    soundColours().a = juce::Colour (0xffe4574e); soundColours().b = juce::Colour (0xff5fb3d9); soundColours().c = juce::Colour (0xffe8b15c);
+    std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
+    auto* e = dynamic_cast<SoundStitchEditor*> (ed.get());
+    if (e == nullptr) return 1;
+    e->setUiScale (1.0f);
+    e->lookChangedForTests();
+    const juce::File dir (outDir); dir.createDirectory();
+    int frame = 0; juce::String seq;
+    auto shot = [&]
+    {
+        auto im = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+        auto f = dir.getChildFile (seq + juce::String::formatted ("_%04d.png", frame++)); f.deleteFile();
+        juce::FileOutputStream fo (f); juce::PNGImageFormat png; png.writeImageToStream (im, fo);
+    };
+    auto ease = [] (double t) { return t < 0.5 ? 4 * t * t * t : 1 - std::pow (-2 * t + 2, 3) / 2; };
+    // 1. BLEND: MIX turned 0 -> 100 % -> 35 %; the waveform's colour follows what it is made of
+    seq = "5-blend-mix"; frame = 0;
+    for (auto& [name, fn] : e->snapshotViewsForTests()) if (name == "blend") fn();
+    auto setMix = [&] (float v) { p.edit ([v] (Settings& s) { s.ringMix = v; s.envA = 2.0f; s.envD = 80.0f; s.envS = 0.8f; s.envR = 300.0f; }); e->syncForTests(); };
+    setMix (0.0f);
+    auto& bw = e->blendWaveForTests();
+    bw.setView (0, 1.4 * 44100.0);
+    for (int i = 0; i < 12; ++i) shot();
+    auto turn = [&] (float from, float to, int n) { for (int i = 1; i <= n; ++i) { setMix ((float) (from + (to - from) * ease (i / (double) n))); bw.setView (0, 1.4 * 44100.0); shot(); } };
+    turn (0.0f, 1.0f, 54); for (int i = 0; i < 14; ++i) shot();
+    turn (1.0f, 0.35f, 36); for (int i = 0; i < 14; ++i) shot();
+    // 2. KEEP: right-click, type 80, Return
+    seq = "6-type-keep"; frame = 0;
+    e->showStitchForTests();
+    e->syncForTests();
+    for (int i = 0; i < 12; ++i) shot();
+    auto& k = e->keepKnobForTests();
+    k.startTyping();
+    for (int i = 0; i < 12; ++i) shot();
+    for (auto t : { "8", "80" }) { if (auto* box = k.typingBox()) box->setText (t, false); for (int i = 0; i < 9; ++i) shot(); }
+    for (int i = 0; i < 6; ++i) shot();
+    k.finishTyping (true);
+    for (int i = 0; i < 3; ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (10);
+    e->syncForTests();
+    for (int i = 0; i < 30; ++i) shot();
+    ed.reset();
+    return 0;
+}
+
 static void undoTests()
 {
     std::cout << "Undo and editing" << std::endl;
@@ -952,10 +1053,12 @@ int main (int argc, char** argv)
     if (argc > 3 && juce::String (argv[1]) == "--null") return nullFiles (argv[2], argv[3]);
     if (argc > 4 && juce::String (argv[1]) == "--looks") return lookShots (argv[2], argv[3], argv[4]);
     if (argc > 4 && juce::String (argv[1]) == "--motion") return motionShots (argv[2], argv[3], argv[4]);
+    if (argc > 4 && juce::String (argv[1]) == "--motion6") return motion6 (argv[2], argv[3], argv[4]);
    #endif
     engineTests();
    #if ! SS_ENGINE_ONLY
     undoTests();
+    blendColourTests();
     nullTests();
     interfaceTests (argc > 1 ? juce::String (argv[1]) : juce::File::getCurrentWorkingDirectory().getFullPathName());
    #else

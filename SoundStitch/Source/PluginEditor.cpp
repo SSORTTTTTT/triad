@@ -36,7 +36,7 @@ struct TabBar final : public juce::Component
     {
         const auto& l = ss::ui::look();
         auto r = getLocalBounds().toFloat().reduced (0.5f);
-        const float rad = r.getHeight() * 0.5f;
+        const float rad = 10.0f;   // the same corner as the buttons beside it (not a pill)
         g.setColour (l.light ? juce::Colour (0xffdcdee2) : field());
         g.fillRoundedRectangle (r, rad);
         g.setColour (l.light ? juce::Colours::black.withAlpha (0.05f) : juce::Colours::white.withAlpha (0.06f));
@@ -47,12 +47,12 @@ struct TabBar final : public juce::Component
             const bool on = i == selected;
             if (on)
             {
-                if (l.light) { g.setColour (juce::Colours::black.withAlpha (0.08f)); g.fillRoundedRectangle (t.translated (0.0f, 1.0f), t.getHeight() * 0.5f); }
+                if (l.light) { g.setColour (juce::Colours::black.withAlpha (0.08f)); g.fillRoundedRectangle (t.translated (0.0f, 1.0f), 8.0f); }
                 juce::ColourGradient cg (l.light ? juce::Colours::white : control().brighter (0.14f), t.getX(), t.getY(),
                                          l.light ? juce::Colour (0xfff3f3f5) : control(), t.getX(), t.getBottom(), false);
                 g.setGradientFill (cg);
-                g.fillRoundedRectangle (t, t.getHeight() * 0.5f);
-                if (! l.light) { g.setColour (juce::Colours::white.withAlpha (0.1f)); g.drawRoundedRectangle (t.reduced (0.5f), t.getHeight() * 0.5f, 1.0f); }
+                g.fillRoundedRectangle (t, 8.0f);
+                if (! l.light) { g.setColour (juce::Colours::white.withAlpha (0.1f)); g.drawRoundedRectangle (t.reduced (0.5f), 8.0f, 1.0f); }
                 const auto dot = lookColour (soundColours().c);
                 if (l.glow) drawGlow (g, { t.getX() + 19.0f, t.getCentreY() }, 9.0f, dot, 0.6f);
                 g.setColour (dot);
@@ -85,7 +85,7 @@ struct SoundStitchEditor::Content final : public juce::Component
         for (auto* p : std::initializer_list<juce::Component*> { &blendA, &blendB, &blendPanel, &times, &effects }) addChildComponent (*p);
         times.bigText = true;
         times.textSize = 22.0f;
-        times.setTooltip ("A x B: Sound A ring-modded by Sound B");
+        times.setTooltip ("Swap the carrier and the modulator (A x B <-> B x A). You can also drag one sound's card onto the other");
         for (auto* b : { &presetButton, &savePreset, &hq, &settings, &undoButton, &redoButton }) { b->textSize = 12.0f; addAndMakeVisible (*b); }
         hq.setTooltip ("Render at twice the sample rate: cleaner distortion and clipping (a little slower)");
         undoButton.setTooltip (juce::String::fromUTF8 ("Undo (\xe2\x8c\x98Z: undo / redo the last change, \xe2\x8c\x98\xe2\x8c\xa5Z: step further back)"));
@@ -120,6 +120,7 @@ struct SoundStitchEditor::Content final : public juce::Component
                 g.fillRoundedRectangle (b.expanded ((float) i * 1.6f).translated (0.0f, (float) i * 1.2f + 1.0f), l.radius + (float) i * 1.6f);
             }
         }
+        ss::ui::backlight (g, *this);   // soft light behind the header buttons and the swap button
         // the mark: two short strokes meeting (a stitch), then the name
         const auto ca = lookColour (soundColours().a), cb = lookColour (soundColours().b);
         if (l.glow) { drawGlow (g, { 34.0f, 33.0f }, 16.0f, ca, 0.35f); drawGlow (g, { 46.0f, 40.0f }, 16.0f, cb, 0.35f); }
@@ -136,7 +137,7 @@ struct SoundStitchEditor::Content final : public juce::Component
         g.setColour (dim());
         g.setFont (ss::ui::body (11.0f));
         if (tabs.selected == 0) g.drawText ("Swap", swap.getX() - 10, swap.getBottom() + 4, swap.getWidth() + 20, 14, juce::Justification::centred);
-        if (tabs.selected == 1) g.drawText ("A x B", times.getX() - 10, times.getBottom() + 4, times.getWidth() + 20, 14, juce::Justification::centred);
+        if (tabs.selected == 1) g.drawText (blendSwappedForLabel() ? "B x A" : "A x B", times.getX() - 10, times.getBottom() + 4, times.getWidth() + 20, 14, juce::Justification::centred);
     }
     void paint (juce::Graphics& g) override
     {
@@ -153,7 +154,7 @@ struct SoundStitchEditor::Content final : public juce::Component
         g.setColour (dim());
         g.setFont (mono (10.5f));
         if (tabs.selected == 0) g.drawText ("SWAP", swap.getX() - 10, swap.getBottom() + 4, swap.getWidth() + 20, 14, juce::Justification::centred);
-        if (tabs.selected == 1) g.drawText ("A x B", times.getX() - 10, times.getBottom() + 4, times.getWidth() + 20, 14, juce::Justification::centred);
+        if (tabs.selected == 1) g.drawText (blendSwappedForLabel() ? "B x A" : "A x B", times.getX() - 10, times.getBottom() + 4, times.getWidth() + 20, 14, juce::Justification::centred);
     }
     void resized() override
     {
@@ -215,7 +216,8 @@ struct SoundStitchEditor::Content final : public juce::Component
     EffectsPage effects;
     FlatButton presetButton { "Preset  Init" }, savePreset { "Save preset" }, hq { "HQ  2x" }, settings { juce::String::fromUTF8 ("\xe2\x9a\x99 Colors & settings") },
                undoButton { juce::String::fromUTF8 ("\xe2\x86\xb6 Undo") }, redoButton { juce::String::fromUTF8 ("\xe2\x86\xb7 Redo") },
-               swap { juce::String::fromUTF8 ("\xe2\x87\x84") }, times { juce::String::fromUTF8 ("\xc3\x97") };
+               swap { juce::String::fromUTF8 ("\xe2\x87\x84") }, times { juce::String::fromUTF8 ("\xe2\x87\x84") };
+    std::function<bool()> blendSwappedForLabel = [] { return false; };
     std::unique_ptr<Overlay> overlay;
     std::unique_ptr<triad::ui::ThemePanel> themePanel;
 };
@@ -252,6 +254,8 @@ SoundStitchEditor::SoundStitchEditor (SoundStitchProcessor& p)
     content->undoButton.onClick = [this] { proc.undo(); };
     content->redoButton.onClick = [this] { proc.redo(); };
     content->swap.onClick = [this] { proc.swapSounds(); };
+    content->times.onClick = [this] { proc.swapBlend(); };
+    content->blendSwappedForLabel = [this] { return proc.getSettings().blendSwapped; };
     content->tabs.onChange = [this] (int t) { showTab (t); };
     setWantsKeyboardFocus (true);
     themeWatcher = std::make_unique<triad::ui::ThemeWatcher> ([this]
@@ -419,6 +423,8 @@ void SoundStitchEditor::selectEffectForTests (int panel, int index)
 
 void SoundStitchEditor::syncForTests() { proc.renderNow(); ctx.rendered = proc.getRenderedResult(); refreshAll(); }
 ss::ui::WaveView& SoundStitchEditor::combinedWaveForTests() { return content->combined.waveView(); }
+ss::ui::ArcKnob& SoundStitchEditor::keepKnobForTests() { return content->hit.keepKnobForTests(); }
+ss::ui::WaveView& SoundStitchEditor::blendWaveForTests() { return content->blendPanel.waveView(); }
 void SoundStitchEditor::lookChangedForTests()
 {
     look.applyLook();

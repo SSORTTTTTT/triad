@@ -567,8 +567,8 @@ SoundPanel::SoundPanel (Context& c, int r, bool bl)
     for (auto* k : { &k1, &k2, &k3, &volume, &attack, &release, &sensitivity }) addAndMakeVisible (*k);
     if (role == 0)
     {
-        k1.setRange (2.0, 250.0, 0.1);
-        k1.setSkewFactorFromMidPoint (40.0);
+        k1.setRange (1.0, 500.0, 0.1);          // the same range as dragging the KEEP marker
+        k1.setSkewFactorFromMidPoint (50.0);
         k1.onValueChange = [this] { const float v = (float) k1.getValue(); ctx.edit ([v] (Settings& s) { s.keepMs = v; }); };
         k1.onReset = [this] { ctx.edit ([] (Settings& s) { s.keepMs = -1.0f; }); };
         k2.setRange (0.0, 250.0, 0.1);
@@ -602,7 +602,7 @@ SoundPanel::SoundPanel (Context& c, int r, bool bl)
     volume.setRange (-24.0, 12.0, 0.1);
     volume.defaultValue = 0.0;
     volume.onValueChange = [this] { const float v = (float) volume.getValue(); const int idx = soundIndex(); ctx.edit ([v, idx] (Settings& s) { (idx == 0 ? s.volDbA : s.volDbB) = v; }); };
-    attack.setRange (0.2, 20.0, 0.1);
+    attack.setRange (0.0, 20.0, 0.1);
     attack.setSkewFactorFromMidPoint (3.0);
     attack.defaultValue = 1.0;
     attack.setTooltip ("How fast a rise counts as the hit. Longer: a soft, slow 808 attack is read as one hit");
@@ -723,13 +723,13 @@ void SoundPanel::refresh()
     }
     else if (role == 0)
     {
-        setKnob (k1, s.keepMs > 0 ? s.keepMs : info.keepMs);
+        setKnob (k1, info.keepMs);   // where the hit is really cut (on its zero crossing): the same point the KEEP marker shows
         setKnob (k2, s.fadeMs);
         setKnob (k3, s.keyAuto ? info.hitShift : (idx == 0 ? s.semisA : s.semisB));
     }
     else
     {
-        setKnob (k1, s.bodyStartMs >= 0 ? s.bodyStartMs : info.bodyStartMs);
+        setKnob (k1, info.bodyStartMs);   // where the body really starts: the same point its marker shows
         setKnob (k2, s.bodyLengthS <= 0.01f ? 4.0 : s.bodyLengthS);
         setKnob (k3, s.keyAuto ? info.bodyShift : (idx == 0 ? s.semisA : s.semisB));
         k1.note = s.bodyStartMs >= 0 ? juce::String ("set by hand") : juce::String ("auto");
@@ -843,12 +843,21 @@ void SoundPanel::paint (juce::Graphics& g)
     const int idx = soundIndex();
     const auto col = soundColours()[idx];
     const auto& snd = ctx.proc.getSound (idx);
-    drawCard (g, getLocalBounds().toFloat(), col, false);
+    drawCard (g, getLocalBounds().toFloat(), col, draggingCard);
+    backlight (g, *this);
+    if (draggingCard)
+    {
+        // where it is being dragged: an arrow toward the other card
+        g.setColour (lookColour (col).withAlpha (0.9f));
+        g.setFont (body (13.0f, true));
+        g.drawText (role == 0 ? juce::String::fromUTF8 ("drop on Sound B to swap \xe2\x86\x92") : juce::String::fromUTF8 ("\xe2\x86\x90 drop on Sound A to swap"),
+                    header.translated (0, 46), juce::Justification::centred);
+    }
     auto r = header;
     auto left = r.removeFromLeft (150);
     g.setColour (dim());
     g.setFont (mono (11.0f));
-    g.drawText (lookText (blend ? (role == 0 ? "CARRIER" : "MODULATOR") : (role == 0 ? "THE HIT" : "THE BODY")), left.removeFromTop (14), juce::Justification::centredLeft);
+    g.drawText (lookText (blend ? ((role == 0) != ctx.proc.getSettings().blendSwapped ? "CARRIER" : "MODULATOR") : (role == 0 ? "THE HIT" : "THE BODY")), left.removeFromTop (14), juce::Justification::centredLeft);
     g.setColour (col);
     g.setFont (heading (29.0f));
     g.drawText (lookText (idx == 0 ? "SOUND A" : "SOUND B"), left, juce::Justification::centredLeft);
@@ -900,19 +909,26 @@ void SoundPanel::paint (juce::Graphics& g)
     // knob groups
     auto kr = knobRow;
     g.setFont (mono (10.5f));
+    const bool lk = lookId() != 0;
     for (const auto& gr : groups)
     {
         g.setColour (dim());
-        g.drawText (lookText (gr.first), gr.second.getX(), kr.getY(), gr.second.getWidth(), 13, juce::Justification::centredLeft);
+        // the looks: each group's name just above its own knobs (BLEND cards have two rows)
+        g.drawText (lookText (gr.first), gr.second.getX(), lk ? gr.second.getY() - 15 : kr.getY(), gr.second.getWidth(), 13, juce::Justification::centredLeft);
     }
     g.setColour (line());
     for (size_t i = 1; i < groups.size(); ++i)
-        g.fillRect (groups[i].second.getX() - 9, kr.getY() + 6, 1, kr.getHeight() - 12);
+    {
+        if (groups[i].second.getX() < groups[i - 1].second.getX()) continue;   // a new row starts
+        if (lk) g.fillRect (groups[i].second.getX() - 7, groups[i].second.getY() - 12, 1, groups[i].second.getHeight() + 10);
+        else    g.fillRect (groups[i].second.getX() - 9, kr.getY() + 6, 1, kr.getHeight() - 12);
+    }
 }
 void SoundPanel::resized()
 {
-    auto r = getLocalBounds().reduced (16, 0).withTrimmedTop (14).withTrimmedBottom (10);
-    header = r.removeFromTop (46);
+    const bool lk = lookId() != 0;
+    auto r = getLocalBounds().reduced (16, 0).withTrimmedTop (lk ? 10 : 14).withTrimmedBottom (lk ? 8 : 10);
+    header = r.removeFromTop (lk ? 40 : 46);
     auto hb = header;
     loadButton.setBounds (hb.removeFromRight (92).withSizeKeepingCentre (92, 28));
     hb.removeFromRight (8);
@@ -924,34 +940,40 @@ void SoundPanel::resized()
     hb.removeFromLeft (150);
     const int tagW = juce::GlyphArrangement::getStringWidthInt (mono (11.5f), autoTag.getButtonText()) + 18;
     autoTag.setBounds (hb.removeFromLeft (tagW).withSizeKeepingCentre (tagW, 22));
-    r.removeFromTop (14);
+    r.removeFromTop (lk ? 8 : 14);
     const bool loaded = ctx.proc.getSound (soundIndex()).loaded();
     if (! loaded)
     {
         dropZone = r;
         return;
     }
-    knobRow = r.removeFromBottom (lookId() ? 90 : 100);
-    r.removeFromBottom (lookId() ? 12 : 8);
+    // the looks: one slim row of compact knobs (ring + name + value), so the waveform gets the height
+    knobRow = r.removeFromBottom (lk ? (blend ? 100 : 54) : 100);   // BLEND cards: two slim rows (9 knobs)
+    r.removeFromBottom (lk ? 8 : 8);
     waveBox = r;
     wave.setBounds (waveBox.reduced (1));
+    for (auto* k : { &k1, &k2, &k3, &volume, &attack, &release, &sensitivity, &envA, &envD, &envS, &envR }) k->compact = lk;
     // CUT | LEVEL | HIT DETECT
-    auto kr = knobRow.withTrimmedTop (lookId() ? 18 : 14);
-    const int kmax = lookId() ? 74 : 84;
-    const int kw = blend ? juce::jmin (kmax, (kr.getWidth() - 54) / 9) : juce::jmin (kmax, (kr.getWidth() - 36) / 7);
+    auto kr = knobRow.withTrimmedTop (lk ? 15 : 14);
+    if (lk) kr = kr.withHeight (36);
+    const int gaps = blend ? 3 : 2;
+    const int kmax = lk ? 96 : 84;
+    const int kw = blend ? (lk ? juce::jmin (kmax + 30, (kr.getWidth() - 12 * 2) / 5) : juce::jmin (kmax, (kr.getWidth() - 18 * gaps) / 9))
+                         : juce::jmin (kmax, (kr.getWidth() - (lk ? 12 : 18) * gaps) / 7);
     groups.clear();
     auto group = [&] (const juce::String& name, std::initializer_list<ArcKnob*> ks)
     {
         auto g = kr.removeFromLeft (kw * (int) ks.size());
         groups.push_back ({ name, g });
         for (auto* k : ks) k->setBounds (g.removeFromLeft (kw).reduced (2, 0));
-        kr.removeFromLeft (18);
+        kr.removeFromLeft (lk ? 12 : 18);
     };
     if (blend)
     {
         group ("PART USED", { &k1, &k2 });
         group ("TUNE", { &k3 });
         group ("LEVEL", { &volume, &attack });
+        if (lk) kr = knobRow.withTrimmedTop (15 + 50).withHeight (36);   // the second row
         group ("ENVELOPE (ADSR)", { &envA, &envD, &envS, &envR });
         return;
     }
@@ -959,8 +981,31 @@ void SoundPanel::resized()
     group ("LEVEL", { &volume });
     group ("HIT DETECT", { &attack, &release, &sensitivity });
 }
+void SoundPanel::mouseDrag (const juce::MouseEvent& e)
+{
+    // BLEND: drag a card by its header onto the other one to swap the carrier and the modulator
+    if (! blend || ! header.contains (e.getMouseDownPosition()) || e.getDistanceFromDragStart() < 12) return;
+    if (! draggingCard) { draggingCard = true; setMouseCursor (juce::MouseCursor::DraggingHandCursor); }
+    dragOffset = e.getOffsetFromDragStart();
+    repaint();
+}
 void SoundPanel::mouseUp (const juce::MouseEvent& e)
 {
+    if (draggingCard)
+    {
+        draggingCard = false;
+        dragOffset = {};
+        setMouseCursor (juce::MouseCursor::NormalCursor);
+        repaint();
+        if (auto* parent = getParentComponent())
+        {
+            const auto p = e.getEventRelativeTo (parent).getPosition();
+            for (auto* other : parent->getChildren())
+                if (auto* sp = dynamic_cast<SoundPanel*> (other))
+                    if (sp != this && sp->blend && sp->isVisible() && sp->getBounds().contains (p)) { ctx.proc.swapBlend(); break; }
+        }
+        return;
+    }
     if (! ctx.proc.getSound (soundIndex()).loaded() && dropZone.contains (e.getPosition())) browse();
 }
 bool SoundPanel::isInterestedInFileDrag (const juce::StringArray& files)
@@ -1159,6 +1204,7 @@ void CombinedPanel::paint (juce::Graphics& g)
     const auto amber = soundColours().c;
     const int hitIdx = ctx.proc.getSettings().swapped ? 1 : 0;
     drawCard (g, getLocalBounds().toFloat(), juce::Colours::transparentBlack, lookId() == 0);
+    backlight (g, *this);
     // the stripe: A's colour into B's (the looks: a short lit edge from A's colour to B's)
     if (lookId() != 0)
     {
@@ -1181,7 +1227,7 @@ void CombinedPanel::paint (juce::Graphics& g)
     auto h = header;
     g.setColour (text());
     g.setFont (heading (29.0f));
-    g.drawText (lookText ("COMBINED SOUND"), h.removeFromLeft (230), juce::Justification::centredLeft);
+    g.drawText (lookId() ? juce::String ("Combined Sound") : juce::String ("COMBINED SOUND"), h.removeFromLeft (230), juce::Justification::centredLeft);
     const auto& s = ctx.proc.getSettings();
     juce::String info;
     if (shown != nullptr && shown->audio.getNumSamples() > 0)
@@ -1222,8 +1268,24 @@ void CombinedPanel::paint (juce::Graphics& g)
     // the sub / mid rows' labels
     g.setColour (text());
     g.setFont (mono (11.5f));
-    g.drawText ("SUB  < 120 Hz", subFrom.getX() - 118, subFrom.getY(), 112, subFrom.getHeight(), juce::Justification::centredLeft);
-    g.drawText ("MID  120 - 1.5k", midFrom.getX() - 118, midFrom.getY(), 112, midFrom.getHeight(), juce::Justification::centredLeft);
+    if (lookId() != 0)
+    {
+        // compact: the name, then its range in a smaller, dimmer line beside it
+        for (auto [ctl, n, hz] : { std::tuple<juce::Component*, const char*, const char*> { &subFrom, "Sub", "< 120 Hz" }, { &midFrom, "Mid", "120 - 1.5k" } })
+        {
+            g.setColour (text());
+            g.setFont (body (11.5f, true));
+            g.drawText (n, ctl->getX() - 62, ctl->getY(), 30, ctl->getHeight(), juce::Justification::centredLeft);
+            g.setColour (dim());
+            g.setFont (body (9.5f));
+            g.drawFittedText (hz, ctl->getX() - 36, ctl->getY(), 34, ctl->getHeight(), juce::Justification::centredLeft, 2, 0.8f);
+        }
+    }
+    else
+    {
+        g.drawText ("SUB  < 120 Hz", subFrom.getX() - 118, subFrom.getY(), 112, subFrom.getHeight(), juce::Justification::centredLeft);
+        g.drawText ("MID  120 - 1.5k", midFrom.getX() - 118, midFrom.getY(), 112, midFrom.getHeight(), juce::Justification::centredLeft);
+    }
     g.setColour (dim());
     if (! midMix.isVisible()) g.drawText ("highs: always the hit", midFrom.getRight() + 10, midFrom.getY(), 200, midFrom.getHeight(), juce::Justification::centredLeft);
     juce::ignoreUnused (amber);
@@ -1240,11 +1302,13 @@ void CombinedPanel::resized()
     zoomIn.setBounds (hb.removeFromRight (30).withSizeKeepingCentre (30, 28)); hb.removeFromRight (6);
     zoomOut.setBounds (hb.removeFromRight (30).withSizeKeepingCentre (30, 28));
     r.removeFromTop (8);
-    controls = r.removeFromBottom (102);
+    const bool lk = lookId() != 0;
+    controls = r.removeFromBottom (lk ? 66 : 102);
     r.removeFromBottom (8);
     wave.setBounds (r.reduced (1));
     if (clearEdits.isVisible())
         clearEdits.setBounds (wave.getRight() - 120, wave.getY() + 6, 112, 24);
+    if (lk) { layoutCompact(); return; }
     // SEAM | KEY | DURING THE HIT | MATCH
     auto c = controls.withTrimmedTop (14);
     groups.clear();
@@ -1278,6 +1342,45 @@ void CombinedPanel::resized()
     alignButton.setBounds (m2.removeFromLeft (juce::jmin (130, m2.getWidth())));
     m2.removeFromLeft (8);
     snapButton.setBounds (m2.removeFromLeft (juce::jmin (140, m2.getWidth())));
+}
+void CombinedPanel::layoutCompact()
+{
+    // the looks: everything in one slim strip, labels on top, two short rows for SUB and MID
+    auto c = controls.withTrimmedTop (16);
+    groups.clear();
+    for (auto* k : { &xfade, &balance, &output }) k->compact = true;
+    const int kw = 104;
+    auto seam = c.removeFromLeft (kw * 3);
+    groups.push_back ({ "SEAM", seam });
+    for (auto* k : { &xfade, &balance, &output }) k->setBounds (seam.removeFromLeft (kw).withHeight (40).reduced (2, 0));
+    c.removeFromLeft (20);
+    auto key = c.removeFromLeft (180);
+    groups.push_back ({ "KEY", key });
+    keyMode.setBounds (key.removeFromTop (24));
+    key.removeFromTop (4);
+    keyBox.setBounds (key.removeFromTop (22).withWidth (120));
+    c.removeFromLeft (20);
+    auto hit = c.removeFromLeft (360);
+    groups.push_back ({ "DURING THE HIT", hit });
+    auto row1 = hit.removeFromTop (22).withTrimmedLeft (62);
+    subFrom.setBounds (row1.removeFromLeft (150));
+    row1.removeFromLeft (8);
+    subMix.setBounds (row1.removeFromLeft (130));
+    hit.removeFromTop (6);
+    auto row2 = hit.removeFromTop (22).withTrimmedLeft (62);
+    midFrom.setBounds (row2.removeFromLeft (150));
+    row2.removeFromLeft (8);
+    midMix.setBounds (row2.removeFromLeft (130));
+    c.removeFromLeft (20);
+    auto match = c;
+    groups.push_back ({ "MATCH", match });
+    auto m1 = match.removeFromTop (22);
+    matchButton.setBounds (m1.removeFromLeft (juce::jmin (150, m1.getWidth())));
+    match.removeFromTop (6);
+    auto m2 = match.removeFromTop (22);
+    alignButton.setBounds (m2.removeFromLeft (juce::jmin (110, m2.getWidth())));
+    m2.removeFromLeft (6);
+    snapButton.setBounds (m2.removeFromLeft (juce::jmin (110, m2.getWidth())));
 }
 
 // ---- BlendPanel ------------------------------------------------------------------------------------------------------------------------
@@ -1360,7 +1463,8 @@ void BlendPanel::refresh()
     {
         wave.setAudio (&shown->audio, shown->sampleRate);
         const double sr = shown->sampleRate, L = shown->audio.getNumSamples();
-        wave.colour = soundColours().a.interpolatedWith (soundColours().b, 0.5f);
+        wave.colour = paintMix (soundColours().a, soundColours().b, 0.5f);
+        wave.setMix (shown->info.mixB, soundColours().a, soundColours().b);
         wave.colourAfter = {};
         wave.split = -1;
         wave.snapToZero = s.snapZero;
@@ -1374,6 +1478,7 @@ void BlendPanel::refresh()
     else
     {
         wave.setAudio (nullptr, 44100.0);
+        wave.setMix (nullptr, {}, {});
         wave.envelope.clear();
         zoomedOnce = false;
     }
@@ -1401,6 +1506,7 @@ void BlendPanel::timerCallback()
 void BlendPanel::paint (juce::Graphics& g)
 {
     drawCard (g, getLocalBounds().toFloat(), juce::Colours::transparentBlack, true);
+    backlight (g, *this);
     {
         auto top = getLocalBounds().toFloat().removeFromTop (4.0f);
         juce::ColourGradient grad (soundColours().a, top.getX(), 0.0f, soundColours().b, top.getRight(), 0.0f, false);
@@ -1413,7 +1519,7 @@ void BlendPanel::paint (juce::Graphics& g)
     auto h = header;
     g.setColour (text());
     g.setFont (heading (29.0f));
-    g.drawText (lookText ("BLENDED SOUND"), h.removeFromLeft (230), juce::Justification::centredLeft);
+    g.drawText (lookId() ? juce::String ("Blended Sound") : juce::String ("BLENDED SOUND"), h.removeFromLeft (230), juce::Justification::centredLeft);
     const auto& s = ctx.proc.getSettings();
     juce::String info;
     if (shown != nullptr && shown->audio.getNumSamples() > 0)
@@ -1466,13 +1572,16 @@ void BlendPanel::resized()
     zoomIn.setBounds (hb.removeFromRight (30).withSizeKeepingCentre (30, 28)); hb.removeFromRight (6);
     zoomOut.setBounds (hb.removeFromRight (30).withSizeKeepingCentre (30, 28));
     r.removeFromTop (8);
-    controls = r.removeFromBottom (102);
+    const bool lk = lookId() != 0;
+    controls = r.removeFromBottom (lk ? 66 : 102);
     r.removeFromBottom (8);
     wave.setBounds (r.reduced (1));
     if (clearEdits.isVisible()) clearEdits.setBounds (wave.getRight() - 120, wave.getY() + 6, 112, 24);
-    auto c = controls.withTrimmedTop (14);
+    auto c = controls.withTrimmedTop (lk ? 16 : 14);
     groups.clear();
-    const int kw = 80;
+    for (auto* k : { &attack, &decay, &sustain, &release, &mix, &tone, &output }) k->compact = lk;
+    if (lk) c = c.withHeight (40);
+    const int kw = lk ? 100 : 80;
     auto env = c.removeFromLeft (kw * 4);
     groups.push_back ({ "RING MOD ENVELOPE (ADSR)", env });
     for (auto* k : { &attack, &decay, &sustain, &release }) k->setBounds (env.removeFromLeft (kw).reduced (2, 0));
@@ -1483,10 +1592,17 @@ void BlendPanel::resized()
     c.removeFromLeft (22);
     auto hw = c.removeFromLeft (330);
     groups.push_back ({ "HOW", hw });
-    how.setBounds (hw.withTrimmedTop (4).removeFromTop (30));
+    how.setBounds (lk ? hw.removeFromTop (24) : hw.withTrimmedTop (4).removeFromTop (30));
     c.removeFromLeft (22);
     auto key = c.removeFromLeft (200);
     groups.push_back ({ "KEY", key });
+    if (lk)
+    {
+        keyMode.setBounds (key.removeFromTop (24));
+        key.removeFromTop (4);
+        keyBox.setBounds (key.removeFromTop (22).withWidth (120));
+        return;
+    }
     keyMode.setBounds (key.removeFromTop (34).reduced (0, 4));
     key.removeFromTop (6);
     keyBox.setBounds (key.removeFromTop (30).withWidth (130));
@@ -1592,14 +1708,14 @@ void EffectsPage::paint (juce::Graphics& g)
     g.setColour (dim());
     g.setFont (mono (11.0f));
     auto sb = stripBox.reduced (14, 10).removeFromLeft (150);
-    g.drawText (ctx.proc.getSettings().mode == 1 ? "BLENDED SOUND" : "COMBINED SOUND", sb.removeFromTop (16), juce::Justification::centredLeft);
+    g.drawText (lookId() ? (ctx.proc.getSettings().mode == 1 ? "Blended Sound" : "Combined Sound") : (ctx.proc.getSettings().mode == 1 ? "BLENDED SOUND" : "COMBINED SOUND"), sb.removeFromTop (16), juce::Justification::centredLeft);
     if (shown != nullptr) g.drawText (juce::String (shown->info.lengthS, 2) + " s  |  peak " + juce::String (shown->info.peakDb, 1) + " dB", sb.removeFromTop (16), juce::Justification::centredLeft);
     auto wb = strip.getBounds().expanded (1).toFloat();
     g.setColour (field());
     g.fillRoundedRectangle (wb, 6.0f);
     // the three columns
     const auto& s = ctx.proc.getSettings();
-    const char* roles[] { s.mode == 1 ? "CARRIER" : (s.swapped ? "THE BODY" : "THE HIT"), s.mode == 1 ? "MODULATOR" : (s.swapped ? "THE HIT" : "THE BODY"),
+    const char* roles[] { s.mode == 1 ? (s.blendSwapped ? "MODULATOR" : "CARRIER") : (s.swapped ? "THE BODY" : "THE HIT"), s.mode == 1 ? (s.blendSwapped ? "CARRIER" : "MODULATOR") : (s.swapped ? "THE HIT" : "THE BODY"),
                           s.mode == 1 ? "AFTER THE BLEND" : "AFTER THE STITCH" };
     const char* names[] { "SOUND A", "SOUND B", "COMBINED SOUND" };
     const size_t counts[] { s.chainA.effects.size(), s.chainB.effects.size(), s.chainC.effects.size() };
@@ -1797,6 +1913,7 @@ void ExportBar::refresh()
 void ExportBar::paint (juce::Graphics& g)
 {
     drawCard (g, getLocalBounds().toFloat(), juce::Colours::transparentBlack, false);
+    backlight (g, *this);
     g.setColour (dim());
     g.setFont (mono (11.0f));
     g.drawText (lookText ("EXPORT"), getLocalBounds().reduced (16, 0).removeFromLeft (70), juce::Justification::centredLeft);

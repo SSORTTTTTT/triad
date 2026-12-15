@@ -60,6 +60,15 @@ void SoundStitchProcessor::swapSounds()
     }
     settingsChanged();
 }
+void SoundStitchProcessor::swapBlend()
+{
+    checkpoint (true);
+    {
+        const juce::ScopedLock sl (modelLock);
+        settings.blendSwapped = ! settings.blendSwapped;
+    }
+    settingsChanged();
+}
 void SoundStitchProcessor::settingsChanged()
 {
     ++version;
@@ -222,6 +231,12 @@ std::shared_ptr<SoundStitchProcessor::Rendered> SoundStitchProcessor::doRender (
             interp.process (2.0, src.data(), r->audio.getWritePointer (ch), n, (int) src.size(), 0);
         }
         info.stitchSample /= 2;
+        if (info.mixB != nullptr)   // back to the output rate, like the audio
+        {
+            auto half = std::make_shared<std::vector<float>> ((size_t) juce::jmax (1, n));
+            for (size_t i = 0; i < half->size(); ++i) (*half)[i] = (*info.mixB)[juce::jmin (info.mixB->size() - 1, i * 2)];
+            info.mixB = half;
+        }
         r->info = info;
     }
     else
