@@ -299,6 +299,39 @@ bool SoundStitchEditor::keyPressed (const juce::KeyPress& k)
     return false;
 }
 
+juce::StringPairArray SoundStitchEditor::frameTimesForTests()
+{
+    juce::StringPairArray out;
+    showTab (0);
+    auto& w = content->combined.waveView();
+    auto timePaint = [&w]
+    {
+        juce::Image img (juce::Image::ARGB, w.getWidth() * 2, w.getHeight() * 2, true);
+        juce::Graphics g (img);
+        g.addTransform (juce::AffineTransform::scale (2.0f));
+        const auto t0 = juce::Time::getMillisecondCounterHiRes();
+        w.paintEntireComponent (g, true);
+        return juce::Time::getMillisecondCounterHiRes() - t0;
+    };
+    w.setView (0, 0.7 * proc.getHostRate());
+    out.set ("paintFirst", juce::String (timePaint(), 2));
+    double cached = 0;
+    for (int i = 0; i < 20; ++i) cached += timePaint();
+    out.set ("paintCached", juce::String (cached / 20.0, 2));
+    // a drag: the settings change and the window refreshes, as on every mouse move
+    double step = 0;
+    for (int i = 0; i < 30; ++i)
+    {
+        const float ms = 15.0f + (float) i * 0.2f;
+        const auto t0 = juce::Time::getMillisecondCounterHiRes();
+        proc.edit ([ms] (ss::Settings& s) { s.keepMs = ms; });
+        refreshAll();
+        step += juce::Time::getMillisecondCounterHiRes() - t0 + timePaint();
+    }
+    out.set ("dragStep", juce::String (step / 30.0, 2));
+    return out;
+}
+
 void SoundStitchEditor::selectEffectForTests (int panel, int index)
 {
     content->effects.select (panel, index);

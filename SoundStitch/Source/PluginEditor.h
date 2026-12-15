@@ -18,6 +18,7 @@ public:
     void showTab (int tab);   // 0 STITCH, 1 BLEND, 2 FX
     bool keyPressed (const juce::KeyPress&) override;
     std::vector<std::pair<juce::String, std::function<void()>>> snapshotViewsForTests();
+    juce::StringPairArray frameTimesForTests();   // ms: a waveform redraw (first and cached) and one marker drag step
 
     static constexpr int baseWidth = 1440, baseHeight = 900;
 private:

@@ -503,7 +503,9 @@ SoundPanel::SoundPanel (Context& c, int r, bool bl)
       attack (bl ? "DRY" : "ATTACK", bl ? std::function<juce::String (double)> ([] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + " %"; })
                                        : std::function<juce::String (double)> ([] (double v) { return juce::String (v, v < 10 ? 1 : 0) + " ms"; })),
       release ("RELEASE", [] (double v) { return msText (v); }),
-      sensitivity ("SENSITIVITY", [] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + " %"; })
+      sensitivity ("SENSITIVITY", [] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + " %"; }),
+      envA ("ATTACK", [] (double v) { return msText (v); }), envD ("DECAY", [] (double v) { return msText (v); }),
+      envS ("SUSTAIN", [] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + " %"; }), envR ("RELEASE", [] (double v) { return msText (v); })
 {
     addAndMakeVisible (wave);
     wave.showRuler = true;
@@ -512,7 +514,7 @@ SoundPanel::SoundPanel (Context& c, int r, bool bl)
         const auto& snd = ctx.proc.getSound (soundIndex());
         const auto& info = ctx.rendered != nullptr ? ctx.rendered->info : RenderInfo();
         const auto& s = ctx.proc.getSettings();
-        const auto hit = ss::detectHit (snd.audio, snd.sampleRate, soundIndex() == 0 ? s.detA : s.detB, snd.analysis);
+        const auto hit = hitFor (snd, soundIndex() == 0 ? s.detA : s.detB);
         const auto& mk = wave.markers[(size_t) m];
         if (blend)
         {
@@ -551,9 +553,6 @@ SoundPanel::SoundPanel (Context& c, int r, bool bl)
     wave.onViewChanged = [this] { repaint (header); };
 
     for (auto* b : { &loadButton, &zoomOut, &zoomIn, &autoTag }) { b->textSize = 11.5f; addAndMakeVisible (*b); }
-    polarity.bigText = true;
-    polarity.textSize = 19.0f;
-    polarity.setTooltip ("Flip the polarity of this sound (turns the wave upside down)");
     polarity.onClick = [this] { const int idx = soundIndex(); ctx.edit ([idx] (Settings& s) { (idx == 0 ? s.invA : s.invB) = ! (idx == 0 ? s.invA : s.invB); }); };
     addAndMakeVisible (polarity);
     loadButton.onClick = [this] { browse(); };
@@ -637,7 +636,51 @@ SoundPanel::SoundPanel (Context& c, int r, bool bl)
         release.setVisible (false);
         sensitivity.setVisible (false);
         autoTag.setVisible (false);
+        auto envKnob = [this] (ArcKnob& k, double lo, double hi, double mid, double def, std::function<void (Adsr&, float)> set)
+        {
+            k.setRange (lo, hi, 0.01);
+            if (mid > 0) k.setSkewFactorFromMidPoint (mid);
+            k.defaultValue = def;
+            k.onValueChange = [this, &k, set] { const float v = (float) k.getValue(); ctx.edit ([this, set, v] (Settings& s) { set (role == 0 ? s.adsrA : s.adsrB, v); }); };
+            addAndMakeVisible (k);
+        };
+        envKnob (envA, 0.0, 2000.0, 40.0, 0.5, [] (Adsr& e, float v) { e.a = v; });
+        envKnob (envD, 0.0, 4000.0, 300.0, 0.0, [] (Adsr& e, float v) { e.d = v; });
+        envKnob (envS, 0.0, 1.0, 0.0, 1.0, [] (Adsr& e, float v) { e.s = v; });
+        envKnob (envR, 0.0, 6000.0, 300.0, 20.0, [] (Adsr& e, float v) { e.r = v; });
+        envA.setTooltip ("This sound's ADSR in the blend (drag the points on its waveform too)");
+        wave.envCaption = {};
+        wave.onEnvMoved = [this] (int i, double pos, float level)
+        {
+            const auto& snd = ctx.proc.getSound (role);
+            const auto& s = ctx.proc.getSettings();
+            const auto& info = ctx.rendered != nullptr ? ctx.rendered->info : RenderInfo();
+            const double speed = std::pow (2.0, (role == 0 ? info.shiftA : info.shiftB) / 12.0);
+            const double start = snd.analysis.onset + (role == 0 ? s.blStartMsA : s.blStartMsB) / 1000.0 * snd.sampleRate;
+            const float ms = (float) juce::jmax (0.0, (pos - start) / snd.sampleRate / speed * 1000.0);
+            const auto& e = role == 0 ? s.adsrA : s.adsrB;
+            const float lenMs = envLengthMs;
+            ctx.edit ([this, i, ms, level, e, lenMs] (Settings& st)
+            {
+                auto& x = role == 0 ? st.adsrA : st.adsrB;
+                if (i == 1) x.a = juce::jlimit (0.0f, 2000.0f, ms);
+                else if (i == 2) { x.d = juce::jlimit (0.0f, 4000.0f, ms - e.a); x.s = level; }
+                else if (i == 3) { x.r = juce::jlimit (0.0f, 6000.0f, lenMs - ms); x.s = level; }
+            });
+        };
     }
+}
+const ss::Analysis& SoundPanel::hitFor (const ss::Sound& snd, const ss::Detect& det)
+{
+    const juce::String key = juce::String (soundIndex()) + "|" + juce::String (ctx.proc.getSoundVersion (soundIndex())) + "|" + juce::String (det.attackMs, 3)
+                           + "|" + juce::String (det.releaseMs, 3) + "|" + juce::String (det.sensitivity, 3) + "|" + juce::String (snd.audio.getNumSamples());
+    if (key != hitKey)
+    {
+        hitKey = key;
+        hitCache = ss::detectHit (snd.audio, snd.sampleRate, det, snd.analysis);
+        autoRelCache = snd.loaded() ? ss::autoReleaseMs (snd.audio, snd.sampleRate, det) : 0.0f;
+    }
+    return hitCache;
 }
 ss::Detect& SoundPanel::detect (Settings& s) const { return soundIndex() == 0 ? s.detA : s.detB; }
 int SoundPanel::soundIndex() const
@@ -665,9 +708,10 @@ void SoundPanel::refresh()
     if (newSound && snd.loaded())
     {
         const double on = snd.analysis.onset;
-        wave.setView (on - 0.002 * snd.sampleRate, on + 0.12 * snd.sampleRate);
+        if (blend) wave.showAll();   // BLEND uses the whole sound: show all of it (and its ADSR)
+        else wave.setView (on - 0.002 * snd.sampleRate, on + 0.12 * snd.sampleRate);
     }
-    updateMarkers();
+    if (! wave.isInteracting()) updateMarkers();   // while a line is dragged it stays under the mouse
     for (auto* k : { &k1, &k2, &k3, &volume, &attack, &release, &sensitivity }) k->colour = col;
     if (blend)
     {
@@ -695,7 +739,8 @@ void SoundPanel::refresh()
     setKnob (volume, idx == 0 ? s.volDbA : s.volDbB);
     setKnob (attack, blend ? (role == 0 ? s.dryA : s.dryB) : det.attackMs);
     setKnob (sensitivity, det.sensitivity);
-    const float autoRel = snd.loaded() ? ss::autoReleaseMs (snd.audio, snd.sampleRate, det) : 0.0f;
+    hitFor (snd, det);
+    const float autoRel = autoRelCache;
     setKnob (release, det.releaseMs > 0 ? det.releaseMs : autoRel);
     const auto amber = soundColours().c;
     release.note = det.releaseMs > 0 ? "auto " + msText (autoRel) : juce::String ("auto");
@@ -704,8 +749,9 @@ void SoundPanel::refresh()
     attack.note = blend ? juce::String ("in the mix") : (std::abs (det.attackMs - 1.0f) > 0.01f ? juce::String ("edited") : juce::String ("auto"));
     attack.colour = ! blend && std::abs (det.attackMs - 1.0f) > 0.01f ? amber : col;
     sensitivity.colour = std::abs (det.sensitivity - 0.7f) > 0.005f ? amber : col;
-    polarity.tinted = idx == 0 ? s.invA : s.invB;
+    polarity.flipped = idx == 0 ? s.invA : s.invB;
     polarity.litColour = amber;
+    polarity.repaint();
     const bool detEdited = ! det.isDefault();
     const bool cutAuto = role == 0 ? s.keepMs < 0 : s.bodyStartMs < 0;
     autoTag.tinted = true;
@@ -715,6 +761,12 @@ void SoundPanel::refresh()
     for (auto* c : std::initializer_list<juce::Component*> { &wave, &k1, &k2, &k3, &volume, &attack, &release, &sensitivity, &zoomIn, &zoomOut, &autoTag, &polarity })
         c->setVisible (snd.loaded());
     if (blend) for (auto* c : std::initializer_list<juce::Component*> { &release, &sensitivity, &autoTag }) c->setVisible (false);
+    for (auto* k : { &envA, &envD, &envS, &envR }) { k->setVisible (blend && snd.loaded()); k->colour = col; }
+    if (blend)
+    {
+        const auto& e = role == 0 ? s.adsrA : s.adsrB;
+        setKnob (envA, e.a); setKnob (envD, e.d); setKnob (envS, e.s); setKnob (envR, e.r);
+    }
     resized();
     repaint();
 }
@@ -738,15 +790,26 @@ void SoundPanel::updateMarkers()
         if (start - on > sr * 0.002) wave.markers.push_back ({ on, text(), "start", false, 0 });
         wave.markers.push_back ({ start, col, "START " + msText ((start - on) / sr * 1000.0), true, 1 });
         wave.shades.push_back ({ 0, start, field().withAlpha (0.5f) });
+        const double speed = std::pow (2.0, (role == 0 ? info.shiftA : info.shiftB) / 12.0);
+        double end = (double) snd.audio.getNumSamples();
         if (len > 0.01f)
         {
-            const double end = start + len * sr * std::pow (2.0, (role == 0 ? info.shiftA : info.shiftB) / 12.0);
+            end = juce::jmin (end, start + len * sr * speed);
             wave.markers.push_back ({ end, col, "END " + juce::String (len, 2) + " s", true, 2 });
             wave.shades.push_back ({ end, (double) snd.audio.getNumSamples(), field().withAlpha (0.5f) });
         }
+        // this sound's ADSR, drawn on its own waveform (in its own time)
+        const auto& e = role == 0 ? s.adsrA : s.adsrB;
+        envLengthMs = (float) ((end - start) / sr / speed * 1000.0);
+        auto at = [&] (double ms) { return start + ms / 1000.0 * sr * speed; };
+        const double relStart = juce::jmax ((double) e.a + e.d, (double) envLengthMs - e.r);
+        wave.envColour = col;
+        if (! wave.isInteracting())
+            wave.envelope = { { start, 0.0f, false, {} }, { at (e.a), 1.0f, true, "A" }, { at (e.a + e.d), e.s, true, "D" }, { at (relStart), e.s, true, "S" }, { end, 0.0f, false, "R" } };
         return;
     }
-    const auto hit = ss::detectHit (snd.audio, snd.sampleRate, det, snd.analysis);
+    wave.envelope.clear();
+    const auto hit = hitFor (snd, det);
     const double on = hit.onset, sr = snd.sampleRate;
     const double hitEndMs = (hit.transientEnd - on) / sr * 1000.0;
     wave.markers.push_back ({ on, text(), "start", false, 0 });
@@ -857,7 +920,7 @@ void SoundPanel::resized()
     hb.removeFromRight (6);
     zoomOut.setBounds (hb.removeFromRight (30).withSizeKeepingCentre (30, 28));
     hb.removeFromRight (10);
-    polarity.setBounds (hb.removeFromRight (36).withSizeKeepingCentre (36, 32));
+    polarity.setBounds (hb.removeFromRight (52).withSizeKeepingCentre (52, 34));
     hb.removeFromLeft (150);
     const int tagW = juce::GlyphArrangement::getStringWidthInt (mono (11.5f), autoTag.getButtonText()) + 18;
     autoTag.setBounds (hb.removeFromLeft (tagW).withSizeKeepingCentre (tagW, 22));
@@ -874,7 +937,7 @@ void SoundPanel::resized()
     wave.setBounds (waveBox.reduced (1));
     // CUT | LEVEL | HIT DETECT
     auto kr = knobRow.withTrimmedTop (14);
-    const int kw = juce::jmin (84, (kr.getWidth() - 36) / 7);
+    const int kw = blend ? juce::jmin (84, (kr.getWidth() - 54) / 9) : juce::jmin (84, (kr.getWidth() - 36) / 7);
     groups.clear();
     auto group = [&] (const juce::String& name, std::initializer_list<ArcKnob*> ks)
     {
@@ -888,6 +951,7 @@ void SoundPanel::resized()
         group ("PART USED", { &k1, &k2 });
         group ("TUNE", { &k3 });
         group ("LEVEL", { &volume, &attack });
+        group ("ENVELOPE (ADSR)", { &envA, &envD, &envS, &envR });
         return;
     }
     group ("CUT", { &k1, &k2, &k3 });
@@ -955,18 +1019,25 @@ CombinedPanel::CombinedPanel (Context& c)
     wave.canPaste = [this] { return ctx.proc.hasClipboard(); };
     wave.makePaste = [this] (double a, double b) { return ctx.proc.makePaste (a, b); };
     wave.onViewChanged = [this] { repaint (header); };
+    wave.onFrame = [this]
+    {
+        if (shown == nullptr) return;
+        const double pp = ctx.proc.getPlayPosition();
+        const double ph = pp >= 0 ? pp * shown->sampleRate : -1.0;
+        if (! juce::approximatelyEqual (ph, wave.playhead)) { wave.playhead = ph; wave.repaint(); }
+    };
     for (auto* b : { &zoomOut, &zoomIn, &zoomSeam, &fit, &playButton, &loopButton, &clearEdits, &matchButton, &alignButton, &snapButton })
     { b->textSize = 11.5f; addAndMakeVisible (*b); }
     zoomIn.onClick = [this] { wave.zoomIn(); };
     zoomOut.onClick = [this] { wave.zoomOut(); };
-    fit.onClick = [this] { wave.vZoom = 1.0f; wave.showAll(); };
+    fit.onClick = [this] { wave.vZoom = 1.0f; wave.setViewAnimated (0.0, 1.0e12); };
     zoomSeam.onClick = [this]
     {
         if (shown == nullptr) return;
         const double k = shown->info.stitchSample, sr = shown->sampleRate;
         const double half = juce::jmax (0.012, ctx.proc.getSettings().xfadeMs / 1000.0 * 0.75 + 0.006);
-        wave.setView (k - half * sr, k + half * sr);
-        wave.fitHeight();
+        wave.setViewAnimated (k - half * sr, k + half * sr);
+        wave.fitHeight (k - half * sr, k + half * sr);
     };
     zoomSeam.setTooltip ("Zoom right in on where A meets B");
     playButton.onClick = [this] { ctx.proc.preview (! (ctx.proc.isPreviewing() || ctx.proc.getPlayPosition() >= 0)); };
@@ -1009,7 +1080,7 @@ CombinedPanel::CombinedPanel (Context& c)
     midMix.onChange = [this] (float v) { ctx.edit ([v] (Settings& s) { s.midMix = v; }); };
     subFrom.setTooltip ("Below 120 Hz during the hit: from A, B, or both blended");
     midFrom.setTooltip ("120 Hz - 1.5 kHz during the hit: from A, B, or both blended");
-    startTimerHz (30);
+    startTimerHz (15);
 }
 void CombinedPanel::refresh()
 {
@@ -1025,10 +1096,13 @@ void CombinedPanel::refresh()
         wave.colour = soundColours()[hitIdx];
         wave.colourAfter = soundColours()[1 - hitIdx];
         wave.snapToZero = s.snapZero;
+        if (! wave.isInteracting())
+        {
         wave.markers.clear();
         wave.shades.clear();
         wave.fades.clear();
-        if (ctx.proc.getSound (0).loaded() && ctx.proc.getSound (1).loaded())
+        }
+        if (! wave.isInteracting() && ctx.proc.getSound (0).loaded() && ctx.proc.getSound (1).loaded())
         {
             const double x = s.xfadeMs / 1000.0 * sr;
             wave.shades.push_back ({ 0, k - x / 2, soundColours()[hitIdx].withAlpha (0.07f) });
@@ -1078,14 +1152,6 @@ void CombinedPanel::timerCallback()
     const bool playing = ctx.proc.isPreviewing() || ctx.proc.getPlayPosition() >= 0;
     const auto label = juce::String::fromUTF8 (playing ? "\xe2\x96\xa0 Stop" : "\xe2\x96\xb6 Preview");
     if (playButton.getButtonText() != label) { playButton.setButtonText (label); playButton.tinted = playing; playButton.repaint(); }
-    if (shown == nullptr) return;
-    const double p = ctx.proc.getPlayPosition();
-    const double ph = p >= 0 ? p * shown->sampleRate : -1.0;
-    if (! juce::approximatelyEqual (ph, wave.playhead))
-    {
-        wave.playhead = ph;
-        wave.repaint();
-    }
 }
 void CombinedPanel::paint (juce::Graphics& g)
 {
@@ -1222,6 +1288,13 @@ BlendPanel::BlendPanel (Context& c)
     wave.canPaste = [this] { return ctx.proc.hasClipboard(); };
     wave.makePaste = [this] (double a, double b) { return ctx.proc.makePaste (a, b); };
     wave.onViewChanged = [this] { repaint (header); };
+    wave.onFrame = [this]
+    {
+        if (shown == nullptr) return;
+        const double pp = ctx.proc.getPlayPosition();
+        const double ph = pp >= 0 ? pp * shown->sampleRate : -1.0;
+        if (! juce::approximatelyEqual (ph, wave.playhead)) { wave.playhead = ph; wave.repaint(); }
+    };
     wave.onEnvMoved = [this] (int i, double pos, float level)
     {
         if (shown == nullptr) return;
@@ -1235,7 +1308,7 @@ BlendPanel::BlendPanel (Context& c)
     for (auto* b : { &zoomOut, &zoomIn, &fit, &playButton, &loopButton, &clearEdits }) { b->textSize = 11.5f; addAndMakeVisible (*b); }
     zoomIn.onClick = [this] { wave.zoomIn(); };
     zoomOut.onClick = [this] { wave.zoomOut(); };
-    fit.onClick = [this] { wave.vZoom = 1.0f; wave.showAll(); };
+    fit.onClick = [this] { wave.vZoom = 1.0f; wave.setViewAnimated (0.0, 1.0e12); };
     playButton.onClick = [this] { ctx.proc.preview (! (ctx.proc.isPreviewing() || ctx.proc.getPlayPosition() >= 0)); };
     loopButton.onClick = [this] { ctx.proc.loop = ! ctx.proc.loop.load(); refresh(); };
     clearEdits.onClick = [this] { ctx.proc.clearCombinedEdits(); };
@@ -1265,7 +1338,7 @@ BlendPanel::BlendPanel (Context& c)
     setup (output, -24.0, 6.0, 0.0, -0.8, [] (Settings& s, float v) { s.outputDb = v; });
     mix.note = "dry -> ring";
     tone.setTooltip ("A low-pass on the ring mod: tames the fizz");
-    startTimerHz (30);
+    startTimerHz (15);
 }
 void BlendPanel::refresh()
 {
@@ -1283,7 +1356,8 @@ void BlendPanel::refresh()
         wave.envColour = amber;
         const double aS = s.envA * 0.001 * sr, dS = s.envD * 0.001 * sr, rS = s.envR * 0.001 * sr;
         const double relStart = juce::jmax (aS + dS, L - rS);
-        wave.envelope = { { 0.0, 0.0f, false, {} }, { aS, 1.0f, true, "A" }, { aS + dS, s.envS, true, "D" }, { relStart, s.envS, true, "S" }, { L, 0.0f, false, "R" } };
+        if (! wave.isInteracting())
+            wave.envelope = { { 0.0, 0.0f, false, {} }, { aS, 1.0f, true, "A" }, { aS + dS, s.envS, true, "D" }, { relStart, s.envS, true, "S" }, { L, 0.0f, false, "R" } };
         if (! zoomedOnce) { wave.showAll(); wave.fitHeight(); zoomedOnce = true; }
     }
     else
@@ -1312,10 +1386,6 @@ void BlendPanel::timerCallback()
     const bool playing = ctx.proc.isPreviewing() || ctx.proc.getPlayPosition() >= 0;
     const auto label = juce::String::fromUTF8 (playing ? "\xe2\x96\xa0 Stop" : "\xe2\x96\xb6 Preview");
     if (playButton.getButtonText() != label) { playButton.setButtonText (label); playButton.tinted = playing; playButton.litColour = soundColours().c; playButton.repaint(); }
-    if (shown == nullptr) return;
-    const double p = ctx.proc.getPlayPosition();
-    const double ph = p >= 0 ? p * shown->sampleRate : -1.0;
-    if (! juce::approximatelyEqual (ph, wave.playhead)) { wave.playhead = ph; wave.repaint(); }
 }
 void BlendPanel::paint (juce::Graphics& g)
 {
@@ -1332,7 +1402,7 @@ void BlendPanel::paint (juce::Graphics& g)
     auto h = header;
     g.setColour (text());
     g.setFont (heading (29.0f));
-    g.drawText ("BLEND SOUND", h.removeFromLeft (190), juce::Justification::centredLeft);
+    g.drawText ("BLENDED SOUND", h.removeFromLeft (230), juce::Justification::centredLeft);
     const auto& s = ctx.proc.getSettings();
     juce::String info;
     if (shown != nullptr && shown->audio.getNumSamples() > 0)
@@ -1511,7 +1581,7 @@ void EffectsPage::paint (juce::Graphics& g)
     g.setColour (dim());
     g.setFont (mono (11.0f));
     auto sb = stripBox.reduced (14, 10).removeFromLeft (150);
-    g.drawText (ctx.proc.getSettings().mode == 1 ? "BLEND SOUND" : "COMBINED SOUND", sb.removeFromTop (16), juce::Justification::centredLeft);
+    g.drawText (ctx.proc.getSettings().mode == 1 ? "BLENDED SOUND" : "COMBINED SOUND", sb.removeFromTop (16), juce::Justification::centredLeft);
     if (shown != nullptr) g.drawText (juce::String (shown->info.lengthS, 2) + " s  |  peak " + juce::String (shown->info.peakDb, 1) + " dB", sb.removeFromTop (16), juce::Justification::centredLeft);
     auto wb = strip.getBounds().expanded (1).toFloat();
     g.setColour (field());

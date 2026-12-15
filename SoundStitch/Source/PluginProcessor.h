@@ -48,6 +48,7 @@ public:
     bool canUndo() const { return ! undoStack.empty(); }
     bool canRedo() const { return ! redoStack.empty(); }
     void checkpoint (bool force = false);   // remember the state before a change (changes within 0.5 s merge)
+    int getSoundVersion (int i) const { return soundVersion[(size_t) juce::jlimit (0, 1, i)]; }
     void setSoundForTests (int index, const ss::Sound&);
 
     // ---- the result ----
@@ -80,7 +81,7 @@ public:
     juce::String currentPreset;
     juce::String exportName = "Sound Stitch 01";
     int exportBits = 24;
-    double exportRate = 0.0;   // 0: the project's rate
+    double exportRate = 44100.0;   // 0: the project's rate (WAV 24-bit 44.1 kHz by default)
 
     // ---- AudioProcessor ----
     void prepareToPlay (double sampleRate, int) override;

@@ -112,12 +112,20 @@ private:
     const bool blend;
     bool dragOver = false;
     WaveView wave;
-    FlatButton loadButton { "Replace..." }, zoomOut { "-" }, zoomIn { "+" }, autoTag { "AUTO-CUT" }, polarity { juce::String::fromUTF8 ("\xc3\x98") };
+    FlatButton loadButton { "Replace..." }, zoomOut { "-" }, zoomIn { "+" }, autoTag { "AUTO-CUT" };
+    PolarityButton polarity;
     ArcKnob k1, k2, k3, volume, attack, release, sensitivity;
+    ArcKnob envA, envD, envS, envR;   // BLEND: this sound's ADSR
     std::unique_ptr<juce::FileChooser> chooser;
     juce::Rectangle<int> header, waveBox, dropZone, knobRow;
     juce::String lastSoundId;
     std::vector<std::pair<juce::String, juce::Rectangle<int>>> groups;
+    // the hit with this sound's detect settings, worked out once per change (not on every drag step)
+    juce::String hitKey;
+    ss::Analysis hitCache;
+    float autoRelCache = 0.0f;
+    float envLengthMs = 1000.0f;
+    const ss::Analysis& hitFor (const ss::Sound&, const ss::Detect&);
     void updateMarkers();
     ss::Detect& detect (Settings&) const;
 };

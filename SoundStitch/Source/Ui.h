@@ -70,6 +70,16 @@ public:
     float textSize = 12.0f;
 };
 
+// Flip polarity: a wave with an up / down arrow; flipped, the wave is drawn upside down and lit.
+class PolarityButton final : public juce::Button
+{
+public:
+    PolarityButton() : juce::Button ("Flip polarity") { setMouseCursor (juce::MouseCursor::PointingHandCursor); setTooltip ("Flip polarity (turn the wave upside down)"); }
+    bool flipped = false;
+    juce::Colour litColour { 0xffe8b15c };
+    void paintButton (juce::Graphics&, bool over, bool down) override;
+};
+
 // A row of choices (Auto | Manual, A | B, 2 bands | 3 bands).
 class Segmented final : public juce::Component, public juce::SettableTooltipClient
 {
@@ -151,6 +161,7 @@ public:
     juce::String envCaption;
     std::function<void (int pointIndex, double samples, float level)> onEnvMoved;
     std::function<void()> onDoubleClick, onViewChanged;
+    std::function<void()> onFrame;   // called in step with the display (up to 120 times a second): the playhead
 
     // editing: the view builds the edit; the owner applies it (and keeps the clipboard)
     std::function<void (const ss::Edit&)> onApplyEdit;
@@ -164,11 +175,14 @@ public:
     enum Command { cut = 1, copy, paste, duplicate, remove, silence, fadeIn, fadeOut, reverse, selectAll, zoomToSelection };
 
     void setView (double start, double end);   // samples
+    void setViewAnimated (double start, double end);   // eases there over a few frames
+    bool isInteracting() const noexcept { return dragMode != 0; }
     void zoomAround (double centre, double factor);
-    void zoomIn()  { zoomAround (hasSelection() ? (selStart + selEnd) * 0.5 : viewCentre(), 0.5); }
-    void zoomOut() { zoomAround (viewCentre(), 2.0); }
+    void zoomIn()  { zoomStep (0.5); }
+    void zoomOut() { zoomStep (2.0); }
+    void zoomStep (double factor);   // eased
     void showAll();
-    void fitHeight();   // vertical zoom so what is in view fills the height
+    void fitHeight (double from = -1, double to = -1);   // vertical zoom so what is in view (or from..to) fills the height
     double viewCentre() const { return (viewStart + viewEnd) * 0.5; }
     double getViewStart() const noexcept { return viewStart; }
     double getViewEnd() const noexcept { return viewEnd; }
@@ -196,6 +210,9 @@ private:
     float sincAt (double pos) const;
     double snapped (double s, bool freely) const;
     juce::Rectangle<float> plotArea() const;
+    void drawLayer (juce::Graphics&, float scale);   // grid, waveform, zero crossings, ruler: cached as an image
+    void frame (double timestamp);
+    void stepMarker (int direction);
     void showMenu();
     void placeEditBar();
     void rebuildPeaks();
@@ -210,6 +227,15 @@ private:
     struct Peak { float lo, hi, sq; };
     std::vector<Peak> peaks;     // per 64 samples
     std::unique_ptr<EditBar> editBar;
+    // the cached layer: redrawn only when the view, size, audio or colours change (not when a marker moves)
+    juce::Image layer;
+    juce::String layerKey;
+    juce::uint64 dataVersion = 0;
+    // easing the view, and the display-synced callback
+    std::unique_ptr<juce::VBlankAttachment> vblank;
+    bool animating = false;
+    double animStart = 0, animEnd = 1, lastFrame = 0;
+    int selectedMarker = -1;
 };
 
 // ---- An EQ curve with numbered nodes (EQ Eight's numbering, in a small Kilohearts-size box) ----

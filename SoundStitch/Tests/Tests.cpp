@@ -230,6 +230,19 @@ static void engineTests()
         Settings back4; back4.fromTree (bs.toTree());
         check (back4.mode == 1 && juce::approximatelyEqual (back4.blStartMsB, 50.0f) && juce::approximatelyEqual (back4.blLenA, 0.3f), "BLEND settings save and load");
 
+        {
+            Settings ea = bl; ea.adsrB.a = 0.5f; ea.adsrB.d = 50.0f; ea.adsrB.s = 0.0f; ea.adsrB.r = 5.0f; ea.ringMix = 0.0f;
+            Settings eb = ea; eb.adsrB = Adsr();
+            auto withEnv = render (bass, other, ea, sr), without = render (bass, other, eb, sr);
+            double d1 = 0, d2 = 0;
+            for (int i = (int) (0.3 * sr); i < (int) (0.5 * sr); ++i) { d1 += std::abs (withEnv.getSample (0, i)); d2 += std::abs (without.getSample (0, i)); }
+            check (d1 < d2 * 0.8, "BLEND: Sound B's ADSR (sustain 0) takes B out after its decay");
+            Adsr e; e.a = 10.0f; e.d = 20.0f; e.s = 0.5f; e.r = 100.0f;
+            check (std::abs (e.at (5.0, 1000.0) - 0.5f) < 0.01f && std::abs (e.at (20.0, 1000.0) - 0.75f) < 0.01f && std::abs (e.at (500.0, 1000.0) - 0.5f) < 0.01f
+                   && std::abs (e.at (950.0, 1000.0) - 0.25f) < 0.01f, "ADSR shape: attack, decay, sustain, release");
+            Settings sv; sv.adsrA.d = 33.0f; Settings sv2; sv2.fromTree (sv.toTree());
+            check (juce::approximatelyEqual (sv2.adsrA.d, 33.0f), "ADSR on A and B saves and loads");
+        }
         Settings oc; oc.octave = 2; RenderInfo oi;
         render (kick, bass, oc, sr, &oi);
         check (std::abs (hzToMidi (46.249) + oi.bodyShift - 36.0) < 0.05, "octave C2: the body goes to C2 (" + juce::String (oi.bodyShift, 2) + " st)");
@@ -489,8 +502,34 @@ static int analyseFiles (const juce::StringArray& files, const juce::File& outDi
 }
 
 #if ! SS_ENGINE_ONLY
+static void waveViewZoomShots (const juce::String& folder)
+{
+    // the waveform alone at several zoom levels, at Retina scale
+    juce::AudioBuffer<float> b (2, 44100);
+    for (int i = 0; i < 44100; ++i) { const float v = 0.8f * std::sin (juce::MathConstants<float>::twoPi * 55.0f * i / 44100.0f) * std::exp (-i / 30000.0f); b.setSample (0, i, v); b.setSample (1, i, v); }
+    ss::ui::WaveView w;
+    w.setSize (1300, 260);
+    w.setAudio (&b, 44100.0);
+    w.colour = juce::Colour (0xff67c6b8);
+    for (double spanMs : { 1000.0, 300.0, 120.0, 30.0, 700.0 })
+    {
+        if (spanMs == 700.0) { w.split = 15.0 * 44.1; w.colour = juce::Colour (0xff9bd85c); w.colourAfter = juce::Colour (0xff67c6b8); w.setSize (1376, 260); }
+        w.setView (0, spanMs * 44.1);
+        juce::Image img (juce::Image::ARGB, 2600, 520, true);
+        juce::Graphics g (img);
+        g.fillAll (juce::Colour (0xff1b1e1f));
+        g.addTransform (juce::AffineTransform::scale (2.0f));
+        w.paintEntireComponent (g, true);
+        juce::File f (folder + "/wave-" + juce::String ((int) spanMs) + "ms.png");
+        f.deleteFile();
+        juce::FileOutputStream fo (f);
+        juce::PNGImageFormat().writeImageToStream (img, fo);
+    }
+}
+
 static void interfaceTests (const juce::String& snapshotFolder)
 {
+    waveViewZoomShots (snapshotFolder);
     std::cout << "Interface" << std::endl;
     juce::ScopedJuceInitialiser_GUI gui;
     SoundStitchProcessor proc;
@@ -529,6 +568,13 @@ static void interfaceTests (const juce::String& snapshotFolder)
         juce::FileOutputStream fos (out);
         juce::PNGImageFormat png;
         check (png.writeImageToStream (img, fos), "snapshot " + out.getFullPathName());
+        {
+            const auto ft = e->frameTimesForTests();
+            const double first = ft["paintFirst"].getDoubleValue(), cached = ft["paintCached"].getDoubleValue(), step = ft["dragStep"].getDoubleValue();
+            std::cout << "  frame times: first draw " << first << " ms, cached redraw " << cached << " ms, drag step " << step << " ms" << std::endl;
+            check (cached < 4.0, "a cached waveform redraw fits a 120 fps frame (" + juce::String (cached, 2) + " ms < 4 ms)");
+            check (step < 8.3, "a marker drag step fits a 120 fps frame (" + juce::String (step, 2) + " ms < 8.3 ms)");
+        }
         for (const auto& [name, view] : e->snapshotViewsForTests())
         {
             auto im = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);

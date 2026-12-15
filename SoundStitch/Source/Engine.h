@@ -45,6 +45,13 @@ struct Sound
     void fromTree (const juce::ValueTree&);
 };
 
+// A volume envelope (BLEND: each sound's own shape). Times in ms, sustain 0..1; the release ends with the sound.
+struct Adsr
+{
+    float a = 0.5f, d = 0.0f, s = 1.0f, r = 20.0f;
+    float at (double ms, double lengthMs) const;
+};
+
 struct Settings
 {
     int mode = 0;                         // 0 STITCH (hit of one, body of the other), 1 BLEND (ring mod over the whole sound)
@@ -62,7 +69,7 @@ struct Settings
     float xfadeMs = 4.0f;                 // 0: off (a hard splice, zero crossing to zero crossing)
     float balance = 0.0f;                 // -1 more hit .. +1 more body
     float outputDb = -0.8f;
-    int subFrom = 1, midFrom = 0;         // 0 = A, 1 = B, 2 = A + B: where the hit section's sub and mids come from
+    int subFrom = 2, midFrom = 2;         // 0 = A, 1 = B, 2 = A + B: where the hit section's sub and mids come from
     float subMix = 0.5f, midMix = 0.5f;   // A + B: how much is B (0 .. 1)
     float volDbA = 0.0f, volDbB = 0.0f;   // each sound's VOLUME (on top of auto-match)
     bool invA = false, invB = false;      // each sound's polarity
@@ -75,6 +82,7 @@ struct Settings
     float ringMix = 0.65f;                         // dry -> ring
     float toneHz = 8000.0f;                        // low-pass on the ring (20 kHz: open)
     int ringHow = 0;                               // 0 RING A x B, 1 AM, 2 A x |B|
+    Adsr adsrA, adsrB;                             // each sound's own volume shape in the blend
     float subSplitHz = 120.0f, midSplitHz = 1500.0f;
     Chain chainA, chainB, chainC;         // Sound A's, Sound B's, the combined sound's
     juce::ValueTree toTree() const;

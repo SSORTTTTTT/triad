@@ -440,7 +440,7 @@ void SoundStitchProcessor::applyStateTree (const juce::ValueTree& t, bool withSo
             hq = (bool) t.getProperty ("hq", false);
             exportName = t.getProperty ("exportName", exportName).toString();
             exportBits = t.getProperty ("exportBits", 24);
-            exportRate = t.getProperty ("exportRate", 0.0);
+            exportRate = t.getProperty ("exportRate", 44100.0);
             currentPreset = t.getProperty ("preset").toString();
         }
     }

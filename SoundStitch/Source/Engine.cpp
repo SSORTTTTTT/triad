@@ -240,6 +240,17 @@ float autoReleaseMs (const juce::AudioBuffer<float>& audio, double sr, const Det
     return findHit (m, sr, d, peak, on, te);
 }
 
+float Adsr::at (double ms, double lengthMs) const
+{
+    double e;
+    if (ms < a) e = ms / juce::jmax (0.001, (double) a);
+    else if (ms < a + d) e = 1.0 - (1.0 - s) * (ms - a) / juce::jmax (0.001, (double) d);
+    else e = s;
+    const double relStart = juce::jmax ((double) a + d, lengthMs - r);
+    if (ms >= relStart) e = juce::jmin (e, (double) s) * juce::jmax (0.0, 1.0 - (ms - relStart) / juce::jmax (0.001, lengthMs - relStart));
+    return (float) juce::jlimit (0.0, 1.0, e);
+}
+
 // ---- Sound / Settings state ----------------------------------------------------------------------------------------
 juce::ValueTree Sound::toTree() const
 {
@@ -310,6 +321,12 @@ juce::ValueTree Settings::toTree() const
         bt.setProperty ("dryA", dryA, nullptr); bt.setProperty ("dryB", dryB, nullptr);
         bt.setProperty ("a", envA, nullptr); bt.setProperty ("d", envD, nullptr); bt.setProperty ("s", envS, nullptr); bt.setProperty ("r", envR, nullptr);
         bt.setProperty ("mix", ringMix, nullptr); bt.setProperty ("tone", toneHz, nullptr); bt.setProperty ("how", ringHow, nullptr);
+        for (int i = 0; i < 2; ++i)
+        {
+            const auto& e = i == 0 ? adsrA : adsrB;
+            const juce::String p = i == 0 ? "A" : "B";
+            bt.setProperty ("envA" + p, e.a, nullptr); bt.setProperty ("envD" + p, e.d, nullptr); bt.setProperty ("envS" + p, e.s, nullptr); bt.setProperty ("envR" + p, e.r, nullptr);
+        }
         t.appendChild (bt, nullptr);
     }
     t.setProperty ("midMix", midMix, nullptr);
@@ -363,6 +380,13 @@ void Settings::fromTree (const juce::ValueTree& t)
         dryA = bt.getProperty ("dryA", d.dryA); dryB = bt.getProperty ("dryB", d.dryB);
         envA = bt.getProperty ("a", d.envA); envD = bt.getProperty ("d", d.envD); envS = bt.getProperty ("s", d.envS); envR = bt.getProperty ("r", d.envR);
         ringMix = bt.getProperty ("mix", d.ringMix); toneHz = bt.getProperty ("tone", d.toneHz); ringHow = juce::jlimit (0, 2, (int) bt.getProperty ("how", d.ringHow));
+        for (int i = 0; i < 2; ++i)
+        {
+            auto& e = i == 0 ? adsrA : adsrB;
+            const juce::String p = i == 0 ? "A" : "B";
+            const Adsr def;
+            e.a = bt.getProperty ("envA" + p, def.a); e.d = bt.getProperty ("envD" + p, def.d); e.s = bt.getProperty ("envS" + p, def.s); e.r = bt.getProperty ("envR" + p, def.r);
+        }
     }
     midMix = t.getProperty ("midMix", d.midMix);
     volDbA = t.getProperty ("volDbA", d.volDbA);
@@ -417,7 +441,7 @@ juce::AudioBuffer<float> renderBlend (const Sound& a, const Sound& b, const Sett
     inf.shiftA = inf.hitShift = shA;
     inf.shiftB = inf.bodyShift = shB;
 
-    auto track = [&] (const Sound& snd, float shift, float startMs, float lenS, const Chain& chain, float volDb)
+    auto track = [&] (const Sound& snd, float shift, float startMs, float lenS, const Chain& chain, float volDb, const Adsr& env)
     {
         if (! snd.loaded()) return juce::AudioBuffer<float>();
         const double speed = (snd.sampleRate / sr) * std::pow (2.0, shift / 12.0);
@@ -426,11 +450,18 @@ juce::AudioBuffer<float> renderBlend (const Sound& a, const Sound& b, const Sett
         if (lenS > 0.01f) len = juce::jmin (len, (int) (lenS * snd.sampleRate * std::pow (2.0, shift / 12.0)));
         auto t = resample (snd.audio, start, len, speed);
         t.applyGain (juce::Decibels::decibelsToGain (volDb));
+        // the sound's own ADSR
+        const double lenMs = t.getNumSamples() * 1000.0 / sr;
+        for (int i = 0; i < t.getNumSamples(); ++i)
+        {
+            const float g = env.at (i * 1000.0 / sr, lenMs);
+            for (int ch = 0; ch < t.getNumChannels(); ++ch) t.setSample (ch, i, t.getSample (ch, i) * g);
+        }
         chain.process (t, sr);
         return t;
     };
-    auto ta = track (a, shA, s.blStartMsA, s.blLenA, s.chainA, s.volDbA);
-    auto tb = track (b, shB, s.blStartMsB, s.blLenB, s.chainB, s.volDbB);
+    auto ta = track (a, shA, s.blStartMsA, s.blLenA, s.chainA, s.volDbA, s.adsrA);
+    auto tb = track (b, shB, s.blStartMsB, s.blLenB, s.chainB, s.volDbB, s.adsrB);
     const int L = juce::jmax (ta.getNumSamples(), tb.getNumSamples());
     if (L == 0) return {};
     juce::AudioBuffer<float> out (2, L);
