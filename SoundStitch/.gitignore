@@ -1,0 +1,5 @@
+build-mac/
+build-mac.log
+deps/
+Installer/
+build*/

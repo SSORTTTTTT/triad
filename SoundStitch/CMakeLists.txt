@@ -1,0 +1,64 @@
+cmake_minimum_required(VERSION 3.22)
+project(SoundStitch VERSION 1.0.0 LANGUAGES C CXX)
+# Sound Stitch v1: the hit from one sound and the body from another, stitched in the middle.
+# Built like Triad (JUCE 8.0.12, AU + VST3, Apple Silicon .pkg from Build-Mac.command).
+set(SS_PRODUCT_NAME "Sound Stitch")
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+option(SS_BUILD_TESTS "Build the engine and interface tests" ON)
+option(SS_BUILD_PLUGIN "Build the plug-in" ON)
+option(SS_ENGINE_ONLY "Tests: the engine only (no interface)" OFF)
+set(JUCE_SOURCE_DIR "" CACHE PATH "Existing JUCE 8.0.12 checkout (optional)")
+if(JUCE_SOURCE_DIR)
+    add_subdirectory("${JUCE_SOURCE_DIR}" JUCE)
+else()
+    include(FetchContent)
+    FetchContent_Declare(JUCE GIT_REPOSITORY https://github.com/juce-framework/JUCE.git GIT_TAG 29396c22c93392d6738e021b83196283d6e4d850 GIT_SHALLOW FALSE)
+    FetchContent_MakeAvailable(JUCE)
+endif()
+
+juce_add_binary_data(SoundStitchFonts SOURCES
+    Resources/Fonts/FiraSans-Regular.ttf Resources/Fonts/FiraSans-Medium.ttf Resources/Fonts/FiraSans-Bold.ttf
+    Resources/Fonts/AnonymousPro-Regular.ttf Resources/Fonts/AnonymousPro-Bold.ttf)
+set_target_properties(SoundStitchFonts PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+set(SS_ENGINE_SOURCES Source/Effects.cpp Source/Engine.cpp)
+set(SS_UI_SOURCES Source/Triad/Look.cpp Source/Triad/Theme.cpp Source/Triad/Settings.cpp
+    Source/Ui.cpp Source/Panels.cpp Source/PluginEditor.cpp Source/PluginProcessor.cpp)
+set(SS_DEFS JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0
+    JUCE_USE_XRANDR=0 JUCE_USE_XINERAMA=0 JUCE_USE_XCURSOR=0 JUCE_USE_XSHM=0 JUCE_USE_XRENDER=0
+    SS_PRODUCT_NAME="${SS_PRODUCT_NAME}" SS_VERSION="${PROJECT_VERSION}")
+
+if(SS_BUILD_PLUGIN)
+    set(SS_FORMATS VST3)
+    if(APPLE)
+        list(APPEND SS_FORMATS AU)
+    endif()
+    juce_add_plugin(SoundStitch
+        COMPANY_NAME "Thomas Ross" BUNDLE_ID "audio.thomasross.soundstitch"
+        PLUGIN_MANUFACTURER_CODE Tsrt PLUGIN_CODE SStc
+        PRODUCT_NAME "${SS_PRODUCT_NAME}" FORMATS ${SS_FORMATS}
+        IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE NEEDS_MIDI_OUTPUT FALSE IS_MIDI_EFFECT FALSE
+        EDITOR_WANTS_KEYBOARD_FOCUS FALSE COPY_PLUGIN_AFTER_BUILD FALSE
+        VST3_CATEGORIES Instrument Sampler AU_MAIN_TYPE kAudioUnitType_MusicDevice)
+    target_sources(SoundStitch PRIVATE ${SS_ENGINE_SOURCES} ${SS_UI_SOURCES})
+    target_include_directories(SoundStitch PRIVATE Source Source/Triad)
+    target_compile_definitions(SoundStitch PUBLIC ${SS_DEFS})
+    target_link_libraries(SoundStitch PRIVATE SoundStitchFonts juce::juce_audio_processors juce::juce_audio_formats
+        juce::juce_dsp juce::juce_gui_extra PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+endif()
+
+if(SS_BUILD_TESTS)
+    juce_add_console_app(SoundStitchTests PRODUCT_NAME "Sound Stitch Tests")
+    if(SS_ENGINE_ONLY)
+        target_sources(SoundStitchTests PRIVATE Tests/Tests.cpp ${SS_ENGINE_SOURCES})
+        target_compile_definitions(SoundStitchTests PUBLIC SS_ENGINE_ONLY=1)
+    else()
+        target_sources(SoundStitchTests PRIVATE Tests/Tests.cpp ${SS_ENGINE_SOURCES} ${SS_UI_SOURCES})
+    endif()
+    target_include_directories(SoundStitchTests PRIVATE Source Source/Triad)
+    target_compile_definitions(SoundStitchTests PUBLIC ${SS_DEFS} SS_TESTS=1 JUCE_MODAL_LOOPS_PERMITTED=1 JucePlugin_Name="Sound Stitch"
+        JucePlugin_IsSynth=1 JucePlugin_WantsMidiInput=1 JucePlugin_ProducesMidiOutput=0 JucePlugin_IsMidiEffect=0)
+    target_link_libraries(SoundStitchTests PRIVATE SoundStitchFonts juce::juce_audio_processors juce::juce_audio_formats
+        juce::juce_dsp juce::juce_gui_extra PUBLIC juce::juce_recommended_config_flags)
+endif()

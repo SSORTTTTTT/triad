@@ -1,0 +1,91 @@
+name: Build Sound Stitch macOS installer
+
+on:
+  push:
+    branches: [sound-stitch]
+    paths:
+      - "SoundStitch/**"
+      - ".github/workflows/build-sound-stitch.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write   # publishes the .pkg and logs to the ci-results-sound-stitch branch
+
+jobs:
+  build:
+    name: Build, package and validate Sound Stitch (Apple Silicon)
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build AU + VST3 and create the .pkg
+        run: bash SoundStitch/Build-Mac.command
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sound-Stitch-macOS-AppleSilicon-pkg
+          path: SoundStitch/Installer/*.pkg
+          if-no-files-found: error
+
+      - name: Install the .pkg on the runner
+        run: |
+          set -euo pipefail
+          sudo installer -pkg SoundStitch/Installer/Sound-Stitch-*.pkg -target / -verboseR
+          for b in "/Library/Audio/Plug-Ins/Components/Sound Stitch.component" "/Library/Audio/Plug-Ins/VST3/Sound Stitch.vst3"; do
+            ls -ld "$b"; lipo -archs "$b/Contents/MacOS/Sound Stitch"; codesign --verify --deep --strict --verbose=2 "$b"
+          done
+
+      - name: Validate the Audio Unit (auval)
+        run: |
+          set -euo pipefail
+          sleep 5
+          auval -a | grep -i "stitch" || true
+          auval -v aumu SStc Tsrt | tee auval.log
+          grep -q "AU VALIDATION SUCCEEDED" auval.log
+
+      - name: Engine and interface tests (native arm64)
+        run: |
+          set -euo pipefail
+          cmake -S SoundStitch -B build-tests -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 -DSS_BUILD_PLUGIN=OFF -DSS_BUILD_TESTS=ON -DJUCE_SOURCE_DIR="$PWD/SoundStitch/deps/JUCE"
+          cmake --build build-tests --config Release --target SoundStitchTests --parallel "$(sysctl -n hw.ncpu)"
+          mkdir -p ci-ui
+          exe="$(find build-tests/SoundStitchTests_artefacts -type f -perm -u+x -name 'Sound*Tests' | head -n 1)"
+          "$exe" "$PWD/ci-ui" 2>&1 | tee test-results-mac.txt
+
+      - name: Validate with pluginval
+        continue-on-error: true
+        run: |
+          set -u
+          curl -fsSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_macOS.zip && unzip -q pluginval.zip
+          pv="pluginval.app/Contents/MacOS/pluginval"
+          "$pv" --strictness-level 5 --skip-gui-tests --validate "/Library/Audio/Plug-Ins/VST3/Sound Stitch.vst3" | tee pluginval-vst3.log
+          "$pv" --strictness-level 5 --skip-gui-tests --validate "/Library/Audio/Plug-Ins/Components/Sound Stitch.component" | tee pluginval-au.log
+
+      - name: Report errors as annotations
+        if: failure()
+        run: |
+          for f in SoundStitch/build-mac.log auval.log test-results-mac.txt; do
+            [ -f "$f" ] || continue
+            msg=$( (grep -n -E "error:|CMake Error|ERROR|FAIL|fatal:|Undefined symbols" "$f" | head -n 40; echo "--- last 60 lines ---"; tail -n 60 "$f") \
+                   | sed -e 's/%/%25/g' -e 's/\r/%0D/g' | awk 'BEGIN{ORS="%0A"}{print}')
+            echo "::error title=$f::$msg"
+          done
+
+      - name: Publish logs and installer to the ci-results-sound-stitch branch
+        if: always()
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -u
+          out="$RUNNER_TEMP/ci-results"; rm -rf "$out"; mkdir -p "$out"
+          cp -f SoundStitch/build-mac.log auval.log test-results-mac.txt pluginval-*.log "$out/" 2>/dev/null || true
+          cp -f SoundStitch/Installer/*.pkg ci-ui/*.png "$out/" 2>/dev/null || true
+          echo "run=${{ github.run_id }} sha=${{ github.sha }} job_status=${{ job.status }}" > "$out/RUN.txt"
+          cd "$out"
+          git init -q -b ci-results-sound-stitch
+          git add -A
+          git -c user.name="Sound Stitch CI" -c user.email="actions@users.noreply.github.com" commit -q -m "Sound Stitch CI results for ${{ github.sha }} (${{ job.status }})"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" ci-results-sound-stitch
