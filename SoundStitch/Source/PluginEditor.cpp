@@ -159,8 +159,8 @@ struct SoundStitchEditor::Content final : public juce::Component
     void resized() override
     {
         const bool lk = lookId() != 0;
-        auto r = getLocalBounds().reduced (lk ? 26 : 22, 0);
-        auto top = r.removeFromTop (lk ? 70 : 66).withTrimmedTop (14).withTrimmedBottom (lk ? 12 : 10);
+        auto r = getLocalBounds().reduced (lk ? 18 : 22, 0);
+        auto top = r.removeFromTop (lk ? 62 : 66).withTrimmedTop (lk ? 12 : 14).withTrimmedBottom (lk ? 10 : 10);
         top.removeFromLeft (262);
         tabs.setBounds (top.removeFromLeft (330).withSizeKeepingCentre (330, 40));
         settings.setBounds (top.removeFromRight (176).withSizeKeepingCentre (176, 32));
@@ -174,10 +174,10 @@ struct SoundStitchEditor::Content final : public juce::Component
         redoButton.setBounds (top.removeFromRight (62).withSizeKeepingCentre (62, 32));
         top.removeFromRight (6);
         undoButton.setBounds (top.removeFromRight (62).withSizeKeepingCentre (62, 32));
-        r.removeFromBottom (lk ? 18 : 12);
+        r.removeFromBottom (lk ? 14 : 12);
         auto page_ = r;
-        exportBar.setBounds (r.removeFromBottom (lk ? 56 : 52));
-        r.removeFromBottom (lk ? 16 : 10);
+        exportBar.setBounds (r.removeFromBottom (lk ? 50 : 52));
+        r.removeFromBottom (lk ? 12 : 10);
         // A and B side by side on top, the combined sound full width under them
         auto row = r.removeFromTop (r.getHeight() * (lk ? 48 : 47) / 100);
         const int swapW = lk ? 34 : 44;
@@ -188,7 +188,7 @@ struct SoundStitchEditor::Content final : public juce::Component
         blendB.setBounds (body.getBounds());
         swap.setBounds (row.withSizeKeepingCentre (swapW, lk ? 34 : 44).translated (0, -10));
         times.setBounds (swap.getBounds());
-        r.removeFromTop (lk ? 16 : 10);
+        r.removeFromTop (lk ? 12 : 10);
         combined.setBounds (r);
         blendPanel.setBounds (r);
         effects.setBounds (page_.withTrimmedBottom (0));

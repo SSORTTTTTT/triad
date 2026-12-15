@@ -20,7 +20,7 @@ juce::String chainSignature (const Chain* c)
 }
 void setKnob (ArcKnob& k, double v)
 {
-    if (k.isMouseButtonDown()) return;
+    if (k.isMouseButtonDown() || k.heldForTests) return;   // while a hand is on it, it follows the hand
     k.setValue (v, juce::dontSendNotification);
     k.repaint();
 }
@@ -855,12 +855,28 @@ void SoundPanel::paint (juce::Graphics& g)
     }
     auto r = header;
     auto left = r.removeFromLeft (150);
-    g.setColour (dim());
-    g.setFont (mono (11.0f));
-    g.drawText (lookText (blend ? ((role == 0) != ctx.proc.getSettings().blendSwapped ? "CARRIER" : "MODULATOR") : (role == 0 ? "THE HIT" : "THE BODY")), left.removeFromTop (14), juce::Justification::centredLeft);
-    g.setColour (col);
-    g.setFont (heading (29.0f));
-    g.drawText (lookText (idx == 0 ? "SOUND A" : "SOUND B"), left, juce::Justification::centredLeft);
+    const juce::String roleText = lookText (blend ? ((role == 0) != ctx.proc.getSettings().blendSwapped ? "CARRIER" : "MODULATOR") : (role == 0 ? "THE HIT" : "THE BODY"));
+    if (lookId() != 0)
+    {
+        // one line: the name, then its role, small and dim, beside it
+        const juce::String title = idx == 0 ? "Sound A" : "Sound B";
+        g.setColour (lookColour (col));
+        g.setFont (heading (26.0f));
+        const int tw = juce::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), title);
+        g.drawText (title, left, juce::Justification::centredLeft);
+        g.setColour (dim());
+        g.setFont (body (11.0f));
+        g.drawText (roleText.toLowerCase(), left.withTrimmedLeft (tw + 8).withTrimmedTop (3), juce::Justification::centredLeft);
+    }
+    else
+    {
+        g.setColour (dim());
+        g.setFont (mono (11.0f));
+        g.drawText (roleText, left.removeFromTop (14), juce::Justification::centredLeft);
+        g.setColour (col);
+        g.setFont (heading (29.0f));
+        g.drawText (lookText (idx == 0 ? "SOUND A" : "SOUND B"), left, juce::Justification::centredLeft);
+    }
     if (! snd.loaded())
     {
         auto z = dropZone.toFloat();
@@ -927,20 +943,21 @@ void SoundPanel::paint (juce::Graphics& g)
 void SoundPanel::resized()
 {
     const bool lk = lookId() != 0;
-    auto r = getLocalBounds().reduced (16, 0).withTrimmedTop (lk ? 10 : 14).withTrimmedBottom (lk ? 8 : 10);
-    header = r.removeFromTop (lk ? 40 : 46);
+    auto r = getLocalBounds().reduced (lk ? 14 : 16, 0).withTrimmedTop (lk ? 8 : 14).withTrimmedBottom (lk ? 6 : 10);
+    header = r.removeFromTop (lk ? 32 : 46);
+    const int bh = lk ? 26 : 28;
     auto hb = header;
-    loadButton.setBounds (hb.removeFromRight (92).withSizeKeepingCentre (92, 28));
-    hb.removeFromRight (8);
-    zoomIn.setBounds (hb.removeFromRight (30).withSizeKeepingCentre (30, 28));
+    loadButton.setBounds (hb.removeFromRight (lk ? 84 : 92).withSizeKeepingCentre (lk ? 84 : 92, bh));
+    hb.removeFromRight (lk ? 6 : 8);
+    zoomIn.setBounds (hb.removeFromRight (lk ? 26 : 30).withSizeKeepingCentre (lk ? 26 : 30, bh));
     hb.removeFromRight (6);
-    zoomOut.setBounds (hb.removeFromRight (30).withSizeKeepingCentre (30, 28));
-    hb.removeFromRight (10);
-    polarity.setBounds (hb.removeFromRight (52).withSizeKeepingCentre (52, 34));
+    zoomOut.setBounds (hb.removeFromRight (lk ? 26 : 30).withSizeKeepingCentre (lk ? 26 : 30, bh));
+    hb.removeFromRight (lk ? 8 : 10);
+    polarity.setBounds (hb.removeFromRight (lk ? 44 : 52).withSizeKeepingCentre (lk ? 44 : 52, lk ? 26 : 34));
     hb.removeFromLeft (150);
     const int tagW = juce::GlyphArrangement::getStringWidthInt (mono (11.5f), autoTag.getButtonText()) + 18;
     autoTag.setBounds (hb.removeFromLeft (tagW).withSizeKeepingCentre (tagW, 22));
-    r.removeFromTop (lk ? 8 : 14);
+    r.removeFromTop (lk ? 16 : 14);   // (the zoom readout sits in this gap)
     const bool loaded = ctx.proc.getSound (soundIndex()).loaded();
     if (! loaded)
     {
@@ -948,14 +965,14 @@ void SoundPanel::resized()
         return;
     }
     // the looks: one slim row of compact knobs (ring + name + value), so the waveform gets the height
-    knobRow = r.removeFromBottom (lk ? (blend ? 100 : 54) : 100);   // BLEND cards: two slim rows (9 knobs)
-    r.removeFromBottom (lk ? 8 : 8);
+    knobRow = r.removeFromBottom (lk ? (blend ? 88 : 46) : 100);   // BLEND cards: two slim rows (9 knobs)
+    r.removeFromBottom (lk ? 6 : 8);
     waveBox = r;
     wave.setBounds (waveBox.reduced (1));
     for (auto* k : { &k1, &k2, &k3, &volume, &attack, &release, &sensitivity, &envA, &envD, &envS, &envR }) k->compact = lk;
     // CUT | LEVEL | HIT DETECT
-    auto kr = knobRow.withTrimmedTop (lk ? 15 : 14);
-    if (lk) kr = kr.withHeight (36);
+    auto kr = knobRow.withTrimmedTop (lk ? 14 : 14);
+    if (lk) kr = kr.withHeight (30);
     const int gaps = blend ? 3 : 2;
     const int kmax = lk ? 96 : 84;
     const int kw = blend ? (lk ? juce::jmin (kmax + 30, (kr.getWidth() - 12 * 2) / 5) : juce::jmin (kmax, (kr.getWidth() - 18 * gaps) / 9))
@@ -973,7 +990,7 @@ void SoundPanel::resized()
         group ("PART USED", { &k1, &k2 });
         group ("TUNE", { &k3 });
         group ("LEVEL", { &volume, &attack });
-        if (lk) kr = knobRow.withTrimmedTop (15 + 50).withHeight (36);   // the second row
+        if (lk) kr = knobRow.withTrimmedTop (14 + 44).withHeight (30);   // the second row
         group ("ENVELOPE (ADSR)", { &envA, &envD, &envS, &envR });
         return;
     }
@@ -1292,19 +1309,20 @@ void CombinedPanel::paint (juce::Graphics& g)
 }
 void CombinedPanel::resized()
 {
-    auto r = getLocalBounds().reduced (16, 0).withTrimmedTop (12).withTrimmedBottom (10);
-    header = r.removeFromTop (40);
-    auto hb = header;
-    loopButton.setBounds (hb.removeFromRight (64).withSizeKeepingCentre (64, 28)); hb.removeFromRight (8);
-    playButton.setBounds (hb.removeFromRight (104).withSizeKeepingCentre (104, 28)); hb.removeFromRight (14);
-    fit.setBounds (hb.removeFromRight (44).withSizeKeepingCentre (44, 28)); hb.removeFromRight (6);
-    zoomSeam.setBounds (hb.removeFromRight (116).withSizeKeepingCentre (116, 28)); hb.removeFromRight (6);
-    zoomIn.setBounds (hb.removeFromRight (30).withSizeKeepingCentre (30, 28)); hb.removeFromRight (6);
-    zoomOut.setBounds (hb.removeFromRight (30).withSizeKeepingCentre (30, 28));
-    r.removeFromTop (8);
     const bool lk = lookId() != 0;
-    controls = r.removeFromBottom (lk ? 66 : 102);
-    r.removeFromBottom (8);
+    auto r = getLocalBounds().reduced (lk ? 14 : 16, 0).withTrimmedTop (lk ? 8 : 12).withTrimmedBottom (lk ? 6 : 10);
+    header = r.removeFromTop (lk ? 32 : 40);
+    auto hb = header;
+    const int bh = lk ? 26 : 28;
+    loopButton.setBounds (hb.removeFromRight (64).withSizeKeepingCentre (64, bh)); hb.removeFromRight (8);
+    playButton.setBounds (hb.removeFromRight (104).withSizeKeepingCentre (104, bh)); hb.removeFromRight (14);
+    fit.setBounds (hb.removeFromRight (44).withSizeKeepingCentre (44, bh)); hb.removeFromRight (6);
+    zoomSeam.setBounds (hb.removeFromRight (116).withSizeKeepingCentre (116, bh)); hb.removeFromRight (6);
+    zoomIn.setBounds (hb.removeFromRight (lk ? 26 : 30).withSizeKeepingCentre (lk ? 26 : 30, bh)); hb.removeFromRight (6);
+    zoomOut.setBounds (hb.removeFromRight (lk ? 26 : 30).withSizeKeepingCentre (lk ? 26 : 30, bh));
+    r.removeFromTop (lk ? 6 : 8);
+    controls = r.removeFromBottom (lk ? 58 : 102);
+    r.removeFromBottom (lk ? 6 : 8);
     wave.setBounds (r.reduced (1));
     if (clearEdits.isVisible())
         clearEdits.setBounds (wave.getRight() - 120, wave.getY() + 6, 112, 24);
@@ -1346,38 +1364,38 @@ void CombinedPanel::resized()
 void CombinedPanel::layoutCompact()
 {
     // the looks: everything in one slim strip, labels on top, two short rows for SUB and MID
-    auto c = controls.withTrimmedTop (16);
+    auto c = controls.withTrimmedTop (15);
     groups.clear();
     for (auto* k : { &xfade, &balance, &output }) k->compact = true;
     const int kw = 104;
     auto seam = c.removeFromLeft (kw * 3);
     groups.push_back ({ "SEAM", seam });
-    for (auto* k : { &xfade, &balance, &output }) k->setBounds (seam.removeFromLeft (kw).withHeight (40).reduced (2, 0));
+    for (auto* k : { &xfade, &balance, &output }) k->setBounds (seam.removeFromLeft (kw).withHeight (32).reduced (2, 0));
     c.removeFromLeft (20);
     auto key = c.removeFromLeft (180);
     groups.push_back ({ "KEY", key });
-    keyMode.setBounds (key.removeFromTop (24));
-    key.removeFromTop (4);
-    keyBox.setBounds (key.removeFromTop (22).withWidth (120));
+    keyMode.setBounds (key.removeFromTop (20));
+    key.removeFromTop (3);
+    keyBox.setBounds (key.removeFromTop (20).withWidth (120));
     c.removeFromLeft (20);
     auto hit = c.removeFromLeft (360);
     groups.push_back ({ "DURING THE HIT", hit });
-    auto row1 = hit.removeFromTop (22).withTrimmedLeft (62);
+    auto row1 = hit.removeFromTop (20).withTrimmedLeft (62);
     subFrom.setBounds (row1.removeFromLeft (150));
     row1.removeFromLeft (8);
     subMix.setBounds (row1.removeFromLeft (130));
-    hit.removeFromTop (6);
-    auto row2 = hit.removeFromTop (22).withTrimmedLeft (62);
+    hit.removeFromTop (3);
+    auto row2 = hit.removeFromTop (20).withTrimmedLeft (62);
     midFrom.setBounds (row2.removeFromLeft (150));
     row2.removeFromLeft (8);
     midMix.setBounds (row2.removeFromLeft (130));
     c.removeFromLeft (20);
     auto match = c;
     groups.push_back ({ "MATCH", match });
-    auto m1 = match.removeFromTop (22);
+    auto m1 = match.removeFromTop (20);
     matchButton.setBounds (m1.removeFromLeft (juce::jmin (150, m1.getWidth())));
-    match.removeFromTop (6);
-    auto m2 = match.removeFromTop (22);
+    match.removeFromTop (3);
+    auto m2 = match.removeFromTop (20);
     alignButton.setBounds (m2.removeFromLeft (juce::jmin (110, m2.getWidth())));
     m2.removeFromLeft (6);
     snapButton.setBounds (m2.removeFromLeft (juce::jmin (110, m2.getWidth())));
@@ -1681,7 +1699,8 @@ void EffectsPage::refresh()
         strip.setAudio (&shown->audio, shown->sampleRate);
         if (first) strip.showAll();
         strip.split = s.mode == 1 ? -1.0 : shown->info.stitchSample;
-        strip.colour = s.mode == 1 ? soundColours().a.interpolatedWith (soundColours().b, 0.5f) : soundColours()[hitIdx];
+        strip.colour = s.mode == 1 ? paintMix (soundColours().a, soundColours().b, 0.5f) : soundColours()[hitIdx];
+        strip.setMix (s.mode == 1 ? shown->info.mixB : nullptr, soundColours().a, soundColours().b);   // BLEND: coloured by what it is made of
         strip.colourAfter = s.mode == 1 ? juce::Colour() : soundColours()[1 - hitIdx];
     }
     else strip.setAudio (nullptr, 44100.0);
@@ -1727,11 +1746,11 @@ void EffectsPage::paint (juce::Graphics& g)
         auto t = c.reduced (16, 0).withTrimmedTop (14).removeFromTop (44);
         g.setColour (dim());
         g.setFont (mono (11.0f));
-        g.drawText (roles[i], t.removeFromTop (14), juce::Justification::centredLeft);
+        g.drawText (lookText (roles[i]), t.removeFromTop (14), juce::Justification::centredLeft);
         g.drawText (juce::String ((int) counts[i]) + (counts[i] == 1 ? " effect" : " effects"), t, juce::Justification::bottomRight);
         g.setColour (col);
         g.setFont (heading (26.0f));
-        g.drawText (names[i], t, juce::Justification::centredLeft);
+        g.drawText (lookId() ? juce::String (i == 0 ? "Sound A" : (i == 1 ? "Sound B" : (s.mode == 1 ? "Blended Sound" : "Combined Sound"))) : juce::String (names[i]), t, juce::Justification::centredLeft);
         g.setColour (dim());
         g.setFont (mono (10.5f));
         g.drawText ("Drag to reorder  |  right-click: duplicate, remove", c.reduced (16, 8).removeFromBottom (14), juce::Justification::centredLeft);
@@ -1746,7 +1765,7 @@ void EffectsPage::paint (juce::Graphics& g)
     const auto* ch = cv.chain();
     g.setColour (soundColours()[active]);
     g.setFont (heading (24.0f));
-    juce::String what = names[active];
+    juce::String what = lookId() ? juce::String (active == 0 ? "Sound A" : (active == 1 ? "Sound B" : (s.mode == 1 ? "Blended Sound" : "Combined Sound"))) : juce::String (names[active]);
     if (ch != nullptr && cv.selected >= 0 && cv.selected < (int) ch->effects.size()) what << juce::String::fromUTF8 (" \xc2\xb7 ") << ch->effects[(size_t) cv.selected]->type;
     else what << "  (add an effect with +)";
     g.drawText (what, eh, juce::Justification::centredLeft);
@@ -1760,7 +1779,9 @@ void EffectsPage::resized()
     playButton.setBounds (left.removeFromBottom (30).withWidth (110));
     strip.setBounds (sb.reduced (1));
     r.removeFromTop (12);
-    auto cols = r.removeFromTop (juce::jmax (220, r.getHeight() * 44 / 100));
+    // the looks: the chains get the room (more slots in view); the editor below is as tall as the effect needs
+    const int editorH = lookId() ? juce::jlimit (210, r.getHeight() * 58 / 100, card.getIdealHeight() + 74) : 0;
+    auto cols = r.removeFromTop (lookId() ? r.getHeight() - editorH - 12 : juce::jmax (220, r.getHeight() * 44 / 100));
     const int w = (cols.getWidth() - 24) / 3;
     for (int i = 0; i < 3; ++i)
     {

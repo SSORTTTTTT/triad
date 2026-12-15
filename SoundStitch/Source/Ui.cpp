@@ -879,10 +879,49 @@ WaveView::WaveView()
     setTooltip ("Drag to select  |  scroll or pinch to zoom  |  Option + scroll: taller  |  Cmd + drag or the ruler: move  |  click a line, then arrow keys: next zero crossing  |  right-click for edits");
     vblank = std::make_unique<juce::VBlankAttachment> (this, [this] (double t) { frame (t); });
 }
+void WaveView::syncGlide()
+{
+    // a list that changed length starts where it is (nothing to glide from)
+    auto sync = [] (std::vector<double>& g, size_t n, auto target) { if (g.size() != n) { g.resize (n); for (size_t i = 0; i < n; ++i) g[i] = target (i); } };
+    sync (gMarker, markers.size(), [this] (size_t i) { return markers[i].pos; });
+    sync (gShadeFrom, shades.size(), [this] (size_t i) { return shades[i].from; });
+    sync (gShadeTo, shades.size(), [this] (size_t i) { return shades[i].to; });
+    sync (gFadeFrom, fades.size(), [this] (size_t i) { return fades[i].from; });
+    sync (gFadeTo, fades.size(), [this] (size_t i) { return fades[i].to; });
+    if (isInteracting())   // a drag follows the mouse exactly
+    {
+        for (size_t i = 0; i < markers.size(); ++i) gMarker[i] = markers[i].pos;
+        for (size_t i = 0; i < shades.size(); ++i) { gShadeFrom[i] = shades[i].from; gShadeTo[i] = shades[i].to; }
+        for (size_t i = 0; i < fades.size(); ++i) { gFadeFrom[i] = fades[i].from; gFadeTo[i] = fades[i].to; }
+    }
+}
+bool WaveView::glideMoving() const
+{
+    const double eps = (viewEnd - viewStart) / juce::jmax (1, getWidth()) * 0.15;   // a sixth of a pixel
+    for (size_t i = 0; i < gMarker.size() && i < markers.size(); ++i) if (std::abs (gMarker[i] - markers[i].pos) > eps) return true;
+    for (size_t i = 0; i < gShadeFrom.size() && i < shades.size(); ++i) if (std::abs (gShadeFrom[i] - shades[i].from) > eps || std::abs (gShadeTo[i] - shades[i].to) > eps) return true;
+    for (size_t i = 0; i < gFadeFrom.size() && i < fades.size(); ++i) if (std::abs (gFadeFrom[i] - fades[i].from) > eps || std::abs (gFadeTo[i] - fades[i].to) > eps) return true;
+    return false;
+}
 void WaveView::frame (double t)
 {
     const double dt = lastFrame > 0 ? juce::jlimit (0.0, 0.1, t - lastFrame) : 1.0 / 60.0;
     lastFrame = t;
+    syncGlide();
+    if (glideMoving())
+    {
+        const double k = 1.0 - std::exp (-dt * 24.0);   // most of the way in ~90 ms, eased
+        for (size_t i = 0; i < markers.size(); ++i) gMarker[i] += (markers[i].pos - gMarker[i]) * k;
+        for (size_t i = 0; i < shades.size(); ++i) { gShadeFrom[i] += (shades[i].from - gShadeFrom[i]) * k; gShadeTo[i] += (shades[i].to - gShadeTo[i]) * k; }
+        for (size_t i = 0; i < fades.size(); ++i) { gFadeFrom[i] += (fades[i].from - gFadeFrom[i]) * k; gFadeTo[i] += (fades[i].to - gFadeTo[i]) * k; }
+        repaint();
+    }
+    if (prevAlpha > 0.0f)
+    {
+        prevAlpha = juce::jmax (0.0f, prevAlpha - (float) (dt / 0.1));   // the old waveform fades out over 100 ms
+        if (prevAlpha <= 0.0f) prevLayer = {};
+        repaint();
+    }
     if (animating)
     {
         const double k = 1.0 - std::exp (-dt * 22.0);
@@ -1504,9 +1543,11 @@ void WaveView::paint (juce::Graphics& g)
     const float scale = juce::jmax (1.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
     const float mid = r.getCentreY(), half = r.getHeight() * 0.47f * vZoom;
     juce::ignoreUnused (half);
-    for (const auto& s : shades)
+    syncGlide();
+    for (size_t si = 0; si < shades.size(); ++si)
     {
-        const float x0 = juce::jmax (0.0f, sampleToX (s.from)), x1 = juce::jmin (r.getWidth(), sampleToX (s.to));
+        const auto& s = shades[si];
+        const float x0 = juce::jmax (0.0f, sampleToX (gShadeFrom[si])), x1 = juce::jmin (r.getWidth(), sampleToX (gShadeTo[si]));
         if (x1 > x0) { g.setColour (s.colour); g.fillRect (x0, r.getY(), x1 - x0, r.getHeight()); }
     }
     // the waveform layer, drawn again only when something it shows has changed
@@ -1514,8 +1555,12 @@ void WaveView::paint (juce::Graphics& g)
         + "|" + juce::String (scale, 3) + "|" + juce::String (vZoom, 4) + "|" + juce::String ((juce::int64) dataVersion) + "|" + juce::String ((juce::int64) (juce::pointer_sized_int) audio)
         + "|" + juce::String::toHexString ((int) colour.getARGB()) + juce::String::toHexString ((int) colourAfter.getARGB()) + juce::String::toHexString ((int) colourDim.getARGB())
         + "|" + juce::String (split, 1) + "|" + juce::String (dimFrom, 1) + "|" + (showRuler ? "r" : "") + juce::String::toHexString ((int) field().getARGB()) + juce::String::toHexString ((int) line().getARGB());
+    const juce::String viewKey = juce::String (viewStart, 3) + "|" + juce::String (viewEnd, 3) + "|" + juce::String (getWidth()) + "x" + juce::String (getHeight()) + "|" + juce::String (scale, 3) + "|" + juce::String (vZoom, 4);
     if (key != layerKey || layer.isNull())
     {
+        // the same view with new data (the sound changed): the old picture fades out over the new one
+        if (lookId() != 0 && ! layer.isNull() && viewKey == layerViewKey && ! isInteracting()) { prevLayer = layer; prevAlpha = 1.0f; }
+        layerViewKey = viewKey;
         const int w = juce::jmax (1, juce::roundToInt (getWidth() * scale)), hh = juce::jmax (1, juce::roundToInt (getHeight() * scale));
         layer = juce::Image (juce::Image::ARGB, w, hh, true);
         juce::Graphics lg (layer);
@@ -1525,16 +1570,24 @@ void WaveView::paint (juce::Graphics& g)
     }
     g.setOpacity (1.0f);   // (an image is drawn with the alpha of the last colour set: the shades are faint)
     g.drawImageTransformed (layer, juce::AffineTransform::scale (1.0f / scale));
+    if (prevAlpha > 0.0f && ! prevLayer.isNull() && prevLayer.getWidth() == layer.getWidth())
+    {
+        g.setOpacity (prevAlpha * prevAlpha * (3.0f - 2.0f * prevAlpha));   // eased
+        g.drawImageTransformed (prevLayer, juce::AffineTransform::scale (1.0f / scale));
+        g.setOpacity (1.0f);
+    }
     juce::ignoreUnused (mid);
 
     // fades (dashed)
-    for (const auto& f : fades)
+    for (size_t fi = 0; fi < fades.size(); ++fi)
     {
+        const auto& f = fades[fi];
+        const double ff = gFadeFrom[fi], ft = gFadeTo[fi];
         juce::Path p;
         for (int k = 0; k <= 32; ++k)
         {
             const double t = k / 32.0;
-            const float x = sampleToX (f.from + (f.to - f.from) * t);
+            const float x = sampleToX (ff + (ft - ff) * t);
             const float gain = (float) (f.out ? 0.5 * (1 + std::cos (juce::MathConstants<double>::pi * t)) : 0.5 * (1 - std::cos (juce::MathConstants<double>::pi * t)));
             const float y = r.getBottom() - 3.0f - gain * (r.getHeight() - 6.0f);
             if (k == 0) p.startNewSubPath (x, y); else p.lineTo (x, y);
@@ -1615,9 +1668,10 @@ void WaveView::paint (juce::Graphics& g)
     }
 
     // markers: a line, a handle at the top and a label
-    for (const auto& m : markers)
+    for (size_t mi = 0; mi < markers.size(); ++mi)
     {
-        const float x = std::round (sampleToX (m.pos) * scale) / scale;
+        const auto& m = markers[mi];
+        const float x = (float) (sampleToX (gMarker[mi]) * 1.0);   // gliding: sub-pixel, so the motion is smooth
         if (x < -10 || x > r.getWidth() + 10) continue;
         g.setColour (m.colour.withMultipliedAlpha (m.ghost ? 0.65f : 1.0f));
         if (m.ghost)

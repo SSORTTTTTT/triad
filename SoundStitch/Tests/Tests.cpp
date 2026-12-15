@@ -720,6 +720,16 @@ static int lookShots (const juce::String& a, const juce::String& b, const juce::
     SoundStitchProcessor p; juce::String err;
     p.loadSound (0, juce::File (a), err); p.loadSound (1, juce::File (b), err);
     p.edit ([] (Settings& s) { s.keyAuto = false; s.volDbA = 12.0f; s.keepMs = 65.9f; s.fadeMs = 6.0f; s.xfadeMs = 24.9f; });
+    {
+        auto& st = p.editSettings();   // effect chains to show on the Effects page
+        st.chainA.effects.push_back (createEffect ("Clipper"));
+        st.chainA.effects.push_back (createEffect ("Splitter L/M/H"));
+        st.chainA.effects.push_back (createEffect ("Saturation"));
+        st.chainB.effects.push_back (createEffect ("Distortion"));
+        st.chainB.effects.push_back (createEffect ("EQ"));
+        st.chainC.effects.push_back (createEffect ("Compressor"));
+        p.settingsChanged();
+    }
     p.prepareToPlay (44100.0, 512);
     p.renderNow();
     std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
@@ -744,7 +754,8 @@ static int lookShots (const juce::String& a, const juce::String& b, const juce::
         relayoutAll (*ed);
         const auto name = lookNames()[lk];
         view ("blend"); pump(); save (ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f), name + " 2 Blend");
-        view ("effects-eq"); pump(); save (ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f), name + " 3 Effects");
+        view ("effects-splitter"); pump(); save (ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f), name + " 3 Effects");
+        view ("effects-eq"); pump(); save (ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f), name + " 3b Effects EQ");
         e->showStitchForTests(); pump();
         auto main = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
         save (main, name + " 1 Stitch");
@@ -973,6 +984,43 @@ static int motion6 (const juce::String& a, const juce::String& b, const juce::St
     auto turn = [&] (float from, float to, int n) { for (int i = 1; i <= n; ++i) { setMix ((float) (from + (to - from) * ease (i / (double) n))); bw.setView (0, 1.4 * 44100.0); shot(); } };
     turn (0.0f, 1.0f, 54); for (int i = 0; i < 14; ++i) shot();
     turn (1.0f, 0.35f, 36); for (int i = 0; i < 14; ++i) shot();
+    // 3. KEEP turned slowly left to right and back: markers glide, the stitched sound fades into its new shape
+    {
+        seq = "7-keep-turn"; frame = 0;
+        e->showStitchForTests();
+        e->syncForTests();
+        double clock = 100.0;
+        std::function<void (juce::Component&)> tickAll = [&] (juce::Component& c)
+        {
+            if (auto* w = dynamic_cast<WaveView*> (&c)) w->tick (clock);
+            for (auto* ch : c.getChildren()) tickAll (*ch);
+        };
+        auto step = [&] { clock += 1.0 / 30.0; tickAll (*ed); shot(); };
+        auto& keep = e->keepKnobForTests();
+        auto& cw = e->combinedWaveForTests();
+        const double sr = p.getRenderedResult()->sampleRate;
+        cw.setView (0.0, 0.16 * sr);
+        for (int i = 0; i < 10; ++i) step();
+        keep.heldForTests = true;
+        auto turnTo = [&] (double from, double to, int n)
+        {
+            for (int i = 1; i <= n; ++i)
+            {
+                keep.setValue (from + (to - from) * ease (i / (double) n), juce::sendNotificationSync);
+                e->syncForTests();
+                cw.setView (0.0, 0.16 * sr);
+                step();
+            }
+        };
+        turnTo (65.9, 25.0, 45);
+        for (int i = 0; i < 6; ++i) step();
+        turnTo (25.0, 120.0, 90);
+        for (int i = 0; i < 6; ++i) step();
+        turnTo (120.0, 65.9, 45);
+        keep.heldForTests = false;
+        e->syncForTests();
+        for (int i = 0; i < 14; ++i) step();
+    }
     // 2. KEEP: right-click, type 80, Return
     seq = "6-type-keep"; frame = 0;
     e->showStitchForTests();

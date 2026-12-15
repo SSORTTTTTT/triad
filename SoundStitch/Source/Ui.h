@@ -110,6 +110,7 @@ public:
     void finishTyping (bool apply);
     juce::TextEditor* typingBox() const { return typing.get(); }
     bool compact = false;            // the looks' small form: the ring on the left, name and value beside it
+    bool heldForTests = false;       // (the tests: behave as if a hand is on it, like a mouse drag)
     double defaultValue = 0.0;
     std::function<void()> onReset;   // double-click: this instead of the default value (e.g. back to auto)
     juce::String note;               // a small line under the value ("auto", "was 46 ms", "1-250 ms")
@@ -278,6 +279,17 @@ private:
     juce::Rectangle<float> plotArea() const;
     void drawLayer (juce::Graphics&, float scale);   // grid, waveform, zero crossings, ruler: cached as an image
     void frame (double timestamp);
+public:
+    void tick (double timestamp) { frame (timestamp); }   // (the tests: step the animation clock by hand)
+private:
+    // gliding: markers, shades and fades ease to where they are set (instead of jumping zero crossing to zero crossing),
+    // and a new waveform fades in over the old one
+    std::vector<double> gMarker, gShadeFrom, gShadeTo, gFadeFrom, gFadeTo;
+    void syncGlide();
+    bool glideMoving() const;
+    juce::Image prevLayer;
+    float prevAlpha = 0.0f;
+    juce::String layerViewKey;
     void stepMarker (int direction);
     void showMenu();
     void placeEditBar();
