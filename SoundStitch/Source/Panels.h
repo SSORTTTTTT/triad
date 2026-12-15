@@ -94,7 +94,7 @@ private:
 class SoundPanel final : public juce::Component, public juce::FileDragAndDropTarget
 {
 public:
-    SoundPanel (Context&, int role);   // 0 = the hit (left), 1 = the body (right)
+    SoundPanel (Context&, int role, bool blend = false);   // 0 = the hit / A (left), 1 = the body / B (right); blend: the BLEND tab's cards
     void refresh();
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -109,6 +109,7 @@ public:
 private:
     Context& ctx;
     const int role;
+    const bool blend;
     bool dragOver = false;
     WaveView wave;
     FlatButton loadButton { "Replace..." }, zoomOut { "-" }, zoomIn { "+" }, autoTag { "AUTO-CUT" }, polarity { juce::String::fromUTF8 ("\xc3\x98") };
@@ -136,7 +137,7 @@ private:
     WaveView wave;
     FlatButton zoomOut { "-" }, zoomIn { "+" }, zoomSeam { "Zoom to seam" }, fit { "Fit" }, playButton { "Preview" }, loopButton { "Loop" },
                clearEdits { "Clear edits" }, matchButton { "Auto-match volume" }, alignButton { "Phase align" }, snapButton { "Snap to zero" };
-    Segmented keyMode { { "AUTO", "MANUAL" }, juce::Colour (0xffe8b15c) };
+    Segmented keyMode { { "AUTO", "AS LOADED" }, juce::Colour (0xffe8b15c) };
     juce::ComboBox keyBox;
     ArcKnob xfade, balance, output;
     Segmented subFrom { { "A", "A + B", "B" }, juce::Colour (0xffe7eae5) }, midFrom { { "A", "A + B", "B" }, juce::Colour (0xffe7eae5) };
@@ -144,6 +145,30 @@ private:
     juce::Rectangle<int> header, controls;
     std::shared_ptr<const SoundStitchProcessor::Rendered> shown;
     std::vector<std::pair<juce::String, juce::Rectangle<int>>> groups;
+    bool zoomedOnce = false;
+};
+
+// ---- The BLEND tab's result: A x B over the whole sound, the ring mod's ADSR drawn on it (drag the points) ----
+class BlendPanel final : public juce::Component, private juce::Timer
+{
+public:
+    explicit BlendPanel (Context&);
+    void refresh();
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    WaveView& waveView() { return wave; }
+private:
+    void timerCallback() override;
+    Context& ctx;
+    WaveView wave;
+    FlatButton zoomOut { "-" }, zoomIn { "+" }, fit { "Fit" }, playButton { "Preview" }, loopButton { "Loop" }, clearEdits { "Clear edits" };
+    Segmented keyMode { { "AUTO", "AS LOADED" }, juce::Colour (0xffe8b15c) };
+    juce::ComboBox keyBox;
+    Segmented how { { "RING  A x B", "AM", "A x |B|" }, juce::Colour (0xffe8b15c) };
+    ArcKnob attack, decay, sustain, release, mix, tone, output;
+    juce::Rectangle<int> header, controls;
+    std::vector<std::pair<juce::String, juce::Rectangle<int>>> groups;
+    std::shared_ptr<const SoundStitchProcessor::Rendered> shown;
     bool zoomedOnce = false;
 };
 
@@ -266,7 +291,9 @@ private:
     std::vector<std::unique_ptr<FlatButton>> presetButtons, sizeButtons;
     juce::TextEditor presetName;
     FlatButton savePreset { "Save preset" }, deletePreset { "Delete" }, themeMenu { "Interface theme" }, editTheme { "Edit interface colours..." },
-               gate { "Notes: hold to play" }, snap { "Snap cuts to zero crossings" }, reset { "Reset to default" };
+               gate { "Notes: hold to play" }, snap { "Snap cuts to zero crossings" }, reset { "Reset to default" }, tuneNew { "Tune new sounds to the key" };
+    Segmented keySel { { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }, juce::Colour (0xffe8b15c) },
+              octaveSel { { "NEAREST", "C1", "C2" }, juce::Colour (0xffe8b15c) }, fineSel { { "TO THE CENT", "SEMITONES ONLY" }, juce::Colour (0xffe8b15c) };
     juce::ColourSelector picker { juce::ColourSelector::showColourspace | juce::ColourSelector::showSliders };
     int selectedRole = 0;
     std::array<juce::Rectangle<int>, 3> roleRows;

@@ -73,7 +73,7 @@ void SoundStitchProcessor::applyWaveEdit (int index, const ss::Edit& e)
     checkpoint (true);
     {
         const juce::ScopedLock sl (modelLock);
-        if (index == 2) combinedEdits.push_back (e);
+        if (index == 2) combinedEdits[(size_t) juce::jlimit (0, 1, settings.mode)].push_back (e);
         else
         {
             auto& s = sounds[(size_t) juce::jlimit (0, 1, index)];
@@ -115,7 +115,7 @@ void SoundStitchProcessor::clearCombinedEdits()
     checkpoint (true);
     {
         const juce::ScopedLock sl (modelLock);
-        combinedEdits.clear();
+        combinedEdits[(size_t) juce::jlimit (0, 1, settings.mode)].clear();
     }
     settingsChanged();
 }
@@ -200,7 +200,7 @@ std::shared_ptr<SoundStitchProcessor::Rendered> SoundStitchProcessor::doRender (
         const juce::ScopedLock sl (modelLock);
         a = sounds[0]; b = sounds[1];
         s.fromTree (settings.toTree());
-        edits = combinedEdits;
+        edits = combinedEdits[(size_t) juce::jlimit (0, 1, settings.mode)];
         v = version.load();
     }
     auto r = std::make_shared<Rendered>();
@@ -399,9 +399,12 @@ juce::ValueTree SoundStitchProcessor::stateTree (bool withSounds) const
     t.appendChild (settings.toTree(), nullptr);
     if (withSounds)
     {
-        juce::ValueTree ed ("EDITS");
-        for (const auto& e : combinedEdits) ed.appendChild (e.toTree(), nullptr);
-        t.appendChild (ed, nullptr);
+        for (int m = 0; m < 2; ++m)
+        {
+            juce::ValueTree ed (m == 0 ? "EDITS" : "EDITS_BLEND");
+            for (const auto& e : combinedEdits[(size_t) m]) ed.appendChild (e.toTree(), nullptr);
+            t.appendChild (ed, nullptr);
+        }
         auto a = sounds[0].toTree(); a.setProperty ("slot", 0, nullptr); t.appendChild (a, nullptr);
         auto b = sounds[1].toTree(); b.setProperty ("slot", 1, nullptr); t.appendChild (b, nullptr);
         t.setProperty ("loop", loop.load(), nullptr);
@@ -423,8 +426,11 @@ void SoundStitchProcessor::applyStateTree (const juce::ValueTree& t, bool withSo
         settings.fromTree (t.getChildWithName ("SETTINGS"));
         if (withSounds)
         {
-            combinedEdits.clear();
-            for (const auto& e : t.getChildWithName ("EDITS")) combinedEdits.push_back (ss::Edit::fromTree (e));
+            for (int m = 0; m < 2; ++m)
+            {
+                combinedEdits[(size_t) m].clear();
+                for (const auto& e : t.getChildWithName (m == 0 ? "EDITS" : "EDITS_BLEND")) combinedEdits[(size_t) m].push_back (ss::Edit::fromTree (e));
+            }
             ++soundVersion[0]; ++soundVersion[1];
             for (const auto& c : t)
                 if (c.hasType ("SOUND"))

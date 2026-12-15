@@ -47,13 +47,16 @@ struct Sound
 
 struct Settings
 {
+    int mode = 0;                         // 0 STITCH (hit of one, body of the other), 1 BLEND (ring mod over the whole sound)
     bool swapped = false;                 // false: A gives the hit and B the body
     float keepMs = -1.0f;                 // the hit's length (-1: auto, from the analysis)
     float fadeMs = 6.0f;                  // the hit's fade-out
     float bodyStartMs = -1.0f;            // where the body starts in its own file (-1: auto, after its click)
     float bodyLengthS = 0.0f;             // 0: all of it
-    bool keyAuto = true;
+    bool keyAuto = true;                  // AUTO: detect and tune to the key; off: AS LOADED (only the SEMITONES knobs move them)
     int keyNote = 0;                      // 0 = C .. 11 = B
+    int octave = 0;                       // 0 nearest to the sound's own note, 1 the key in octave 1 (C1), 2 octave 2 (C2)
+    bool wholeSemis = false;              // tune by whole semitones only (keeps the sound's own cents)
     float semisA = 0.0f, semisB = 0.0f;   // Manual: each sound's own shift (semitones, fractions = cents)
     bool autoMatch = true, phaseAlign = true, snapZero = true;
     float xfadeMs = 4.0f;                 // 0: off (a hard splice, zero crossing to zero crossing)
@@ -64,6 +67,14 @@ struct Settings
     float volDbA = 0.0f, volDbB = 0.0f;   // each sound's VOLUME (on top of auto-match)
     bool invA = false, invB = false;      // each sound's polarity
     Detect detA, detB;                    // each sound's HIT DETECT
+    // ---- BLEND (ring mod) ----
+    float blStartMsA = 0.0f, blStartMsB = 0.0f;   // where each sound starts (after its own onset)
+    float blLenA = 0.0f, blLenB = 0.0f;           // seconds, 0: all of it
+    float dryA = 0.5f, dryB = 0.5f;               // how much of each sound is in the dry part
+    float envA = 6.0f, envD = 120.0f, envS = 0.45f, envR = 300.0f;   // the ring mod's ADSR (ms, sustain 0..1)
+    float ringMix = 0.65f;                         // dry -> ring
+    float toneHz = 8000.0f;                        // low-pass on the ring (20 kHz: open)
+    int ringHow = 0;                               // 0 RING A x B, 1 AM, 2 A x |B|
     float subSplitHz = 120.0f, midSplitHz = 1500.0f;
     Chain chainA, chainB, chainC;         // Sound A's, Sound B's, the combined sound's
     juce::ValueTree toTree() const;
@@ -74,6 +85,7 @@ struct Settings
 struct RenderInfo
 {
     double hitNoteHz = 0, bodyNoteHz = 0;   // detected (before shifting)
+    float shiftA = 0, shiftB = 0;           // semitones applied to Sound A and Sound B (either mode)
     float hitShift = 0, bodyShift = 0;      // semitones applied
     float hitGainDb = 0, bodyGainDb = 0;    // auto-match + balance
     float keepMs = 0, bodyStartMs = 0;      // what was used (auto or set)

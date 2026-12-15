@@ -2,7 +2,7 @@
 
 using namespace ss::ui;
 
-// MAIN | EFFECTS
+// STITCH | BLEND | FX
 struct TabBar final : public juce::Component
 {
     std::function<void (int)> onChange;
@@ -15,7 +15,7 @@ struct TabBar final : public juce::Component
         g.fillRoundedRectangle (r, 7.0f);
         g.setColour (line());
         g.drawRoundedRectangle (r, 7.0f, 1.0f);
-        for (int i = 0; i < 2; ++i)
+        for (int i = 0; i < 3; ++i)
         {
             auto t = tab (i).toFloat();
             if (i == selected)
@@ -27,27 +27,32 @@ struct TabBar final : public juce::Component
             }
             g.setColour (i == selected ? text() : dim());
             g.setFont (heading (19.0f));
-            g.drawText (i == 0 ? juce::String ("MAIN") : "EFFECTS" + (effectsCount.isNotEmpty() ? "  " + effectsCount : juce::String()), tab (i), juce::Justification::centred);
+            g.drawText (i == 0 ? juce::String ("STITCH") : (i == 1 ? juce::String ("BLEND") : "FX" + (effectsCount.isNotEmpty() ? "  " + effectsCount : juce::String())),
+                        tab (i), juce::Justification::centred);
         }
     }
     juce::Rectangle<int> tab (int i) const
     {
         auto r = getLocalBounds().reduced (3);
-        return i == 0 ? r.removeFromLeft (r.getWidth() * 4 / 10) : r.withTrimmedLeft (r.getWidth() * 4 / 10 + 3);
+        const int w = (r.getWidth() - 6) / 3;
+        return juce::Rectangle<int> (r.getX() + i * (w + 3), r.getY(), w, r.getHeight());
     }
     void mouseUp (const juce::MouseEvent& e) override
     {
-        const int t = tab (1).contains (e.getPosition()) ? 1 : 0;
+        const int t = tab (2).contains (e.getPosition()) ? 2 : (tab (1).contains (e.getPosition()) ? 1 : 0);
         if (t != selected) { selected = t; repaint(); if (onChange) onChange (t); }
     }
 };
 
 struct SoundStitchEditor::Content final : public juce::Component
 {
-    explicit Content (Context& c) : hit (c, 0), combined (c), body (c, 1), exportBar (c), effects (c)
+    explicit Content (Context& c) : hit (c, 0), combined (c), body (c, 1), blendA (c, 0, true), blendB (c, 1, true), blendPanel (c), exportBar (c), effects (c)
     {
         for (auto* p : std::initializer_list<juce::Component*> { &tabs, &hit, &combined, &body, &exportBar, &swap }) addAndMakeVisible (*p);
-        addChildComponent (effects);
+        for (auto* p : std::initializer_list<juce::Component*> { &blendA, &blendB, &blendPanel, &times, &effects }) addChildComponent (*p);
+        times.bigText = true;
+        times.textSize = 22.0f;
+        times.setTooltip ("A x B: Sound A ring-modded by Sound B");
         for (auto* b : { &presetButton, &savePreset, &hq, &settings, &undoButton, &redoButton }) { b->textSize = 12.0f; addAndMakeVisible (*b); }
         hq.setTooltip ("Render at twice the sample rate: cleaner distortion and clipping (a little slower)");
         undoButton.setTooltip (juce::String::fromUTF8 ("Undo (\xe2\x8c\x98Z: undo / redo the last change, \xe2\x8c\x98\xe2\x8c\xa5Z: step further back)"));
@@ -62,19 +67,17 @@ struct SoundStitchEditor::Content final : public juce::Component
         g.setColour (text());
         g.setFont (heading (40.0f));
         g.drawText ("SOUND STITCH", 22, 12, 260, 46, juce::Justification::centredLeft);
-        if (tabs.selected == 0)
-        {
-            g.setColour (dim());
-            g.setFont (mono (10.5f));
-            g.drawText ("SWAP", swap.getX() - 10, swap.getBottom() + 4, swap.getWidth() + 20, 14, juce::Justification::centred);
-        }
+        g.setColour (dim());
+        g.setFont (mono (10.5f));
+        if (tabs.selected == 0) g.drawText ("SWAP", swap.getX() - 10, swap.getBottom() + 4, swap.getWidth() + 20, 14, juce::Justification::centred);
+        if (tabs.selected == 1) g.drawText ("A x B", times.getX() - 10, times.getBottom() + 4, times.getWidth() + 20, 14, juce::Justification::centred);
     }
     void resized() override
     {
         auto r = getLocalBounds().reduced (22, 0);
         auto top = r.removeFromTop (66).withTrimmedTop (14).withTrimmedBottom (10);
         top.removeFromLeft (262);
-        tabs.setBounds (top.removeFromLeft (290).withSizeKeepingCentre (290, 40));
+        tabs.setBounds (top.removeFromLeft (330).withSizeKeepingCentre (330, 40));
         settings.setBounds (top.removeFromRight (176).withSizeKeepingCentre (176, 32));
         top.removeFromRight (8);
         hq.setBounds (top.removeFromRight (74).withSizeKeepingCentre (74, 32));
@@ -95,10 +98,14 @@ struct SoundStitchEditor::Content final : public juce::Component
         const int swapW = 44;
         const int side = (row.getWidth() - swapW - 20) / 2;
         hit.setBounds (row.removeFromLeft (side));
+        blendA.setBounds (hit.getBounds());
         body.setBounds (row.removeFromRight (side));
+        blendB.setBounds (body.getBounds());
         swap.setBounds (row.withSizeKeepingCentre (swapW, 44).translated (0, -10));
+        times.setBounds (swap.getBounds());
         r.removeFromTop (10);
         combined.setBounds (r);
+        blendPanel.setBounds (r);
         effects.setBounds (page_.withTrimmedBottom (0));
         if (overlay != nullptr) overlay->setBounds (getLocalBounds());
         if (themePanel != nullptr) themePanel->setBounds (getLocalBounds());
@@ -107,20 +114,24 @@ struct SoundStitchEditor::Content final : public juce::Component
     {
         tabs.selected = t;
         tabs.repaint();
-        for (auto* p : std::initializer_list<juce::Component*> { &hit, &combined, &body, &exportBar, &swap }) p->setVisible (t == 0);
-        effects.setVisible (t == 1);
-        if (t == 1) effects.rebuild();
+        for (auto* p : std::initializer_list<juce::Component*> { &hit, &combined, &body, &swap }) p->setVisible (t == 0);
+        for (auto* p : std::initializer_list<juce::Component*> { &blendA, &blendB, &blendPanel, &times }) p->setVisible (t == 1);
+        exportBar.setVisible (t != 2);
+        effects.setVisible (t == 2);
+        if (t == 2) effects.rebuild();
         repaint();
     }
     TabBar tabs;
     SoundPanel hit;
     CombinedPanel combined;
     SoundPanel body;
+    SoundPanel blendA, blendB;
+    BlendPanel blendPanel;
     ExportBar exportBar;
     EffectsPage effects;
     FlatButton presetButton { "Preset  Init" }, savePreset { "Save preset" }, hq { "HQ  2x" }, settings { juce::String::fromUTF8 ("\xe2\x9a\x99 Colors & settings") },
                undoButton { juce::String::fromUTF8 ("\xe2\x86\xb6 Undo") }, redoButton { juce::String::fromUTF8 ("\xe2\x86\xb7 Redo") },
-               swap { juce::String::fromUTF8 ("\xe2\x87\x84") };
+               swap { juce::String::fromUTF8 ("\xe2\x87\x84") }, times { juce::String::fromUTF8 ("\xc3\x97") };
     std::unique_ptr<Overlay> overlay;
     std::unique_ptr<triad::ui::ThemePanel> themePanel;
 };
@@ -167,6 +178,7 @@ SoundStitchEditor::SoundStitchEditor (SoundStitchProcessor& p)
     proc.addChangeListener (this);
     scale = (float) prefs().getDoubleValue ("scale", 0.85);
     setUiScale (scale);
+    content->showTab (proc.getSettings().mode);
     refreshAll();
 }
 
@@ -197,9 +209,11 @@ void SoundStitchEditor::changeListenerCallback (juce::ChangeBroadcaster*)
 void SoundStitchEditor::refreshAll()
 {
     if (content == nullptr) return;
-    content->hit.refresh();
-    content->body.refresh();
-    content->combined.refresh();
+    // undo / a preset can change the mode: the tab follows (unless FX is open)
+    const int mode = proc.getSettings().mode;
+    if (content->tabs.selected != 2 && content->tabs.selected != mode) content->showTab (mode);
+    if (content->tabs.selected == 0) { content->hit.refresh(); content->body.refresh(); content->combined.refresh(); }
+    if (content->tabs.selected == 1) { content->blendA.refresh(); content->blendB.refresh(); content->blendPanel.refresh(); }
     content->exportBar.refresh();
     if (content->effects.isVisible()) content->effects.refresh();
     const int n = content->effects.effectCount();
@@ -259,6 +273,8 @@ void SoundStitchEditor::showPresetMenu()
 
 void SoundStitchEditor::showTab (int t)
 {
+    // STITCH and BLEND are the two ways the sound is made; FX shows the chains of whichever is in use
+    if (t < 2 && proc.getSettings().mode != t) proc.edit ([t] (ss::Settings& s) { s.mode = t; });
     content->showTab (t);
     refreshAll();
 }
@@ -286,13 +302,15 @@ void SoundStitchEditor::selectEffectForTests (int panel, int index)
 std::vector<std::pair<juce::String, std::function<void()>>> SoundStitchEditor::snapshotViewsForTests()
 {
     return {
-        { "effects-eq", [this] { closeOverlay(); showTab (1); selectEffectForTests (1, 1); } },
-        { "effects-splitter", [this] { closeOverlay(); showTab (1); selectEffectForTests (1, 0); } },
+        { "effects-eq", [this] { closeOverlay(); showTab (2); selectEffectForTests (1, 1); } },
+        { "effects-splitter", [this] { closeOverlay(); showTab (2); selectEffectForTests (1, 0); } },
         { "seam", [this] { closeOverlay(); showTab (0); content->combined.waveView().getChildComponent (0); auto& w = content->combined.waveView();
                             if (auto r = proc.getRenderedResult()) { const double k = r->info.stitchSample; w.setView (k - 0.0006 * r->sampleRate, k + 0.0006 * r->sampleRate); w.fitHeight(); } } },
         { "select", [this] { closeOverlay(); showTab (0); auto& w = content->combined.waveView();
                               if (auto r = proc.getRenderedResult()) { w.setView (0, 0.12 * r->sampleRate); w.setSelection (0.058 * r->sampleRate, 0.084 * r->sampleRate); } } },
-        { "splitter", [this] { closeOverlay(); ctx.openSplitter (&proc.editSettings().chainA, 1, "SPLITTER  SOUND A", soundColours().a); } },
+        { "blend", [this] { closeOverlay(); showTab (1); proc.renderNow(); ctx.rendered = proc.getRenderedResult(); refreshAll(); } },
+        { "blend-fx", [this] { closeOverlay(); showTab (2); selectEffectForTests (2, 0); } },
+        { "splitter", [this] { closeOverlay(); showTab (0); ctx.openSplitter (&proc.editSettings().chainA, 1, "SPLITTER  SOUND A", soundColours().a); } },
         { "settings", [this] { closeOverlay(); ctx.openSettings(); } },
         { "empty", [this] { closeOverlay(); showTab (0); proc.clearSound (0); proc.clearSound (1); proc.renderNow(); ctx.rendered = proc.getRenderedResult(); refreshAll(); } }
     };

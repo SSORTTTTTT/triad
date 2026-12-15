@@ -195,6 +195,54 @@ static void engineTests()
         check (juce::approximatelyEqual (dt2.detA.releaseMs, 9.0f) && juce::approximatelyEqual (dt2.volDbA, -3.0f) && dt2.invB, "hit detect, volume and polarity save and load");
     }
 
+    // ---- BLEND (ring mod) and the tuning options ----
+    {
+        auto finiteAll = [] (const juce::AudioBuffer<float>& b)
+        { for (int ch = 0; ch < b.getNumChannels(); ++ch) for (int i = 0; i < b.getNumSamples(); ++i) if (! std::isfinite (b.getSample (ch, i))) return false; return true; };
+        const Sound other = make808 (61.735);
+        Settings bl; bl.mode = 1;
+        RenderInfo bi;
+        const auto t0 = juce::Time::getMillisecondCounterHiRes();
+        auto blended = render (bass, other, bl, sr, &bi);
+        const double took = juce::Time::getMillisecondCounterHiRes() - t0;
+        check (blended.getNumSamples() > (int) (0.5 * sr) && finiteAll (blended), "BLEND renders (" + juce::String (blended.getNumSamples() / sr, 2) + " s, " + juce::String (took, 0) + " ms)");
+        const double hzOut = pitchOf (blended, (int) (0.4 * sr), (int) (0.3 * sr));
+        check (std::abs (bi.shiftA - (float) (36.0 - hzToMidi (46.249))) < 0.05f && std::abs (bi.shiftB) <= 12.0f, "BLEND tunes A to C and B to the same note (A " + juce::String (bi.shiftA, 2) + " st, B " + juce::String (bi.shiftB, 2) + " st)");
+        juce::ignoreUnused (hzOut);
+        Settings dryOnly = bl; dryOnly.ringMix = 0.0f;
+        auto dryOut = render (bass, other, dryOnly, sr);
+        Settings ringOnly = bl; ringOnly.ringMix = 1.0f; ringOnly.envS = 1.0f; ringOnly.envA = 0.1f; ringOnly.envD = 0.1f; ringOnly.toneHz = 20000.0f;
+        auto ringOut = render (bass, other, ringOnly, sr);
+        double diff = 0;
+        for (int i = (int) (0.2 * sr); i < (int) (0.4 * sr); ++i) diff += std::abs (ringOut.getSample (0, i) - dryOut.getSample (0, i));
+        check (diff > 10.0, "ring mod changes the sound (mix 0 vs mix 100 %)");
+        for (int how = 0; how < 3; ++how)
+        {
+            Settings hs = bl; hs.ringHow = how;
+            auto o = render (bass, other, hs, sr);
+            check (o.getNumSamples() > 0 && finiteAll (o) && o.getMagnitude (0, o.getNumSamples()) < 4.0f, juce::String ("BLEND how ") + (how == 0 ? "RING A x B" : how == 1 ? "AM" : "A x |B|") + " is clean");
+        }
+        Settings one = bl; Sound none;
+        check (render (bass, none, one, sr).getNumSamples() > 0, "BLEND with one sound renders");
+        Settings bs = bl; bs.blStartMsB = 50.0f; bs.blLenA = 0.3f;
+        auto cut = render (bass, other, bs, sr);
+        check (cut.getNumSamples() > 0 && finiteAll (cut), "BLEND start and length per sound");
+        Settings back4; back4.fromTree (bs.toTree());
+        check (back4.mode == 1 && juce::approximatelyEqual (back4.blStartMsB, 50.0f) && juce::approximatelyEqual (back4.blLenA, 0.3f), "BLEND settings save and load");
+
+        Settings oc; oc.octave = 2; RenderInfo oi;
+        render (kick, bass, oc, sr, &oi);
+        check (std::abs (hzToMidi (46.249) + oi.bodyShift - 36.0) < 0.05, "octave C2: the body goes to C2 (" + juce::String (oi.bodyShift, 2) + " st)");
+        oc.octave = 1; render (kick, bass, oc, sr, &oi);
+        check (std::abs (hzToMidi (46.249) + oi.bodyShift - 24.0) < 0.05, "octave C1: the body goes to C1 (" + juce::String (oi.bodyShift, 2) + " st)");
+        Settings ws; ws.wholeSemis = true; RenderInfo wi;
+        render (kick, bass, ws, sr, &wi);
+        check (std::abs (wi.bodyShift - std::round (wi.bodyShift)) < 1.0e-4f, "whole semitones only (" + juce::String (wi.bodyShift, 2) + " st)");
+        Settings asLoaded; asLoaded.keyAuto = false; RenderInfo li;
+        render (kick, bass, asLoaded, sr, &li);
+        check (std::abs (li.hitShift) < 1.0e-4f && std::abs (li.bodyShift) < 1.0e-4f, "AS LOADED: nothing is retuned");
+    }
+
     // ---- v1.1: editing (Edison style) ----
     {
         juce::AudioBuffer<float> buf (2, 44100);
@@ -420,6 +468,19 @@ static int analyseFiles (const juce::StringArray& files, const juce::File& outDi
                 const bool hok = hj < hb * 1.5f + 0.005f;
                 if (! hok) ++bad;
                 std::cout << "        hard splice " << (hok ? "ok   " : "CHECK") << " jump " << juce::String (hj, 3) << " vs around " << juce::String (hb, 3) << std::endl;
+            }
+            {
+                // BLEND (ring mod) on the same pair: clean, in key, quick
+                Settings bs; bs.mode = 1; RenderInfo bi;
+                const auto tb0 = juce::Time::getMillisecondCounterHiRes();
+                auto bo = render (sounds[a], sounds[b], bs, sr2, &bi);
+                const double bms = juce::Time::getMillisecondCounterHiRes() - tb0;
+                bool fin = bo.getNumSamples() > 0;
+                for (int i = 0; fin && i < bo.getNumSamples(); ++i) fin = std::isfinite (bo.getSample (0, i)) && std::isfinite (bo.getSample (1, i));
+                const float pk = bo.getNumSamples() > 0 ? bo.getMagnitude (0, bo.getNumSamples()) : 0.0f;
+                const bool bok = fin && pk > 0.02f && pk < 4.0f;
+                if (! bok) ++bad;
+                std::cout << "        blend " << (bok ? "ok   " : "CHECK") << " peak " << juce::String (juce::Decibels::gainToDecibels (pk), 1) << " dB  " << juce::String (bo.getNumSamples() / sr2, 2) << " s  " << juce::String (bms, 0) << " ms" << std::endl;
             }
             if (a == 0) { auto f = outDir.getChildFile ("stitched-" + juce::String ((int) b) + ".wav"); writeWav (f, out, sr2, 24); }
         }

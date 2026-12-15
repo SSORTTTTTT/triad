@@ -300,6 +300,18 @@ juce::ValueTree Settings::toTree() const
     t.setProperty ("subFrom", subFrom, nullptr);
     t.setProperty ("midFrom", midFrom, nullptr);
     t.setProperty ("subMix", subMix, nullptr);
+    t.setProperty ("mode", mode, nullptr);
+    t.setProperty ("octave", octave, nullptr);
+    t.setProperty ("wholeSemis", wholeSemis, nullptr);
+    {
+        juce::ValueTree bt ("BLEND");
+        bt.setProperty ("startA", blStartMsA, nullptr); bt.setProperty ("startB", blStartMsB, nullptr);
+        bt.setProperty ("lenA", blLenA, nullptr); bt.setProperty ("lenB", blLenB, nullptr);
+        bt.setProperty ("dryA", dryA, nullptr); bt.setProperty ("dryB", dryB, nullptr);
+        bt.setProperty ("a", envA, nullptr); bt.setProperty ("d", envD, nullptr); bt.setProperty ("s", envS, nullptr); bt.setProperty ("r", envR, nullptr);
+        bt.setProperty ("mix", ringMix, nullptr); bt.setProperty ("tone", toneHz, nullptr); bt.setProperty ("how", ringHow, nullptr);
+        t.appendChild (bt, nullptr);
+    }
     t.setProperty ("midMix", midMix, nullptr);
     t.setProperty ("volDbA", volDbA, nullptr);
     t.setProperty ("volDbB", volDbB, nullptr);
@@ -341,6 +353,17 @@ void Settings::fromTree (const juce::ValueTree& t)
     midFrom = juce::jlimit (0, 2, (int) t.getProperty ("midFrom", d.midFrom));
     subFrom = juce::jlimit (0, 2, subFrom);
     subMix = t.getProperty ("subMix", d.subMix);
+    mode = juce::jlimit (0, 1, (int) t.getProperty ("mode", d.mode));
+    octave = juce::jlimit (0, 2, (int) t.getProperty ("octave", d.octave));
+    wholeSemis = t.getProperty ("wholeSemis", d.wholeSemis);
+    {
+        const auto bt = t.getChildWithName ("BLEND");
+        blStartMsA = bt.getProperty ("startA", d.blStartMsA); blStartMsB = bt.getProperty ("startB", d.blStartMsB);
+        blLenA = bt.getProperty ("lenA", d.blLenA); blLenB = bt.getProperty ("lenB", d.blLenB);
+        dryA = bt.getProperty ("dryA", d.dryA); dryB = bt.getProperty ("dryB", d.dryB);
+        envA = bt.getProperty ("a", d.envA); envD = bt.getProperty ("d", d.envD); envS = bt.getProperty ("s", d.envS); envR = bt.getProperty ("r", d.envR);
+        ringMix = bt.getProperty ("mix", d.ringMix); toneHz = bt.getProperty ("tone", d.toneHz); ringHow = juce::jlimit (0, 2, (int) bt.getProperty ("how", d.ringHow));
+    }
     midMix = t.getProperty ("midMix", d.midMix);
     volDbA = t.getProperty ("volDbA", d.volDbA);
     volDbB = t.getProperty ("volDbB", d.volDbB);
@@ -361,6 +384,113 @@ void Settings::fromTree (const juce::ValueTree& t)
     chainA.fromTree (t.getChildWithName ("CHAIN_A"));
     chainB.fromTree (t.getChildWithName ("CHAIN_B"));
     chainC.fromTree (t.getChildWithName ("CHAIN_C"));
+}
+
+// ---- BLEND: A x B over the whole sound, the ring mod coming in with its ADSR ----
+namespace
+{
+juce::AudioBuffer<float> renderBlend (const Sound& a, const Sound& b, const Settings& s, double sr, RenderInfo& inf)
+{
+    // tuning: A (the carrier) is the reference; B goes to the same note
+    float shA = s.semisA, shB = s.semisB;
+    inf.hitNoteHz = a.analysis.pitchHz;
+    inf.bodyNoteHz = b.analysis.pitchHz;
+    if (s.keyAuto)
+    {
+        shA = shB = 0.0f;
+        const double ma = hzToMidi (a.analysis.pitchHz), mb = hzToMidi (b.analysis.pitchHz);
+        const double ref = a.analysis.pitchHz > 0 ? ma : mb;
+        if (ref > 0)
+        {
+            const double target = s.octave == 0 ? s.keyNote + 12.0 * std::round ((ref - s.keyNote) / 12.0) : 12.0 * (s.octave + 1) + s.keyNote;
+            if (a.analysis.pitchHz > 0) shA = (float) (target - ma);
+            if (b.analysis.pitchHz > 0)
+            {
+                double sh = target - mb;
+                while (sh > 12.0) sh -= 12.0;
+                while (sh < -12.0) sh += 12.0;
+                shB = (float) sh;
+            }
+        }
+        if (s.wholeSemis) { shA = std::round (shA); shB = std::round (shB); }
+    }
+    inf.shiftA = inf.hitShift = shA;
+    inf.shiftB = inf.bodyShift = shB;
+
+    auto track = [&] (const Sound& snd, float shift, float startMs, float lenS, const Chain& chain, float volDb)
+    {
+        if (! snd.loaded()) return juce::AudioBuffer<float>();
+        const double speed = (snd.sampleRate / sr) * std::pow (2.0, shift / 12.0);
+        const int start = juce::jlimit (0, snd.audio.getNumSamples() - 1, snd.analysis.onset + (int) (startMs * 0.001 * snd.sampleRate));
+        int len = snd.audio.getNumSamples() - start;
+        if (lenS > 0.01f) len = juce::jmin (len, (int) (lenS * snd.sampleRate * std::pow (2.0, shift / 12.0)));
+        auto t = resample (snd.audio, start, len, speed);
+        t.applyGain (juce::Decibels::decibelsToGain (volDb));
+        chain.process (t, sr);
+        return t;
+    };
+    auto ta = track (a, shA, s.blStartMsA, s.blLenA, s.chainA, s.volDbA);
+    auto tb = track (b, shB, s.blStartMsB, s.blLenB, s.chainB, s.volDbB);
+    const int L = juce::jmax (ta.getNumSamples(), tb.getNumSamples());
+    if (L == 0) return {};
+    juce::AudioBuffer<float> out (2, L);
+    out.clear();
+    auto at = [] (const juce::AudioBuffer<float>& t, int ch, int i) { return i < t.getNumSamples() ? t.getSample (ch, i) : 0.0f; };
+    const float pa = ta.getNumSamples() > 0 ? ta.getMagnitude (0, ta.getNumSamples()) : 0.0f;
+    const float pb = tb.getNumSamples() > 0 ? tb.getMagnitude (0, tb.getNumSamples()) : 0.0f;
+
+    // the ring part, each sound at full scale so the product is strong
+    juce::AudioBuffer<float> ring (2, L);
+    ring.clear();
+    if (pa > 1.0e-6f && pb > 1.0e-6f)
+    {
+        for (int ch = 0; ch < 2; ++ch)
+            for (int i = 0; i < L; ++i)
+            {
+                const float x = at (ta, ch, i) / pa, y = at (tb, ch, i) / pb;
+                const float v = s.ringHow == 0 ? x * y : (s.ringHow == 1 ? x * (0.5f + 0.5f * y) : x * std::abs (y));
+                ring.setSample (ch, i, v);
+            }
+        const float rp = ring.getMagnitude (0, L);
+        if (rp > 1.0e-6f) ring.applyGain (juce::jmax (pa, pb) / rp);
+        if (s.toneHz < 19000.0f)
+            for (int ch = 0; ch < 2; ++ch)
+                for (int stage = 0; stage < 2; ++stage)
+                {
+                    juce::IIRFilter f;
+                    f.setCoefficients (juce::IIRCoefficients::makeLowPass (sr, juce::jlimit (40.0, sr * 0.45, (double) s.toneHz), 0.707));
+                    f.processSamples (ring.getWritePointer (ch), L);
+                }
+    }
+    // the ADSR: how much ring mod, over the whole sound (release at the end)
+    const double aS = s.envA * 0.001 * sr, dS = s.envD * 0.001 * sr, rS = s.envR * 0.001 * sr;
+    const double relStart = juce::jmax (aS + dS, (double) L - rS);
+    const float mix = juce::jlimit (0.0f, 1.0f, s.ringMix);
+    for (int i = 0; i < L; ++i)
+    {
+        double e;
+        if (i < aS) e = i / juce::jmax (1.0, aS);
+        else if (i < aS + dS) e = 1.0 - (1.0 - s.envS) * (i - aS) / juce::jmax (1.0, dS);
+        else e = s.envS;
+        if (i >= relStart) e = s.envS * juce::jmax (0.0, 1.0 - (i - relStart) / juce::jmax (1.0, (double) L - relStart));
+        const float w = (float) e * mix;
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            const float dry = s.dryA * at (ta, ch, i) + s.dryB * at (tb, ch, i);
+            out.setSample (ch, i, dry * (1.0f - w) + ring.getSample (ch, i) * w);
+        }
+    }
+    const int endFade = juce::jmin (L, (int) (0.005 * sr));
+    for (int i = 0; i < endFade; ++i)
+        for (int ch = 0; ch < 2; ++ch)
+            out.setSample (ch, L - 1 - i, out.getSample (ch, L - 1 - i) * (float) i / (float) endFade);
+    s.chainC.process (out, sr);
+    out.applyGain (juce::Decibels::decibelsToGain (s.outputDb));
+    inf.stitchSample = 0;
+    inf.lengthS = out.getNumSamples() / sr;
+    inf.peakDb = juce::Decibels::gainToDecibels (out.getMagnitude (0, out.getNumSamples()), -100.0f);
+    return out;
+}
 }
 
 // ---- Render ------------------------------------------------------------------------------------------------------------
@@ -399,8 +529,8 @@ juce::AudioBuffer<float> render (const Sound& a, const Sound& b, const Settings&
         const double ref = body.analysis.pitchHz > 0 ? mb : mh;
         if (ref > 0)
         {
-            // the C (or the chosen key) nearest the body: the same note for both sounds
-            const double target = s.keyNote + 12.0 * std::round ((ref - s.keyNote) / 12.0);
+            // the C (or the chosen key) nearest the body, or in the chosen octave: the same note for both sounds
+            const double target = s.octave == 0 ? s.keyNote + 12.0 * std::round ((ref - s.keyNote) / 12.0) : 12.0 * (s.octave + 1) + s.keyNote;
             if (body.analysis.pitchHz > 0) bodyShift = (float) (target - mb);
             if (hit.analysis.pitchHz > 0)
             {
@@ -411,8 +541,12 @@ juce::AudioBuffer<float> render (const Sound& a, const Sound& b, const Settings&
             }
         }
     }
+    if (s.keyAuto && s.wholeSemis) { hitShift = std::round (hitShift); bodyShift = std::round (bodyShift); }
     inf.hitShift = hitShift;
     inf.bodyShift = bodyShift;
+    inf.shiftA = s.swapped ? bodyShift : hitShift;
+    inf.shiftB = s.swapped ? hitShift : bodyShift;
+    if (s.mode == 1) return renderBlend (aW, bW, s, sr, inf);
 
     auto finish = [&] (juce::AudioBuffer<float> out)
     {

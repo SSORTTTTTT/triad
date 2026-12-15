@@ -15,7 +15,7 @@ public:
 
     // tests
     void selectEffectForTests (int panel, int index);
-    void showTab (int tab);   // 0 MAIN, 1 EFFECTS
+    void showTab (int tab);   // 0 STITCH, 1 BLEND, 2 FX
     bool keyPressed (const juce::KeyPress&) override;
     std::vector<std::pair<juce::String, std::function<void()>>> snapshotViewsForTests();
 

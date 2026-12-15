@@ -38,7 +38,7 @@ public:
     bool copyToClipboard (int index, double a, double b);
     bool hasClipboard() const { return clipboard != nullptr; }
     ss::Edit makePaste (double a, double b) const;   // an insert edit with the clipboard (replaces a..b when b > a)
-    const std::vector<ss::Edit>& getCombinedEdits() const { return combinedEdits; }
+    const std::vector<ss::Edit>& getCombinedEdits() const { return combinedEdits[(size_t) juce::jlimit (0, 1, settings.mode)]; }
     void clearCombinedEdits();
 
     // ---- undo (every change to the sounds, the settings and the edits) ----
@@ -114,7 +114,7 @@ private:
     {
         juce::ValueTree settings;
         std::array<std::shared_ptr<const ss::Sound>, 2> sounds;
-        std::vector<ss::Edit> edits;
+        std::array<std::vector<ss::Edit>, 2> edits;
     };
     Snapshot snapshot();
     void restore (const Snapshot&);
@@ -123,7 +123,7 @@ private:
     std::array<int, 2> soundVersion { 0, 0 }, cachedVersion { -1, -1 };
     double lastCheckpoint = 0;
     bool toggledBack = false;
-    std::vector<ss::Edit> combinedEdits;
+    std::array<std::vector<ss::Edit>, 2> combinedEdits;   // per mode: STITCH, BLEND
     std::shared_ptr<const juce::AudioBuffer<float>> clipboard;
     double clipboardRate = 44100.0;
 

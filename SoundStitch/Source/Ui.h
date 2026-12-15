@@ -144,6 +144,12 @@ public:
     bool snapToZero = true, showRuler = true, editable = true;
     float vZoom = 1.0f;            // vertical zoom (Option + scroll)
     std::function<void (int markerIndex, double samples)> onMarkerMoved;
+    // an envelope drawn over the waveform (BLEND's ADSR): points you drag, level 0..1
+    struct EnvPoint { double pos = 0; float level = 0; bool draggable = true; juce::String label; };
+    std::vector<EnvPoint> envelope;
+    juce::Colour envColour { 0xffe8b15c };
+    juce::String envCaption;
+    std::function<void (int pointIndex, double samples, float level)> onEnvMoved;
     std::function<void()> onDoubleClick, onViewChanged;
 
     // editing: the view builds the edit; the owner applies it (and keeps the clipboard)
@@ -184,6 +190,8 @@ private:
     double xToSample (float x) const;
     float sampleToX (double s) const;
     int markerAt (float x) const;
+    int envPointAt (juce::Point<float>) const;
+    juce::Point<float> envToXY (const EnvPoint&) const;
     float sampleAt (int i) const;
     float sincAt (double pos) const;
     double snapped (double s, bool freely) const;

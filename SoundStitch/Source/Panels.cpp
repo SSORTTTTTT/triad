@@ -493,14 +493,15 @@ void ChainArea::layoutContent()
 }
 
 // ---- SoundPanel -------------------------------------------------------------------------------------------------------------------
-SoundPanel::SoundPanel (Context& c, int r)
-    : ctx (c), role (r),
-      k1 (r == 0 ? "KEEP" : "START", [] (double v) { return msText (v); }),
-      k2 (r == 0 ? "FADE" : "LENGTH", r == 0 ? std::function<juce::String (double)> ([] (double v) { return v < 0.05 ? juce::String ("off") : msText (v); })
+SoundPanel::SoundPanel (Context& c, int r, bool bl)
+    : ctx (c), role (r), blend (bl),
+      k1 (r == 0 && ! bl ? "KEEP" : "START", [] (double v) { return msText (v); }),
+      k2 (r == 0 && ! bl ? "FADE" : "LENGTH", r == 0 && ! bl ? std::function<juce::String (double)> ([] (double v) { return v < 0.05 ? juce::String ("off") : msText (v); })
                                              : std::function<juce::String (double)> ([] (double v) { return v >= 3.99 ? juce::String ("all") : juce::String (v, 2) + " s"; })),
       k3 ("SEMITONES", [] (double v) { return semisText (v); }),
       volume ("VOLUME", [] (double v) { return (v > 0.05 ? "+" : "") + juce::String (v, 1) + " dB"; }),
-      attack ("ATTACK", [] (double v) { return juce::String (v, v < 10 ? 1 : 0) + " ms"; }),
+      attack (bl ? "DRY" : "ATTACK", bl ? std::function<juce::String (double)> ([] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + " %"; })
+                                       : std::function<juce::String (double)> ([] (double v) { return juce::String (v, v < 10 ? 1 : 0) + " ms"; })),
       release ("RELEASE", [] (double v) { return msText (v); }),
       sensitivity ("SENSITIVITY", [] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + " %"; })
 {
@@ -513,6 +514,18 @@ SoundPanel::SoundPanel (Context& c, int r)
         const auto& s = ctx.proc.getSettings();
         const auto hit = ss::detectHit (snd.audio, snd.sampleRate, soundIndex() == 0 ? s.detA : s.detB, snd.analysis);
         const auto& mk = wave.markers[(size_t) m];
+        if (blend)
+        {
+            const float ms = (float) juce::jlimit (0.0, 2000.0, (pos - snd.analysis.onset) / snd.sampleRate * 1000.0);
+            if (mk.label.startsWith ("START")) ctx.edit ([this, ms] (Settings& st) { (role == 0 ? st.blStartMsA : st.blStartMsB) = ms; });
+            else if (mk.label.startsWith ("END"))
+            {
+                const float startMs = role == 0 ? s.blStartMsA : s.blStartMsB;
+                const float lenS = juce::jmax (0.02f, (ms - startMs) / 1000.0f);
+                ctx.edit ([this, lenS] (Settings& st) { (role == 0 ? st.blLenA : st.blLenB) = lenS; });
+            }
+            return;
+        }
         if (mk.label.startsWith ("hit ends"))
         {
             const float ms = (float) juce::jlimit (0.5, 250.0, (pos - hit.onset) / snd.sampleRate * 1000.0);
@@ -604,10 +617,32 @@ SoundPanel::SoundPanel (Context& c, int r)
     sensitivity.defaultValue = 0.7;
     sensitivity.setTooltip ("How quiet a start still counts as the hit");
     sensitivity.onValueChange = [this] { const float v = (float) sensitivity.getValue(); ctx.edit ([this, v] (Settings& s) { detect (s).sensitivity = v; }); };
+    if (blend)
+    {
+        // the BLEND tab: where each sound starts, how long, its tune, its level and how much of it is in the dry part
+        k1.setRange (0.0, 1000.0, 0.1);
+        k1.setSkewFactorFromMidPoint (80.0);
+        k1.defaultValue = 0.0;
+        k1.onReset = nullptr;
+        k1.onValueChange = [this] { const float v = (float) k1.getValue(); ctx.edit ([this, v] (Settings& s) { (role == 0 ? s.blStartMsA : s.blStartMsB) = v; }); };
+        k2.setRange (0.05, 4.0, 0.01);
+        k2.defaultValue = 4.0;
+        k2.note = {};
+        k2.onValueChange = [this] { const float v = (float) k2.getValue(); ctx.edit ([this, v] (Settings& s) { (role == 0 ? s.blLenA : s.blLenB) = v >= 3.99f ? 0.0f : v; }); };
+        attack.setRange (0.0, 1.0, 0.01);
+        attack.setSkewFactor (1.0);
+        attack.defaultValue = 0.5;
+        attack.setTooltip ("How much of this sound is in the dry part of the blend");
+        attack.onValueChange = [this] { const float v = (float) attack.getValue(); ctx.edit ([this, v] (Settings& s) { (role == 0 ? s.dryA : s.dryB) = v; }); };
+        release.setVisible (false);
+        sensitivity.setVisible (false);
+        autoTag.setVisible (false);
+    }
 }
 ss::Detect& SoundPanel::detect (Settings& s) const { return soundIndex() == 0 ? s.detA : s.detB; }
 int SoundPanel::soundIndex() const
 {
+    if (blend) return role;
     const bool swapped = ctx.proc.getSettings().swapped;
     return swapped ? 1 - role : role;
 }
@@ -634,7 +669,15 @@ void SoundPanel::refresh()
     }
     updateMarkers();
     for (auto* k : { &k1, &k2, &k3, &volume, &attack, &release, &sensitivity }) k->colour = col;
-    if (role == 0)
+    if (blend)
+    {
+        setKnob (k1, role == 0 ? s.blStartMsA : s.blStartMsB);
+        const float len = role == 0 ? s.blLenA : s.blLenB;
+        setKnob (k2, len <= 0.01f ? 4.0 : len);
+        setKnob (k3, s.keyAuto ? (role == 0 ? info.shiftA : info.shiftB) : (idx == 0 ? s.semisA : s.semisB));
+        k1.note = {};
+    }
+    else if (role == 0)
     {
         setKnob (k1, s.keepMs > 0 ? s.keepMs : info.keepMs);
         setKnob (k2, s.fadeMs);
@@ -647,10 +690,10 @@ void SoundPanel::refresh()
         setKnob (k3, s.keyAuto ? info.bodyShift : (idx == 0 ? s.semisA : s.semisB));
         k1.note = s.bodyStartMs >= 0 ? juce::String ("set by hand") : juce::String ("auto");
     }
-    if (role == 0) k1.note = s.keepMs > 0 ? juce::String ("set by hand") : juce::String ("auto");
-    k3.note = s.keyAuto ? juce::String ("auto key") : juce::String();
+    if (role == 0 && ! blend) k1.note = s.keepMs > 0 ? juce::String ("set by hand") : juce::String ("auto");
+    k3.note = s.keyAuto ? juce::String ("auto key") : juce::String ("as loaded");
     setKnob (volume, idx == 0 ? s.volDbA : s.volDbB);
-    setKnob (attack, det.attackMs);
+    setKnob (attack, blend ? (role == 0 ? s.dryA : s.dryB) : det.attackMs);
     setKnob (sensitivity, det.sensitivity);
     const float autoRel = snd.loaded() ? ss::autoReleaseMs (snd.audio, snd.sampleRate, det) : 0.0f;
     setKnob (release, det.releaseMs > 0 ? det.releaseMs : autoRel);
@@ -658,8 +701,8 @@ void SoundPanel::refresh()
     release.note = det.releaseMs > 0 ? "auto " + msText (autoRel) : juce::String ("auto");
     release.noteColour = det.releaseMs > 0 ? amber : juce::Colour();
     release.colour = det.releaseMs > 0 ? amber : col;
-    attack.note = std::abs (det.attackMs - 1.0f) > 0.01f ? juce::String ("edited") : juce::String ("auto");
-    attack.colour = std::abs (det.attackMs - 1.0f) > 0.01f ? amber : col;
+    attack.note = blend ? juce::String ("in the mix") : (std::abs (det.attackMs - 1.0f) > 0.01f ? juce::String ("edited") : juce::String ("auto"));
+    attack.colour = ! blend && std::abs (det.attackMs - 1.0f) > 0.01f ? amber : col;
     sensitivity.colour = std::abs (det.sensitivity - 0.7f) > 0.005f ? amber : col;
     polarity.tinted = idx == 0 ? s.invA : s.invB;
     polarity.litColour = amber;
@@ -671,6 +714,7 @@ void SoundPanel::refresh()
     loadButton.setButtonText (snd.loaded() ? "Replace..." : "Load...");
     for (auto* c : std::initializer_list<juce::Component*> { &wave, &k1, &k2, &k3, &volume, &attack, &release, &sensitivity, &zoomIn, &zoomOut, &autoTag, &polarity })
         c->setVisible (snd.loaded());
+    if (blend) for (auto* c : std::initializer_list<juce::Component*> { &release, &sensitivity, &autoTag }) c->setVisible (false);
     resized();
     repaint();
 }
@@ -686,6 +730,22 @@ void SoundPanel::updateMarkers()
     const auto& info = ctx.rendered != nullptr ? ctx.rendered->info : RenderInfo();
     const auto& s = ctx.proc.getSettings();
     const auto& det = idx == 0 ? s.detA : s.detB;
+    if (blend)
+    {
+        const double on = snd.analysis.onset, sr = snd.sampleRate;
+        const double start = on + (role == 0 ? s.blStartMsA : s.blStartMsB) / 1000.0 * sr;
+        const float len = role == 0 ? s.blLenA : s.blLenB;
+        if (start - on > sr * 0.002) wave.markers.push_back ({ on, text(), "start", false, 0 });
+        wave.markers.push_back ({ start, col, "START " + msText ((start - on) / sr * 1000.0), true, 1 });
+        wave.shades.push_back ({ 0, start, field().withAlpha (0.5f) });
+        if (len > 0.01f)
+        {
+            const double end = start + len * sr * std::pow (2.0, (role == 0 ? info.shiftA : info.shiftB) / 12.0);
+            wave.markers.push_back ({ end, col, "END " + juce::String (len, 2) + " s", true, 2 });
+            wave.shades.push_back ({ end, (double) snd.audio.getNumSamples(), field().withAlpha (0.5f) });
+        }
+        return;
+    }
     const auto hit = ss::detectHit (snd.audio, snd.sampleRate, det, snd.analysis);
     const double on = hit.onset, sr = snd.sampleRate;
     const double hitEndMs = (hit.transientEnd - on) / sr * 1000.0;
@@ -725,7 +785,7 @@ void SoundPanel::paint (juce::Graphics& g)
     auto left = r.removeFromLeft (150);
     g.setColour (dim());
     g.setFont (mono (11.0f));
-    g.drawText (role == 0 ? "THE HIT" : "THE BODY", left.removeFromTop (14), juce::Justification::centredLeft);
+    g.drawText (blend ? (role == 0 ? "CARRIER" : "MODULATOR") : (role == 0 ? "THE HIT" : "THE BODY"), left.removeFromTop (14), juce::Justification::centredLeft);
     g.setColour (col);
     g.setFont (heading (29.0f));
     g.drawText (idx == 0 ? "SOUND A" : "SOUND B", left, juce::Justification::centredLeft);
@@ -746,7 +806,8 @@ void SoundPanel::paint (juce::Graphics& g)
         g.drawText (idx == 0 ? "DROP SOUND A" : "DROP SOUND B", t.removeFromTop (40), juce::Justification::centred);
         g.setColour (dim());
         g.setFont (body (14.0f));
-        g.drawText (role == 0 ? "We keep the hit from the front of it." : "We keep the body and drop its own click.", t.removeFromTop (24), juce::Justification::centred);
+        g.drawText (blend ? (role == 0 ? "The carrier: A, multiplied by B." : "The modulator: B, ring-modding A.")
+                          : (role == 0 ? "We keep the hit from the front of it." : "We keep the body and drop its own click."), t.removeFromTop (24), juce::Justification::centred);
         g.setFont (mono (11.0f));
         g.drawText ("or click to browse  .wav .aif .flac .mp3", t.removeFromTop (20), juce::Justification::centred);
         return;
@@ -822,6 +883,13 @@ void SoundPanel::resized()
         for (auto* k : ks) k->setBounds (g.removeFromLeft (kw).reduced (2, 0));
         kr.removeFromLeft (18);
     };
+    if (blend)
+    {
+        group ("PART USED", { &k1, &k2 });
+        group ("TUNE", { &k3 });
+        group ("LEVEL", { &volume, &attack });
+        return;
+    }
     group ("CUT", { &k1, &k2, &k3 });
     group ("LEVEL", { &volume });
     group ("HIT DETECT", { &attack, &release, &sensitivity });
@@ -842,7 +910,11 @@ void SoundPanel::filesDropped (const juce::StringArray& files, int, int)
     for (const auto& f : files)
     {
         juce::String err;
-        if (ctx.proc.loadSound (soundIndex(), juce::File (f), err)) break;
+        if (ctx.proc.loadSound (soundIndex(), juce::File (f), err))
+        {
+            if (! prefs().getBoolValue ("tuneNew", true) && ctx.proc.getSettings().keyAuto) ctx.edit ([] (Settings& s) { s.keyAuto = false; });
+            break;
+        }
         juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Sound Stitch", err);
     }
     repaint();
@@ -858,6 +930,8 @@ void SoundPanel::browse()
         juce::String err;
         if (! safe->ctx.proc.loadSound (safe->soundIndex(), fc.getResult(), err))
             juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Sound Stitch", err);
+        else if (! prefs().getBoolValue ("tuneNew", true) && safe->ctx.proc.getSettings().keyAuto)
+            safe->ctx.edit ([] (Settings& s) { s.keyAuto = false; });
     });
 }
 
@@ -908,9 +982,10 @@ CombinedPanel::CombinedPanel (Context& c)
     addAndMakeVisible (keyMode);
     keyMode.onChange = [this] (int m) { ctx.edit ([m] (Settings& s) { s.keyAuto = m == 0; }); };
     static const char* notes[] { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
-    for (int i = 0; i < 12; ++i) keyBox.addItem (notes[i], i + 1);
+    for (int i = 0; i < 12; ++i) keyBox.addItem (juce::String ("tune to ") + notes[i], i + 1);
     keyBox.onChange = [this] { const int k = keyBox.getSelectedItemIndex(); ctx.edit ([k] (Settings& s) { s.keyNote = juce::jmax (0, k); }); };
     addAndMakeVisible (keyBox);
+    keyMode.setTooltip ("AUTO: both sounds are detected and tuned to the key. AS LOADED: nothing is retuned (drums, percussion)");
     xfade.setRange (0.0, 250.0, 0.1);
     xfade.setSkewFactorFromMidPoint (25.0);
     xfade.defaultValue = 4.0;
@@ -1101,11 +1176,11 @@ void CombinedPanel::resized()
     groups.push_back ({ "SEAM", seam });
     for (auto* k : { &xfade, &balance, &output }) k->setBounds (seam.removeFromLeft (kw).reduced (2, 0));
     c.removeFromLeft (22);
-    auto key = c.removeFromLeft (170);
+    auto key = c.removeFromLeft (190);
     groups.push_back ({ "KEY", key });
     keyMode.setBounds (key.removeFromTop (34).reduced (0, 4));
     key.removeFromTop (6);
-    keyBox.setBounds (key.removeFromTop (30).withWidth (90));
+    keyBox.setBounds (key.removeFromTop (30).withWidth (130));
     c.removeFromLeft (22);
     auto hit = c.removeFromLeft (470);
     groups.push_back ({ "DURING THE HIT (before the seam)", hit });
@@ -1126,6 +1201,214 @@ void CombinedPanel::resized()
     alignButton.setBounds (m2.removeFromLeft (juce::jmin (130, m2.getWidth())));
     m2.removeFromLeft (8);
     snapButton.setBounds (m2.removeFromLeft (juce::jmin (140, m2.getWidth())));
+}
+
+// ---- BlendPanel ------------------------------------------------------------------------------------------------------------------------
+BlendPanel::BlendPanel (Context& c)
+    : ctx (c),
+      attack ("ATTACK", [] (double v) { return msText (v); }),
+      decay ("DECAY", [] (double v) { return msText (v); }),
+      sustain ("SUSTAIN", [] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + " %"; }),
+      release ("RELEASE", [] (double v) { return msText (v); }),
+      mix ("MIX", [] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + " %"; }),
+      tone ("TONE", [] (double v) { return v >= 19000 ? juce::String ("open") : formatHz (v); }),
+      output ("OUTPUT", [] (double v) { return (v > 0.05 ? "+" : "") + juce::String (v, 1) + " dB"; })
+{
+    addAndMakeVisible (wave);
+    wave.showRuler = true;
+    wave.envCaption = "ring mod amount  |  drag the points";
+    wave.onApplyEdit = [this] (const ss::Edit& e) { ctx.proc.applyWaveEdit (2, e); };
+    wave.onCopy = [this] (double a, double b) { ctx.proc.copyToClipboard (2, a, b); };
+    wave.canPaste = [this] { return ctx.proc.hasClipboard(); };
+    wave.makePaste = [this] (double a, double b) { return ctx.proc.makePaste (a, b); };
+    wave.onViewChanged = [this] { repaint (header); };
+    wave.onEnvMoved = [this] (int i, double pos, float level)
+    {
+        if (shown == nullptr) return;
+        const double sr = shown->sampleRate, L = shown->audio.getNumSamples();
+        const auto& s = ctx.proc.getSettings();
+        const float ms = (float) (pos / sr * 1000.0);
+        if (i == 1) ctx.edit ([ms] (Settings& st) { st.envA = juce::jlimit (0.1f, 2000.0f, ms); });
+        else if (i == 2) ctx.edit ([ms, level, a = s.envA] (Settings& st) { st.envD = juce::jlimit (1.0f, 4000.0f, ms - a); st.envS = level; });
+        else if (i == 3) ctx.edit ([ms, level, L, sr] (Settings& st) { st.envR = juce::jlimit (1.0f, 6000.0f, (float) (L / sr * 1000.0) - ms); st.envS = level; });
+    };
+    for (auto* b : { &zoomOut, &zoomIn, &fit, &playButton, &loopButton, &clearEdits }) { b->textSize = 11.5f; addAndMakeVisible (*b); }
+    zoomIn.onClick = [this] { wave.zoomIn(); };
+    zoomOut.onClick = [this] { wave.zoomOut(); };
+    fit.onClick = [this] { wave.vZoom = 1.0f; wave.showAll(); };
+    playButton.onClick = [this] { ctx.proc.preview (! (ctx.proc.isPreviewing() || ctx.proc.getPlayPosition() >= 0)); };
+    loopButton.onClick = [this] { ctx.proc.loop = ! ctx.proc.loop.load(); refresh(); };
+    clearEdits.onClick = [this] { ctx.proc.clearCombinedEdits(); };
+    addAndMakeVisible (keyMode);
+    keyMode.onChange = [this] (int m) { ctx.edit ([m] (Settings& s) { s.keyAuto = m == 0; }); };
+    keyMode.setTooltip ("AUTO: both sounds are detected and tuned to the key. AS LOADED: nothing is retuned");
+    static const char* notes[] { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+    for (int i = 0; i < 12; ++i) keyBox.addItem (juce::String ("tune to ") + notes[i], i + 1);
+    keyBox.onChange = [this] { const int k = keyBox.getSelectedItemIndex(); ctx.edit ([k] (Settings& s) { s.keyNote = juce::jmax (0, k); }); };
+    addAndMakeVisible (keyBox);
+    addAndMakeVisible (how);
+    how.onChange = [this] (int v) { ctx.edit ([v] (Settings& s) { s.ringHow = v; }); };
+    auto setup = [this] (ArcKnob& k, double lo, double hi, double mid, double def, std::function<void (Settings&, float)> set)
+    {
+        k.setRange (lo, hi, 0.01);
+        if (mid > 0) k.setSkewFactorFromMidPoint (mid);
+        k.defaultValue = def;
+        k.onValueChange = [this, &k, set] { const float v = (float) k.getValue(); ctx.edit ([set, v] (Settings& s) { set (s, v); }); };
+        addAndMakeVisible (k);
+    };
+    setup (attack, 0.1, 2000.0, 40.0, 6.0, [] (Settings& s, float v) { s.envA = v; });
+    setup (decay, 1.0, 4000.0, 300.0, 120.0, [] (Settings& s, float v) { s.envD = v; });
+    setup (sustain, 0.0, 1.0, 0.0, 0.45, [] (Settings& s, float v) { s.envS = v; });
+    setup (release, 1.0, 6000.0, 400.0, 300.0, [] (Settings& s, float v) { s.envR = v; });
+    setup (mix, 0.0, 1.0, 0.0, 0.65, [] (Settings& s, float v) { s.ringMix = v; });
+    setup (tone, 200.0, 20000.0, 3000.0, 8000.0, [] (Settings& s, float v) { s.toneHz = v; });
+    setup (output, -24.0, 6.0, 0.0, -0.8, [] (Settings& s, float v) { s.outputDb = v; });
+    mix.note = "dry -> ring";
+    tone.setTooltip ("A low-pass on the ring mod: tames the fizz");
+    startTimerHz (30);
+}
+void BlendPanel::refresh()
+{
+    const auto& s = ctx.proc.getSettings();
+    const auto amber = soundColours().c;
+    shown = ctx.rendered;
+    if (shown != nullptr && shown->audio.getNumSamples() > 0 && s.mode == 1)
+    {
+        wave.setAudio (&shown->audio, shown->sampleRate);
+        const double sr = shown->sampleRate, L = shown->audio.getNumSamples();
+        wave.colour = soundColours().a.interpolatedWith (soundColours().b, 0.5f);
+        wave.colourAfter = {};
+        wave.split = -1;
+        wave.snapToZero = s.snapZero;
+        wave.envColour = amber;
+        const double aS = s.envA * 0.001 * sr, dS = s.envD * 0.001 * sr, rS = s.envR * 0.001 * sr;
+        const double relStart = juce::jmax (aS + dS, L - rS);
+        wave.envelope = { { 0.0, 0.0f, false, {} }, { aS, 1.0f, true, "A" }, { aS + dS, s.envS, true, "D" }, { relStart, s.envS, true, "S" }, { L, 0.0f, false, "R" } };
+        if (! zoomedOnce) { wave.showAll(); wave.fitHeight(); zoomedOnce = true; }
+    }
+    else
+    {
+        wave.setAudio (nullptr, 44100.0);
+        wave.envelope.clear();
+        zoomedOnce = false;
+    }
+    keyMode.setSelected (s.keyAuto ? 0 : 1);
+    keyBox.setSelectedItemIndex (s.keyNote, juce::dontSendNotification);
+    keyBox.setEnabled (s.keyAuto);
+    how.setSelected (s.ringHow);
+    setKnob (attack, s.envA); setKnob (decay, s.envD); setKnob (sustain, s.envS); setKnob (release, s.envR);
+    setKnob (mix, s.ringMix); setKnob (tone, s.toneHz); setKnob (output, s.outputDb);
+    for (auto* k : { &attack, &decay, &sustain, &release, &mix, &tone, &output }) k->colour = amber;
+    loopButton.tinted = ctx.proc.loop.load();
+    loopButton.litColour = amber;
+    const auto nEdits = ctx.proc.getCombinedEdits().size();
+    clearEdits.setVisible (nEdits > 0);
+    clearEdits.setButtonText ("Clear " + juce::String ((int) nEdits) + (nEdits == 1 ? " edit" : " edits"));
+    resized();
+    repaint();
+}
+void BlendPanel::timerCallback()
+{
+    const bool playing = ctx.proc.isPreviewing() || ctx.proc.getPlayPosition() >= 0;
+    const auto label = juce::String::fromUTF8 (playing ? "\xe2\x96\xa0 Stop" : "\xe2\x96\xb6 Preview");
+    if (playButton.getButtonText() != label) { playButton.setButtonText (label); playButton.tinted = playing; playButton.litColour = soundColours().c; playButton.repaint(); }
+    if (shown == nullptr) return;
+    const double p = ctx.proc.getPlayPosition();
+    const double ph = p >= 0 ? p * shown->sampleRate : -1.0;
+    if (! juce::approximatelyEqual (ph, wave.playhead)) { wave.playhead = ph; wave.repaint(); }
+}
+void BlendPanel::paint (juce::Graphics& g)
+{
+    drawCard (g, getLocalBounds().toFloat(), juce::Colours::transparentBlack, true);
+    {
+        auto top = getLocalBounds().toFloat().removeFromTop (4.0f);
+        juce::ColourGradient grad (soundColours().a, top.getX(), 0.0f, soundColours().b, top.getRight(), 0.0f, false);
+        grad.addColour (0.5, soundColours().c);
+        g.setGradientFill (grad);
+        juce::Path p;
+        p.addRoundedRectangle (top.getX(), top.getY(), top.getWidth(), top.getHeight(), 4.0f, 4.0f, true, true, false, false);
+        g.fillPath (p);
+    }
+    auto h = header;
+    g.setColour (text());
+    g.setFont (heading (29.0f));
+    g.drawText ("BLEND SOUND", h.removeFromLeft (190), juce::Justification::centredLeft);
+    const auto& s = ctx.proc.getSettings();
+    juce::String info;
+    if (shown != nullptr && shown->audio.getNumSamples() > 0)
+    {
+        static const char* notes[] { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+        info << "Key " << (s.keyAuto ? notes[s.keyNote] : "as loaded") << "  |  A " << semisText (shown->info.shiftA) << "  |  B " << semisText (shown->info.shiftB)
+             << "  |  A x B over the whole sound  |  " << juce::String (shown->info.lengthS, 2) << " s  |  peak " << juce::String (shown->info.peakDb, 1) << " dB";
+        if (ctx.proc.isRendering()) info << "  |  rendering...";
+    }
+    const auto zoomInfo = wave.rangeText() + "  |  " + wave.zoomText();
+    const int zw = juce::GlyphArrangement::getStringWidthInt (mono (11.5f), zoomInfo) + 8;
+    g.setColour (dim());
+    g.setFont (mono (11.5f));
+    g.drawText (zoomInfo, zoomOut.getX() - zw - 8, h.getY(), zw, h.getHeight(), juce::Justification::centredRight);
+    g.drawText (info, h.withRight (zoomOut.getX() - zw - 24), juce::Justification::centredLeft, true);
+    auto wb = wave.getBounds().expanded (1).toFloat();
+    g.setColour (field());
+    g.fillRoundedRectangle (wb, 6.0f);
+    g.setColour (line());
+    g.drawRoundedRectangle (wb.reduced (0.5f), 6.0f, 1.0f);
+    if (shown == nullptr || shown->audio.getNumSamples() == 0)
+    {
+        g.setColour (dim());
+        g.setFont (body (14.0f));
+        g.drawText ("Load Sound A and Sound B: they are tuned and ring-modded together here.", wb, juce::Justification::centred);
+    }
+    g.setFont (mono (10.5f));
+    for (const auto& gr : groups)
+    {
+        g.setColour (dim());
+        g.drawText (gr.first, gr.second.getX(), controls.getY(), gr.second.getWidth() + 60, 13, juce::Justification::centredLeft);
+    }
+    g.setColour (line());
+    for (size_t i = 1; i < groups.size(); ++i) g.fillRect (groups[i].second.getX() - 11, controls.getY() + 6, 1, controls.getHeight() - 12);
+    const juce::String desc[] { "Both sounds multiplied: sum and difference tones, metallic and wide.",
+                                "AM: keeps more of A's own note, B moves its level.",
+                                "A x |B|: B folded, a grittier, octave-up bite." };
+    g.setColour (dim());
+    g.setFont (mono (11.0f));
+    g.drawFittedText (desc[juce::jlimit (0, 2, s.ringHow)], how.getX(), how.getBottom() + 6, how.getWidth(), 30, juce::Justification::topLeft, 2);
+}
+void BlendPanel::resized()
+{
+    auto r = getLocalBounds().reduced (16, 0).withTrimmedTop (12).withTrimmedBottom (10);
+    header = r.removeFromTop (40);
+    auto hb = header;
+    loopButton.setBounds (hb.removeFromRight (64).withSizeKeepingCentre (64, 28)); hb.removeFromRight (8);
+    playButton.setBounds (hb.removeFromRight (104).withSizeKeepingCentre (104, 28)); hb.removeFromRight (14);
+    fit.setBounds (hb.removeFromRight (44).withSizeKeepingCentre (44, 28)); hb.removeFromRight (6);
+    zoomIn.setBounds (hb.removeFromRight (30).withSizeKeepingCentre (30, 28)); hb.removeFromRight (6);
+    zoomOut.setBounds (hb.removeFromRight (30).withSizeKeepingCentre (30, 28));
+    r.removeFromTop (8);
+    controls = r.removeFromBottom (102);
+    r.removeFromBottom (8);
+    wave.setBounds (r.reduced (1));
+    if (clearEdits.isVisible()) clearEdits.setBounds (wave.getRight() - 120, wave.getY() + 6, 112, 24);
+    auto c = controls.withTrimmedTop (14);
+    groups.clear();
+    const int kw = 80;
+    auto env = c.removeFromLeft (kw * 4);
+    groups.push_back ({ "RING MOD ENVELOPE (ADSR)", env });
+    for (auto* k : { &attack, &decay, &sustain, &release }) k->setBounds (env.removeFromLeft (kw).reduced (2, 0));
+    c.removeFromLeft (22);
+    auto bl = c.removeFromLeft (kw * 3);
+    groups.push_back ({ "BLEND", bl });
+    for (auto* k : { &mix, &tone, &output }) k->setBounds (bl.removeFromLeft (kw).reduced (2, 0));
+    c.removeFromLeft (22);
+    auto hw = c.removeFromLeft (330);
+    groups.push_back ({ "HOW", hw });
+    how.setBounds (hw.withTrimmedTop (4).removeFromTop (30));
+    c.removeFromLeft (22);
+    auto key = c.removeFromLeft (200);
+    groups.push_back ({ "KEY", key });
+    keyMode.setBounds (key.removeFromTop (34).reduced (0, 4));
+    key.removeFromTop (6);
+    keyBox.setBounds (key.removeFromTop (30).withWidth (130));
 }
 
 // ---- EffectsPage --------------------------------------------------------------------------------------------------------------------
@@ -1200,9 +1483,9 @@ void EffectsPage::refresh()
         const bool first = strip.getViewEnd() <= 1.0;
         strip.setAudio (&shown->audio, shown->sampleRate);
         if (first) strip.showAll();
-        strip.split = shown->info.stitchSample;
-        strip.colour = soundColours()[hitIdx];
-        strip.colourAfter = soundColours()[1 - hitIdx];
+        strip.split = s.mode == 1 ? -1.0 : shown->info.stitchSample;
+        strip.colour = s.mode == 1 ? soundColours().a.interpolatedWith (soundColours().b, 0.5f) : soundColours()[hitIdx];
+        strip.colourAfter = s.mode == 1 ? juce::Colour() : soundColours()[1 - hitIdx];
     }
     else strip.setAudio (nullptr, 44100.0);
     const Chain* cs[] { &s.chainA, &s.chainB, &s.chainC };
@@ -1228,14 +1511,15 @@ void EffectsPage::paint (juce::Graphics& g)
     g.setColour (dim());
     g.setFont (mono (11.0f));
     auto sb = stripBox.reduced (14, 10).removeFromLeft (150);
-    g.drawText ("COMBINED SOUND", sb.removeFromTop (16), juce::Justification::centredLeft);
+    g.drawText (ctx.proc.getSettings().mode == 1 ? "BLEND SOUND" : "COMBINED SOUND", sb.removeFromTop (16), juce::Justification::centredLeft);
     if (shown != nullptr) g.drawText (juce::String (shown->info.lengthS, 2) + " s  |  peak " + juce::String (shown->info.peakDb, 1) + " dB", sb.removeFromTop (16), juce::Justification::centredLeft);
     auto wb = strip.getBounds().expanded (1).toFloat();
     g.setColour (field());
     g.fillRoundedRectangle (wb, 6.0f);
     // the three columns
     const auto& s = ctx.proc.getSettings();
-    const char* roles[] { s.swapped ? "THE BODY" : "THE HIT", s.swapped ? "THE HIT" : "THE BODY", "AFTER THE STITCH" };
+    const char* roles[] { s.mode == 1 ? "CARRIER" : (s.swapped ? "THE BODY" : "THE HIT"), s.mode == 1 ? "MODULATOR" : (s.swapped ? "THE HIT" : "THE BODY"),
+                          s.mode == 1 ? "AFTER THE BLEND" : "AFTER THE STITCH" };
     const char* names[] { "SOUND A", "SOUND B", "COMBINED SOUND" };
     const size_t counts[] { s.chainA.effects.size(), s.chainB.effects.size(), s.chainC.effects.size() };
     for (int i = 0; i < 3; ++i)
@@ -1922,6 +2206,14 @@ SettingsOverlay::SettingsOverlay (Context& c, std::function<void (float)> s, std
     editTheme.onClick = [this] { if (openThemeEditor) openThemeEditor(); };
     gate.onClick = [this] { ctx.proc.gate = ! ctx.proc.gate.load(); refreshPresets(); };
     snap.onClick = [this] { ctx.edit ([] (Settings& st) { st.snapZero = ! st.snapZero; }); refreshPresets(); };
+    tuneNew.textSize = 12.0f;
+    tuneNew.onClick = [this] { prefs().setValue ("tuneNew", ! prefs().getBoolValue ("tuneNew", true)); prefs().saveIfNeeded(); refreshPresets(); };
+    tuneNew.setTooltip ("On: every sound you load is detected and tuned (808s, basses). Off: sounds load as they are (drums, percussion)");
+    addAndMakeVisible (tuneNew);
+    for (auto* sg : { &keySel, &octaveSel, &fineSel }) addAndMakeVisible (*sg);
+    keySel.onChange = [this] (int k) { ctx.edit ([k] (Settings& st) { st.keyNote = k; }); };
+    octaveSel.onChange = [this] (int o) { ctx.edit ([o] (Settings& st) { st.octave = o; }); };
+    fineSel.onChange = [this] (int f) { ctx.edit ([f] (Settings& st) { st.wholeSemis = f == 1; }); };
     for (auto pct : { 75, 85, 100, 125, 150 })
     {
         auto b = std::make_unique<FlatButton> (juce::String (pct) + "%", soundColours().c);
@@ -1951,6 +2243,13 @@ void SettingsOverlay::refreshPresets()
         addAndMakeVisible (*b);
         presetButtons.push_back (std::move (b));
     }
+    const bool tn = prefs().getBoolValue ("tuneNew", true);
+    tuneNew.setButtonText (tn ? juce::String::fromUTF8 ("Tune new sounds to the key \xe2\x9c\x93") : "Tune new sounds to the key (off: as loaded)");
+    tuneNew.tinted = tn;
+    tuneNew.litColour = soundColours().c;
+    keySel.setSelected (ctx.proc.getSettings().keyNote);
+    octaveSel.setSelected (ctx.proc.getSettings().octave);
+    fineSel.setSelected (ctx.proc.getSettings().wholeSemis ? 1 : 0);
     gate.setButtonText (ctx.proc.gate.load() ? "Notes: hold to play (gate)" : "Notes: play to the end (one-shot)");
     gate.tinted = ctx.proc.gate.load();
     snap.setButtonText (ctx.proc.getSettings().snapZero ? juce::String::fromUTF8 ("Snap cuts to zero crossings \xe2\x9c\x93") : "Snap cuts to zero crossings (off)");
@@ -1995,6 +2294,12 @@ void SettingsOverlay::paint (juce::Graphics& g)
     g.drawText ("INTERFACE  the Triad theme (shared with Triad, Triad Time and Triad Split)", themeMenu.getX(), themeMenu.getY() - 20, 600, 14, juce::Justification::left);
     g.drawText ("WINDOW SIZE", sizeButtons[0]->getX(), sizeButtons[0]->getY() - 20, 200, 14, juce::Justification::left);
     g.drawText ("PLAYING", gate.getX(), gate.getY() - 20, 200, 14, juce::Justification::left);
+    g.drawText ("TUNING", tuneNew.getX(), tuneNew.getY() - 20, 200, 14, juce::Justification::left);
+    g.drawText ("KEY TO TUNE TO", keySel.getX() - 130, keySel.getY(), 124, keySel.getHeight(), juce::Justification::centredLeft);
+    g.drawText ("OCTAVE", octaveSel.getX() - 70, octaveSel.getY(), 64, octaveSel.getHeight(), juce::Justification::centredLeft);
+    g.drawText ("FINE TUNE", fineSel.getX() - 90, fineSel.getY(), 84, fineSel.getHeight(), juce::Justification::centredLeft);
+    g.drawText ("The STITCH and BLEND tabs each have AUTO | AS LOADED too, to switch one project without changing this default.",
+                tuneNew.getRight() + 14, tuneNew.getY(), 760, tuneNew.getHeight(), juce::Justification::centredLeft);
 }
 void SettingsOverlay::resized()
 {
@@ -2037,6 +2342,17 @@ void SettingsOverlay::resized()
     gate.setBounds (row2.removeFromLeft (290));
     row2.removeFromLeft (8);
     snap.setBounds (row2.removeFromLeft (280));
+    r.removeFromTop (34);
+    auto t1 = r.removeFromTop (32);
+    tuneNew.setBounds (t1.removeFromLeft (340));
+    r.removeFromTop (10);
+    auto t2 = r.removeFromTop (30);
+    t2.removeFromLeft (130);
+    keySel.setBounds (t2.removeFromLeft (480));
+    t2.removeFromLeft (90);
+    octaveSel.setBounds (t2.removeFromLeft (220));
+    t2.removeFromLeft (100);
+    fineSel.setBounds (t2.removeFromLeft (juce::jmin (300, t2.getWidth())));
 }
 void SettingsOverlay::mouseUp (const juce::MouseEvent& e)
 {

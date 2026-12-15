@@ -494,6 +494,17 @@ int WaveView::markerAt (float x) const
         if (markers[(size_t) i].draggable && ! markers[(size_t) i].ghost && std::abs (sampleToX (markers[(size_t) i].pos) - x) < 7.0f) return i;
     return -1;
 }
+juce::Point<float> WaveView::envToXY (const EnvPoint& p) const
+{
+    const auto r = plotArea();
+    return { sampleToX (p.pos), r.getY() + 10.0f + (1.0f - p.level) * (r.getHeight() - 20.0f) };
+}
+int WaveView::envPointAt (juce::Point<float> pt) const
+{
+    for (int i = (int) envelope.size() - 1; i >= 0; --i)
+        if (envelope[(size_t) i].draggable && envToXY (envelope[(size_t) i]).getDistanceFrom (pt) < 10.0f) return i;
+    return -1;
+}
 double WaveView::snapped (double s, bool freely) const
 {
     if (audio == nullptr) return s;
@@ -672,6 +683,41 @@ void WaveView::paint (juce::Graphics& g)
         juce::PathStrokeType (1.5f).createDashedStroke (d, p, dash, 2);
         g.setColour (f.colour.isTransparent() ? text().withAlpha (0.8f) : f.colour);
         g.fillPath (d);
+    }
+
+    // the envelope (BLEND's ADSR)
+    if (envelope.size() > 1)
+    {
+        juce::Path p, fill;
+        for (size_t i = 0; i < envelope.size(); ++i)
+        {
+            const auto q = envToXY (envelope[i]);
+            if (i == 0) { p.startNewSubPath (q); fill.startNewSubPath (q.x, r.getBottom() - 10.0f); }
+            p.lineTo (q); fill.lineTo (q);
+        }
+        fill.lineTo (envToXY (envelope.back()).x, r.getBottom() - 10.0f);
+        fill.closeSubPath();
+        g.setColour (envColour.withAlpha (0.09f));
+        g.fillPath (fill);
+        g.setColour (envColour);
+        g.strokePath (p, juce::PathStrokeType (2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        for (const auto& e : envelope)
+        {
+            if (e.label.isEmpty()) continue;
+            const auto q = envToXY (e);
+            g.setColour (field());
+            g.fillEllipse (q.x - 8.0f, q.y - 8.0f, 16.0f, 16.0f);
+            g.setColour (envColour);
+            g.drawEllipse (q.x - 8.0f, q.y - 8.0f, 16.0f, 16.0f, 2.0f);
+            g.setFont (mono (11.0f, true));
+            g.drawText (e.label, juce::Rectangle<float> (q.x - 8.0f, q.y - 8.0f, 16.0f, 16.0f), juce::Justification::centred);
+        }
+        if (envCaption.isNotEmpty() && envelope.size() > 2)
+        {
+            const auto q = envToXY (envelope[2]);
+            g.setFont (mono (11.0f, true));
+            g.drawText (envCaption, (int) q.x + 14, (int) q.y - 20, 400, 14, juce::Justification::left);
+        }
     }
 
     // the selection
@@ -890,6 +936,7 @@ void WaveView::mouseDown (const juce::MouseEvent& e)
     const float x = (float) e.x;
     panAnchor = e.x;
     panStart = viewStart;
+    if ((dragging = envPointAt (e.position)) >= 0) { dragMode = 6; return; }
     if ((dragging = markerAt (x)) >= 0) { dragMode = 1; return; }
     if (e.mods.isCommandDown() || (showRuler && e.y > getHeight() - 18)) { dragMode = 5; setMouseCursor (juce::MouseCursor::DraggingHandCursor); return; }
     if (hasSelection() && std::abs (sampleToX (selStart) - x) < 5.0f) { dragMode = 3; return; }
@@ -915,6 +962,16 @@ void WaveView::mouseDrag (const juce::MouseEvent& e)
         case 2: if (moved) { selStart = juce::jmin (anchor, snapped (here, e.mods.isAltDown())); selEnd = juce::jmax (anchor, snapped (here, e.mods.isAltDown())); repaint(); } return;
         case 3: { const double s = snapped (here, e.mods.isAltDown()); selStart = juce::jmin (s, selEnd); repaint(); return; }
         case 4: { const double s = snapped (here, e.mods.isAltDown()); selEnd = juce::jmax (s, selStart); repaint(); return; }
+        case 6:
+        {
+            const auto r = plotArea();
+            auto& p = envelope[(size_t) dragging];
+            p.pos = juce::jlimit (0.0, audio != nullptr ? (double) audio->getNumSamples() : 1.0, here);
+            p.level = juce::jlimit (0.0f, 1.0f, 1.0f - ((float) e.y - r.getY() - 10.0f) / juce::jmax (1.0f, r.getHeight() - 20.0f));
+            repaint();
+            if (onEnvMoved) onEnvMoved (dragging, p.pos, p.level);
+            return;
+        }
         case 5:
         {
             const double perPixel = (viewEnd - viewStart) / juce::jmax (1, getWidth());
@@ -941,6 +998,7 @@ void WaveView::mouseUp (const juce::MouseEvent& e)
 void WaveView::mouseMove (const juce::MouseEvent& e)
 {
     const float x = (float) e.x;
+    if (envPointAt (e.position) >= 0) { setMouseCursor (juce::MouseCursor::DraggingHandCursor); return; }
     if (markerAt (x) >= 0 || (hasSelection() && (std::abs (sampleToX (selStart) - x) < 5.0f || std::abs (sampleToX (selEnd) - x) < 5.0f)))
         setMouseCursor (juce::MouseCursor::LeftRightResizeCursor);
     else if (showRuler && e.y > getHeight() - 18) setMouseCursor (juce::MouseCursor::DraggingHandCursor);
