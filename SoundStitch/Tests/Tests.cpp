@@ -1486,6 +1486,280 @@ static int iconMotion (const juce::String& outDir)
     return 0;
 }
 
+
+// ---- Design language round 2: halo light only (no borders), the "on" colour from the buttons colour (opposite or brighter) --
+static int designRound2 (const juce::String& outDir)
+{
+    using namespace ss::ui;
+    juce::File dir (outDir); dir.createDirectory();
+    setLook (4);
+    soundColours().a = juce::Colour (0xffe4574e); soundColours().b = juce::Colour (0xff5fb3d9); soundColours().c = juce::Colour (0xffb466e0);
+    const auto hw = lookColour (soundColours().c);   // the buttons / hardware colour (Thomas: purple)
+    const auto opposite = juce::Colour::fromHSV (std::fmod (hw.getHue() + 0.5f, 1.0f), juce::jmin (1.0f, hw.getSaturation() * 1.05f), juce::jmax (0.85f, hw.getBrightness()), 1.0f);
+    const auto brighter = hw.withMultipliedSaturation (0.85f).brighter (0.45f);
+    const float k = 2.0f;
+    auto ease = [] (double t) { t = juce::jlimit (0.0, 1.0, t); return t * t * (3.0 - 2.0 * t); };
+    auto save = [&] (const juce::Image& im, const juce::File& f) { f.deleteFile(); juce::FileOutputStream o (f); juce::PNGImageFormat p; p.writeImageToStream (im, o); };
+    auto stroke = [] (float w) { return juce::PathStrokeType (w, juce::PathStrokeType::curved, juce::PathStrokeType::rounded); };
+    auto sineAt = [] (float x0, float x1, float y, float amp, float cycles = 1.0f, bool fade = false)
+    {
+        juce::Path p; p.startNewSubPath (x0, y);
+        for (int i = 1; i <= 64; ++i) { const float t = (float) i / 64.0f; p.lineTo (x0 + (x1 - x0) * t, y - std::sin (t * juce::MathConstants<float>::twoPi * cycles) * amp * (fade ? 1.0f - t * 0.55f : 1.0f)); }
+        return p;
+    };
+    auto folderPath = [] (juce::Rectangle<float> r)
+    {
+        juce::Path f;
+        f.startNewSubPath (r.getX(), r.getBottom()); f.lineTo (r.getX(), r.getY());
+        f.lineTo (r.getX() + r.getWidth() * 0.36f, r.getY()); f.lineTo (r.getX() + r.getWidth() * 0.46f, r.getY() + r.getHeight() * 0.16f);
+        f.lineTo (r.getRight(), r.getY() + r.getHeight() * 0.16f); f.lineTo (r.getRight(), r.getBottom()); f.closeSubPath();
+        return f;
+    };
+    auto floppyPath = [] (juce::Rectangle<float> r)
+    {
+        juce::Path f;
+        f.startNewSubPath (r.getX(), r.getY()); f.lineTo (r.getRight() - r.getWidth() * 0.2f, r.getY());
+        f.lineTo (r.getRight(), r.getY() + r.getHeight() * 0.2f); f.lineTo (r.getRight(), r.getBottom()); f.lineTo (r.getX(), r.getBottom()); f.closeSubPath();
+        return f;
+    };
+    // the shared language: a halo under it on hover (white), in the on colour when on; it grows a little on hover
+    struct St { double hover, on; juce::Colour onCol; };
+    auto colourOf = [&] (const St& st) { return juce::Colours::white.withAlpha ((float) (0.78 + 0.22 * st.hover)).interpolatedWith (st.onCol.brighter ((float) (0.2 * st.hover)), (float) st.on); };
+    auto halo = [&] (juce::Graphics& g, juce::Point<float> c, float r, const St& st)
+    {
+        if (st.hover > 0.01) drawGlow (g, c, r, juce::Colours::white, (float) (0.13 * st.hover * (1.0 - st.on)));
+        if (st.on > 0.01) drawGlow (g, c, r * 1.1f, st.onCol, (float) (0.26 * st.on + 0.08 * st.hover));
+    };
+    // ---- the icons, drawn at a state --------------------------------------------------------------------------------
+    auto drawLoad = [&] (juce::Graphics& g, juce::Point<float> c, float size, const St& st)
+    {
+        const float s = size * (float) (1.0 + 0.12 * st.hover), w = juce::jmax (1.5f, s * 0.06f);
+        halo (g, c, s * 1.05f, st);
+        const auto col = colourOf (st);
+        auto front = juce::Rectangle<float> (s * 0.84f, s * 0.64f).withCentre (c.translated (-s * 0.04f * (float) st.on, s * 0.05f * (float) st.on));
+        for (int layer = 2; layer >= 1; --layer)
+        {
+            const float off = (float) st.on * s * 0.09f * (float) layer;
+            if (off < 0.3f) continue;
+            g.setColour (col.withAlpha ((float) (0.5 - 0.15 * layer) * (float) st.on));
+            g.strokePath (folderPath (front.translated (off, -off)), stroke (w * 0.85f));
+        }
+        g.setColour (card()); g.fillPath (folderPath (front));
+        g.setColour (col); g.strokePath (folderPath (front), stroke (w));
+        g.strokePath (sineAt (front.getX() + front.getWidth() * 0.18f, front.getRight() - front.getWidth() * 0.18f, front.getY() + front.getHeight() * 0.6f, front.getHeight() * 0.18f, 2.0f, true), stroke (w * 0.9f));
+    };
+    auto drawPol = [&] (juce::Graphics& g, juce::Point<float> c, float size, const St& st)
+    {
+        const float s = size * (float) (1.0 + 0.12 * st.hover), w = juce::jmax (1.6f, s * 0.07f), amp = s * 0.3f;
+        halo (g, c, s * 1.05f, st);
+        const auto col = colourOf (st);
+        const float m = (float) (1.0 - 2.0 * st.on);
+        g.setColour (col.withAlpha (0.3f)); g.strokePath (sineAt (c.x - s * 0.44f, c.x + s * 0.44f, c.y, -amp * m), stroke (w * 0.8f));
+        g.setColour (col); g.strokePath (sineAt (c.x - s * 0.44f, c.x + s * 0.44f, c.y, amp * m), stroke (w));
+    };
+    auto drawFloppy = [&] (juce::Graphics& g, juce::Point<float> c, float size, const St& st)
+    {
+        const float s = size * (float) (1.0 + 0.12 * st.hover), w = juce::jmax (1.5f, s * 0.06f);
+        halo (g, c, s * 1.05f, st);
+        const auto col = colourOf (st);
+        auto front = juce::Rectangle<float> (s * 0.66f, s * 0.66f).withCentre (c.translated (-s * 0.04f * (float) st.on, s * 0.04f * (float) st.on));
+        for (int layer = 2; layer >= 1; --layer)   // saving: copies fade out behind it
+        {
+            const float off = (float) st.on * s * 0.09f * (float) layer;
+            if (off < 0.3f) continue;
+            g.setColour (col.withAlpha ((float) (0.5 - 0.15 * layer) * (float) st.on));
+            g.strokePath (floppyPath (front.translated (off, -off)), stroke (w * 0.85f));
+        }
+        g.setColour (card()); g.fillPath (floppyPath (front));
+        g.setColour (col); g.strokePath (floppyPath (front), stroke (w));
+        g.drawRect (juce::Rectangle<float> (front.getX() + front.getWidth() * 0.22f, front.getY(), front.getWidth() * 0.46f, front.getHeight() * 0.3f), w * 0.8f);
+        g.drawRoundedRectangle (juce::Rectangle<float> (front.getX() + front.getWidth() * 0.16f, front.getY() + front.getHeight() * 0.56f, front.getWidth() * 0.68f, front.getHeight() * 0.44f), 1.5f, w * 0.8f);
+    };
+    auto drawGear = [&] (juce::Graphics& g, juce::Point<float> c, float size, const St& st)
+    {
+        // hover: a little bigger; clicked: bigger again and turns a tooth's width
+        const float s = size * (float) (1.0 + 0.12 * st.hover + 0.18 * st.on), w = juce::jmax (1.5f, s * 0.06f);
+        halo (g, c, s * 1.0f, st);
+        const auto col = colourOf (st);
+        const float ro = s * 0.42f, ri = s * 0.31f, rot = (float) st.on * juce::MathConstants<float>::pi / 8.0f;
+        juce::Path p;
+        for (int i = 0; i < 32; ++i)
+        {
+            const float ang = juce::MathConstants<float>::twoPi * (float) i / 32.0f + rot;
+            const float rr = (i % 4 == 0 || i % 4 == 1) ? ro : ri;
+            const auto pt = juce::Point<float> (c.x + rr * std::sin (ang), c.y - rr * std::cos (ang));
+            if (i == 0) p.startNewSubPath (pt); else p.lineTo (pt);
+        }
+        p.closeSubPath();
+        g.setColour (col); g.strokePath (p, stroke (w));
+        g.drawEllipse (juce::Rectangle<float> (s * 0.3f, s * 0.3f).withCentre (c), w);
+    };
+    auto drawUndo = [&] (juce::Graphics& g, juce::Point<float> c, float size, const St& st, bool redo)
+    {
+        const float s = size * (float) (1.0 + 0.12 * st.hover), w = juce::jmax (1.5f, s * 0.07f);
+        halo (g, c, s * 0.95f, st);
+        auto r = juce::Rectangle<float> (s * 0.7f, s * 0.7f).withCentre (c);
+        auto X = [&] (float fx) { return redo ? r.getRight() - fx * r.getWidth() : r.getX() + fx * r.getWidth(); };
+        juce::Path p;
+        p.startNewSubPath (X (0.92f), r.getY() + r.getHeight() * 0.86f);
+        p.cubicTo (X (1.02f), r.getY() + r.getHeight() * 0.22f, X (0.42f), r.getY() + r.getHeight() * 0.10f, X (0.12f), r.getY() + r.getHeight() * 0.42f);
+        p.startNewSubPath (X (0.10f), r.getY() + r.getHeight() * 0.08f); p.lineTo (X (0.10f), r.getY() + r.getHeight() * 0.48f); p.lineTo (X (0.48f), r.getY() + r.getHeight() * 0.50f);
+        g.setColour (colourOf (st)); g.strokePath (p, stroke (w));
+    };
+    // a clickable word: a halo behind the word on hover (it grows a touch and brightens); selected / on: lit in the on colour
+    auto drawWord = [&] (juce::Graphics& g, juce::Rectangle<float> r, const juce::String& word, float size, const St& st)
+    {
+        halo (g, r.getCentre(), r.getWidth() * 0.62f, st);
+        g.setColour (st.on > 0.5 ? st.onCol.brighter (0.15f) : juce::Colours::white.withAlpha ((float) (0.62 + 0.38 * st.hover)));
+        g.setFont (body (size * (float) (1.0 + 0.06 * st.hover), st.on > 0.5 || st.hover > 0.5));
+        g.drawText (word, r.toNearestInt(), juce::Justification::centred);
+    };
+    // ---- 1) states sheet: every icon at rest / hovered / on (opposite colour) / on (brighter tone) -------------------
+    {
+        const int W = 1320, H = 1060;
+        juce::Image im (juce::Image::ARGB, (int) (W * k), (int) (H * k), true);
+        juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (k));
+        g.fillAll (page());
+        g.setColour (text()); g.setFont (heading (24.0f));
+        g.drawText ("Halo light only: no borders. On = the buttons colour's opposite, or a brighter tone of it", 40, 22, 1240, 30, juce::Justification::left);
+        const char* cols[] { "as it sits", "hovered", "on: opposite colour", "on: brighter tone" };
+        for (int i = 0; i < 4; ++i) { g.setColour (dim()); g.setFont (mono (12.0f)); g.drawText (cols[i], 220 + i * 270, 64, 250, 18, juce::Justification::centred); }
+        const char* rows[] { "load a sound", "polarity", "save preset", "settings", "undo", "a word (Advanced)" };
+        for (int row = 0; row < 6; ++row)
+        {
+            const float y = 92.0f + row * 156.0f;
+            g.setColour (text()); g.setFont (body (15.0f, true)); g.drawText (rows[row], 40, (int) y + 52, 170, 30, juce::Justification::left);
+            for (int i = 0; i < 4; ++i)
+            {
+                auto cell = juce::Rectangle<float> (220.0f + i * 270.0f, y, 250.0f, 140.0f);
+                g.setColour (card()); g.fillRoundedRectangle (cell, 14.0f);
+                const St st { i == 1 ? 1.0 : 0.0, i >= 2 ? 1.0 : 0.0, i == 3 ? brighter : opposite };
+                const auto c = cell.getCentre();
+                switch (row)
+                {
+                    case 0: drawLoad (g, c, 74.0f, st); break;
+                    case 1: drawPol (g, c, 74.0f, st); break;
+                    case 2: drawFloppy (g, c, 74.0f, st); break;
+                    case 3: drawGear (g, c, 66.0f, st); break;
+                    case 4: drawUndo (g, c, 64.0f, st, false); break;
+                    default: drawWord (g, cell.withSizeKeepingCentre (160, 40), "Advanced", 17.0f, st); break;
+                }
+            }
+        }
+        g.setColour (dim()); g.setFont (body (12.5f));
+        g.drawText ("Buttons colour here: your purple.  Its opposite is the yellow-green; the brighter tone is a lighter purple.  Later: a Button A / Button B colour pair in the settings.", 40, H - 34, 1240, 20, juce::Justification::left);
+        save (im, dir.getChildFile ("Design 1 - icon states.png"));
+    }
+    // ---- 2) the top bar: words and icons, no boxes (rest; and with things hovered / on) -------------------------------
+    auto topBar = [&] (juce::Graphics& g, juce::Rectangle<float> bar, int hovered, bool polOn, double t)
+    {
+        juce::ignoreUnused (t);
+        g.setColour (page()); g.fillRect (bar);
+        // logo + name
+        g.setColour (soundColours().a); g.fillRoundedRectangle (bar.getX() + 22, bar.getCentreY() - 8, 24, 6, 3);
+        g.setColour (soundColours().b); g.fillRoundedRectangle (bar.getX() + 30, bar.getCentreY() + 2, 24, 6, 3);
+        g.setColour (text()); g.setFont (heading (24.0f)); g.drawText ("Sound Stitch", (int) bar.getX() + 66, (int) bar.getY(), 180, (int) bar.getHeight(), juce::Justification::centredLeft);
+        g.setColour (dim()); g.setFont (body (12.0f)); g.drawText ("V10", (int) bar.getX() + 220, (int) bar.getY() + 3, 40, (int) bar.getHeight(), juce::Justification::centredLeft);
+        // tabs as words: the selected one lit
+        const char* tabs[] { "Stitch", "Blend", "Effects" };
+        for (int i = 0; i < 3; ++i)
+            drawWord (g, juce::Rectangle<float> (300.0f + i * 110.0f, bar.getY() + 10, 96, bar.getHeight() - 20), tabs[i], 17.0f, St { hovered == 10 + i ? 1.0 : 0.0, i == 0 ? 1.0 : 0.0, opposite });
+        float x = bar.getRight() - 40;
+        auto place = [&] (float wdt) { x -= wdt; const auto r = juce::Rectangle<float> (x, bar.getY(), wdt, bar.getHeight()); x -= 14; return r; };
+        auto r = place (34); drawGear (g, r.getCentre(), 30.0f, St { hovered == 1 ? 1.0 : 0.0, 0.0, opposite });
+        r = place (60); drawWord (g, r, "HQ 2x", 14.5f, St { hovered == 2 ? 1.0 : 0.0, 0.0, opposite });
+        r = place (34); drawFloppy (g, r.getCentre(), 30.0f, St { hovered == 3 ? 1.0 : 0.0, 0.0, opposite });
+        r = place (170);   // preset: < name >
+        {
+            const St st { hovered == 4 ? 1.0 : 0.0, 0.0, opposite };
+            halo (g, r.getCentre(), r.getWidth() * 0.55f, st);
+            g.setColour (juce::Colours::white.withAlpha ((float) (0.5 + 0.3 * st.hover))); g.setFont (body (16.0f));
+            g.drawText ("<", r.withWidth (20).toNearestInt(), juce::Justification::centred);
+            g.drawText (">", r.withTrimmedLeft (r.getWidth() - 20).toNearestInt(), juce::Justification::centred);
+            g.setColour (juce::Colours::white.withAlpha ((float) (0.78 + 0.22 * st.hover))); g.setFont (body (15.0f * (float) (1.0 + 0.05 * st.hover), st.hover > 0.5));
+            g.drawText ("Init", r.reduced (24, 0).toNearestInt(), juce::Justification::centred);
+        }
+        r = place (30); drawUndo (g, r.getCentre(), 28.0f, St { hovered == 5 ? 1.0 : 0.0, 0.0, opposite }, true);
+        r = place (30); drawUndo (g, r.getCentre(), 28.0f, St { hovered == 6 ? 1.0 : 0.0, 0.0, opposite }, false);
+        r = place (100); drawWord (g, r, "Advanced", 15.0f, St { hovered == 7 ? 1.0 : 0.0, 0.0, opposite });
+        juce::ignoreUnused (polOn);
+    };
+    // a card header strip under it (Sound A): name, volume word, the Auto tag as a word, key, polarity, - +, load
+    auto cardHeader = [&] (juce::Graphics& g, juce::Rectangle<float> h, int hovered, bool polOn, bool loadOn)
+    {
+        g.setColour (card()); g.fillRoundedRectangle (h, 16.0f);
+        g.setColour (soundColours().a); g.setFont (heading (26.0f)); g.drawText ("Sound A", (int) h.getX() + 20, (int) h.getY(), 140, (int) h.getHeight(), juce::Justification::centredLeft);
+        g.setColour (text()); g.setFont (body (16.5f, true)); g.drawText ("808 - SKYCORE EXODiA", (int) h.getX() + 140, (int) h.getY(), 260, (int) h.getHeight(), juce::Justification::centredLeft);
+        float x = h.getRight() - 16;
+        auto place = [&] (float wdt) { x -= wdt; const auto r = juce::Rectangle<float> (x, h.getY(), wdt, h.getHeight()); x -= 10; return r; };
+        auto r = place (40); drawLoad (g, r.getCentre(), 32.0f, St { hovered == 1 ? 1.0 : 0.0, loadOn ? 1.0 : 0.0, opposite });
+        r = place (22); drawWord (g, r, "+", 22.0f, St { hovered == 2 ? 1.0 : 0.0, 0.0, opposite });
+        r = place (22); drawWord (g, r, juce::String::fromUTF8 ("\xe2\x88\x92"), 22.0f, St { hovered == 3 ? 1.0 : 0.0, 0.0, opposite });
+        r = place (44); drawPol (g, r.getCentre(), 34.0f, St { hovered == 4 ? 1.0 : 0.0, polOn ? 1.0 : 0.0, opposite });
+        r = place (70);
+        g.setColour (text().withAlpha (0.85f)); g.setFont (mono (12.0f, true)); g.drawText (juce::String::fromUTF8 ("C1 \xe2\x86\x92 D#1"), r.withHeight (r.getHeight() / 2 + 2).withTrimmedTop (4).toNearestInt(), juce::Justification::centredRight);
+        g.setColour (dim()); g.setFont (mono (10.5f)); g.drawText ("+3.1 st", r.withTrimmedTop (r.getHeight() / 2).toNearestInt(), juce::Justification::centredRight);
+        r = place (96); drawWord (g, r, "Set by hand", 13.5f, St { hovered == 5 ? 1.0 : 0.0, 0.0, opposite });
+        r = place (110);
+        g.setColour (soundColours().a); g.drawEllipse (juce::Rectangle<float> (26, 26).withCentre ({ r.getX() + 16, r.getCentreY() }), 2.0f);
+        g.setColour (dim()); g.setFont (body (11.0f)); g.drawText ("Volume", (int) r.getX() + 36, (int) r.getY() + 8, 70, 14, juce::Justification::left);
+        g.setColour (text()); g.setFont (body (13.0f, true)); g.drawText ("+12.0 dB", (int) r.getX() + 36, (int) r.getY() + 24, 80, 16, juce::Justification::left);
+    };
+    {
+        const int W = 1440, H = 520;
+        juce::Image im (juce::Image::ARGB, (int) (W * k), (int) (H * k), true);
+        juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (k));
+        g.fillAll (page());
+        g.setColour (dim()); g.setFont (mono (12.0f));
+        g.drawText ("At rest: words and icons, nothing boxed", 24, 8, 600, 16, juce::Justification::left);
+        topBar (g, { 0.0f, 26.0f, (float) W, 62.0f }, 0, false, 0);
+        cardHeader (g, { 18.0f, 96.0f, 1000.0f, 56.0f }, 0, false, false);
+        g.setColour (dim()); g.drawText ("Hovered: the save icon and the Set by hand word (the halo, a touch bigger and brighter)", 24, 178, 900, 16, juce::Justification::left);
+        topBar (g, { 0.0f, 196.0f, (float) W, 62.0f }, 3, false, 0);
+        cardHeader (g, { 18.0f, 266.0f, 1000.0f, 56.0f }, 5, false, false);
+        g.setColour (dim()); g.drawText ("On: polarity flipped and the sound browser open (the opposite colour), the gear hovered", 24, 348, 900, 16, juce::Justification::left);
+        topBar (g, { 0.0f, 366.0f, (float) W, 62.0f }, 1, false, 0);
+        cardHeader (g, { 18.0f, 436.0f, 1000.0f, 56.0f }, 0, true, true);
+        save (im, dir.getChildFile ("Design 2 - top bar and card header.png"));
+    }
+    // ---- 3) GIFs: each icon: rest, hover in, click on, hold, click off, hover out ---------------------------------------
+    const char* names[] { "load", "polarity", "save", "settings" };
+    for (int which = 0; which < 4; ++which)
+    {
+        auto fdir = dir.getChildFile (names[which]); fdir.createDirectory();
+        const int FW = 820, FH = 300, frames = 165;
+        for (int fr = 0; fr < frames; ++fr)
+        {
+            const double t = fr / 30.0;
+            const double hover = ease ((t - 0.5) / 0.35) * (1.0 - ease ((t - 4.6) / 0.35));
+            const double on = ease ((t - 1.3) / 0.42) * (1.0 - ease ((t - 3.2) / 0.42));
+            juce::Image im (juce::Image::ARGB, (int) (FW * k), (int) (FH * k), true);
+            juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (k));
+            g.fillAll (page());
+            for (int v = 0; v < 2; ++v)   // left: the opposite colour, right: a brighter tone
+            {
+                auto cell = juce::Rectangle<float> (20.0f + v * 400.0f, 20.0f, 380.0f, FH - 40.0f);
+                g.setColour (card()); g.fillRoundedRectangle (cell, 18.0f);
+                const St st { hover, on, v == 0 ? opposite : brighter };
+                const auto c = cell.getCentre().translated (0, -12);
+                switch (which)
+                {
+                    case 0: drawLoad (g, c, 110.0f, st); break;
+                    case 1: drawPol (g, c, 110.0f, st); break;
+                    case 2: drawFloppy (g, c, 110.0f, st); break;
+                    default: drawGear (g, c, 96.0f, st); break;
+                }
+                g.setColour (dim()); g.setFont (mono (12.0f));
+                g.drawText (v == 0 ? "on: opposite colour" : "on: brighter tone", cell.withTop (cell.getBottom() - 36).toNearestInt(), juce::Justification::centred);
+            }
+            auto f = fdir.getChildFile ("f_" + juce::String (fr).paddedLeft ('0', 4) + ".png");
+            save (im, f);
+        }
+    }
+    std::cout << "design round 2 -> " << dir.getFullPathName() << std::endl;
+    return 0;
+}
+
 int main (int argc, char** argv)
 {
     if (argc > 2 && juce::String (argv[1]) == "--analyse")
@@ -1498,6 +1772,7 @@ int main (int argc, char** argv)
     if (argc > 3 && juce::String (argv[1]) == "--null") return nullFiles (argv[2], argv[3]);
     if (argc > 4 && juce::String (argv[1]) == "--looks") return lookShots (argv[2], argv[3], argv[4]);
     if (argc > 2 && juce::String (argv[1]) == "--icons") { juce::ScopedJuceInitialiser_GUI gui; return iconSheet (argv[2]); }
+    if (argc > 2 && juce::String (argv[1]) == "--design2") { juce::ScopedJuceInitialiser_GUI gui; return designRound2 (argv[2]); }
     if (argc > 2 && juce::String (argv[1]) == "--icon-motion") { juce::ScopedJuceInitialiser_GUI gui; return iconMotion (argv[2]); }
     if (argc > 4 && juce::String (argv[1]) == "--motion") return motionShots (argv[2], argv[3], argv[4]);
     if (argc > 4 && juce::String (argv[1]) == "--motion6") return motion6 (argv[2], argv[3], argv[4]);
