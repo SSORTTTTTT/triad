@@ -3607,6 +3607,381 @@ static int iconExplore4 (const juce::String& outDir)
     return 0;
 }
 
+// ---- Icon round 5: real kick + 808 stitches (sliding seam), slow neon blend (scan / two into one), rack lights, stacking ADSR, slow preset light ----
+static void neonStroke (juce::Graphics& g, const juce::Path& p, juce::Colour c, float w, float glow)
+{
+    if (glow > 0.0f)
+    {
+        g.setColour (c.withAlpha (0.08f * glow)); g.strokePath (p, strk (w * 5.0f));
+        g.setColour (c.withAlpha (0.16f * glow)); g.strokePath (p, strk (w * 2.8f));
+    }
+    g.setColour (c); g.strokePath (p, strk (w));
+}
+static int iconExplore5 (const juce::String& outDir)
+{
+    using namespace ss::ui;
+    juce::File dir (outDir); dir.createDirectory();
+    setLook (4);
+    soundColours().a = juce::Colour (0xffe4574e); soundColours().b = juce::Colour (0xff5fb3d9); soundColours().c = juce::Colour (0xffb466e0);
+    const auto A = lookColour (soundColours().a), B = lookColour (soundColours().b), C = lookColour (soundColours().c);
+    const float k = 2.0f, PI = juce::MathConstants<float>::pi, PI2 = juce::MathConstants<float>::twoPi;
+    auto save = [&] (const juce::Image& im, const juce::File& f) { f.deleteFile(); juce::FileOutputStream o (f); juce::PNGImageFormat p; p.writeImageToStream (im, o); };
+    auto ease = [] (double t) { t = juce::jlimit (0.0, 1.0, t); return t * t * (3.0 - 2.0 * t); };
+    auto tA = [&] (juce::Colour c) { return c.interpolatedWith (A, 0.45f); };
+    auto tB = [&] (juce::Colour c) { return c.interpolatedWith (B, 0.45f); };
+
+    // ================= STITCH: a real kick (pitch drops fast, a click at the front) into an 808 (long, low, fading) =================
+    // the kick over u 0..1: about 3.5 cycles, its pitch sweeping down, loud and decaying
+    auto kickV = [] (float u, float cyc = 3.6f) { const float ph = cyc * (0.55f * u + 0.45f * (1.0f - std::exp (-u * 4.0f)) / (1.0f - std::exp (-4.0f))); return std::sin (ph * juce::MathConstants<float>::twoPi) * (1.0f - 0.45f * u) + (u < 0.04f ? 0.25f * (1.0f - u / 0.04f) : 0.0f); };
+    auto e808 = [] (float u, float cyc, float ph) { return std::sin ((u * cyc + ph) * juce::MathConstants<float>::twoPi) * 0.55f * (1.0f - 0.55f * u); };
+    // where the seam sits: still at rest, sliding back and forth when hovered
+    auto seamAt = [&] (double t) { const double hv = ease (t / 0.3); return 0.42f + (float) (hv * 0.12 * std::sin (juce::jmax (0.0, t - 0.3) * PI2 / 2.6)); };
+    struct Kit { float x0, xs, x1, y, amp; };
+    auto kit = [&] (juce::Rectangle<float> r, double t) { return Kit { r.getX() + r.getWidth() * 0.04f, r.getX() + r.getWidth() * seamAt (t), r.getRight() - r.getWidth() * 0.04f, r.getCentreY(), r.getHeight() * 0.42f }; };
+    auto kickPath = [&] (const Kit& q) { return fnPath (q.x0, q.xs, q.y, q.amp, [&] (float u) { return kickV (u); }, 120); };
+    auto bassPath = [&] (const Kit& q, double t) { const float w = (q.x1 - q.xs) / (q.x1 - q.x0); return fnPath (q.xs, q.x1, q.y, q.amp, [&] (float u) { return e808 (u, 2.2f * w, (float) (t * 0.15)); }, 120); };
+    auto mirrorFill = [&] (float x0, float x1, float y, float amp, std::function<float (float)> env)
+    {
+        juce::Path p; p.startNewSubPath (x0, y);
+        for (int i = 0; i <= 60; ++i) { const float u = (float) i / 60.0f; p.lineTo (x0 + (x1 - x0) * u, y - env (u) * amp); }
+        for (int i = 60; i >= 0; --i) { const float u = (float) i / 60.0f; p.lineTo (x0 + (x1 - x0) * u, y + env (u) * amp); }
+        p.closeSubPath(); return p;
+    };
+    auto solidSeam = [&] (juce::Graphics& g, juce::Rectangle<float> r, float x, juce::Colour c, float w) { g.setColour (c); g.drawLine (x, r.getY() + r.getHeight() * 0.04f, x, r.getBottom() - r.getHeight() * 0.04f, w); };
+    auto dashSeam = [&] (juce::Graphics& g, juce::Rectangle<float> r, float x, juce::Colour c, double t)
+    {
+        juce::Path l; l.startNewSubPath (x, r.getY() - 6); l.lineTo (x, r.getBottom() + 6);
+        juce::Path d; const float dash[] { 3.0f, 3.0f }; juce::PathStrokeType (1.6f).createDashedStroke (d, l, dash, 2);
+        juce::Graphics::ScopedSaveState s (g); g.reduceClipRegion (r.toNearestInt());
+        g.setColour (c); g.fillPath (d, juce::AffineTransform::translation (0, std::fmod ((float) t * 8.0f, 6.0f)));   // the dashes run slowly down
+    };
+    std::vector<std::pair<juce::String, IconFn>> stitch {
+        { "1  kick + 808, solid seam", [&] (auto& g, auto r, auto c, double t) { const auto q = kit (r, t); const float w = r.getWidth() * 0.04f;
+            g.setColour (tA (c)); g.strokePath (kickPath (q), strk (w)); g.setColour (tB (c)); g.strokePath (bassPath (q, t), strk (w)); solidSeam (g, r, q.xs, c, r.getWidth() * 0.032f); } },
+        { "2  kick + 808, dashed seam", [&] (auto& g, auto r, auto c, double t) { const auto q = kit (r, t); const float w = r.getWidth() * 0.04f;
+            g.setColour (A.interpolatedWith (c, 0.25f)); g.strokePath (kickPath (q), strk (w)); g.setColour (B.interpolatedWith (c, 0.25f)); g.strokePath (bassPath (q, t), strk (w)); dashSeam (g, r, q.xs, c, t); } },
+        { "3  filled kick, line 808", [&] (auto& g, auto r, auto c, double t) { const auto q = kit (r, t);
+            g.setColour (tA (c).withAlpha (0.85f)); g.fillPath (mirrorFill (q.x0, q.xs, q.y, q.amp, [] (float u) { return (u < 0.04f ? u / 0.04f : 1.0f) * (1.0f - 0.5f * u); }));
+            g.setColour (tB (c)); g.strokePath (bassPath (q, t), strk (r.getWidth() * 0.04f)); solidSeam (g, r, q.xs, c, 1.8f); } },
+        { "4  both filled, like a clip", [&] (auto& g, auto r, auto c, double t) { const auto q = kit (r, t);
+            g.setColour (tA (c).withAlpha (0.85f)); g.fillPath (mirrorFill (q.x0, q.xs, q.y, q.amp, [] (float u) { return (u < 0.04f ? u / 0.04f : 1.0f) * (1.0f - 0.45f * u); }));
+            g.setColour (tB (c).withAlpha (0.85f)); g.fillPath (mirrorFill (q.xs, q.x1, q.y, q.amp, [] (float u) { return 0.55f * (1.0f - 0.7f * u); }));
+            solidSeam (g, r, q.xs, c, 1.8f); } },
+        { "5  waveform inside its outline", [&] (auto& g, auto r, auto c, double t) { const auto q = kit (r, t);
+            g.setColour (tA (c).withAlpha (0.3f)); g.fillPath (mirrorFill (q.x0, q.xs, q.y, q.amp * 1.05f, [] (float u) { return 1.0f - 0.45f * u; }));
+            g.setColour (tB (c).withAlpha (0.3f)); g.fillPath (mirrorFill (q.xs, q.x1, q.y, q.amp * 1.05f, [] (float u) { return 0.55f * (1.0f - 0.55f * u); }));
+            g.setColour (tA (c)); g.strokePath (kickPath (q), strk (r.getWidth() * 0.03f)); g.setColour (tB (c)); g.strokePath (bassPath (q, t), strk (r.getWidth() * 0.03f));
+            solidSeam (g, r, q.xs, c, 1.6f); } },
+        { "6  one line, colour turns at a glowing dot", [&] (auto& g, auto r, auto c, double t) { const auto q = kit (r, t); const float w = r.getWidth() * 0.042f;
+            g.setColour (tA (c)); g.strokePath (kickPath (q), strk (w)); g.setColour (tB (c)); g.strokePath (bassPath (q, t), strk (w));
+            drawGlow (g, { q.xs, q.y }, r.getWidth() * 0.2f, c, 0.3f); g.setColour (c); g.fillEllipse (juce::Rectangle<float> (r.getWidth() * 0.09f, r.getWidth() * 0.09f).withCentre ({ q.xs, q.y })); } },
+        { "7  bars, colour split at the seam", [&] (auto& g, auto r, auto c, double t) { const auto q = kit (r, t); const int n = 16;
+            for (int i = 0; i < n; ++i)
+            {
+                const float u = ((float) i + 0.5f) / (float) n, x = q.x0 + (q.x1 - q.x0) * u, ku = (x - q.x0) / (q.xs - q.x0), bu = (x - q.xs) / (q.x1 - q.xs);
+                const bool kickPart = x < q.xs; const float h = kickPart ? (1.0f - 0.45f * ku) * (0.75f + 0.25f * std::abs (std::sin (ku * 9.0f))) : 0.55f * (1.0f - 0.6f * bu);
+                g.setColour (kickPart ? tA (c) : tB (c)); g.fillRoundedRectangle (juce::Rectangle<float> ((q.x1 - q.x0) / (float) n * 0.55f, q.amp * 2.0f * h).withCentre ({ x, q.y }), 1.5f);
+            }
+            solidSeam (g, r, q.xs, c, 1.8f); } },
+        { "8  crossfade X at the seam", [&] (auto& g, auto r, auto c, double t) { const auto q = kit (r, t); const float w = r.getWidth() * 0.04f, xf = r.getWidth() * 0.06f;
+            g.setColour (tA (c)); g.strokePath (kickPath (q), strk (w)); g.setColour (tB (c)); g.strokePath (bassPath (q, t), strk (w));
+            g.setColour (c.withAlpha (0.8f)); g.drawLine (q.xs - xf, r.getY() + r.getHeight() * 0.08f, q.xs + xf, r.getBottom() - r.getHeight() * 0.08f, 1.4f); g.drawLine (q.xs - xf, r.getBottom() - r.getHeight() * 0.08f, q.xs + xf, r.getY() + r.getHeight() * 0.08f, 1.4f); } },
+        { "9  seam with markers top and bottom", [&] (auto& g, auto r, auto c, double t) { const auto q = kit (r, t); const float w = r.getWidth() * 0.04f, m = r.getWidth() * 0.06f;
+            g.setColour (tA (c)); g.strokePath (kickPath (q), strk (w)); g.setColour (tB (c)); g.strokePath (bassPath (q, t), strk (w));
+            g.setColour (c.withAlpha (0.6f)); g.drawLine (q.xs, r.getY() + m, q.xs, r.getBottom() - m, 1.2f);
+            g.setColour (c); juce::Path tri; tri.addTriangle (q.xs - m, r.getY(), q.xs + m, r.getY(), q.xs, r.getY() + m * 1.2f); tri.addTriangle (q.xs - m, r.getBottom(), q.xs + m, r.getBottom(), q.xs, r.getBottom() - m * 1.2f); g.fillPath (tri); } },
+        { "10  kick bright, 808 glowing tail", [&] (auto& g, auto r, auto c, double t) { const auto q = kit (r, t); const float w = r.getWidth() * 0.04f;
+            g.setColour (tA (c)); g.strokePath (kickPath (q), strk (w));
+            neonStroke (g, bassPath (q, t), tB (c), w, 1.0f);
+            solidSeam (g, r, q.xs, c, r.getWidth() * 0.03f); } },
+    };
+
+    // ================= BLEND: back to round 3's 7 (wavetable scanning line) and 10 (two waves becoming one), slower, neon =================
+    // slow: a full scan takes ~4 s; the lit frame has a neon glow and the ones it leaves fade back slowly, like a sign cooling
+    auto scanFrames = [&] (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, double t, int nf, bool line, bool mutate)
+    {
+        const float s = t > 0 ? (float) std::fmod (t * (double) nf / 4.0, (double) nf) : 0.0f;
+        for (int f = nf - 1; f >= 0; --f)
+        {
+            // how lit this frame is: full when the scan is on it, then a slow tail fading back (behind the scan)
+            float d = s - (float) f; if (d < 0) d += (float) nf;
+            const float lit = t > 0 ? (d < 1.0f ? 1.0f - 0.3f * d : juce::jmax (0.0f, 0.7f * (1.0f - (d - 1.0f) / 2.2f))) : (f == 0 ? 1.0f : 0.0f);
+            const float o = (float) f * r.getWidth() * 0.055f;
+            const float m = (float) f * 0.6f + (mutate ? (float) t * 0.25f : 0.0f);
+            const auto p = morphP (r.getX() + r.getWidth() * 0.02f + o, r.getRight() - r.getWidth() * 0.24f + o, r.getCentreY() + r.getHeight() * 0.14f - o, r.getHeight() * 0.2f, 1.0f, m);
+            const auto col = c.withAlpha (0.18f + 0.82f * lit).interpolatedWith (C.brighter (0.3f), 0.45f * lit);
+            neonStroke (g, p, col, r.getWidth() * (0.024f + 0.014f * lit), lit);
+        }
+        if (line && t > 0)
+        {
+            const float x = r.getX() + r.getWidth() * (0.06f + 0.7f * (float) std::fmod (t / 4.0, 1.0));
+            g.setColour (C.withAlpha (0.5f)); g.drawLine (x, r.getBottom() - r.getHeight() * 0.04f, x + r.getWidth() * 0.22f, r.getY() + r.getHeight() * 0.2f, 1.4f);
+        }
+    };
+    // two waves into one: slow scroll, a clean curved join, the result glows and its glow breathes slowly
+    auto twoIntoOne = [&] (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, double t, int style)
+    {
+        const float x0 = r.getX() + r.getWidth() * 0.06f, x1 = r.getRight() - r.getWidth() * 0.06f, mid = x0 + (x1 - x0) * 0.42f;
+        const float ph = (float) (t * 0.25), m = 0.8f + (float) (t * 0.35);
+        const float yA = r.getCentreY() - r.getHeight() * 0.2f, yB = r.getCentreY() + r.getHeight() * 0.2f, ja = mid + r.getWidth() * 0.09f;
+        const float breathe = t > 0 ? 0.55f + 0.45f * std::sin ((float) t * PI2 / 3.0f) : 0.6f;
+        float aA = 1.0f, aB = 1.0f;
+        if (style == 2 && t > 0) { aA = 0.5f + 0.5f * std::sin ((float) t * PI2 / 3.0f); aB = 1.5f - aA; }
+        g.setColour (A.interpolatedWith (c, 0.3f).withAlpha (aA)); g.strokePath (morphP (x0, mid, yA, r.getHeight() * 0.12f, 1.0f, 0.0f, ph), strk (r.getWidth() * (style == 1 ? 0.026f : 0.035f)));
+        g.setColour (B.interpolatedWith (c, 0.3f).withAlpha (aB)); g.strokePath (morphP (x0, mid, yB, r.getHeight() * 0.12f, 1.0f, 1.0f, ph), strk (r.getWidth() * (style == 1 ? 0.026f : 0.035f)));
+        g.setColour (c.withAlpha (0.4f));
+        if (style == 0) { g.drawLine (mid + 2, yA, ja, r.getCentreY(), 1.2f); g.drawLine (mid + 2, yB, ja, r.getCentreY(), 1.2f); }
+        else { juce::Path j; j.startNewSubPath (mid + 1, yA); j.quadraticTo (ja - 2, yA, ja, r.getCentreY()); j.startNewSubPath (mid + 1, yB); j.quadraticTo (ja - 2, yB, ja, r.getCentreY()); g.strokePath (j, strk (1.2f)); }
+        neonStroke (g, morphP (ja, x1, r.getCentreY(), r.getHeight() * 0.3f, 1.0f, m, ph), C.interpolatedWith (c, 0.3f), r.getWidth() * 0.045f, breathe);
+    };
+    std::vector<std::pair<juce::String, IconFn>> blend {
+        { "1  scan (7): slow, neon fading back", [&] (auto& g, auto r, auto c, double t) { scanFrames (g, r, c, t, 5, false, false); } },
+        { "2  scan + slow scan line", [&] (auto& g, auto r, auto c, double t) { scanFrames (g, r, c, t, 5, true, false); } },
+        { "3  scan, frames slowly reshaping", [&] (auto& g, auto r, auto c, double t) { scanFrames (g, r, c, t, 6, false, true); } },
+        { "4  two into one (10): slow, neon", [&] (auto& g, auto r, auto c, double t) { twoIntoOne (g, r, c, t, 0); } },
+        { "5  two into one, thin inputs, curved join", [&] (auto& g, auto r, auto c, double t) { twoIntoOne (g, r, c, t, 1); } },
+        { "6  two into one, inputs take turns", [&] (auto& g, auto r, auto c, double t) { twoIntoOne (g, r, c, t, 2); } },
+    };
+
+    // ================= FX: the rack, 3 and 4 units, slower lights =================
+    auto rack = [&] (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, double t, int n, bool soft)
+    {
+        for (int i = 0; i < n; ++i)
+        {
+            const float uh = r.getHeight() * (0.8f / (float) n) * 0.82f;
+            const auto u = juce::Rectangle<float> (r.getWidth() * 0.78f, uh).withCentre ({ r.getCentreX(), r.getY() + r.getHeight() * (0.1f + 0.8f * ((float) i + 0.5f) / (float) n) });
+            g.setColour (c.withAlpha (0.85f)); g.drawRoundedRectangle (u, 3.0f, 1.5f);
+            // the light: a slow chase down the rack (one unit at a time, ~0.7 s each), or a soft breathing glow
+            float lvl;
+            if (t <= 0) lvl = i == 0 ? 1.0f : 0.25f;
+            else if (! soft) { float d = std::fmod ((float) t / 0.7f, (float) n) - (float) i; if (d < 0) d += (float) n; lvl = d < 1.0f ? (float) ease (d / 0.25) * (1.0f - (float) ease ((d - 0.75) / 0.25)) : 0.0f; lvl = 0.2f + 0.8f * lvl; }
+            else lvl = 0.25f + 0.75f * (0.5f + 0.5f * std::sin ((float) t * PI2 / 2.2f - (float) i * 1.1f));
+            const auto lp = juce::Point<float> (u.getX() + u.getWidth() * 0.14f, u.getCentreY());
+            drawGlow (g, lp, r.getWidth() * 0.12f, C, 0.4f * lvl);
+            g.setColour (c.withAlpha (0.3f).interpolatedWith (C.brighter (0.4f), lvl)); g.fillEllipse (juce::Rectangle<float> (uh * 0.36f, uh * 0.36f).withCentre (lp));
+            g.setColour (c.withAlpha (0.6f)); g.drawLine (u.getX() + u.getWidth() * 0.3f, u.getCentreY(), u.getRight() - u.getWidth() * 0.1f, u.getCentreY(), 1.4f);
+        }
+    };
+    std::vector<std::pair<juce::String, IconFn>> fx {
+        { "1  rack, 3 units, slow chase", [&] (auto& g, auto r, auto c, double t) { rack (g, r, c, t, 3, false); } },
+        { "2  rack, 4 units, slow chase", [&] (auto& g, auto r, auto c, double t) { rack (g, r, c, t, 4, false); } },
+        { "3  rack, 3 units, soft breathing", [&] (auto& g, auto r, auto c, double t) { rack (g, r, c, t, 3, true); } },
+        { "4  rack, 4 units, soft breathing", [&] (auto& g, auto r, auto c, double t) { rack (g, r, c, t, 4, true); } },
+    };
+
+    // ================= INSTRUMENT: four bars + stacked envelopes; hovered = copies stack up behind =================
+    auto stackBehind = [&] (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, double t, std::function<void (juce::Graphics&, juce::Rectangle<float>, juce::Colour)> draw)
+    {
+        const float hv = (float) ease (t / 0.35);
+        for (int kk = 2; kk >= 1; --kk)
+            if (hv > 0) draw (g, r.translated ((float) kk * r.getWidth() * 0.07f * hv, -(float) kk * r.getHeight() * 0.07f * hv), c.withAlpha ((kk == 2 ? 0.22f : 0.42f) * hv));
+        draw (g, r, c);
+    };
+    auto bars4 = [&] (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, int style)
+    {
+        const float h[] { 1.0f, 0.62f, 0.62f, 0.28f }, wd[] { 0.13f, 0.17f, 0.3f, 0.2f };
+        const auto b = r.reduced (r.getWidth() * 0.12f, r.getHeight() * 0.18f);
+        float x = b.getX(); const float sum = 0.8f;
+        for (int i = 0; i < 4; ++i)
+        {
+            const float bw = style == 2 ? b.getWidth() * 0.2f : b.getWidth() * wd[i] / sum;
+            const auto bar = juce::Rectangle<float> (x, b.getBottom() - b.getHeight() * h[i], bw - (style == 2 ? b.getWidth() * 0.07f : 2.5f), b.getHeight() * h[i]);
+            g.setColour (c.withAlpha (c.getFloatAlpha() * (0.5f + 0.17f * (float) (3 - i))));
+            if (style == 1) g.fillRoundedRectangle (bar, bar.getWidth() * 0.45f); else g.fillRoundedRectangle (bar, 2.0f);
+            x += style == 2 ? b.getWidth() * 0.27f : bw;
+        }
+        if (style == 3)
+        {
+            juce::Path e; e.startNewSubPath (b.getX(), b.getBottom()); e.lineTo (b.getX() + b.getWidth() * 0.06f, b.getY() - 4);
+            e.lineTo (b.getX() + b.getWidth() * 0.3f, b.getBottom() - b.getHeight() * 0.62f - 4); e.lineTo (b.getX() + b.getWidth() * 0.7f, b.getBottom() - b.getHeight() * 0.62f - 4); e.lineTo (b.getRight(), b.getBottom());
+            g.setColour (C.brighter (0.4f).withAlpha (c.getFloatAlpha())); g.strokePath (e, strk (1.8f));
+        }
+    };
+    auto envCurve = [&] (juce::Rectangle<float> b, float a, float s)
+    {
+        juce::Path p; p.startNewSubPath (b.getX(), b.getBottom());
+        p.quadraticTo (b.getX() + b.getWidth() * a * 0.2f, b.getY() + b.getHeight() * 0.1f, b.getX() + b.getWidth() * a, b.getY());
+        p.quadraticTo (b.getX() + b.getWidth() * (a + 0.05f), b.getY() + b.getHeight() * (1.0f - s), b.getX() + b.getWidth() * (a + 0.2f), b.getY() + b.getHeight() * (1.0f - s));
+        p.lineTo (b.getX() + b.getWidth() * 0.72f, b.getY() + b.getHeight() * (1.0f - s));
+        p.quadraticTo (b.getX() + b.getWidth() * 0.8f, b.getBottom(), b.getRight(), b.getBottom());
+        return p;
+    };
+    std::vector<std::pair<juce::String, IconFn>> adsr {
+        { "1  four bars (stage widths)", [&] (auto& g, auto r, auto c, double t) { stackBehind (g, r, c, t, [&] (auto& g2, auto rr, auto cc) { bars4 (g2, rr, cc, 0); }); } },
+        { "2  four bars, rounded", [&] (auto& g, auto r, auto c, double t) { stackBehind (g, r, c, t, [&] (auto& g2, auto rr, auto cc) { bars4 (g2, rr, cc, 1); }); } },
+        { "3  four even bars", [&] (auto& g, auto r, auto c, double t) { stackBehind (g, r, c, t, [&] (auto& g2, auto rr, auto cc) { bars4 (g2, rr, cc, 2); }); } },
+        { "4  four bars + the envelope over them", [&] (auto& g, auto r, auto c, double t) { stackBehind (g, r, c, t, [&] (auto& g2, auto rr, auto cc) { bars4 (g2, rr, cc, 3); }); } },
+        { "5  three envelopes stacked (spread on hover)", [&] (auto& g, auto r, auto c, double t) {
+            const float hv = (float) ease (t / 0.35);
+            for (int i = 2; i >= 0; --i)
+            {
+                const float sp = 4.0f + 4.0f * hv;
+                g.setColour (c.withAlpha (i == 0 ? c.getFloatAlpha() : c.getFloatAlpha() * (0.35f + 0.1f * hv)));
+                g.strokePath (envCurve (r.reduced (r.getWidth() * 0.12f, r.getHeight() * 0.2f).translated ((float) i * sp, -(float) i * sp), 0.14f + 0.05f * (float) i, 0.45f + 0.1f * (float) i), strk (r.getWidth() * (i == 0 ? 0.04f : 0.025f)));
+            } } },
+        { "6  one envelope, copies stack up", [&] (auto& g, auto r, auto c, double t) { stackBehind (g, r, c, t, [&] (auto& g2, auto rr, auto cc) { g2.setColour (cc); g2.strokePath (envCurve (rr.reduced (rr.getWidth() * 0.12f, rr.getHeight() * 0.22f), 0.16f, 0.5f), strk (rr.getWidth() * 0.04f)); }); } },
+        { "7  filled envelope, copies stack up", [&] (auto& g, auto r, auto c, double t) { stackBehind (g, r, c, t, [&] (auto& g2, auto rr, auto cc) { auto p = envCurve (rr.reduced (rr.getWidth() * 0.12f, rr.getHeight() * 0.22f), 0.16f, 0.5f); p.closeSubPath(); g2.setColour (cc.withMultipliedAlpha (0.85f)); g2.fillPath (p); }); } },
+        { "8  bars inside an envelope outline", [&] (auto& g, auto r, auto c, double t) { stackBehind (g, r, c, t, [&] (auto& g2, auto rr, auto cc) {
+            const auto b = rr.reduced (rr.getWidth() * 0.12f, rr.getHeight() * 0.2f); auto p = envCurve (b, 0.14f, 0.55f);
+            g2.setColour (cc); g2.strokePath (p, strk (rr.getWidth() * 0.03f));
+            for (int i = 0; i < 7; ++i) { const float u = ((float) i + 0.5f) / 7.0f, x = b.getX() + b.getWidth() * u;
+                const float v = u < 0.14f ? u / 0.14f : u < 0.34f ? 1.0f - 0.45f * (u - 0.14f) / 0.2f : u < 0.72f ? 0.55f : 0.55f * (1.0f - (u - 0.72f) / 0.28f);
+                g2.setColour (cc.withMultipliedAlpha (0.55f)); g2.fillRoundedRectangle (juce::Rectangle<float> (b.getWidth() * 0.07f, b.getHeight() * v * 0.85f).withBottomY (b.getBottom()).withCentre ({ x, b.getBottom() - b.getHeight() * v * 0.425f }), 1.5f); } }); } },
+    };
+
+    // ================= sheet =================
+    auto sheet = [&] (const juce::String& title, const juce::String& word, const std::vector<std::pair<juce::String, IconFn>>& icons, double hoverT, const juce::String& file)
+    {
+        const int cols = juce::jmin (5, (int) icons.size()), rows = ((int) icons.size() + cols - 1) / cols;
+        const int W = 40 + cols * 276 + 24, H = 66 + rows * 312 + 10;
+        juce::Image im (juce::Image::ARGB, (int) (W * k), (int) (H * k), true);
+        juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (k));
+        g.fillAll (page());
+        g.setColour (text()); g.setFont (heading (22.0f)); g.drawText (title, 40, 20, W - 60, 30, juce::Justification::left);
+        for (size_t i = 0; i < icons.size(); ++i)
+        {
+            const int col = (int) i % cols, row = (int) i / cols;
+            auto cell = juce::Rectangle<float> (40.0f + col * 276.0f, 66.0f + row * 312.0f, 256.0f, 292.0f);
+            g.setColour (card()); g.fillRoundedRectangle (cell, 16.0f);
+            auto rest = juce::Rectangle<float> (cell.getX() + 22, cell.getY() + 26, 90, 90), hov = rest.translated (122, 0);
+            icons[i].second (g, rest.reduced (10), juce::Colours::white.withAlpha (0.8f), 0.0);
+            drawGlow (g, hov.getCentre(), 62.0f, juce::Colours::white, 0.12f);
+            icons[i].second (g, hov.reduced (4), juce::Colours::white, hoverT);
+            g.setColour (dim()); g.setFont (mono (11.0f));
+            g.drawText ("as it sits", rest.withY (rest.getBottom() + 2).withHeight (16).toNearestInt(), juce::Justification::centred);
+            g.drawText ("hovered", hov.withY (hov.getBottom() + 2).withHeight (16).toNearestInt(), juce::Justification::centred);
+            auto tab = juce::Rectangle<float> (cell.getX() + 22, cell.getY() + 150, 212, 50);
+            g.setColour (field()); g.fillRoundedRectangle (tab, 10.0f);
+            drawGlow (g, tab.getCentre(), 70.0f, C, 0.18f);
+            icons[i].second (g, juce::Rectangle<float> (32, 30).withCentre ({ tab.getX() + 46, tab.getCentreY() }), C.brighter (0.2f), 0.0);
+            g.setColour (C.brighter (0.25f)); g.setFont (body (17.0f, true)); g.drawText (word, (int) tab.getX() + 72, (int) tab.getY(), 140, (int) tab.getHeight(), juce::Justification::centredLeft);
+            g.setColour (text()); g.setFont (body (13.5f, true));
+            g.drawFittedText (icons[i].first, cell.withTop (cell.getBottom() - 74).reduced (12, 8).toNearestInt(), juce::Justification::centred, 2);
+        }
+        save (im, dir.getChildFile (file));
+    };
+    sheet ("Stitch: a real kick into an 808 (hovered: the seam slides, see the GIF)", "Stitch", stitch, 1.2, "1 Stitch kick into 808.png");
+    sheet ("Blend: back to 7 (scan) and 10 (two into one), slower, neon", "Blend", blend, 1.3, "2 Blend neon.png");
+    sheet ("FX: the rack, slower lights", "FX", fx, 0.9, "3 FX rack slow.png");
+    sheet ("Instrument: four bars + stacked envelopes (hovered: copies stack behind)", "Instrument", adsr, 1.0, "4 Instrument bars and stacks.png");
+
+    // ================= GIFs =================
+    auto frames = [&] (const juce::String& name, int n, int w, int h, std::function<void (juce::Graphics&, double)> draw)
+    {
+        auto fdir = dir.getChildFile (name); fdir.deleteRecursively(); fdir.createDirectory();
+        const float kk = 1.5f;
+        for (int fr = 0; fr < n; ++fr)
+        {
+            juce::Image im (juce::Image::ARGB, (int) (w * kk), (int) (h * kk), true);
+            juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (kk));
+            g.fillAll (page());
+            draw (g, fr / 30.0);
+            save (im, fdir.getChildFile ("f_" + juce::String (fr).paddedLeft ('0', 4) + ".png"));
+        }
+    };
+    // a grid of cells: rest, hover on (time runs), hover off near the end
+    auto gridGif = [&] (const juce::String& name, const std::vector<std::pair<juce::String, IconFn>>& icons, int cols, double len, float iconW, float iconH)
+    {
+        const int rows = ((int) icons.size() + cols - 1) / cols;
+        const int W = 20 + cols * 284, H = 12 + rows * 158 + 4;
+        frames (name, (int) (len * 30), W, H, [&] (juce::Graphics& g, double t)
+        {
+            const double off = ease ((t - (len - 0.8)) / 0.4);
+            const double ht = t < 0.6 ? 0.0 : (t - 0.6) * (1.0 - off);
+            const float hv = (float) (ease ((t - 0.6) / 0.3) * (1.0 - off));
+            for (size_t i = 0; i < icons.size(); ++i)
+            {
+                const int col = (int) i % cols, row = (int) i / cols;
+                auto cell = juce::Rectangle<float> (20.0f + col * 284.0f, 12.0f + row * 158.0f, 270.0f, 148.0f);
+                g.setColour (card()); g.fillRoundedRectangle (cell, 14.0f);
+                drawGlow (g, cell.getCentre().translated (0, -12), 72.0f * (1.0f + 0.12f * hv), juce::Colours::white, 0.1f * hv);
+                const float sc = 1.0f + 0.08f * hv;
+                icons[i].second (g, juce::Rectangle<float> (iconW * sc, iconH * sc).withCentre (cell.getCentre().translated (0, -14)), juce::Colours::white.withAlpha (0.8f + 0.2f * hv), ht);
+                g.setColour (text()); g.setFont (body (12.0f, true)); g.drawText (icons[i].first, cell.withTop (cell.getBottom() - 30).toNearestInt(), juce::Justification::centred);
+            }
+            g.setColour (dim()); g.setFont (mono (10.0f)); g.drawText (t < 0.6 || off > 0.5 ? "as it sits" : "hovered", 22, 0, 200, 12, juce::Justification::left);
+        });
+    };
+    gridGif ("stitchgif", stitch, 5, 7.0, 120, 86);
+    gridGif ("blendgif", blend, 3, 9.0, 110, 86);
+    gridGif ("fxgif", fx, 4, 7.0, 90, 90);
+    gridGif ("adsrgif", adsr, 4, 4.0, 90, 90);
+
+    // ================= preset: three fading chevrons, the light running out slowly (speeds and kinds) =================
+    auto chev = [&] (juce::Graphics& g, float x, float y, float h, float d, float w) { juce::Path p; p.startNewSubPath (x - d * h * 0.35f, y - h * 0.7f); p.lineTo (x + d * h * 0.35f, y); p.lineTo (x - d * h * 0.35f, y + h * 0.7f); g.strokePath (p, strk (w)); };
+    // kind: 0 run (period s), 1 breathe together, 2 one run then stay lit at the front
+    auto chevs = [&] (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, float hovL, float hovR, float nL, float nR, double tL, double tR, int kind, double period)
+    {
+        const float h = r.getHeight() * 0.2f, y = r.getCentreY() - 4.0f;
+        for (int side = 0; side < 2; ++side)
+        {
+            const float d = side == 0 ? -1.0f : 1.0f, hv = side == 0 ? hovL : hovR, nd = side == 0 ? nL : nR;
+            const double th = side == 0 ? tL : tR;
+            const float x = (side == 0 ? r.getX() + r.getWidth() * 0.1f : r.getRight() - r.getWidth() * 0.1f) + d * nd * h * 0.6f;
+            if (hv > 0) drawGlow (g, { x, y }, h * 3.2f * (1.0f + 0.15f * hv), juce::Colours::white, 0.14f * hv);
+            const float sz = 1.0f + 0.12f * hv;
+            for (int i = 0; i < 3; ++i)
+            {
+                float a = 0.35f + 0.65f * (float) (i + 1) / 3.0f, lit = 0.0f;
+                if (hv > 0 && th > 0)
+                {
+                    if (kind == 0) { const float ph = (float) std::fmod (th / period, 1.0) * 4.0f - (float) i; lit = juce::jmax (0.0f, 1.0f - std::abs (ph - 0.5f) / 0.9f); }
+                    else if (kind == 1) lit = 0.5f + 0.5f * std::sin ((float) (th / period) * PI2 - PI * 0.5f);
+                    else { const float ph = (float) (th / period) * 4.0f - (float) i; lit = ph < 0 ? 0.0f : (i == 2 ? juce::jmin (1.0f, ph) : juce::jmax (0.0f, 1.0f - std::abs (ph - 0.5f) / 0.9f)); }
+                    a = juce::jmax (a * (1.0f - 0.45f * hv), lit * hv);
+                }
+                g.setColour (c.brighter (0.3f * hv).withAlpha (juce::jlimit (0.0f, 1.0f, a)));
+                chev (g, x + d * (float) (i - 2) * h * 0.45f * sz, y, h * 0.8f * sz, d, 1.4f);
+            }
+        }
+    };
+    const char* presetNames[] { "Init", "808 Slides", "Punch Kick", "Long Tail", "Grit" };
+    auto presetName = [&] (juce::Graphics& g, juce::Rectangle<float> r, float pos, juce::Colour c, float size)
+    {
+        juce::Graphics::ScopedSaveState s (g);
+        g.reduceClipRegion (r.reduced (r.getWidth() * 0.2f, 0).toNearestInt());
+        const float slot = r.getWidth() * 0.5f;
+        for (int i = 0; i < 5; ++i)
+        {
+            const float off = ((float) i - pos) * slot;
+            if (std::abs (off) > slot * 1.2f) continue;
+            g.setColour (c.withAlpha (juce::jlimit (0.0f, 1.0f, 1.0f - std::abs (off) / slot)));
+            g.setFont (body (size, true)); g.drawText (presetNames[i], r.translated (off, -5.0f).toNearestInt(), juce::Justification::centred);
+        }
+    };
+    auto dots = [&] (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, float pos)
+    {
+        const int n = 5; const float y = r.getBottom() - 7.0f, gap = 10.0f, x0 = r.getCentreX() - gap * (float) (n - 1) * 0.5f, cx = x0 + gap * pos;
+        const float frac = pos - std::floor (pos), stretch = 4.0f * std::sin (frac * PI);
+        for (int i = 0; i < n; ++i) { g.setColour (c.withAlpha (0.28f)); g.fillEllipse (juce::Rectangle<float> (4.0f, 4.0f).withCentre ({ x0 + gap * (float) i, y })); }
+        drawGlow (g, { cx, y }, 12.0f, C, 0.3f); g.setColour (C.brighter (0.5f)); g.fillRoundedRectangle (juce::Rectangle<float> (7.0f + stretch, 5.0f).withCentre ({ cx, y }), 2.5f);
+    };
+    struct Opt { const char* name; int kind; double period; };
+    const Opt opts[] { { "A  run, 1.2 s", 0, 1.2 }, { "B  run, 1.8 s", 0, 1.8 }, { "C  run, 2.5 s", 0, 2.5 }, { "D  all three breathe, 2.4 s", 1, 2.4 }, { "E  one slow run, then the front stays lit", 2, 1.6 }, { "F  run, 1.8 s (thicker)", 0, 1.8 } };
+    frames ("presetgif", 300, 1140, 560, [&] (juce::Graphics& g, double t)
+    {
+        // hover the right arrow for 4 s (click at 3.0), then the left for 4 s (click at 7.6)
+        const float hovR = (float) (ease ((t - 0.4) / 0.2) * (1.0 - ease ((t - 4.6) / 0.2)));
+        const float hovL = (float) (ease ((t - 5.0) / 0.2) * (1.0 - ease ((t - 9.4) / 0.2)));
+        auto press = [&] (double at) { const double u = (t - at) / 0.18; return u < 0 || u > 1 ? 0.0f : (float) std::sin (u * juce::MathConstants<double>::pi); };
+        const float pos = (float) ease ((t - 3.0) / 0.32) - (float) ease ((t - 7.6) / 0.32);
+        for (int v = 0; v < 6; ++v)
+        {
+            auto cell = juce::Rectangle<float> (20.0f + (v % 3) * 370.0f, 20.0f + (v / 3) * 270.0f, 350.0f, 250.0f);
+            g.setColour (card()); g.fillRoundedRectangle (cell, 16.0f);
+            auto bar = juce::Rectangle<float> (cell.getX() + 25, cell.getY() + 70, 300, 80);
+            g.setColour (field()); g.fillRoundedRectangle (bar, 12.0f);
+            chevs (g, bar, juce::Colours::white.withAlpha (0.75f), hovL, hovR, press (7.6), press (3.0), t - 5.0, t - 0.4, opts[v].kind, opts[v].period);
+            if (v == 5) chevs (g, bar.translated (0.4f, 0), juce::Colours::white.withAlpha (0.35f), hovL, hovR, press (7.6), press (3.0), t - 5.0, t - 0.4, opts[v].kind, opts[v].period);
+            presetName (g, bar, pos, juce::Colours::white, 18.0f);
+            dots (g, bar, juce::Colours::white, pos);
+            g.setColour (text()); g.setFont (body (14.0f, true)); g.drawText (opts[v].name, cell.withTop (cell.getBottom() - 40).toNearestInt(), juce::Justification::centred);
+        }
+    });
+    std::cout << "round 5 -> " << dir.getFullPathName() << std::endl;
+    return 0;
+}
+
 // ---- How long the interface takes with these two sounds (open, first draw of each tab, a redraw) -----------------------
 static int uiTime (const juce::String& a, const juce::String& b)
 {
@@ -3693,6 +4068,7 @@ int main (int argc, char** argv)
     if (argc > 3 && juce::String (argv[1]) == "--null") return nullFiles (argv[2], argv[3]);
     if (argc > 4 && juce::String (argv[1]) == "--looks") return lookShots (argv[2], argv[3], argv[4]);
     if (argc > 2 && juce::String (argv[1]) == "--icons") { juce::ScopedJuceInitialiser_GUI gui; return iconSheet (argv[2]); }
+    if (argc > 2 && juce::String (argv[1]) == "--explore5") return iconExplore5 (argv[2]);
     if (argc > 2 && juce::String (argv[1]) == "--explore4") return iconExplore4 (argv[2]);
     if (argc > 2 && juce::String (argv[1]) == "--explore3") return iconExplore3 (argv[2]);
     if (argc > 3 && juce::String (argv[1]) == "--uitime") return uiTime (argv[2], argv[3]);
