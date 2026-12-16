@@ -95,6 +95,7 @@ class SoundPanel final : public juce::Component, public juce::FileDragAndDropTar
 {
 public:
     ArcKnob& keepKnobForTests() { return k1; }
+    ArcKnob& startKnobForTests() { return startKnob; }
     SoundPanel (Context&, int role, bool blend = false);   // 0 = the hit / A (left), 1 = the body / B (right); blend: the BLEND tab's cards
     void refresh();
     void paint (juce::Graphics&) override;
@@ -118,7 +119,7 @@ private:
     WaveView wave;
     FlatButton loadButton { "Replace..." }, zoomOut { "-" }, zoomIn { "+" }, autoTag { "AUTO-CUT" };
     PolarityButton polarity;
-    ArcKnob k1, k2, k3, volume, attack, release, sensitivity;
+    ArcKnob k1, k2, k3, startKnob, volume, attack, release, sensitivity;
     ArcKnob envA, envD, envS, envR;   // BLEND: this sound's ADSR
     std::unique_ptr<juce::FileChooser> chooser;
     juce::Rectangle<int> header, waveBox, dropZone, knobRow;
@@ -130,6 +131,7 @@ private:
     float autoRelCache = 0.0f;
     float envLengthMs = 1000.0f;
     const ss::Analysis& hitFor (const ss::Sound&, const ss::Detect&);
+    bool usesHitStart() const { return role == 0 && ! blend; }   // STITCH, the hit: its start can be moved
     void updateMarkers();
     ss::Detect& detect (Settings&) const;
 };

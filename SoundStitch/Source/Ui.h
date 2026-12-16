@@ -104,6 +104,7 @@ public:
     std::function<juce::String (double)> format;
     void paint (juce::Graphics&) override;
     void paintLook (juce::Graphics&);
+    float idealCompactWidth() const;   // the looks' slim knob: ring + its name or value, whichever is wider, uncut
     void mouseDoubleClick (const juce::MouseEvent&) override;
     void mouseDown (const juce::MouseEvent&) override;          // right-click: type a value
     void startTyping();

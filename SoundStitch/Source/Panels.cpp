@@ -499,6 +499,7 @@ SoundPanel::SoundPanel (Context& c, int r, bool bl)
       k2 (r == 0 && ! bl ? "FADE" : "LENGTH", r == 0 && ! bl ? std::function<juce::String (double)> ([] (double v) { return v < 0.05 ? juce::String ("off") : msText (v); })
                                              : std::function<juce::String (double)> ([] (double v) { return v >= 3.99 ? juce::String ("all") : juce::String (v, 2) + " s"; })),
       k3 ("SEMITONES", [] (double v) { return semisText (v); }),
+      startKnob ("START", [] (double v) { return msText (v); }),
       volume ("VOLUME", [] (double v) { return (v > 0.05 ? "+" : "") + juce::String (v, 1) + " dB"; }),
       attack (bl ? "DRY" : "ATTACK", bl ? std::function<juce::String (double)> ([] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + " %"; })
                                        : std::function<juce::String (double)> ([] (double v) { return juce::String (v, v < 10 ? 1 : 0) + " ms"; })),
@@ -526,6 +527,14 @@ SoundPanel::SoundPanel (Context& c, int r, bool bl)
                 const float lenS = juce::jmax (0.02f, (ms - startMs) / 1000.0f);
                 ctx.edit ([this, lenS] (Settings& st) { (role == 0 ? st.blLenA : st.blLenB) = lenS; });
             }
+            return;
+        }
+        if (usesHitStart() && mk.label.startsWith ("START"))
+        {
+            const float ms = (float) juce::jlimit (0.0, 500.0, pos / snd.sampleRate * 1000.0);
+            ctx.edit ([ms] (Settings& st) { st.hitStartMs = ms; });
+            if (! wave.shades.empty()) wave.shades[0].from = pos;   // the kept part starts at the line
+            wave.repaint();
             return;
         }
         if (mk.label.startsWith ("hit ends"))
@@ -575,12 +584,19 @@ SoundPanel::SoundPanel (Context& c, int r, bool bl)
     };
     autoTag.setTooltip ("Back to the automatic cut and hit detection");
     for (auto* k : { &k1, &k2, &k3, &volume, &attack, &release, &sensitivity }) addAndMakeVisible (*k);
+    if (usesHitStart()) addAndMakeVisible (startKnob);
     if (role == 0)
     {
         k1.setRange (1.0, 500.0, 0.1);          // the same range as dragging the KEEP marker
         k1.setSkewFactorFromMidPoint (50.0);
         k1.onValueChange = [this] { const float v = (float) k1.getValue(); ctx.edit ([v] (Settings& s) { s.keepMs = v; }); };
         k1.onReset = [this] { ctx.edit ([] (Settings& s) { s.keepMs = -1.0f; }); };
+        // where the kick starts in its file: auto (detected) until it is dragged or turned
+        startKnob.setRange (0.0, 500.0, 0.1);
+        startKnob.setSkewFactorFromMidPoint (40.0);
+        startKnob.onValueChange = [this] { const float v = (float) startKnob.getValue(); ctx.edit ([v] (Settings& s) { s.hitStartMs = v; }); };
+        startKnob.onReset = [this] { ctx.edit ([] (Settings& s) { s.hitStartMs = -1.0f; }); };
+        startKnob.setTooltip ("Where the hit starts in its file. Drag the start line or turn this; double-click: back to auto");
         k2.setRange (0.0, 250.0, 0.1);
         k2.setSkewFactorFromMidPoint (30.0);
         k2.defaultValue = 6.0;
@@ -683,11 +699,13 @@ SoundPanel::SoundPanel (Context& c, int r, bool bl)
 const ss::Analysis& SoundPanel::hitFor (const ss::Sound& snd, const ss::Detect& det)
 {
     const juce::String key = juce::String (soundIndex()) + "|" + juce::String (ctx.proc.getSoundVersion (soundIndex())) + "|" + juce::String (det.attackMs, 3)
-                           + "|" + juce::String (det.releaseMs, 3) + "|" + juce::String (det.sensitivity, 3) + "|" + juce::String (snd.audio.getNumSamples());
+                           + "|" + juce::String (det.releaseMs, 3) + "|" + juce::String (det.sensitivity, 3) + "|" + juce::String (snd.audio.getNumSamples())
+                           + "|" + juce::String (usesHitStart() ? ctx.proc.getSettings().hitStartMs : -1.0f, 3) + (ctx.proc.getSettings().snapZero ? "z" : "");
     if (key != hitKey)
     {
         hitKey = key;
         hitCache = ss::detectHit (snd.audio, snd.sampleRate, det, snd.analysis);
+        if (usesHitStart()) ss::applyHitStart (snd.audio, snd.sampleRate, ctx.proc.getSettings().hitStartMs, ctx.proc.getSettings().snapZero, hitCache);
         autoRelCache = snd.loaded() ? ss::autoReleaseMs (snd.audio, snd.sampleRate, det) : 0.0f;
     }
     return hitCache;
@@ -722,7 +740,7 @@ void SoundPanel::refresh()
         else wave.setView (on - 0.002 * snd.sampleRate, on + 0.12 * snd.sampleRate);
     }
     if (! wave.isInteracting()) updateMarkers();   // while a line is dragged it stays under the mouse
-    for (auto* k : { &k1, &k2, &k3, &volume, &attack, &release, &sensitivity }) k->colour = col;
+    for (auto* k : { &k1, &k2, &k3, &startKnob, &volume, &attack, &release, &sensitivity }) k->colour = col;
     if (blend)
     {
         setKnob (k1, role == 0 ? s.blStartMsA : s.blStartMsB);
@@ -733,6 +751,8 @@ void SoundPanel::refresh()
     }
     else if (role == 0)
     {
+        setKnob (startKnob, hitFor (snd, det).onset * 1000.0 / juce::jmax (1.0, snd.sampleRate));   // where it really starts (on its zero crossing)
+        startKnob.note = s.hitStartMs >= 0 ? juce::String ("set by hand") : juce::String ("auto");
         setKnob (k1, info.keepMs);   // where the hit is really cut (on its zero crossing): the same point the KEEP marker shows
         setKnob (k2, s.fadeMs);
         setKnob (k3, s.keyAuto ? info.hitShift : (idx == 0 ? s.semisA : s.semisB));
@@ -770,6 +790,7 @@ void SoundPanel::refresh()
     loadButton.setButtonText (snd.loaded() ? "Replace..." : "Load...");
     for (auto* c : std::initializer_list<juce::Component*> { &wave, &k1, &k2, &k3, &volume, &attack, &release, &sensitivity, &zoomIn, &zoomOut, &autoTag, &polarity })
         c->setVisible (snd.loaded());
+    startKnob.setVisible (usesHitStart() && snd.loaded());
     if (blend) for (auto* c : std::initializer_list<juce::Component*> { &release, &sensitivity, &autoTag }) c->setVisible (false);
     for (auto* k : { &envA, &envD, &envS, &envR }) { k->setVisible (blend && snd.loaded()); k->colour = col; }
     if (blend)
@@ -822,7 +843,7 @@ void SoundPanel::updateMarkers()
     const auto hit = hitFor (snd, det);
     const double on = hit.onset, sr = snd.sampleRate;
     const double hitEndMs = (hit.transientEnd - on) / sr * 1000.0;
-    wave.markers.push_back ({ on, text(), "start", false, 0 });
+    wave.markers.push_back ({ on, text(), usesHitStart() ? "START " + msText (on / sr * 1000.0) : juce::String ("start"), usesHitStart(), 0 });
     wave.markers.push_back ({ (double) hit.transientEnd, amber, "hit ends " + msText (hitEndMs) + (det.releaseMs > 0 ? " (RELEASE)" : ""), true, 1 });
     if (det.releaseMs > 0 || ! det.isDefault())
         wave.markers.push_back ({ (double) snd.analysis.transientEnd, amber, "auto: " + msText ((snd.analysis.transientEnd - snd.analysis.onset) / sr * 1000.0), false, 3, true });
@@ -979,14 +1000,14 @@ void SoundPanel::resized()
     r.removeFromBottom (lk ? 6 : 8);
     waveBox = r;
     wave.setBounds (waveBox.reduced (1));
-    for (auto* k : { &k1, &k2, &k3, &volume, &attack, &release, &sensitivity, &envA, &envD, &envS, &envR }) k->compact = lk;
+    for (auto* k : { &k1, &k2, &k3, &startKnob, &volume, &attack, &release, &sensitivity, &envA, &envD, &envS, &envR }) k->compact = lk;
     // CUT | LEVEL | HIT DETECT
     auto kr = knobRow.withTrimmedTop (lk ? 14 : 14);
     if (lk) kr = kr.withHeight (30);
     const int gaps = blend ? 3 : 2;
     const int kmax = lk ? 96 : 84;
     const int kw = blend ? (lk ? juce::jmin (kmax + 30, (kr.getWidth() - 12 * 2) / 5) : juce::jmin (kmax, (kr.getWidth() - 18 * gaps) / 9))
-                         : juce::jmin (kmax, (kr.getWidth() - (lk ? 12 : 18) * gaps) / 7);
+                         : juce::jmin (kmax, (kr.getWidth() - (lk ? 12 : 18) * gaps) / (usesHitStart() ? 8 : 7));
     groups.clear();
     auto group = [&] (const juce::String& name, std::initializer_list<ArcKnob*> ks)
     {
@@ -1004,9 +1025,45 @@ void SoundPanel::resized()
         group ("ENVELOPE (ADSR)", { &envA, &envD, &envS, &envR });
         return;
     }
-    group ("CUT", { &k1, &k2, &k3 });
-    group ("LEVEL", { &volume });
-    group ("HIT DETECT", { &attack, &release, &sensitivity });
+    std::vector<std::pair<juce::String, std::vector<ArcKnob*>>> gs;
+    if (usesHitStart()) gs.push_back ({ "CUT", { &startKnob, &k1, &k2, &k3 } });
+    else gs.push_back ({ "CUT", { &k1, &k2, &k3 } });
+    gs.push_back ({ "LEVEL", { &volume } });
+    gs.push_back ({ "HIT DETECT", { &attack, &release, &sensitivity } });
+    if (! lk)
+    {
+        for (auto& [name, ks] : gs)
+        {
+            auto g = kr.removeFromLeft (kw * (int) ks.size());
+            groups.push_back ({ name, g });
+            for (auto* k : ks) k->setBounds (g.removeFromLeft (kw).reduced (2, 0));
+            kr.removeFromLeft (18);
+        }
+        return;
+    }
+    // the looks: each knob as wide as its own name / value needs, the room left over shared out evenly
+    std::vector<float> need;
+    float total = 0.0f;
+    int count = 0;
+    for (auto& [name, ks] : gs) for (auto* k : ks) { need.push_back (k->idealCompactWidth()); total += need.back(); ++count; }
+    const float avail = (float) (kr.getWidth() - 12 * ((int) gs.size() - 1));
+    const float extra = (avail - total) / (float) juce::jmax (1, count);
+    const float squeeze = total > avail ? avail / total : 1.0f;
+    size_t ni = 0;
+    for (auto& [name, ks] : gs)
+    {
+        int gw = 0;
+        std::vector<int> ws;
+        for (size_t j = 0; j < ks.size(); ++j, ++ni)
+        {
+            const float w = squeeze < 1.0f ? need[ni] * squeeze : need[ni] + juce::jmin (extra, 40.0f);
+            ws.push_back ((int) w); gw += (int) w;
+        }
+        auto g = kr.removeFromLeft (gw);
+        groups.push_back ({ name, g });
+        for (size_t j = 0; j < ks.size(); ++j) ks[j]->setBounds (g.removeFromLeft (ws[j]).reduced (1, 0));
+        kr.removeFromLeft (12);
+    }
 }
 void SoundPanel::mouseDrag (const juce::MouseEvent& e)
 {

@@ -411,6 +411,13 @@ void ArcKnob::paint (juce::Graphics& g)
         g.drawText (note, noteArea, juce::Justification::centred);
     }
 }
+float ArcKnob::idealCompactWidth() const
+{
+    const auto value = format ? format (getValue()) : juce::String (getValue(), 2);
+    const float tw = juce::jmax (juce::GlyphArrangement::getStringWidth (body (10.5f), lookText (getName())),
+                                 juce::GlyphArrangement::getStringWidth (body (12.5f, true), value));
+    return 30.0f + 6.0f + tw + 8.0f;
+}
 void ArcKnob::paintLook (juce::Graphics& g)
 {
     const auto& l = look();

@@ -33,7 +33,6 @@ double detectPitch (const float* mono, int numSamples, double sampleRate, float*
 int nearestZeroCrossing (const float* mono, int numSamples, int index, int radius, int wantSlope = 0);   // slope +1 rising, -1 falling
 // A start set by hand (ms from the file's start; < 0 leaves the detected one): moves the analysis' onset there,
 // on the nearest zero crossing when `snap`, and keeps the end of the hit after it
-struct Analysis;
 void applyHitStart (const juce::AudioBuffer<float>&, double sampleRate, float startMs, bool snap, Analysis&);
 juce::String noteName (double hz);   // "F#1" (+cents is dropped)
 double hzToMidi (double hz);

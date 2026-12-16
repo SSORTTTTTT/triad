@@ -971,6 +971,18 @@ static void blendColourTests()
         for (int i = 0; i < juce::jmin (ab.getNumSamples(), ab2.getNumSamples()); ++i) d2 = juce::jmax (d2, (double) std::abs (ab.getSample (0, i) - ab2.getSample (0, i)));
         check (d > 0.01 && d2 < 1.0e-6, "BLEND swap: B x A differs from A x B (AM), and swapping back is the same sound again");
     }
+    // STITCH: the hit's start moved by hand (dragged or turned): the cut follows it, it is saved, double-click goes back to auto
+    {
+        Settings s; s.mode = 0;
+        RenderInfo autoInfo, setInfo;
+        render (makeKick(), make808(), s, 44100.0, &autoInfo);
+        Settings t = s; t.hitStartMs = autoInfo.hitStartMs + 6.0f;
+        const auto moved = render (makeKick(), make808(), t, 44100.0, &setInfo);
+        check (std::abs (setInfo.hitStartMs - t.hitStartMs) < 4.5f, "hit start set by hand is used (" + juce::String (setInfo.hitStartMs, 1) + " ms for " + juce::String (t.hitStartMs, 1) + ", on a zero crossing)");
+        check (moved.getNumSamples() > 0 && std::abs (setInfo.keepMs - autoInfo.keepMs) < 5.0f, "KEEP is measured from the new start");
+        Settings u; u.fromTree (t.toTree());
+        check (juce::approximatelyEqual (u.hitStartMs, t.hitStartMs), "the hit start is saved with the project");
+    }
     // the instant preview while Mix / the ADSR turn: the parts of one render, mixed for other settings, are that sound
     {
         Settings s; s.mode = 1; s.ringMix = 0.2f;
