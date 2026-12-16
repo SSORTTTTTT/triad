@@ -558,7 +558,10 @@ static void interfaceTests (const juce::String& snapshotFolder)
     check (ed != nullptr, "editor opens");
     if (auto* e = dynamic_cast<SoundStitchEditor*> (ed.get()))
     {
+        check (e->isSimpleForTests(), "the plug-in opens in the Simple view");
         e->setUiScale (1.0f);
+    e->setSimple (false);
+        e->setSimple (false);   // the rest of these checks are on the Advanced view
         e->selectEffectForTests (1, 1);
         juce::Thread::sleep (50);
         for (int i = 0; i < 3; ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (30);
@@ -763,6 +766,7 @@ static int lookShots (const juce::String& a, const juce::String& b, const juce::
     auto* e = dynamic_cast<SoundStitchEditor*> (ed.get());
     if (e == nullptr) return 1;
     e->setUiScale (1.0f);
+    e->setSimple (false);
     const juce::File dir (outDir); dir.createDirectory();
     auto pump = [] { for (int i = 0; i < 4; ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (25); };
     auto save = [&] (const juce::Image& im, const juce::String& name)
@@ -849,6 +853,7 @@ static int motionShots (const juce::String& a, const juce::String& b, const juce
     auto* e = dynamic_cast<SoundStitchEditor*> (ed.get());
     if (e == nullptr) return 1;
     e->setUiScale (1.0f);
+    e->setSimple (false);
     e->lookChangedForTests();
     e->showStitchForTests();
     const juce::File dir (outDir); dir.createDirectory();
@@ -1041,6 +1046,7 @@ static int motion6 (const juce::String& a, const juce::String& b, const juce::St
     auto* e = dynamic_cast<SoundStitchEditor*> (ed.get());
     if (e == nullptr) return 1;
     e->setUiScale (1.0f);
+    e->setSimple (false);
     e->lookChangedForTests();
     const juce::File dir (outDir); dir.createDirectory();
     int frame = 0; juce::String seq;

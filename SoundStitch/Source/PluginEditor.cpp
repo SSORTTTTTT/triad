@@ -263,7 +263,7 @@ SoundStitchEditor::SoundStitchEditor (SoundStitchProcessor& p)
     content->times.onClick = [this] { proc.swapBlend(); };
     ctx.setSimple = [this] (bool s) { setSimple (s); };
     content->advanced.onClick = [this] { setSimple (! ctx.simple); };
-    ctx.simple = prefs().getBoolValue ("simpleDefault", false);
+    ctx.simple = prefs().getBoolValue ("simpleDefault", true);
     content->blendSwappedForLabel = [this] { return proc.getSettings().blendSwapped; };
     content->tabs.onChange = [this] (int t) { showTab (t); };
     setWantsKeyboardFocus (true);

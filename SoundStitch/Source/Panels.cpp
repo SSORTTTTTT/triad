@@ -2680,7 +2680,7 @@ SettingsOverlay::SettingsOverlay (Context& c, std::function<void (float)> s, std
         if (ctx.refresh) ctx.refresh();
     };
     addAndMakeVisible (lookSel);
-    viewSel.setSelected (prefs().getBoolValue ("simpleDefault", false) ? 1 : 0);
+    viewSel.setSelected (prefs().getBoolValue ("simpleDefault", true) ? 1 : 0);
     viewSel.setTooltip ("The view Sound Stitch opens in: Advanced (every control) or Simple (the main ones). The Advanced button at the top switches any time");
     viewSel.onChange = [this] (int i)
     {
