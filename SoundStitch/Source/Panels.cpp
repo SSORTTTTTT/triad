@@ -1529,7 +1529,9 @@ BlendPanel::BlendPanel (Context& c)
       tone ("TONE", [] (double v) { return v >= 19000 ? juce::String ("open") : formatHz (v); }),
       output ("OUTPUT", [] (double v) { return (v > 0.05 ? "+" : "") + juce::String (v, 1) + " dB"; }),
       volA ("VOLUME A", [] (double v) { return (v > 0.05 ? "+" : "") + juce::String (v, 1) + " dB"; }),
-      volB ("VOLUME B", [] (double v) { return (v > 0.05 ? "+" : "") + juce::String (v, 1) + " dB"; })
+      volB ("VOLUME B", [] (double v) { return (v > 0.05 ? "+" : "") + juce::String (v, 1) + " dB"; }),
+      dryA ("DRY A", [] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + " %"; }),
+      dryB ("DRY B", [] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + " %"; })
 {
     addAndMakeVisible (wave);
     wave.showRuler = true;
@@ -1590,6 +1592,14 @@ BlendPanel::BlendPanel (Context& c)
     mix.note = "dry -> ring";
     setupVolumeKnob (volA, ctx, 0); setupVolumeKnob (volB, ctx, 1);
     addChildComponent (volA); addChildComponent (volB);
+    for (int i = 0; i < 2; ++i)   // the Simple view's copies of each card's DRY (how much of the sound is in the dry part)
+    {
+        auto& k = i == 0 ? dryA : dryB;
+        k.setRange (0.0, 1.0, 0.01);
+        k.defaultValue = 0.5;
+        k.onValueChange = [this, &k, i] { const float v = (float) k.getValue(); ctx.edit ([v, i] (Settings& s) { (i == 0 ? s.dryA : s.dryB) = v; }); };
+        addChildComponent (k);
+    }
     tone.setTooltip ("A low-pass on the ring mod: tames the fizz");
     startTimerHz (15);
 }
@@ -1607,6 +1617,8 @@ void BlendPanel::refresh()
     setKnob (attack, s.envA); setKnob (decay, s.envD); setKnob (sustain, s.envS); setKnob (release, s.envR);
     setKnob (mix, s.ringMix); setKnob (tone, s.toneHz); setKnob (output, s.outputDb);
     setKnob (volA, s.volDbA); setKnob (volB, s.volDbB);
+    setKnob (dryA, s.dryA); setKnob (dryB, s.dryB);
+    dryA.colour = soundColours().a; dryB.colour = soundColours().b;
     for (auto* k : { &attack, &decay, &sustain, &release, &mix, &tone, &output }) k->colour = amber;
     volA.colour = soundColours().a; volB.colour = soundColours().b;
     loopButton.tinted = ctx.proc.loop.load();
@@ -1738,7 +1750,7 @@ void BlendPanel::resized()
     zoomOut.setBounds (hb.removeFromRight (30).withSizeKeepingCentre (30, 28));
     r.removeFromTop (8);
     const bool lk = lookId() != 0;
-    controls = r.removeFromBottom (ctx.simple ? (lk ? 52 : 80) : (lk ? 66 : 102));
+    controls = r.removeFromBottom (ctx.simple ? (lk ? 66 : 102) : (lk ? 66 : 102));
     r.removeFromBottom (8);
     wave.setBounds (r.reduced (1));
     if (clearEdits.isVisible()) clearEdits.setBounds (wave.getRight() - 120, wave.getY() + 6, 112, 24);
@@ -1746,18 +1758,36 @@ void BlendPanel::resized()
     groups.clear();
     for (auto* k : { &attack, &decay, &sustain, &release, &mix, &tone, &output }) k->compact = lk;
     if (lk) c = c.withHeight (40);
-    for (auto* cc : std::initializer_list<juce::Component*> { &attack, &decay, &sustain, &release, &tone, &how, &keyMode, &keyBox, &zoomIn, &zoomOut, &fit, &loopButton })
+    for (auto* cc : std::initializer_list<juce::Component*> { &attack, &decay, &sustain, &release, &tone, &zoomIn, &zoomOut, &fit, &loopButton })
         cc->setVisible (! ctx.simple);
-    volA.setVisible (ctx.simple); volB.setVisible (ctx.simple);
+    for (auto* k : { &volA, &volB, &dryA, &dryB }) k->setVisible (ctx.simple);
     if (ctx.simple)
     {
-        for (auto* k : { &volA, &volB }) k->compact = lk;
-        const int kw2 = lk ? 150 : 90;
-        auto ga = c.removeFromLeft (kw2); groups.push_back ({ "SOUND A", ga }); volA.setBounds (ga.reduced (2, 0)); c.removeFromLeft (16);
-        auto gb = c.removeFromLeft (kw2); groups.push_back ({ "SOUND B", gb }); volB.setBounds (gb.reduced (2, 0)); c.removeFromLeft (16);
-        auto bl = c.removeFromLeft (kw2 * 2);
-        groups.push_back ({ "BLEND", bl });
-        for (auto* k : { &mix, &output }) k->setBounds (bl.removeFromLeft (kw2).reduced (2, 0));
+        // the Simple view: each sound's volume and dry, the blend's mix and output, how they are combined, and the key
+        const auto full = controls.withTrimmedTop (lk ? 16 : 14);
+        for (auto* k : { &volA, &dryA, &volB, &dryB, &mix, &output }) k->compact = lk;
+        int x = c.getX();
+        auto place = [&] (const juce::String& name, std::initializer_list<ArcKnob*> ks)
+        {
+            int w = 0;
+            for (auto* k : ks) w += lk ? (int) k->idealCompactWidth() + 12 : 84;
+            auto g = c.withX (x).withWidth (w);
+            groups.push_back ({ name, g });
+            for (auto* k : ks) k->setBounds (g.removeFromLeft (lk ? (int) k->idealCompactWidth() + 12 : 84).reduced (1, 0));
+            x += w + 16;
+        };
+        place ("SOUND A", { &volA, &dryA });
+        place ("SOUND B", { &volB, &dryB });
+        place ("BLEND", { &mix, &output });
+        auto hw = full.withX (x).withWidth (300);
+        groups.push_back ({ "HOW", hw });
+        how.setBounds (hw.removeFromTop (lk ? 24 : 30));
+        x += 300 + 16;
+        auto key = full.withX (x).withWidth (juce::jmax (0, juce::jmin (200, controls.getRight() - x)));
+        groups.push_back ({ "KEY", key });
+        keyMode.setBounds (key.removeFromTop (24));
+        key.removeFromTop (4);
+        keyBox.setBounds (key.removeFromTop (22).withWidth (120));
         return;
     }
     const int kw = lk ? 100 : 80;

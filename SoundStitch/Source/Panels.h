@@ -189,7 +189,7 @@ private:
     Segmented keyMode { { "AUTO", "AS LOADED" }, juce::Colour (0xffe8b15c) };
     juce::ComboBox keyBox;
     Segmented how { { "RING  A x B", "AM", "A x |B|" }, juce::Colour (0xffe8b15c) };
-    ArcKnob attack, decay, sustain, release, mix, tone, output, volA, volB;
+    ArcKnob attack, decay, sustain, release, mix, tone, output, volA, volB, dryA, dryB;
     juce::Rectangle<int> header, controls;
     std::vector<std::pair<juce::String, juce::Rectangle<int>>> groups;
     std::shared_ptr<const SoundStitchProcessor::Rendered> shown;
