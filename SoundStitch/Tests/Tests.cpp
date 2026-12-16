@@ -622,6 +622,9 @@ static void interfaceTests (const juce::String& snapshotFolder)
                 check (! panelA.setKeyTargetForTests ("hello"), "a typo changes nothing");
                 check (panelA.setKeyTargetForTests ("-3") && std::abs (proc.getSettings().semisA + 3.0f) < 0.001f, "typed -3: Sound A down 3 semitones");
                 check (panelA.setKeyTargetForTests ("+2 st") && std::abs (proc.getSettings().semisA - 2.0f) < 0.001f, "typed +2 st: up 2");
+                panelA.nudgeKeyForTests (1);
+                check (std::abs (proc.getSettings().semisA - 3.0f) < 0.001f, "scroll / drag on the key: one semitone a step (+2 -> +3)");
+                proc.undo();
                 proc.undo(); proc.undo();
                 proc.undo();
             }

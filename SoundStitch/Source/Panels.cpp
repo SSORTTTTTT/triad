@@ -1126,6 +1126,12 @@ void SoundPanel::resized()
 }
 void SoundPanel::mouseDrag (const juce::MouseEvent& e)
 {
+    if (draggingKey)   // 14 px a semitone, from where it was (whole steps; the sound's own cents kept)
+    {
+        const int steps = juce::roundToInt (-e.getDistanceFromDragStartY() / 14.0f);
+        if (const float want = keyDragStart + (float) steps; std::abs (want - currentSemis()) > 0.001f) setSemis (want);
+        return;
+    }
     // BLEND: drag a card by its header onto the other one to swap the carrier and the modulator
     if (! blend || ! header.contains (e.getMouseDownPosition()) || e.getDistanceFromDragStart() < 12) return;
     if (! draggingCard) { draggingCard = true; setMouseCursor (juce::MouseCursor::DraggingHandCursor); }
@@ -1155,6 +1161,45 @@ bool SoundPanel::applyKeyTarget (const juce::String& typed)
     return true;
 }
 bool SoundPanel::setKeyTargetForTests (const juce::String& note) { return applyKeyTarget (note); }
+float SoundPanel::currentSemis() const
+{
+    const auto& s = ctx.proc.getSettings();
+    const auto& info = ctx.rendered != nullptr ? ctx.rendered->info : RenderInfo();
+    if (! s.keyAuto) return soundIndex() == 0 ? s.semisA : s.semisB;
+    return role == 0 ? info.hitShift : info.bodyShift;
+}
+void SoundPanel::setSemis (float semis)
+{
+    semis = juce::jlimit (-24.0f, 24.0f, semis);
+    const int idx = soundIndex();
+    ctx.edit ([idx, semis] (Settings& s) { s.keyAuto = false; (idx == 0 ? s.semisA : s.semisB) = semis; });
+    repaint();
+}
+void SoundPanel::mouseDown (const juce::MouseEvent& e)
+{
+    draggingKey = false;
+    if (! e.mods.isPopupMenu() && ! keyRect.isEmpty() && keyRect.expanded (6, 4).contains (e.getPosition()))
+    {
+        draggingKey = true;
+        keyDragStart = currentSemis();
+    }
+}
+void SoundPanel::mouseMove (const juce::MouseEvent& e)
+{
+    const bool overKey = ! keyRect.isEmpty() && keyRect.expanded (6, 4).contains (e.getPosition());
+    setMouseCursor (overKey ? juce::MouseCursor::UpDownResizeCursor : juce::MouseCursor::NormalCursor);
+    if (overKey) setTooltip ("Drag up / down or scroll: semitones. Double-click or right-click: type a note (C1) or semitones (-3, +2)");
+    else setTooltip ({});
+}
+void SoundPanel::mouseDoubleClick (const juce::MouseEvent& e)
+{
+    if (! keyRect.isEmpty() && keyRect.expanded (6, 4).contains (e.getPosition())) { draggingKey = false; startKeyTyping(); }
+}
+void SoundPanel::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
+{
+    if (keyRect.isEmpty() || ! keyRect.expanded (6, 4).contains (e.getPosition()) || w.deltaY == 0.0f) { Component::mouseWheelMove (e, w); return; }
+    setSemis (std::round (currentSemis()) + (w.deltaY > 0 ? 1.0f : -1.0f));   // one semitone a notch
+}
 void SoundPanel::startKeyTyping()
 {
     keyTyping = std::make_unique<juce::TextEditor>();
@@ -1187,6 +1232,7 @@ void SoundPanel::startKeyTyping()
 }
 void SoundPanel::mouseUp (const juce::MouseEvent& e)
 {
+    draggingKey = false;
     if (e.mods.isPopupMenu() && ! keyRect.isEmpty() && keyRect.expanded (6, 4).contains (e.getPosition())) { startKeyTyping(); return; }
     if (draggingCard)
     {

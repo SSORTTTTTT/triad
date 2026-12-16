@@ -93,7 +93,7 @@ private:
 };
 
 // ---- Sound A (the hit) or Sound B (the body): a big Edison-style waveform, CUT / LEVEL / HIT DETECT knobs ----
-class SoundPanel final : public juce::Component, public juce::FileDragAndDropTarget
+class SoundPanel final : public juce::Component, public juce::FileDragAndDropTarget, public juce::SettableTooltipClient
 {
 public:
     ArcKnob& keepKnobForTests() { return k1; }
@@ -103,6 +103,17 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void mouseDrag (const juce::MouseEvent&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    // the key ("F2"): drag it up / down or scroll on it to move the sound by semitones; double-click or right-click to type
+    bool draggingKey = false;
+    float keyDragStart = 0.0f;
+    float currentSemis() const;   // this sound's shift now (the auto shift while in AUTO, so nothing jumps)
+    void setSemis (float);        // AS LOADED, this sound's semitones
+public:
+    void nudgeKeyForTests (int steps) { setSemis (std::round (currentSemis()) + (float) steps); }
     bool draggingCard = false;
     juce::Point<int> dragOffset;
     void mouseUp (const juce::MouseEvent&) override;
