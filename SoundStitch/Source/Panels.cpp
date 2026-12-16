@@ -800,8 +800,9 @@ void SoundPanel::refresh()
         c->setVisible (snd.loaded());
     startKnob.setVisible (usesHitStart() && snd.loaded());
     if (ctx.simple)   // the Simple view: the sound's header, its waveform and its volume
-        for (auto* c : std::initializer_list<juce::Component*> { &k1, &k2, &k3, &startKnob, &volume, &attack, &release, &sensitivity })
+        for (auto* c : std::initializer_list<juce::Component*> { &k1, &k2, &k3, &startKnob, &release, &sensitivity })
             c->setVisible (false);
+    if (ctx.simple && ! blend) attack.setVisible (false);   // (on the blend cards this knob is DRY, which Simple keeps)
     if (blend) for (auto* c : std::initializer_list<juce::Component*> { &release, &sensitivity, &autoTag }) c->setVisible (false);
     for (auto* k : { &envA, &envD, &envS, &envR }) { k->setVisible (blend && snd.loaded() && ! ctx.simple); k->colour = col; }
     if (blend)
@@ -1006,12 +1007,23 @@ void SoundPanel::resized()
         dropZone = r;
         return;
     }
-    if (ctx.simple)   // the Simple view: the header and the waveform, as tall as the card (its volume is in the row under the combined sound)
+    if (ctx.simple)   // the Simple view: the header, a tall waveform, and this sound's own level knobs under it
     {
-        knobRow = {};
-        groups.clear();
+        knobRow = r.removeFromBottom (lk ? 46 : 100);
+        r.removeFromBottom (lk ? 6 : 8);
         waveBox = r;
         wave.setBounds (waveBox.reduced (1));
+        groups.clear();
+        auto kr = knobRow.withTrimmedTop (14);
+        if (lk) kr = kr.withHeight (30);
+        for (auto* k : { &volume, &attack }) k->compact = lk;
+        std::vector<ArcKnob*> ks { &volume };
+        if (blend) ks.push_back (&attack);   // DRY
+        int w = 0;
+        for (auto* k : ks) w += lk ? (int) k->idealCompactWidth() + 16 : 84;
+        auto g = kr.removeFromLeft (w);
+        groups.push_back ({ "LEVEL", g });
+        for (auto* k : ks) k->setBounds (g.removeFromLeft (lk ? (int) k->idealCompactWidth() + 16 : 84).reduced (1, 0));
         return;
     }
     // the looks: one slim row of compact knobs (ring + name + value), so the waveform gets the height
@@ -1421,22 +1433,19 @@ void CombinedPanel::resized()
     for (auto* c : std::initializer_list<juce::Component*> { &xfade, &subFrom, &subMix, &midFrom, &midMix, &matchButton, &alignButton, &snapButton,
                                                              &zoomSeam, &zoomIn, &zoomOut, &fit, &loopButton })
         c->setVisible (! ctx.simple);
-    volA.setVisible (ctx.simple); volB.setVisible (ctx.simple);
+    volA.setVisible (false); volB.setVisible (false);   // (each sound's volume sits on its own card)
     if (ctx.simple)
     {
-        // the Simple view: every knob in one row: each sound's volume, then the mix of the two and how loud
+        // the Simple view: the mix of the two and how loud on the left, the key on the right
         auto c = controls.withTrimmedTop (lk ? 15 : 14);
         const auto full = c;
         if (lk) c = c.withHeight (32);
         groups.clear();
-        for (auto* k : { &volA, &volB, &balance, &output }) k->compact = lk;
+        for (auto* k : { &balance, &output }) k->compact = lk;
         const int kw = lk ? 150 : 90;
-        auto ga = c.removeFromLeft (kw); groups.push_back ({ "SOUND A", ga }); volA.setBounds (ga.reduced (2, 0)); c.removeFromLeft (16);
-        auto gb = c.removeFromLeft (kw); groups.push_back ({ "SOUND B", gb }); volB.setBounds (gb.reduced (2, 0)); c.removeFromLeft (16);
         auto gm = c.removeFromLeft (kw * 2); groups.push_back ({ "MIX", gm });
         for (auto* k : { &balance, &output }) k->setBounds (gm.removeFromLeft (kw).reduced (2, 0));
-        c.removeFromLeft (20);
-        auto key = full.withLeft (c.getX()).withWidth (200);   // KEY: AUTO / AS LOADED, and the note it tunes to
+        auto key = full.withLeft (full.getRight() - 200);   // KEY: AUTO / AS LOADED, and the note it tunes to
         groups.push_back ({ "KEY", key });
         keyMode.setBounds (key.removeFromTop (20));
         key.removeFromTop (3);
@@ -1760,7 +1769,7 @@ void BlendPanel::resized()
     if (lk) c = c.withHeight (40);
     for (auto* cc : std::initializer_list<juce::Component*> { &attack, &decay, &sustain, &release, &tone, &zoomIn, &zoomOut, &fit, &loopButton })
         cc->setVisible (! ctx.simple);
-    for (auto* k : { &volA, &volB, &dryA, &dryB }) k->setVisible (ctx.simple);
+    for (auto* k : { &volA, &volB, &dryA, &dryB }) k->setVisible (false);   // (on the sound cards in Simple)
     if (ctx.simple)
     {
         // the Simple view: each sound's volume and dry, the blend's mix and output, how they are combined, and the key
@@ -1776,14 +1785,11 @@ void BlendPanel::resized()
             for (auto* k : ks) k->setBounds (g.removeFromLeft (lk ? (int) k->idealCompactWidth() + 12 : 84).reduced (1, 0));
             x += w + 16;
         };
-        place ("SOUND A", { &volA, &dryA });
-        place ("SOUND B", { &volB, &dryB });
         place ("BLEND", { &mix, &output });
-        auto hw = full.withX (x).withWidth (300);
+        auto hw = full.withX (x).withWidth (330);
         groups.push_back ({ "HOW", hw });
         how.setBounds (hw.removeFromTop (lk ? 24 : 30));
-        x += 300 + 16;
-        auto key = full.withX (x).withWidth (juce::jmax (0, juce::jmin (200, controls.getRight() - x)));
+        auto key = full.withLeft (full.getRight() - 200);
         groups.push_back ({ "KEY", key });
         keyMode.setBounds (key.removeFromTop (24));
         key.removeFromTop (4);
