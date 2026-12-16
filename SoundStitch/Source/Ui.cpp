@@ -99,7 +99,18 @@ void setLook (int i)
 juce::StringArray lookNames() { return { "Classic", "Graphite", "Halo", "Porcelain", "Studio" }; }
 bool colourLight() { return lookId() == 2 || lookId() == 4; }   // panels, knobs and the room lit by the sounds' colours
 bool whitePills()  { return lookId() == 1 || lookId() == 4; }   // selected switches as white pills
-const LookSpec& look() { return specs()[lookId()]; }
+bool& nightMode() { static bool n = false; return n; }
+const LookSpec& look()
+{
+    if (nightMode() && lookId() == 4)
+    {
+        // the black theme (mockups first): one deep black, cards barely lifted, no outlines; the sounds' light does the separating
+        static LookSpec night = [] { auto n = specs()[4]; n.name = "Night"; n.page = juce::Colour (0xff050506); n.card = juce::Colour (0xff070709); n.cardTop = juce::Colour (0xff0a0b0e);
+                                     n.field = juce::Colour (0xff040405); n.line = juce::Colours::transparentBlack; n.ink = n.page; return n; }();
+        return night;
+    }
+    return specs()[lookId()];
+}
 juce::Colour lookColour (juce::Colour c)
 {
     const auto& l = look();
@@ -315,8 +326,11 @@ void drawCard (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour stripe,
         g.setGradientFill (sheen);
         g.fillRect (r);
         g.restoreState();
-        g.setColour (l.light ? juce::Colours::black.withAlpha (0.07f) : juce::Colours::white.withAlpha (strong ? 0.16f : 0.06f));
-        g.drawRoundedRectangle (r.reduced (0.5f), rad, 1.0f);
+        if (! nightMode())
+        {
+            g.setColour (l.light ? juce::Colours::black.withAlpha (0.07f) : juce::Colours::white.withAlpha (strong ? 0.16f : 0.06f));
+            g.drawRoundedRectangle (r.reduced (0.5f), rad, 1.0f);
+        }
         // the top edge catches the light (Halo: in the sound's colour)
         const auto rim = lit ? lookColour (stripe) : juce::Colours::white;
         const float rimA = l.light ? 0.9f : (lit ? 0.75f : (lookId() == 4 ? 0.2f : 0.16f));

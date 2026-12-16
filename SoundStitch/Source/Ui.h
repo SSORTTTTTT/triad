@@ -34,6 +34,7 @@ int lookId();                                        // 0 Classic, 1 Graphite, 2
 void setLook (int);
 juce::StringArray lookNames();
 const LookSpec& look();
+bool& nightMode();                                    // the black theme being tried (no outlines, one deep black)
 bool colourLight();                                  // Halo, Studio: light in the sounds' colours
 bool whitePills();                                   // Graphite, Studio: selected switches are white pills
 juce::Colour lookColour (juce::Colour soundColour);  // a sound's colour as this look draws it

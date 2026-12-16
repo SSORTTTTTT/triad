@@ -143,7 +143,7 @@ struct SoundStitchEditor::Content final : public juce::Component
        #endif
         g.setColour (dim());
         g.setFont (ss::ui::body (11.0f));
-        if (tabs.selected == 0) g.drawText ("Swap", swap.getX() - 10, swap.getBottom() + 4, swap.getWidth() + 20, 14, juce::Justification::centred);
+        if (tabs.selected == 0 && ! swap.getBounds().isEmpty()) g.drawText ("Swap", swap.getX() - 10, swap.getBottom() + 4, swap.getWidth() + 20, 14, juce::Justification::centred);
         if (tabs.selected == 1) g.drawText (blendSwappedForLabel() ? "B x A" : "A x B", times.getX() - 10, times.getBottom() + 4, times.getWidth() + 20, 14, juce::Justification::centred);
     }
     void paint (juce::Graphics& g) override
@@ -190,13 +190,14 @@ struct SoundStitchEditor::Content final : public juce::Component
         r.removeFromBottom (lk ? 12 : 10);
         // A and B side by side on top, the combined sound full width under them
         auto row = r.removeFromTop (r.getHeight() * (ctx.simple ? 58 : (lk ? 48 : 47)) / 100);   // Simple: A and B taller, the combined sound shorter
-        const int swapW = lk ? 34 : 44;
-        const int side = (row.getWidth() - swapW - (lk ? 16 : 20)) / 2;
+        const bool swapUp = ss::ui::nightMode();   // the black theme: swap moves up to the top bar, A and B sit close
+        const int swapW = swapUp ? 0 : (lk ? 34 : 44);
+        const int side = (row.getWidth() - swapW - (swapUp ? 12 : (lk ? 16 : 20))) / 2;
         hit.setBounds (row.removeFromLeft (side));
         blendA.setBounds (hit.getBounds());
         body.setBounds (row.removeFromRight (side));
         blendB.setBounds (body.getBounds());
-        swap.setBounds (row.withSizeKeepingCentre (swapW, lk ? 34 : 44).translated (0, -10));
+        swap.setBounds (swapUp ? juce::Rectangle<int>() : row.withSizeKeepingCentre (swapW, lk ? 34 : 44).translated (0, -10));
         times.setBounds (swap.getBounds());
         r.removeFromTop (lk ? 12 : 10);
         combined.setBounds (r);
