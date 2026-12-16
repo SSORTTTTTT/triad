@@ -580,6 +580,9 @@ SoundPanel::SoundPanel (Context& c, int r, bool bl)
     wave.onViewChanged = [this] { repaint (header); };
 
     for (auto* b : { &loadButton, &zoomOut, &zoomIn, &autoTag }) { b->textSize = 11.5f; addAndMakeVisible (*b); }
+    zoomOut.icon = FlatButton::minus; zoomOut.bare = true; zoomOut.setTooltip ("Zoom out");
+    zoomIn.icon = FlatButton::plus;   zoomIn.bare = true;  zoomIn.setTooltip ("Zoom in");
+    loadButton.icon = FlatButton::load; loadButton.bare = true; loadButton.setTooltip ("Replace this sound (or drop a file on the card)");
     polarity.onClick = [this] { const int idx = soundIndex(); ctx.edit ([idx] (Settings& s) { (idx == 0 ? s.invA : s.invB) = ! (idx == 0 ? s.invA : s.invB); }); };
     addAndMakeVisible (polarity);
     loadButton.onClick = [this] { browse(); };
@@ -958,11 +961,23 @@ void SoundPanel::paint (juce::Graphics& g)
         const int titleW = juce::GlyphArrangement::getStringWidthInt (heading (26.0f), idx == 0 ? "Sound A" : "Sound B") + 16;
         simpleName = juce::Rectangle<int> (header.getX() + titleW, header.getY(), volume.getX() - header.getX() - titleW - 8, header.getHeight());
     }
-    const int noteW = juce::GlyphArrangement::getStringWidthInt (mono (12.0f), note) + 8;
-    g.setColour (dim());
-    g.setFont (mono (12.0f));
+    const int noteW = keyWidth();
     keyRect = nameBox.removeFromRight (noteW);
-    g.drawText (note, keyRect, juce::Justification::centredRight);
+    if (lookId() != 0 && note.isNotEmpty())   // the key on top, how far it is moved from the original under it
+    {
+        g.setColour (text().withAlpha (0.85f));
+        g.setFont (mono (12.0f, true));
+        g.drawText (note, keyRect.withHeight (keyRect.getHeight() / 2 + 2).withTrimmedTop (2), juce::Justification::centredRight);
+        g.setColour (dim());
+        g.setFont (mono (10.5f));
+        g.drawText (semisText (currentSemis()), keyRect.withTrimmedTop (keyRect.getHeight() / 2), juce::Justification::centredRight);
+    }
+    else
+    {
+        g.setColour (dim());
+        g.setFont (mono (12.0f));
+        g.drawText (note, keyRect, juce::Justification::centredRight);
+    }
     g.setColour (text());
     g.setFont (body (14.5f));
     if (! simpleName.isEmpty())
@@ -1001,6 +1016,13 @@ void SoundPanel::paint (juce::Graphics& g)
         else    g.fillRect (groups[i].second.getX() - 9, kr.getY() + 6, 1, kr.getHeight() - 12);
     }
 }
+int SoundPanel::keyWidth() const
+{
+    const auto note = keyNote();
+    int w = juce::GlyphArrangement::getStringWidthInt (mono (12.0f, true), note);
+    if (lookId() != 0 && note.isNotEmpty()) w = juce::jmax (w, juce::GlyphArrangement::getStringWidthInt (mono (10.5f), semisText (currentSemis())));
+    return juce::jmax (38, w + 8);
+}
 juce::String SoundPanel::keyNote() const
 {
     // the sound's own key, and the key it is tuned to when that differs ("D#1 -> C1")
@@ -1018,11 +1040,11 @@ void SoundPanel::resized()
     header = r.removeFromTop (lk ? 32 : 46);
     const int bh = lk ? 26 : 28;
     auto hb = header;
-    loadButton.setBounds (hb.removeFromRight (lk ? 84 : 92).withSizeKeepingCentre (lk ? 84 : 92, bh));
+    loadButton.setBounds (hb.removeFromRight (lk ? 38 : 92).withSizeKeepingCentre (lk ? 38 : 92, lk ? 30 : bh));
     hb.removeFromRight (lk ? 6 : 8);
-    zoomIn.setBounds (hb.removeFromRight (lk ? 26 : 30).withSizeKeepingCentre (lk ? 26 : 30, bh));
-    hb.removeFromRight (6);
-    zoomOut.setBounds (hb.removeFromRight (lk ? 26 : 30).withSizeKeepingCentre (lk ? 26 : 30, bh));
+    zoomIn.setBounds (hb.removeFromRight (lk ? 22 : 30).withSizeKeepingCentre (lk ? 22 : 30, lk ? 22 : bh));
+    hb.removeFromRight (lk ? 2 : 6);
+    zoomOut.setBounds (hb.removeFromRight (lk ? 22 : 30).withSizeKeepingCentre (lk ? 22 : 30, lk ? 22 : bh));
     hb.removeFromRight (lk ? 8 : 10);
     polarity.setBounds (hb.removeFromRight (lk ? 44 : 52).withSizeKeepingCentre (lk ? 44 : 52, lk ? 26 : 34));
     hb.removeFromLeft (150);
@@ -1030,7 +1052,7 @@ void SoundPanel::resized()
     if (ctx.simple && lk)
     {
         // the Simple view, right to left from the polarity: the key, the AUTO / SET BY HAND tag, the volume; the name gets the rest
-        hb.removeFromRight (juce::jmax (44, juce::GlyphArrangement::getStringWidthInt (mono (12.0f), keyNote()) + 14));   // (the key, drawn: as wide as "D#1 -> C1" needs)
+        hb.removeFromRight (keyWidth() + 6);   // (the key, drawn: as wide as "D#1 -> C1" and "-7.4 st" need)
         autoTag.setBounds (hb.removeFromRight (tagW).withSizeKeepingCentre (tagW, 22));
         hb.removeFromRight (8);
         volume.compact = true;

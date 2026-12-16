@@ -148,7 +148,7 @@ void backlight (juce::Graphics& g, juce::Component& parent)
         {
             if (fb->lit) { col = lookColour (fb->litColour); a = 0.3f; }
             else if (fb->tinted) { col = lookColour (fb->litColour); a = 0.14f; }
-            else if (fb->dashed) continue;
+            else if (fb->dashed || fb->bare) continue;   // (bare icons: no light box behind them)
         }
         else if (auto* pb = dynamic_cast<PolarityButton*> (ch)) { if (pb->flipped) { col = lookColour (pb->litColour); a = 0.24f; } }
         else if (auto* sg = dynamic_cast<Segmented*> (ch)) { col = whitePills() ? juce::Colours::white : lookColour (sg->colour); a = 0.06f; }
@@ -569,8 +569,100 @@ FlatButton::FlatButton (const juce::String& t, juce::Colour c) : juce::Button (t
 {
     setMouseCursor (juce::MouseCursor::PointingHandCursor);
 }
+static void drawIcon (juce::Graphics& g, juce::Rectangle<float> a, int icon, juce::Colour c)
+{
+    const float s = juce::jmin (a.getWidth(), a.getHeight());
+    auto b = a.withSizeKeepingCentre (s, s);
+    const float w = juce::jmax (1.4f, s * 0.085f);   // line weight
+    juce::PathStrokeType stroke (w, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+    g.setColour (c);
+    juce::Path p;
+    switch (icon)
+    {
+        case FlatButton::gear:
+        {
+            const auto cx = b.getCentreX(), cy = b.getCentreY();
+            const float ro = s * 0.46f, ri = s * 0.34f;
+            const int teeth = 8;
+            for (int i = 0; i < teeth * 4; ++i)
+            {
+                const float ang = juce::MathConstants<float>::twoPi * (float) i / (float) (teeth * 4);
+                const float rr = (i % 4 == 0 || i % 4 == 1) ? ro : ri;
+                const auto pt = juce::Point<float> (cx + rr * std::sin (ang), cy - rr * std::cos (ang));
+                if (i == 0) p.startNewSubPath (pt); else p.lineTo (pt);
+            }
+            p.closeSubPath();
+            g.strokePath (p, stroke);
+            g.drawEllipse (b.withSizeKeepingCentre (s * 0.32f, s * 0.32f), w);
+            break;
+        }
+        case FlatButton::floppy:
+        {
+            auto r = b.reduced (s * 0.12f);
+            p.startNewSubPath (r.getX(), r.getY());
+            p.lineTo (r.getRight() - r.getWidth() * 0.2f, r.getY());
+            p.lineTo (r.getRight(), r.getY() + r.getHeight() * 0.2f);
+            p.lineTo (r.getRight(), r.getBottom());
+            p.lineTo (r.getX(), r.getBottom());
+            p.closeSubPath();
+            g.strokePath (p, stroke);
+            g.drawRect (juce::Rectangle<float> (r.getX() + r.getWidth() * 0.22f, r.getY(), r.getWidth() * 0.46f, r.getHeight() * 0.3f), w * 0.8f);
+            g.drawRoundedRectangle (juce::Rectangle<float> (r.getX() + r.getWidth() * 0.16f, r.getY() + r.getHeight() * 0.56f, r.getWidth() * 0.68f, r.getHeight() * 0.44f), 1.5f, w * 0.8f);
+            break;
+        }
+        case FlatButton::undo:
+        case FlatButton::redo:
+        {
+            const bool flip = icon == FlatButton::redo;
+            auto r = b.reduced (s * 0.14f);
+            // a bowed arrow: from the right, over the top, to an arrowhead on the left (mirrored for redo)
+            auto X = [&] (float fx) { return flip ? r.getRight() - fx * r.getWidth() : r.getX() + fx * r.getWidth(); };
+            p.startNewSubPath (X (0.92f), r.getY() + r.getHeight() * 0.86f);
+            p.cubicTo (X (1.02f), r.getY() + r.getHeight() * 0.22f, X (0.42f), r.getY() + r.getHeight() * 0.10f, X (0.12f), r.getY() + r.getHeight() * 0.42f);
+            g.strokePath (p, stroke);
+            juce::Path head;
+            head.startNewSubPath (X (0.10f), r.getY() + r.getHeight() * 0.08f);
+            head.lineTo (X (0.10f), r.getY() + r.getHeight() * 0.48f);
+            head.lineTo (X (0.48f), r.getY() + r.getHeight() * 0.50f);
+            g.strokePath (head, stroke);
+            break;
+        }
+        case FlatButton::load:
+        {
+            // a drive / folder with a little waveform in it: load a sound from the disk
+            auto r = b.reduced (s * 0.08f, s * 0.16f);
+            g.drawRoundedRectangle (r, s * 0.12f, w);
+            const float y = r.getCentreY(), x0 = r.getX() + r.getWidth() * 0.16f, x1 = r.getRight() - r.getWidth() * 0.16f;
+            p.startNewSubPath (x0, y);
+            for (int i = 1; i <= 24; ++i)
+            {
+                const float t = (float) i / 24.0f;
+                p.lineTo (x0 + (x1 - x0) * t, y - std::sin (t * juce::MathConstants<float>::twoPi * 2.0f) * r.getHeight() * 0.28f * (1.0f - t * 0.6f));
+            }
+            g.strokePath (p, juce::PathStrokeType (w * 0.9f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            break;
+        }
+        case FlatButton::minus:
+        case FlatButton::plus:
+        {
+            const float h = s * 0.32f;
+            g.drawLine (b.getCentreX() - h, b.getCentreY(), b.getCentreX() + h, b.getCentreY(), w * 1.15f);
+            if (icon == FlatButton::plus) g.drawLine (b.getCentreX(), b.getCentreY() - h, b.getCentreX(), b.getCentreY() + h, w * 1.15f);
+            break;
+        }
+        default: break;
+    }
+}
 void FlatButton::paintButton (juce::Graphics& g, bool over, bool down)
 {
+    if (lookId() != 0 && bare)   // just the icon (a soft glow behind it on hover)
+    {
+        auto r = getLocalBounds().toFloat();
+        if (over || down) drawGlow (g, r.getCentre(), r.getWidth() * 0.6f, lookColour (litColour), 0.22f);
+        const auto c = tinted ? lookColour (litColour) : (isEnabled() ? (over ? ss::ui::text() : ss::ui::text().withAlpha (0.82f)) : dim());
+        drawIcon (g, r.reduced (r.getHeight() * 0.12f), icon, c);
+        return;
+    }
     if (lookId() != 0)
     {
         const auto& l = look();
@@ -601,6 +693,7 @@ void FlatButton::paintButton (juce::Graphics& g, bool over, bool down)
             g.drawRoundedRectangle (r, rad, 1.0f);
         }
         g.setColour (lit ? ink() : (tinted ? lc : (isEnabled() ? ss::ui::text() : dim())));
+        if (icon != noIcon) { drawIcon (g, getLocalBounds().toFloat().reduced (getHeight() * 0.22f), icon, lit ? ink() : (tinted ? lc : (isEnabled() ? ss::ui::text() : dim()))); return; }
         g.setFont (bigText ? heading (textSize) : body (textSize + 0.5f, true));
         g.drawText (lookText (getButtonText()), getLocalBounds().reduced (4, 0), juce::Justification::centred);
         return;

@@ -146,6 +146,7 @@ private:
     const ss::Analysis& hitFor (const ss::Sound&, const ss::Detect&);
     bool usesHitStart() const { return role == 0 && ! blend; }
     juce::String keyNote() const;
+    int keyWidth() const;
     // right-click the key ("F2") to type the note this sound should be: switches to AS LOADED and sets its semitones
     juce::Rectangle<int> keyRect;
     std::unique_ptr<juce::TextEditor> keyTyping;

@@ -130,6 +130,10 @@ public:
     juce::Colour litColour;
     bool lit = false, tinted = false, bigText = false, dashed = false;
     float textSize = 12.0f;
+    // an icon instead of the text (the text stays as its name / tooltip); bare: no button box, just the icon (it glows on hover)
+    enum Icon { noIcon = 0, gear, floppy, undo, redo, load, minus, plus };
+    int icon = noIcon;
+    bool bare = false;
 };
 
 // Flip polarity: a wave with an up / down arrow; flipped, the wave is drawn upside down and lit.

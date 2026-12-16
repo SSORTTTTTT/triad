@@ -89,6 +89,10 @@ struct SoundStitchEditor::Content final : public juce::Component
         times.setTooltip ("Swap the carrier and the modulator (A x B <-> B x A). You can also drag one sound's card onto the other");
         for (auto* b : { &presetButton, &savePreset, &hq, &settings, &undoButton, &redoButton, &advanced }) { b->textSize = 12.0f; addAndMakeVisible (*b); }
         settings.setTooltip ("Colours & settings");
+        settings.icon = FlatButton::gear;   settings.bare = true;
+        savePreset.icon = FlatButton::floppy; savePreset.bare = true; savePreset.setTooltip ("Save preset (the sounds, settings and effects)");
+        undoButton.icon = FlatButton::undo; undoButton.bare = true; undoButton.setTooltip ("Undo (Cmd+Z)");
+        redoButton.icon = FlatButton::redo; redoButton.bare = true; redoButton.setTooltip ("Redo (Cmd+Shift+Z)");
         advanced.setTooltip ("Advanced: every control (the window grows). Off: the Simple view, just the main ones");
         hq.setTooltip ("Render at twice the sample rate: cleaner distortion and clipping (a little slower)");
         undoButton.setTooltip (juce::String::fromUTF8 ("Undo (\xe2\x8c\x98Z: undo / redo the last change, \xe2\x8c\x98\xe2\x8c\xa5Z: step further back)"));
@@ -166,19 +170,20 @@ struct SoundStitchEditor::Content final : public juce::Component
         auto top = r.removeFromTop (lk ? 62 : 66).withTrimmedTop (lk ? 12 : 14).withTrimmedBottom (lk ? 10 : 10);
         top.removeFromLeft (262);
         tabs.setBounds (top.removeFromLeft (330).withSizeKeepingCentre (330, 40));
-        settings.setBounds (top.removeFromRight (44).withSizeKeepingCentre (44, 32));   // a gear: colours & settings
-        top.removeFromRight (8);
-        hq.setBounds (top.removeFromRight (74).withSizeKeepingCentre (74, 32));
-        top.removeFromRight (8);
-        savePreset.setBounds (top.removeFromRight (100).withSizeKeepingCentre (100, 32));
-        top.removeFromRight (8);
-        presetButton.setBounds (top.removeFromRight (170).withSizeKeepingCentre (170, 32));
-        top.removeFromRight (16);
-        redoButton.setBounds (top.removeFromRight (62).withSizeKeepingCentre (62, 32));
+        // icons where everyone knows them: a large gear (colours & settings), a floppy (save preset), bowed arrows (undo / redo)
+        settings.setBounds (top.removeFromRight (36).withSizeKeepingCentre (36, 36));
+        top.removeFromRight (10);
+        hq.setBounds (top.removeFromRight (62).withSizeKeepingCentre (62, 30));
+        top.removeFromRight (10);
+        savePreset.setBounds (top.removeFromRight (34).withSizeKeepingCentre (34, 34));
         top.removeFromRight (6);
-        undoButton.setBounds (top.removeFromRight (62).withSizeKeepingCentre (62, 32));
-        top.removeFromRight (12);
-        advanced.setBounds (top.removeFromRight (92).withSizeKeepingCentre (92, 32));
+        presetButton.setBounds (top.removeFromRight (140).withSizeKeepingCentre (140, 30));
+        top.removeFromRight (16);
+        redoButton.setBounds (top.removeFromRight (34).withSizeKeepingCentre (34, 34));
+        top.removeFromRight (6);
+        undoButton.setBounds (top.removeFromRight (34).withSizeKeepingCentre (34, 34));
+        top.removeFromRight (16);
+        advanced.setBounds (top.removeFromRight (92).withSizeKeepingCentre (92, 30));
         r.removeFromBottom (lk ? 14 : 12);
         auto page_ = r;
         exportBar.setBounds (r.removeFromBottom (lk ? 50 : 52));
