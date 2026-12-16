@@ -17,6 +17,7 @@ public:
     void selectEffectForTests (int panel, int index);
     void showTab (int tab);   // 0 STITCH, 1 BLEND, 2 FX
     bool keyPressed (const juce::KeyPress&) override;
+    bool commandKey (const juce::KeyPress&);              // Cmd keys, whoever caught them: the last waveform clicked, then undo / redo
     std::vector<std::pair<juce::String, std::function<void()>>> snapshotViewsForTests();
     void showStitchForTests();
     void lookChangedForTests();
@@ -25,10 +26,13 @@ public:
     ss::ui::ArcKnob& keepKnobForTests();
     ss::ui::WaveView& blendWaveForTests();
     ss::ui::ArcKnob& mixKnobForTests();
+    ss::ui::WaveView& soundWaveForTests (int index);
+    juce::String autoNameForTests();
     bool blendShowingPreviewForTests() const;
     juce::Rectangle<int> presetButtonBoundsForTests() const;
     juce::StringPairArray frameTimesForTests();   // ms: a waveform redraw (first and cached) and one marker drag step
 
+    void* keyMonitor = nullptr;
     static constexpr int baseWidth = 1440, baseHeight = 900;
 private:
     struct Content;

@@ -1770,10 +1770,14 @@ void WaveView::editCommand (int command)
         case paste:
         {
             if (canPaste == nullptr || ! canPaste() || makePaste == nullptr || ! onApplyEdit) return;
-            auto e = makePaste (a / rate, b / rate);
+            // Edison: the clip goes in at the start of the selection (or the cursor) and pushes the rest along;
+            // the selection stays where it is, so pressing it again keeps adding copies (one cycle -> many)
+            const bool hadSel = hasSelection();
+            auto e = makePaste (a / rate, a / rate);
             const double len = e.clip != nullptr ? e.clip->getNumSamples() * rate / e.clipRate : 0.0;
             onApplyEdit (e);
-            setSelection (a, a + len);   // the pasted part stays selected
+            if (hadSel) setSelection (a, b);
+            else { cursorPos = a + len; repaint(); }
             return;
         }
         case duplicate:
@@ -1839,8 +1843,11 @@ bool WaveView::keyPressed (const juce::KeyPress& k)
     return false;   // Cmd+Z and the rest go to the window
 }
 
+static juce::Component::SafePointer<WaveView> lastClickedWave;
+WaveView* WaveView::lastClicked() { return lastClickedWave.getComponent(); }
 void WaveView::mouseDown (const juce::MouseEvent& e)
 {
+    lastClickedWave = this;
     grabKeyboardFocus();
     moved = false;
     if (audio == nullptr) return;

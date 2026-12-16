@@ -538,11 +538,21 @@ SoundPanel::SoundPanel (Context& c, int r, bool bl)
             const double speed = std::pow (2.0, info.hitShift / 12.0);
             const float ms = (float) juce::jlimit (1.0, 500.0, (pos - hit.onset) / snd.sampleRate / speed * 1000.0);
             ctx.edit ([ms] (Settings& st) { st.keepMs = ms; });
+            // while the line is dragged, the kept part, its fade-out and the dimmed rest move with it
+            const double sr = snd.sampleRate, half = s.xfadeMs / 2000.0 * sr * speed, fade = s.fadeMs / 1000.0 * sr * speed;
+            if (! wave.shades.empty()) wave.shades[0].to = pos;
+            if (! wave.fades.empty()) { wave.fades[0].from = pos + half - fade; wave.fades[0].to = pos + half; }
+            wave.dimFrom = pos + half;
+            wave.repaint();
         }
         else
         {
             const float ms = (float) juce::jmax (0.0, (pos - hit.onset) / snd.sampleRate * 1000.0);
             ctx.edit ([ms] (Settings& st) { st.bodyStartMs = ms; });
+            // the unused start and the crossfade-in move with the line
+            if (! wave.shades.empty()) wave.shades[0].to = pos;
+            if (! wave.fades.empty()) { const double x = wave.fades[0].to - wave.fades[0].from; wave.fades[0].from = pos; wave.fades[0].to = pos + x; }
+            wave.repaint();
         }
     };
     // Edison-style editing on this sound
@@ -1871,6 +1881,19 @@ ExportBar::ExportBar (Context& c) : ctx (c)
     name.setColour (juce::TextEditor::textColourId, text());
     name.onTextChange = [this] { ctx.proc.exportName = name.getText(); };
     addAndMakeVisible (name);
+    // Auto: "<Sound A's file> x <Sound B's file>", without the extensions
+    autoName.setTooltip ("Name it after the two sounds: Sound A x Sound B");
+    autoName.onClick = [this]
+    {
+        auto stem = [] (const juce::String& n) { return n.containsChar ('.') ? n.upToLastOccurrenceOf (".", false, false).trim() : n.trim(); };
+        juce::StringArray parts;
+        for (int i = 0; i < 2; ++i)
+            if (ctx.proc.getSound (i).loaded() && stem (ctx.proc.getSound (i).name).isNotEmpty()) parts.add (stem (ctx.proc.getSound (i).name));
+        if (parts.isEmpty()) return;
+        ctx.proc.exportName = parts.joinIntoString (" x ");
+        name.setText (ctx.proc.exportName, juce::dontSendNotification);
+    };
+    addAndMakeVisible (autoName);
     format.addItem ("WAV  24-bit  project rate", 1);
     format.addItem ("WAV  16-bit  44.1 kHz", 2);
     format.addItem ("WAV  24-bit  44.1 kHz", 3);
@@ -1973,7 +1996,7 @@ void ExportBar::paint (juce::Graphics& g)
         if (lv == 0 && inf.rawPeakDb > -6.0f) note = "soft clip -" + juce::String (inf.rawPeakDb - inf.peakDb, 1) + " dB";
         else if (lv == 1) note = "normalized " + juce::String (inf.levelDb >= 0 ? "+" : "") + juce::String (inf.levelDb, 1) + " dB";
         else if (lv == 2 && inf.peakDb > 0.0f) note = "over 0 dB: clips in 24-bit";
-        const int x = name.getRight() + 12;
+        const int x = autoName.getRight() + 12;
         g.drawText (info, x, name.getY(), 200, name.getHeight(), juce::Justification::centredLeft);
         if (note.isNotEmpty())
         {
@@ -1988,7 +2011,9 @@ void ExportBar::resized()
 {
     auto row = getLocalBounds().reduced (16, 0).withSizeKeepingCentre (getWidth() - 32, 32);
     row.removeFromLeft (70);
-    name.setBounds (row.removeFromLeft (150));
+    name.setBounds (row.removeFromLeft (200));
+    row.removeFromLeft (6);
+    autoName.setBounds (row.removeFromLeft (52));
     saveSound.setBounds (row.removeFromRight (120));
     row.removeFromRight (8);
     dragTile->setBounds (row.removeFromRight (190).withSizeKeepingCentre (190, 38));

@@ -568,6 +568,33 @@ static void interfaceTests (const juce::String& snapshotFolder)
         juce::FileOutputStream fos (out);
         juce::PNGImageFormat png;
         check (png.writeImageToStream (img, fos), "snapshot " + out.getFullPathName());
+        // Auto name: "<Sound A's file> x <Sound B's file>", extensions off, the names as they are
+        {
+            auto ka = makeKick(); ka.name = "808 - LUV [M8].wav";
+            auto kb = make808(); kb.name = "BWB WAV 6 808 (4)_2.wav";
+            proc.setSoundForTests (0, ka); proc.setSoundForTests (1, kb);
+            const auto n = e->autoNameForTests();
+            check (n == "808 - LUV [M8] x BWB WAV 6 808 (4)_2" && proc.exportName == n, "Auto name: " + n);
+        }
+        // Edison paste: select a cycle, Cmd+C, then Cmd+V again and again: each press adds the cycle, the selection stays
+        {
+            e->showStitchForTests();
+            e->syncForTests();
+            auto& w = e->soundWaveForTests (1);
+            const int len0 = proc.getSound (1).audio.getNumSamples();
+            const double c0 = 0.20 * 44100.0, c1 = c0 + 44100.0 / 55.0;
+            w.setSelection (c0, c1);
+            const double s0 = w.selectionStart(), s1 = w.selectionEnd();   // (snapped to zero crossings)
+            const juce::KeyPress cmdC ('c', juce::ModifierKeys::commandModifier, 'c'), cmdV ('v', juce::ModifierKeys::commandModifier, 'v');
+            check (e->commandKey (cmdC) || w.keyPressed (cmdC), "Cmd+C on the waveform");
+            for (int i = 0; i < 4; ++i) w.keyPressed (cmdV);
+            const int clip = (int) std::round (s1) - (int) std::round (s0);
+            const int len1 = proc.getSound (1).audio.getNumSamples();
+            check (std::abs (len1 - (len0 + 4 * clip)) <= 4, "Cmd+V four times adds four copies (" + juce::String (len1 - len0) + " samples, one cycle " + juce::String (clip) + ")");
+            check (w.hasSelection() && std::abs (w.selectionStart() - s0) < 0.5 && std::abs (w.selectionEnd() - s1) < 0.5, "the selection stays where it was, ready for the next paste");
+            for (int i = 0; i < 4; ++i) proc.undo();
+            check (proc.getSound (1).audio.getNumSamples() == len0, "undo takes the copies back out");
+        }
         {
             const auto ft = e->frameTimesForTests();
             const double first = ft["paintFirst"].getDoubleValue(), cached = ft["paintCached"].getDoubleValue(), step = ft["dragStep"].getDoubleValue();

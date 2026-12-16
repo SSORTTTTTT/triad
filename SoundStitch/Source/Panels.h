@@ -240,8 +240,11 @@ private:
     juce::TextEditor name;
     juce::ComboBox format;
     Segmented level { { "SOFT CLIP", "NORMALIZE", "OFF" }, juce::Colour (0xffe8b15c) };
-    FlatButton savePreset { "Save preset" }, saveSound { "Save sound..." };
+    FlatButton savePreset { "Save preset" }, saveSound { "Save sound..." }, autoName { "Auto" };
     std::unique_ptr<DragTile> dragTile;
+public:
+    juce::String autoNameForTests() { autoName.onClick(); return name.getText(); }
+private:
     std::unique_ptr<juce::FileChooser> chooser;
     juce::File renderToFile();
     void applyFormat();

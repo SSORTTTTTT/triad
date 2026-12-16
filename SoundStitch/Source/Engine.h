@@ -31,6 +31,10 @@ Analysis detectHit (const juce::AudioBuffer<float>&, double sampleRate, const De
 float autoReleaseMs (const juce::AudioBuffer<float>&, double sampleRate, const Detect&);   // what RELEASE "auto" finds
 double detectPitch (const float* mono, int numSamples, double sampleRate, float* confidence = nullptr);
 int nearestZeroCrossing (const float* mono, int numSamples, int index, int radius, int wantSlope = 0);   // slope +1 rising, -1 falling
+// A start set by hand (ms from the file's start; < 0 leaves the detected one): moves the analysis' onset there,
+// on the nearest zero crossing when `snap`, and keeps the end of the hit after it
+struct Analysis;
+void applyHitStart (const juce::AudioBuffer<float>&, double sampleRate, float startMs, bool snap, Analysis&);
 juce::String noteName (double hz);   // "F#1" (+cents is dropped)
 double hzToMidi (double hz);
 
@@ -57,6 +61,7 @@ struct Settings
     int mode = 0;                         // 0 STITCH (hit of one, body of the other), 1 BLEND (ring mod over the whole sound)
     bool swapped = false;                 // false: A gives the hit and B the body
     bool blendSwapped = false;            // BLEND: false: A is the carrier and B the modulator (A x B); true: B x A
+    float hitStartMs = -1.0f;             // STITCH: where the hit starts in its file (ms from the file's start; -1: auto, where it is detected)
     float keepMs = -1.0f;                 // the hit's length (-1: auto, from the analysis)
     float fadeMs = 6.0f;                  // the hit's fade-out
     float bodyStartMs = -1.0f;            // where the body starts in its own file (-1: auto, after its click)
@@ -109,6 +114,7 @@ struct RenderInfo
     float hitShift = 0, bodyShift = 0;      // semitones applied
     float hitGainDb = 0, bodyGainDb = 0;    // auto-match + balance
     float keepMs = 0, bodyStartMs = 0;      // what was used (auto or set)
+    float hitStartMs = 0;                   // where the hit starts in its file (ms), as used
     int stitchSample = 0;                   // where the seam is in the result
     double lengthS = 0;
     float peakDb = -100;                    // after the level stage (what plays and exports)

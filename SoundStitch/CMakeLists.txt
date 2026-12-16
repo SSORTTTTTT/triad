@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 # Every new build for Thomas is the next generation: Sound Stitch V2, V3, ... Each is its own plug-in (own name and codes),
 # so a DAW always shows the new one next to the old ones and never mixes them up. Raise SS_GEN for the next version.
-set(SS_GEN 6)
+set(SS_GEN 7)
 project(SoundStitch VERSION ${SS_GEN}.0.0 LANGUAGES C CXX)
 # Sound Stitch v1: the hit from one sound and the body from another, stitched in the middle.
 # Built like Triad (JUCE 8.0.12, AU + VST3, Apple Silicon .pkg from Build-Mac.command).
@@ -34,7 +34,11 @@ set_target_properties(SoundStitchFonts PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 set(SS_ENGINE_SOURCES Source/Effects.cpp Source/Engine.cpp)
 set(SS_UI_SOURCES Source/Triad/Look.cpp Source/Triad/Theme.cpp Source/Triad/Settings.cpp
-    Source/Ui.cpp Source/Panels.cpp Source/PluginEditor.cpp Source/PluginProcessor.cpp)
+    Source/Ui.cpp Source/Panels.cpp Source/PluginEditor.cpp Source/PluginProcessor.cpp Source/MacKeysOther.cpp)
+if(APPLE)
+    list(APPEND SS_UI_SOURCES Source/MacKeys.mm)
+    set_source_files_properties(Source/MacKeys.mm PROPERTIES LANGUAGE CXX COMPILE_OPTIONS "-xobjective-c++")
+endif()
 set(SS_DEFS JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0
     JUCE_USE_XRANDR=0 JUCE_USE_XINERAMA=0 JUCE_USE_XCURSOR=0 JUCE_USE_XSHM=0 JUCE_USE_XRENDER=0
     SS_PRODUCT_NAME="${SS_PRODUCT_NAME}" SS_VERSION="${PROJECT_VERSION}" SS_GEN=${SS_GEN})

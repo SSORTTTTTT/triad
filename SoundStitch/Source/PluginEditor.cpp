@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "MacKeys.h"
 
 using namespace ss::ui;
 
@@ -269,10 +270,12 @@ SoundStitchEditor::SoundStitchEditor (SoundStitchProcessor& p)
     setUiScale (scale);
     content->showTab (proc.getSettings().mode);
     refreshAll();
+    keyMonitor = ss::installCommandKeyMonitor (*this, [this] (const juce::KeyPress& k) { return commandKey (k); });
 }
 
 SoundStitchEditor::~SoundStitchEditor()
 {
+    ss::removeCommandKeyMonitor (keyMonitor);
     proc.removeChangeListener (this);
     content.reset();
     setLookAndFeel (nullptr);
@@ -368,6 +371,12 @@ void SoundStitchEditor::showTab (int t)
     refreshAll();
 }
 
+bool SoundStitchEditor::commandKey (const juce::KeyPress& k)
+{
+    // copy / cut / paste / duplicate / select all: the waveform clicked last, if it is in this window and showing
+    if (auto* w = ss::ui::WaveView::lastClicked(); w != nullptr && w->isShowing() && isParentOf (w) && w->keyPressed (k)) return true;
+    return keyPressed (k);   // undo / redo
+}
 bool SoundStitchEditor::keyPressed (const juce::KeyPress& k)
 {
     // FL Studio style: Cmd+Z undo / redo the last change, Cmd+Option+Z step back, Cmd+Shift+Z step forward
@@ -425,6 +434,8 @@ void SoundStitchEditor::syncForTests() { proc.renderNow(); ctx.rendered = proc.g
 ss::ui::WaveView& SoundStitchEditor::combinedWaveForTests() { return content->combined.waveView(); }
 ss::ui::ArcKnob& SoundStitchEditor::keepKnobForTests() { return content->hit.keepKnobForTests(); }
 ss::ui::WaveView& SoundStitchEditor::blendWaveForTests() { return content->blendPanel.waveView(); }
+ss::ui::WaveView& SoundStitchEditor::soundWaveForTests (int index) { return index == 0 ? content->hit.waveView() : content->body.waveView(); }
+juce::String SoundStitchEditor::autoNameForTests() { return content->exportBar.autoNameForTests(); }
 ss::ui::ArcKnob& SoundStitchEditor::mixKnobForTests() { return content->blendPanel.mixKnobForTests(); }
 bool SoundStitchEditor::blendShowingPreviewForTests() const { return content->blendPanel.showingPreviewForTests(); }
 void SoundStitchEditor::lookChangedForTests()

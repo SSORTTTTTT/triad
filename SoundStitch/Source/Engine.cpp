@@ -86,6 +86,21 @@ int nearestZeroCrossing (const float* x, int n, int index, int radius, int wantS
         }
     return best;
 }
+void applyHitStart (const juce::AudioBuffer<float>& audio, double sr, float startMs, bool snap, Analysis& a)
+{
+    const int n = audio.getNumSamples();
+    if (startMs < 0.0f || n < 2) return;
+    int st = juce::jlimit (0, n - 2, (int) std::round (startMs * 0.001 * sr));
+    if (snap)
+    {
+        std::vector<float> mono ((size_t) n, 0.0f);
+        for (int ch = 0; ch < audio.getNumChannels(); ++ch)
+            for (int i = 0; i < n; ++i) mono[(size_t) i] += audio.getSample (ch, i);
+        st = nearestZeroCrossing (mono.data(), n, st, (int) (0.004 * sr));
+    }
+    a.onset = st;
+    a.transientEnd = juce::jlimit (st + 1, n - 1, juce::jmax (a.transientEnd, st + (int) (0.002 * sr)));
+}
 
 double detectPitch (const float* x, int n, double sr, float* confidence)
 {
@@ -295,6 +310,7 @@ juce::ValueTree Settings::toTree() const
     juce::ValueTree t ("SETTINGS");
     t.setProperty ("swapped", swapped, nullptr);
     t.setProperty ("blendSwapped", blendSwapped, nullptr);
+    t.setProperty ("hitStartMs", hitStartMs, nullptr);
     t.setProperty ("keepMs", keepMs, nullptr);
     t.setProperty ("fadeMs", fadeMs, nullptr);
     t.setProperty ("bodyStartMs", bodyStartMs, nullptr);
@@ -355,6 +371,7 @@ void Settings::fromTree (const juce::ValueTree& t)
     Settings d;
     swapped = t.getProperty ("swapped", d.swapped);
     blendSwapped = t.getProperty ("blendSwapped", d.blendSwapped);
+    hitStartMs = t.getProperty ("hitStartMs", d.hitStartMs);
     keepMs = t.getProperty ("keepMs", d.keepMs);
     fadeMs = t.getProperty ("fadeMs", d.fadeMs);
     bodyStartMs = t.getProperty ("bodyStartMs", d.bodyStartMs);
@@ -606,6 +623,12 @@ juce::AudioBuffer<float> render (const Sound& a, const Sound& b, const Settings&
         w.audio.makeCopyOf (src.audio);
         if (i == 0 ? s.invA : s.invB) w.audio.applyGain (-1.0f);
         w.analysis = detectHit (w.audio, w.sampleRate, i == 0 ? s.detA : s.detB, src.analysis);
+    }
+    if (s.mode == 0)   // the hit's start, set by hand (dragged or typed)
+    {
+        Sound& h = s.swapped ? bW : aW;
+        applyHitStart (h.audio, h.sampleRate, s.hitStartMs, s.snapZero, h.analysis);
+        inf.hitStartMs = (float) (h.analysis.onset * 1000.0 / h.sampleRate);
     }
     const Sound& hit = s.swapped ? bW : aW;
     const Sound& body = s.swapped ? aW : bW;
