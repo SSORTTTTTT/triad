@@ -1550,6 +1550,16 @@ BlendPanel::BlendPanel (Context& c)
     addAndMakeVisible (wave);
     wave.showRuler = true;
     wave.envCaption = "ring mod amount  |  drag the points";
+    wave.envDotted = true;
+    showEnvelope = prefs().getBoolValue ("blendEnvelope", false);
+    envButton.setTooltip ("Show the ring mod envelope (ADSR) on the blended sound, as dotted lines you can drag");
+    envButton.onClick = [this]
+    {
+        showEnvelope = ! showEnvelope;
+        prefs().setValue ("blendEnvelope", showEnvelope); prefs().saveIfNeeded();
+        showWave();
+    };
+    addAndMakeVisible (envButton);
     wave.onApplyEdit = [this] (const ss::Edit& e) { ctx.proc.applyWaveEdit (2, e); };
     wave.onCopy = [this] (double a, double b) { ctx.proc.copyToClipboard (2, a, b); };
     wave.canPaste = [this] { return ctx.proc.hasClipboard(); };
@@ -1683,7 +1693,11 @@ void BlendPanel::showWave()
     wave.snapToZero = s.snapZero;
     const double aS = s.envA * 0.001 * sr, dS = s.envD * 0.001 * sr, rS = s.envR * 0.001 * sr;
     const double relStart = juce::jmax (aS + dS, L - rS);
-    if (! wave.isInteracting())
+    envButton.tinted = showEnvelope;
+    envButton.litColour = soundColours().c;
+    envButton.repaint();
+    if (! showEnvelope || ctx.simple) wave.envelope.clear();   // off until asked for, and never in the Simple view
+    else if (! wave.isInteracting())
         wave.envelope = { { 0.0, 0.0f, false, {} }, { aS, 1.0f, true, "A" }, { aS + dS, s.envS, true, "D" }, { relStart, s.envS, true, "S" }, { L, 0.0f, false, "R" } };
     if (! zoomedOnce) { wave.showAll(); wave.fitHeight(); zoomedOnce = true; }
     wave.repaint();
@@ -1763,9 +1777,11 @@ void BlendPanel::resized()
     auto hb = header;
     loopButton.setBounds (hb.removeFromRight (64).withSizeKeepingCentre (64, 28)); hb.removeFromRight (8);
     playButton.setBounds (hb.removeFromRight (104).withSizeKeepingCentre (104, 28)); hb.removeFromRight (14);
+    envButton.setBounds (hb.removeFromRight (92).withSizeKeepingCentre (92, 28)); hb.removeFromRight (8);
     fit.setBounds (hb.removeFromRight (44).withSizeKeepingCentre (44, 28)); hb.removeFromRight (6);
     zoomIn.setBounds (hb.removeFromRight (30).withSizeKeepingCentre (30, 28)); hb.removeFromRight (6);
     zoomOut.setBounds (hb.removeFromRight (30).withSizeKeepingCentre (30, 28));
+    envButton.setVisible (! ctx.simple);
     r.removeFromTop (8);
     const bool lk = lookId() != 0;
     controls = r.removeFromBottom (ctx.simple ? (lk ? 66 : 102) : (lk ? 66 : 102));

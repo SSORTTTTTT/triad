@@ -821,6 +821,10 @@ static int lookShots (const juce::String& a, const juce::String& b, const juce::
         view ("blend"); pump(); save (ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f), "Simple 2 Blend");
         view ("effects-splitter"); pump(); save (ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f), "Simple 3 Effects");
         e->setSimple (false);
+        // Advanced, Blend: the ring mod envelope off (the default), then turned on: thin dotted lines
+        view ("blend"); e->blendEnvelopeForTests (false); pump(); save (ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f), "Advanced Blend envelope off");
+        e->blendEnvelopeForTests (true); pump(); save (ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f), "Advanced Blend envelope on");
+        e->blendEnvelopeForTests (false);
         std::cout << "Simple done" << std::endl;
     }
     setLook (0);

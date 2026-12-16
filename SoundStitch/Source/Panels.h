@@ -186,7 +186,8 @@ private:
     void timerCallback() override;
     Context& ctx;
     WaveView wave;
-    FlatButton zoomOut { "-" }, zoomIn { "+" }, fit { "Fit" }, playButton { "Preview" }, loopButton { "Loop" }, clearEdits { "Clear edits" };
+    FlatButton zoomOut { "-" }, zoomIn { "+" }, fit { "Fit" }, playButton { "Preview" }, loopButton { "Loop" }, clearEdits { "Clear edits" }, envButton { "Envelope" };
+    bool showEnvelope = false;   // the ring mod envelope's lines on the blended sound: off until asked for (Advanced only)
     Segmented keyMode { { "AUTO", "AS LOADED" }, juce::Colour (0xffe8b15c) };
     juce::ComboBox keyBox;
     Segmented how { { "RING  A x B", "AM", "A x |B|" }, juce::Colour (0xffe8b15c) };
@@ -202,6 +203,7 @@ private:
 public:
     bool showingPreviewForTests() const noexcept { return showingPreview; }
     ArcKnob& mixKnobForTests() { return mix; }
+    void showEnvelopeForTests (bool on) { if (showEnvelope != on) envButton.onClick(); }
 };
 
 // ---- The Effects tab: the combined sound to listen to, the three chains side by side, the selected effect big below ----

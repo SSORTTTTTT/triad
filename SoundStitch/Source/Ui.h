@@ -227,6 +227,7 @@ public:
     std::vector<EnvPoint> envelope;
     juce::Colour envColour { 0xffe8b15c };
     juce::String envCaption;
+    bool envDotted = false;   // drawn light: a thin dotted line and small handles, no fill (so it stays out of the way)
     std::function<void (int pointIndex, double samples, float level)> onEnvMoved;
     std::function<void()> onDoubleClick, onViewChanged;
     std::function<void()> onFrame;   // called in step with the display (up to 120 times a second): the playhead

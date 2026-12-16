@@ -29,6 +29,7 @@ public:
     ss::ui::WaveView& soundWaveForTests (int index);
     juce::String autoNameForTests();
     bool blendShowingPreviewForTests() const;
+    void blendEnvelopeForTests (bool on);
     juce::Rectangle<int> presetButtonBoundsForTests() const;
     juce::StringPairArray frameTimesForTests();   // ms: a waveform redraw (first and cached) and one marker drag step
 

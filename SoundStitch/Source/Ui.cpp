@@ -1620,10 +1620,22 @@ void WaveView::paint (juce::Graphics& g)
         }
         fill.lineTo (envToXY (envelope.back()).x, r.getBottom() - 10.0f);
         fill.closeSubPath();
-        g.setColour (envColour.withAlpha (lookId() != 0 && mixWeights != nullptr ? 0.025f : 0.09f));   // faint over a coloured blend, so its colours read true
-        g.fillPath (fill);
-        g.setColour (envColour);
-        g.strokePath (p, juce::PathStrokeType (2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        if (envDotted)
+        {
+            juce::Path dashed;
+            const float dashes[] { 3.0f, 4.0f };
+            juce::PathStrokeType (1.3f).createDashedStroke (dashed, p, dashes, 2);
+            g.setColour (envColour.withAlpha (0.85f));
+            g.fillPath (dashed);
+        }
+        else
+        {
+            g.setColour (envColour.withAlpha (lookId() != 0 && mixWeights != nullptr ? 0.025f : 0.09f));   // faint over a coloured blend, so its colours read true
+            g.fillPath (fill);
+            g.setColour (envColour);
+            g.strokePath (p, juce::PathStrokeType (2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        }
+        const float hr = envDotted ? 5.5f : 8.0f;   // handle radius
         float lastX = -100.0f;
         for (const auto& e : envelope)
         {
@@ -1632,13 +1644,19 @@ void WaveView::paint (juce::Graphics& g)
             if (q.x - lastX < 14.0f && &e != &envelope.back()) continue;   // points on top of each other: one handle
             lastX = q.x;
             g.setColour (field());
-            g.fillEllipse (q.x - 8.0f, q.y - 8.0f, 16.0f, 16.0f);
+            g.fillEllipse (q.x - hr, q.y - hr, hr * 2.0f, hr * 2.0f);
             g.setColour (envColour);
-            g.drawEllipse (q.x - 8.0f, q.y - 8.0f, 16.0f, 16.0f, 2.0f);
+            g.drawEllipse (q.x - hr, q.y - hr, hr * 2.0f, hr * 2.0f, envDotted ? 1.3f : 2.0f);
+            if (envDotted)   // the letter beside the small handle
+            {
+                g.setFont (mono (9.5f, true));
+                g.drawText (e.label, juce::Rectangle<float> (q.x + hr + 2.0f, q.y - 12.0f - hr, 14.0f, 12.0f), juce::Justification::centredLeft);
+                continue;
+            }
             g.setFont (mono (11.0f, true));
             g.drawText (e.label, juce::Rectangle<float> (q.x - 8.0f, q.y - 8.0f, 16.0f, 16.0f), juce::Justification::centred);
         }
-        if (envCaption.isNotEmpty() && envelope.size() > 2)
+        if (envCaption.isNotEmpty() && envelope.size() > 2 && ! envDotted)
         {
             const auto q = envToXY (envelope[2]);
             g.setFont (mono (11.0f, true));
