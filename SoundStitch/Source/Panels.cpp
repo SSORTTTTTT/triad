@@ -955,7 +955,13 @@ void SoundPanel::paint (juce::Graphics& g)
     g.drawText (note, nameBox.removeFromRight (noteW), juce::Justification::centredRight);
     g.setColour (text());
     g.setFont (body (14.5f));
-    g.drawText (snd.name, nameBox, juce::Justification::centredLeft, true);
+    if (ctx.simple && nameBox.getWidth() < 200)   // Simple, with the knobs in the header: the name goes in the slim row under it, uncut
+    {
+        g.setFont (body (12.5f, true));
+        g.drawText (snd.name, header.getX(), header.getBottom(), waveBox.getWidth() * 2 / 3, juce::jmax (12, waveBox.getY() - header.getBottom()), juce::Justification::centredLeft, true);
+    }
+    else
+        g.drawText (snd.name, nameBox, juce::Justification::centredLeft, true);
     // the waveform box
     auto wb = waveBox.toFloat();
     g.setColour (field());
@@ -998,6 +1004,14 @@ void SoundPanel::resized()
     hb.removeFromRight (lk ? 8 : 10);
     polarity.setBounds (hb.removeFromRight (lk ? 44 : 52).withSizeKeepingCentre (lk ? 44 : 52, lk ? 26 : 34));
     hb.removeFromLeft (150);
+    if (ctx.simple && lk)   // the Simple view: this sound's level knobs sit in its header, beside its name
+    {
+        for (auto* k : { &volume, &attack }) k->compact = true;
+        std::vector<ArcKnob*> ks { &volume };
+        if (blend) ks.push_back (&attack);   // DRY
+        for (auto* k : ks) { const int w = (int) k->idealCompactWidth() + 10; k->setBounds (hb.removeFromLeft (w).withSizeKeepingCentre (w, 32)); }
+        hb.removeFromLeft (8);
+    }
     const int tagW = juce::GlyphArrangement::getStringWidthInt (mono (11.5f), autoTag.getButtonText()) + 18;
     autoTag.setBounds (hb.removeFromLeft (tagW).withSizeKeepingCentre (tagW, 22));
     r.removeFromTop (lk ? 16 : 14);   // (the zoom readout sits in this gap)
@@ -1007,23 +1021,12 @@ void SoundPanel::resized()
         dropZone = r;
         return;
     }
-    if (ctx.simple)   // the Simple view: the header, a tall waveform, and this sound's own level knobs under it
+    if (ctx.simple && lk)   // the Simple view: the header (with the knobs) and the waveform, as tall as the card
     {
-        knobRow = r.removeFromBottom (lk ? 46 : 100);
-        r.removeFromBottom (lk ? 6 : 8);
+        knobRow = {};
+        groups.clear();
         waveBox = r;
         wave.setBounds (waveBox.reduced (1));
-        groups.clear();
-        auto kr = knobRow.withTrimmedTop (14);
-        if (lk) kr = kr.withHeight (30);
-        for (auto* k : { &volume, &attack }) k->compact = lk;
-        std::vector<ArcKnob*> ks { &volume };
-        if (blend) ks.push_back (&attack);   // DRY
-        int w = 0;
-        for (auto* k : ks) w += lk ? (int) k->idealCompactWidth() + 16 : 84;
-        auto g = kr.removeFromLeft (w);
-        groups.push_back ({ "LEVEL", g });
-        for (auto* k : ks) k->setBounds (g.removeFromLeft (lk ? (int) k->idealCompactWidth() + 16 : 84).reduced (1, 0));
         return;
     }
     // the looks: one slim row of compact knobs (ring + name + value), so the waveform gets the height
@@ -1364,8 +1367,12 @@ void CombinedPanel::paint (juce::Graphics& g)
     g.setFont (mono (11.5f));
     const auto zoomInfo = wave.rangeText() + "  |  " + wave.zoomText();
     const int zw = juce::GlyphArrangement::getStringWidthInt (mono (11.5f), zoomInfo) + 8;
-    g.drawText (zoomInfo, zoomOut.getX() - zw - 8, h.getY(), zw, h.getHeight(), juce::Justification::centredRight);
-    g.drawText (info, h.withRight (zoomOut.getX() - zw - 24), juce::Justification::centredLeft, true);
+    if (infoLeft >= 0) g.drawText (info, h.withLeft (infoLeft).withRight (infoRight), juce::Justification::centredLeft, true);   // Simple: between the knobs and the key
+    else
+    {
+        g.drawText (zoomInfo, zoomOut.getX() - zw - 8, h.getY(), zw, h.getHeight(), juce::Justification::centredRight);
+        g.drawText (info, h.withRight (zoomOut.getX() - zw - 24), juce::Justification::centredLeft, true);
+    }
     auto wb = wave.getBounds().expanded (1).toFloat();
     g.setColour (field());
     g.fillRoundedRectangle (wb, 6.0f);
@@ -1386,7 +1393,8 @@ void CombinedPanel::paint (juce::Graphics& g)
     }
     g.setColour (line());
     for (size_t i = 1; i < groups.size(); ++i) g.fillRect (groups[i].second.getX() - 11, controls.getY() + 6, 1, controls.getHeight() - 12);
-    // the sub / mid rows' labels
+    // the sub / mid rows' labels (Advanced only)
+    if (! subFrom.isVisible()) return;
     g.setColour (text());
     g.setFont (mono (11.5f));
     if (lookId() != 0)
@@ -1434,22 +1442,19 @@ void CombinedPanel::resized()
                                                              &zoomSeam, &zoomIn, &zoomOut, &fit, &loopButton })
         c->setVisible (! ctx.simple);
     volA.setVisible (false); volB.setVisible (false);   // (each sound's volume sits on its own card)
-    if (ctx.simple)
+    infoLeft = infoRight = -1;
+    if (ctx.simple && lk)
     {
-        // the Simple view: the mix of the two and how loud on the left, the key on the right
-        auto c = controls.withTrimmedTop (lk ? 15 : 14);
-        const auto full = c;
-        if (lk) c = c.withHeight (32);
+        // the Simple view: Balance and Output beside the title, the key beside Preview; the waveform takes the rest
+        wave.setBounds (r.withTrimmedBottom (-(controls.getHeight() + 6)).reduced (1));
+        controls = {};
         groups.clear();
-        for (auto* k : { &balance, &output }) k->compact = lk;
-        const int kw = lk ? 150 : 90;
-        auto gm = c.removeFromLeft (kw * 2); groups.push_back ({ "MIX", gm });
-        for (auto* k : { &balance, &output }) k->setBounds (gm.removeFromLeft (kw).reduced (2, 0));
-        auto key = full.withLeft (full.getRight() - 200);   // KEY: AUTO / AS LOADED, and the note it tunes to
-        groups.push_back ({ "KEY", key });
-        keyMode.setBounds (key.removeFromTop (20));
-        key.removeFromTop (3);
-        keyBox.setBounds (key.removeFromTop (20).withWidth (130));
+        auto hb2 = header.withTrimmedLeft (230).withRight (playButton.getX() - 12);
+        for (auto* k : { &balance, &output }) { k->compact = true; const int w = (int) k->idealCompactWidth() + 12; k->setBounds (hb2.removeFromLeft (w).withSizeKeepingCentre (w, 32)); }
+        keyBox.setBounds (hb2.removeFromRight (120).withSizeKeepingCentre (120, 24));
+        hb2.removeFromRight (6);
+        keyMode.setBounds (hb2.removeFromRight (170).withSizeKeepingCentre (170, 24));
+        infoLeft = hb2.getX() + 16; infoRight = hb2.getRight() - 16;
         return;
     }
     if (lk) { layoutCompact(); return; }
@@ -1719,8 +1724,12 @@ void BlendPanel::paint (juce::Graphics& g)
     const int zw = juce::GlyphArrangement::getStringWidthInt (mono (11.5f), zoomInfo) + 8;
     g.setColour (dim());
     g.setFont (mono (11.5f));
-    g.drawText (zoomInfo, zoomOut.getX() - zw - 8, h.getY(), zw, h.getHeight(), juce::Justification::centredRight);
-    g.drawText (info, h.withRight (zoomOut.getX() - zw - 24), juce::Justification::centredLeft, true);
+    if (infoLeft >= 0) g.drawText (info, h.withLeft (infoLeft).withRight (infoRight), juce::Justification::centredLeft, true);   // Simple: between the knobs and the key
+    else
+    {
+        g.drawText (zoomInfo, zoomOut.getX() - zw - 8, h.getY(), zw, h.getHeight(), juce::Justification::centredRight);
+        g.drawText (info, h.withRight (zoomOut.getX() - zw - 24), juce::Justification::centredLeft, true);
+    }
     auto wb = wave.getBounds().expanded (1).toFloat();
     g.setColour (field());
     g.fillRoundedRectangle (wb, 6.0f);
@@ -1745,7 +1754,7 @@ void BlendPanel::paint (juce::Graphics& g)
                                 "A x |B|: B folded, a grittier, octave-up bite." };
     g.setColour (dim());
     g.setFont (mono (11.0f));
-    g.drawFittedText (desc[juce::jlimit (0, 2, s.ringHow)], how.getX(), how.getBottom() + 6, how.getWidth(), 30, juce::Justification::topLeft, 2);
+    if (infoLeft < 0) g.drawFittedText (desc[juce::jlimit (0, 2, s.ringHow)], how.getX(), how.getBottom() + 6, how.getWidth(), 30, juce::Justification::topLeft, 2);
 }
 void BlendPanel::resized()
 {
@@ -1770,30 +1779,20 @@ void BlendPanel::resized()
     for (auto* cc : std::initializer_list<juce::Component*> { &attack, &decay, &sustain, &release, &tone, &zoomIn, &zoomOut, &fit, &loopButton })
         cc->setVisible (! ctx.simple);
     for (auto* k : { &volA, &volB, &dryA, &dryB }) k->setVisible (false);   // (on the sound cards in Simple)
-    if (ctx.simple)
+    infoLeft = infoRight = -1;
+    if (ctx.simple && lk)
     {
-        // the Simple view: each sound's volume and dry, the blend's mix and output, how they are combined, and the key
-        const auto full = controls.withTrimmedTop (lk ? 16 : 14);
-        for (auto* k : { &volA, &dryA, &volB, &dryB, &mix, &output }) k->compact = lk;
-        int x = c.getX();
-        auto place = [&] (const juce::String& name, std::initializer_list<ArcKnob*> ks)
-        {
-            int w = 0;
-            for (auto* k : ks) w += lk ? (int) k->idealCompactWidth() + 12 : 84;
-            auto g = c.withX (x).withWidth (w);
-            groups.push_back ({ name, g });
-            for (auto* k : ks) k->setBounds (g.removeFromLeft (lk ? (int) k->idealCompactWidth() + 12 : 84).reduced (1, 0));
-            x += w + 16;
-        };
-        place ("BLEND", { &mix, &output });
-        auto hw = full.withX (x).withWidth (330);
-        groups.push_back ({ "HOW", hw });
-        how.setBounds (hw.removeFromTop (lk ? 24 : 30));
-        auto key = full.withLeft (full.getRight() - 200);
-        groups.push_back ({ "KEY", key });
-        keyMode.setBounds (key.removeFromTop (24));
-        key.removeFromTop (4);
-        keyBox.setBounds (key.removeFromTop (22).withWidth (120));
+        // the Simple view: Mix and Output beside the title; how they are combined and the key beside Preview; the waveform takes the rest
+        wave.setBounds (wave.getBounds().withBottom (controls.getBottom()));
+        controls = {};
+        auto hb2 = header.withTrimmedLeft (230).withRight (playButton.getX() - 12);
+        for (auto* k : { &mix, &output }) { k->compact = true; const int w = (int) k->idealCompactWidth() + 12; k->setBounds (hb2.removeFromLeft (w).withSizeKeepingCentre (w, 32)); }
+        keyBox.setBounds (hb2.removeFromRight (120).withSizeKeepingCentre (120, 24));
+        hb2.removeFromRight (6);
+        keyMode.setBounds (hb2.removeFromRight (150).withSizeKeepingCentre (150, 24));
+        hb2.removeFromRight (12);
+        how.setBounds (hb2.removeFromRight (270).withSizeKeepingCentre (270, 24));
+        infoLeft = hb2.getX() + 12; infoRight = hb2.getRight() - 12;
         return;
     }
     const int kw = lk ? 100 : 80;

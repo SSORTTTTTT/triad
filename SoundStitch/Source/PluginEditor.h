@@ -33,7 +33,7 @@ public:
     juce::StringPairArray frameTimesForTests();   // ms: a waveform redraw (first and cached) and one marker drag step
 
     void* keyMonitor = nullptr;
-    static constexpr int baseWidth = 1440, baseHeight = 900, simpleHeight = 760;
+    static constexpr int baseWidth = 1440, baseHeight = 900, simpleHeight = 900;
     void setSimple (bool simpleView);   // the Simple view (main controls) or Advanced (all of them)
 private:
     struct Content;
