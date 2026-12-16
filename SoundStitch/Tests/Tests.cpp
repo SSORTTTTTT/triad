@@ -1760,6 +1760,502 @@ static int designRound2 (const juce::String& outDir)
     return 0;
 }
 
+
+// ---- Icon exploration: 10 each for Stitch, Blend, FX, instrument / misc settings; preset arrows; modernised knobs --------
+using IconFn = std::function<void (juce::Graphics&, juce::Rectangle<float>, juce::Colour, double)>;
+static juce::Path waveP (float x0, float x1, float y, float amp, float cycles, float fade = 0.0f, float phase = 0.0f)
+{
+    juce::Path p; p.startNewSubPath (x0, y - std::sin (phase) * amp);
+    for (int i = 1; i <= 72; ++i) { const float t = (float) i / 72.0f; p.lineTo (x0 + (x1 - x0) * t, y - std::sin (phase + t * juce::MathConstants<float>::twoPi * cycles) * amp * (1.0f - fade * t)); }
+    return p;
+}
+static juce::PathStrokeType strk (float w) { return juce::PathStrokeType (w, juce::PathStrokeType::curved, juce::PathStrokeType::rounded); }
+static int iconExplore (const juce::String& outDir)
+{
+    using namespace ss::ui;
+    juce::File dir (outDir); dir.createDirectory();
+    setLook (4);
+    soundColours().a = juce::Colour (0xffe4574e); soundColours().b = juce::Colour (0xff5fb3d9); soundColours().c = juce::Colour (0xffb466e0);
+    const auto A = lookColour (soundColours().a), B = lookColour (soundColours().b), C = lookColour (soundColours().c);
+    const float k = 2.0f;
+    const float PI2 = juce::MathConstants<float>::twoPi;
+    auto save = [&] (const juce::Image& im, const juce::File& f) { f.deleteFile(); juce::FileOutputStream o (f); juce::PNGImageFormat p; p.writeImageToStream (im, o); };
+    // ---------- STITCH ----------
+    std::vector<std::pair<juce::String, IconFn>> stitch {
+        { "1  hit + body, one seam", [&] (auto& g, auto r, auto c, double) {
+            const float y = r.getCentreY(), x = r.getX() + r.getWidth() * 0.42f;
+            juce::Path hit; hit.startNewSubPath (r.getX(), y);
+            const float hx[] { 0.04f, 0.1f, 0.16f, 0.22f, 0.28f, 0.34f, 0.42f }, hy[] { -0.42f, 0.38f, -0.3f, 0.26f, -0.18f, 0.1f, 0.0f };
+            for (int i = 0; i < 7; ++i) hit.lineTo (r.getX() + r.getWidth() * hx[i], y + r.getHeight() * hy[i]);
+            g.setColour (c.interpolatedWith (A, 0.35f)); g.strokePath (hit, strk (r.getWidth() * 0.05f));
+            g.setColour (c.interpolatedWith (B, 0.35f)); g.strokePath (waveP (x, r.getRight(), y, r.getHeight() * 0.3f, 1.5f, 0.3f), strk (r.getWidth() * 0.05f));
+            g.setColour (c.withAlpha (0.6f)); g.drawLine (x, r.getY() + r.getHeight() * 0.1f, x, r.getBottom() - r.getHeight() * 0.1f, 1.4f); } },
+        { "2  needle + thread", [&] (auto& g, auto r, auto c, double) {
+            g.setColour (c);
+            juce::Path n; n.startNewSubPath (r.getX() + r.getWidth() * 0.18f, r.getBottom() - r.getHeight() * 0.18f); n.lineTo (r.getRight() - r.getWidth() * 0.18f, r.getY() + r.getHeight() * 0.18f);
+            g.strokePath (n, strk (r.getWidth() * 0.06f));
+            g.drawEllipse (juce::Rectangle<float> (r.getWidth() * 0.14f, r.getWidth() * 0.09f).withCentre ({ r.getRight() - r.getWidth() * 0.26f, r.getY() + r.getHeight() * 0.26f }).transformedBy ({}), r.getWidth() * 0.03f);
+            juce::Path th; th.startNewSubPath (r.getRight() - r.getWidth() * 0.22f, r.getY() + r.getHeight() * 0.22f);
+            th.cubicTo (r.getRight(), r.getY() + r.getHeight() * 0.55f, r.getX() + r.getWidth() * 0.4f, r.getBottom(), r.getX() + r.getWidth() * 0.06f, r.getY() + r.getHeight() * 0.7f);
+            juce::Path d; const float dash[] { 4.0f, 3.5f }; strk (r.getWidth() * 0.035f).createDashedStroke (d, th, dash, 2);
+            g.setColour (c.withAlpha (0.7f)); g.fillPath (d); } },
+        { "3  cross-stitches", [&] (auto& g, auto r, auto c, double) {
+            g.setColour (c.withAlpha (0.45f)); g.drawLine (r.getX() + r.getWidth() * 0.06f, r.getCentreY(), r.getRight() - r.getWidth() * 0.06f, r.getCentreY(), 1.2f);
+            g.setColour (c);
+            for (int i = 0; i < 4; ++i)
+            {
+                const float cx = r.getX() + r.getWidth() * (0.18f + 0.21f * (float) i), h = r.getHeight() * 0.16f;
+                g.drawLine (cx - h, r.getCentreY() - h, cx + h, r.getCentreY() + h, r.getWidth() * 0.045f);
+                g.drawLine (cx - h, r.getCentreY() + h, cx + h, r.getCentreY() - h, r.getWidth() * 0.045f);
+            } } },
+        { "4  two halves, stitched", [&] (auto& g, auto r, auto c, double) {
+            auto L = juce::Rectangle<float> (r.getX() + r.getWidth() * 0.08f, r.getY() + r.getHeight() * 0.2f, r.getWidth() * 0.36f, r.getHeight() * 0.6f);
+            auto R = L.withX (r.getRight() - r.getWidth() * 0.08f - L.getWidth());
+            g.setColour (c.interpolatedWith (A, 0.4f)); g.drawRoundedRectangle (L, 4.0f, r.getWidth() * 0.04f);
+            g.setColour (c.interpolatedWith (B, 0.4f)); g.drawRoundedRectangle (R, 4.0f, r.getWidth() * 0.04f);
+            g.setColour (c);
+            for (int i = 0; i < 3; ++i) { const float y = L.getY() + L.getHeight() * (0.22f + 0.28f * (float) i); g.drawLine (L.getRight() - 3, y, R.getX() + 3, y + 3, r.getWidth() * 0.03f); } } },
+        { "5  zipper", [&] (auto& g, auto r, auto c, double) {
+            g.setColour (c);
+            for (int i = 0; i < 7; ++i)
+            {
+                const float x = r.getX() + r.getWidth() * (0.12f + 0.12f * (float) i), up = (i % 2 == 0) ? -1.0f : 1.0f;
+                g.fillRoundedRectangle (juce::Rectangle<float> (r.getWidth() * 0.08f, r.getHeight() * 0.16f).withCentre ({ x, r.getCentreY() + up * r.getHeight() * 0.06f }), 2.0f);
+            }
+            g.drawRoundedRectangle (juce::Rectangle<float> (r.getWidth() * 0.16f, r.getHeight() * 0.3f).withCentre ({ r.getRight() - r.getWidth() * 0.06f, r.getCentreY() }), 3.0f, r.getWidth() * 0.035f); } },
+        { "6  waves joining at a point", [&] (auto& g, auto r, auto c, double) {
+            const float mx = r.getCentreX(), y = r.getCentreY();
+            g.setColour (c.interpolatedWith (A, 0.4f)); g.strokePath (waveP (r.getX(), mx, y, r.getHeight() * 0.32f, 2.5f, 0.85f), strk (r.getWidth() * 0.045f));
+            g.setColour (c.interpolatedWith (B, 0.4f)); g.strokePath (waveP (mx, r.getRight(), y, r.getHeight() * 0.3f, 1.0f, 0.2f, 0.0f), strk (r.getWidth() * 0.045f));
+            g.setColour (c); g.fillEllipse (juce::Rectangle<float> (r.getWidth() * 0.09f, r.getWidth() * 0.09f).withCentre ({ mx, y })); } },
+        { "7  S with a stitch line", [&] (auto& g, auto r, auto c, double) {
+            juce::Path sp; const auto b = r.reduced (r.getWidth() * 0.22f, r.getHeight() * 0.1f);
+            sp.startNewSubPath (b.getRight(), b.getY() + b.getHeight() * 0.16f);
+            sp.cubicTo (b.getRight() - b.getWidth() * 0.2f, b.getY() - b.getHeight() * 0.05f, b.getX() - b.getWidth() * 0.1f, b.getY(), b.getX(), b.getY() + b.getHeight() * 0.28f);
+            sp.cubicTo (b.getX() + b.getWidth() * 0.05f, b.getCentreY(), b.getRight(), b.getCentreY() - b.getHeight() * 0.05f, b.getRight(), b.getY() + b.getHeight() * 0.72f);
+            sp.cubicTo (b.getRight() + b.getWidth() * 0.1f, b.getBottom(), b.getX() + b.getWidth() * 0.2f, b.getBottom() + b.getHeight() * 0.05f, b.getX(), b.getY() + b.getHeight() * 0.84f);
+            g.setColour (c.withAlpha (0.35f)); g.strokePath (sp, strk (r.getWidth() * 0.1f));
+            juce::Path d; const float dash[] { 3.0f, 3.5f }; strk (r.getWidth() * 0.035f).createDashedStroke (d, sp, dash, 2);
+            g.setColour (c); g.fillPath (d); } },
+        { "8  A + B", [&] (auto& g, auto r, auto c, double) {
+            g.setFont (heading (r.getHeight() * 0.46f));
+            g.setColour (A); g.drawText ("A", r.withWidth (r.getWidth() * 0.4f).toNearestInt(), juce::Justification::centredRight);
+            g.setColour (B); g.drawText ("B", r.withTrimmedLeft (r.getWidth() * 0.6f).toNearestInt(), juce::Justification::centredLeft);
+            g.setColour (c); g.drawLine (r.getCentreX() - 5, r.getCentreY(), r.getCentreX() + 5, r.getCentreY(), 2.0f); g.drawLine (r.getCentreX(), r.getCentreY() - 5, r.getCentreX(), r.getCentreY() + 5, 2.0f); } },
+        { "9  one wave, two colours", [&] (auto& g, auto r, auto c, double) {
+            const auto w = waveP (r.getX() + r.getWidth() * 0.06f, r.getRight() - r.getWidth() * 0.06f, r.getCentreY(), r.getHeight() * 0.32f, 2.0f, 0.4f);
+            juce::ColourGradient gr (A.interpolatedWith (c, 0.2f), r.getX(), 0, B.interpolatedWith (c, 0.2f), r.getRight(), 0, false);
+            gr.addColour (0.42, A.interpolatedWith (c, 0.2f)); gr.addColour (0.48, B.interpolatedWith (c, 0.2f));
+            g.setGradientFill (gr); g.strokePath (w, strk (r.getWidth() * 0.055f)); } },
+        { "10  transient + tail", [&] (auto& g, auto r, auto c, double) {
+            g.setColour (c);
+            juce::Path p; const float y = r.getBottom() - r.getHeight() * 0.18f;
+            p.startNewSubPath (r.getX() + r.getWidth() * 0.06f, y);
+            p.lineTo (r.getX() + r.getWidth() * 0.14f, r.getY() + r.getHeight() * 0.1f);
+            p.cubicTo (r.getX() + r.getWidth() * 0.3f, r.getY() + r.getHeight() * 0.5f, r.getX() + r.getWidth() * 0.5f, y - r.getHeight() * 0.24f, r.getRight() - r.getWidth() * 0.06f, y - r.getHeight() * 0.1f);
+            g.strokePath (p, strk (r.getWidth() * 0.05f));
+            g.setColour (c.withAlpha (0.5f)); g.drawLine (r.getX() + r.getWidth() * 0.3f, r.getY() + r.getHeight() * 0.12f, r.getX() + r.getWidth() * 0.3f, y, 1.3f); } },
+    };
+    // ---------- BLEND ----------
+    std::vector<std::pair<juce::String, IconFn>> blend {
+        { "1  double helix", [&] (auto& g, auto r, auto c, double t) {
+            const float ph = (float) t * PI2;
+            for (int strand = 0; strand < 2; ++strand)
+            {
+                const float off = strand == 0 ? 0.0f : juce::MathConstants<float>::pi;
+                g.setColour ((strand == 0 ? A : B).interpolatedWith (c, 0.25f));
+                g.strokePath (waveP (r.getX() + r.getWidth() * 0.06f, r.getRight() - r.getWidth() * 0.06f, r.getCentreY(), r.getHeight() * 0.3f, 1.5f, 0.0f, ph + off), strk (r.getWidth() * 0.045f));
+            }
+            g.setColour (c.withAlpha (0.5f));
+            for (int i = 0; i < 7; ++i)
+            {
+                const float tt = (float) (i + 0.5f) / 7.0f, x = r.getX() + r.getWidth() * (0.06f + 0.88f * tt);
+                const float a = std::sin (ph + tt * PI2 * 1.5f) * r.getHeight() * 0.3f;
+                g.drawLine (x, r.getCentreY() - a, x, r.getCentreY() + a, 1.0f);
+            } } },
+        { "2  waves morphing", [&] (auto& g, auto r, auto c, double t) {
+            const float m = 0.5f + 0.5f * std::sin ((float) t * PI2);
+            juce::Path p; const float x0 = r.getX() + r.getWidth() * 0.06f, x1 = r.getRight() - r.getWidth() * 0.06f;
+            for (int i = 0; i <= 72; ++i)
+            {
+                const float u = (float) i / 72.0f, sine = std::sin (u * PI2 * 2.0f), sq = sine > 0 ? 0.8f : -0.8f;
+                const float v = sine * (1.0f - m) + sq * m;
+                const auto pt = juce::Point<float> (x0 + (x1 - x0) * u, r.getCentreY() - v * r.getHeight() * 0.3f);
+                if (i == 0) p.startNewSubPath (pt); else p.lineTo (pt);
+            }
+            g.setColour (A.interpolatedWith (B, m).interpolatedWith (c, 0.2f)); g.strokePath (p, strk (r.getWidth() * 0.05f)); } },
+        { "3  overlap (paint mix)", [&] (auto& g, auto r, auto c, double) {
+            const float d = r.getWidth() * 0.5f;
+            auto L = juce::Rectangle<float> (d, d).withCentre ({ r.getCentreX() - d * 0.28f, r.getCentreY() });
+            auto R = L.translated (d * 0.56f, 0);
+            g.setColour (A.withAlpha (0.35f)); g.fillEllipse (L); g.setColour (B.withAlpha (0.35f)); g.fillEllipse (R);
+            g.setColour (c); g.drawEllipse (L, r.getWidth() * 0.03f); g.drawEllipse (R, r.getWidth() * 0.03f); } },
+        { "4  A x B", [&] (auto& g, auto r, auto c, double) {
+            g.setColour (c); g.drawEllipse (r.reduced (r.getWidth() * 0.16f), r.getWidth() * 0.04f);
+            const float h = r.getWidth() * 0.13f;
+            g.drawLine (r.getCentreX() - h, r.getCentreY() - h, r.getCentreX() + h, r.getCentreY() + h, r.getWidth() * 0.05f);
+            g.drawLine (r.getCentreX() - h, r.getCentreY() + h, r.getCentreX() + h, r.getCentreY() - h, r.getWidth() * 0.05f); } },
+        { "5  slow wave carrying a fast one", [&] (auto& g, auto r, auto c, double) {
+            juce::Path p; const float x0 = r.getX() + r.getWidth() * 0.06f, x1 = r.getRight() - r.getWidth() * 0.06f;
+            for (int i = 0; i <= 120; ++i)
+            {
+                const float u = (float) i / 120.0f, env = std::sin (u * juce::MathConstants<float>::pi);
+                const auto pt = juce::Point<float> (x0 + (x1 - x0) * u, r.getCentreY() - std::sin (u * PI2 * 6.0f) * env * r.getHeight() * 0.32f);
+                if (i == 0) p.startNewSubPath (pt); else p.lineTo (pt);
+            }
+            g.setColour (c.withAlpha (0.35f)); g.strokePath (waveP (x0, x1, r.getCentreY(), r.getHeight() * 0.32f, 0.5f), strk (1.2f));
+            g.setColour (c); g.strokePath (p, strk (r.getWidth() * 0.035f)); } },
+        { "6  linked rings", [&] (auto& g, auto r, auto c, double) {
+            const float d = r.getWidth() * 0.44f;
+            g.setColour (A.interpolatedWith (c, 0.3f)); g.drawEllipse (juce::Rectangle<float> (d, d).withCentre ({ r.getCentreX() - d * 0.3f, r.getCentreY() }), r.getWidth() * 0.05f);
+            g.setColour (B.interpolatedWith (c, 0.3f)); g.drawEllipse (juce::Rectangle<float> (d, d).withCentre ({ r.getCentreX() + d * 0.3f, r.getCentreY() }), r.getWidth() * 0.05f); } },
+        { "7  two waves, one in the other", [&] (auto& g, auto r, auto c, double) {
+            const float x0 = r.getX() + r.getWidth() * 0.06f, x1 = r.getRight() - r.getWidth() * 0.06f;
+            g.setColour (A.interpolatedWith (c, 0.3f)); g.strokePath (waveP (x0, x1, r.getCentreY(), r.getHeight() * 0.32f, 1.0f), strk (r.getWidth() * 0.045f));
+            g.setColour (B.interpolatedWith (c, 0.3f)); g.strokePath (waveP (x0, x1, r.getCentreY(), r.getHeight() * 0.16f, 3.0f), strk (r.getWidth() * 0.035f)); } },
+        { "8  swirl", [&] (auto& g, auto r, auto c, double t) {
+            juce::Path p; const auto cc = r.getCentre();
+            for (int i = 0; i <= 120; ++i)
+            {
+                const float u = (float) i / 120.0f, ang = u * PI2 * 1.6f + (float) t * PI2, rad = r.getWidth() * 0.06f + u * r.getWidth() * 0.34f;
+                const auto pt = juce::Point<float> (cc.x + rad * std::cos (ang), cc.y + rad * std::sin (ang));
+                if (i == 0) p.startNewSubPath (pt); else p.lineTo (pt);
+            }
+            juce::ColourGradient gr (A, r.getX(), r.getY(), B, r.getRight(), r.getBottom(), false);
+            g.setGradientFill (gr); g.strokePath (p, strk (r.getWidth() * 0.045f)); } },
+        { "9  two drops merging", [&] (auto& g, auto r, auto c, double) {
+            auto drop = [&] (juce::Point<float> p, float h, juce::Colour col)
+            {
+                juce::Path d; d.startNewSubPath (p.x, p.y - h * 0.6f);
+                d.cubicTo (p.x + h * 0.5f, p.y - h * 0.05f, p.x + h * 0.4f, p.y + h * 0.4f, p.x, p.y + h * 0.4f);
+                d.cubicTo (p.x - h * 0.4f, p.y + h * 0.4f, p.x - h * 0.5f, p.y - h * 0.05f, p.x, p.y - h * 0.6f);
+                g.setColour (col); g.strokePath (d, strk (r.getWidth() * 0.04f));
+            };
+            drop ({ r.getCentreX() - r.getWidth() * 0.16f, r.getCentreY() }, r.getHeight() * 0.6f, A.interpolatedWith (c, 0.3f));
+            drop ({ r.getCentreX() + r.getWidth() * 0.16f, r.getCentreY() }, r.getHeight() * 0.6f, B.interpolatedWith (c, 0.3f)); } },
+        { "10  wave through a ring", [&] (auto& g, auto r, auto c, double) {
+            g.setColour (c.withAlpha (0.55f)); g.drawEllipse (r.reduced (r.getWidth() * 0.18f), r.getWidth() * 0.035f);
+            g.setColour (c); g.strokePath (waveP (r.getX() + r.getWidth() * 0.04f, r.getRight() - r.getWidth() * 0.04f, r.getCentreY(), r.getHeight() * 0.22f, 2.0f), strk (r.getWidth() * 0.045f)); } },
+    };
+    // ---------- FX ----------
+    std::vector<std::pair<juce::String, IconFn>> fx {
+        { "1  FX", [&] (auto& g, auto r, auto c, double) { g.setColour (c); g.setFont (heading (r.getHeight() * 0.56f)); g.drawText ("FX", r.toNearestInt(), juce::Justification::centred); } },
+        { "2  three faders", [&] (auto& g, auto r, auto c, double) {
+            g.setColour (c);
+            const float pos[] { 0.3f, 0.65f, 0.45f };
+            for (int i = 0; i < 3; ++i)
+            {
+                const float x = r.getX() + r.getWidth() * (0.25f + 0.25f * (float) i);
+                g.drawLine (x, r.getY() + r.getHeight() * 0.14f, x, r.getBottom() - r.getHeight() * 0.14f, r.getWidth() * 0.03f);
+                g.fillRoundedRectangle (juce::Rectangle<float> (r.getWidth() * 0.16f, r.getHeight() * 0.1f).withCentre ({ x, r.getY() + r.getHeight() * (0.14f + 0.72f * pos[i]) }), 2.0f);
+            } } },
+        { "3  a chain of three", [&] (auto& g, auto r, auto c, double) {
+            g.setColour (c);
+            for (int i = 0; i < 3; ++i)
+            {
+                auto b = juce::Rectangle<float> (r.getWidth() * 0.2f, r.getWidth() * 0.2f).withCentre ({ r.getX() + r.getWidth() * (0.18f + 0.32f * (float) i), r.getCentreY() });
+                g.drawRoundedRectangle (b, 3.0f, r.getWidth() * 0.035f);
+                if (i < 2) g.drawLine (b.getRight() + 2, r.getCentreY(), b.getRight() + r.getWidth() * 0.12f - 2, r.getCentreY(), r.getWidth() * 0.03f);
+            } } },
+        { "4  wave through a box", [&] (auto& g, auto r, auto c, double) {
+            auto b = r.reduced (r.getWidth() * 0.28f, r.getHeight() * 0.2f);
+            g.setColour (c.withAlpha (0.6f)); g.strokePath (waveP (r.getX() + r.getWidth() * 0.02f, b.getX(), r.getCentreY(), r.getHeight() * 0.12f, 1.0f), strk (r.getWidth() * 0.03f));
+            g.setColour (c); g.drawRoundedRectangle (b, 4.0f, r.getWidth() * 0.04f);
+            juce::Path sq; const float x0 = b.getRight(), x1 = r.getRight() - r.getWidth() * 0.02f, h = r.getHeight() * 0.18f, y = r.getCentreY();
+            sq.startNewSubPath (x0, y); sq.lineTo (x0, y - h); sq.lineTo ((x0 + x1) * 0.5f, y - h); sq.lineTo ((x0 + x1) * 0.5f, y + h); sq.lineTo (x1, y + h);
+            g.strokePath (sq, strk (r.getWidth() * 0.035f)); } },
+        { "5  sparkle", [&] (auto& g, auto r, auto c, double) {
+            auto star = [&] (juce::Point<float> p, float s)
+            {
+                juce::Path st; st.startNewSubPath (p.x, p.y - s); st.quadraticTo (p.x, p.y, p.x + s, p.y); st.quadraticTo (p.x, p.y, p.x, p.y + s);
+                st.quadraticTo (p.x, p.y, p.x - s, p.y); st.quadraticTo (p.x, p.y, p.x, p.y - s);
+                g.strokePath (st, strk (r.getWidth() * 0.035f));
+            };
+            g.setColour (c); star (r.getCentre().translated (-r.getWidth() * 0.06f, r.getHeight() * 0.04f), r.getWidth() * 0.3f);
+            star (r.getCentre().translated (r.getWidth() * 0.26f, -r.getHeight() * 0.24f), r.getWidth() * 0.11f); } },
+        { "6  clipped wave", [&] (auto& g, auto r, auto c, double) {
+            juce::Path p; const float x0 = r.getX() + r.getWidth() * 0.06f, x1 = r.getRight() - r.getWidth() * 0.06f;
+            for (int i = 0; i <= 72; ++i) { const float u = (float) i / 72.0f; const float v = juce::jlimit (-0.6f, 0.6f, std::sin (u * PI2 * 2.0f) * 1.2f);
+                const auto pt = juce::Point<float> (x0 + (x1 - x0) * u, r.getCentreY() - v * r.getHeight() * 0.42f); if (i == 0) p.startNewSubPath (pt); else p.lineTo (pt); }
+            g.setColour (c); g.strokePath (p, strk (r.getWidth() * 0.045f)); } },
+        { "7  EQ curve", [&] (auto& g, auto r, auto c, double) {
+            juce::Path p; p.startNewSubPath (r.getX() + r.getWidth() * 0.04f, r.getBottom() - r.getHeight() * 0.2f);
+            p.cubicTo (r.getX() + r.getWidth() * 0.3f, r.getBottom() - r.getHeight() * 0.2f, r.getX() + r.getWidth() * 0.32f, r.getY() + r.getHeight() * 0.18f, r.getCentreX(), r.getY() + r.getHeight() * 0.18f);
+            p.cubicTo (r.getX() + r.getWidth() * 0.68f, r.getY() + r.getHeight() * 0.18f, r.getX() + r.getWidth() * 0.7f, r.getCentreY(), r.getRight() - r.getWidth() * 0.04f, r.getCentreY());
+            g.setColour (c); g.strokePath (p, strk (r.getWidth() * 0.045f));
+            g.fillEllipse (juce::Rectangle<float> (r.getWidth() * 0.1f, r.getWidth() * 0.1f).withCentre ({ r.getCentreX(), r.getY() + r.getHeight() * 0.18f })); } },
+        { "8  knob with a spark", [&] (auto& g, auto r, auto c, double) {
+            auto kb = r.reduced (r.getWidth() * 0.22f);
+            g.setColour (c); g.drawEllipse (kb, r.getWidth() * 0.045f);
+            g.drawLine (kb.getCentreX(), kb.getCentreY(), kb.getCentreX() + kb.getWidth() * 0.3f, kb.getCentreY() - kb.getHeight() * 0.3f, r.getWidth() * 0.045f);
+            g.fillEllipse (juce::Rectangle<float> (r.getWidth() * 0.08f, r.getWidth() * 0.08f).withCentre ({ r.getRight() - r.getWidth() * 0.12f, r.getY() + r.getHeight() * 0.12f })); } },
+        { "9  wave in, colour out", [&] (auto& g, auto r, auto c, double) {
+            const float x0 = r.getX() + r.getWidth() * 0.04f, x1 = r.getRight() - r.getWidth() * 0.04f;
+            juce::ColourGradient gr (juce::Colours::white.withAlpha (0.7f), x0, 0, c, x1, 0, false);
+            g.setGradientFill (gr); g.strokePath (waveP (x0, x1, r.getCentreY(), r.getHeight() * 0.3f, 2.0f, -0.6f), strk (r.getWidth() * 0.045f)); } },
+        { "10  stacked layers", [&] (auto& g, auto r, auto c, double) {
+            for (int i = 2; i >= 0; --i)
+            {
+                juce::Path p; const float y = r.getCentreY() + r.getHeight() * (0.16f * (float) i - 0.16f), w = r.getWidth() * 0.36f;
+                p.startNewSubPath (r.getCentreX(), y - r.getHeight() * 0.14f); p.lineTo (r.getCentreX() + w, y); p.lineTo (r.getCentreX(), y + r.getHeight() * 0.14f); p.lineTo (r.getCentreX() - w, y); p.closeSubPath();
+                g.setColour (c.withAlpha (i == 0 ? 1.0f : 0.5f)); g.strokePath (p, strk (r.getWidth() * 0.035f));
+            } } },
+    };
+    // ---------- INSTRUMENT / MISC (envelope + wrench) ----------
+    auto envNodes = [&] (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, float w)
+    {
+        const juce::Point<float> p0 (r.getX(), r.getBottom()), p1 (r.getX() + r.getWidth() * 0.28f, r.getY()), p2 (r.getRight(), r.getBottom());
+        juce::Path e; e.startNewSubPath (p0); e.lineTo (p1); e.quadraticTo (p1.x + r.getWidth() * 0.2f, r.getBottom(), p2.x, p2.y);
+        g.setColour (c); g.strokePath (e, strk (w));
+        for (auto p : { p0, p1, p2 }) { const float d = w * 3.2f; g.setColour (card()); g.fillEllipse (juce::Rectangle<float> (d, d).withCentre (p)); g.setColour (c); g.drawEllipse (juce::Rectangle<float> (d, d).withCentre (p), w * 0.8f); }
+    };
+    auto wrenchPath = [&] (juce::Rectangle<float> r)
+    {
+        juce::Path w; const float s = r.getWidth();
+        w.startNewSubPath (r.getX() + s * 0.18f, r.getBottom() - s * 0.18f); w.lineTo (r.getX() + s * 0.6f, r.getY() + s * 0.4f);
+        juce::Path head; head.addCentredArc (r.getX() + s * 0.7f, r.getY() + s * 0.3f, s * 0.2f, s * 0.2f, 0.0f, 3.9f, 3.9f + 4.7f, true);
+        w.addPath (head);
+        return w;
+    };
+    std::vector<std::pair<juce::String, IconFn>> misc {
+        { "1  envelope (nodes)", [&] (auto& g, auto r, auto c, double) { envNodes (g, r.reduced (r.getWidth() * 0.16f), c, r.getWidth() * 0.04f); } },
+        { "2  wrench", [&] (auto& g, auto r, auto c, double) { g.setColour (c); g.strokePath (wrenchPath (r.reduced (r.getWidth() * 0.1f)), strk (r.getWidth() * 0.06f)); } },
+        { "3  envelope + small wrench", [&] (auto& g, auto r, auto c, double) {
+            envNodes (g, r.reduced (r.getWidth() * 0.16f).withTrimmedRight (r.getWidth() * 0.12f), c, r.getWidth() * 0.04f);
+            g.setColour (c); g.strokePath (wrenchPath (juce::Rectangle<float> (r.getWidth() * 0.38f, r.getWidth() * 0.38f).withPosition (r.getRight() - r.getWidth() * 0.42f, r.getBottom() - r.getWidth() * 0.42f)), strk (r.getWidth() * 0.04f)); } },
+        { "4  envelope over a wrench", [&] (auto& g, auto r, auto c, double) {
+            g.setColour (c.withAlpha (0.35f)); g.strokePath (wrenchPath (r.reduced (r.getWidth() * 0.08f)), strk (r.getWidth() * 0.07f));
+            envNodes (g, r.reduced (r.getWidth() * 0.22f), c, r.getWidth() * 0.04f); } },
+        { "5  envelope + sliders", [&] (auto& g, auto r, auto c, double) {
+            envNodes (g, r.withTrimmedBottom (r.getHeight() * 0.42f).reduced (r.getWidth() * 0.14f, r.getHeight() * 0.08f), c, r.getWidth() * 0.035f);
+            g.setColour (c);
+            for (int i = 0; i < 2; ++i) { const float y = r.getY() + r.getHeight() * (0.7f + 0.16f * (float) i); g.drawLine (r.getX() + r.getWidth() * 0.14f, y, r.getRight() - r.getWidth() * 0.14f, y, 1.5f);
+                g.fillEllipse (juce::Rectangle<float> (r.getWidth() * 0.09f, r.getWidth() * 0.09f).withCentre ({ r.getX() + r.getWidth() * (i == 0 ? 0.36f : 0.66f), y })); } } },
+        { "6  keys + envelope", [&] (auto& g, auto r, auto c, double) {
+            auto kb = r.withTrimmedTop (r.getHeight() * 0.52f).reduced (r.getWidth() * 0.14f, r.getHeight() * 0.04f);
+            g.setColour (c); g.drawRoundedRectangle (kb, 2.0f, r.getWidth() * 0.03f);
+            for (int i = 1; i < 4; ++i) g.drawLine (kb.getX() + kb.getWidth() * (float) i / 4.0f, kb.getY(), kb.getX() + kb.getWidth() * (float) i / 4.0f, kb.getBottom(), 1.2f);
+            envNodes (g, r.withTrimmedBottom (r.getHeight() * 0.52f).reduced (r.getWidth() * 0.18f, r.getHeight() * 0.06f), c, r.getWidth() * 0.032f); } },
+        { "7  envelope in a dial", [&] (auto& g, auto r, auto c, double) {
+            g.setColour (c.withAlpha (0.5f)); g.drawEllipse (r.reduced (r.getWidth() * 0.1f), r.getWidth() * 0.035f);
+            envNodes (g, r.reduced (r.getWidth() * 0.28f), c, r.getWidth() * 0.035f); } },
+        { "8  wrench + node", [&] (auto& g, auto r, auto c, double) {
+            g.setColour (c); g.strokePath (wrenchPath (r.reduced (r.getWidth() * 0.1f)), strk (r.getWidth() * 0.055f));
+            const float d = r.getWidth() * 0.16f; g.setColour (card()); g.fillEllipse (juce::Rectangle<float> (d, d).withCentre ({ r.getX() + r.getWidth() * 0.28f, r.getBottom() - r.getWidth() * 0.28f }));
+            g.setColour (c); g.drawEllipse (juce::Rectangle<float> (d, d).withCentre ({ r.getX() + r.getWidth() * 0.28f, r.getBottom() - r.getWidth() * 0.28f }), r.getWidth() * 0.035f); } },
+        { "9  envelope, more (three dots)", [&] (auto& g, auto r, auto c, double) {
+            envNodes (g, r.reduced (r.getWidth() * 0.16f).withTrimmedBottom (r.getHeight() * 0.14f), c, r.getWidth() * 0.035f);
+            g.setColour (c); for (int i = 0; i < 3; ++i) g.fillEllipse (juce::Rectangle<float> (4.0f, 4.0f).withCentre ({ r.getCentreX() + (float) (i - 1) * 9.0f, r.getBottom() - r.getHeight() * 0.1f })); } },
+        { "10  tools (wrench + envelope crossed)", [&] (auto& g, auto r, auto c, double) {
+            g.setColour (c); g.strokePath (wrenchPath (r.reduced (r.getWidth() * 0.12f)), strk (r.getWidth() * 0.05f));
+            juce::Graphics::ScopedSaveState ss (g);
+            g.addTransform (juce::AffineTransform::rotation (-0.5f, r.getCentreX(), r.getCentreY()));
+            envNodes (g, r.reduced (r.getWidth() * 0.2f, r.getHeight() * 0.3f), c.withAlpha (0.85f), r.getWidth() * 0.03f); } },
+    };
+    // ---------- PRESET ARROWS ----------
+    auto arrowPair = [&] (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, int style)
+    {
+        const float h = r.getHeight() * 0.22f, lx = r.getX() + r.getWidth() * 0.1f, rx = r.getRight() - r.getWidth() * 0.1f, y = r.getCentreY();
+        g.setColour (c);
+        auto both = [&] (std::function<void (float x, float dir)> fn) { fn (lx, -1.0f); fn (rx, 1.0f); };
+        switch (style)
+        {
+            case 0: both ([&] (float x, float d) { juce::Path p; p.addTriangle (x + d * h * 0.7f, y, x - d * h * 0.5f, y - h * 0.7f, x - d * h * 0.5f, y + h * 0.7f); g.fillPath (p); }); break;
+            case 1: both ([&] (float x, float d) { g.drawArrow ({ x - d * h * 1.2f, y, x + d * h * 0.8f, y }, 1.6f, h * 0.9f, h * 0.8f); }); break;
+            case 2: both ([&] (float x, float d) { for (int i = 0; i < 2; ++i) { juce::Path p; const float o = d * (float) i * h * 0.6f; p.startNewSubPath (x - d * h * 0.4f + o, y - h * 0.7f); p.lineTo (x + d * h * 0.3f + o, y); p.lineTo (x - d * h * 0.4f + o, y + h * 0.7f); g.strokePath (p, strk (1.6f)); } }); break;
+            case 3: both ([&] (float x, float d) { juce::Path p; p.addCentredArc (x, y, h * 0.9f, h * 0.9f, 0.0f, d > 0 ? 3.6f : -3.6f, d > 0 ? 3.6f + 4.2f : -3.6f - 4.2f, true); g.strokePath (p, strk (1.6f));
+                                                  juce::Path hd; const float ex = x + d * h * 0.9f * 0.5f; hd.addTriangle (ex, y - h * 1.0f, ex + d * h * 0.6f, y - h * 0.55f, ex - d * h * 0.05f, y - h * 0.25f); g.fillPath (hd); }); break;
+            case 4: both ([&] (float x, float d) { g.drawEllipse (juce::Rectangle<float> (h * 2.4f, h * 2.4f).withCentre ({ x, y }), 1.3f); juce::Path p; p.startNewSubPath (x - d * h * 0.25f, y - h * 0.55f); p.lineTo (x + d * h * 0.3f, y); p.lineTo (x - d * h * 0.25f, y + h * 0.55f); g.strokePath (p, strk (1.6f)); }); break;
+            case 5: both ([&] (float x, float d) { juce::Path p; p.startNewSubPath (x - d * h * 1.4f, y + h * 0.5f); p.lineTo (x + d * h * 0.4f, y + h * 0.5f); p.lineTo (x - d * h * 0.2f, y - h * 0.4f); g.strokePath (p, strk (1.6f)); }); break;
+            case 6: both ([&] (float x, float d) { juce::Path p; p.addTriangle (x + d * h * 0.6f, y, x - d * h * 0.4f, y - h * 0.6f, x - d * h * 0.4f, y + h * 0.6f); g.strokePath (p, strk (1.4f)); }); break;
+            case 7: both ([&] (float x, float d) { g.fillRoundedRectangle (juce::Rectangle<float> (h * 0.35f, h * 1.4f).withCentre ({ x - d * h * 0.55f, y }), 1.0f); juce::Path p; p.addTriangle (x + d * h * 0.6f, y, x - d * h * 0.2f, y - h * 0.7f, x - d * h * 0.2f, y + h * 0.7f); g.fillPath (p); }); break;
+            case 8: both ([&] (float x, float d) { juce::Path p; p.startNewSubPath (x - d * h * 0.9f, y - h * 0.6f); p.quadraticTo (x + d * h * 0.4f, y - h * 0.6f, x + d * h * 0.4f, y + h * 0.4f); g.strokePath (p, strk (1.6f));
+                                                  juce::Path hd; hd.addTriangle (x + d * h * 0.05f, y + h * 0.2f, x + d * h * 0.75f, y + h * 0.2f, x + d * h * 0.4f, y + h * 0.85f); g.fillPath (hd); }); break;
+            default: { g.setColour (c.withAlpha (0.5f)); for (int i = 0; i < 5; ++i) g.fillEllipse (juce::Rectangle<float> (i == 2 ? 6.0f : 4.0f, i == 2 ? 6.0f : 4.0f).withCentre ({ r.getCentreX() + (float) (i - 2) * 10.0f, r.getBottom() - h * 0.4f }));
+                       g.setColour (c); both ([&] (float x, float d) { juce::Path p; p.startNewSubPath (x - d * h * 0.3f, y - h * 0.6f); p.lineTo (x + d * h * 0.3f, y); p.lineTo (x - d * h * 0.3f, y + h * 0.6f); g.strokePath (p, strk (1.2f)); }); } break;
+        }
+    };
+    // ---------- a sheet: 10 cells (2 x 5), each: at rest, hovered (halo, bigger, brighter), real size with its word ----------
+    auto sheet = [&] (const juce::String& title, const juce::String& word, const std::vector<std::pair<juce::String, IconFn>>& icons, const juce::String& file)
+    {
+        const int W = 1440, H = 700;
+        juce::Image im (juce::Image::ARGB, (int) (W * k), (int) (H * k), true);
+        juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (k));
+        g.fillAll (page());
+        g.setColour (text()); g.setFont (heading (24.0f)); g.drawText (title, 40, 20, 1300, 30, juce::Justification::left);
+        for (size_t i = 0; i < icons.size(); ++i)
+        {
+            const int col = (int) i % 5, row = (int) i / 5;
+            auto cell = juce::Rectangle<float> (40.0f + col * 276.0f, 66.0f + row * 312.0f, 256.0f, 292.0f);
+            g.setColour (card()); g.fillRoundedRectangle (cell, 16.0f);
+            auto rest = juce::Rectangle<float> (cell.getX() + 22, cell.getY() + 26, 90, 90), hov = rest.translated (122, 0);
+            icons[i].second (g, rest.reduced (10), juce::Colours::white.withAlpha (0.8f), 0.0);
+            drawGlow (g, hov.getCentre(), 62.0f, juce::Colours::white, 0.12f);
+            icons[i].second (g, hov.reduced (4), juce::Colours::white, 0.0);
+            g.setColour (dim()); g.setFont (mono (11.0f));
+            g.drawText ("as it sits", rest.withY (rest.getBottom() + 2).withHeight (16).toNearestInt(), juce::Justification::centred);
+            g.drawText ("hovered", hov.withY (hov.getBottom() + 2).withHeight (16).toNearestInt(), juce::Justification::centred);
+            // as a tab: the icon at real size with its word, lit (selected) in the buttons colour
+            auto tab = juce::Rectangle<float> (cell.getX() + 22, cell.getY() + 150, 212, 50);
+            g.setColour (field()); g.fillRoundedRectangle (tab, 10.0f);
+            drawGlow (g, tab.getCentre(), 70.0f, C, 0.18f);
+            icons[i].second (g, juce::Rectangle<float> (30, 30).withCentre ({ tab.getX() + 50, tab.getCentreY() }), C.brighter (0.2f), 0.0);
+            g.setColour (C.brighter (0.25f)); g.setFont (body (17.0f, true)); g.drawText (word, (int) tab.getX() + 74, (int) tab.getY(), 120, (int) tab.getHeight(), juce::Justification::centredLeft);
+            g.setColour (text()); g.setFont (body (13.5f, true));
+            g.drawFittedText (icons[i].first, cell.withTop (cell.getBottom() - 74).reduced (12, 8).toNearestInt(), juce::Justification::centred, 2);
+        }
+        save (im, dir.getChildFile (file));
+    };
+    sheet ("Stitch: 10 options", "Stitch", stitch, "1 Stitch icons.png");
+    sheet ("Blend: 10 options (1 double helix and 2 morphing wave also move: see the GIF)", "Blend", blend, "2 Blend icons.png");
+    sheet ("FX: 10 options", "FX", fx, "3 FX icons.png");
+    sheet ("Instrument & misc settings (envelope + wrench): 10 options", "Instrument", misc, "4 Instrument icons.png");
+    // preset arrows
+    {
+        const int W = 1440, H = 470;
+        juce::Image im (juce::Image::ARGB, (int) (W * k), (int) (H * k), true);
+        juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (k));
+        g.fillAll (page());
+        g.setColour (text()); g.setFont (heading (24.0f)); g.drawText ("Preset arrows: 10 options (not the little chevrons)", 40, 20, 1300, 30, juce::Justification::left);
+        const char* names[] { "1  solid triangles", "2  thin arrows", "3  double chevrons", "4  round arrows", "5  in rings", "6  hooked", "7  open triangles", "8  skip (bar + triangle)", "9  curling", "10  dots + thin chevrons" };
+        for (int i = 0; i < 10; ++i)
+        {
+            const int col = i % 5, row = i / 5;
+            auto cell = juce::Rectangle<float> (40.0f + col * 276.0f, 66.0f + row * 196.0f, 256.0f, 180.0f);
+            g.setColour (card()); g.fillRoundedRectangle (cell, 16.0f);
+            auto bar = juce::Rectangle<float> (cell.getX() + 18, cell.getY() + 26, 220, 56);
+            arrowPair (g, bar, juce::Colours::white.withAlpha (0.75f), i);
+            g.setColour (juce::Colours::white.withAlpha (0.9f)); g.setFont (body (16.0f)); g.drawText ("Init", bar.toNearestInt(), juce::Justification::centred);
+            auto bar2 = bar.translated (0, 58);   // hovered: a halo behind the whole preset
+            drawGlow (g, bar2.getCentre(), 110.0f, juce::Colours::white, 0.1f);
+            arrowPair (g, bar2, juce::Colours::white, i);
+            g.setColour (juce::Colours::white); g.setFont (body (17.0f, true)); g.drawText ("808 Slides", bar2.toNearestInt(), juce::Justification::centred);
+            g.setColour (text()); g.setFont (body (13.0f, true)); g.drawText (names[i], cell.withTop (cell.getBottom() - 34).toNearestInt(), juce::Justification::centred);
+        }
+        save (im, dir.getChildFile ("5 Preset arrows.png"));
+    }
+    // ---------- knobs: the original style, modernised (no outline-circle knobs) -------------------------------------
+    // A: the original ring (our real knob), B: thinner arc with a soft lit trail, C: a filled body with an inner arc, D: arc with a value glow at its tip
+    auto knobStyle = [&] (juce::Graphics& g, juce::Point<float> c, float rad, float v, int style, double hover, juce::Colour col)
+    {
+        const float a0 = juce::MathConstants<float>::pi * 1.25f, a1 = juce::MathConstants<float>::pi * 2.75f, av = a0 + (a1 - a0) * v;
+        const float rr = rad * (float) (1.0 + 0.08 * hover);
+        drawGlow (g, c, rr * 1.7f, col, (float) (0.05 + 0.15 * v + 0.12 * hover));
+        auto arc = [&] (float r, float from, float to, float w, juce::Colour cc) { juce::Path p; p.addCentredArc (c.x, c.y, r, r, 0.0f, from, to, true); g.setColour (cc); g.strokePath (p, juce::PathStrokeType (w, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); };
+        switch (style)
+        {
+            case 0:   // the original: track + value ring, dark body, pointer
+                arc (rr, a0, a1, rr * 0.13f, juce::Colours::white.withAlpha (0.08f));
+                arc (rr, a0, av, rr * 0.13f, col.brighter ((float) (0.2 * hover)));
+                { juce::ColourGradient body (control().brighter (0.15f), c.x, c.y - rr, control().darker (0.3f), c.x, c.y + rr, false); g.setGradientFill (body); g.fillEllipse (juce::Rectangle<float> (rr * 1.4f, rr * 1.4f).withCentre (c)); }
+                g.setColour (juce::Colours::white.withAlpha (0.9f)); g.drawLine (c.x, c.y, c.x + std::sin (av) * rr * 0.55f, c.y - std::cos (av) * rr * 0.55f, rr * 0.09f);
+                break;
+            case 1:   // thinner arc, a soft lit trail behind the value, a small solid body
+                arc (rr, a0, a1, rr * 0.06f, juce::Colours::white.withAlpha (0.1f));
+                arc (rr, a0, av, rr * 0.2f, col.withAlpha (0.18f));
+                arc (rr, a0, av, rr * 0.07f, col.brighter ((float) (0.25 * hover)));
+                { juce::ColourGradient body (control().brighter (0.2f), c.x, c.y - rr, control().darker (0.35f), c.x, c.y + rr, false); g.setGradientFill (body); g.fillEllipse (juce::Rectangle<float> (rr * 1.3f, rr * 1.3f).withCentre (c)); }
+                g.setColour (col.brighter (0.4f)); g.fillEllipse (juce::Rectangle<float> (rr * 0.16f, rr * 0.16f).withCentre ({ c.x + std::sin (av) * rr * 0.42f, c.y - std::cos (av) * rr * 0.42f }));
+                break;
+            case 2:   // a full lit body: the value as an inner arc, the pointer a short line
+                { juce::ColourGradient body (control().brighter (0.25f), c.x, c.y - rr, control().darker (0.25f), c.x, c.y + rr, false); g.setGradientFill (body); g.fillEllipse (juce::Rectangle<float> (rr * 2.0f, rr * 2.0f).withCentre (c)); }
+                g.setColour (juce::Colours::white.withAlpha (0.08f)); g.drawEllipse (juce::Rectangle<float> (rr * 2.0f, rr * 2.0f).withCentre (c), 1.0f);
+                arc (rr * 0.78f, a0, av, rr * 0.1f, col.brighter ((float) (0.2 * hover)));
+                g.setColour (juce::Colours::white.withAlpha (0.9f)); g.drawLine (c.x + std::sin (av) * rr * 0.3f, c.y - std::cos (av) * rr * 0.3f, c.x + std::sin (av) * rr * 0.62f, c.y - std::cos (av) * rr * 0.62f, rr * 0.09f);
+                break;
+            default:  // segmented ring (ticks) lit up to the value
+                for (int i = 0; i <= 24; ++i)
+                {
+                    const float a = a0 + (a1 - a0) * (float) i / 24.0f;
+                    const bool on = a <= av + 0.001f;
+                    g.setColour (on ? col.brighter ((float) (0.2 * hover)) : juce::Colours::white.withAlpha (0.1f));
+                    g.drawLine (c.x + std::sin (a) * rr * 0.86f, c.y - std::cos (a) * rr * 0.86f, c.x + std::sin (a) * rr * 1.08f, c.y - std::cos (a) * rr * 1.08f, rr * 0.07f);
+                }
+                { juce::ColourGradient body (control().brighter (0.15f), c.x, c.y - rr, control().darker (0.3f), c.x, c.y + rr, false); g.setGradientFill (body); g.fillEllipse (juce::Rectangle<float> (rr * 1.4f, rr * 1.4f).withCentre (c)); }
+                g.setColour (juce::Colours::white.withAlpha (0.9f)); g.drawLine (c.x, c.y, c.x + std::sin (av) * rr * 0.55f, c.y - std::cos (av) * rr * 0.55f, rr * 0.08f);
+                break;
+        }
+    };
+    {
+        const int W = 1440, H = 520;
+        juce::Image im (juce::Image::ARGB, (int) (W * k), (int) (H * k), true);
+        juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (k));
+        g.fillAll (page());
+        g.setColour (text()); g.setFont (heading (24.0f)); g.drawText ("Knobs: the original look, modernised (A is today's)", 40, 20, 1300, 30, juce::Justification::left);
+        const char* names[] { "A  today's ring", "B  thin arc, lit trail, dot", "C  full body, inner arc", "D  lit ticks" };
+        for (int s2 = 0; s2 < 4; ++s2)
+        {
+            auto cell = juce::Rectangle<float> (40.0f + s2 * 345.0f, 66.0f, 325.0f, 420.0f);
+            g.setColour (card()); g.fillRoundedRectangle (cell, 16.0f);
+            const juce::Colour cols[] { A, B, C };
+            for (int i = 0; i < 3; ++i)
+            {
+                const auto cc = juce::Point<float> (cell.getX() + 62 + i * 100.0f, cell.getY() + 90);
+                knobStyle (g, cc, 28.0f, 0.25f + 0.3f * (float) i, s2, 0.0, cols[i]);
+            }
+            g.setColour (dim()); g.setFont (mono (11.0f)); g.drawText ("as they sit (A, B and buttons colours)", cell.withY (cell.getY() + 136).withHeight (16).toNearestInt(), juce::Justification::centred);
+            knobStyle (g, { cell.getCentreX() - 70, cell.getY() + 240 }, 40.0f, 0.62f, s2, 1.0, A);
+            knobStyle (g, { cell.getCentreX() + 70, cell.getY() + 240 }, 40.0f, 0.9f, s2, 1.0, B);
+            g.setColour (dim()); g.drawText ("hovered / being turned", cell.withY (cell.getY() + 300).withHeight (16).toNearestInt(), juce::Justification::centred);
+            // compact in a row with its words, as in the cards
+            auto row = juce::Rectangle<float> (cell.getX() + 18, cell.getY() + 330, 290, 50);
+            g.setColour (field()); g.fillRoundedRectangle (row, 10.0f);
+            knobStyle (g, { row.getX() + 28, row.getCentreY() }, 14.0f, 0.55f, s2, 0.0, A);
+            g.setColour (dim()); g.setFont (body (11.0f)); g.drawText ("Volume", (int) row.getX() + 50, (int) row.getY() + 8, 80, 14, juce::Justification::left);
+            g.setColour (text()); g.setFont (body (13.0f, true)); g.drawText ("+12.0 dB", (int) row.getX() + 50, (int) row.getY() + 24, 80, 16, juce::Justification::left);
+            knobStyle (g, { row.getX() + 168, row.getCentreY() }, 14.0f, 0.3f, s2, 0.0, B);
+            g.setColour (dim()); g.setFont (body (11.0f)); g.drawText ("Keep", (int) row.getX() + 190, (int) row.getY() + 8, 80, 14, juce::Justification::left);
+            g.setColour (text()); g.setFont (body (13.0f, true)); g.drawText ("47.6 ms", (int) row.getX() + 190, (int) row.getY() + 24, 80, 16, juce::Justification::left);
+            g.setColour (text()); g.setFont (body (14.0f, true)); g.drawText (names[s2], cell.withTop (cell.getBottom() - 34).toNearestInt(), juce::Justification::centred);
+        }
+        save (im, dir.getChildFile ("6 Knobs.png"));
+    }
+    // ---------- GIFs: Blend 1 + 2 moving; knobs hovered and turned ---------------------------------------------------
+    {
+        auto fdir = dir.getChildFile ("blendgif"); fdir.createDirectory();
+        for (int fr = 0; fr < 120; ++fr)
+        {
+            const double t = fr / 120.0;
+            juce::Image im (juce::Image::ARGB, (int) (640 * k), (int) (260 * k), true);
+            juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (k));
+            g.fillAll (page());
+            for (int v = 0; v < 2; ++v)
+            {
+                auto cell = juce::Rectangle<float> (20.0f + v * 310.0f, 20.0f, 290.0f, 220.0f);
+                g.setColour (card()); g.fillRoundedRectangle (cell, 16.0f);
+                drawGlow (g, cell.getCentre().translated (0, -12), 90.0f, C, 0.16f);
+                blend[(size_t) v].second (g, juce::Rectangle<float> (130, 110).withCentre (cell.getCentre().translated (0, -12)), juce::Colours::white, t);
+                g.setColour (text()); g.setFont (body (13.0f, true)); g.drawText (blend[(size_t) v].first, cell.withTop (cell.getBottom() - 34).toNearestInt(), juce::Justification::centred);
+            }
+            auto f = fdir.getChildFile ("f_" + juce::String (fr).paddedLeft ('0', 4) + ".png"); save (im, f);
+        }
+    }
+    {
+        auto fdir = dir.getChildFile ("knobgif"); fdir.createDirectory();
+        auto ease = [] (double t) { t = juce::jlimit (0.0, 1.0, t); return t * t * (3.0 - 2.0 * t); };
+        for (int fr = 0; fr < 150; ++fr)
+        {
+            const double t = fr / 30.0;
+            const double hover = ease ((t - 0.4) / 0.3) * (1.0 - ease ((t - 4.4) / 0.3));
+            const float v = (float) (0.2 + 0.65 * ease ((t - 1.0) / 1.4) - 0.35 * ease ((t - 2.8) / 1.0));
+            juce::Image im (juce::Image::ARGB, (int) (1000 * k), (int) (260 * k), true);
+            juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (k));
+            g.fillAll (page());
+            const char* names[] { "A  today's ring", "B  thin arc, lit trail, dot", "C  full body, inner arc", "D  lit ticks" };
+            for (int s2 = 0; s2 < 4; ++s2)
+            {
+                auto cell = juce::Rectangle<float> (20.0f + s2 * 245.0f, 20.0f, 225.0f, 220.0f);
+                g.setColour (card()); g.fillRoundedRectangle (cell, 16.0f);
+                knobStyle (g, cell.getCentre().translated (0, -14), 46.0f, v, s2, hover, A);
+                g.setColour (text()); g.setFont (body (12.5f, true)); g.drawText (names[s2], cell.withTop (cell.getBottom() - 32).toNearestInt(), juce::Justification::centred);
+            }
+            auto f = fdir.getChildFile ("f_" + juce::String (fr).paddedLeft ('0', 4) + ".png"); save (im, f);
+        }
+    }
+    std::cout << "icon exploration -> " << dir.getFullPathName() << std::endl;
+    return 0;
+}
+
 int main (int argc, char** argv)
 {
     if (argc > 2 && juce::String (argv[1]) == "--analyse")
@@ -1772,6 +2268,7 @@ int main (int argc, char** argv)
     if (argc > 3 && juce::String (argv[1]) == "--null") return nullFiles (argv[2], argv[3]);
     if (argc > 4 && juce::String (argv[1]) == "--looks") return lookShots (argv[2], argv[3], argv[4]);
     if (argc > 2 && juce::String (argv[1]) == "--icons") { juce::ScopedJuceInitialiser_GUI gui; return iconSheet (argv[2]); }
+    if (argc > 2 && juce::String (argv[1]) == "--explore") { juce::ScopedJuceInitialiser_GUI gui; return iconExplore (argv[2]); }
     if (argc > 2 && juce::String (argv[1]) == "--design2") { juce::ScopedJuceInitialiser_GUI gui; return designRound2 (argv[2]); }
     if (argc > 2 && juce::String (argv[1]) == "--icon-motion") { juce::ScopedJuceInitialiser_GUI gui; return iconMotion (argv[2]); }
     if (argc > 4 && juce::String (argv[1]) == "--motion") return motionShots (argv[2], argv[3], argv[4]);
