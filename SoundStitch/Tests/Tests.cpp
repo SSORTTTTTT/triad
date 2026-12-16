@@ -4181,7 +4181,7 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                 g.setColour (text()); g.setFont (body (15.0f, true)); g.drawText (juce::String (picks[i].name) + (t < 0.6 || off > 0.5 ? "  (at rest)" : "  (hovered)"), cell.withTop (cell.getBottom() - 36).toNearestInt(), juce::Justification::centred);
             });
         }
-            if (phase == 8)
+            if (phase == 8 || phase == 9)
         {
             const IconFn stitchP = stitchFinal, blendP = blend[2].second, fxP = fx[2].second, instP = adsr[1].second;
             auto tw = [] (int i, double t) { return t <= 0 ? 0.35f : (float) juce::jlimit (0.0, 1.0, 0.5 + 0.7 * std::sin (t * juce::MathConstants<double>::twoPi * 0.55 + i * 2.3)); };
@@ -4271,8 +4271,8 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                         drawGlow (g, p, s2 * 2.2f, C, 0.35f * lv); g.setColour (c.interpolatedWith (C.brighter (0.5f), 0.5f * lv)); g.fillPath (st);
                     } } },
             };
-            sheet ("Advanced: 1-10 tech / circuit, 11 a square with twinkles (hovered: they twinkle, see the GIF)", "Advanced", adv, 1.1, "4 Advanced icons.png");
-            gridGif ("advgif", adv, 4, 6.0, 90, 90);
+            if (phase == 8) sheet ("Advanced: 1-10 tech / circuit, 11 a square with twinkles (hovered: they twinkle, see the GIF)", "Advanced", adv, 1.1, "4 Advanced icons.png");
+            if (phase == 8) gridGif ("advgif", adv, 4, 6.0, 90, 90);
             // ---------- undo / redo in the preset arrows' style (thin chevron heads, fading) ----------
             auto undoRedo = [&] (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, int style, bool redo, double t)
             {
@@ -4302,6 +4302,7 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                                g.setColour (c.withAlpha (0.6f)); juce::Path tl; tl.startNewSubPath (b.getX() + b.getWidth() * 0.18f + h * 1.6f, b.getCentreY()); tl.quadraticTo (b.getRight(), b.getCentreY(), b.getRight() - b.getWidth() * 0.05f, b.getBottom() - b.getHeight() * 0.12f); g.strokePath (tl, strk (w)); } break;
                 }
             };
+            if (phase == 8)
             {
                 const char* names[] { "1  curve, thin chevron head", "2  curve, double chevron head", "3  three fading chevrons on the curve", "4  U-turn, chevron head", "5  ring, chevron head", "6  fading chevrons + curl" };
                 const int W = 40 + 3 * 456 + 24, H = 66 + 2 * 196 + 10;
@@ -4333,6 +4334,8 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                 g.setColour (A); g.fillRoundedRectangle (juce::Rectangle<float> (s * 0.9f, s * 0.3f).withCentre (p.translated (-s * 0.22f, -s * 0.2f)), s * 0.15f);
                 g.setColour (B); g.fillRoundedRectangle (juce::Rectangle<float> (s * 0.9f, s * 0.3f).withCentre (p.translated (s * 0.22f, s * 0.2f)), s * 0.15f);
             };
+            struct MenuCfg { bool advRight = false; float barH = 0.0f; float folderScale = 1.0f; bool tabBox = true; IconFn advIcon; };
+            MenuCfg menuCfg; menuCfg.advIcon = adv[0].second;
             auto makeMenu = [&] (bool under, const juce::String& file)
             {
                 juce::ScopedJuceInitialiser_GUI gui;
@@ -4361,7 +4364,7 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                 };
                 walk (*ed);
                 auto shot = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
-                const float W = (float) ed->getWidth(), oldBar = 50.0f, barH = under ? 92.0f : 62.0f, extra = barH - oldBar;
+                const float W = (float) ed->getWidth(), oldBar = 50.0f, barH = menuCfg.barH > 0 ? menuCfg.barH : (under ? 92.0f : 62.0f), extra = barH - oldBar;
                 juce::Image im (juce::Image::ARGB, shot.getWidth(), shot.getHeight() + (int) (extra * 2), true);
                 juce::Graphics g (im);
                 g.fillAll (page());
@@ -4371,7 +4374,7 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                 for (auto& bb0 : pols) { const auto bb = bb0.translated (0, extra); g.setColour (shot.getPixelAt ((int) (bb0.getX() * 2) - 6, (int) (bb0.getCentreY() * 2))); g.fillRect (bb.expanded (2));
                     drawIconForSheet (g, bb.withSizeKeepingCentre (bb.getHeight() * 1.3f, bb.getHeight()).reduced (2), FlatButton::polMirror, text(), false); }
                 for (auto& bb0 : loads) { const auto bb = bb0.translated (0, extra); g.setColour (shot.getPixelAt ((int) (bb0.getX() * 2) - 6, (int) (bb0.getCentreY() * 2))); g.fillRect (bb.expanded (2));
-                    drawIconForSheet (g, bb.withSizeKeepingCentre (bb.getHeight(), bb.getHeight()).reduced (1), FlatButton::loadFolder, text(), false); }
+                    drawIconForSheet (g, bb.withSizeKeepingCentre (bb.getHeight() * menuCfg.folderScale, bb.getHeight() * menuCfg.folderScale).reduced (1), FlatButton::loadFolder, text(), false); }
                 // the knobs: lit ticks (picked earlier)
                 for (auto& [kb0, v] : knobs)
                 {
@@ -4402,7 +4405,7 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                 float tx = 270;
                 const float tabTop = 9, tabH = barH - 18;
                 float total = 0; for (int i = 0; i < 4; ++i) total += under ? 96.0f : twBeside[i];
-                g.setColour (juce::Colours::black.withAlpha (0.35f)); g.fillRoundedRectangle (tx - 6, tabTop - 2, total + 12, tabH + 4, 14.0f);
+                if (menuCfg.tabBox) { g.setColour (juce::Colours::black.withAlpha (0.35f)); g.fillRoundedRectangle (tx - 6, tabTop - 2, total + 12, tabH + 4, 14.0f); }
                 for (int i = 0; i < 4; ++i)
                 {
                     const float tw2 = under ? 96.0f : twBeside[i];
@@ -4415,12 +4418,15 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                     else { tabIcons[i] (g, juce::Rectangle<float> (36, 30).withCentre ({ r.getCentreX(), r.getY() + 24 }), col, 0.0); g.setColour (col); g.setFont (body (13.5f, true)); g.drawText (tabWords[i], r.withTop (r.getBottom() - 26).toNearestInt(), juce::Justification::centred); }
                     tx += tw2;
                 }
-                // Advanced: right after the tabs, with its chip
-                tx += 22;
-                if (! under) { adv[0].second (g, juce::Rectangle<float> (30, 30).withCentre ({ tx + 14, barH * 0.5f }), text().withAlpha (0.85f), 0.0);
-                               g.setColour (text()); g.setFont (body (17.0f, true)); g.drawText ("Advanced", (int) tx + 34, 0, 110, (int) barH, juce::Justification::centredLeft); }
-                else { adv[0].second (g, juce::Rectangle<float> (38, 38).withCentre ({ tx + 44, tabTop + 24 }), text().withAlpha (0.85f), 0.0);
-                       g.setColour (text()); g.setFont (body (13.5f, true)); g.drawText ("Advanced", juce::Rectangle<float> (tx, tabTop + tabH - 26, 88, 24).toNearestInt(), juce::Justification::centred); }
+                // Advanced: right after the tabs (or back on the right, by undo)
+                if (! menuCfg.advRight)
+                {
+                    tx += 22;
+                    if (! under) { menuCfg.advIcon (g, juce::Rectangle<float> (30, 30).withCentre ({ tx + 14, barH * 0.5f }), text().withAlpha (0.85f), 0.0);
+                                   g.setColour (text()); g.setFont (body (17.0f, true)); g.drawText ("Advanced", (int) tx + 34, 0, 110, (int) barH, juce::Justification::centredLeft); }
+                    else { menuCfg.advIcon (g, juce::Rectangle<float> (38, 38).withCentre ({ tx + 44, tabTop + 24 }), text().withAlpha (0.85f), 0.0);
+                           g.setColour (text()); g.setFont (body (13.5f, true)); g.drawText ("Advanced", juce::Rectangle<float> (tx, tabTop + tabH - 26, 88, 24).toNearestInt(), juce::Justification::centred); }
+                }
                 // right: gear (a third smaller), floppy, preset (same font as Advanced), redo / undo in the chevron style
                 float rx = W - 22;
                 auto iconAt = [&] (int icon, float size, juce::Colour c) { rx -= size; drawBasicIcon (g, juce::Rectangle<float> (size, size).withCentre ({ rx + size * 0.5f, barH * 0.5f }), icon, c); rx -= 16; };
@@ -4437,9 +4443,92 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                 rx -= 14;
                 undoRedo (g, juce::Rectangle<float> (32, 32).withCentre ({ rx - 16, barH * 0.5f }), text().withAlpha (0.5f), 0, true, 0.0); rx -= 38;
                 undoRedo (g, juce::Rectangle<float> (32, 32).withCentre ({ rx - 16, barH * 0.5f }), text().withAlpha (0.85f), 0, false, 0.0);
+                if (menuCfg.advRight)
+                {
+                    rx -= 52;
+                    g.setColour (text()); g.setFont (body (17.0f, true)); g.drawText ("Advanced", (int) rx - 100, 0, 100, (int) barH, juce::Justification::centredRight);
+                    const float aw = juce::GlyphArrangement::getStringWidth (body (17.0f, true), "Advanced");
+                    menuCfg.advIcon (g, juce::Rectangle<float> (28, 28).withCentre ({ rx - 100 + (100 - aw) - 18, barH * 0.5f }), text().withAlpha (0.85f), 0.0);
+                }
                 g.setColour (dim().withAlpha (0.5f)); g.drawLine (0, barH, W, barH, 0.6f);
                 save (im, dir.getChildFile (file));
             };
+            if (phase == 9)
+            {
+                // ---------- Advanced, round 2: cells and dots, abstract, breathing (not so tech) ----------
+                auto br = [] (double t, float ph, double period = 2.4) { return t <= 0 ? -1.0f : 0.5f + 0.5f * (float) std::sin (t * juce::MathConstants<double>::twoPi / period - ph); };
+                auto dot = [&] (juce::Graphics& g, juce::Point<float> p, float d, float lv, juce::Colour c, bool square = false)
+                {
+                    if (lv > 0.45f) drawGlow (g, p, d * 2.2f, C, 0.4f * (lv - 0.3f));
+                    g.setColour (c.withAlpha (0.22f).interpolatedWith (C.brighter (0.5f), lv));
+                    if (square) g.fillRoundedRectangle (juce::Rectangle<float> (d, d).withCentre (p), d * 0.28f); else g.fillEllipse (juce::Rectangle<float> (d, d).withCentre (p));
+                };
+                auto grid = [&] (juce::Rectangle<float> b, int cols, int rows, int i) { return juce::Point<float> (b.getX() + b.getWidth() * ((float) (i % cols) + 0.5f) / (float) cols, b.getY() + b.getHeight() * ((float) (i / cols) + 0.5f) / (float) rows); };
+                auto rest = [] (float lv, bool on) { return lv < 0 ? (on ? 0.9f : 0.2f) : lv; };
+                std::vector<std::pair<juce::String, IconFn>> adv2 {
+                    { "1  eight cells, lighting in turn (slow)", [&] (auto& g, auto r, auto c, double t) { const auto b = r.reduced (r.getWidth() * 0.12f, r.getHeight() * 0.3f);
+                        for (int i = 0; i < 8; ++i) { const float lv = t > 0 ? ((((int) (t * 1.6) * 5 + i * 3) % 8) < 3 ? 1.0f : 0.18f) : ((i == 1 || i == 6) ? 0.9f : 0.18f); dot (g, grid (b, 4, 2, i), b.getWidth() * 0.18f, lv, c, true); } } },
+                    { "2  eight cells, a slow wave through them", [&] (auto& g, auto r, auto c, double t) { const auto b = r.reduced (r.getWidth() * 0.12f, r.getHeight() * 0.3f);
+                        for (int i = 0; i < 8; ++i) dot (g, grid (b, 4, 2, i), b.getWidth() * 0.18f, rest (br (t, (float) (i % 4) * 0.9f + (float) (i / 4) * 0.4f), i == 0 || i == 5), c, true); } },
+                    { "3  3 x 3 dots, breathing out from the middle", [&] (auto& g, auto r, auto c, double t) { const auto b = r.reduced (r.getWidth() * 0.2f);
+                        for (int i = 0; i < 9; ++i) { const float d = std::abs ((float) (i % 3) - 1.0f) + std::abs ((float) (i / 3) - 1.0f); dot (g, grid (b, 3, 3, i), b.getWidth() * 0.17f, rest (br (t, d * 1.1f), i == 4), c); } } },
+                    { "4  4 x 4 tiny dots, twinkling", [&] (auto& g, auto r, auto c, double t) { const auto b = r.reduced (r.getWidth() * 0.18f);
+                        for (int i = 0; i < 16; ++i) dot (g, grid (b, 4, 4, i), b.getWidth() * 0.1f, rest (t > 0 ? juce::jmax (0.15f, br (t * 1.3, (float) ((i * 7) % 11) * 0.6f) * 2.0f - 1.0f) : -1.0f, i == 5 || i == 10 || i == 15), c); } },
+                    { "5  2 x 2 squares, one lit at a time", [&] (auto& g, auto r, auto c, double t) { const auto b = r.reduced (r.getWidth() * 0.22f); const int order[] { 0, 1, 3, 2 };
+                        for (int i = 0; i < 4; ++i) { const float pos = t > 0 ? (float) std::fmod (t / 0.8, 4.0) : 0.0f; float d = pos - (float) order[i]; if (d < 0) d += 4.0f;
+                            dot (g, grid (b, 2, 2, i), b.getWidth() * 0.38f, t > 0 ? juce::jmax (0.18f, 1.0f - d * 0.6f) : (i == 0 ? 0.9f : 0.2f), c, true); } } },
+                    { "6  ring of dots, a light going round", [&] (auto& g, auto r, auto c, double t) { const auto cc = r.getCentre(); const float R = r.getWidth() * 0.3f;
+                        for (int i = 0; i < 8; ++i) { const float a = (float) i / 8.0f * PI2; float d = (t > 0 ? (float) std::fmod (t / 0.4, 8.0) : 0.0f) - (float) i; if (d < 0) d += 8.0f;
+                            dot (g, { cc.x + std::sin (a) * R, cc.y - std::cos (a) * R }, r.getWidth() * 0.1f, juce::jmax (0.18f, 1.0f - d * 0.3f), c); } } },
+                    { "7  a staircase lighting up", [&] (auto& g, auto r, auto c, double t) { const auto b = r.reduced (r.getWidth() * 0.18f);
+                        for (int i = 0; i < 4; ++i) for (int j = 0; j <= i; ++j) { const auto p = juce::Point<float> (b.getX() + b.getWidth() * ((float) i + 0.5f) / 4.0f, b.getBottom() - b.getHeight() * ((float) j + 0.5f) / 4.0f);
+                            dot (g, p, b.getWidth() * 0.16f, rest (br (t, (float) i * 0.8f + (float) j * 0.3f), i == 3), c, true); } } },
+                    { "8  a plus of five, the middle breathing", [&] (auto& g, auto r, auto c, double t) { const auto cc = r.getCentre(); const float s = r.getWidth() * 0.22f;
+                        const juce::Point<float> ps[] { cc, cc.translated (-s, 0), cc.translated (s, 0), cc.translated (0, -s), cc.translated (0, s) };
+                        for (int i = 0; i < 5; ++i) dot (g, ps[i], r.getWidth() * (i == 0 ? 0.2f : 0.12f), rest (br (t, i == 0 ? 0.0f : 1.4f), i == 0), c); } },
+                    { "9  three rows, levels twinkling", [&] (auto& g, auto r, auto c, double t) { const auto b = r.reduced (r.getWidth() * 0.16f, r.getHeight() * 0.24f); const int len[] { 5, 3, 4 };
+                        for (int row = 0; row < 3; ++row) for (int i = 0; i < len[row]; ++i) dot (g, { b.getX() + b.getWidth() * ((float) i + 0.5f) / 5.0f, b.getY() + b.getHeight() * ((float) row + 0.5f) / 3.0f }, b.getWidth() * 0.11f, rest (br (t * 1.2, (float) (i + row * 2) * 0.7f), i == len[row] - 1), c); } },
+                    { "10  seven in a hexagon", [&] (auto& g, auto r, auto c, double t) { const auto cc = r.getCentre(); const float R = r.getWidth() * 0.27f;
+                        dot (g, cc, r.getWidth() * 0.14f, rest (br (t, 0.0f), true), c);
+                        for (int i = 0; i < 6; ++i) { const float a = (float) i / 6.0f * PI2; dot (g, { cc.x + std::sin (a) * R, cc.y - std::cos (a) * R }, r.getWidth() * 0.12f, rest (br (t, 1.0f + (float) i * 0.5f), false), c); } } },
+                    { "11  a little constellation", [&] (auto& g, auto r, auto c, double t) { const auto b = r.reduced (r.getWidth() * 0.16f);
+                        const juce::Point<float> ps[] { { b.getX() + b.getWidth() * 0.1f, b.getY() + b.getHeight() * 0.7f }, { b.getX() + b.getWidth() * 0.35f, b.getY() + b.getHeight() * 0.4f }, { b.getX() + b.getWidth() * 0.6f, b.getY() + b.getHeight() * 0.55f }, { b.getX() + b.getWidth() * 0.85f, b.getY() + b.getHeight() * 0.15f }, { b.getX() + b.getWidth() * 0.7f, b.getY() + b.getHeight() * 0.9f } };
+                        g.setColour (c.withAlpha (0.25f)); for (int i = 0; i < 3; ++i) g.drawLine ({ ps[i], ps[i + 1] }, 1.0f); g.drawLine ({ ps[2], ps[4] }, 1.0f);
+                        for (int i = 0; i < 5; ++i) dot (g, ps[i], r.getWidth() * (i == 3 ? 0.13f : 0.09f), rest (br (t * 1.1, (float) i * 1.3f), i == 3), c); } },
+                    { "12  eight cells, a cursor stepping", [&] (auto& g, auto r, auto c, double t) { const auto b = r.reduced (r.getWidth() * 0.12f, r.getHeight() * 0.3f);
+                        const int cur = t > 0 ? (int) (t / 0.45) % 8 : 0;
+                        for (int i = 0; i < 8; ++i) dot (g, grid (b, 4, 2, i), b.getWidth() * 0.18f, i == cur ? 1.0f : (i == 2 || i == 7 ? 0.45f : 0.16f), c, true); } },
+                    { "13  twelve dots filling a ring", [&] (auto& g, auto r, auto c, double t) { const auto cc = r.getCentre(); const float R = r.getWidth() * 0.3f; const float fill = t > 0 ? (float) std::fmod (t / 2.4, 1.0) * 13.0f : 8.0f;
+                        for (int i = 0; i < 12; ++i) { const float a = (float) i / 12.0f * PI2; dot (g, { cc.x + std::sin (a) * R, cc.y - std::cos (a) * R }, r.getWidth() * 0.075f, (float) i < fill ? 0.85f : 0.16f, c); } } },
+                    { "14  dot grid, a diagonal sweep", [&] (auto& g, auto r, auto c, double t) { const auto b = r.reduced (r.getWidth() * 0.18f); const float sw = t > 0 ? (float) std::fmod (t / 1.8, 1.0) * 9.0f - 1.5f : 3.0f;
+                        for (int i = 0; i < 16; ++i) { const float d = (float) (i % 4 + i / 4); dot (g, grid (b, 4, 4, i), b.getWidth() * 0.12f, juce::jmax (0.16f, 1.0f - std::abs (d - sw) * 0.55f), c); } } },
+                    { "15  four squares breathing in and out", [&] (auto& g, auto r, auto c, double t) { const auto b = r.reduced (r.getWidth() * 0.2f);
+                        for (int i = 0; i < 4; ++i) { const float lv = rest (br (t, (float) i * 1.4f), i == 3); dot (g, grid (b, 2, 2, i), b.getWidth() * (0.24f + 0.16f * lv), lv, c, true); } } },
+                    { "16  a scatter of pixels", [&] (auto& g, auto r, auto c, double t) { const auto b = r.reduced (r.getWidth() * 0.16f); const int on[] { 0, 2, 5, 6, 7, 9, 12, 13, 15 };
+                        for (int k2 = 0; k2 < 9; ++k2) { const int i = on[k2]; dot (g, grid (b, 4, 4, i), b.getWidth() * 0.19f, rest (br (t * 1.3, (float) k2 * 0.95f), k2 % 3 == 0), c, true); } } },
+                    { "17  dots + a sparkle", [&] (auto& g, auto r, auto c, double t) { const auto b = r.reduced (r.getWidth() * 0.2f);
+                        for (int i = 0; i < 9; ++i) if (i != 2) dot (g, grid (b, 3, 3, i), b.getWidth() * 0.14f, rest (br (t, (float) i * 0.7f), false), c);
+                        const auto p = grid (b, 3, 3, 2); const float s2 = b.getWidth() * (0.16f + 0.06f * juce::jmax (0.0f, br (t, 0.0f, 1.6))); juce::Path st;
+                        st.startNewSubPath (p.x, p.y - s2); st.quadraticTo (p.x, p.y, p.x + s2, p.y); st.quadraticTo (p.x, p.y, p.x, p.y + s2); st.quadraticTo (p.x, p.y, p.x - s2, p.y); st.quadraticTo (p.x, p.y, p.x, p.y - s2);
+                        drawGlow (g, p, s2 * 2.0f, C, 0.4f); g.setColour (C.brighter (0.5f)); g.fillPath (st); } },
+                    { "18  squares inside squares, breathing", [&] (auto& g, auto r, auto c, double t) {
+                        for (int i = 0; i < 3; ++i) { const float lv = rest (br (t, (float) i * 1.1f), i == 2); const auto b = r.reduced (r.getWidth() * (0.14f + 0.12f * (float) i));
+                            if (lv > 0.5f) drawGlow (g, b.getCentre(), b.getWidth() * 0.6f, C, 0.2f * lv); g.setColour (c.withAlpha (0.25f).interpolatedWith (C.brighter (0.4f), lv)); g.drawRoundedRectangle (b, b.getWidth() * 0.25f, 1.6f); }
+                        dot (g, r.getCentre(), r.getWidth() * 0.08f, rest (br (t, 3.3f), true), c); } },
+                    { "19  columns of dots, like a meter", [&] (auto& g, auto r, auto c, double t) { const auto b = r.reduced (r.getWidth() * 0.18f);
+                        for (int col = 0; col < 4; ++col) { const float lvl = t > 0 ? 1.0f + 3.0f * (0.5f + 0.5f * std::sin ((float) t * 2.2f + (float) col * 1.7f)) : (float) (1 + (col * 5) % 4);
+                            for (int row = 0; row < 4; ++row) dot (g, grid (b, 4, 4, col + (3 - row) * 4), b.getWidth() * 0.13f, (float) row < lvl ? 0.8f : 0.16f, c); } } },
+                    { "20  a spiral of dots", [&] (auto& g, auto r, auto c, double t) { const auto cc = r.getCentre();
+                        for (int i = 0; i < 9; ++i) { const float a = (float) i * 0.9f + (t > 0 ? (float) t * 0.4f : 0.0f), R = r.getWidth() * (0.06f + 0.035f * (float) i);
+                            dot (g, { cc.x + std::cos (a) * R, cc.y + std::sin (a) * R }, r.getWidth() * (0.05f + 0.008f * (float) i), rest (br (t, (float) i * 0.6f), i == 8), c); } } },
+                };
+                sheet ("Advanced, round 2: cells and dots, abstract, breathing (hovered shown mid-move, see the GIF)", "Advanced", adv2, 1.1, "2 Advanced round 2.png");
+                gridGif ("adv2gif", adv2, 5, 6.0, 86, 86);
+                // ---------- the menu, refined: words beside, Advanced back by undo, folder a bit smaller, shorter bar, no box behind the tabs ----------
+                menuCfg = { true, 52.0f, 0.82f, false, adv2[0].second };
+                makeMenu (false, "1 Menu words beside, refined.png");
+                return 0;
+            }
             makeMenu (false, "1 Menu A words beside.png");
             makeMenu (true, "2 Menu B words under.png");
 
@@ -4627,6 +4716,7 @@ int main (int argc, char** argv)
     if (argc > 3 && juce::String (argv[1]) == "--null") return nullFiles (argv[2], argv[3]);
     if (argc > 4 && juce::String (argv[1]) == "--looks") return lookShots (argv[2], argv[3], argv[4]);
     if (argc > 2 && juce::String (argv[1]) == "--icons") { juce::ScopedJuceInitialiser_GUI gui; return iconSheet (argv[2]); }
+    if (argc > 2 && juce::String (argv[1]) == "--explore9") return iconExplore5 (argv[2], 9);
     if (argc > 2 && juce::String (argv[1]) == "--explore8") return iconExplore5 (argv[2], 8);
     if (argc > 2 && juce::String (argv[1]) == "--explore7") return iconExplore5 (argv[2], 7);
     if (argc > 2 && juce::String (argv[1]) == "--explore6") return iconExplore5 (argv[2], 6);
