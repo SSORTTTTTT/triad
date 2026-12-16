@@ -819,6 +819,8 @@ static int lookShots (const juce::String& a, const juce::String& b, const juce::
         setLook (4);
         e->lookChangedForTests();
         e->setSimple (true);
+        p.edit ([] (Settings& st) { st.keyAuto = true; st.keyNote = 3; });   // tune to D#: both keys show "X -> D#1"
+        e->syncForTests();
         relayoutAll (*ed); pump();
         e->showStitchForTests(); pump();
         save (ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f), "Simple 1 Stitch");

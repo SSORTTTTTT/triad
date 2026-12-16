@@ -133,7 +133,8 @@ private:
     float autoRelCache = 0.0f;
     float envLengthMs = 1000.0f;
     const ss::Analysis& hitFor (const ss::Sound&, const ss::Detect&);
-    bool usesHitStart() const { return role == 0 && ! blend; }   // STITCH, the hit: its start can be moved
+    bool usesHitStart() const { return role == 0 && ! blend; }
+    juce::String keyNote() const;   // STITCH, the hit: its start can be moved
     void updateMarkers();
     ss::Detect& detect (Settings&) const;
 };

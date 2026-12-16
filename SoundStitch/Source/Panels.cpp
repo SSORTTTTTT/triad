@@ -949,10 +949,7 @@ void SoundPanel::paint (juce::Graphics& g)
         return;
     }
     // file name and note, between the tag and the buttons
-    const auto& info = ctx.rendered != nullptr ? ctx.rendered->info : RenderInfo();
-    const double hz = snd.analysis.pitchHz;
-    const float shift = role == 0 ? info.hitShift : info.bodyShift;
-    const juce::String note = hz > 0 ? noteName (hz) + (std::abs (shift) > 0.05f ? juce::String (juce::String::fromUTF8 (" \xe2\x86\x92 ")) + noteName (hz * std::pow (2.0, shift / 12.0)) : juce::String()) : juce::String();
+    const juce::String note = keyNote();
     auto nameBox = juce::Rectangle<int> (autoTag.getRight() + 10, header.getY(), polarity.getX() - autoTag.getRight() - 16, header.getHeight());
     juce::Rectangle<int> simpleName;
     if (ctx.simple && lookId() != 0)   // Simple: the key between the tag and the polarity; the name, larger, after the title
@@ -1003,6 +1000,16 @@ void SoundPanel::paint (juce::Graphics& g)
         else    g.fillRect (groups[i].second.getX() - 9, kr.getY() + 6, 1, kr.getHeight() - 12);
     }
 }
+juce::String SoundPanel::keyNote() const
+{
+    // the sound's own key, and the key it is tuned to when that differs ("D#1 -> C1")
+    const auto& snd = ctx.proc.getSound (soundIndex());
+    const auto& info = ctx.rendered != nullptr ? ctx.rendered->info : RenderInfo();
+    const double hz = snd.analysis.pitchHz;
+    const float shift = role == 0 ? info.hitShift : info.bodyShift;
+    if (hz <= 0) return {};
+    return noteName (hz) + (std::abs (shift) > 0.05f ? juce::String (juce::String::fromUTF8 (" \xe2\x86\x92 ")) + noteName (hz * std::pow (2.0, shift / 12.0)) : juce::String());
+}
 void SoundPanel::resized()
 {
     const bool lk = lookId() != 0;
@@ -1022,7 +1029,7 @@ void SoundPanel::resized()
     if (ctx.simple && lk)
     {
         // the Simple view, right to left from the polarity: the key, the AUTO / SET BY HAND tag, the volume; the name gets the rest
-        hb.removeFromRight (48);   // (the key, drawn)
+        hb.removeFromRight (juce::jmax (44, juce::GlyphArrangement::getStringWidthInt (mono (12.0f), keyNote()) + 14));   // (the key, drawn: as wide as "D#1 -> C1" needs)
         autoTag.setBounds (hb.removeFromRight (tagW).withSizeKeepingCentre (tagW, 22));
         hb.removeFromRight (8);
         volume.compact = true;
