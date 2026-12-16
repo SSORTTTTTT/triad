@@ -4181,7 +4181,7 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                 g.setColour (text()); g.setFont (body (15.0f, true)); g.drawText (juce::String (picks[i].name) + (t < 0.6 || off > 0.5 ? "  (at rest)" : "  (hovered)"), cell.withTop (cell.getBottom() - 36).toNearestInt(), juce::Justification::centred);
             });
         }
-            if (phase == 8 || phase == 9 || phase == 10 || phase == 11 || phase == 12 || phase == 13)
+            if (phase == 8 || phase == 9 || phase == 10 || phase == 11 || phase == 12 || phase == 13 || phase == 14 || phase == 15 || phase == 16)
         {
             const IconFn stitchP = stitchFinal, blendP = blend[2].second, fxP = fx[2].second, instP = adsr[1].second;
             auto tw = [] (int i, double t) { return t <= 0 ? 0.35f : (float) juce::jlimit (0.0, 1.0, 0.5 + 0.7 * std::sin (t * juce::MathConstants<double>::twoPi * 0.55 + i * 2.3)); };
@@ -4337,7 +4337,8 @@ static int iconExplore5 (const juce::String& outDir, int phase)
             struct MenuCfg { bool advRight = false; float barH = 0.0f; float folderScale = 1.0f; bool tabBox = true; IconFn advIcon;
                              bool night = false, swapTop = false, newExport = false; IconFn swapIcon, dawIcon, saveIcon;
                              float swapFont = 17.0f; juce::String saveWord { "Save sound" }; bool newCombined = false, knobsInExport = false;
-                             bool advFirst = false, headerReorder = false, bottomOrder2 = false; };
+                             bool advFirst = false, headerReorder = false, bottomOrder2 = false, advMid = false, nameRight = false;
+                             std::function<void (juce::Graphics&, juce::Rectangle<float>)> logoFn; };
             MenuCfg menuCfg; menuCfg.advIcon = adv[0].second;
             auto makeMenu = [&] (bool under, const juce::String& file)
             {
@@ -4470,7 +4471,8 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                     }
                 }
                 g.setColour (page()); g.fillRect (0.0f, 0.0f, W, barH);
-                logo (g, { 42.0f, barH * 0.5f }, 30.0f);
+                if (menuCfg.logoFn) menuCfg.logoFn (g, juce::Rectangle<float> (40, 40).withCentre ({ 44.0f, barH * 0.5f }));
+                else logo (g, { 42.0f, barH * 0.5f }, 30.0f);
                 g.setColour (text()); g.setFont (body (20.0f, true)); g.drawText ("Sound Stitch", 74, 0, 160, (int) barH, juce::Justification::centredLeft);
                 g.setColour (dim()); g.setFont (body (11.0f)); g.drawText ("V10", 196, 3, 40, (int) barH, juce::Justification::centredLeft);
                 const IconFn tabIcons[] { stitchP, blendP, fxP, instP };
@@ -4526,8 +4528,17 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                     menuCfg.swapIcon (g, juce::Rectangle<float> (26, 22).withCentre ({ rx - sw - 20, barH * 0.5f }), text().withAlpha (0.85f), 0.0);
                     rx -= sw + 34 + 30;
                     const float aw = juce::GlyphArrangement::getStringWidth (body (17.0f, true), "Advanced");
-                    g.setColour (text()); g.setFont (body (17.0f, true)); g.drawText ("Advanced", (int) (rx - aw), 0, (int) aw + 4, (int) barH, juce::Justification::centredLeft);
-                    menuCfg.advIcon (g, juce::Rectangle<float> (28, 28).withCentre ({ rx - aw - 20, barH * 0.5f }), text().withAlpha (0.85f), 0.0);
+                    if (menuCfg.advMid && soundAreas.size() > 1)
+                    {   // in the middle of the bar, over where Sound B starts
+                        const float ax = juce::jmax (soundAreas[0].getRight(), soundAreas[1].getX()) + 4;
+                        menuCfg.advIcon (g, juce::Rectangle<float> (28, 28).withCentre ({ ax + 14, barH * 0.5f }), text().withAlpha (0.85f), 0.0);
+                        g.setColour (text()); g.setFont (body (17.0f, true)); g.drawText ("Advanced", (int) ax + 34, 0, (int) aw + 4, (int) barH, juce::Justification::centredLeft);
+                    }
+                    else
+                    {
+                        g.setColour (text()); g.setFont (body (17.0f, true)); g.drawText ("Advanced", (int) (rx - aw), 0, (int) aw + 4, (int) barH, juce::Justification::centredLeft);
+                        menuCfg.advIcon (g, juce::Rectangle<float> (28, 28).withCentre ({ rx - aw - 20, barH * 0.5f }), text().withAlpha (0.85f), 0.0);
+                    }
                 }
                 else if (menuCfg.advRight)
                 {
@@ -4571,6 +4582,8 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                             x += seg.getWidth() + 6;
                         }
                         x += 30;
+                        if (menuCfg.nameRight)   // the name + Auto name slide right, next to Drag to DAW
+                            x = W - 26 - (menuCfg.saveWord.length() > 10 ? 176.0f : 158.0f) - 30 - 150 - 40 - 106 - 230;
                         auto nameBox = juce::Rectangle<float> (x, cy - 17, 230, 34);
                         g.setColour (field()); g.fillRoundedRectangle (nameBox, 10.0f);
                         g.setColour (text()); g.setFont (body (15.0f, true)); g.drawText ("Sound Stitch 01", nameBox.reduced (14, 0).toNearestInt(), juce::Justification::centredLeft);
@@ -4629,7 +4642,7 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                 save (im, dir.getChildFile (file));
                 nightMode() = false;
             };
-            if (phase == 10 || phase == 11 || phase == 12 || phase == 13)
+            if (phase == 10 || phase == 11 || phase == 12 || phase == 13 || phase == 14 || phase == 15 || phase == 16)
             {
                 const IconFn adv2Pick = adv[9].second;   // a stand-in until the Advanced icon is picked
                 auto stackClickT = [&] (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, double t, std::function<void (juce::Graphics&, juce::Rectangle<float>, juce::Colour)> draw)
@@ -4835,7 +4848,7 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                 };
                 if (phase == 10) sheet ("Advanced, round 3: loading-up sweeps (1-8), 4 x 4 twinkles (9-13), swelling dots (14-17), mixes (18-20)", "Advanced", adv3, 1.6, "2 Advanced round 3.png");
                 if (phase == 10) gridGif ("adv3gif", adv3, 5, 8.0, 86, 86);
-                if (phase == 12)
+                if (phase == 12 || phase == 14 || phase == 15 || phase == 16)
                 {
                     auto hash01 = [] (int i, int seed) { unsigned h = (unsigned) (i * 2654435761u) ^ (unsigned) (seed * 40503u); h ^= h >> 13; h *= 0x5bd1e995u; h ^= h >> 15; return (float) (h % 10000u) / 10000.0f; };
                     auto bars = [&] (juce::Graphics& g, juce::Rectangle<float> b, const std::vector<float>& hs, juce::Colour c, float w, float alpha = 1.0f)
@@ -4903,8 +4916,8 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                             }
                         } });
                     }
-                    sheet ("Export sound, round 2: bars + an arrow (from your 5, 6, 17), each with its own hover animation (see the GIF)", "Export sound", ex2, 0.9, "1 Export sound round 2.png");
-                    gridGif ("ex2gif", ex2, 4, 6.0, 90, 90);
+                    if (phase == 12) sheet ("Export sound, round 2: bars + an arrow (from your 5, 6, 17), each with its own hover animation (see the GIF)", "Export sound", ex2, 0.9, "1 Export sound round 2.png");
+                    if (phase == 12) gridGif ("ex2gif", ex2, 4, 6.0, 90, 90);
 
                     // ================= drag to DAW: 10 with a cursor, 10 without; more DAW (lanes, timeline, slots) =================
                     auto cursor2 = [&] (juce::Graphics& g, juce::Point<float> tip, float h, juce::Colour c, float w)
@@ -4968,8 +4981,8 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                             if (cur) cursor2 (g, cr.getCentre().translated (s * 0.04f, s * 0.02f), s * 0.3f, c, w);
                         } });
                     }
-                    sheet ("Drag to DAW, round 2: 1-10 with a cursor, 11-20 without; the DAW shown as lanes, slots, a timeline (see the GIF)", "Drag to DAW", drag2, 0.9, "2 Drag to DAW round 2.png");
-                    gridGif ("drag2gif", drag2, 5, 6.0, 96, 96);
+                    if (phase == 12) sheet ("Drag to DAW, round 2: 1-10 with a cursor, 11-20 without; the DAW shown as lanes, slots, a timeline (see the GIF)", "Drag to DAW", drag2, 0.9, "2 Drag to DAW round 2.png");
+                    if (phase == 12) gridGif ("drag2gif", drag2, 5, 6.0, 96, 96);
 
                     // ================= knobs, round 2: 30, glow growing with the value (from your 6, 11, 2, 5) =================
                     const float ka0 = PI * 1.25f, ka1 = PI * 2.75f;
@@ -5034,6 +5047,253 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                             default: break;
                         }
                     };
+                    if (phase == 15)
+                    {
+                        auto h01 = [] (int i, int seed) { unsigned h = (unsigned) (i * 2654435761u) ^ (unsigned) (seed * 40503u + 17u); h ^= h >> 13; h *= 0x5bd1e995u; h ^= h >> 15; return (float) (h % 10000u) / 10000.0f; };
+                        const juce::Colour lp[][2] { { juce::Colour (0xffe8e8ee), C }, { A, B }, { juce::Colour (0xfff2b35b), juce::Colour (0xff47c2b1) }, { C, juce::Colour (0xff7ee0a8) }, { juce::Colour (0xffff7a59), juce::Colour (0xff8a7dff) } };
+                        auto wedge = [&] (juce::Graphics& g, juce::Point<float> e1, juce::Point<float> e2, juce::Point<float> apex, juce::Colour col)
+                        { const auto mid = (e1 + e2) * 0.5f; juce::ColourGradient gr (col.withAlpha (0.0f), mid.x, mid.y, col, apex.x, apex.y, false); g.setGradientFill (gr); juce::Path t2; t2.addTriangle (e1, e2, apex); g.fillPath (t2); };
+                        auto star4 = [&] (juce::Graphics& g, juce::Point<float> p, float s2, juce::Colour col)
+                        { juce::Path st; st.startNewSubPath (p.x, p.y - s2); st.quadraticTo (p.x, p.y, p.x + s2, p.y); st.quadraticTo (p.x, p.y, p.x, p.y + s2); st.quadraticTo (p.x, p.y, p.x - s2, p.y); st.quadraticTo (p.x, p.y, p.x, p.y - s2); g.setColour (col); g.fillPath (st); };
+                        // dust flowing from a spread-out source towards a point, narrowing as it goes; twinkling
+                        auto dust = [&] (juce::Graphics& g, juce::Point<float> from, juce::Point<float> to, float spread, int n, juce::Colour col, double t, int seed, float sz)
+                        {
+                            const auto dir = to - from; const auto nrm = juce::Point<float> (-dir.y, dir.x) / juce::jmax (0.01f, dir.getDistanceFromOrigin());
+                            for (int i = 0; i < n; ++i)
+                            {
+                                const float u = std::fmod (h01 (i, seed) + (float) t * (0.25f + 0.2f * h01 (i, seed + 1)), 1.0f);
+                                const float off = (h01 (i, seed + 2) - 0.5f) * spread * (1.0f - u);
+                                const auto p = from + dir * u + nrm * off;
+                                const float tw = 0.5f + 0.5f * std::sin ((float) t * 7.0f + (float) i * 1.7f);
+                                const float d = sz * (0.5f + 0.8f * h01 (i, seed + 3)) * (0.6f + 0.4f * tw);
+                                g.setColour (col.withAlpha ((0.35f + 0.65f * u) * (0.5f + 0.5f * tw))); g.fillEllipse (juce::Rectangle<float> (d, d).withCentre (p));
+                            }
+                        };
+                        auto core = [&] (juce::Graphics& g, juce::Point<float> p, float s, juce::Colour a, juce::Colour b, double t, bool sparkle)
+                        {
+                            const float tw = 0.85f + 0.15f * std::sin ((float) t * 3.0f);
+                            drawGlow (g, p, s * 0.3f * tw, a.interpolatedWith (b, 0.5f), 0.7f);
+                            if (sparkle) star4 (g, p, s * 0.11f * tw, juce::Colours::white);
+                            g.setColour (juce::Colours::white); g.fillEllipse (juce::Rectangle<float> (s * 0.08f, s * 0.08f).withCentre (p));
+                        };
+                        using LF2 = std::function<void (juce::Graphics&, juce::Rectangle<float>, juce::Colour, juce::Colour, double)>;
+                        const char* ln[] {
+                            "1  #14 refined: two beams, one point, one beam out", "2  two dust streams into a point, a dust beam out", "3  a sine and a saw narrowing into the point",
+                            "4  two bands of bars shrinking into the point", "5  sparkles from two corners into one big star", "6  two dotted beams, a glowing point",
+                            "7  two beams in, a sine wave out", "8  two cones of light, a wide dust beam out", "9  two ripples meeting in a point",
+                            "10  two streaks and a four-point star", "11  two beams, a twinkling dust trail out", "12  two beams into a speaker ring",
+                            "13  beams from above and below, out to the right", "14  two beams crossing in a glow", "15  dust spiralling into the point",
+                            "16  two wedges in, level bars out", "17  the beam out breaks into sparkles", "18  a wide beam and a thin beam meeting",
+                            "19  two dotted waves converging", "20  a lens flare where they meet", "21  two beams meeting inside a ring",
+                            "22  two curved ribbons of light", "23  into a star, out as a dust cone", "24  into a point that sends out pulses",
+                            "25  two decaying envelopes converging", "26  two clouds of dust, one beam", "27  bundles of thin rays converging",
+                            "28  two comets of dust merging into a beam", "29  the beams form an arrow head", "30  minimal: two lines, a glowing dot, a short tail" };
+                        std::vector<std::pair<juce::String, LF2>> L;
+                        for (int li = 0; li < 30; ++li)
+                        {
+                            L.push_back ({ ln[li], [&, li] (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour a, juce::Colour b, double t) {
+                                const float s = r.getWidth(); const auto c2 = r.getCentre(); const auto P = c2.translated (s * 0.04f, 0);
+                                const auto tl = juce::Point<float> (r.getX() + s * 0.06f, r.getY() + s * 0.18f), bl = juce::Point<float> (r.getX() + s * 0.06f, r.getBottom() - s * 0.18f);
+                                const auto rt = juce::Point<float> (r.getRight() - s * 0.04f, P.y);
+                                auto outLine = [&] (float w) { juce::ColourGradient gr (a.interpolatedWith (b, 0.5f), P.x, 0, a.interpolatedWith (b, 0.5f).withAlpha (0.25f), rt.x, 0, false); g.setGradientFill (gr); g.drawLine (P.x, P.y, rt.x, rt.y, w); };
+                                switch (li)
+                                {
+                                    case 0: wedge (g, tl, tl.translated (0, s * 0.2f), P, a); wedge (g, bl, bl.translated (0, -s * 0.2f), P, b); outLine (s * 0.05f); core (g, P, s, a, b, t, false); break;
+                                    case 1: dust (g, tl.translated (0, s * 0.1f), P, s * 0.3f, 40, a, t, 1, s * 0.03f); dust (g, bl.translated (0, -s * 0.1f), P, s * 0.3f, 40, b, t, 2, s * 0.03f); dust (g, P, rt, s * 0.08f, 22, a.interpolatedWith (b, 0.5f).brighter (0.3f), t, 3, s * 0.025f); core (g, P, s, a, b, t, true); break;
+                                    case 2: { juce::Path pa, pb; for (int i = 0; i <= 80; ++i) { const float u = (float) i / 80.0f, x = tl.x + (P.x - tl.x) * u, amp = s * 0.08f * (1.0f - u);
+                                                  const float ya = tl.y + s * 0.1f + (P.y - tl.y - s * 0.1f) * u - std::sin ((u * 4.0f - (float) t) * PI2) * amp; float fr = u * 4.0f - (float) t * 1.0f; fr -= std::floor (fr);
+                                                  const float yb = bl.y - s * 0.1f + (P.y - bl.y + s * 0.1f) * u - (2.0f * fr - 1.0f) * amp; if (i == 0) { pa.startNewSubPath (x, ya); pb.startNewSubPath (x, yb); } else { pa.lineTo (x, ya); pb.lineTo (x, yb); } }
+                                              g.setColour (a); g.strokePath (pa, strk (s * 0.035f)); g.setColour (b); g.strokePath (pb, strk (s * 0.035f)); outLine (s * 0.045f); core (g, P, s, a, b, t, false); } break;
+                                    case 3: for (int side = 0; side < 2; ++side) for (int i = 0; i < 6; ++i) { const float u = (float) i / 6.0f; const auto from = side == 0 ? tl.translated (0, s * 0.1f) : bl.translated (0, -s * 0.1f); const auto p = from + (P - from) * u;
+                                                const float h = s * 0.2f * (1.0f - u) * (0.6f + 0.4f * std::abs (std::sin ((float) t * 4.0f + (float) i + (float) side))); g.setColour ((side == 0 ? a : b).withAlpha (0.5f + 0.5f * u)); g.fillRoundedRectangle (juce::Rectangle<float> (s * 0.035f, juce::jmax (2.0f, h)).withCentre (p), s * 0.017f); }
+                                            outLine (s * 0.045f); core (g, P, s, a, b, t, false); break;
+                                    case 4: dust (g, r.getTopLeft().translated (s * 0.08f, s * 0.08f), P, s * 0.22f, 30, a, t, 4, s * 0.035f); dust (g, r.getBottomLeft().translated (s * 0.08f, -s * 0.08f), P, s * 0.22f, 30, b, t, 5, s * 0.035f);
+                                            drawGlow (g, P, s * 0.36f, a.interpolatedWith (b, 0.5f), 0.6f); star4 (g, P, s * (0.2f + 0.03f * std::sin ((float) t * 3.0f)), juce::Colours::white); break;
+                                    case 5: for (int side = 0; side < 2; ++side) { const auto from = side == 0 ? tl.translated (0, s * 0.1f) : bl.translated (0, -s * 0.1f); for (int i = 0; i < 9; ++i) { float u = std::fmod ((float) i / 9.0f + (float) t * 0.3f, 1.0f); g.setColour ((side == 0 ? a : b).withAlpha (0.3f + 0.7f * u)); g.fillEllipse (juce::Rectangle<float> (s * 0.04f, s * 0.04f).withCentre (from + (P - from) * u)); } }
+                                            outLine (s * 0.04f); core (g, P, s, a, b, t, false); break;
+                                    case 6: wedge (g, tl, tl.translated (0, s * 0.2f), P, a); wedge (g, bl, bl.translated (0, -s * 0.2f), P, b);
+                                            { juce::ColourGradient gr (a.interpolatedWith (b, 0.5f), P.x, 0, a.interpolatedWith (b, 0.5f).withAlpha (0.3f), rt.x, 0, false); g.setGradientFill (gr); g.strokePath (waveP (P.x, rt.x, P.y, s * 0.1f, 1.5f, 0.6f, -(float) t * 4.0f), strk (s * 0.04f)); } core (g, P, s, a, b, t, false); break;
+                                    case 7: wedge (g, tl.translated (0, -s * 0.06f), tl.translated (0, s * 0.3f), P, a.withAlpha (0.8f)); wedge (g, bl.translated (0, s * 0.06f), bl.translated (0, -s * 0.3f), P, b.withAlpha (0.8f));
+                                            { juce::Path cone; cone.addTriangle (P, rt.translated (0, -s * 0.16f), rt.translated (0, s * 0.16f)); juce::ColourGradient gr (a.interpolatedWith (b, 0.5f).withAlpha (0.5f), P.x, 0, a.interpolatedWith (b, 0.5f).withAlpha (0.0f), rt.x, 0, false); g.setGradientFill (gr); g.fillPath (cone); }
+                                            dust (g, P, rt, s * 0.26f, 20, juce::Colours::white, t, 7, s * 0.02f); core (g, P, s, a, b, t, true); break;
+                                    case 8: for (int i = 1; i <= 3; ++i) { const float ph = std::fmod ((float) i / 3.0f + (float) t * 0.4f, 1.0f); juce::Path a1; a1.addCentredArc (P.x, P.y, s * 0.42f * (1.0f - ph) + s * 0.06f, s * 0.42f * (1.0f - ph) + s * 0.06f, 0.0f, -PI * 0.85f, -PI * 0.55f, true);
+                                                juce::Path a2; a2.addCentredArc (P.x, P.y, s * 0.42f * (1.0f - ph) + s * 0.06f, s * 0.42f * (1.0f - ph) + s * 0.06f, 0.0f, -PI * 0.45f - PI, -PI * 0.15f - PI, true);
+                                                g.setColour (a.withAlpha (0.3f + 0.7f * ph)); g.strokePath (a1, strk (s * 0.035f)); g.setColour (b.withAlpha (0.3f + 0.7f * ph)); g.strokePath (a2, strk (s * 0.035f)); }
+                                            outLine (s * 0.04f); core (g, P, s, a, b, t, false); break;
+                                    case 9: g.setColour (a); g.drawLine (tl.x, tl.y + s * 0.08f, P.x, P.y, s * 0.04f); g.setColour (b); g.drawLine (bl.x, bl.y - s * 0.08f, P.x, P.y, s * 0.04f); outLine (s * 0.04f);
+                                            drawGlow (g, P, s * 0.3f, a.interpolatedWith (b, 0.5f), 0.6f); star4 (g, P, s * (0.16f + 0.03f * std::sin ((float) t * 3.0f)), juce::Colours::white); break;
+                                    case 10: wedge (g, tl, tl.translated (0, s * 0.2f), P, a); wedge (g, bl, bl.translated (0, -s * 0.2f), P, b); dust (g, P, rt, s * 0.12f, 26, a.interpolatedWith (b, 0.5f).brighter (0.4f), t, 10, s * 0.03f); core (g, P, s, a, b, t, true); break;
+                                    case 11: { const auto ring = P.translated (s * 0.12f, 0); wedge (g, tl, tl.translated (0, s * 0.2f), ring.translated (-s * 0.12f, 0), a); wedge (g, bl, bl.translated (0, -s * 0.2f), ring.translated (-s * 0.12f, 0), b);
+                                               g.setColour (a.interpolatedWith (b, 0.5f)); g.drawEllipse (juce::Rectangle<float> (s * 0.24f, s * 0.24f).withCentre (ring), s * 0.035f); g.drawEllipse (juce::Rectangle<float> (s * 0.1f, s * 0.1f).withCentre (ring), s * 0.03f);
+                                               drawGlow (g, ring, s * 0.24f * (0.9f + 0.1f * std::sin ((float) t * 4.0f)), a.interpolatedWith (b, 0.5f), 0.4f); } break;
+                                    case 12: { const auto top = juce::Point<float> (c2.x - s * 0.12f, r.getY() + s * 0.06f), bot = juce::Point<float> (c2.x - s * 0.12f, r.getBottom() - s * 0.06f);
+                                               wedge (g, top.translated (-s * 0.12f, 0), top.translated (s * 0.12f, 0), P, a); wedge (g, bot.translated (-s * 0.12f, 0), bot.translated (s * 0.12f, 0), P, b); outLine (s * 0.05f); core (g, P, s, a, b, t, false); } break;
+                                    case 13: { g.setColour (a); g.drawLine (tl.x, tl.y, r.getRight() - s * 0.06f, bl.y, s * 0.06f); g.setColour (b); g.drawLine (bl.x, bl.y, r.getRight() - s * 0.06f, tl.y, s * 0.06f); core (g, c2, s, a, b, t, true); } break;
+                                    case 14: for (int side = 0; side < 2; ++side) for (int i = 0; i < 26; ++i) { const float u = std::fmod (h01 (i, side + 15) + (float) t * 0.3f, 1.0f); const float ang = (side == 0 ? 0.0f : PI) + u * PI * 1.6f, rad = s * 0.38f * (1.0f - u);
+                                                 const auto p = P + juce::Point<float> (std::cos (ang), std::sin (ang)) * rad; g.setColour ((side == 0 ? a : b).withAlpha (0.3f + 0.7f * u)); g.fillEllipse (juce::Rectangle<float> (s * 0.03f, s * 0.03f).withCentre (p)); }
+                                             core (g, P, s, a, b, t, true); break;
+                                    case 15: { wedge (g, tl, tl.translated (0, s * 0.2f), P, a); wedge (g, bl, bl.translated (0, -s * 0.2f), P, b);
+                                               for (int i = 0; i < 4; ++i) { const float h = s * (0.12f + 0.16f * std::abs (std::sin ((float) t * 3.0f + (float) i * 1.1f))); g.setColour (a.interpolatedWith (b, 0.5f).withAlpha (0.9f)); g.fillRoundedRectangle (juce::Rectangle<float> (s * 0.04f, h).withCentre ({ P.x + s * (0.12f + 0.09f * (float) i), P.y }), s * 0.02f); }
+                                               core (g, P, s, a, b, t, false); } break;
+                                    case 16: wedge (g, tl, tl.translated (0, s * 0.2f), P, a); wedge (g, bl, bl.translated (0, -s * 0.2f), P, b); { const auto mid = P + (rt - P) * 0.4f; juce::ColourGradient gr (a.interpolatedWith (b, 0.5f), P.x, 0, a.interpolatedWith (b, 0.5f).withAlpha (0.4f), mid.x, 0, false); g.setGradientFill (gr); g.drawLine (P.x, P.y, mid.x, mid.y, s * 0.045f);
+                                             for (int i = 0; i < 8; ++i) { const float tw = 0.5f + 0.5f * std::sin ((float) t * 6.0f + (float) i * 2.0f); star4 (g, { mid.x + s * 0.05f * (float) i * 0.9f, mid.y + (h01 (i, 16) - 0.5f) * s * 0.18f }, s * 0.03f * tw + 0.5f, a.interpolatedWith (b, 0.5f).brighter (0.5f).withAlpha (tw)); } } core (g, P, s, a, b, t, false); break;
+                                    case 17: wedge (g, tl.translated (0, -s * 0.04f), tl.translated (0, s * 0.32f), P, a); wedge (g, bl.translated (0, -s * 0.06f), bl, P, b); outLine (s * 0.05f); core (g, P, s, a, b, t, false); break;
+                                    case 18: for (int side = 0; side < 2; ++side) { juce::Path p; const auto from = side == 0 ? tl.translated (0, s * 0.1f) : bl.translated (0, -s * 0.1f);
+                                                 for (int i = 0; i <= 60; ++i) { const float u = (float) i / 60.0f; const auto q = from + (P - from) * u; const float off = std::sin ((u * 3.0f - (float) t) * PI2) * s * 0.05f * (1.0f - u); if (i % 3 == 0) { g.setColour ((side == 0 ? a : b).withAlpha (0.3f + 0.7f * u)); g.fillEllipse (juce::Rectangle<float> (s * 0.03f, s * 0.03f).withCentre (q.translated (0, off))); } } }
+                                             outLine (s * 0.04f); core (g, P, s, a, b, t, false); break;
+                                    case 19: wedge (g, tl, tl.translated (0, s * 0.2f), P, a); wedge (g, bl, bl.translated (0, -s * 0.2f), P, b);
+                                             { juce::ColourGradient fl (juce::Colours::white.withAlpha (0.0f), P.x - s * 0.4f, 0, juce::Colours::white.withAlpha (0.0f), P.x + s * 0.4f, 0, false); fl.addColour (0.5, juce::Colours::white.withAlpha (0.8f)); g.setGradientFill (fl); g.fillRect (juce::Rectangle<float> (s * 0.8f, s * 0.018f).withCentre (P)); }
+                                             core (g, P, s, a, b, t, true); break;
+                                    case 20: { g.setColour (a.interpolatedWith (b, 0.5f).withAlpha (0.6f)); g.drawEllipse (r.reduced (s * 0.08f), s * 0.03f); g.saveState(); juce::Path cl; cl.addEllipse (r.reduced (s * 0.1f)); g.reduceClipRegion (cl);
+                                               wedge (g, tl, tl.translated (0, s * 0.2f), P, a); wedge (g, bl, bl.translated (0, -s * 0.2f), P, b); outLine (s * 0.045f); g.restoreState(); core (g, P, s, a, b, t, false); } break;
+                                    case 21: for (int side = 0; side < 2; ++side) { juce::Path p; const auto from = side == 0 ? tl : bl; p.startNewSubPath (from); p.quadraticTo (c2.x - s * 0.1f, side == 0 ? r.getBottom() - s * 0.2f : r.getY() + s * 0.2f, P.x, P.y);
+                                                 juce::ColourGradient gr ((side == 0 ? a : b).withAlpha (0.1f), from.x, from.y, side == 0 ? a : b, P.x, P.y, false); g.setGradientFill (gr); g.strokePath (p, strk (s * 0.07f)); }
+                                             outLine (s * 0.05f); core (g, P, s, a, b, t, false); break;
+                                    case 22: wedge (g, tl, tl.translated (0, s * 0.2f), P, a); wedge (g, bl, bl.translated (0, -s * 0.2f), P, b);
+                                             { juce::Path cone; cone.addTriangle (P, rt.translated (0, -s * 0.2f), rt.translated (0, s * 0.2f)); juce::ColourGradient gr (a.interpolatedWith (b, 0.5f).withAlpha (0.3f), P.x, 0, a.interpolatedWith (b, 0.5f).withAlpha (0.0f), rt.x, 0, false); g.setGradientFill (gr); g.fillPath (cone); }
+                                             dust (g, P, rt, s * 0.38f, 30, a.interpolatedWith (b, 0.5f).brighter (0.5f), t, 22, s * 0.025f); drawGlow (g, P, s * 0.3f, a.interpolatedWith (b, 0.5f), 0.6f); star4 (g, P, s * 0.14f, juce::Colours::white); break;
+                                    case 23: wedge (g, tl, tl.translated (0, s * 0.2f), P, a); wedge (g, bl, bl.translated (0, -s * 0.2f), P, b);
+                                             for (int i = 0; i < 3; ++i) { const float ph = std::fmod ((float) i / 3.0f + (float) t * 0.5f, 1.0f); g.setColour (a.interpolatedWith (b, 0.5f).withAlpha (0.7f * (1.0f - ph))); g.drawEllipse (juce::Rectangle<float> (s * 0.6f * ph, s * 0.6f * ph).withCentre (P), 1.5f); }
+                                             core (g, P, s, a, b, t, false); break;
+                                    case 24: for (int side = 0; side < 2; ++side) { juce::Path p; const auto from = side == 0 ? tl.translated (0, s * 0.1f) : bl.translated (0, -s * 0.1f);
+                                                 for (int i = 0; i <= 80; ++i) { const float u = (float) i / 80.0f; const auto q = from + (P - from) * u; const float env = std::exp (-u * 2.0f) * (1.0f - u); const juce::Point<float> pt (q.x, q.y - std::sin ((u * 6.0f - (float) t) * PI2) * s * 0.1f * env); if (i == 0) p.startNewSubPath (pt); else p.lineTo (pt); }
+                                                 g.setColour (side == 0 ? a : b); g.strokePath (p, strk (s * 0.03f)); }
+                                             outLine (s * 0.04f); core (g, P, s, a, b, t, false); break;
+                                    case 25: dust (g, tl.translated (s * 0.06f, s * 0.12f), P, s * 0.42f, 60, a, t, 25, s * 0.03f); dust (g, bl.translated (s * 0.06f, -s * 0.12f), P, s * 0.42f, 60, b, t, 26, s * 0.03f);
+                                             { juce::ColourGradient gr (juce::Colours::white, P.x, 0, a.interpolatedWith (b, 0.5f).withAlpha (0.0f), rt.x, 0, false); g.setGradientFill (gr); g.drawLine (P.x, P.y, rt.x, rt.y, s * 0.04f); } core (g, P, s, a, b, t, true); break;
+                                    case 26: for (int side = 0; side < 2; ++side) for (int i = 0; i < 7; ++i) { const auto from = (side == 0 ? tl : bl).translated (0, (side == 0 ? 1.0f : -1.0f) * s * 0.035f * (float) i); g.setColour ((side == 0 ? a : b).withAlpha (0.35f + 0.08f * (float) i)); g.drawLine (from.x, from.y, P.x, P.y, 1.2f); }
+                                             outLine (s * 0.045f); core (g, P, s, a, b, t, false); break;
+                                    case 27: dust (g, tl.translated (0, s * 0.1f), P, s * 0.1f, 36, a, t, 27, s * 0.035f); dust (g, bl.translated (0, -s * 0.1f), P, s * 0.1f, 36, b, t, 28, s * 0.035f);
+                                             dust (g, P, rt, s * 0.04f, 30, a.interpolatedWith (b, 0.5f).brighter (0.4f), t, 29, s * 0.035f); core (g, P, s, a, b, t, true); break;
+                                    case 28: { juce::Path ar1; ar1.addTriangle (tl, tl.translated (s * 0.1f, s * 0.04f), P); juce::Path ar2; ar2.addTriangle (bl, bl.translated (s * 0.1f, -s * 0.04f), P); g.setColour (a); g.fillPath (ar1); g.setColour (b); g.fillPath (ar2);
+                                               g.setColour (a.interpolatedWith (b, 0.5f)); g.drawLine (P.x, P.y, rt.x, rt.y, s * 0.05f); juce::Path hd; hd.addTriangle (rt.translated (0, -s * 0.08f), rt.translated (0, s * 0.08f), rt.translated (s * 0.06f, 0)); g.fillPath (hd); core (g, P, s, a, b, t, false); } break;
+                                    default: g.setColour (a); g.drawLine (tl.x + s * 0.1f, tl.y + s * 0.1f, P.x, P.y, s * 0.025f); g.setColour (b); g.drawLine (bl.x + s * 0.1f, bl.y - s * 0.1f, P.x, P.y, s * 0.025f);
+                                             g.setColour (a.interpolatedWith (b, 0.5f).withAlpha (0.6f)); g.drawLine (P.x, P.y, P.x + s * 0.2f, P.y, s * 0.025f); core (g, P, s, a, b, t, false); break;
+                                }
+                            } });
+                        }
+                        const int cols = 6, rows = 5, W = 40 + cols * 230 + 24, H = 66 + rows * 214 + 10;
+                        juce::Image im (juce::Image::ARGB, (int) (W * k), (int) (H * k), true);
+                        juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (k));
+                        g.fillAll (page());
+                        g.setColour (text()); g.setFont (heading (22.0f)); g.drawText ("Logos, round 3: built on #14 (two beams meeting): audio themes, sparkles and dust converging into one beam. See the GIF", 40, 20, W - 60, 30, juce::Justification::left);
+                        for (int i = 0; i < 30; ++i)
+                        {
+                            auto cell = juce::Rectangle<float> (40.0f + (i % cols) * 230.0f, 66.0f + (i / cols) * 214.0f, 216.0f, 200.0f);
+                            g.setColour (card()); g.fillRoundedRectangle (cell, 14.0f);
+                            const auto& p1 = lp[i % 5]; const auto& p2 = lp[(i + 1) % 5];
+                            L[(size_t) i].second (g, juce::Rectangle<float> (80, 80).withCentre ({ cell.getX() + 56, cell.getY() + 56 }), p1[0], p1[1], 0.7);
+                            L[(size_t) i].second (g, juce::Rectangle<float> (80, 80).withCentre ({ cell.getRight() - 56, cell.getY() + 56 }), p2[0], p2[1], 1.9);
+                            L[(size_t) i].second (g, juce::Rectangle<float> (26, 26).withCentre ({ cell.getX() + 30, cell.getY() + 128 }), p1[0], p1[1], 0.7);
+                            g.setColour (text()); g.setFont (body (15.0f, true)); g.drawText ("Sound Stitch", (int) cell.getX() + 48, (int) cell.getY() + 118, 150, 20, juce::Justification::centredLeft);
+                            g.setColour (dim()); g.setFont (body (11.5f)); g.drawFittedText (L[(size_t) i].first, cell.withTop (cell.getBottom() - 46).reduced (8, 4).toNearestInt(), juce::Justification::centred, 2);
+                        }
+                        save (im, dir.getChildFile ("Logos round 3, beams.png"));
+                        frames ("logo3gif", 150, 20 + cols * 230, 12 + rows * 150 + 4, [&] (juce::Graphics& g2, double t)
+                        {
+                            for (int i = 0; i < 30; ++i)
+                            {
+                                auto cell = juce::Rectangle<float> (20.0f + (i % cols) * 230.0f, 12.0f + (i / cols) * 150.0f, 218.0f, 140.0f);
+                                g2.setColour (card()); g2.fillRoundedRectangle (cell, 12.0f);
+                                L[(size_t) i].second (g2, juce::Rectangle<float> (96, 96).withCentre (cell.getCentre().translated (0, -12)), lp[i % 5][0], lp[i % 5][1], t);
+                                g2.setColour (text()); g2.setFont (body (10.5f, true)); g2.drawFittedText (L[(size_t) i].first, cell.withTop (cell.getBottom() - 26).reduced (6, 0).toNearestInt(), juce::Justification::centred, 2);
+                            }
+                        });
+                        return 0;
+                    }
+                    if (phase == 14)
+                    {
+                        // knob variants from Thomas's picks (round 2: 1, 2, 9, 10, 14, 16, 17, 30 + two / three rows of dots)
+                        struct K3 { const char* name; int rows; bool swell, grow, dotGlow, fade; float inner; int halo; bool lens, breathe; int ptr; };
+                        const K3 k3s[] {
+                            { "1  16+: two rows, a bigger inner glow + outer glow", 2, false, false, false, false, 1.35f, 1, false, false, 0 },
+                            { "2  16+: two rows, big inner glow, breathing", 2, false, false, false, false, 1.5f, 1, false, true, 0 },
+                            { "3  three rows + inner glow + outer glow", 3, false, false, false, false, 1.3f, 1, false, false, 0 },
+                            { "4  three rows, swelling near the value", 3, true, false, false, false, 0.0f, 1, false, false, 0 },
+                            { "5  two rows, swelling, each dot glowing", 2, true, false, true, false, 0.0f, 0, false, false, 1 },
+                            { "6  10+: dots growing along + inner glow + halo", 1, false, true, false, false, 1.2f, 1, false, false, 0 },
+                            { "7  10+: growing dots, each one glowing", 1, false, true, true, false, 0.0f, 1, false, false, 0 },
+                            { "8  1, refined: swelling + a bigger halo", 1, true, false, false, false, 0.0f, 2, false, false, 0 },
+                            { "9  2, refined: swelling + bigger inner glow", 1, true, false, false, false, 1.4f, 0, false, false, 0 },
+                            { "10  9, refined: each swelling dot glows + pointer dot", 1, true, false, true, false, 0.0f, 0, false, false, 1 },
+                            { "11  17+: fading arc with dots + halo", 1, false, false, false, true, 0.0f, 1, false, false, 0 },
+                            { "12  17+: fading arc, two rows, inner glow", 2, false, false, false, true, 1.2f, 0, false, false, 0 },
+                            { "13  30+: growing dots, lens, breathing, halo", 1, false, true, false, false, 0.0f, 1, true, true, 0 },
+                            { "14  30+: three rows growing, lens", 3, false, true, false, false, 0.0f, 0, true, false, 0 },
+                            { "15  14+: lens rim + halo", 0, false, false, false, false, 0.0f, 1, true, false, 0 },
+                            { "16  14+: lens + inner glow + a dot ring", 1, false, false, false, false, 1.2f, 0, true, false, 0 },
+                        };
+                        auto knob3 = [&] (juce::Graphics& g, const K3& k, juce::Point<float> c2, float rr, float v, juce::Colour col, float hv, double t)
+                        {
+                            const float av = kang (v);
+                            const float br = k.breathe ? 0.85f + 0.15f * (float) std::sin (t * juce::MathConstants<double>::twoPi / 2.2) * (0.4f + 0.6f * hv) : 1.0f;
+                            // outer glow
+                            if (k.halo == 1) drawGlow (g, c2, rr * (1.0f + 1.0f * v) * br, col, (0.06f + 0.36f * v + 0.08f * hv) * br);
+                            if (k.halo == 2) drawGlow (g, c2, rr * (1.2f + 1.4f * v) * br, col, (0.08f + 0.45f * v + 0.1f * hv) * br);
+                            const juce::Colour off = juce::Colours::white.withAlpha (0.1f);
+                            // fading arc under the dots
+                            if (k.fade) for (int i = 0; i < 24; ++i) { const float f0 = (float) i / 24.0f * v, f1 = (float) (i + 1) / 24.0f * v; g.setColour (col.withAlpha (0.08f + 0.6f * (float) (i + 1) / 24.0f)); g.strokePath (karc (c2, rr * (k.rows > 1 ? 1.0f : 0.86f), kang (f0), kang (f1) + 0.01f), juce::PathStrokeType (rr * 0.1f)); }
+                            // dot rows (outer row first)
+                            for (int row = 0; row < k.rows; ++row)
+                            {
+                                const float rad = rr * (1.0f - 0.15f * (float) row), dotK = 1.0f - 0.18f * (float) row;
+                                const int n = 18 - row * 3;
+                                for (int i = 0; i <= n; ++i)
+                                {
+                                    const float f = (float) i / (float) n, near = juce::jmax (0.0f, 1.0f - std::abs (f - v) * 6.0f);
+                                    float d = rr * 0.1f * dotK;
+                                    if (k.swell) d = rr * (0.08f + 0.12f * near) * dotK;
+                                    if (k.grow) d = rr * (0.05f + 0.12f * f) * dotK;
+                                    const auto p = kring (c2, rad, kang (f)); const bool on = f <= v + 0.001f;
+                                    if (k.dotGlow && on) drawGlow (g, p, d * 2.6f, col, 0.22f * (0.4f + near));
+                                    g.setColour (on ? col.withAlpha ((k.swell ? 0.5f + 0.5f * near : 1.0f) * (row == 0 ? 1.0f : 0.75f)) : off); g.fillEllipse (juce::Rectangle<float> (d, d).withCentre (p));
+                                }
+                            }
+                            // body
+                            const float bk = k.rows == 0 ? 0.86f : (k.rows == 1 ? 0.62f : (k.rows == 2 ? 0.56f : 0.48f));
+                            const auto bodyR = juce::Rectangle<float> (rr * 2 * bk, rr * 2 * bk).withCentre (c2);
+                            { juce::ColourGradient b2 (control().brighter (0.12f), c2.x, c2.y - rr, control().darker (0.4f), c2.x, c2.y + rr, false); g.setGradientFill (b2); g.fillEllipse (bodyR); }
+                            if (k.inner > 0)
+                            {   // light from inside: reaches past the body edge when inner > 1
+                                const float rad = bodyR.getWidth() * 0.5f * k.inner;
+                                juce::ColourGradient in (col.withAlpha ((0.2f + 0.6f * v) * br), c2.x, c2.y, col.withAlpha (0.0f), c2.x + rad, c2.y, true);
+                                g.setGradientFill (in); g.fillEllipse (juce::Rectangle<float> (rad * 2, rad * 2).withCentre (c2));
+                            }
+                            if (k.lens) { g.setColour (col.withAlpha ((0.2f + 0.7f * v) * br)); g.drawEllipse (bodyR, 1.0f + 1.6f * v); drawGlow (g, c2, bodyR.getWidth() * 0.6f, col, (0.08f + 0.2f * v) * br); }
+                            // pointer
+                            if (k.ptr == 0) { g.setColour (juce::Colours::white.withAlpha (0.92f)); g.drawLine ({ kring (c2, rr * 0.05f, av), kring (c2, rr * bk * 0.8f, av) }, rr * 0.07f); }
+                            if (k.ptr == 1) { const auto p = kring (c2, rr * bk * 0.62f, av); drawGlow (g, p, rr * 0.45f, col, 0.5f); g.setColour (col.brighter (0.5f)); g.fillEllipse (juce::Rectangle<float> (rr * 0.17f, rr * 0.17f).withCentre (p)); }
+                        };
+                        const int nK = (int) (sizeof (k3s) / sizeof (k3s[0])), cols = 4, rows = (nK + cols - 1) / cols, W = 40 + cols * 300 + 24, H = 66 + rows * 250 + 10;
+                        juce::Image im (juce::Image::ARGB, (int) (W * k), (int) (H * k), true);
+                        juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (k));
+                        g.fillAll (page());
+                        g.setColour (text()); g.setFont (heading (22.0f)); g.drawText ("Knobs, round 3: variants of your picks (1, 2, 9, 10, 14, 16, 17, 30) + two and three rows of dots. See the GIF", 40, 20, W - 60, 30, juce::Justification::left);
+                        for (int i = 0; i < nK; ++i)
+                        {
+                            auto cell = juce::Rectangle<float> (40.0f + (i % cols) * 300.0f, 66.0f + (i / cols) * 250.0f, 286.0f, 236.0f);
+                            g.setColour (card()); g.fillRoundedRectangle (cell, 16.0f);
+                            const juce::Colour cs[] { A, B, C };
+                            for (int j = 0; j < 3; ++j) knob3 (g, k3s[i], { cell.getX() + 52 + j * 91.0f, cell.getY() + 58 }, 24.0f, 0.15f + 0.4f * (float) j, cs[j], 0.0f, 0.0);
+                            knob3 (g, k3s[i], { cell.getCentreX(), cell.getY() + 146 }, 32.0f, 0.75f, A, 1.0f, 0.5);
+                            g.setColour (text()); g.setFont (body (12.5f, true)); g.drawFittedText (k3s[i].name, cell.withTop (cell.getBottom() - 40).reduced (8, 4).toNearestInt(), juce::Justification::centred, 2);
+                        }
+                        save (im, dir.getChildFile ("Knobs round 3.png"));
+                        frames ("knob3gif", 210, 20 + cols * 300, 12 + rows * 180 + 4, [&] (juce::Graphics& g2, double t)
+                        {
+                            const float hv = (float) (ease ((t - 0.5) / 0.3) * (1.0 - ease ((t - 6.3) / 0.3)));
+                            const float v = (float) (0.15 + 0.75 * ease ((t - 1.0) / 1.8) - 0.45 * ease ((t - 3.6) / 1.4));
+                            for (int i = 0; i < nK; ++i)
+                            {
+                                auto cell = juce::Rectangle<float> (20.0f + (i % cols) * 300.0f, 12.0f + (i / cols) * 180.0f, 288.0f, 170.0f);
+                                g2.setColour (card()); g2.fillRoundedRectangle (cell, 14.0f);
+                                knob3 (g2, k3s[i], cell.getCentre().translated (0, -14), 40.0f, v, i % 3 == 0 ? A : (i % 3 == 1 ? B : C), hv, t);
+                                g2.setColour (text()); g2.setFont (body (11.5f, true)); g2.drawFittedText (k3s[i].name, cell.withTop (cell.getBottom() - 28).reduced (6, 0).toNearestInt(), juce::Justification::centred, 2);
+                            }
+                        });
+                        return 0;
+                    }
+                    if (phase == 12)
                     {
                         const int cols = 6, rows = 5, W = 40 + cols * 236 + 24, H = 66 + rows * 230 + 10;
                         juce::Image im (juce::Image::ARGB, (int) (W * k), (int) (H * k), true);
@@ -5114,8 +5374,9 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                             }
                         } });
                     }
-                    sheet ("Advanced, round 4: hold it and the grid slowly fills (about 3.4 s) while it twinkles, then breathes (hovered = mid-fill)", "Advanced", adv4, 2.0, "4 Advanced round 4.png");
+                    if (phase == 12) sheet ("Advanced, round 4: hold it and the grid slowly fills (about 3.4 s) while it twinkles, then breathes (hovered = mid-fill)", "Advanced", adv4, 2.0, "4 Advanced round 4.png");
                     // a longer GIF: rest, hold (fills over 3.4 s, then breathes), let go
+                    if (phase == 12)
                     {
                         const int cols = 4, rows = 3; const int W = 20 + cols * 284, H = 12 + rows * 158 + 4;
                         frames ("adv4gif", 270, W, H, [&] (juce::Graphics& g, double t)
@@ -5135,6 +5396,24 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                         });
                     }
 
+                    if (phase == 16)
+                    {
+                        // the layout with the picks: Export #6, Drag to DAW #4, Advanced #1 (round 4), Advanced in the middle, the name next to Drag to DAW
+                        menuCfg = { true, 52.0f, 0.82f, false, adv4[0].second };
+                        menuCfg.night = true; menuCfg.swapTop = true; menuCfg.newExport = true; menuCfg.swapFont = 14.0f; menuCfg.swapIcon = swapIcon;
+                        menuCfg.dawIcon = drag2[3].second; menuCfg.saveIcon = ex2[5].second; menuCfg.saveWord = "Export sound";
+                        menuCfg.newCombined = true; menuCfg.knobsInExport = true; menuCfg.advFirst = true; menuCfg.headerReorder = true; menuCfg.bottomOrder2 = true; menuCfg.advMid = true; menuCfg.nameRight = true;
+                        menuCfg.logoFn = [&] (juce::Graphics& g, juce::Rectangle<float> r)
+                        {   // the temporary logo: logos round 2, #14, two beams meeting in a point of light
+                            const float s = r.getWidth(); const auto c2 = r.getCentre(); const juce::Colour a = juce::Colour (0xffe8e8ee), b = C;
+                            juce::ColourGradient g1 (a.withAlpha (0.0f), r.getX(), r.getY(), a, c2.x, c2.y, false); g.setGradientFill (g1); juce::Path t1; t1.addTriangle (r.getX() + s * 0.06f, r.getY() + s * 0.12f, r.getX() + s * 0.06f, r.getY() + s * 0.34f, c2.x, c2.y); g.fillPath (t1);
+                            juce::ColourGradient g2 (b.withAlpha (0.0f), r.getX(), r.getBottom(), b, c2.x, c2.y, false); g.setGradientFill (g2); juce::Path t2; t2.addTriangle (r.getX() + s * 0.06f, r.getBottom() - s * 0.12f, r.getX() + s * 0.06f, r.getBottom() - s * 0.34f, c2.x, c2.y); g.fillPath (t2);
+                            drawGlow (g, c2, s * 0.3f, a.interpolatedWith (b, 0.5f), 0.7f); g.setColour (juce::Colours::white); g.fillEllipse (juce::Rectangle<float> (s * 0.1f, s * 0.1f).withCentre (c2));
+                            g.setColour (a.interpolatedWith (b, 0.5f)); g.drawLine (c2.x, c2.y, r.getRight() - s * 0.06f, c2.y, s * 0.06f);
+                        };
+                        makeMenu (false, "Layout with the picks.png");
+                        return 0;
+                    }
                     // ================= logos, round 2: two things joining (little or no S), any colours =================
                     const juce::Colour pal[][2] { { A, B }, { juce::Colour (0xfff2b35b), juce::Colour (0xff47c2b1) }, { C, juce::Colour (0xff7ee0a8) }, { juce::Colour (0xffe8e8ee), C }, { juce::Colour (0xffff7a59), juce::Colour (0xff8a7dff) } };
                     using LF = std::function<void (juce::Graphics&, juce::Rectangle<float>, juce::Colour, juce::Colour)>;
@@ -5605,7 +5884,7 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                     menuCfg.newCombined = true;
                     if (phase == 13)
                     {
-                        menuCfg.knobsInExport = true; menuCfg.advFirst = true; menuCfg.headerReorder = true; menuCfg.bottomOrder2 = true;
+                        menuCfg.knobsInExport = true; menuCfg.advFirst = true; menuCfg.headerReorder = true; menuCfg.bottomOrder2 = true; menuCfg.advMid = true; menuCfg.nameRight = true;
                         menuCfg.advIcon = adv3[19].second;
                         makeMenu (false, "1 Layout from your drawing.png");
                         return 0;
@@ -5884,6 +6163,9 @@ int main (int argc, char** argv)
     if (argc > 3 && juce::String (argv[1]) == "--null") return nullFiles (argv[2], argv[3]);
     if (argc > 4 && juce::String (argv[1]) == "--looks") return lookShots (argv[2], argv[3], argv[4]);
     if (argc > 2 && juce::String (argv[1]) == "--icons") { juce::ScopedJuceInitialiser_GUI gui; return iconSheet (argv[2]); }
+    if (argc > 2 && juce::String (argv[1]) == "--explore16") return iconExplore5 (argv[2], 16);
+    if (argc > 2 && juce::String (argv[1]) == "--explore15") return iconExplore5 (argv[2], 15);
+    if (argc > 2 && juce::String (argv[1]) == "--explore14") return iconExplore5 (argv[2], 14);
     if (argc > 2 && juce::String (argv[1]) == "--explore13") return iconExplore5 (argv[2], 13);
     if (argc > 2 && juce::String (argv[1]) == "--explore12") return iconExplore5 (argv[2], 12);
     if (argc > 2 && juce::String (argv[1]) == "--explore11") return iconExplore5 (argv[2], 11);
