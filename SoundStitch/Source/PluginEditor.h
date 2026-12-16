@@ -32,6 +32,7 @@ public:
     void blendEnvelopeForTests (bool on);
     bool isSimpleForTests() const { return ctx.simple; }
     void openSettingsForTests();
+    void refreshAllForTests() { refreshAll(); }
     juce::Rectangle<int> presetButtonBoundsForTests() const;
     juce::StringPairArray frameTimesForTests();   // ms: a waveform redraw (first and cached) and one marker drag step
 

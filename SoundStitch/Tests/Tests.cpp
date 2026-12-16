@@ -592,6 +592,15 @@ static void interfaceTests (const juce::String& snapshotFolder)
             proc.setSoundForTests (0, ka); proc.setSoundForTests (1, kb);
             const auto n = e->autoNameForTests();
             check (n == "808 - LUV [M8] x BWB WAV 6 808 (4)_2" && proc.exportName == n, "Auto name: " + n);
+            // Auto name every sound (a setting): the name follows the sounds without pressing Auto
+            auto& pf = ss::ui::prefs();
+            const auto oldAuto = pf.getValue ("autoNameAlways");
+            pf.setValue ("autoNameAlways", true);
+            auto kc = make808(); kc.name = "Next 808.wav";
+            proc.setSoundForTests (1, kc);
+            e->refreshAllForTests();
+            check (proc.exportName == "808 - LUV [M8] x Next 808", "Auto name every sound: follows a new sound (" + proc.exportName + ")");
+            if (oldAuto.isEmpty()) pf.removeValue ("autoNameAlways"); else pf.setValue ("autoNameAlways", oldAuto);
         }
         // Edison paste: select a cycle, Cmd+C, then Cmd+V again and again: each press adds the cycle, the selection stays
         {

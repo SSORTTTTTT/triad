@@ -2106,12 +2106,9 @@ ExportBar::ExportBar (Context& c) : ctx (c)
     autoName.setTooltip ("Name it after the two sounds: Sound A x Sound B");
     autoName.onClick = [this]
     {
-        auto stem = [] (const juce::String& n) { return n.containsChar ('.') ? n.upToLastOccurrenceOf (".", false, false).trim() : n.trim(); };
-        juce::StringArray parts;
-        for (int i = 0; i < 2; ++i)
-            if (ctx.proc.getSound (i).loaded() && stem (ctx.proc.getSound (i).name).isNotEmpty()) parts.add (stem (ctx.proc.getSound (i).name));
-        if (parts.isEmpty()) return;
-        ctx.proc.exportName = parts.joinIntoString (" x ");
+        const auto n = autoNameText();
+        if (n.isEmpty()) return;
+        ctx.proc.exportName = n;
         name.setText (ctx.proc.exportName, juce::dontSendNotification);
     };
     addAndMakeVisible (autoName);
@@ -2180,8 +2177,21 @@ juce::File ExportBar::renderToFile()
     if (audio.getNumSamples() == 0 || ! writeWav (f, audio, rate, ctx.proc.exportBits)) return {};
     return f;
 }
+juce::String ExportBar::autoNameText() const
+{
+    // "<Sound A's file> x <Sound B's file>", without the extensions
+    auto stem = [] (const juce::String& n) { return n.containsChar ('.') ? n.upToLastOccurrenceOf (".", false, false).trim() : n.trim(); };
+    juce::StringArray parts;
+    for (int i = 0; i < 2; ++i)
+        if (ctx.proc.getSound (i).loaded() && stem (ctx.proc.getSound (i).name).isNotEmpty()) parts.add (stem (ctx.proc.getSound (i).name));
+    return parts.joinIntoString (" x ");
+}
 void ExportBar::refresh()
 {
+    // Auto name always (a setting): the name follows the two sounds, every time one is loaded or swapped
+    if (prefs().getBoolValue ("autoNameAlways", false) && ! name.hasKeyboardFocus (true))
+        if (const auto n = autoNameText(); n.isNotEmpty() && n != ctx.proc.exportName) ctx.proc.exportName = n;
+    autoName.tinted = prefs().getBoolValue ("autoNameAlways", false);
     if (! name.hasKeyboardFocus (true)) name.setText (ctx.proc.exportName, false);
     if (lookId() != 0 || name.findColour (juce::TextEditor::backgroundColourId) != field())
     {
@@ -2736,7 +2746,9 @@ SettingsOverlay::SettingsOverlay (Context& c, std::function<void (float)> s, std
     signature.onTextChange = [this] { prefs().setValue ("signature", signature.getText()); prefs().saveIfNeeded(); repaint(); };
     signOn.setTooltip ("On: every sound you save or drag out gets your signature at the end of its name. Off by default");
     signOn.onClick = [this] { prefs().setValue ("signOn", ! prefs().getBoolValue ("signOn", false)); prefs().saveIfNeeded(); refreshPresets(); repaint(); };
-    for (auto* c : std::initializer_list<juce::Component*> { &chooseFolder, &resetFolder, &signature, &signOn }) addAndMakeVisible (*c);
+    autoAlways.setTooltip ("On: the export name is always Sound A x Sound B, updated whenever a sound changes. Off: press Auto when you want it");
+    autoAlways.onClick = [this] { prefs().setValue ("autoNameAlways", ! prefs().getBoolValue ("autoNameAlways", false)); prefs().saveIfNeeded(); refreshPresets(); if (ctx.refresh) ctx.refresh(); };
+    for (auto* c : std::initializer_list<juce::Component*> { &chooseFolder, &resetFolder, &signature, &signOn, &autoAlways }) addAndMakeVisible (*c);
     presetName.setFont (body (14.0f));
     presetName.setText (currentColourPreset() == "Custom" ? "My colours" : currentColourPreset());
     presetName.setColour (juce::TextEditor::backgroundColourId, field());
@@ -2814,6 +2826,8 @@ void SettingsOverlay::refreshPresets()
     snap.tinted = ctx.proc.getSettings().snapZero;
     signOn.tinted = prefs().getBoolValue ("signOn", false);
     signOn.setButtonText (signOn.tinted ? juce::String::fromUTF8 ("Add to every export \xe2\x9c\x93") : "Add to every export (off)");
+    autoAlways.tinted = prefs().getBoolValue ("autoNameAlways", false);
+    autoAlways.setButtonText (autoAlways.tinted ? juce::String::fromUTF8 ("Auto name every sound \xe2\x9c\x93") : "Auto name every sound (off)");
     const float scale = (float) prefs().getDoubleValue ("scale", 0.85);
     const int pcts[] { 75, 85, 100, 125, 150 };
     for (size_t i = 0; i < sizeButtons.size(); ++i) { sizeButtons[i]->lit = std::abs (pcts[i] / 100.0f - scale) < 0.01f; sizeButtons[i]->repaint(); }
@@ -2946,6 +2960,7 @@ void SettingsOverlay::resized()
     signature.setBounds (ex.removeFromLeft (200));
     ex.removeFromLeft (8);
     signOn.setBounds (ex.removeFromLeft (juce::jmin (230, juce::jmax (0, ex.getWidth()))));
+    autoAlways.setBounds (signature.getX(), signature.getBottom() + 12, 230, 32);   // under the signature
 }
 void SettingsOverlay::mouseUp (const juce::MouseEvent& e)
 {

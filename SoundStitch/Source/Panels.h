@@ -253,6 +253,7 @@ private:
     std::unique_ptr<DragTile> dragTile;
 public:
     juce::String autoNameForTests() { autoName.onClick(); return name.getText(); }
+    juce::String autoNameText() const;
 private:
     std::unique_ptr<juce::FileChooser> chooser;
     juce::File renderToFile();
@@ -336,7 +337,7 @@ private:
     Segmented lookSel { { "Studio", "Graphite", "Halo", "Classic" }, juce::Colour (0xffe8b15c) };   // looks 4, 1, 2, 0
     Segmented viewSel { { "Advanced", "Simple" }, juce::Colour (0xffe8b15c) };                       // which view opens
     // EXPORTS: where Save sound opens, and a signature added to every exported name (off unless switched on)
-    FlatButton chooseFolder { "Choose..." }, resetFolder { "Default" }, signOn { "Add to every export" };
+    FlatButton chooseFolder { "Choose..." }, resetFolder { "Default" }, signOn { "Add to every export" }, autoAlways { "Auto name every sound" };
     juce::TextEditor signature;
     std::unique_ptr<juce::FileChooser> folderChooser;
     juce::Rectangle<int> folderText;
