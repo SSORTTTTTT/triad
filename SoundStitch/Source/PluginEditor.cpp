@@ -87,7 +87,8 @@ struct SoundStitchEditor::Content final : public juce::Component
         times.bigText = true;
         times.textSize = 22.0f;
         times.setTooltip ("Swap the carrier and the modulator (A x B <-> B x A). You can also drag one sound's card onto the other");
-        for (auto* b : { &presetButton, &savePreset, &hq, &settings, &undoButton, &redoButton }) { b->textSize = 12.0f; addAndMakeVisible (*b); }
+        for (auto* b : { &presetButton, &savePreset, &hq, &settings, &undoButton, &redoButton, &advanced }) { b->textSize = 12.0f; addAndMakeVisible (*b); }
+        advanced.setTooltip ("Advanced: every control (the window grows). Off: the Simple view, just the main ones");
         hq.setTooltip ("Render at twice the sample rate: cleaner distortion and clipping (a little slower)");
         undoButton.setTooltip (juce::String::fromUTF8 ("Undo (\xe2\x8c\x98Z: undo / redo the last change, \xe2\x8c\x98\xe2\x8c\xa5Z: step further back)"));
         redoButton.setTooltip (juce::String::fromUTF8 ("Redo (\xe2\x8c\x98\xe2\x87\xa7Z)"));
@@ -170,11 +171,13 @@ struct SoundStitchEditor::Content final : public juce::Component
         top.removeFromRight (8);
         savePreset.setBounds (top.removeFromRight (100).withSizeKeepingCentre (100, 32));
         top.removeFromRight (8);
-        presetButton.setBounds (top.removeFromRight (196).withSizeKeepingCentre (196, 32));
+        presetButton.setBounds (top.removeFromRight (170).withSizeKeepingCentre (170, 32));
         top.removeFromRight (16);
         redoButton.setBounds (top.removeFromRight (62).withSizeKeepingCentre (62, 32));
         top.removeFromRight (6);
         undoButton.setBounds (top.removeFromRight (62).withSizeKeepingCentre (62, 32));
+        top.removeFromRight (12);
+        advanced.setBounds (top.removeFromRight (92).withSizeKeepingCentre (92, 32));
         r.removeFromBottom (lk ? 14 : 12);
         auto page_ = r;
         exportBar.setBounds (r.removeFromBottom (lk ? 50 : 52));
@@ -217,7 +220,7 @@ struct SoundStitchEditor::Content final : public juce::Component
     EffectsPage effects;
     FlatButton presetButton { "Preset  Init" }, savePreset { "Save preset" }, hq { "HQ  2x" }, settings { juce::String::fromUTF8 ("\xe2\x9a\x99 Colors & settings") },
                undoButton { juce::String::fromUTF8 ("\xe2\x86\xb6 Undo") }, redoButton { juce::String::fromUTF8 ("\xe2\x86\xb7 Redo") },
-               swap { juce::String::fromUTF8 ("\xe2\x87\x84") }, times { juce::String::fromUTF8 ("\xe2\x87\x84") };
+               swap { juce::String::fromUTF8 ("\xe2\x87\x84") }, times { juce::String::fromUTF8 ("\xe2\x87\x84") }, advanced { "Advanced" };
     std::function<bool()> blendSwappedForLabel = [] { return false; };
     std::unique_ptr<Overlay> overlay;
     std::unique_ptr<triad::ui::ThemePanel> themePanel;
@@ -256,6 +259,9 @@ SoundStitchEditor::SoundStitchEditor (SoundStitchProcessor& p)
     content->redoButton.onClick = [this] { proc.redo(); };
     content->swap.onClick = [this] { proc.swapSounds(); };
     content->times.onClick = [this] { proc.swapBlend(); };
+    ctx.setSimple = [this] (bool s) { setSimple (s); };
+    content->advanced.onClick = [this] { setSimple (! ctx.simple); };
+    ctx.simple = prefs().getBoolValue ("simpleDefault", false);
     content->blendSwappedForLabel = [this] { return proc.getSettings().blendSwapped; };
     content->tabs.onChange = [this] (int t) { showTab (t); };
     setWantsKeyboardFocus (true);
@@ -267,7 +273,7 @@ SoundStitchEditor::SoundStitchEditor (SoundStitchProcessor& p)
     });
     proc.addChangeListener (this);
     scale = (float) prefs().getDoubleValue ("scale", 0.85);
-    setUiScale (scale);
+    setSimple (ctx.simple);   // the view chosen in the settings (Advanced unless set to Simple)
     content->showTab (proc.getSettings().mode);
     refreshAll();
     keyMonitor = ss::installCommandKeyMonitor (*this, [this] (const juce::KeyPress& k) { return commandKey (k); });
@@ -284,9 +290,23 @@ SoundStitchEditor::~SoundStitchEditor()
 void SoundStitchEditor::setUiScale (float s)
 {
     scale = juce::jlimit (0.6f, 1.6f, s);
-    content->setBounds (0, 0, baseWidth, baseHeight);
+    const int h = ctx.simple ? simpleHeight : baseHeight;   // the Simple view is shorter; Advanced grows the window down
+    content->setBounds (0, 0, baseWidth, h);
     content->setTransform (juce::AffineTransform::scale (scale));
-    setSize (juce::roundToInt (baseWidth * scale), juce::roundToInt (baseHeight * scale));
+    setSize (juce::roundToInt (baseWidth * scale), juce::roundToInt (h * scale));
+}
+void SoundStitchEditor::setSimple (bool s)
+{
+    ctx.simple = s;
+    content->advanced.tinted = ! s;
+    content->advanced.litColour = ss::ui::soundColours().c;
+    content->advanced.repaint();
+    setUiScale (scale);
+    // every panel lays itself out again (their sizes may not change, what they show does)
+    std::function<void (juce::Component&)> relayout = [&] (juce::Component& c) { c.resized(); for (auto* ch : c.getChildren()) relayout (*ch); };
+    refreshAll();
+    relayout (*content);
+    content->repaint();
 }
 
 void SoundStitchEditor::paint (juce::Graphics& g) { g.fillAll (page()); }

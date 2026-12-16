@@ -791,8 +791,11 @@ void SoundPanel::refresh()
     for (auto* c : std::initializer_list<juce::Component*> { &wave, &k1, &k2, &k3, &volume, &attack, &release, &sensitivity, &zoomIn, &zoomOut, &autoTag, &polarity })
         c->setVisible (snd.loaded());
     startKnob.setVisible (usesHitStart() && snd.loaded());
+    if (ctx.simple)   // the Simple view: the sound's header, its waveform and its volume
+        for (auto* c : std::initializer_list<juce::Component*> { &k1, &k2, &k3, &startKnob, &attack, &release, &sensitivity })
+            c->setVisible (false);
     if (blend) for (auto* c : std::initializer_list<juce::Component*> { &release, &sensitivity, &autoTag }) c->setVisible (false);
-    for (auto* k : { &envA, &envD, &envS, &envR }) { k->setVisible (blend && snd.loaded()); k->colour = col; }
+    for (auto* k : { &envA, &envD, &envS, &envR }) { k->setVisible (blend && snd.loaded() && ! ctx.simple); k->colour = col; }
     if (blend)
     {
         const auto& e = role == 0 ? s.adsrA : s.adsrB;
@@ -996,7 +999,7 @@ void SoundPanel::resized()
         return;
     }
     // the looks: one slim row of compact knobs (ring + name + value), so the waveform gets the height
-    knobRow = r.removeFromBottom (lk ? (blend ? 88 : 46) : 100);   // BLEND cards: two slim rows (9 knobs)
+    knobRow = r.removeFromBottom (lk ? (blend && ! ctx.simple ? 88 : 46) : 100);   // BLEND cards: two slim rows (9 knobs)
     r.removeFromBottom (lk ? 6 : 8);
     waveBox = r;
     wave.setBounds (waveBox.reduced (1));
@@ -1016,6 +1019,14 @@ void SoundPanel::resized()
         for (auto* k : ks) k->setBounds (g.removeFromLeft (kw).reduced (2, 0));
         kr.removeFromLeft (lk ? 12 : 18);
     };
+    if (ctx.simple)
+    {
+        const int w = juce::jmax (140, (int) volume.idealCompactWidth() + 20);
+        auto g = kr.removeFromLeft (w);
+        groups.push_back ({ "LEVEL", g });
+        volume.setBounds (g.reduced (1, 0));
+        return;
+    }
     if (blend)
     {
         group ("PART USED", { &k1, &k2 });
@@ -1393,6 +1404,21 @@ void CombinedPanel::resized()
     wave.setBounds (r.reduced (1));
     if (clearEdits.isVisible())
         clearEdits.setBounds (wave.getRight() - 120, wave.getY() + 6, 112, 24);
+    for (auto* c : std::initializer_list<juce::Component*> { &xfade, &keyMode, &keyBox, &subFrom, &subMix, &midFrom, &midMix, &matchButton, &alignButton, &snapButton, &zoomSeam })
+        c->setVisible (! ctx.simple);
+    if (ctx.simple)
+    {
+        // the Simple view: the mix of the two, and how loud
+        auto c = controls.withTrimmedTop (lk ? 15 : 14);
+        if (lk) c = c.withHeight (32);
+        groups.clear();
+        for (auto* k : { &balance, &output }) k->compact = lk;
+        auto mixG = c.removeFromLeft (lk ? 300 : 180);
+        groups.push_back ({ "MIX", mixG });
+        const int kw = mixG.getWidth() / 2;
+        for (auto* k : { &balance, &output }) k->setBounds (mixG.removeFromLeft (kw).reduced (2, 0));
+        return;
+    }
     if (lk) { layoutCompact(); return; }
     // SEAM | KEY | DURING THE HIT | MATCH
     auto c = controls.withTrimmedTop (14);
@@ -1690,6 +1716,16 @@ void BlendPanel::resized()
     groups.clear();
     for (auto* k : { &attack, &decay, &sustain, &release, &mix, &tone, &output }) k->compact = lk;
     if (lk) c = c.withHeight (40);
+    for (auto* cc : std::initializer_list<juce::Component*> { &attack, &decay, &sustain, &release, &tone, &how, &keyMode, &keyBox })
+        cc->setVisible (! ctx.simple);
+    if (ctx.simple)
+    {
+        auto bl = c.removeFromLeft (lk ? 300 : 180);
+        groups.push_back ({ "BLEND", bl });
+        const int kw2 = bl.getWidth() / 2;
+        for (auto* k : { &mix, &output }) k->setBounds (bl.removeFromLeft (kw2).reduced (2, 0));
+        return;
+    }
     const int kw = lk ? 100 : 80;
     auto env = c.removeFromLeft (kw * 4);
     groups.push_back ({ "RING MOD ENVELOPE (ADSR)", env });
@@ -2542,6 +2578,14 @@ SettingsOverlay::SettingsOverlay (Context& c, std::function<void (float)> s, std
         if (ctx.refresh) ctx.refresh();
     };
     addAndMakeVisible (lookSel);
+    viewSel.setSelected (prefs().getBoolValue ("simpleDefault", false) ? 1 : 0);
+    viewSel.setTooltip ("The view Sound Stitch opens in: Advanced (every control) or Simple (the main ones). The Advanced button at the top switches any time");
+    viewSel.onChange = [this] (int i)
+    {
+        prefs().setValue ("simpleDefault", i == 1); prefs().saveIfNeeded();
+        if (ctx.setSimple) ctx.setSimple (i == 1);
+    };
+    addAndMakeVisible (viewSel);
     presetName.setFont (body (14.0f));
     presetName.setText (currentColourPreset() == "Custom" ? "My colours" : currentColourPreset());
     presetName.setColour (juce::TextEditor::backgroundColourId, field());
@@ -2656,6 +2700,7 @@ void SettingsOverlay::paint (juce::Graphics& g)
     g.setColour (dim());
     g.drawText ("INTERFACE  the Triad theme (shared with Triad, Triad Time and Triad Split)", themeMenu.getX(), themeMenu.getY() - 20, 600, 14, juce::Justification::left);
     g.drawText (lookText ("LOOK"), lookSel.getX(), lookSel.getY() - 20, 200, 14, juce::Justification::left);
+    g.drawText (lookText ("OPENS IN"), viewSel.getX(), viewSel.getY() - 20, 200, 14, juce::Justification::left);
     g.drawText (lookText ("WINDOW SIZE"), sizeButtons[0]->getX(), sizeButtons[0]->getY() - 20, 200, 14, juce::Justification::left);
     g.drawText (lookText ("PLAYING"), gate.getX(), gate.getY() - 20, 200, 14, juce::Justification::left);
     g.drawText (lookText ("TUNING"), tuneNew.getX(), tuneNew.getY() - 20, 200, 14, juce::Justification::left);
@@ -2700,6 +2745,8 @@ void SettingsOverlay::resized()
     editTheme.setBounds (bottom.removeFromLeft (220));
     bottom.removeFromLeft (40);
     lookSel.setBounds (bottom.removeFromLeft (juce::jmin (420, bottom.getWidth())));
+    bottom.removeFromLeft (30);
+    viewSel.setBounds (bottom.removeFromLeft (juce::jmin (220, juce::jmax (0, bottom.getWidth()))));
     r.removeFromTop (34);
     auto row2 = r.removeFromTop (32);
     auto sizes = row2.removeFromLeft (360);

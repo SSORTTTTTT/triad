@@ -17,6 +17,8 @@ struct Context
     std::function<void()> openTrim;
     std::function<void()> openSettings;
     std::shared_ptr<const SoundStitchProcessor::Rendered> rendered;  // the latest result
+    bool simple = false;                                            // the Simple view: only the main controls (Advanced shows all)
+    std::function<void (bool)> setSimple;                           // switch between them (the window grows or shrinks)
     void edit (const std::function<void (Settings&)>& fn) { proc.edit (fn); }
 };
 
@@ -325,6 +327,7 @@ private:
     FlatButton savePreset { "Save preset" }, deletePreset { "Delete" }, themeMenu { "Interface theme" }, editTheme { "Edit interface colours..." },
                gate { "Notes: hold to play" }, snap { "Snap cuts to zero crossings" }, reset { "Reset to default" }, tuneNew { "Tune new sounds to the key" };
     Segmented lookSel { { "Studio", "Graphite", "Halo", "Classic" }, juce::Colour (0xffe8b15c) };   // looks 4, 1, 2, 0
+    Segmented viewSel { { "Advanced", "Simple" }, juce::Colour (0xffe8b15c) };                       // which view opens
     Segmented keySel { { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }, juce::Colour (0xffe8b15c) },
               octaveSel { { "NEAREST", "C1", "C2" }, juce::Colour (0xffe8b15c) }, fineSel { { "TO THE CENT", "SEMITONES ONLY" }, juce::Colour (0xffe8b15c) };
     juce::ColourSelector picker { juce::ColourSelector::showColourspace | juce::ColourSelector::showSliders };

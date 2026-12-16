@@ -1578,7 +1578,8 @@ void WaveView::paint (juce::Graphics& g)
     }
     g.setOpacity (1.0f);   // (an image is drawn with the alpha of the last colour set: the shades are faint)
     g.drawImageTransformed (layer, juce::AffineTransform::scale (1.0f / scale));
-    if (prevAlpha > 0.0f && ! prevLayer.isNull() && prevLayer.getWidth() == layer.getWidth())
+    if (prevAlpha > 0.0f && ! prevLayer.isNull() && (prevLayer.getWidth() != layer.getWidth() || prevLayer.getHeight() != layer.getHeight())) { prevLayer = {}; prevAlpha = 0.0f; }   // resized: no old picture to fade
+    if (prevAlpha > 0.0f && ! prevLayer.isNull())
     {
         g.setOpacity (prevAlpha * prevAlpha * (3.0f - 2.0f * prevAlpha));   // eased
         g.drawImageTransformed (prevLayer, juce::AffineTransform::scale (1.0f / scale));

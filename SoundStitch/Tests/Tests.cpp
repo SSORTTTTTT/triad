@@ -810,6 +810,19 @@ static int lookShots (const juce::String& a, const juce::String& b, const juce::
         save (main, name + " 4 Menu open");
         std::cout << name << " done" << std::endl;
     }
+    // the Simple view (Studio): the main controls only, a shorter window; Advanced grows it back
+    {
+        setLook (4);
+        e->lookChangedForTests();
+        e->setSimple (true);
+        relayoutAll (*ed); pump();
+        e->showStitchForTests(); pump();
+        save (ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f), "Simple 1 Stitch");
+        view ("blend"); pump(); save (ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f), "Simple 2 Blend");
+        view ("effects-splitter"); pump(); save (ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f), "Simple 3 Effects");
+        e->setSimple (false);
+        std::cout << "Simple done" << std::endl;
+    }
     setLook (0);
     ed.reset();
     return 0;
