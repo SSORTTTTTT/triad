@@ -163,7 +163,7 @@ private:
                clearEdits { "Clear edits" }, matchButton { "Auto-match volume" }, alignButton { "Phase align" }, snapButton { "Snap to zero" };
     Segmented keyMode { { "AUTO", "AS LOADED" }, juce::Colour (0xffe8b15c) };
     juce::ComboBox keyBox;
-    ArcKnob xfade, balance, output;
+    ArcKnob xfade, balance, output, volA, volB;   // volA / volB: the Simple view keeps every knob in this one row
     Segmented subFrom { { "A", "A + B", "B" }, juce::Colour (0xffe7eae5) }, midFrom { { "A", "A + B", "B" }, juce::Colour (0xffe7eae5) };
     MixBar subMix, midMix;
     juce::Rectangle<int> header, controls;
@@ -189,7 +189,7 @@ private:
     Segmented keyMode { { "AUTO", "AS LOADED" }, juce::Colour (0xffe8b15c) };
     juce::ComboBox keyBox;
     Segmented how { { "RING  A x B", "AM", "A x |B|" }, juce::Colour (0xffe8b15c) };
-    ArcKnob attack, decay, sustain, release, mix, tone, output;
+    ArcKnob attack, decay, sustain, release, mix, tone, output, volA, volB;
     juce::Rectangle<int> header, controls;
     std::vector<std::pair<juce::String, juce::Rectangle<int>>> groups;
     std::shared_ptr<const SoundStitchProcessor::Rendered> shown;

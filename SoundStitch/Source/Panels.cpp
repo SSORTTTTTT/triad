@@ -18,6 +18,14 @@ juce::String chainSignature (const Chain* c)
     }
     return s;
 }
+// The Simple view's copies of Sound A's / Sound B's VOLUME, in the row under the combined sound
+static void setupVolumeKnob (ArcKnob& k, Context& ctx, int idx)
+{
+    k.setRange (-24.0, 12.0, 0.1);
+    k.defaultValue = 0.0;
+    k.onValueChange = [&k, &ctx, idx] { const float v = (float) k.getValue(); ctx.edit ([v, idx] (Settings& s) { (idx == 0 ? s.volDbA : s.volDbB) = v; }); };
+    k.setVisible (false);
+}
 void setKnob (ArcKnob& k, double v)
 {
     if (k.isMouseButtonDown() || k.heldForTests) return;   // while a hand is on it, it follows the hand
@@ -792,7 +800,7 @@ void SoundPanel::refresh()
         c->setVisible (snd.loaded());
     startKnob.setVisible (usesHitStart() && snd.loaded());
     if (ctx.simple)   // the Simple view: the sound's header, its waveform and its volume
-        for (auto* c : std::initializer_list<juce::Component*> { &k1, &k2, &k3, &startKnob, &attack, &release, &sensitivity })
+        for (auto* c : std::initializer_list<juce::Component*> { &k1, &k2, &k3, &startKnob, &volume, &attack, &release, &sensitivity })
             c->setVisible (false);
     if (blend) for (auto* c : std::initializer_list<juce::Component*> { &release, &sensitivity, &autoTag }) c->setVisible (false);
     for (auto* k : { &envA, &envD, &envS, &envR }) { k->setVisible (blend && snd.loaded() && ! ctx.simple); k->colour = col; }
@@ -998,6 +1006,14 @@ void SoundPanel::resized()
         dropZone = r;
         return;
     }
+    if (ctx.simple)   // the Simple view: the header and the waveform, as tall as the card (its volume is in the row under the combined sound)
+    {
+        knobRow = {};
+        groups.clear();
+        waveBox = r;
+        wave.setBounds (waveBox.reduced (1));
+        return;
+    }
     // the looks: one slim row of compact knobs (ring + name + value), so the waveform gets the height
     knobRow = r.removeFromBottom (lk ? (blend && ! ctx.simple ? 88 : 46) : 100);   // BLEND cards: two slim rows (9 knobs)
     r.removeFromBottom (lk ? 6 : 8);
@@ -1019,14 +1035,6 @@ void SoundPanel::resized()
         for (auto* k : ks) k->setBounds (g.removeFromLeft (kw).reduced (2, 0));
         kr.removeFromLeft (lk ? 12 : 18);
     };
-    if (ctx.simple)
-    {
-        const int w = juce::jmax (140, (int) volume.idealCompactWidth() + 20);
-        auto g = kr.removeFromLeft (w);
-        groups.push_back ({ "LEVEL", g });
-        volume.setBounds (g.reduced (1, 0));
-        return;
-    }
     if (blend)
     {
         group ("PART USED", { &k1, &k2 });
@@ -1145,7 +1153,9 @@ CombinedPanel::CombinedPanel (Context& c)
     : ctx (c),
       xfade ("CROSSFADE", [] (double v) { return v < 0.05 ? juce::String ("off") : msText (v); }),
       balance ("BALANCE", [] (double v) { const int h = juce::roundToInt (50.0 - v * 50.0); return juce::String (h) + " / " + juce::String (100 - h); }),
-      output ("OUTPUT", [] (double v) { return (v > 0.05 ? "+" : "") + juce::String (v, 1) + " dB"; })
+      output ("OUTPUT", [] (double v) { return (v > 0.05 ? "+" : "") + juce::String (v, 1) + " dB"; }),
+      volA ("VOLUME A", [] (double v) { return (v > 0.05 ? "+" : "") + juce::String (v, 1) + " dB"; }),
+      volB ("VOLUME B", [] (double v) { return (v > 0.05 ? "+" : "") + juce::String (v, 1) + " dB"; })
 {
     addAndMakeVisible (wave);
     wave.showRuler = true;
@@ -1211,6 +1221,8 @@ CombinedPanel::CombinedPanel (Context& c)
     output.defaultValue = -0.8;
     output.onValueChange = [this] { const float v = (float) output.getValue(); ctx.edit ([v] (Settings& s) { s.outputDb = v; }); };
     for (auto* k : { &xfade, &balance, &output }) addAndMakeVisible (*k);
+    setupVolumeKnob (volA, ctx, 0); setupVolumeKnob (volB, ctx, 1);
+    addChildComponent (volA); addChildComponent (volB);
     addAndMakeVisible (subFrom);
     subFrom.onChange = [this] (int v) { const int from = v == 0 ? 0 : (v == 1 ? 2 : 1); ctx.edit ([from] (Settings& s) { s.subFrom = from; }); };
     addAndMakeVisible (midFrom);
@@ -1271,6 +1283,8 @@ void CombinedPanel::refresh()
     setKnob (xfade, s.xfadeMs);
     setKnob (balance, s.balance);
     setKnob (output, s.outputDb);
+    setKnob (volA, s.volDbA); setKnob (volB, s.volDbB);
+    volA.colour = soundColours().a; volB.colour = soundColours().b;
     for (auto* k : { &xfade, &balance, &output }) k->colour = amber;
     subFrom.setSelected (s.subFrom == 0 ? 0 : (s.subFrom == 2 ? 1 : 2));
     midFrom.setSelected (s.midFrom == 0 ? 0 : (s.midFrom == 2 ? 1 : 2));
@@ -1404,19 +1418,29 @@ void CombinedPanel::resized()
     wave.setBounds (r.reduced (1));
     if (clearEdits.isVisible())
         clearEdits.setBounds (wave.getRight() - 120, wave.getY() + 6, 112, 24);
-    for (auto* c : std::initializer_list<juce::Component*> { &xfade, &keyMode, &keyBox, &subFrom, &subMix, &midFrom, &midMix, &matchButton, &alignButton, &snapButton, &zoomSeam })
+    for (auto* c : std::initializer_list<juce::Component*> { &xfade, &subFrom, &subMix, &midFrom, &midMix, &matchButton, &alignButton, &snapButton,
+                                                             &zoomSeam, &zoomIn, &zoomOut, &fit, &loopButton })
         c->setVisible (! ctx.simple);
+    volA.setVisible (ctx.simple); volB.setVisible (ctx.simple);
     if (ctx.simple)
     {
-        // the Simple view: the mix of the two, and how loud
+        // the Simple view: every knob in one row: each sound's volume, then the mix of the two and how loud
         auto c = controls.withTrimmedTop (lk ? 15 : 14);
+        const auto full = c;
         if (lk) c = c.withHeight (32);
         groups.clear();
-        for (auto* k : { &balance, &output }) k->compact = lk;
-        auto mixG = c.removeFromLeft (lk ? 300 : 180);
-        groups.push_back ({ "MIX", mixG });
-        const int kw = mixG.getWidth() / 2;
-        for (auto* k : { &balance, &output }) k->setBounds (mixG.removeFromLeft (kw).reduced (2, 0));
+        for (auto* k : { &volA, &volB, &balance, &output }) k->compact = lk;
+        const int kw = lk ? 150 : 90;
+        auto ga = c.removeFromLeft (kw); groups.push_back ({ "SOUND A", ga }); volA.setBounds (ga.reduced (2, 0)); c.removeFromLeft (16);
+        auto gb = c.removeFromLeft (kw); groups.push_back ({ "SOUND B", gb }); volB.setBounds (gb.reduced (2, 0)); c.removeFromLeft (16);
+        auto gm = c.removeFromLeft (kw * 2); groups.push_back ({ "MIX", gm });
+        for (auto* k : { &balance, &output }) k->setBounds (gm.removeFromLeft (kw).reduced (2, 0));
+        c.removeFromLeft (20);
+        auto key = full.withLeft (c.getX()).withWidth (200);   // KEY: AUTO / AS LOADED, and the note it tunes to
+        groups.push_back ({ "KEY", key });
+        keyMode.setBounds (key.removeFromTop (20));
+        key.removeFromTop (3);
+        keyBox.setBounds (key.removeFromTop (20).withWidth (130));
         return;
     }
     if (lk) { layoutCompact(); return; }
@@ -1503,7 +1527,9 @@ BlendPanel::BlendPanel (Context& c)
       release ("RELEASE", [] (double v) { return msText (v); }),
       mix ("MIX", [] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + " %"; }),
       tone ("TONE", [] (double v) { return v >= 19000 ? juce::String ("open") : formatHz (v); }),
-      output ("OUTPUT", [] (double v) { return (v > 0.05 ? "+" : "") + juce::String (v, 1) + " dB"; })
+      output ("OUTPUT", [] (double v) { return (v > 0.05 ? "+" : "") + juce::String (v, 1) + " dB"; }),
+      volA ("VOLUME A", [] (double v) { return (v > 0.05 ? "+" : "") + juce::String (v, 1) + " dB"; }),
+      volB ("VOLUME B", [] (double v) { return (v > 0.05 ? "+" : "") + juce::String (v, 1) + " dB"; })
 {
     addAndMakeVisible (wave);
     wave.showRuler = true;
@@ -1562,6 +1588,8 @@ BlendPanel::BlendPanel (Context& c)
     setup (tone, 200.0, 20000.0, 3000.0, 8000.0, [] (Settings& s, float v) { s.toneHz = v; });
     setup (output, -24.0, 6.0, 0.0, -0.8, [] (Settings& s, float v) { s.outputDb = v; });
     mix.note = "dry -> ring";
+    setupVolumeKnob (volA, ctx, 0); setupVolumeKnob (volB, ctx, 1);
+    addChildComponent (volA); addChildComponent (volB);
     tone.setTooltip ("A low-pass on the ring mod: tames the fizz");
     startTimerHz (15);
 }
@@ -1578,7 +1606,9 @@ void BlendPanel::refresh()
     how.setSelected (s.ringHow);
     setKnob (attack, s.envA); setKnob (decay, s.envD); setKnob (sustain, s.envS); setKnob (release, s.envR);
     setKnob (mix, s.ringMix); setKnob (tone, s.toneHz); setKnob (output, s.outputDb);
+    setKnob (volA, s.volDbA); setKnob (volB, s.volDbB);
     for (auto* k : { &attack, &decay, &sustain, &release, &mix, &tone, &output }) k->colour = amber;
+    volA.colour = soundColours().a; volB.colour = soundColours().b;
     loopButton.tinted = ctx.proc.loop.load();
     loopButton.litColour = amber;
     const auto nEdits = ctx.proc.getCombinedEdits().size();
@@ -1708,7 +1738,7 @@ void BlendPanel::resized()
     zoomOut.setBounds (hb.removeFromRight (30).withSizeKeepingCentre (30, 28));
     r.removeFromTop (8);
     const bool lk = lookId() != 0;
-    controls = r.removeFromBottom (lk ? 66 : 102);
+    controls = r.removeFromBottom (ctx.simple ? (lk ? 52 : 80) : (lk ? 66 : 102));
     r.removeFromBottom (8);
     wave.setBounds (r.reduced (1));
     if (clearEdits.isVisible()) clearEdits.setBounds (wave.getRight() - 120, wave.getY() + 6, 112, 24);
@@ -1716,13 +1746,17 @@ void BlendPanel::resized()
     groups.clear();
     for (auto* k : { &attack, &decay, &sustain, &release, &mix, &tone, &output }) k->compact = lk;
     if (lk) c = c.withHeight (40);
-    for (auto* cc : std::initializer_list<juce::Component*> { &attack, &decay, &sustain, &release, &tone, &how, &keyMode, &keyBox })
+    for (auto* cc : std::initializer_list<juce::Component*> { &attack, &decay, &sustain, &release, &tone, &how, &keyMode, &keyBox, &zoomIn, &zoomOut, &fit, &loopButton })
         cc->setVisible (! ctx.simple);
+    volA.setVisible (ctx.simple); volB.setVisible (ctx.simple);
     if (ctx.simple)
     {
-        auto bl = c.removeFromLeft (lk ? 300 : 180);
+        for (auto* k : { &volA, &volB }) k->compact = lk;
+        const int kw2 = lk ? 150 : 90;
+        auto ga = c.removeFromLeft (kw2); groups.push_back ({ "SOUND A", ga }); volA.setBounds (ga.reduced (2, 0)); c.removeFromLeft (16);
+        auto gb = c.removeFromLeft (kw2); groups.push_back ({ "SOUND B", gb }); volB.setBounds (gb.reduced (2, 0)); c.removeFromLeft (16);
+        auto bl = c.removeFromLeft (kw2 * 2);
         groups.push_back ({ "BLEND", bl });
-        const int kw2 = bl.getWidth() / 2;
         for (auto* k : { &mix, &output }) k->setBounds (bl.removeFromLeft (kw2).reduced (2, 0));
         return;
     }
