@@ -559,6 +559,20 @@ static void interfaceTests (const juce::String& snapshotFolder)
     if (auto* e = dynamic_cast<SoundStitchEditor*> (ed.get()))
     {
         check (e->isSimpleForTests(), "the plug-in opens in the Simple view");
+        // the signature on exported names: off by default, once only, exactly as typed
+        {
+            auto& pf = ss::ui::prefs();
+            const auto oldOn = pf.getValue ("signOn"), oldSig = pf.getValue ("signature");
+            pf.setValue ("signature", "(SSORT)");
+            pf.setValue ("signOn", false);
+            const auto off = ss::ui::signedNameForTests ("808 x Kick");
+            pf.setValue ("signOn", true);
+            const auto on = ss::ui::signedNameForTests ("808 x Kick");
+            const auto twice = ss::ui::signedNameForTests ("808 x Kick (SSORT)");
+            check (off == "808 x Kick" && on == "808 x Kick (SSORT)" && twice == "808 x Kick (SSORT)", "signature: off by default, added when on (" + on + "), never twice");
+            if (oldOn.isEmpty()) pf.removeValue ("signOn"); else pf.setValue ("signOn", oldOn);
+            if (oldSig.isEmpty()) pf.removeValue ("signature"); else pf.setValue ("signature", oldSig);
+        }
         e->setUiScale (1.0f);
     e->setSimple (false);
         e->setSimple (false);   // the rest of these checks are on the Advanced view
@@ -831,6 +845,15 @@ static int lookShots (const juce::String& a, const juce::String& b, const juce::
         view ("blend"); e->blendEnvelopeForTests (false); pump(); save (ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f), "Advanced Blend envelope off");
         e->blendEnvelopeForTests (true); pump(); save (ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f), "Advanced Blend envelope on");
         e->blendEnvelopeForTests (false);
+        {
+            auto& pf = ss::ui::prefs();
+            const auto oldOn = pf.getValue ("signOn"), oldSig = pf.getValue ("signature");
+            pf.setValue ("signature", "(SSORT)"); pf.setValue ("signOn", true);
+            e->openSettingsForTests(); pump();
+            save (ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f), "Settings");
+            if (oldOn.isEmpty()) pf.removeValue ("signOn"); else pf.setValue ("signOn", oldOn);
+            if (oldSig.isEmpty()) pf.removeValue ("signature"); else pf.setValue ("signature", oldSig);
+        }
         std::cout << "Simple done" << std::endl;
     }
     setLook (0);

@@ -314,6 +314,8 @@ private:
     void setupMarkers();
 };
 
+juce::String signedNameForTests (const juce::String& exportName);   // the name an export gets (signature rules)
+
 class SettingsOverlay final : public Overlay
 {
 public:
@@ -333,6 +335,11 @@ private:
                gate { "Notes: hold to play" }, snap { "Snap cuts to zero crossings" }, reset { "Reset to default" }, tuneNew { "Tune new sounds to the key" };
     Segmented lookSel { { "Studio", "Graphite", "Halo", "Classic" }, juce::Colour (0xffe8b15c) };   // looks 4, 1, 2, 0
     Segmented viewSel { { "Advanced", "Simple" }, juce::Colour (0xffe8b15c) };                       // which view opens
+    // EXPORTS: where Save sound opens, and a signature added to every exported name (off unless switched on)
+    FlatButton chooseFolder { "Choose..." }, resetFolder { "Default" }, signOn { "Add to every export" };
+    juce::TextEditor signature;
+    std::unique_ptr<juce::FileChooser> folderChooser;
+    juce::Rectangle<int> folderText;
     Segmented keySel { { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }, juce::Colour (0xffe8b15c) },
               octaveSel { { "NEAREST", "C1", "C2" }, juce::Colour (0xffe8b15c) }, fineSel { { "TO THE CENT", "SEMITONES ONLY" }, juce::Colour (0xffe8b15c) };
     juce::ColourSelector picker { juce::ColourSelector::showColourspace | juce::ColourSelector::showSliders };

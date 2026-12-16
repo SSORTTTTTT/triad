@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 # Every new build for Thomas is the next generation: Sound Stitch V2, V3, ... Each is its own plug-in (own name and codes),
 # so a DAW always shows the new one next to the old ones and never mixes them up. Raise SS_GEN for the next version.
-set(SS_GEN 8)
+set(SS_GEN 9)
 project(SoundStitch VERSION ${SS_GEN}.0.0 LANGUAGES C CXX)
 # Sound Stitch v1: the hit from one sound and the body from another, stitched in the middle.
 # Built like Triad (JUCE 8.0.12, AU + VST3, Apple Silicon .pkg from Build-Mac.command).

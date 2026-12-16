@@ -2073,6 +2073,25 @@ struct ExportBar::DragTile final : public juce::Component, public juce::Settable
     bool started = false;
 };
 
+// Where Save sound opens (set in the settings; the Sound Stitch exports folder until then)
+static juce::File saveFolder()
+{
+    const auto p = prefs().getValue ("saveFolder");
+    if (p.isNotEmpty() && juce::File::isAbsolutePath (p) && juce::File (p).isDirectory()) return juce::File (p);
+    return SoundStitchProcessor::exportFolder();
+}
+// The export name, with the signature on the end when that is switched on (once: never twice)
+static juce::String signedName (juce::String n)
+{
+    n = n.trim();
+    if (n.isEmpty()) n = "Sound Stitch";
+    if (prefs().getBoolValue ("signOn", false))
+    {
+        const auto sig = prefs().getValue ("signature").trim();
+        if (sig.isNotEmpty() && ! n.endsWithIgnoreCase (sig)) n << " " << sig;
+    }
+    return n;
+}
 ExportBar::ExportBar (Context& c) : ctx (c)
 {
     dragTile = std::make_unique<DragTile> (*this);
@@ -2126,9 +2145,9 @@ ExportBar::ExportBar (Context& c) : ctx (c)
     };
     saveSound.onClick = [this]
     {
-        SoundStitchProcessor::exportFolder().createDirectory();
+        saveFolder().createDirectory();
         chooser = std::make_unique<juce::FileChooser> ("Save the stitched sound",
-            SoundStitchProcessor::exportFolder().getChildFile (juce::File::createLegalFileName (ctx.proc.exportName) + ".wav"), "*.wav");
+            saveFolder().getChildFile (juce::File::createLegalFileName (signedName (ctx.proc.exportName)) + ".wav"), "*.wav");
         juce::Component::SafePointer<ExportBar> safe (this);
         chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting, [safe] (const juce::FileChooser& fc)
         {
@@ -2150,11 +2169,12 @@ void ExportBar::applyFormat()
     ctx.proc.exportBits = bits[juce::jlimit (0, 6, i)];
     ctx.proc.exportRate = rates[juce::jlimit (0, 6, i)];
 }
+juce::String signedNameForTests (const juce::String& n) { return signedName (n); }
 juce::File ExportBar::renderToFile()
 {
     auto folder = SoundStitchProcessor::exportFolder();
     folder.createDirectory();
-    auto f = folder.getNonexistentChildFile (juce::File::createLegalFileName (ctx.proc.exportName.isNotEmpty() ? ctx.proc.exportName : "Sound Stitch"), ".wav", false);
+    auto f = folder.getNonexistentChildFile (juce::File::createLegalFileName (signedName (ctx.proc.exportName)), ".wav", false);
     const double rate = ctx.proc.exportRate > 0 ? ctx.proc.exportRate : ctx.proc.getHostRate();
     const auto audio = ctx.proc.renderForExport (rate);
     if (audio.getNumSamples() == 0 || ! writeWav (f, audio, rate, ctx.proc.exportBits)) return {};
@@ -2695,6 +2715,28 @@ SettingsOverlay::SettingsOverlay (Context& c, std::function<void (float)> s, std
         if (ctx.setSimple) ctx.setSimple (i == 1);
     };
     addAndMakeVisible (viewSel);
+    // EXPORTS
+    chooseFolder.setTooltip ("The folder Save sound opens in");
+    chooseFolder.onClick = [this]
+    {
+        folderChooser = std::make_unique<juce::FileChooser> ("Where Save sound opens", saveFolder());
+        juce::Component::SafePointer<SettingsOverlay> safe (this);
+        folderChooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories, [safe] (const juce::FileChooser& fc)
+        {
+            if (safe == nullptr || fc.getResult() == juce::File()) return;
+            prefs().setValue ("saveFolder", fc.getResult().getFullPathName()); prefs().saveIfNeeded();
+            safe->refreshPresets(); safe->repaint();
+        });
+    };
+    resetFolder.setTooltip ("Back to Music / Sound Stitch / Exports");
+    resetFolder.onClick = [this] { prefs().removeValue ("saveFolder"); prefs().saveIfNeeded(); refreshPresets(); repaint(); };
+    signature.setTextToShowWhenEmpty ("e.g. (SSORT)", dim());
+    signature.setText (prefs().getValue ("signature"), false);
+    signature.setTooltip ("Typed exactly as it goes on the end of the name: (SSORT), Thomas Ross, [SSORT] ...");
+    signature.onTextChange = [this] { prefs().setValue ("signature", signature.getText()); prefs().saveIfNeeded(); repaint(); };
+    signOn.setTooltip ("On: every sound you save or drag out gets your signature at the end of its name. Off by default");
+    signOn.onClick = [this] { prefs().setValue ("signOn", ! prefs().getBoolValue ("signOn", false)); prefs().saveIfNeeded(); refreshPresets(); repaint(); };
+    for (auto* c : std::initializer_list<juce::Component*> { &chooseFolder, &resetFolder, &signature, &signOn }) addAndMakeVisible (*c);
     presetName.setFont (body (14.0f));
     presetName.setText (currentColourPreset() == "Custom" ? "My colours" : currentColourPreset());
     presetName.setColour (juce::TextEditor::backgroundColourId, field());
@@ -2770,6 +2812,8 @@ void SettingsOverlay::refreshPresets()
     gate.tinted = ctx.proc.gate.load();
     snap.setButtonText (ctx.proc.getSettings().snapZero ? juce::String::fromUTF8 ("Snap cuts to zero crossings \xe2\x9c\x93") : "Snap cuts to zero crossings (off)");
     snap.tinted = ctx.proc.getSettings().snapZero;
+    signOn.tinted = prefs().getBoolValue ("signOn", false);
+    signOn.setButtonText (signOn.tinted ? juce::String::fromUTF8 ("Add to every export \xe2\x9c\x93") : "Add to every export (off)");
     const float scale = (float) prefs().getDoubleValue ("scale", 0.85);
     const int pcts[] { 75, 85, 100, 125, 150 };
     for (size_t i = 0; i < sizeButtons.size(); ++i) { sizeButtons[i]->lit = std::abs (pcts[i] / 100.0f - scale) < 0.01f; sizeButtons[i]->repaint(); }
@@ -2816,6 +2860,22 @@ void SettingsOverlay::paint (juce::Graphics& g)
     g.drawText (lookText ("KEY TO TUNE TO"), keySel.getX() - 130, keySel.getY(), 124, keySel.getHeight(), juce::Justification::centredLeft);
     g.drawText (lookText ("OCTAVE"), octaveSel.getX() - 70, octaveSel.getY(), 64, octaveSel.getHeight(), juce::Justification::centredLeft);
     g.drawText (lookText ("FINE TUNE"), fineSel.getX() - 90, fineSel.getY(), 84, fineSel.getHeight(), juce::Justification::centredLeft);
+    g.drawText (lookText ("SAVE SOUNDS TO"), folderText.getX(), folderText.getY() - 20, 300, 14, juce::Justification::left);
+    g.drawText (lookText ("SIGNATURE"), signature.getX(), signature.getY() - 20, 300, 14, juce::Justification::left);
+    {
+        g.setColour (field());
+        g.fillRoundedRectangle (folderText.toFloat(), 6.0f);
+        g.setColour (text());
+        g.setFont (body (13.0f));
+        const bool custom = prefs().getValue ("saveFolder").isNotEmpty();
+        g.drawText (saveFolder().getFullPathName() + (custom ? "" : "   (default)"), folderText.reduced (10, 0), juce::Justification::centredLeft, true);
+        g.setColour (dim());
+        g.setFont (mono (11.0f));
+        const auto sig = prefs().getValue ("signature").trim();
+        if (sig.isNotEmpty())   // what an export will be called
+            g.drawText ("e.g.  " + signedName ("808 x Kick") + ".wav", signOn.getRight() + 12, signOn.getY(), 360, signOn.getHeight(), juce::Justification::centredLeft, true);
+        g.setFont (mono (11.0f));
+    }
     g.drawText ("The STITCH and BLEND tabs each have AUTO | AS LOADED too, to switch one project without changing this default.",
                 tuneNew.getRight() + 14, tuneNew.getY(), 760, tuneNew.getHeight(), juce::Justification::centredLeft);
 }
@@ -2875,6 +2935,17 @@ void SettingsOverlay::resized()
     octaveSel.setBounds (t2.removeFromLeft (220));
     t2.removeFromLeft (100);
     fineSel.setBounds (t2.removeFromLeft (juce::jmin (300, t2.getWidth())));
+    r.removeFromTop (34);
+    auto ex = r.removeFromTop (32);
+    folderText = ex.removeFromLeft (440);
+    ex.removeFromLeft (8);
+    chooseFolder.setBounds (ex.removeFromLeft (92));
+    ex.removeFromLeft (6);
+    resetFolder.setBounds (ex.removeFromLeft (80));
+    ex.removeFromLeft (40);
+    signature.setBounds (ex.removeFromLeft (200));
+    ex.removeFromLeft (8);
+    signOn.setBounds (ex.removeFromLeft (juce::jmin (230, juce::jmax (0, ex.getWidth()))));
 }
 void SettingsOverlay::mouseUp (const juce::MouseEvent& e)
 {

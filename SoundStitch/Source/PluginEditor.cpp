@@ -459,6 +459,7 @@ ss::ui::WaveView& SoundStitchEditor::blendWaveForTests() { return content->blend
 ss::ui::WaveView& SoundStitchEditor::soundWaveForTests (int index) { return index == 0 ? content->hit.waveView() : content->body.waveView(); }
 juce::String SoundStitchEditor::autoNameForTests() { return content->exportBar.autoNameForTests(); }
 ss::ui::ArcKnob& SoundStitchEditor::mixKnobForTests() { return content->blendPanel.mixKnobForTests(); }
+void SoundStitchEditor::openSettingsForTests() { content->settings.onClick(); }
 void SoundStitchEditor::blendEnvelopeForTests (bool on) { content->blendPanel.showEnvelopeForTests (on); }
 bool SoundStitchEditor::blendShowingPreviewForTests() const { return content->blendPanel.showingPreviewForTests(); }
 void SoundStitchEditor::lookChangedForTests()
