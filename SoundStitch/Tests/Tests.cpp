@@ -1342,6 +1342,150 @@ static int iconSheet (const juce::String& outDir)
     return 0;
 }
 
+
+// ---- Chosen icons, moving: the folder that stacks when clicked, the polarity wave that swaps with its mirror -------------
+static int iconMotion (const juce::String& outDir)
+{
+    using namespace ss::ui;
+    juce::File dir (outDir); dir.createDirectory();
+    setLook (4);
+    soundColours().a = juce::Colour (0xffe4574e); soundColours().b = juce::Colour (0xff5fb3d9); soundColours().c = juce::Colour (0xffb466e0);
+    const auto col = lookColour (soundColours().a);
+    const float k = 2.0f;
+    auto ease = [] (double t) { t = juce::jlimit (0.0, 1.0, t); return t * t * (3.0 - 2.0 * t); };
+    auto sineAt = [] (float x0, float x1, float y, float amp)   // one cycle: left half up, right half down (amp < 0: turned over)
+    {
+        juce::Path p; p.startNewSubPath (x0, y);
+        for (int i = 1; i <= 64; ++i) { const float t = (float) i / 64.0f; p.lineTo (x0 + (x1 - x0) * t, y - std::sin (t * juce::MathConstants<float>::twoPi) * amp); }
+        return p;
+    };
+    // the clickable area on hover: just the four rounded corners, soft
+    auto corners = [] (juce::Graphics& g, juce::Rectangle<float> r, float alpha)
+    {
+        if (alpha <= 0.01f) return;
+        const float rad = juce::jmin (8.0f, r.getWidth() * 0.07f), leg = juce::jmin (9.0f, r.getWidth() * 0.08f);
+        g.setColour (text().withAlpha (alpha));
+        juce::Path p;
+        auto corner = [&] (float x, float y, float dx, float dy)
+        {
+            p.startNewSubPath (x + dx * (rad + leg), y);
+            p.lineTo (x + dx * rad, y);
+            p.quadraticTo (x, y, x, y + dy * rad);
+            p.lineTo (x, y + dy * (rad + leg));
+        };
+        corner (r.getX(), r.getY(), 1, 1); corner (r.getRight(), r.getY(), -1, 1);
+        corner (r.getX(), r.getBottom(), 1, -1); corner (r.getRight(), r.getBottom(), -1, -1);
+        g.strokePath (p, juce::PathStrokeType (1.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    };
+    auto folderPath = [] (juce::Rectangle<float> r)
+    {
+        juce::Path f;
+        f.startNewSubPath (r.getX(), r.getBottom());
+        f.lineTo (r.getX(), r.getY());
+        f.lineTo (r.getX() + r.getWidth() * 0.36f, r.getY());
+        f.lineTo (r.getX() + r.getWidth() * 0.46f, r.getY() + r.getHeight() * 0.16f);
+        f.lineTo (r.getRight(), r.getY() + r.getHeight() * 0.16f);
+        f.lineTo (r.getRight(), r.getBottom());
+        f.closeSubPath();
+        return f;
+    };
+    // draw one icon at a state: hover 0..1 (grows, brightens, light under it, corners), on 0..1 (the click)
+    auto drawLoad = [&] (juce::Graphics& g, juce::Point<float> c, float size, double hover, double on)
+    {
+        const float s = size * (float) (1.0 + 0.12 * hover);
+        drawGlow (g, c, s * 1.05f, on > 0.5 ? col : juce::Colours::white, (float) (0.10 * hover + 0.22 * on));
+        corners (g, juce::Rectangle<float> (size * 1.5f, size * 1.5f).withCentre (c), (float) (0.32 * hover));
+        const float w = juce::jmax (1.6f, s * 0.06f);
+        auto front = juce::Rectangle<float> (s * 0.84f, s * 0.64f).withCentre (c.translated (-s * 0.04f * (float) on, s * 0.05f * (float) on));
+        const auto bright = juce::Colours::white.withAlpha ((float) (0.8 + 0.2 * hover)).interpolatedWith (col.brighter ((float) (0.25 * hover)), (float) on);
+        // the stack slides out behind it when clicked
+        for (int layer = 2; layer >= 1; --layer)
+        {
+            const float off = (float) on * s * 0.09f * (float) layer;
+            if (off < 0.3f) continue;
+            auto r = front.translated (off, -off);
+            g.setColour (bright.withAlpha ((float) (0.5 - 0.15 * layer) * (float) on));
+            g.strokePath (folderPath (r), juce::PathStrokeType (w * 0.85f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        }
+        g.setColour (card()); g.fillPath (folderPath (front));   // the front one hides the stack behind it
+        g.setColour (bright);
+        g.strokePath (folderPath (front), juce::PathStrokeType (w, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        // the little wave on the folder
+        juce::Path wv; const float x0 = front.getX() + front.getWidth() * 0.18f, x1 = front.getRight() - front.getWidth() * 0.18f, y = front.getY() + front.getHeight() * 0.6f;
+        wv.startNewSubPath (x0, y);
+        for (int i = 1; i <= 48; ++i) { const float t = (float) i / 48.0f; wv.lineTo (x0 + (x1 - x0) * t, y - std::sin (t * juce::MathConstants<float>::twoPi * 2.0f) * front.getHeight() * 0.18f * (1.0f - t * 0.55f)); }
+        g.strokePath (wv, juce::PathStrokeType (w * 0.9f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    };
+    auto drawPol = [&] (juce::Graphics& g, juce::Point<float> c, float size, double hover, double on)
+    {
+        const float s = size * (float) (1.0 + 0.12 * hover);
+        drawGlow (g, c, s * 1.05f, on > 0.5 ? col : juce::Colours::white, (float) (0.10 * hover + 0.22 * on));
+        corners (g, juce::Rectangle<float> (size * 1.5f, size * 1.5f).withCentre (c), (float) (0.32 * hover));
+        const float w = juce::jmax (1.8f, s * 0.07f), amp = s * 0.3f;
+        const float x0 = c.x - s * 0.44f, x1 = c.x + s * 0.44f;
+        const float m = (float) (1.0 - 2.0 * on);   // 1 -> -1: the bright one turns over, the faint one comes the other way
+        const auto bright = juce::Colours::white.withAlpha ((float) (0.8 + 0.2 * hover)).interpolatedWith (col.brighter ((float) (0.25 * hover)), (float) on);
+        g.setColour (bright.withAlpha (0.3f));
+        g.strokePath (sineAt (x0, x1, c.y, -amp * m), juce::PathStrokeType (w * 0.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.setColour (bright);
+        g.strokePath (sineAt (x0, x1, c.y, amp * m), juce::PathStrokeType (w, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    };
+    auto save = [&] (const juce::Image& im, const juce::File& f) { f.deleteFile(); juce::FileOutputStream o (f); juce::PNGImageFormat p; p.writeImageToStream (im, o); };
+    // 1) the states, side by side
+    {
+        const int W = 1240, H = 560;
+        juce::Image im (juce::Image::ARGB, (int) (W * k), (int) (H * k), true);
+        juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (k));
+        g.fillAll (page());
+        const char* states[] { "as it sits", "hovered", "clicked (on)", "on + hovered" };
+        const double hv[] { 0, 1, 0, 1 }, onv[] { 0, 0, 1, 1 };
+        for (int row = 0; row < 2; ++row)
+        {
+            g.setColour (text()); g.setFont (heading (22.0f));
+            g.drawText (row == 0 ? "Load / replace (folder; clicked: the library stacks out behind it)" : "Polarity flip (the wave and its mirror swap)", 40, 24 + row * 270, 1100, 28, juce::Justification::left);
+            for (int i = 0; i < 4; ++i)
+            {
+                auto cell = juce::Rectangle<float> (40.0f + i * 296.0f, 64.0f + row * 270.0f, 276.0f, 190.0f);
+                g.setColour (card()); g.fillRoundedRectangle (cell, 16.0f);
+                const auto c = cell.getCentre().translated (0, -14);
+                if (row == 0) drawLoad (g, c, 92.0f, hv[i], onv[i]); else drawPol (g, c, 92.0f, hv[i], onv[i]);
+                // real size, as in the card header
+                auto strip = juce::Rectangle<float> (cell.getRight() - 64, cell.getBottom() - 44, 48, 32);
+                g.setColour (field()); g.fillRoundedRectangle (strip, 8.0f);
+                if (row == 0) drawLoad (g, strip.getCentre(), 20.0f, hv[i], onv[i]); else drawPol (g, strip.getCentre(), 20.0f, hv[i], onv[i]);
+                g.setColour (dim()); g.setFont (mono (11.5f));
+                g.drawText (states[i], (int) cell.getX() + 16, (int) cell.getBottom() - 36, 160, 20, juce::Justification::left);
+            }
+        }
+        save (im, dir.getChildFile ("Icon states.png"));
+    }
+    // 2) the motion: rest, hover in, click on, hold, click off, hover out
+    for (int which = 0; which < 2; ++which)
+    {
+        auto fdir = dir.getChildFile (which == 0 ? "load" : "pol"); fdir.createDirectory();
+        const int FW = 520, FH = 340, frames = 165;
+        for (int fr = 0; fr < frames; ++fr)
+        {
+            const double t = fr / 30.0;
+            const double hover = ease ((t - 0.5) / 0.35) * (1.0 - ease ((t - 4.6) / 0.35));
+            const double on = ease ((t - 1.3) / 0.42) * (1.0 - ease ((t - 3.2) / 0.42));
+            juce::Image im (juce::Image::ARGB, (int) (FW * k), (int) (FH * k), true);
+            juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (k));
+            g.fillAll (page());
+            auto cell = juce::Rectangle<float> (20.0f, 20.0f, FW - 40.0f, FH - 40.0f);
+            g.setColour (card()); g.fillRoundedRectangle (cell, 18.0f);
+            if (which == 0) drawLoad (g, cell.getCentre().translated (0, -10), 120.0f, hover, on); else drawPol (g, cell.getCentre().translated (0, -10), 120.0f, hover, on);
+            g.setColour (dim()); g.setFont (mono (12.0f));
+            const juce::String st = on > 0.5 ? (which == 0 ? "clicked: choosing a sound" : "flipped") : (hover > 0.5 ? "hovered" : "as it sits");
+            g.drawText (st, cell.withTop (cell.getBottom() - 40).toNearestInt(), juce::Justification::centred);
+            auto f = fdir.getChildFile ("f_" + juce::String (fr).paddedLeft ('0', 4) + ".png");
+            save (im, f);
+        }
+    }
+    std::cout << "icon motion -> " << dir.getFullPathName() << std::endl;
+    return 0;
+}
+
 int main (int argc, char** argv)
 {
     if (argc > 2 && juce::String (argv[1]) == "--analyse")
@@ -1354,6 +1498,7 @@ int main (int argc, char** argv)
     if (argc > 3 && juce::String (argv[1]) == "--null") return nullFiles (argv[2], argv[3]);
     if (argc > 4 && juce::String (argv[1]) == "--looks") return lookShots (argv[2], argv[3], argv[4]);
     if (argc > 2 && juce::String (argv[1]) == "--icons") { juce::ScopedJuceInitialiser_GUI gui; return iconSheet (argv[2]); }
+    if (argc > 2 && juce::String (argv[1]) == "--icon-motion") { juce::ScopedJuceInitialiser_GUI gui; return iconMotion (argv[2]); }
     if (argc > 4 && juce::String (argv[1]) == "--motion") return motionShots (argv[2], argv[3], argv[4]);
     if (argc > 4 && juce::String (argv[1]) == "--motion6") return motion6 (argv[2], argv[3], argv[4]);
    #endif
