@@ -307,6 +307,7 @@ juce::String formatHz (double hz) { return triad::ui::formatHz ((float) hz); }
 
 void drawCard (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour stripe, bool strong)
 {
+    if (nightMode()) return;   // the black theme: no card at all, the content sits on the black
     if (lookId() != 0)
     {
         // lit from above: a gradient body, a soft sheen in the top-left, a faint rim and a bright top edge

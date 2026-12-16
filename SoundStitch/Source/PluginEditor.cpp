@@ -105,6 +105,12 @@ struct SoundStitchEditor::Content final : public juce::Component
     {
         const auto& l = ss::ui::look();
         // the room: dark, with a soft light from the top left (Porcelain: daylight from above)
+        if (ss::ui::nightMode())   // the black theme: one flat black, no lamp, no shadows, no light behind buttons
+        {
+            g.fillAll (l.page);
+            paintTitle (g);
+            return;
+        }
         juce::ColourGradient bg (l.page.brighter (l.light ? 0.04f : 0.06f), 0.0f, 0.0f, l.page.darker (l.light ? 0.06f : 0.2f), 0.0f, (float) getHeight(), false);
         g.setGradientFill (bg);
         g.fillAll();
@@ -128,6 +134,11 @@ struct SoundStitchEditor::Content final : public juce::Component
             }
         }
         ss::ui::backlight (g, *this);   // soft light behind the header buttons and the swap button
+        paintTitle (g);
+    }
+    void paintTitle (juce::Graphics& g)
+    {
+        const auto& l = ss::ui::look();
         // the mark: two short strokes meeting (a stitch), then the name
         const auto ca = lookColour (soundColours().a), cb = lookColour (soundColours().b);
         if (l.glow) { drawGlow (g, { 34.0f, 33.0f }, 16.0f, ca, 0.35f); drawGlow (g, { 46.0f, 40.0f }, 16.0f, cb, 0.35f); }
@@ -184,10 +195,11 @@ struct SoundStitchEditor::Content final : public juce::Component
         undoButton.setBounds (top.removeFromRight (34).withSizeKeepingCentre (34, 34));
         top.removeFromRight (16);
         advanced.setBounds (top.removeFromRight (92).withSizeKeepingCentre (92, 30));
-        r.removeFromBottom (lk ? 14 : 12);
+        const bool tight = ss::ui::nightMode();
+        r.removeFromBottom (tight ? 4 : (lk ? 14 : 12));
         auto page_ = r;
         exportBar.setBounds (r.removeFromBottom (lk ? 50 : 52));
-        r.removeFromBottom (lk ? 12 : 10);
+        r.removeFromBottom (tight ? 2 : (lk ? 12 : 10));
         // A and B side by side on top, the combined sound full width under them
         auto row = r.removeFromTop (r.getHeight() * (ctx.simple ? 58 : (lk ? 48 : 47)) / 100);   // Simple: A and B taller, the combined sound shorter
         const bool swapUp = ss::ui::nightMode();   // the black theme: swap moves up to the top bar, A and B sit close
@@ -199,7 +211,7 @@ struct SoundStitchEditor::Content final : public juce::Component
         blendB.setBounds (body.getBounds());
         swap.setBounds (swapUp ? juce::Rectangle<int>() : row.withSizeKeepingCentre (swapW, lk ? 34 : 44).translated (0, -10));
         times.setBounds (swap.getBounds());
-        r.removeFromTop (lk ? 12 : 10);
+        r.removeFromTop (tight ? 4 : (lk ? 12 : 10));
         combined.setBounds (r);
         blendPanel.setBounds (r);
         effects.setBounds (page_.withTrimmedBottom (0));
