@@ -80,7 +80,7 @@ struct TabBar final : public juce::Component
 
 struct SoundStitchEditor::Content final : public juce::Component
 {
-    explicit Content (Context& c) : hit (c, 0), combined (c), body (c, 1), blendA (c, 0, true), blendB (c, 1, true), blendPanel (c), exportBar (c), effects (c)
+    explicit Content (Context& c) : ctx (c), hit (c, 0), combined (c), body (c, 1), blendA (c, 0, true), blendB (c, 1, true), blendPanel (c), exportBar (c), effects (c)
     {
         for (auto* p : std::initializer_list<juce::Component*> { &tabs, &hit, &combined, &body, &exportBar, &swap }) addAndMakeVisible (*p);
         for (auto* p : std::initializer_list<juce::Component*> { &blendA, &blendB, &blendPanel, &times, &effects }) addChildComponent (*p);
@@ -88,6 +88,7 @@ struct SoundStitchEditor::Content final : public juce::Component
         times.textSize = 22.0f;
         times.setTooltip ("Swap the carrier and the modulator (A x B <-> B x A). You can also drag one sound's card onto the other");
         for (auto* b : { &presetButton, &savePreset, &hq, &settings, &undoButton, &redoButton, &advanced }) { b->textSize = 12.0f; addAndMakeVisible (*b); }
+        settings.setTooltip ("Colours & settings");
         advanced.setTooltip ("Advanced: every control (the window grows). Off: the Simple view, just the main ones");
         hq.setTooltip ("Render at twice the sample rate: cleaner distortion and clipping (a little slower)");
         undoButton.setTooltip (juce::String::fromUTF8 ("Undo (\xe2\x8c\x98Z: undo / redo the last change, \xe2\x8c\x98\xe2\x8c\xa5Z: step further back)"));
@@ -165,7 +166,7 @@ struct SoundStitchEditor::Content final : public juce::Component
         auto top = r.removeFromTop (lk ? 62 : 66).withTrimmedTop (lk ? 12 : 14).withTrimmedBottom (lk ? 10 : 10);
         top.removeFromLeft (262);
         tabs.setBounds (top.removeFromLeft (330).withSizeKeepingCentre (330, 40));
-        settings.setBounds (top.removeFromRight (176).withSizeKeepingCentre (176, 32));
+        settings.setBounds (top.removeFromRight (44).withSizeKeepingCentre (44, 32));   // a gear: colours & settings
         top.removeFromRight (8);
         hq.setBounds (top.removeFromRight (74).withSizeKeepingCentre (74, 32));
         top.removeFromRight (8);
@@ -183,7 +184,7 @@ struct SoundStitchEditor::Content final : public juce::Component
         exportBar.setBounds (r.removeFromBottom (lk ? 50 : 52));
         r.removeFromBottom (lk ? 12 : 10);
         // A and B side by side on top, the combined sound full width under them
-        auto row = r.removeFromTop (r.getHeight() * (lk ? 48 : 47) / 100);
+        auto row = r.removeFromTop (r.getHeight() * (ctx.simple ? 58 : (lk ? 48 : 47)) / 100);   // Simple: A and B taller, the combined sound shorter
         const int swapW = lk ? 34 : 44;
         const int side = (row.getWidth() - swapW - (lk ? 16 : 20)) / 2;
         hit.setBounds (row.removeFromLeft (side));
@@ -210,6 +211,7 @@ struct SoundStitchEditor::Content final : public juce::Component
         if (t == 2) effects.rebuild();
         repaint();
     }
+    Context& ctx;
     TabBar tabs;
     SoundPanel hit;
     CombinedPanel combined;
@@ -218,7 +220,7 @@ struct SoundStitchEditor::Content final : public juce::Component
     BlendPanel blendPanel;
     ExportBar exportBar;
     EffectsPage effects;
-    FlatButton presetButton { "Preset  Init" }, savePreset { "Save preset" }, hq { "HQ  2x" }, settings { juce::String::fromUTF8 ("\xe2\x9a\x99 Colors & settings") },
+    FlatButton presetButton { "Preset  Init" }, savePreset { "Save preset" }, hq { "HQ  2x" }, settings { juce::String::fromUTF8 ("\xe2\x9a\x99") },
                undoButton { juce::String::fromUTF8 ("\xe2\x86\xb6 Undo") }, redoButton { juce::String::fromUTF8 ("\xe2\x86\xb7 Redo") },
                swap { juce::String::fromUTF8 ("\xe2\x87\x84") }, times { juce::String::fromUTF8 ("\xe2\x87\x84") }, advanced { "Advanced" };
     std::function<bool()> blendSwappedForLabel = [] { return false; };

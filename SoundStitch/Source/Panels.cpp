@@ -588,7 +588,8 @@ SoundPanel::SoundPanel (Context& c, int r, bool bl)
     zoomIn.setTooltip ("Zoom in (or scroll / pinch on the waveform)");
     autoTag.onClick = [this]
     {
-        ctx.edit ([this] (Settings& s) { if (role == 0) s.keepMs = -1.0f; else s.bodyStartMs = -1.0f; detect (s) = Detect(); });
+        if (blend) { ctx.edit ([this] (Settings& s) { (role == 0 ? s.blStartMsA : s.blStartMsB) = 0.0f; (role == 0 ? s.blLenA : s.blLenB) = 0.0f; }); return; }
+        ctx.edit ([this] (Settings& s) { if (role == 0) { s.keepMs = -1.0f; s.hitStartMs = -1.0f; } else s.bodyStartMs = -1.0f; detect (s) = Detect(); });
     };
     autoTag.setTooltip ("Back to the automatic cut and hit detection");
     for (auto* k : { &k1, &k2, &k3, &volume, &attack, &release, &sensitivity }) addAndMakeVisible (*k);
@@ -790,11 +791,13 @@ void SoundPanel::refresh()
     polarity.flipped = idx == 0 ? s.invA : s.invB;
     polarity.litColour = amber;
     polarity.repaint();
-    const bool detEdited = ! det.isDefault();
-    const bool cutAuto = role == 0 ? s.keepMs < 0 : s.bodyStartMs < 0;
+    const bool detEdited = ! blend && ! det.isDefault();
+    const bool cutAuto = blend ? ((role == 0 ? s.blStartMsA : s.blStartMsB) <= 0.0f && (role == 0 ? s.blLenA : s.blLenB) <= 0.01f)
+                               : (role == 0 ? s.keepMs < 0 && s.hitStartMs < 0 : s.bodyStartMs < 0);
     autoTag.tinted = true;
     autoTag.litColour = detEdited || ! cutAuto ? amber : col;
-    autoTag.setButtonText (detEdited ? "DETECT  EDITED" : (cutAuto ? "AUTO-CUT" : "SET BY HAND"));
+    // AUTO until something is moved by hand, then SET BY HAND (click it to go back to auto)
+    autoTag.setButtonText (detEdited ? "DETECT  EDITED" : (cutAuto ? "AUTO" : "SET BY HAND"));
     loadButton.setButtonText (snd.loaded() ? "Replace..." : "Load...");
     for (auto* c : std::initializer_list<juce::Component*> { &wave, &k1, &k2, &k3, &volume, &attack, &release, &sensitivity, &zoomIn, &zoomOut, &autoTag, &polarity })
         c->setVisible (snd.loaded());
@@ -802,8 +805,10 @@ void SoundPanel::refresh()
     if (ctx.simple)   // the Simple view: the sound's header, its waveform and its volume
         for (auto* c : std::initializer_list<juce::Component*> { &k1, &k2, &k3, &startKnob, &release, &sensitivity })
             c->setVisible (false);
-    if (ctx.simple && ! blend) attack.setVisible (false);   // (on the blend cards this knob is DRY, which Simple keeps)
-    if (blend) for (auto* c : std::initializer_list<juce::Component*> { &release, &sensitivity, &autoTag }) c->setVisible (false);
+
+    if (blend) for (auto* c : std::initializer_list<juce::Component*> { &release, &sensitivity }) c->setVisible (false);
+    if (blend && ! ctx.simple) autoTag.setVisible (false);
+    if (ctx.simple) attack.setVisible (false);   // Simple: Volume is the only knob (DRY is in Advanced)
     for (auto* k : { &envA, &envD, &envS, &envR }) { k->setVisible (blend && snd.loaded() && ! ctx.simple); k->colour = col; }
     if (blend)
     {
@@ -909,7 +914,7 @@ void SoundPanel::paint (juce::Graphics& g)
         g.drawText (title, left, juce::Justification::centredLeft);
         g.setColour (dim());
         g.setFont (body (11.0f));
-        g.drawText (roleText.toLowerCase(), left.withTrimmedLeft (tw + 8).withTrimmedTop (3), juce::Justification::centredLeft);
+        if (! ctx.simple) g.drawText (roleText.toLowerCase(), left.withTrimmedLeft (tw + 8).withTrimmedTop (3), juce::Justification::centredLeft);
     }
     else
     {
@@ -949,16 +954,25 @@ void SoundPanel::paint (juce::Graphics& g)
     const float shift = role == 0 ? info.hitShift : info.bodyShift;
     const juce::String note = hz > 0 ? noteName (hz) + (std::abs (shift) > 0.05f ? juce::String (juce::String::fromUTF8 (" \xe2\x86\x92 ")) + noteName (hz * std::pow (2.0, shift / 12.0)) : juce::String()) : juce::String();
     auto nameBox = juce::Rectangle<int> (autoTag.getRight() + 10, header.getY(), polarity.getX() - autoTag.getRight() - 16, header.getHeight());
+    juce::Rectangle<int> simpleName;
+    if (ctx.simple && lookId() != 0)   // Simple: the key between the tag and the polarity; the name, larger, after the title
+    {
+        nameBox = juce::Rectangle<int> (autoTag.getRight() + 4, header.getY(), polarity.getX() - autoTag.getRight() - 10, header.getHeight());
+        const int titleW = juce::GlyphArrangement::getStringWidthInt (heading (26.0f), idx == 0 ? "Sound A" : "Sound B") + 16;
+        simpleName = juce::Rectangle<int> (header.getX() + titleW, header.getY(), volume.getX() - header.getX() - titleW - 8, header.getHeight());
+    }
     const int noteW = juce::GlyphArrangement::getStringWidthInt (mono (12.0f), note) + 8;
     g.setColour (dim());
     g.setFont (mono (12.0f));
     g.drawText (note, nameBox.removeFromRight (noteW), juce::Justification::centredRight);
     g.setColour (text());
     g.setFont (body (14.5f));
-    if (ctx.simple && nameBox.getWidth() < 200)   // Simple, with the knobs in the header: the name goes in the slim row under it, uncut
+    if (! simpleName.isEmpty())
     {
-        g.setFont (body (12.5f, true));
-        g.drawText (snd.name, header.getX(), header.getBottom(), waveBox.getWidth() * 2 / 3, juce::jmax (12, waveBox.getY() - header.getBottom()), juce::Justification::centredLeft, true);
+        g.setFont (body (16.5f, true));
+        const auto shown_ = snd.name.endsWithIgnoreCase (".wav") || snd.name.endsWithIgnoreCase (".aif") || snd.name.endsWithIgnoreCase (".aiff") || snd.name.endsWithIgnoreCase (".flac")
+                              ? snd.name.upToLastOccurrenceOf (".", false, false) : snd.name;
+        g.drawText (shown_, simpleName, juce::Justification::centredLeft, true);
     }
     else
         g.drawText (snd.name, nameBox, juce::Justification::centredLeft, true);
@@ -1004,16 +1018,19 @@ void SoundPanel::resized()
     hb.removeFromRight (lk ? 8 : 10);
     polarity.setBounds (hb.removeFromRight (lk ? 44 : 52).withSizeKeepingCentre (lk ? 44 : 52, lk ? 26 : 34));
     hb.removeFromLeft (150);
-    if (ctx.simple && lk)   // the Simple view: this sound's level knobs sit in its header, beside its name
-    {
-        for (auto* k : { &volume, &attack }) k->compact = true;
-        std::vector<ArcKnob*> ks { &volume };
-        if (blend) ks.push_back (&attack);   // DRY
-        for (auto* k : ks) { const int w = (int) k->idealCompactWidth() + 10; k->setBounds (hb.removeFromLeft (w).withSizeKeepingCentre (w, 32)); }
-        hb.removeFromLeft (8);
-    }
     const int tagW = juce::GlyphArrangement::getStringWidthInt (mono (11.5f), autoTag.getButtonText()) + 18;
-    autoTag.setBounds (hb.removeFromLeft (tagW).withSizeKeepingCentre (tagW, 22));
+    if (ctx.simple && lk)
+    {
+        // the Simple view, right to left from the polarity: the key, the AUTO / SET BY HAND tag, the volume; the name gets the rest
+        hb.removeFromRight (48);   // (the key, drawn)
+        autoTag.setBounds (hb.removeFromRight (tagW).withSizeKeepingCentre (tagW, 22));
+        hb.removeFromRight (8);
+        volume.compact = true;
+        const int w = (int) volume.idealCompactWidth() + 10;
+        volume.setBounds (hb.removeFromRight (w).withSizeKeepingCentre (w, 32));
+    }
+    else
+        autoTag.setBounds (hb.removeFromLeft (tagW).withSizeKeepingCentre (tagW, 22));
     r.removeFromTop (lk ? 16 : 14);   // (the zoom readout sits in this gap)
     const bool loaded = ctx.proc.getSound (soundIndex()).loaded();
     if (! loaded)
