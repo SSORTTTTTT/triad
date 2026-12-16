@@ -1134,6 +1134,18 @@ void SoundPanel::mouseDrag (const juce::MouseEvent& e)
 }
 bool SoundPanel::applyKeyTarget (const juce::String& typed)
 {
+    // a semitone amount ("-3", "+2", "1.5", "-12 st"): that many semitones from the sound as loaded
+    {
+        auto t = typed.trim().toLowerCase();
+        for (auto suffix : { "semitones", "semis", "st" }) if (t.endsWith (suffix)) t = t.dropLastCharacters ((int) strlen (suffix)).trim();
+        if (t.isNotEmpty() && t.trimCharactersAtStart ("+-").containsOnly ("0123456789.") && t.trimCharactersAtStart ("+-").isNotEmpty())
+        {
+            const float semis = (float) juce::jlimit (-24.0, 24.0, t.getDoubleValue());
+            const int idx = soundIndex();
+            ctx.edit ([idx, semis] (Settings& s) { s.keyAuto = false; (idx == 0 ? s.semisA : s.semisB) = semis; });
+            return true;
+        }
+    }
     const auto& snd = ctx.proc.getSound (soundIndex());
     const double target = ss::noteToMidi (typed), own = ss::hzToMidi (snd.analysis.pitchHz);
     if (target < -100.0 || snd.analysis.pitchHz <= 0) return false;
@@ -1154,7 +1166,7 @@ void SoundPanel::startKeyTyping()
     t.setColour (juce::TextEditor::outlineColourId, soundColours()[soundIndex()]);
     t.setColour (juce::TextEditor::focusedOutlineColourId, soundColours()[soundIndex()]);
     t.setTextToShowWhenEmpty ("C1", dim());
-    t.setTooltip ("Type the note this sound should be (C1, F#2, Db1...). Enter: tune it there (AS LOADED). Esc: cancel");
+    t.setTooltip ("Type a note (C1, F#2, Db1) or semitones (-3, +2, 1.5). Enter: tune it (AS LOADED). Esc: cancel");
     const auto cur = keyNote().fromLastOccurrenceOf (" ", false, false);
     t.setText (cur.isNotEmpty() ? cur : keyNote(), false);
     t.selectAll();
