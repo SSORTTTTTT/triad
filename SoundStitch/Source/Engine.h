@@ -35,6 +35,8 @@ int nearestZeroCrossing (const float* mono, int numSamples, int index, int radiu
 // on the nearest zero crossing when `snap`, and keeps the end of the hit after it
 void applyHitStart (const juce::AudioBuffer<float>&, double sampleRate, float startMs, bool snap, Analysis&);
 juce::String noteName (double hz);   // "F#1" (+cents is dropped)
+double noteToMidi (const juce::String& name);   // "C1", "f#2", "Db1", "C-1" -> MIDI note (C1 = 24); -1000 when it is not a note
+double hzToMidi (double hz);
 double hzToMidi (double hz);
 
 struct Sound

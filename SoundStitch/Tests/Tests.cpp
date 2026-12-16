@@ -611,6 +611,17 @@ static void interfaceTests (const juce::String& snapshotFolder)
             proc.setSoundForTests (1, kc);
             e->refreshAllForTests();
             check (proc.exportName == "808 - LUV [M8] x Next 808", "Auto name every sound: follows a new sound (" + proc.exportName + ")");
+            // right-click the key and type a note: AS LOADED, the sound tuned there exactly
+            {
+                check (ss::noteToMidi ("C1") == 24.0 && ss::noteToMidi ("f#2") == 42.0 && ss::noteToMidi ("Db1") == 25.0 && ss::noteToMidi ("x9") < -100.0, "note names read (C1, f#2, Db1)");
+                auto& panelA = e->soundPanelForTests (0);
+                const bool ok = panelA.setKeyTargetForTests ("C1");
+                const double own = ss::hzToMidi (proc.getSound (0).analysis.pitchHz);
+                const auto& st = proc.getSettings();
+                check (ok && ! st.keyAuto && std::abs (own + st.semisA - 24.0) < 0.06, "typed C1: AS LOADED, Sound A shifted to C1 (" + juce::String (st.semisA, 2) + " st)");
+                check (! panelA.setKeyTargetForTests ("hello"), "a typo changes nothing");
+                proc.undo();
+            }
             if (oldAuto.isEmpty()) pf.removeValue ("autoNameAlways"); else pf.setValue ("autoNameAlways", oldAuto);
         }
         // Edison paste: select a cycle, Cmd+C, then Cmd+V again and again: each press adds the cycle, the selection stays

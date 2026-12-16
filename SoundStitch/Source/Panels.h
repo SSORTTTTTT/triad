@@ -134,7 +134,15 @@ private:
     float envLengthMs = 1000.0f;
     const ss::Analysis& hitFor (const ss::Sound&, const ss::Detect&);
     bool usesHitStart() const { return role == 0 && ! blend; }
-    juce::String keyNote() const;   // STITCH, the hit: its start can be moved
+    juce::String keyNote() const;
+    // right-click the key ("F2") to type the note this sound should be: switches to AS LOADED and sets its semitones
+    juce::Rectangle<int> keyRect;
+    std::unique_ptr<juce::TextEditor> keyTyping;
+    void startKeyTyping();
+public:
+    bool setKeyTargetForTests (const juce::String& note);   // as if typed
+private:
+    bool applyKeyTarget (const juce::String& note);   // STITCH, the hit: its start can be moved
     void updateMarkers();
     ss::Detect& detect (Settings&) const;
 };

@@ -961,7 +961,8 @@ void SoundPanel::paint (juce::Graphics& g)
     const int noteW = juce::GlyphArrangement::getStringWidthInt (mono (12.0f), note) + 8;
     g.setColour (dim());
     g.setFont (mono (12.0f));
-    g.drawText (note, nameBox.removeFromRight (noteW), juce::Justification::centredRight);
+    keyRect = nameBox.removeFromRight (noteW);
+    g.drawText (note, keyRect, juce::Justification::centredRight);
     g.setColour (text());
     g.setFont (body (14.5f));
     if (! simpleName.isEmpty())
@@ -1131,8 +1132,50 @@ void SoundPanel::mouseDrag (const juce::MouseEvent& e)
     dragOffset = e.getOffsetFromDragStart();
     repaint();
 }
+bool SoundPanel::applyKeyTarget (const juce::String& typed)
+{
+    const auto& snd = ctx.proc.getSound (soundIndex());
+    const double target = ss::noteToMidi (typed), own = ss::hzToMidi (snd.analysis.pitchHz);
+    if (target < -100.0 || snd.analysis.pitchHz <= 0) return false;
+    const float semis = (float) juce::jlimit (-24.0, 24.0, target - own);   // exact, to the cent
+    const int idx = soundIndex();
+    ctx.edit ([idx, semis] (Settings& s) { s.keyAuto = false; (idx == 0 ? s.semisA : s.semisB) = semis; });
+    return true;
+}
+bool SoundPanel::setKeyTargetForTests (const juce::String& note) { return applyKeyTarget (note); }
+void SoundPanel::startKeyTyping()
+{
+    keyTyping = std::make_unique<juce::TextEditor>();
+    auto& t = *keyTyping;
+    t.setFont (mono (13.0f, true));
+    t.setJustification (juce::Justification::centred);
+    t.setColour (juce::TextEditor::backgroundColourId, field());
+    t.setColour (juce::TextEditor::textColourId, text());
+    t.setColour (juce::TextEditor::outlineColourId, soundColours()[soundIndex()]);
+    t.setColour (juce::TextEditor::focusedOutlineColourId, soundColours()[soundIndex()]);
+    t.setTextToShowWhenEmpty ("C1", dim());
+    t.setTooltip ("Type the note this sound should be (C1, F#2, Db1...). Enter: tune it there (AS LOADED). Esc: cancel");
+    const auto cur = keyNote().fromLastOccurrenceOf (" ", false, false);
+    t.setText (cur.isNotEmpty() ? cur : keyNote(), false);
+    t.selectAll();
+    t.setBounds (keyRect.withSizeKeepingCentre (juce::jmax (64, keyRect.getWidth() + 10), 26));
+    addAndMakeVisible (t);
+    t.grabKeyboardFocus();
+    juce::Component::SafePointer<SoundPanel> safe (this);
+    auto finish = [safe] (bool apply)
+    {
+        if (safe == nullptr || safe->keyTyping == nullptr) return;
+        const auto typed = safe->keyTyping->getText();
+        juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->keyTyping.reset(); });
+        if (apply) safe->applyKeyTarget (typed);
+    };
+    t.onReturnKey = [finish] { finish (true); };
+    t.onEscapeKey = [finish] { finish (false); };
+    t.onFocusLost = [finish] { finish (false); };
+}
 void SoundPanel::mouseUp (const juce::MouseEvent& e)
 {
+    if (e.mods.isPopupMenu() && ! keyRect.isEmpty() && keyRect.expanded (6, 4).contains (e.getPosition())) { startKeyTyping(); return; }
     if (draggingCard)
     {
         draggingCard = false;

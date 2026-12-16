@@ -33,6 +33,7 @@ public:
     bool isSimpleForTests() const { return ctx.simple; }
     void openSettingsForTests();
     void refreshAllForTests() { refreshAll(); }
+    ss::ui::SoundPanel& soundPanelForTests (int index);
     juce::Rectangle<int> presetButtonBoundsForTests() const;
     juce::StringPairArray frameTimesForTests();   // ms: a waveform redraw (first and cached) and one marker drag step
 

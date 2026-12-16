@@ -65,6 +65,26 @@ juce::String noteName (double hz)
     return juce::String (names[((m % 12) + 12) % 12]) + juce::String (m / 12 - 1);
 }
 
+double noteToMidi (const juce::String& name)
+{
+    const auto t = name.removeCharacters (" \t").toUpperCase();
+    if (t.isEmpty()) return -1000.0;
+    static const int base[] { 9, 11, 0, 2, 4, 5, 7 };   // A B C D E F G
+    const auto letter = t[0];
+    if (letter < 'A' || letter > 'G') return -1000.0;
+    int pc = base[letter - 'A'];
+    int i = 1;
+    while (i < t.length() && (t[i] == '#' || t[i] == 'B' || t[i] == (juce::juce_wchar) 0x266F || t[i] == (juce::juce_wchar) 0x266D))
+    {
+        pc += (t[i] == 'B' || t[i] == (juce::juce_wchar) 0x266D) ? -1 : 1;
+        ++i;
+    }
+    const auto rest = t.substring (i);
+    if (rest.isEmpty() || ! rest.trimCharactersAtStart ("-").containsOnly ("0123456789")) return -1000.0;
+    const int oct = rest.getIntValue();
+    return 12.0 * (oct + 1) + pc;
+}
+
 int nearestZeroCrossing (const float* x, int n, int index, int radius, int wantSlope)
 {
     if (n < 2) return 0;
