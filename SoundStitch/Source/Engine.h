@@ -14,6 +14,8 @@ struct Analysis
     int transientEnd = 0;       // where the click / snap is over (on a zero crossing)
     double pitchHz = 0.0;       // the note of the tail / body (0: none found)
     float confidence = 0.0f;    // 0..1 how periodic it is
+    float crossingsPerS = 0.0f; // how often the settled part crosses zero: a hi-hat or noise does it thousands of times a second
+    double rawPitchHz = 0.0;    // what the pitch reader guessed, before deciding the sound has no note
     float peak = 0.0f;
 };
 // HIT DETECT: how a sound's hit is found. ATTACK is the detector's time (longer reads a slow, soft rise as one hit);
@@ -25,6 +27,10 @@ struct Detect
     float sensitivity = 0.7f;    // 0 .. 1
     bool isDefault() const { return std::abs (attackMs - 1.0f) < 1.0e-4f && releaseMs < 0 && std::abs (sensitivity - 0.7f) < 1.0e-4f; }
 };
+bool hasClearNote (const Analysis&);
+struct Settings;
+// the Blend ring envelope in samples for a blend L samples long (squeezed to fit when the blend is shorter than it)
+void ringEnvelopeSamples (const Settings&, double sr, double L, double& aS, double& dS, double& relStart);
 Analysis analyse (const juce::AudioBuffer<float>&, double sampleRate);
 // The hit's start and end with these detect settings (the note is kept from the sound's own analysis). Quick.
 Analysis detectHit (const juce::AudioBuffer<float>&, double sampleRate, const Detect&, const Analysis& base);

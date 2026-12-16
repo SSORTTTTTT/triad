@@ -237,6 +237,13 @@ float findHit (const std::vector<float>& m, double sr, const Detect& det, float 
 }
 }
 
+bool hasClearNote (const Analysis& a)
+{
+    if (a.rawPitchHz <= 0.0) return false;
+    if (a.confidence >= 0.8f) return true;
+    return a.confidence >= 0.5f && a.crossingsPerS < 1500.0f;   // weaker, but not noise
+}
+
 Analysis analyse (const juce::AudioBuffer<float>& audio, double sr)
 {
     Analysis r;
@@ -254,6 +261,16 @@ Analysis analyse (const juce::AudioBuffer<float>& audio, double sr)
     float conf = 0;
     r.pitchHz = len > (int) (0.05 * sr) ? detectPitch (m.data() + start, len, sr, &conf) : 0.0;
     r.confidence = conf;
+    r.rawPitchHz = r.pitchHz;
+    if (len > 1)
+    {
+        int crossings = 0;
+        for (int i = start + 1; i < start + len; ++i) if ((m[(size_t) i - 1] < 0.0f) != (m[(size_t) i] < 0.0f)) ++crossings;
+        r.crossingsPerS = (float) (crossings * sr / len);
+    }
+    // Only a sound with a clear note gets a key. A hi-hat, a snare or a noise can fool the reader into a weak low
+    // "note" (a 0.6 s hat read as G#2); tuning it to that would pitch it far off for nothing.
+    if (! hasClearNote (r)) r.pitchHz = 0.0;
     return r;
 }
 
@@ -537,8 +554,8 @@ juce::AudioBuffer<float> renderBlend (const Sound& a, const Sound& b, const Sett
                 }
     }
     // the ADSR: how much ring mod, over the whole sound (release at the end)
-    const double aS = s.envA * 0.001 * sr, dS = s.envD * 0.001 * sr, rS = s.envR * 0.001 * sr;
-    const double relStart = juce::jmax (aS + dS, (double) L - rS);
+    double aS, dS, relStart;
+    ringEnvelopeSamples (s, sr, (double) L, aS, dS, relStart);
     const float mix = juce::jlimit (0.0f, 1.0f, s.ringMix);
     auto weights = std::make_shared<std::vector<float>> ((size_t) L, 0.5f);
     float envA = 0.0f, envB = 0.0f, envR = 0.0f;
@@ -590,6 +607,17 @@ juce::AudioBuffer<float> renderBlend (const Sound& a, const Sound& b, const Sett
 }
 }
 
+void ringEnvelopeSamples (const Settings& s, double sr, double L, double& aS, double& dS, double& relStart)
+{
+    aS = s.envA * 0.001 * sr; dS = s.envD * 0.001 * sr;
+    double rS = s.envR * 0.001 * sr;
+    // a short blend (two hi-hats) is shorter than the envelope's own times: squeeze the whole shape to fit, so
+    // attack, decay and release all still happen instead of the release eating the sound
+    const double need = aS + dS + rS;
+    if (need > L && need > 0.0) { const double k = L / need; aS *= k; dS *= k; rS *= k; }
+    relStart = juce::jmax (aS + dS, L - rS);
+}
+
 bool BlendParts::usedFor (const Settings& s) const
 {
     return mix == s.ringMix && envA == s.envA && envD == s.envD && envS == s.envS && envR == s.envR && outputDb == s.outputDb;
@@ -602,8 +630,8 @@ void blendPreview (const BlendParts& p, const Settings& s, std::vector<float>& m
     wB.assign ((size_t) L, 0.5f);
     if (L == 0) return;
     const double sr = p.sr;
-    const double aS = s.envA * 0.001 * sr, dS = s.envD * 0.001 * sr, rS = s.envR * 0.001 * sr;
-    const double relStart = juce::jmax (aS + dS, (double) L - rS);
+    double aS, dS, relStart;
+    ringEnvelopeSamples (s, sr, (double) L, aS, dS, relStart);
     const float mix = juce::jlimit (0.0f, 1.0f, s.ringMix);
     const float g = juce::Decibels::decibelsToGain (s.outputDb) * p.scale;
     const float follow = 1.0f - std::exp (-1.0f / (float) (0.004 * sr));

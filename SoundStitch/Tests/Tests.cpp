@@ -85,6 +85,34 @@ static void engineTests()
     check (kickHitMs >= 2 && kickHitMs <= 80, "kick transient length " + juce::String (kickHitMs, 1) + " ms");
     check (std::abs (bass.analysis.pitchHz - 46.249) < 1.0, "808 pitch " + juce::String (bass.analysis.pitchHz, 2) + " Hz = " + noteName (bass.analysis.pitchHz));
     check (std::abs (bass.analysis.onset - 500) < 30, "808 onset found (" + juce::String (bass.analysis.onset) + ")");
+    {
+        // a hi-hat (filtered noise with a fast decay) has no note, so it is never tuned; the kick and 808 keep theirs
+        juce::Random rr (7);
+        for (const double lenS : { 0.14, 0.6 })
+        {
+            Sound hat; hat.sampleRate = sr; hat.audio.setSize (2, (int) (lenS * sr)); hat.audio.clear();
+            float prev = 0.0f;
+            for (int i = 0; i < hat.audio.getNumSamples(); ++i)
+            {
+                const float w = rr.nextFloat() * 2.0f - 1.0f, v = (w - prev) * 0.6f * (float) std::exp (-i / sr * 9.0);
+                prev = w;
+                hat.audio.setSample (0, i, v); hat.audio.setSample (1, i, v);
+            }
+            hat.analysis = analyse (hat.audio, sr);
+            check (hat.analysis.pitchHz == 0.0, "a " + juce::String (lenS, 2) + " s hi-hat gets no note (read " + juce::String (hat.analysis.rawPitchHz, 1)
+                                                + " Hz at " + juce::String (hat.analysis.confidence, 2) + ", " + juce::String (hat.analysis.crossingsPerS, 0) + " crossings/s)");
+        }
+        check (kick.analysis.pitchHz > 0.0 || kick.analysis.rawPitchHz == 0.0, "the kick keeps its note when it has one");
+        // two short sounds blended: the ring envelope is squeezed to fit, so its release does not eat the blend
+        Settings bs; bs.mode = 1; bs.envA = 6; bs.envD = 120; bs.envR = 300;
+        double aS, dS, rel;
+        const double L = 0.14 * sr;
+        ringEnvelopeSamples (bs, sr, L, aS, dS, rel);
+        check (aS + dS <= rel + 1 && rel < L && (aS + dS) > 0.25 * L, "a 140 ms blend keeps attack, decay and release in order ("
+                                                       + juce::String (aS / sr * 1000, 1) + " / " + juce::String ((aS + dS) / sr * 1000, 1) + " / " + juce::String (rel / sr * 1000, 1) + " ms)");
+        ringEnvelopeSamples (bs, sr, 2.0 * sr, aS, dS, rel);
+        check (std::abs (aS / sr * 1000 - 6) < 0.01 && std::abs (rel - (2.0 * sr - 0.3 * sr)) < 1, "a long blend keeps the envelope's own times");
+    }
     const auto m = [] (const Sound& s, int i) { return s.audio.getSample (0, i); };
     check (std::abs (m (bass, bass.analysis.transientEnd)) < 0.05f, "808 body starts on a zero crossing");
     {
@@ -439,6 +467,7 @@ static int analyseFiles (const juce::StringArray& files, const juce::File& outDi
                   << " ms   body starts +" << juce::String (inf2.bodyStartMs, 1) << " ms" << std::endl
                   << "      note (YIN) " << juce::String (s.analysis.pitchHz, 2) << " Hz = " << noteName (s.analysis.pitchHz)
                   << " conf " << juce::String (s.analysis.confidence, 2)
+                  << " raw " << juce::String (s.analysis.rawPitchHz, 1) << " Hz, " << juce::String (s.analysis.crossingsPerS, 0) << " crossings/s"
                   << "   FFT " << juce::String (fft, 2) << " Hz = " << noteName (fft) << "   diff " << juce::String (cents (s.analysis.pitchHz, fft), 0) << " cents" << std::endl
                   << "      over time: 50ms " << noteName (yinAt (0.05)) << " " << juce::String (yinAt (0.05), 1)
                   << "  150ms " << noteName (yinAt (0.15)) << " " << juce::String (yinAt (0.15), 1)
@@ -2256,6 +2285,81 @@ static int iconExplore (const juce::String& outDir)
     return 0;
 }
 
+
+// ---- How long the interface takes with these two sounds (open, first draw of each tab, a redraw) -----------------------
+static int uiTime (const juce::String& a, const juce::String& b)
+{
+    using namespace ss::ui;
+    juce::ScopedJuceInitialiser_GUI gui;
+    auto ms = [] (double t0) { return juce::String ((juce::Time::getMillisecondCounterHiRes() - t0), 1) + " ms"; };
+    SoundStitchProcessor p; juce::String err;
+    double t0 = juce::Time::getMillisecondCounterHiRes();
+    p.loadSound (0, juce::File (a), err); p.loadSound (1, juce::File (b), err);
+    std::cout << "load both: " << ms (t0) << std::endl;
+    p.prepareToPlay (44100.0, 512);
+    t0 = juce::Time::getMillisecondCounterHiRes(); p.renderNow(); std::cout << "render: " << ms (t0) << std::endl;
+    t0 = juce::Time::getMillisecondCounterHiRes();
+    std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
+    auto* e = dynamic_cast<SoundStitchEditor*> (ed.get());
+    std::cout << "open editor: " << ms (t0) << std::endl;
+    e->setUiScale (1.0f);
+    for (auto simple : { true, false })
+    {
+        e->setSimple (simple);
+        const int r0 = p.rendersDone.load();
+        t0 = juce::Time::getMillisecondCounterHiRes();
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (3000);
+        std::cout << (simple ? "simple" : "advanced") << " idle 3 s: " << (p.rendersDone.load() - r0) << " renders by themselves" << std::endl;
+    }
+    const auto views = e->snapshotViewsForTests();
+    e->setSimple (false);
+    for (auto& [name, fn] : views) if (name == "seam") fn();
+    for (int i = 0; i < 3; ++i)
+    {
+        auto& w = i < 2 ? e->soundWaveForTests (i) : e->combinedWaveForTests();
+        juce::Image im (juce::Image::ARGB, w.getWidth() * 2, w.getHeight() * 2, true);
+        double best = 1e9, first = 0;
+        for (int rep = 0; rep < 4; ++rep)
+        {
+            juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (2.0f));
+            w.repaint();
+            const double t1 = juce::Time::getMillisecondCounterHiRes();
+            w.paintEntireComponent (g, false);
+            const double d = juce::Time::getMillisecondCounterHiRes() - t1;
+            if (rep == 0) first = d; best = juce::jmin (best, d);
+        }
+        std::cout << (i == 0 ? "wave A" : i == 1 ? "wave B" : "combined") << ": first " << juce::String (first, 1) << " ms, cached " << juce::String (best, 1) << " ms" << std::endl;
+        // idle: 2 s of frames; how many of them still redraw the waveform from scratch
+        int slow = 0; double total = 0;
+        for (int f = 0; f < 240; ++f)
+        {
+            w.tick (10.0 + f / 120.0);
+            juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (2.0f));
+            const double t1 = juce::Time::getMillisecondCounterHiRes();
+            w.paintEntireComponent (g, false);
+            const double d = juce::Time::getMillisecondCounterHiRes() - t1;
+            total += d; if (d > 8.0) ++slow;
+        }
+        std::cout << "   idle 2 s: " << slow << " of 240 frames redrawn from scratch, " << juce::String (total / 240.0, 2) << " ms a frame" << std::endl;
+    }
+    for (auto simple : { true, false })
+    {
+        e->setSimple (simple);
+        for (auto& [name, fn] : views)
+        {
+            if (name != "stitch" && name != "blend" && name != "effects-splitter") continue;
+            fn();
+            t0 = juce::Time::getMillisecondCounterHiRes();
+            auto im = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
+            const auto first = ms (t0);
+            t0 = juce::Time::getMillisecondCounterHiRes();
+            im = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
+            std::cout << (simple ? "simple " : "advanced ") << name << ": first draw " << first << ", redraw " << ms (t0) << std::endl;
+        }
+    }
+    return 0;
+}
+
 int main (int argc, char** argv)
 {
     if (argc > 2 && juce::String (argv[1]) == "--analyse")
@@ -2268,6 +2372,7 @@ int main (int argc, char** argv)
     if (argc > 3 && juce::String (argv[1]) == "--null") return nullFiles (argv[2], argv[3]);
     if (argc > 4 && juce::String (argv[1]) == "--looks") return lookShots (argv[2], argv[3], argv[4]);
     if (argc > 2 && juce::String (argv[1]) == "--icons") { juce::ScopedJuceInitialiser_GUI gui; return iconSheet (argv[2]); }
+    if (argc > 3 && juce::String (argv[1]) == "--uitime") return uiTime (argv[2], argv[3]);
     if (argc > 2 && juce::String (argv[1]) == "--explore") { juce::ScopedJuceInitialiser_GUI gui; return iconExplore (argv[2]); }
     if (argc > 2 && juce::String (argv[1]) == "--design2") { juce::ScopedJuceInitialiser_GUI gui; return designRound2 (argv[2]); }
     if (argc > 2 && juce::String (argv[1]) == "--icon-motion") { juce::ScopedJuceInitialiser_GUI gui; return iconMotion (argv[2]); }

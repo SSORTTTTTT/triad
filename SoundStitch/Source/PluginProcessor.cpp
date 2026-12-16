@@ -307,6 +307,7 @@ void SoundStitchProcessor::run()
         }
         retired.erase (std::remove_if (retired.begin(), retired.end(), [] (const auto& p) { return p.use_count() == 1; }), retired.end());
         done = v;
+        ++rendersDone;
         triggerAsyncUpdate();
     }
 }

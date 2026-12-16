@@ -1724,10 +1724,17 @@ BlendPanel::BlendPanel (Context& c)
         if (shown == nullptr) return;
         const double sr = shown->sampleRate, L = shown->audio.getNumSamples();
         const auto& s = ctx.proc.getSettings();
-        const float ms = (float) (pos / sr * 1000.0);
-        if (i == 1) ctx.edit ([ms] (Settings& st) { st.envA = juce::jlimit (0.1f, 2000.0f, ms); });
-        else if (i == 2) ctx.edit ([ms, level, a = s.envA] (Settings& st) { st.envD = juce::jlimit (1.0f, 4000.0f, ms - a); st.envS = level; });
-        else if (i == 3) ctx.edit ([ms, level, L, sr] (Settings& st) { st.envR = juce::jlimit (1.0f, 6000.0f, (float) (L / sr * 1000.0) - ms); st.envS = level; });
+        // start from the times as drawn (squeezed to fit a short blend), move the one handle, and store all three as
+        // drawn: then what is stored is exactly what is seen, short sound or long
+        double aS, dS, relStart;
+        ss::ringEnvelopeSamples (s, sr, L, aS, dS, relStart);
+        double rS = L - relStart;
+        if (i == 1) aS = juce::jlimit (0.0001 * sr, 2.0 * sr, pos);
+        else if (i == 2) dS = juce::jlimit (0.001 * sr, 4.0 * sr, pos - aS);
+        else if (i == 3) rS = juce::jlimit (0.001 * sr, 6.0 * sr, L - pos);
+        else return;
+        const float a = (float) (aS / sr * 1000.0), d = (float) (dS / sr * 1000.0), r = (float) (rS / sr * 1000.0);
+        ctx.edit ([a, d, r, i, level] (Settings& st) { st.envA = a; st.envD = d; st.envR = r; if (i > 1) st.envS = level; });
     };
     for (auto* b : { &zoomOut, &zoomIn, &fit, &playButton, &loopButton, &clearEdits }) { b->textSize = 11.5f; addAndMakeVisible (*b); }
     zoomIn.onClick = [this] { wave.zoomIn(); };
@@ -1838,8 +1845,8 @@ void BlendPanel::showWave()
     wave.colourAfter = {};
     wave.split = -1;
     wave.snapToZero = s.snapZero;
-    const double aS = s.envA * 0.001 * sr, dS = s.envD * 0.001 * sr, rS = s.envR * 0.001 * sr;
-    const double relStart = juce::jmax (aS + dS, L - rS);
+    double aS, dS, relStart;
+    ss::ringEnvelopeSamples (s, sr, (double) L, aS, dS, relStart);
     envButton.tinted = showEnvelope;
     envButton.litColour = soundColours().c;
     envButton.repaint();

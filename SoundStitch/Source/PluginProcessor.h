@@ -133,6 +133,9 @@ private:
     ss::Settings settings;
     juce::CriticalSection modelLock;               // the render thread copies the model under it
     std::atomic<int> version { 0 };
+public:
+    std::atomic<int> rendersDone { 0 }, versionForTests { 0 };   // tests: how many renders the thread finished
+private:
     std::atomic<bool> busy { false };
     juce::WaitableEvent wake;
 
