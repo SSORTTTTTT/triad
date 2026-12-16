@@ -3612,12 +3612,12 @@ static void neonStroke (juce::Graphics& g, const juce::Path& p, juce::Colour c, 
 {
     if (glow > 0.0f)
     {
-        g.setColour (c.withAlpha (0.08f * glow)); g.strokePath (p, strk (w * 5.0f));
-        g.setColour (c.withAlpha (0.16f * glow)); g.strokePath (p, strk (w * 2.8f));
+        g.setColour (c.withAlpha (0.08f * glow)); g.strokePath (p, strk (juce::jmin (w * 5.0f, w + 9.0f)));
+        g.setColour (c.withAlpha (0.16f * glow)); g.strokePath (p, strk (juce::jmin (w * 2.8f, w + 4.5f)));
     }
     g.setColour (c); g.strokePath (p, strk (w));
 }
-static int iconExplore5 (const juce::String& outDir, int phase = 5)
+static int iconExplore5 (const juce::String& outDir, int phase)
 {
     using namespace ss::ui;
     juce::File dir (outDir); dir.createDirectory();
@@ -3978,7 +3978,7 @@ static int iconExplore5 (const juce::String& outDir, int phase = 5)
             g.setColour (text()); g.setFont (body (14.0f, true)); g.drawText (opts[v].name, cell.withTop (cell.getBottom() - 40).toNearestInt(), juce::Justification::centred);
         }
     });
-        if (phase == 6)
+        if (phase >= 6)
     {
         // ---------- stitch: crossfade X and seam markers, all with the glowing 808 tail ----------
         auto base = [&] (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, double t, bool kickGlow) -> Kit
@@ -4023,11 +4023,41 @@ static int iconExplore5 (const juce::String& outDir, int phase = 5)
             { "M5  markers + X", [&] (auto& g, auto r, auto c, double t) { const auto q = base (g, r, c, t, false);
                 markers (g, r, q.xs, c, 2); xMark (g, r, q.xs, c.withAlpha (0.8f), r.getWidth() * 0.05f, r.getY() + r.getHeight() * 0.16f, r.getBottom() - r.getHeight() * 0.16f, 1.4f); } },
         };
+        // the Stitch pick: X3 (the X drawn as the two fades) with both sounds glowing
+        IconFn stitchFinal = [&] (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, double t) {
+            const auto q = base (g, r, c, t, true);
+            const float h = r.getWidth() * 0.08f, top = r.getY() + r.getHeight() * 0.08f, bot = r.getBottom() - r.getHeight() * 0.08f;
+            juce::Path out; out.startNewSubPath (q.xs - h, top); out.quadraticTo (q.xs + h * 0.2f, top, q.xs + h, bot);
+            juce::Path in; in.startNewSubPath (q.xs - h, bot); in.quadraticTo (q.xs + h * 0.2f, bot, q.xs + h, top);
+            g.setColour (tA (c).brighter (0.2f)); g.strokePath (out, strk (1.5f)); g.setColour (tB (c).brighter (0.2f)); g.strokePath (in, strk (1.5f)); };
+        if (phase == 7)
+        {
+            frames ("stitchfinal", 210, 560, 320, [&] (juce::Graphics& g, double t)
+            {
+                const double off = ease ((t - 6.2) / 0.4);
+                const double ht = t < 0.6 ? 0.0 : (t - 0.6) * (1.0 - off);
+                const float hv = (float) (ease ((t - 0.6) / 0.3) * (1.0 - off));
+                auto cell = juce::Rectangle<float> (10.0f, 10.0f, 540.0f, 300.0f);
+                g.setColour (card()); g.fillRoundedRectangle (cell, 16.0f);
+                const auto ctr = juce::Point<float> (cell.getX() + 170, cell.getCentreY() - 14);
+                drawGlow (g, ctr, 120.0f * (1.0f + 0.12f * hv), juce::Colours::white, 0.12f * hv);
+                const float sc = 1.0f + 0.08f * hv;
+                stitchFinal (g, juce::Rectangle<float> (180 * sc, 140 * sc).withCentre (ctr), juce::Colours::white.withAlpha (0.8f + 0.2f * hv), ht);
+                auto tab = juce::Rectangle<float> (190, 54).withCentre ({ cell.getRight() - 120, ctr.y });
+                g.setColour (field()); g.fillRoundedRectangle (tab, 11.0f);
+                drawGlow (g, tab.getCentre(), 80.0f * (1.0f + 0.1f * hv), C, 0.2f + 0.08f * hv);
+                stitchFinal (g, juce::Rectangle<float> (36, 30).withCentre ({ tab.getX() + 38, tab.getCentreY() }), C.brighter (0.3f), ht);
+                g.setColour (C.brighter (0.3f)); g.setFont (body (17.0f, true)); g.drawText ("Stitch", (int) tab.getX() + 66, (int) tab.getY(), 110, (int) tab.getHeight(), juce::Justification::centredLeft);
+                g.setColour (text()); g.setFont (body (15.0f, true));
+                g.drawText (juce::String ("Stitch: X3, both sounds glowing") + (t < 0.6 || off > 0.5 ? "  (at rest)" : "  (hovered)"), cell.withTop (cell.getBottom() - 40).toNearestInt(), juce::Justification::centred);
+            });
+            return 0;
+        }
         sheet ("Stitch: crossfade X (X1-X5) and seam markers (M1-M5), all with the glowing 808 tail", "Stitch", st6, 1.2, "1 Stitch X and markers.png");
         gridGif ("stitch6gif", st6, 5, 7.0, 120, 86);
 
         // ---------- the picks ----------
-        const IconFn stitchPick = stitch[9].second, blendPick = blend[2].second, fxPick = fx[2].second, instPick = adsr[1].second;
+        const IconFn stitchPick = stitchFinal, blendPick = blend[2].second, fxPick = fx[2].second, instPick = adsr[1].second;
         const double breathe = 2.6;
         // preset area as drawn in the top bar: three fading chevrons that breathe on hover, the name, the dots
         auto presetArea = [&] (juce::Graphics& g, juce::Rectangle<float> bar, double t, float hovR, float pos)
@@ -4093,7 +4123,7 @@ static int iconExplore5 (const juce::String& outDir, int phase = 5)
         // ----- 2: each pick large, at rest and hovered, with its word (the GIFs show them moving) -----
         struct Pick { const char* name; const char* note; IconFn fn; double hoverT; };
         IconFn presetFn = [&] (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour, double t) { presetArea (g, r.withSizeKeepingCentre (r.getWidth() * 2.6f, r.getHeight() * 0.7f), t, t > 0 ? 1.0f : 0.0f, 1.0f); };
-        const Pick picks[] { { "Stitch", "kick bright, 808 glowing tail (round 5 #10); the seam slides on hover", stitchPick, 1.2 },
+        const Pick picks[] { { "Stitch", "X3: the X drawn as the two fades, both sounds glowing; the seam slides on hover", stitchPick, 1.2 },
                              { "Blend", "wavetable scan, frames slowly reshaping (round 5 #3)", blendPick, 1.3 },
                              { "FX", "rack, 3 units, soft breathing lights (round 5 #3)", fxPick, 0.9 },
                              { "Instrument", "four rounded bars, copies stack behind on hover (round 5 #2)", instPick, 1.0 },
@@ -4242,8 +4272,9 @@ int main (int argc, char** argv)
     if (argc > 3 && juce::String (argv[1]) == "--null") return nullFiles (argv[2], argv[3]);
     if (argc > 4 && juce::String (argv[1]) == "--looks") return lookShots (argv[2], argv[3], argv[4]);
     if (argc > 2 && juce::String (argv[1]) == "--icons") { juce::ScopedJuceInitialiser_GUI gui; return iconSheet (argv[2]); }
+    if (argc > 2 && juce::String (argv[1]) == "--explore7") return iconExplore5 (argv[2], 7);
     if (argc > 2 && juce::String (argv[1]) == "--explore6") return iconExplore5 (argv[2], 6);
-    if (argc > 2 && juce::String (argv[1]) == "--explore5") return iconExplore5 (argv[2]);
+    if (argc > 2 && juce::String (argv[1]) == "--explore5") return iconExplore5 (argv[2], 5);
     if (argc > 2 && juce::String (argv[1]) == "--explore4") return iconExplore4 (argv[2]);
     if (argc > 2 && juce::String (argv[1]) == "--explore3") return iconExplore3 (argv[2]);
     if (argc > 3 && juce::String (argv[1]) == "--uitime") return uiTime (argv[2], argv[3]);
