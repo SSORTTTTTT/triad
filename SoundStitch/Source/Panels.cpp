@@ -2092,6 +2092,14 @@ static juce::String signedName (juce::String n)
     }
     return n;
 }
+// A file name not used yet in that folder: "name.wav", then "name_2.wav", "name_3.wav" ... (never overwrites an earlier sound)
+static juce::File uniqueFile (const juce::File& folder, const juce::String& name)
+{
+    const auto base = juce::File::createLegalFileName (name);
+    auto f = folder.getChildFile (base + ".wav");
+    for (int n = 2; f.exists() && n < 10000; ++n) f = folder.getChildFile (base + "_" + juce::String (n) + ".wav");
+    return f;
+}
 ExportBar::ExportBar (Context& c) : ctx (c)
 {
     dragTile = std::make_unique<DragTile> (*this);
@@ -2144,7 +2152,7 @@ ExportBar::ExportBar (Context& c) : ctx (c)
     {
         saveFolder().createDirectory();
         chooser = std::make_unique<juce::FileChooser> ("Save the stitched sound",
-            saveFolder().getChildFile (juce::File::createLegalFileName (signedName (ctx.proc.exportName)) + ".wav"), "*.wav");
+            uniqueFile (saveFolder(), signedName (ctx.proc.exportName)), "*.wav");
         juce::Component::SafePointer<ExportBar> safe (this);
         chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting, [safe] (const juce::FileChooser& fc)
         {
@@ -2167,11 +2175,12 @@ void ExportBar::applyFormat()
     ctx.proc.exportRate = rates[juce::jlimit (0, 6, i)];
 }
 juce::String signedNameForTests (const juce::String& n) { return signedName (n); }
+juce::File uniqueFileForTests (const juce::File& folder, const juce::String& n) { return uniqueFile (folder, n); }
 juce::File ExportBar::renderToFile()
 {
     auto folder = SoundStitchProcessor::exportFolder();
     folder.createDirectory();
-    auto f = folder.getNonexistentChildFile (juce::File::createLegalFileName (signedName (ctx.proc.exportName)), ".wav", false);
+    auto f = uniqueFile (folder, signedName (ctx.proc.exportName));
     const double rate = ctx.proc.exportRate > 0 ? ctx.proc.exportRate : ctx.proc.getHostRate();
     const auto audio = ctx.proc.renderForExport (rate);
     if (audio.getNumSamples() == 0 || ! writeWav (f, audio, rate, ctx.proc.exportBits)) return {};

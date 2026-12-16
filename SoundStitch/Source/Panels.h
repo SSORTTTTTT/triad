@@ -316,6 +316,7 @@ private:
 };
 
 juce::String signedNameForTests (const juce::String& exportName);   // the name an export gets (signature rules)
+juce::File uniqueFileForTests (const juce::File& folder, const juce::String& name);   // _2, _3 ... when the name is taken
 
 class SettingsOverlay final : public Overlay
 {

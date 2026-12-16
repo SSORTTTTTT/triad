@@ -570,6 +570,17 @@ static void interfaceTests (const juce::String& snapshotFolder)
             const auto on = ss::ui::signedNameForTests ("808 x Kick");
             const auto twice = ss::ui::signedNameForTests ("808 x Kick (SSORT)");
             check (off == "808 x Kick" && on == "808 x Kick (SSORT)" && twice == "808 x Kick (SSORT)", "signature: off by default, added when on (" + on + "), never twice");
+            // a name that is taken gets _2, _3 ...
+            {
+                auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("ss-unique-test");
+                dir.deleteRecursively(); dir.createDirectory();
+                const auto f1 = ss::ui::uniqueFileForTests (dir, "A x B (SSORT)"); f1.create();
+                const auto f2 = ss::ui::uniqueFileForTests (dir, "A x B (SSORT)"); f2.create();
+                const auto f3 = ss::ui::uniqueFileForTests (dir, "A x B (SSORT)");
+                check (f1.getFileName() == "A x B (SSORT).wav" && f2.getFileName() == "A x B (SSORT)_2.wav" && f3.getFileName() == "A x B (SSORT)_3.wav",
+                       "a taken name gets _2, _3 ... (" + f3.getFileName() + ")");
+                dir.deleteRecursively();
+            }
             if (oldOn.isEmpty()) pf.removeValue ("signOn"); else pf.setValue ("signOn", oldOn);
             if (oldSig.isEmpty()) pf.removeValue ("signature"); else pf.setValue ("signature", oldSig);
         }
