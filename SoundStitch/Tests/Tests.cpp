@@ -3617,7 +3617,7 @@ static void neonStroke (juce::Graphics& g, const juce::Path& p, juce::Colour c, 
     }
     g.setColour (c); g.strokePath (p, strk (w));
 }
-static int iconExplore5 (const juce::String& outDir)
+static int iconExplore5 (const juce::String& outDir, int phase = 5)
 {
     using namespace ss::ui;
     juce::File dir (outDir); dir.createDirectory();
@@ -3860,10 +3860,10 @@ static int iconExplore5 (const juce::String& outDir)
         }
         save (im, dir.getChildFile (file));
     };
-    sheet ("Stitch: a real kick into an 808 (hovered: the seam slides, see the GIF)", "Stitch", stitch, 1.2, "1 Stitch kick into 808.png");
-    sheet ("Blend: back to 7 (scan) and 10 (two into one), slower, neon", "Blend", blend, 1.3, "2 Blend neon.png");
-    sheet ("FX: the rack, slower lights", "FX", fx, 0.9, "3 FX rack slow.png");
-    sheet ("Instrument: four bars + stacked envelopes (hovered: copies stack behind)", "Instrument", adsr, 1.0, "4 Instrument bars and stacks.png");
+    if (phase == 5) sheet ("Stitch: a real kick into an 808 (hovered: the seam slides, see the GIF)", "Stitch", stitch, 1.2, "1 Stitch kick into 808.png");
+    if (phase == 5) sheet ("Blend: back to 7 (scan) and 10 (two into one), slower, neon", "Blend", blend, 1.3, "2 Blend neon.png");
+    if (phase == 5) sheet ("FX: the rack, slower lights", "FX", fx, 0.9, "3 FX rack slow.png");
+    if (phase == 5) sheet ("Instrument: four bars + stacked envelopes (hovered: copies stack behind)", "Instrument", adsr, 1.0, "4 Instrument bars and stacks.png");
 
     // ================= GIFs =================
     auto frames = [&] (const juce::String& name, int n, int w, int h, std::function<void (juce::Graphics&, double)> draw)
@@ -3902,10 +3902,10 @@ static int iconExplore5 (const juce::String& outDir)
             g.setColour (dim()); g.setFont (mono (10.0f)); g.drawText (t < 0.6 || off > 0.5 ? "as it sits" : "hovered", 22, 0, 200, 12, juce::Justification::left);
         });
     };
-    gridGif ("stitchgif", stitch, 5, 7.0, 120, 86);
-    gridGif ("blendgif", blend, 3, 9.0, 110, 86);
-    gridGif ("fxgif", fx, 4, 7.0, 90, 90);
-    gridGif ("adsrgif", adsr, 4, 4.0, 90, 90);
+    if (phase == 5) gridGif ("stitchgif", stitch, 5, 7.0, 120, 86);
+    if (phase == 5) gridGif ("blendgif", blend, 3, 9.0, 110, 86);
+    if (phase == 5) gridGif ("fxgif", fx, 4, 7.0, 90, 90);
+    if (phase == 5) gridGif ("adsrgif", adsr, 4, 4.0, 90, 90);
 
     // ================= preset: three fading chevrons, the light running out slowly (speeds and kinds) =================
     auto chev = [&] (juce::Graphics& g, float x, float y, float h, float d, float w) { juce::Path p; p.startNewSubPath (x - d * h * 0.35f, y - h * 0.7f); p.lineTo (x + d * h * 0.35f, y); p.lineTo (x - d * h * 0.35f, y + h * 0.7f); g.strokePath (p, strk (w)); };
@@ -3958,7 +3958,7 @@ static int iconExplore5 (const juce::String& outDir)
     };
     struct Opt { const char* name; int kind; double period; };
     const Opt opts[] { { "A  run, 1.2 s", 0, 1.2 }, { "B  run, 1.8 s", 0, 1.8 }, { "C  run, 2.5 s", 0, 2.5 }, { "D  all three breathe, 2.4 s", 1, 2.4 }, { "E  one slow run, then the front stays lit", 2, 1.6 }, { "F  run, 1.8 s (thicker)", 0, 1.8 } };
-    frames ("presetgif", 300, 1140, 560, [&] (juce::Graphics& g, double t)
+    if (phase == 5) frames ("presetgif", 300, 1140, 560, [&] (juce::Graphics& g, double t)
     {
         // hover the right arrow for 4 s (click at 3.0), then the left for 4 s (click at 7.6)
         const float hovR = (float) (ease ((t - 0.4) / 0.2) * (1.0 - ease ((t - 4.6) / 0.2)));
@@ -3978,6 +3978,180 @@ static int iconExplore5 (const juce::String& outDir)
             g.setColour (text()); g.setFont (body (14.0f, true)); g.drawText (opts[v].name, cell.withTop (cell.getBottom() - 40).toNearestInt(), juce::Justification::centred);
         }
     });
+        if (phase == 6)
+    {
+        // ---------- stitch: crossfade X and seam markers, all with the glowing 808 tail ----------
+        auto base = [&] (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, double t, bool kickGlow) -> Kit
+        {
+            const auto q = kit (r, t); const float w = r.getWidth() * 0.04f;
+            if (kickGlow) neonStroke (g, kickPath (q), tA (c), w, 0.7f); else { g.setColour (tA (c)); g.strokePath (kickPath (q), strk (w)); }
+            neonStroke (g, bassPath (q, t), tB (c), w, 1.0f);
+            return q;
+        };
+        auto xMark = [&] (juce::Graphics& g, juce::Rectangle<float> r, float x, juce::Colour c, float half, float top, float bot, float w)
+        { g.setColour (c); g.drawLine (x - half, top, x + half, bot, w); g.drawLine (x - half, bot, x + half, top, w); };
+        auto markers = [&] (juce::Graphics& g, juce::Rectangle<float> r, float x, juce::Colour c, int style)
+        {
+            const float m = r.getWidth() * 0.06f;
+            juce::Path p;
+            if (style == 0) { p.addTriangle (x - m, r.getY(), x + m, r.getY(), x, r.getY() + m * 1.2f); p.addTriangle (x - m, r.getBottom(), x + m, r.getBottom(), x, r.getBottom() - m * 1.2f); g.setColour (c); g.fillPath (p); }
+            else if (style == 1) { g.setColour (c); for (float y : { r.getY() + m * 0.6f, r.getBottom() - m * 0.6f }) g.fillEllipse (juce::Rectangle<float> (m * 1.3f, m * 1.3f).withCentre ({ x, y })); }
+            else { g.setColour (c); for (float y : { r.getY() + m * 0.4f, r.getBottom() - m * 0.4f }) g.fillRoundedRectangle (juce::Rectangle<float> (m * 1.8f, m * 0.7f).withCentre ({ x, y }), m * 0.3f); }
+        };
+        std::vector<std::pair<juce::String, IconFn>> st6 {
+            { "X1  crossfade X + glowing tail", [&] (auto& g, auto r, auto c, double t) { const auto q = base (g, r, c, t, false); xMark (g, r, q.xs, c.withAlpha (0.85f), r.getWidth() * 0.06f, r.getY() + r.getHeight() * 0.08f, r.getBottom() - r.getHeight() * 0.08f, 1.5f); } },
+            { "X2  small X on the seam line", [&] (auto& g, auto r, auto c, double t) { const auto q = base (g, r, c, t, false);
+                g.setColour (c.withAlpha (0.45f)); g.drawLine (q.xs, r.getY() + r.getHeight() * 0.04f, q.xs, r.getBottom() - r.getHeight() * 0.04f, 1.2f);
+                xMark (g, r, q.xs, c, r.getWidth() * 0.05f, q.y - r.getWidth() * 0.06f, q.y + r.getWidth() * 0.06f, 1.8f); } },
+            { "X3  the X as the two fades (curves)", [&] (auto& g, auto r, auto c, double t) { const auto q = base (g, r, c, t, false);
+                const float h = r.getWidth() * 0.08f, top = r.getY() + r.getHeight() * 0.08f, bot = r.getBottom() - r.getHeight() * 0.08f;
+                juce::Path out; out.startNewSubPath (q.xs - h, top); out.quadraticTo (q.xs + h * 0.2f, top, q.xs + h, bot);
+                juce::Path in; in.startNewSubPath (q.xs - h, bot); in.quadraticTo (q.xs + h * 0.2f, bot, q.xs + h, top);
+                g.setColour (tA (c).brighter (0.2f)); g.strokePath (out, strk (1.5f)); g.setColour (tB (c).brighter (0.2f)); g.strokePath (in, strk (1.5f)); } },
+            { "X4  X with a glowing centre", [&] (auto& g, auto r, auto c, double t) { const auto q = base (g, r, c, t, false);
+                xMark (g, r, q.xs, c.withAlpha (0.8f), r.getWidth() * 0.06f, r.getY() + r.getHeight() * 0.1f, r.getBottom() - r.getHeight() * 0.1f, 1.4f);
+                drawGlow (g, { q.xs, q.y }, r.getWidth() * 0.16f, c, 0.35f); g.setColour (c); g.fillEllipse (juce::Rectangle<float> (r.getWidth() * 0.07f, r.getWidth() * 0.07f).withCentre ({ q.xs, q.y })); } },
+            { "X5  X, both sounds glowing", [&] (auto& g, auto r, auto c, double t) { const auto q = base (g, r, c, t, true); xMark (g, r, q.xs, c.withAlpha (0.85f), r.getWidth() * 0.06f, r.getY() + r.getHeight() * 0.08f, r.getBottom() - r.getHeight() * 0.08f, 1.5f); } },
+            { "M1  markers + glowing tail", [&] (auto& g, auto r, auto c, double t) { const auto q = base (g, r, c, t, false);
+                g.setColour (c.withAlpha (0.6f)); g.drawLine (q.xs, r.getY() + r.getWidth() * 0.06f, q.xs, r.getBottom() - r.getWidth() * 0.06f, 1.2f); markers (g, r, q.xs, c, 0); } },
+            { "M2  round markers, dashed seam", [&] (auto& g, auto r, auto c, double t) { const auto q = base (g, r, c, t, false);
+                dashSeam (g, r.reduced (0, r.getWidth() * 0.1f), q.xs, c.withAlpha (0.8f), t); markers (g, r, q.xs, c, 1); } },
+            { "M3  markers + a glowing seam", [&] (auto& g, auto r, auto c, double t) { const auto q = base (g, r, c, t, false);
+                juce::Path l; l.startNewSubPath (q.xs, r.getY() + r.getWidth() * 0.06f); l.lineTo (q.xs, r.getBottom() - r.getWidth() * 0.06f);
+                neonStroke (g, l, c, 1.6f, 1.0f); markers (g, r, q.xs, c, 0); } },
+            { "M4  markers only (no line)", [&] (auto& g, auto r, auto c, double t) { const auto q = base (g, r, c, t, false); markers (g, r, q.xs, c, 0); } },
+            { "M5  markers + X", [&] (auto& g, auto r, auto c, double t) { const auto q = base (g, r, c, t, false);
+                markers (g, r, q.xs, c, 2); xMark (g, r, q.xs, c.withAlpha (0.8f), r.getWidth() * 0.05f, r.getY() + r.getHeight() * 0.16f, r.getBottom() - r.getHeight() * 0.16f, 1.4f); } },
+        };
+        sheet ("Stitch: crossfade X (X1-X5) and seam markers (M1-M5), all with the glowing 808 tail", "Stitch", st6, 1.2, "1 Stitch X and markers.png");
+        gridGif ("stitch6gif", st6, 5, 7.0, 120, 86);
+
+        // ---------- the picks ----------
+        const IconFn stitchPick = stitch[9].second, blendPick = blend[2].second, fxPick = fx[2].second, instPick = adsr[1].second;
+        const double breathe = 2.6;
+        // preset area as drawn in the top bar: three fading chevrons that breathe on hover, the name, the dots
+        auto presetArea = [&] (juce::Graphics& g, juce::Rectangle<float> bar, double t, float hovR, float pos)
+        {
+            g.setColour (field()); g.fillRoundedRectangle (bar, bar.getHeight() * 0.3f);
+            chevs (g, bar, juce::Colours::white.withAlpha (0.75f), 0.0f, hovR, 0.0f, 0.0f, 0.0, t, 1, breathe);
+            presetName (g, bar, pos, juce::Colours::white, bar.getHeight() * 0.3f);
+            dots (g, bar, juce::Colours::white, pos);
+        };
+
+        // ----- 1: the menu (top bar) on the real plug-in, Simple view, with every pick in place -----
+        {
+            juce::ScopedJuceInitialiser_GUI gui;
+            SoundStitchProcessor p; juce::String err;
+            p.loadSound (0, juce::File ("/tmp/mocksnd/808 - SKYCORE EXODiA.wav"), err); p.loadSound (1, juce::File ("/tmp/mocksnd/808 - Spinz 2020.wav"), err);
+            p.prepareToPlay (44100.0, 512); p.renderNow();
+            std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
+            auto* e = dynamic_cast<SoundStitchEditor*> (ed.get());
+            e->setUiScale (1.0f); e->setSimple (true);
+            for (int i = 0; i < 4; ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (25);
+            setLook (4);
+            soundColours().a = juce::Colour (0xffe4574e); soundColours().b = juce::Colour (0xff5fb3d9); soundColours().c = juce::Colour (0xffb466e0);
+            auto shot = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
+            const float W = (float) ed->getWidth();
+            const float barH = 62.0f;
+            juce::Image im (juce::Image::ARGB, shot.getWidth(), shot.getHeight(), true);
+            juce::Graphics g (im);
+            g.drawImageAt (shot, 0, 0);
+            g.addTransform (juce::AffineTransform::scale (2.0f));
+            g.setColour (page()); g.fillRect (0.0f, 0.0f, W, barH);
+            // the name
+            stitchPick (g, juce::Rectangle<float> (38, 26).withCentre ({ 44, barH * 0.5f }), juce::Colours::white.withAlpha (0.9f), 0.0);
+            g.setColour (text()); g.setFont (body (20.0f, true)); g.drawText ("Sound Stitch", 72, 0, 160, (int) barH, juce::Justification::centredLeft);
+            g.setColour (dim()); g.setFont (body (11.0f)); g.drawText ("V10", 172, 3, 40, (int) barH, juce::Justification::centredLeft);
+            // the tabs: icon + word; Stitch selected (halo in the buttons colour, no box border)
+            const IconFn tabIcons[] { stitchPick, blendPick, fxPick, instPick };
+            const char* tabWords[] { "Stitch", "Blend", "FX", "Instrument" };
+            const float tw[] { 118, 118, 92, 150 };
+            float tx = 290;
+            g.setColour (juce::Colours::black.withAlpha (0.35f)); g.fillRoundedRectangle (tx - 6, 9, tw[0] + tw[1] + tw[2] + tw[3] + 12, barH - 18, 14.0f);
+            for (int i = 0; i < 4; ++i)
+            {
+                auto r = juce::Rectangle<float> (tx, 12, tw[i], barH - 24);
+                const bool sel = i == 0, later = i == 3;
+                if (sel) { drawGlow (g, r.getCentre(), 80.0f, C, 0.22f); g.setColour (field().withAlpha (0.8f)); g.fillRoundedRectangle (r, 11.0f); }
+                const auto col = sel ? C.brighter (0.3f) : juce::Colours::white.withAlpha (later ? 0.35f : 0.72f);
+                tabIcons[i] (g, juce::Rectangle<float> (30, 24).withCentre ({ r.getX() + 26, r.getCentreY() }), col, 0.0);
+                g.setColour (col); g.setFont (body (16.0f, true)); g.drawText (tabWords[i], r.withTrimmedLeft (48).toNearestInt(), juce::Justification::centredLeft);
+                tx += tw[i];
+            }
+            // right side: Advanced (bigger word, no box), undo / redo, the preset, save (floppy), settings (big bare gear)
+            float rx = W - 20;
+            auto iconAt = [&] (int icon, float size, juce::Colour c) { rx -= size; drawBasicIcon (g, juce::Rectangle<float> (size, size).withCentre ({ rx + size * 0.5f, barH * 0.5f }), icon, c); rx -= 14; };
+            iconAt (FlatButton::gear, 34, text());
+            iconAt (FlatButton::floppy, 26, text().withAlpha (0.85f));
+            rx -= 230; presetArea (g, juce::Rectangle<float> (rx, 9, 230, barH - 18), 0.0, 0.0f, 1.0f); rx -= 18;
+            iconAt (FlatButton::redo, 24, text().withAlpha (0.55f));
+            iconAt (FlatButton::undo, 24, text().withAlpha (0.85f));
+            g.setColour (text()); g.setFont (body (17.0f, true)); g.drawText ("Advanced", (int) rx - 100, 0, 100, (int) barH, juce::Justification::centredRight);
+            g.setColour (dim().withAlpha (0.5f)); g.drawLine (0, barH, W, barH, 0.6f);
+            save (im, dir.getChildFile ("2 Menu with the picks.png"));
+        }
+        // ----- 2: each pick large, at rest and hovered, with its word (the GIFs show them moving) -----
+        struct Pick { const char* name; const char* note; IconFn fn; double hoverT; };
+        IconFn presetFn = [&] (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour, double t) { presetArea (g, r.withSizeKeepingCentre (r.getWidth() * 2.6f, r.getHeight() * 0.7f), t, t > 0 ? 1.0f : 0.0f, 1.0f); };
+        const Pick picks[] { { "Stitch", "kick bright, 808 glowing tail (round 5 #10); the seam slides on hover", stitchPick, 1.2 },
+                             { "Blend", "wavetable scan, frames slowly reshaping (round 5 #3)", blendPick, 1.3 },
+                             { "FX", "rack, 3 units, soft breathing lights (round 5 #3)", fxPick, 0.9 },
+                             { "Instrument", "four rounded bars, copies stack behind on hover (round 5 #2)", instPick, 1.0 },
+                             { "Presets", "three fading chevrons + dots, breathing 2.6 s on hover (D)", presetFn, 1.3 } };
+        {
+            const int W = 1440, H = 66 + 5 * 150 + 10;
+            juce::Image im (juce::Image::ARGB, (int) (W * k), (int) (H * k), true);
+            juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (k));
+            g.fillAll (page());
+            g.setColour (text()); g.setFont (heading (24.0f)); g.drawText ("The picks: at rest, hovered, and as they sit in the bar", 40, 20, 1360, 30, juce::Justification::left);
+            for (int i = 0; i < 5; ++i)
+            {
+                auto row = juce::Rectangle<float> (40.0f, 66.0f + i * 150.0f, 1360.0f, 136.0f);
+                g.setColour (card()); g.fillRoundedRectangle (row, 16.0f);
+                g.setColour (text()); g.setFont (body (20.0f, true)); g.drawText (picks[i].name, (int) row.getX() + 24, (int) row.getY() + 20, 200, 28, juce::Justification::left);
+                g.setColour (dim()); g.setFont (body (13.0f)); g.drawFittedText (picks[i].note, (int) row.getX() + 24, (int) row.getY() + 52, 250, 60, juce::Justification::topLeft, 3);
+                const bool wide = i == 4;
+                auto rest = juce::Rectangle<float> (wide ? 120.0f : 120.0f, 100.0f).withCentre ({ row.getX() + (wide ? 440.0f : 400.0f), row.getCentreY() - 6 });
+                auto hov = rest.withCentre ({ row.getX() + (wide ? 760.0f : 620.0f), rest.getCentreY() });
+                picks[i].fn (g, rest.reduced (wide ? 30.0f : 10.0f), juce::Colours::white.withAlpha (0.8f), 0.0);
+                drawGlow (g, hov.getCentre(), wide ? 120.0f : 70.0f, juce::Colours::white, 0.12f);
+                picks[i].fn (g, hov.reduced (wide ? 28.0f : 4.0f), juce::Colours::white, picks[i].hoverT);
+                g.setColour (dim()); g.setFont (mono (11.0f));
+                g.drawText ("at rest", rest.withY (row.getBottom() - 24).withHeight (16).toNearestInt(), juce::Justification::centred);
+                g.drawText ("hovered", hov.withY (row.getBottom() - 24).withHeight (16).toNearestInt(), juce::Justification::centred);
+                if (! wide)
+                {
+                    auto tab = juce::Rectangle<float> (row.getRight() - 300, row.getCentreY() - 26, 240, 52);
+                    g.setColour (field()); g.fillRoundedRectangle (tab, 11.0f);
+                    drawGlow (g, tab.getCentre(), 80.0f, C, 0.2f);
+                    picks[i].fn (g, juce::Rectangle<float> (32, 28).withCentre ({ tab.getX() + 40, tab.getCentreY() }), C.brighter (0.3f), 0.0);
+                    g.setColour (C.brighter (0.3f)); g.setFont (body (17.0f, true)); g.drawText (picks[i].name, (int) tab.getX() + 68, (int) tab.getY(), 160, (int) tab.getHeight(), juce::Justification::centredLeft);
+                    g.setColour (dim()); g.setFont (mono (11.0f)); g.drawText ("selected tab", tab.withY (row.getBottom() - 24).withHeight (16).toNearestInt(), juce::Justification::centred);
+                }
+            }
+            save (im, dir.getChildFile ("3 The picks.png"));
+        }
+        // ----- 3: one GIF per pick: rest, hover (moving), off -----
+        for (int i = 0; i < 5; ++i)
+        {
+            const bool wide = i == 4;
+            const int GW = wide ? 520 : 420, GH = 260;
+            frames ("pick" + juce::String (i), 180, GW, GH, [&] (juce::Graphics& g, double t)
+            {
+                const double off = ease ((t - 5.2) / 0.4);
+                const double ht = t < 0.6 ? 0.0 : (t - 0.6) * (1.0 - off);
+                const float hv = (float) (ease ((t - 0.6) / 0.3) * (1.0 - off));
+                auto cell = juce::Rectangle<float> (10.0f, 10.0f, (float) GW - 20, (float) GH - 20);
+                g.setColour (card()); g.fillRoundedRectangle (cell, 16.0f);
+                const auto ctr = cell.getCentre().translated (0, -14);
+                if (! wide) drawGlow (g, ctr, 110.0f * (1.0f + 0.12f * hv), juce::Colours::white, 0.12f * hv);
+                const float sc = 1.0f + 0.08f * hv;
+                if (wide) picks[i].fn (g, juce::Rectangle<float> (130.0f, 110.0f).withCentre (ctr), juce::Colours::white, ht);
+                else picks[i].fn (g, juce::Rectangle<float> (150 * sc, 120 * sc).withCentre (ctr), juce::Colours::white.withAlpha (0.8f + 0.2f * hv), ht);
+                g.setColour (text()); g.setFont (body (15.0f, true)); g.drawText (juce::String (picks[i].name) + (t < 0.6 || off > 0.5 ? "  (at rest)" : "  (hovered)"), cell.withTop (cell.getBottom() - 36).toNearestInt(), juce::Justification::centred);
+            });
+        }
+    }
     std::cout << "round 5 -> " << dir.getFullPathName() << std::endl;
     return 0;
 }
@@ -4068,6 +4242,7 @@ int main (int argc, char** argv)
     if (argc > 3 && juce::String (argv[1]) == "--null") return nullFiles (argv[2], argv[3]);
     if (argc > 4 && juce::String (argv[1]) == "--looks") return lookShots (argv[2], argv[3], argv[4]);
     if (argc > 2 && juce::String (argv[1]) == "--icons") { juce::ScopedJuceInitialiser_GUI gui; return iconSheet (argv[2]); }
+    if (argc > 2 && juce::String (argv[1]) == "--explore6") return iconExplore5 (argv[2], 6);
     if (argc > 2 && juce::String (argv[1]) == "--explore5") return iconExplore5 (argv[2]);
     if (argc > 2 && juce::String (argv[1]) == "--explore4") return iconExplore4 (argv[2]);
     if (argc > 2 && juce::String (argv[1]) == "--explore3") return iconExplore3 (argv[2]);

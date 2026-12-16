@@ -779,6 +779,7 @@ static void drawOptionIcon (juce::Graphics& g, juce::Rectangle<float> a, int ico
     }
 }
 void drawIconForSheet (juce::Graphics& g, juce::Rectangle<float> a, int icon, juce::Colour c, bool flipped) { drawOptionIcon (g, a, icon, c, flipped); }
+void drawBasicIcon (juce::Graphics& g, juce::Rectangle<float> a, int icon, juce::Colour c) { drawIcon (g, a, icon, c); }
 void FlatButton::paintButton (juce::Graphics& g, bool over, bool down)
 {
     if (lookId() != 0 && bare)   // just the icon (a soft glow behind it on hover)

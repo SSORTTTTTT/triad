@@ -39,7 +39,8 @@ bool whitePills();                                   // Graphite, Studio: select
 juce::Colour lookColour (juce::Colour soundColour);  // a sound's colour as this look draws it
 juce::String lookText (const juce::String&);         // Classic: as written; the others: "HIT DETECT" -> "Hit detect"
 void drawGlow (juce::Graphics&, juce::Point<float> centre, float radius, juce::Colour, float alpha);
-void drawIconForSheet (juce::Graphics&, juce::Rectangle<float>, int icon, juce::Colour, bool flipped);   // the icon sheet (choosing icons)
+void drawIconForSheet (juce::Graphics&, juce::Rectangle<float>, int icon, juce::Colour, bool flipped);
+void drawBasicIcon (juce::Graphics&, juce::Rectangle<float>, int icon, juce::Colour);   // gear, floppy, undo... as the buttons draw them (mockups)   // the icon sheet (choosing icons)
 void relayoutAll (juce::Component&);
 // Two colours mixed like paint (on the red-yellow-blue wheel): red + blue = purple, blue + yellow = green,
 // red + yellow = orange. t = 0 gives a, 1 gives b.
