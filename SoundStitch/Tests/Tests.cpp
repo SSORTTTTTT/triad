@@ -1241,6 +1241,107 @@ static void undoTests()
 }
 #endif
 
+
+// ---- The icon sheet: options for the load / replace icon and the polarity flip, at large and real size ----------------
+static int iconSheet (const juce::String& outDir)
+{
+    using namespace ss::ui;
+    juce::File dir (outDir); dir.createDirectory();
+    setLook (4);   // Studio, Thomas's colours
+    soundColours().a = juce::Colour (0xffe4574e); soundColours().b = juce::Colour (0xff5fb3d9); soundColours().c = juce::Colour (0xffb466e0);
+    const float k = 2.0f;   // retina
+    const int W = 1400, H = 820;
+    juce::Image img (juce::Image::ARGB, (int) (W * k), (int) (H * k), true);
+    juce::Graphics g (img);
+    g.addTransform (juce::AffineTransform::scale (k));
+    g.fillAll (page());
+    auto title = [&] (const juce::String& t, int y) { g.setColour (text()); g.setFont (heading (24.0f)); g.drawText (t, 40, y, 1000, 30, juce::Justification::left); };
+    auto label = [&] (const juce::String& t, juce::Rectangle<float> r) { g.setColour (dim()); g.setFont (mono (11.0f)); g.drawFittedText (t, r.toNearestInt(), juce::Justification::centredTop, 2); };
+    const auto col = soundColours().a;
+    // a cell: the icon large, as it sits (bare), and hovered (the border and soft light that show it can be clicked), then real size
+    auto cell = [&] (float x, float y, const juce::String& name, int icon, bool flipped, bool lit)
+    {
+        auto c = juce::Rectangle<float> (x, y, 200, 210);
+        g.setColour (card()); g.fillRoundedRectangle (c, 14.0f);
+        g.setColour (line()); g.drawRoundedRectangle (c.reduced (0.5f), 14.0f, 1.0f);
+        const auto ic = lit ? lookColour (col) : text().withAlpha (0.88f);
+        auto big = juce::Rectangle<float> (x + 20, y + 22, 72, 72), hov = juce::Rectangle<float> (x + 108, y + 22, 72, 72);
+        drawIconForSheet (g, big.reduced (10), icon, ic, flipped);
+        // hovered: a soft light under it, its clickable edge shows, and it grows a little and brightens
+        drawGlow (g, hov.getCentre(), 56.0f, lit ? lookColour (col) : juce::Colours::white, lit ? 0.3f : 0.14f);
+        g.setColour (text().withAlpha (0.22f)); g.drawRoundedRectangle (hov.reduced (2), 10.0f, 1.0f);
+        drawIconForSheet (g, hov.reduced (6), icon, lit ? lookColour (col).brighter (0.25f) : juce::Colours::white, flipped);
+        label ("as it sits", big.withY (y + 98).withHeight (16)); label ("hovered", hov.withY (y + 98).withHeight (16));
+        // real size, in a strip like the card header
+        auto strip = juce::Rectangle<float> (x + 20, y + 124, 160, 34);
+        g.setColour (field()); g.fillRoundedRectangle (strip, 8.0f);
+        drawIconForSheet (g, strip.withSizeKeepingCentre (26, 26), icon, ic, flipped);
+        g.setColour (text()); g.setFont (body (13.0f, true));
+        g.drawText (name, (int) x + 10, (int) y + 168, 180, 30, juce::Justification::centred);
+    };
+    title ("Load / replace a sound", 28);
+    const std::pair<const char*, int> loads[] { { "A  waveform, no box", FlatButton::loadWave }, { "B  tray + arrow up (your sketch)", FlatButton::loadTray },
+                                                { "C  folder with a wave", FlatButton::loadFolder }, { "D  sound file", FlatButton::loadFile },
+                                                { "E  wave into a tray", FlatButton::loadInto }, { "F  library (stack)", FlatButton::loadStack } };
+    for (int i = 0; i < 6; ++i) cell (40.0f + i * 220.0f, 70.0f, loads[i].first, loads[i].second, false, false);
+    title ("Polarity flip  (bare, no box; clicked = it turns over and lights up)", 320);
+    const std::pair<const char*, int> pols[] { { "1  sine", FlatButton::polSine }, { "2  sine on the zero line", FlatButton::polSineBar },
+                                               { "3  sine + faint mirror", FlatButton::polMirror } };
+    for (int i = 0; i < 3; ++i)
+    {
+        cell (40.0f + i * 440.0f, 362.0f, juce::String (pols[i].first) + "  (off)", pols[i].second, false, false);
+        cell (40.0f + i * 440.0f + 210.0f, 362.0f, juce::String (pols[i].first) + "  (on)", pols[i].second, true, true);
+    }
+    g.setColour (dim()); g.setFont (body (13.0f));
+    g.drawText ("Off: left half up, right half down.  On: it flips over (left down, right up) and takes the sound's colour.  The polarity icons move away from the load icons so they no longer look alike.",
+                40, 600, 1320, 20, juce::Justification::left);
+    juce::PNGImageFormat png;
+    auto f = dir.getChildFile ("Icon options.png"); f.deleteFile();
+    juce::FileOutputStream os (f); png.writeImageToStream (img, os);
+    std::cout << "icons -> " << f.getFullPathName() << std::endl;
+    // the flip, moving: hover (it grows, brightens, a light comes up under it), click (it turns over, takes the colour), click back
+    {
+        auto fdir = dir.getChildFile ("flip"); fdir.createDirectory();
+        const int FW = 900, FH = 300, frames = 150;
+        const int icons[] { FlatButton::polSine, FlatButton::polSineBar, FlatButton::polMirror };
+        auto ease = [] (double t) { t = juce::jlimit (0.0, 1.0, t); return t * t * (3.0 - 2.0 * t); };
+        for (int fr = 0; fr < frames; ++fr)
+        {
+            const double t = fr / 30.0;   // seconds
+            // timeline: 0-0.6 rest, 0.6-1.0 hover in, 1.4 click -> on (0.35 s flip), 3.0 click -> off, 4.2 hover out
+            const double hover = ease ((t - 0.6) / 0.4) * (1.0 - ease ((t - 4.2) / 0.4));
+            const double on = ease ((t - 1.4) / 0.35) * (1.0 - ease ((t - 3.0) / 0.35));
+            juce::Image im (juce::Image::ARGB, (int) (FW * k), (int) (FH * k), true);
+            juce::Graphics gg (im);
+            gg.addTransform (juce::AffineTransform::scale (k));
+            gg.fillAll (page());
+            for (int i = 0; i < 3; ++i)
+            {
+                auto c = juce::Rectangle<float> (30.0f + i * 290.0f, 30.0f, 260.0f, 240.0f);
+                gg.setColour (card()); gg.fillRoundedRectangle (c, 16.0f);
+                const auto centre = c.getCentre().translated (0, -16);
+                const float size = 90.0f * (float) (1.0 + 0.14 * hover);
+                const auto iconCol = juce::Colours::white.withAlpha ((float) (0.82 + 0.18 * hover)).interpolatedWith (lookColour (col).brighter ((float) (0.2 * hover)), (float) on);
+                if (hover > 0.01 || on > 0.01) drawGlow (gg, centre, 80.0f, on > 0.5 ? lookColour (col) : juce::Colours::white, (float) (0.12 * hover + 0.2 * on));
+                if (hover > 0.01) { gg.setColour (text().withAlpha ((float) (0.22 * hover))); gg.drawRoundedRectangle (juce::Rectangle<float> (size + 24, size + 24).withCentre (centre), 12.0f, 1.0f); }
+                // the turn: squash to a line and open out upside down
+                const double turn = on;   // 0 off .. 1 on
+                const float sy = (float) std::cos (turn * juce::MathConstants<double>::pi);   // 1 -> -1
+                juce::Graphics::ScopedSaveState st (gg);
+                gg.addTransform (juce::AffineTransform::scale (1.0f, std::abs (sy) < 0.04f ? 0.04f : std::abs (sy), centre.x, centre.y));
+                drawIconForSheet (gg, juce::Rectangle<float> (size, size).withCentre (centre), icons[i], iconCol, sy < 0.0f);
+            }
+            gg.setColour (dim()); gg.setFont (mono (12.0f));
+            const char* names[] { "1  sine", "2  sine on the zero line", "3  sine + faint mirror" };
+            for (int i = 0; i < 3; ++i) gg.drawText (names[i], 30 + i * 290, 232, 260, 20, juce::Justification::centred);
+            auto f2 = fdir.getChildFile ("flip_" + juce::String (fr).paddedLeft ('0', 4) + ".png"); f2.deleteFile();
+            juce::FileOutputStream o2 (f2); juce::PNGImageFormat p2; p2.writeImageToStream (im, o2);
+        }
+        std::cout << "flip frames -> " << fdir.getFullPathName() << std::endl;
+    }
+    return 0;
+}
+
 int main (int argc, char** argv)
 {
     if (argc > 2 && juce::String (argv[1]) == "--analyse")
@@ -1252,6 +1353,7 @@ int main (int argc, char** argv)
    #if ! SS_ENGINE_ONLY
     if (argc > 3 && juce::String (argv[1]) == "--null") return nullFiles (argv[2], argv[3]);
     if (argc > 4 && juce::String (argv[1]) == "--looks") return lookShots (argv[2], argv[3], argv[4]);
+    if (argc > 2 && juce::String (argv[1]) == "--icons") { juce::ScopedJuceInitialiser_GUI gui; return iconSheet (argv[2]); }
     if (argc > 4 && juce::String (argv[1]) == "--motion") return motionShots (argv[2], argv[3], argv[4]);
     if (argc > 4 && juce::String (argv[1]) == "--motion6") return motion6 (argv[2], argv[3], argv[4]);
    #endif

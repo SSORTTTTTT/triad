@@ -653,6 +653,132 @@ static void drawIcon (juce::Graphics& g, juce::Rectangle<float> a, int icon, juc
         default: break;
     }
 }
+// A small waveform (a few cycles, fading) from x0 to x1 around y
+static juce::Path squiggle (float x0, float x1, float y, float amp, float cycles = 2.0f, bool fade = true, bool flip = false)
+{
+    juce::Path p;
+    p.startNewSubPath (x0, y);
+    for (int i = 1; i <= 48; ++i)
+    {
+        const float t = (float) i / 48.0f;
+        const float v = std::sin (t * juce::MathConstants<float>::twoPi * cycles) * amp * (fade ? 1.0f - t * 0.55f : 1.0f);
+        p.lineTo (x0 + (x1 - x0) * t, y - (flip ? -v : v));
+    }
+    return p;
+}
+static void drawOptionIcon (juce::Graphics& g, juce::Rectangle<float> a, int icon, juce::Colour c, bool flipped)
+{
+    const float s = juce::jmin (a.getWidth(), a.getHeight());
+    auto b = a.withSizeKeepingCentre (s, s);
+    const float w = juce::jmax (1.4f, s * 0.08f);
+    juce::PathStrokeType stroke (w, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+    g.setColour (c);
+    auto arrowUp = [&] (float x, float y0, float y1)   // a shaft with a head at y1 (y1 above y0)
+    {
+        juce::Path p; p.startNewSubPath (x, y0); p.lineTo (x, y1);
+        const float h = s * 0.12f;
+        p.startNewSubPath (x - h, y1 + h); p.lineTo (x, y1); p.lineTo (x + h, y1 + h);
+        g.strokePath (p, stroke);
+    };
+    switch (icon)
+    {
+        case FlatButton::loadWave:   // just the waveform, bold, no box
+            g.strokePath (squiggle (b.getX() + s * 0.08f, b.getRight() - s * 0.08f, b.getCentreY(), s * 0.3f, 2.5f), juce::PathStrokeType (w * 1.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            break;
+        case FlatButton::loadTray:   // Thomas's sketch: a flat-bottomed tray, an arrow up out of it, a small wave on the arrow
+        {
+            juce::Path t;
+            t.startNewSubPath (b.getX() + s * 0.1f, b.getY() + s * 0.58f);
+            t.lineTo (b.getX() + s * 0.1f, b.getBottom() - s * 0.12f);
+            t.lineTo (b.getRight() - s * 0.1f, b.getBottom() - s * 0.12f);
+            t.lineTo (b.getRight() - s * 0.1f, b.getY() + s * 0.58f);
+            g.strokePath (t, stroke);
+            arrowUp (b.getCentreX(), b.getY() + s * 0.72f, b.getY() + s * 0.12f);
+            g.strokePath (squiggle (b.getX() + s * 0.24f, b.getRight() - s * 0.24f, b.getY() + s * 0.72f, s * 0.07f, 2.0f, false), juce::PathStrokeType (w * 0.8f));
+            break;
+        }
+        case FlatButton::loadFolder:   // a folder with a wave on it
+        {
+            auto r = b.reduced (s * 0.08f, s * 0.16f);
+            juce::Path f;
+            f.startNewSubPath (r.getX(), r.getBottom());
+            f.lineTo (r.getX(), r.getY());
+            f.lineTo (r.getX() + r.getWidth() * 0.36f, r.getY());
+            f.lineTo (r.getX() + r.getWidth() * 0.46f, r.getY() + r.getHeight() * 0.16f);
+            f.lineTo (r.getRight(), r.getY() + r.getHeight() * 0.16f);
+            f.lineTo (r.getRight(), r.getBottom());
+            f.closeSubPath();
+            g.strokePath (f, stroke);
+            g.strokePath (squiggle (r.getX() + r.getWidth() * 0.18f, r.getRight() - r.getWidth() * 0.18f, r.getY() + r.getHeight() * 0.6f, r.getHeight() * 0.18f, 2.0f), juce::PathStrokeType (w * 0.9f));
+            break;
+        }
+        case FlatButton::loadFile:   // a sound file: a page with a folded corner and a wave
+        {
+            auto r = b.reduced (s * 0.2f, s * 0.08f);
+            const float fold = r.getWidth() * 0.3f;
+            juce::Path f;
+            f.startNewSubPath (r.getX(), r.getY());
+            f.lineTo (r.getRight() - fold, r.getY());
+            f.lineTo (r.getRight(), r.getY() + fold);
+            f.lineTo (r.getRight(), r.getBottom());
+            f.lineTo (r.getX(), r.getBottom());
+            f.closeSubPath();
+            f.startNewSubPath (r.getRight() - fold, r.getY()); f.lineTo (r.getRight() - fold, r.getY() + fold); f.lineTo (r.getRight(), r.getY() + fold);
+            g.strokePath (f, stroke);
+            g.strokePath (squiggle (r.getX() + r.getWidth() * 0.14f, r.getRight() - r.getWidth() * 0.14f, r.getY() + r.getHeight() * 0.64f, r.getHeight() * 0.13f, 2.0f), juce::PathStrokeType (w * 0.9f));
+            break;
+        }
+        case FlatButton::loadInto:   // a wave dropping into a tray (load in)
+        {
+            juce::Path t;
+            t.startNewSubPath (b.getX() + s * 0.1f, b.getY() + s * 0.62f);
+            t.lineTo (b.getX() + s * 0.1f, b.getBottom() - s * 0.1f);
+            t.lineTo (b.getRight() - s * 0.1f, b.getBottom() - s * 0.1f);
+            t.lineTo (b.getRight() - s * 0.1f, b.getY() + s * 0.62f);
+            g.strokePath (t, stroke);
+            juce::Path d; const float x = b.getCentreX(), h = s * 0.12f;
+            d.startNewSubPath (x, b.getY() + s * 0.32f); d.lineTo (x, b.getY() + s * 0.72f);
+            d.startNewSubPath (x - h, b.getY() + s * 0.72f - h); d.lineTo (x, b.getY() + s * 0.72f); d.lineTo (x + h, b.getY() + s * 0.72f - h);
+            g.strokePath (d, stroke);
+            g.strokePath (squiggle (b.getX() + s * 0.2f, b.getRight() - s * 0.2f, b.getY() + s * 0.16f, s * 0.08f, 2.0f, false), juce::PathStrokeType (w * 0.85f));
+            break;
+        }
+        case FlatButton::loadStack:   // a little stack of sound files (a library)
+        {
+            for (int k = 2; k >= 0; --k)
+            {
+                auto r = b.reduced (s * 0.16f, s * 0.24f).translated (s * 0.06f * (float) k, -s * 0.08f * (float) k);
+                g.setColour (c.withAlpha (k == 0 ? 1.0f : 0.45f));
+                g.drawRoundedRectangle (r, s * 0.06f, w * (k == 0 ? 1.0f : 0.8f));
+                if (k == 0) g.strokePath (squiggle (r.getX() + r.getWidth() * 0.12f, r.getRight() - r.getWidth() * 0.12f, r.getCentreY(), r.getHeight() * 0.28f, 2.0f), juce::PathStrokeType (w * 0.9f));
+            }
+            break;
+        }
+        case FlatButton::polSine:   // one sine cycle: left half up, right half down; flipped it turns over
+            g.strokePath (squiggle (b.getX() + s * 0.06f, b.getRight() - s * 0.06f, b.getCentreY(), s * 0.3f, 1.0f, false, flipped), juce::PathStrokeType (w * 1.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            break;
+        case FlatButton::polSineBar:   // the sine on a centre line (the zero line), flips over it
+            g.setColour (c.withAlpha (0.45f));
+            g.drawLine (b.getX() + s * 0.04f, b.getCentreY(), b.getRight() - s * 0.04f, b.getCentreY(), w * 0.6f);
+            g.setColour (c);
+            g.strokePath (squiggle (b.getX() + s * 0.1f, b.getRight() - s * 0.1f, b.getCentreY(), s * 0.3f, 1.0f, false, flipped), juce::PathStrokeType (w * 1.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            break;
+        case FlatButton::polMirror:   // the sine and a faint mirror of it; flipped, the bright one is the mirror
+            g.setColour (c.withAlpha (0.28f));
+            g.strokePath (squiggle (b.getX() + s * 0.08f, b.getRight() - s * 0.08f, b.getCentreY(), s * 0.3f, 1.0f, false, ! flipped), juce::PathStrokeType (w));
+            g.setColour (c);
+            g.strokePath (squiggle (b.getX() + s * 0.08f, b.getRight() - s * 0.08f, b.getCentreY(), s * 0.3f, 1.0f, false, flipped), juce::PathStrokeType (w * 1.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            break;
+        case FlatButton::polPhi:   // the studio symbol for phase / polarity (a circle with a slash), the sine through it
+        {
+            g.drawEllipse (b.reduced (s * 0.2f), w);
+            g.drawLine (b.getX() + s * 0.26f, b.getBottom() - s * 0.16f, b.getRight() - s * 0.26f, b.getY() + s * 0.16f, w);
+            break;
+        }
+        default: drawIcon (g, a, icon, c); break;
+    }
+}
+void drawIconForSheet (juce::Graphics& g, juce::Rectangle<float> a, int icon, juce::Colour c, bool flipped) { drawOptionIcon (g, a, icon, c, flipped); }
 void FlatButton::paintButton (juce::Graphics& g, bool over, bool down)
 {
     if (lookId() != 0 && bare)   // just the icon (a soft glow behind it on hover)

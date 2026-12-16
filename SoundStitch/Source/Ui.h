@@ -39,6 +39,7 @@ bool whitePills();                                   // Graphite, Studio: select
 juce::Colour lookColour (juce::Colour soundColour);  // a sound's colour as this look draws it
 juce::String lookText (const juce::String&);         // Classic: as written; the others: "HIT DETECT" -> "Hit detect"
 void drawGlow (juce::Graphics&, juce::Point<float> centre, float radius, juce::Colour, float alpha);
+void drawIconForSheet (juce::Graphics&, juce::Rectangle<float>, int icon, juce::Colour, bool flipped);   // the icon sheet (choosing icons)
 void relayoutAll (juce::Component&);
 // Two colours mixed like paint (on the red-yellow-blue wheel): red + blue = purple, blue + yellow = green,
 // red + yellow = orange. t = 0 gives a, 1 gives b.
@@ -131,7 +132,10 @@ public:
     bool lit = false, tinted = false, bigText = false, dashed = false;
     float textSize = 12.0f;
     // an icon instead of the text (the text stays as its name / tooltip); bare: no button box, just the icon (it glows on hover)
-    enum Icon { noIcon = 0, gear, floppy, undo, redo, load, minus, plus };
+    enum Icon { noIcon = 0, gear, floppy, undo, redo, load, minus, plus,
+                // options being chosen (icon sheet): sound files / load, and the polarity flip
+                loadWave, loadTray, loadFolder, loadFile, loadInto, loadStack,
+                polSine, polSineBar, polMirror, polPhi };
     int icon = noIcon;
     bool bare = false;
 };
