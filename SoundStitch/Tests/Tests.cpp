@@ -6596,6 +6596,17 @@ static int mockupPages (const juce::String& outDir)
             w.envelope = { { 0.0, 0.0f, false, {} }, { 0.006 * sr, 1.0f, true, "A" }, { 0.16 * sr, 0.72f, true, "D" }, { 1.15 * sr, 0.72f, true, "S" }, { 1.6 * sr, 0.0f, true, "R" } };
             w.envColour = C; w.envDotted = false; w.envCaption = "amp envelope  |  drag the points";
             w.repaint();
+            // each sound's own envelope on its card (shaping it before the stitch)
+            for (int i = 0; i < 2; ++i)
+            {
+                auto& sw = e->soundWaveForTests (i);
+                const double v0 = sw.getViewStart(), v1 = sw.getViewEnd(), len = v1 - v0;
+                const float sus = i == 0 ? 0.55f : 0.85f;
+                sw.envelope = { { v0, 0.0f, false, {} }, { v0 + len * 0.02, 1.0f, true, "A" }, { v0 + len * (i == 0 ? 0.3 : 0.18), sus, true, "D" },
+                                { v0 + len * 0.78, sus, true, "S" }, { v0 + len * 0.97, 0.0f, true, "R" } };
+                sw.envColour = i == 0 ? A : B; sw.envDotted = false; sw.envCaption = i == 0 ? "Sound A envelope" : "Sound B envelope";
+                sw.repaint();
+            }
         }
         combined = e->combinedBoundsForTests(); exportBar = e->exportBarBoundsForTests();
         return ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
@@ -6733,18 +6744,31 @@ static int mockupPages (const juce::String& outDir)
     {
         juce::Rectangle<int> cb, eb;
         const auto shot = editorShot (0, true, cb, eb);
-        const int W = 1440, extra = 92, H = 900 + extra;
+        const int W = 1440, cardRow = 56, extra = 92, H = 900 + cardRow + extra;
         juce::Image im (juce::Image::ARGB, W * 2, H * 2, true);
         juce::Graphics g (im);
         g.fillAll (page());
-        const int cut = (cb.getBottom() - 2) * 2;
-        g.drawImageAt (shot.getClippedImage ({ 0, 0, W * 2, cut }), 0, 0);
-        g.drawImageAt (shot.getClippedImage ({ 0, cut, W * 2, shot.getHeight() - cut }), 0, cut + extra * 2);
+        const int cut1 = (cb.getY() - 4) * 2, cut2 = (cb.getBottom() - 2) * 2;
+        g.drawImageAt (shot.getClippedImage ({ 0, 0, W * 2, cut1 }), 0, 0);
+        g.drawImageAt (shot.getClippedImage ({ 0, cut1, W * 2, cut2 - cut1 }), 0, cut1 + cardRow * 2);
+        g.drawImageAt (shot.getClippedImage ({ 0, cut2, W * 2, shot.getHeight() - cut2 }), 0, cut2 + (cardRow + extra) * 2);
         g.addTransform (juce::AffineTransform::scale (2.0f));
+        {   // each card's own ADSR under its waveform (the cards grow by this row)
+            const float ry = (float) cb.getY() - 4, rcy = ry + 30;
+            const char* an2[] { "Attack", "Decay", "Sustain", "Release" };
+            const char* avA[] { "1 ms", "90 ms", "55 %", "60 ms" }; const char* avB[] { "4 ms", "220 ms", "85 %", "380 ms" };
+            const float vA[] { 0.05f, 0.25f, 0.55f, 0.15f }, vB[] { 0.1f, 0.4f, 0.85f, 0.45f };
+            for (int sIdx = 0; sIdx < 2; ++sIdx)
+            {
+                float kx = sIdx == 0 ? 36.0f : (float) W * 0.5f + 16.0f;
+                label (g, kx, ry + 2, sIdx == 0 ? "Sound A envelope (ADSR)" : "Sound B envelope (ADSR)");
+                for (int i = 0; i < 4; ++i) { knob (g, kx, rcy + 6, an2[i], sIdx == 0 ? avA[i] : avB[i], sIdx == 0 ? vA[i] : vB[i], sIdx == 0 ? A : B); kx += 132; }
+            }
+        }
         // the instrument's controls, under the combined sound (the window grows by this strip)
-        const float y = (float) cb.getBottom() + 4, cy = y + 50;
+        const float y = (float) cb.getBottom() + 4 + cardRow, cy = y + 50;
         float x = 36;
-        label (g, x, y + 10, "Amp envelope");
+        label (g, x, y + 10, "Combined envelope (ADSR)");
         const char* an[] { "Attack", "Decay", "Sustain", "Release" }; const char* av[] { "6 ms", "160 ms", "72 %", "450 ms" }; const float vv[] { 0.08f, 0.35f, 0.72f, 0.5f };
         for (int i = 0; i < 4; ++i) { knob (g, x, cy, an[i], av[i], vv[i], C); x += 104; }
         g.setColour (juce::Colours::white.withAlpha (0.06f)); g.fillRect (x - 6, y + 14, 1.0f, 64.0f);
