@@ -34,7 +34,8 @@ int lookId();                                        // 0 Classic, 1 Graphite, 2
 void setLook (int);
 juce::StringArray lookNames();
 const LookSpec& look();
-bool& nightMode();                                    // the black theme being tried (no outlines, one deep black)
+bool& nightMode();                                    // the black theme (no outlines, one deep black): on by default
+bool night();                                        // the black theme is showing (night mode, in the Studio look)
 bool colourLight();                                  // Halo, Studio: light in the sounds' colours
 bool whitePills();                                   // Graphite, Studio: selected switches are white pills
 juce::Colour lookColour (juce::Colour soundColour);  // a sound's colour as this look draws it
@@ -140,6 +141,7 @@ public:
                 polSine, polSineBar, polMirror, polPhi };
     int icon = noIcon;
     bool bare = false;
+    bool glowPill = false;   // night: always drawn lit (a soft halo, a quiet fill, its word in colour): the card's Auto / Set by hand
 };
 
 // Flip polarity: a wave with an up / down arrow; flipped, the wave is drawn upside down and lit.
@@ -164,8 +166,58 @@ public:
     std::function<void (int)> onChange;
     juce::Colour colour;
     juce::StringArray options;
+    juce::StringArray shown;          // night: the words drawn (when they differ from lookText (option))
+    float nightFont = 14.5f;
+    float idealNightWidth() const;    // night: each choice as wide as its word, side by side
+    juce::Rectangle<float> nightSegment (int index) const;
 private:
     int selected = 0;
+    int hovered = -1;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
+};
+
+// Night: a button drawn as one of the picked icons with its word beside it (the top bar's tabs, Advanced, Swap, undo /
+// redo, Drag to DAW, Export). Hovered, the icon animates (the GIFs); selected, it sits lit in a soft halo.
+class NightButton final : public juce::Button, private juce::Timer
+{
+public:
+    NightButton (const juce::String& word, int icon);
+    void paintButton (juce::Graphics&, bool over, bool down) override;
+    int icon;
+    float fontSize = 16.0f, iconW = 30.0f, iconH = 24.0f, gap = 10.0f;
+    bool selected = false, later = false, lit = false;   // later: not made yet (dimmed); lit: the main action (Export)
+    bool showWord = true;
+    float idealWidth() const;
+    double hoverTime() const;
+    void mouseEnter (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
+    void clicked() override;
+private:
+    void timerCallback() override;
+    double hoverStart = -1.0, clickAt = -1.0;
+};
+
+// Night: the preset bar. Three fading chevrons each side (step to the previous / next preset), the name (click: the
+// menu), the dots under it (where this preset sits in the list).
+class NightPresetBar final : public juce::Component, private juce::Timer
+{
+public:
+    NightPresetBar();
+    void paint (juce::Graphics&) override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    juce::String name { "Init" };
+    int count = 1, index = 0;
+    std::function<void (int)> onStep;     // -1 / +1
+    std::function<void()> onName;
+private:
+    void timerCallback() override;
+    int side (juce::Point<int>) const;    // -1 left chevrons, 1 right, 0 the name
+    int hoverSide = 0;
+    double hoverStart = 0.0;
+    float hovL = 0.0f, hovR = 0.0f;
 };
 
 // A thin bar you drag left / right: how much of a blend is B ("mix 30 / 70").

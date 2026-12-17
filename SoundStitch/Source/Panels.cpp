@@ -1037,6 +1037,9 @@ void SoundPanel::resized()
 {
     const bool lk = lookId() != 0;
     auto r = getLocalBounds().reduced (lk ? 14 : 16, 0).withTrimmedTop (lk ? 8 : 14).withTrimmedBottom (lk ? 6 : 10);
+    if (nightMode() && lookId() == 4)   // night: the edge facing the other card is slim, so A and B sit close in the middle
+        r = role == 0 ? getLocalBounds().withTrimmedLeft (14).withTrimmedRight (6).withTrimmedTop (8).withTrimmedBottom (6)
+                      : getLocalBounds().withTrimmedLeft (6).withTrimmedRight (14).withTrimmedTop (8).withTrimmedBottom (6);
     header = r.removeFromTop (lk ? 32 : 46);
     const int bh = lk ? 26 : 28;
     auto hb = header;

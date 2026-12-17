@@ -4181,7 +4181,7 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                 g.setColour (text()); g.setFont (body (15.0f, true)); g.drawText (juce::String (picks[i].name) + (t < 0.6 || off > 0.5 ? "  (at rest)" : "  (hovered)"), cell.withTop (cell.getBottom() - 36).toNearestInt(), juce::Justification::centred);
             });
         }
-            if (phase == 8 || phase == 9 || phase == 10 || phase == 11 || phase == 12 || phase == 13 || phase == 14 || phase == 15 || phase == 16 || phase == 17 || phase == 18 || phase == 19 || phase == 20)
+            if (phase == 8 || phase == 9 || phase == 10 || phase == 11 || phase == 12 || phase == 13 || phase == 14 || phase == 15 || phase == 16 || phase == 17 || phase == 18 || phase == 19 || phase == 20 || phase == 21)
         {
             const IconFn stitchP = stitchFinal, blendP = blend[2].second, fxP = fx[2].second, instP = adsr[1].second;
             auto tw = [] (int i, double t) { return t <= 0 ? 0.35f : (float) juce::jlimit (0.0, 1.0, 0.5 + 0.7 * std::sin (t * juce::MathConstants<double>::twoPi * 0.55 + i * 2.3)); };
@@ -4340,7 +4340,7 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                              bool advFirst = false, headerReorder = false, bottomOrder2 = false, advMid = false, nameRight = false;
                              std::function<void (juce::Graphics&, juce::Rectangle<float>)> logoFn;
                              std::function<void (juce::Graphics&, juce::Point<float>, float, float, juce::Colour)> knobFn;
-                             bool newAuto = false, bByHand = false, aByHand = false; float exportW = 0.0f; int tab = 0;
+                             bool newAuto = false, bByHand = false, aByHand = false; float exportW = 0.0f; int tab = 0; bool shortAuto = false;
                              juce::String sndA { "/tmp/mocksnd/808 - SKYCORE EXODiA.wav" }, sndB { "/tmp/mocksnd/808 - Spinz 2020.wav" }; };
             MenuCfg menuCfg; menuCfg.advIcon = adv[0].second;
             auto makeMenu = [&] (bool under, const juce::String& file)
@@ -4655,11 +4655,11 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                         }
                         x += 30;
                         if (menuCfg.nameRight)   // the name + Auto name slide right, next to Drag to DAW
-                            x = W - 26 - (menuCfg.exportW > 0 ? menuCfg.exportW : (menuCfg.saveWord.length() > 10 ? 176.0f : 158.0f)) - 30 - 150 - 40 - 106 - 230;
-                        auto nameBox = juce::Rectangle<float> (x, cy - 17, 230, 34);
+                            x = W - 26 - (menuCfg.exportW > 0 ? menuCfg.exportW : (menuCfg.saveWord.length() > 10 ? 176.0f : 158.0f)) - 30 - 150 - 40 - (menuCfg.shortAuto ? 58.0f : 106.0f) - (menuCfg.shortAuto ? 176.0f : 230.0f);
+                        auto nameBox = juce::Rectangle<float> (x, cy - 17, menuCfg.shortAuto ? 176.0f : 230.0f, 34);
                         g.setColour (field()); g.fillRoundedRectangle (nameBox, 10.0f);
-                        g.setColour (text()); g.setFont (body (15.0f, true)); g.drawText ("Sound Stitch 01", nameBox.reduced (14, 0).toNearestInt(), juce::Justification::centredLeft);
-                        g.setColour (text().withAlpha (0.8f)); g.setFont (body (14.0f, true)); g.drawText ("Auto name", juce::Rectangle<float> (nameBox.getRight() + 16, cy - 12, 90, 24).toNearestInt(), juce::Justification::centredLeft);
+                        g.setColour (text()); g.setFont (body (15.0f, true)); g.drawText ("Sound Stitch 01", nameBox.reduced (14, 0).toNearestInt(), menuCfg.shortAuto ? juce::Justification::centred : juce::Justification::centredLeft);
+                        g.setColour (text().withAlpha (0.8f)); g.setFont (body (14.0f, true)); g.drawText (menuCfg.shortAuto ? "Auto" : "Auto name", juce::Rectangle<float> (nameBox.getRight() + 16, cy - 12, 90, 24).toNearestInt(), juce::Justification::centredLeft);
                         x = 1e6f;   // skip the old left part
                     }
                     if (x < 1e5f) {
@@ -4714,7 +4714,7 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                 save (im, dir.getChildFile (file));
                 nightMode() = false;
             };
-            if (phase == 10 || phase == 11 || phase == 12 || phase == 13 || phase == 14 || phase == 15 || phase == 16 || phase == 17 || phase == 18 || phase == 19 || phase == 20)
+            if (phase == 10 || phase == 11 || phase == 12 || phase == 13 || phase == 14 || phase == 15 || phase == 16 || phase == 17 || phase == 18 || phase == 19 || phase == 20 || phase == 21)
             {
                 const IconFn adv2Pick = adv[9].second;   // a stand-in until the Advanced icon is picked
                 auto stackClickT = [&] (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, double t, std::function<void (juce::Graphics&, juce::Rectangle<float>, juce::Colour)> draw)
@@ -4920,7 +4920,7 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                 };
                 if (phase == 10) sheet ("Advanced, round 3: loading-up sweeps (1-8), 4 x 4 twinkles (9-13), swelling dots (14-17), mixes (18-20)", "Advanced", adv3, 1.6, "2 Advanced round 3.png");
                 if (phase == 10) gridGif ("adv3gif", adv3, 5, 8.0, 86, 86);
-                if (phase == 12 || phase == 14 || phase == 15 || phase == 16 || phase == 17 || phase == 18 || phase == 19 || phase == 20)
+                if (phase == 12 || phase == 14 || phase == 15 || phase == 16 || phase == 17 || phase == 18 || phase == 19 || phase == 20 || phase == 21)
                 {
                     auto hash01 = [] (int i, int seed) { unsigned h = (unsigned) (i * 2654435761u) ^ (unsigned) (seed * 40503u); h ^= h >> 13; h *= 0x5bd1e995u; h ^= h >> 15; return (float) (h % 10000u) / 10000.0f; };
                     auto bars = [&] (juce::Graphics& g, juce::Rectangle<float> b, const std::vector<float>& hs, juce::Colour c, float w, float alpha = 1.0f)
@@ -5119,7 +5119,7 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                             default: break;
                         }
                     };
-                    if (phase == 18 || phase == 19 || phase == 20)
+                    if (phase == 18 || phase == 19 || phase == 20 || phase == 21)
                     {
                         // round 3's knob 5 (two rows, swelling glowing dots) and knob 10 (one row, swelling glowing dots), the pointer a glowing strip
                         struct K5 { const char* name; int rows; bool dotGlow; float inner; float barFrom, barTo; bool taper; float barW; };
@@ -5631,7 +5631,7 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                         });
                     }
 
-                    if (phase == 16 || phase == 19 || phase == 20)
+                    if (phase == 16 || phase == 19 || phase == 20 || phase == 21)
                     {
                         // the layout with the picks: Export #6, Drag to DAW #4, Advanced #1 (round 4), Advanced in the middle, the name next to Drag to DAW
                         const auto keepKnob = menuCfg.knobFn;
@@ -5649,14 +5649,71 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                         };
                         if (phase == 19)
                         {   // the final Simple page: knob 5 with the strip pointer, Auto / Set by hand like the combined Auto, "Export"
-                            menuCfg.newAuto = true; menuCfg.saveWord = "Export"; menuCfg.exportW = 122.0f; menuCfg.knobFn = keepKnob;
+                            menuCfg.newAuto = true; menuCfg.saveWord = "Export"; menuCfg.exportW = 122.0f; menuCfg.knobFn = keepKnob; menuCfg.shortAuto = true;
                             makeMenu (false, "Sound Stitch Simple page, final.png");
                             menuCfg.aByHand = true; makeMenu (false, "Sound Stitch Simple page, Sound A set by hand.png");
                             return 0;
                         }
+                        if (phase == 21)
+                        {   // a long file name: cut and faded at rest; hovered, it slowly slides to show the rest (like a sign), then back
+                            const juce::String full = "F1LTHY LUKRATIVE KICK ONE SHOT AVALANCHE";
+                            frames ("namegif", 300, 760, 70, [&] (juce::Graphics& g2, double t)
+                            {
+                                g2.fillAll (page());
+                                g2.setColour (B); g2.setFont (heading (26.0f)); g2.drawText ("Sound B", 20, 0, 140, 70, juce::Justification::centredLeft);
+                                g2.setColour (dim()); g2.setFont (body (11.0f)); g2.drawText ("Volume", 186, 20, 60, 14, juce::Justification::centredLeft);
+                                g2.setColour (text()); g2.setFont (body (13.0f, true)); g2.drawText ("0.0 dB", 186, 34, 60, 16, juce::Justification::centredLeft);
+                                keepKnob (g2, { 166.0f, 35.0f }, 13.0f, 0.62f, B);
+                                { const auto seg = juce::Rectangle<float> (64, 30).withCentre ({ 290.0f, 35.0f }); drawGlow (g2, seg.getCentre(), 40.0f, B, 0.2f); g2.setColour (field()); g2.fillRoundedRectangle (seg, 10.0f);
+                                  g2.setColour (B.brighter (0.35f)); g2.setFont (body (14.0f, true)); g2.drawText ("Auto", seg.toNearestInt(), juce::Justification::centred); }
+                                g2.setColour (text().withAlpha (0.85f)); g2.setFont (mono (12.0f, true)); g2.drawText (juce::String::fromUTF8 ("A1 \xe2\x86\x92 C2"), 350, 20, 70, 14, juce::Justification::centredRight);
+                                g2.setColour (dim()); g2.setFont (mono (10.5f)); g2.drawText ("+2.7 st", 350, 36, 70, 14, juce::Justification::centredRight);
+                                // the name's window
+                                const auto win = juce::Rectangle<float> (446.0f, 18.0f, 230.0f, 34.0f);
+                                const auto f = body (16.5f, true); const float tw = juce::GlyphArrangement::getStringWidth (f, full), over = juce::jmax (0.0f, tw - win.getWidth());
+                                // hovered 1.0 - 8.0 s: wait 0.5 s, slide at 40 px/s to the end, hold 1.2 s, slide back; leaving, it eases home
+                                const double hoverOn = 1.0, hoverOff = 8.4, speed = 40.0;
+                                const double slide = over / speed;
+                                double off = 0.0;
+                                if (t > hoverOn + 0.5 && t < hoverOff)
+                                {
+                                    const double u = t - hoverOn - 0.5, cyc = slide * 2.0 + 2.4, k2 = std::fmod (u, cyc);
+                                    off = k2 < slide ? k2 * speed : (k2 < slide + 1.2 ? over : (k2 < slide * 2.0 + 1.2 ? over - (k2 - slide - 1.2) * speed : 0.0));
+                                    if (u < slide) off = u * speed;
+                                }
+                                static double lastOff = 0.0; if (t >= hoverOff) off = lastOff * (1.0 - ease ((t - hoverOff) / 0.6)); else lastOff = off;
+                                juce::Image strip (juce::Image::ARGB, (int) (win.getWidth() * 3), (int) (win.getHeight() * 3), true);
+                                { juce::Graphics gs (strip); gs.addTransform (juce::AffineTransform::scale (3.0f)); gs.setColour (text()); gs.setFont (f);
+                                  gs.drawText (full, juce::Rectangle<float> (-(float) off, 0.0f, tw + 4.0f, win.getHeight()).toNearestInt(), juce::Justification::centredLeft, false); }
+                                // the fades: the right edge while more is hidden there, the left edge once it has moved
+                                for (int xx = 0; xx < strip.getWidth(); ++xx)
+                                {
+                                    const float xf = (float) xx / 3.0f, fw = 34.0f;
+                                    float a = 1.0f;
+                                    if ((float) off < over - 0.5f) a = juce::jmin (a, (win.getWidth() - xf) / fw);
+                                    if (off > 0.5) a = juce::jmin (a, xf / fw);
+                                    a = juce::jlimit (0.0f, 1.0f, a);
+                                    if (a < 1.0f) for (int yy = 0; yy < strip.getHeight(); ++yy) { const auto px = strip.getPixelAt (xx, yy); strip.setPixelAt (xx, yy, px.withMultipliedAlpha (a)); }
+                                }
+                                g2.drawImage (strip, win);
+                                // the icons after it
+                                drawIconForSheet (g2, juce::Rectangle<float> (34, 24).withCentre ({ 704.0f, 35.0f }), FlatButton::polMirror, text(), false);
+                                // the pointer, resting over the name while hovered
+                                const float pin = (float) (ease ((t - 0.4) / 0.6) * (1.0 - ease ((t - hoverOff) / 0.5)));
+                                if (pin > 0.01f)
+                                {
+                                    const auto tip = juce::Point<float> (560.0f + 120.0f * (1.0f - pin), 40.0f + 30.0f * (1.0f - pin)); const float h = 16.0f;
+                                    juce::Path p; p.startNewSubPath (tip); p.lineTo (tip.x, tip.y + h); p.lineTo (tip.x + h * 0.26f, tip.y + h * 0.75f); p.lineTo (tip.x + h * 0.44f, tip.y + h * 1.08f);
+                                    p.lineTo (tip.x + h * 0.58f, tip.y + h * 1.0f); p.lineTo (tip.x + h * 0.42f, tip.y + h * 0.7f); p.lineTo (tip.x + h * 0.72f, tip.y + h * 0.7f); p.closeSubPath();
+                                    g2.setColour (juce::Colours::black.withAlpha (pin)); g2.fillPath (p); g2.setColour (juce::Colours::white.withAlpha (pin)); g2.strokePath (p, juce::PathStrokeType (1.2f));
+                                }
+                                g2.setColour (dim()); g2.setFont (mono (10.0f)); g2.drawText (t < hoverOn || t > hoverOff + 0.3 ? "at rest" : "hovered", 20, 2, 120, 12, juce::Justification::left);
+                            });
+                            return 0;
+                        }
                         if (phase == 20)
                         {   // the Simple Blend page in the same look
-                            menuCfg.newAuto = true; menuCfg.saveWord = "Export"; menuCfg.exportW = 122.0f; menuCfg.knobFn = keepKnob; menuCfg.tab = 1;
+                            menuCfg.newAuto = true; menuCfg.saveWord = "Export"; menuCfg.exportW = 122.0f; menuCfg.knobFn = keepKnob; menuCfg.tab = 1; menuCfg.shortAuto = true;
                             menuCfg.sndA = "/tmp/mocksnd/LUK AVALANCHE KICK x HIJACK 808 V2.wav"; menuCfg.sndB = "/tmp/mocksnd/F1LTHY LUKRATIVE KICK AVALANCHE.wav";
                             menuCfg.sndA = "/tmp/mocksnd/808 - SKYCORE EXODiA.wav"; menuCfg.sndB = "/tmp/mocksnd/F1LTHY LUKRATIVE KICK AVALANCHE.wav";
                             makeMenu (false, "Sound Stitch Blend page, Simple.png");
@@ -6414,6 +6471,7 @@ int main (int argc, char** argv)
     if (argc > 3 && juce::String (argv[1]) == "--null") return nullFiles (argv[2], argv[3]);
     if (argc > 4 && juce::String (argv[1]) == "--looks") return lookShots (argv[2], argv[3], argv[4]);
     if (argc > 2 && juce::String (argv[1]) == "--icons") { juce::ScopedJuceInitialiser_GUI gui; return iconSheet (argv[2]); }
+    if (argc > 2 && juce::String (argv[1]) == "--explore21") return iconExplore5 (argv[2], 21);
     if (argc > 2 && juce::String (argv[1]) == "--explore20") return iconExplore5 (argv[2], 20);
     if (argc > 2 && juce::String (argv[1]) == "--explore19") return iconExplore5 (argv[2], 19);
     if (argc > 2 && juce::String (argv[1]) == "--explore18") return iconExplore5 (argv[2], 18);

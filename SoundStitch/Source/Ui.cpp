@@ -1,4 +1,5 @@
 #include "Ui.h"
+#include "NightIcons.h"
 #include "BinaryData.h"
 
 namespace ss::ui
@@ -2647,5 +2648,34 @@ juce::Image menuPicture (juce::LookAndFeel& lf, const juce::PopupMenu& menu, int
         y += ih; ++i;
     }
     return img;
+}
+}
+
+namespace ss::ui
+{
+void Segmented::mouseMove (const juce::MouseEvent& e)
+{
+    int h = -1;
+    for (int i = 0; i < options.size(); ++i) if (nightSegment (i).contains (e.position)) h = i;
+    if (h != hovered) { hovered = h; repaint(); }
+}
+void Segmented::mouseExit (const juce::MouseEvent&) { if (hovered != -1) { hovered = -1; repaint(); } }
+float Segmented::idealNightWidth() const
+{
+    float w = 0.0f;
+    for (int i = 0; i < options.size(); ++i) w += nightui::choiceWidth (i < shown.size() ? shown[i] : lookText (options[i]), nightFont) + (i > 0 ? 6.0f : 0.0f);
+    return w;
+}
+juce::Rectangle<float> Segmented::nightSegment (int index) const
+{
+    const float ideal = idealNightWidth(), k = ideal > (float) getWidth() ? (float) getWidth() / ideal : 1.0f;
+    float x = 0.0f;
+    for (int i = 0; i < options.size(); ++i)
+    {
+        const float w = nightui::choiceWidth (i < shown.size() ? shown[i] : lookText (options[i]), nightFont) * k;
+        if (i == index) return { x, 0.0f, w, (float) getHeight() };
+        x += w + 6.0f * k;
+    }
+    return {};
 }
 }

@@ -204,7 +204,7 @@ struct SoundStitchEditor::Content final : public juce::Component
         auto row = r.removeFromTop (r.getHeight() * (ctx.simple ? 58 : (lk ? 48 : 47)) / 100);   // Simple: A and B taller, the combined sound shorter
         const bool swapUp = ss::ui::nightMode();   // the black theme: swap moves up to the top bar, A and B sit close
         const int swapW = swapUp ? 0 : (lk ? 34 : 44);
-        const int side = (row.getWidth() - swapW - (swapUp ? 12 : (lk ? 16 : 20))) / 2;
+        const int side = (row.getWidth() - swapW - (swapUp ? 4 : (lk ? 16 : 20))) / 2;   // night: A and B close (just room to grab what sits at their edges)
         hit.setBounds (row.removeFromLeft (side));
         blendA.setBounds (hit.getBounds());
         body.setBounds (row.removeFromRight (side));
