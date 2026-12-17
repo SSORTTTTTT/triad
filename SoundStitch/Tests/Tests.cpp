@@ -5193,7 +5193,7 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                             knob5 (g, k5s[i], { cell.getCentreX(), cell.getY() + 146 }, 32.0f, 0.75f, A, 1.0f);
                             g.setColour (text()); g.setFont (body (12.5f, true)); g.drawFittedText (k5s[i].name, cell.withTop (cell.getBottom() - 40).reduced (8, 4).toNearestInt(), juce::Justification::centred, 2);
                         }
-                        if (phase >= 19) { menuCfg.knobFn = [knob5, kk = k5s[0]] (juce::Graphics& g2, juce::Point<float> c2, float rr, float v, juce::Colour col) { knob5 (g2, kk, c2, rr, v, col, 0.0f); }; }
+                        if (phase >= 19) { menuCfg.knobFn = [knob5, kk = k5s[4]] (juce::Graphics& g2, juce::Point<float> c2, float rr, float v, juce::Colour col) { knob5 (g2, kk, c2, rr, v, col, 0.0f); }; }
                         if (phase == 18) {
                         save (im, dir.getChildFile ("Knobs round 5, strip pointer.png"));
                         frames ("knob5gif", 210, 20 + cols * 300, 12 + rows * 180 + 4, [&] (juce::Graphics& g2, double t)

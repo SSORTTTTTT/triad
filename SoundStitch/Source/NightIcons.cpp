@@ -342,21 +342,29 @@ void drawPresetDots (juce::Graphics& g, juce::Rectangle<float> r, int n, float p
 
 void drawKnob (juce::Graphics& g, juce::Point<float> c2, float rr, float v, juce::Colour col, float hv, float a0, float a1)
 {
+    // the approved knob (round 5, #5): knob 10's one row of dots swelling and glowing near the value, a short swelling strip
+    // of light riding at the value, and the pointer a glowing strip
     auto kang = [&] (float f) { return a0 + (a1 - a0) * f; };
     auto kring = [] (juce::Point<float> c, float r, float a) { return juce::Point<float> (c.x + std::sin (a) * r, c.y - std::cos (a) * r); };
     const float av = kang (v); const juce::Colour off = juce::Colours::white.withAlpha (0.1f);
-    for (int row = 0; row < 2; ++row)
+    const int n = 18;
+    for (int i = 0; i <= n; ++i)
     {
-        const float rad = rr * (1.0f - 0.15f * (float) row), dotK = 1.0f - 0.18f * (float) row; const int n = 18 - row * 3;
-        for (int i = 0; i <= n; ++i)
-        {
-            const float f = (float) i / (float) n, near = juce::jmax (0.0f, 1.0f - std::abs (f - v) * 6.0f);
-            const float d = rr * (0.08f + 0.12f * near) * dotK; const auto p = kring (c2, rad, kang (f)); const bool on = f <= v + 0.001f;
-            if (on) drawGlow (g, p, d * 2.6f, col, 0.22f * (0.4f + near));
-            g.setColour (on ? col.withAlpha ((0.5f + 0.5f * near) * (row == 0 ? 1.0f : 0.75f)).brighter (0.2f * hv) : off); g.fillEllipse (juce::Rectangle<float> (d, d).withCentre (p));
-        }
+        const float f = (float) i / (float) n, near = juce::jmax (0.0f, 1.0f - std::abs (f - v) * 6.0f);
+        const float d = rr * (0.08f + 0.12f * near); const auto p = kring (c2, rr, kang (f)); const bool on = f <= v + 0.001f;
+        if (on) drawGlow (g, p, d * 2.6f, col, 0.22f * (0.4f + near));
+        g.setColour (on ? col.withAlpha (0.5f + 0.5f * near).brighter (0.2f * hv) : off); g.fillEllipse (juce::Rectangle<float> (d, d).withCentre (p));
     }
-    const float bk = 0.56f;
+    for (int i = 0; i < 14; ++i)
+    {
+        const float f0 = v - 0.12f + 0.24f * (float) i / 14.0f, f1 = f0 + 0.24f / 14.0f + 0.002f;
+        if (f1 < 0.0f || f0 > 1.0f) continue;
+        const float near = 1.0f - std::abs ((f0 + f1) * 0.5f - v) / 0.12f;
+        juce::Path p; p.addCentredArc (c2.x, c2.y, rr, rr, 0.0f, kang (juce::jmax (0.0f, f0)), kang (juce::jmin (1.0f, f1)), true);
+        g.setColour (col.withAlpha (0.12f * near)); g.strokePath (p, juce::PathStrokeType (rr * 0.4f * near));
+        g.setColour (col.withAlpha (0.5f * near)); g.strokePath (p, juce::PathStrokeType (rr * 0.12f * near));
+    }
+    const float bk = 0.62f;
     const auto bodyR = juce::Rectangle<float> (rr * 2 * bk, rr * 2 * bk).withCentre (c2);
     { juce::ColourGradient b2 (control().brighter (0.12f), c2.x, c2.y - rr, control().darker (0.4f), c2.x, c2.y + rr, false); g.setGradientFill (b2); g.fillEllipse (bodyR); }
     const juce::Line<float> l (kring (c2, rr * bk * 0.2f, av), kring (c2, rr * bk * 0.9f, av));

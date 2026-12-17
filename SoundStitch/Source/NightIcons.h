@@ -14,7 +14,7 @@ void drawLogo (juce::Graphics&, juce::Rectangle<float>);   // the temporary mark
 void drawChevrons (juce::Graphics&, juce::Rectangle<float> bar, juce::Colour, float hoverLeft, float hoverRight, double tLeft, double tRight);
 void drawPresetDots (juce::Graphics&, juce::Rectangle<float> bar, int count, float position);
 
-// The knob (round 3's knob 5): two rows of dots that swell and glow at the value, the pointer a glowing strip.
+// The approved knob (round 5, #5): one row of dots swelling and glowing at the value, a swelling glow at the value, the pointer a glowing strip.
 void drawKnob (juce::Graphics&, juce::Point<float> centre, float radius, float value, juce::Colour, float hover, float startAngle, float endAngle);
 
 // A choice drawn the night way: the chosen one lit (a soft halo, a quiet fill, its word in colour), the rest plain words.
