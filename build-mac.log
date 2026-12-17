@@ -1,0 +1,381 @@
+
+==> Checking dependencies
+macOS 15.8.3, arm64
+CMake: cmake version 4.5.1
+Downloading JUCE 8.0.12...
+
+==> Configuring (Release, arm64, macOS 12.0+)
+-- The C compiler identification is AppleClang 17.0.0.17000013
+-- The CXX compiler identification is AppleClang 17.0.0.17000013
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/cc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Configuring juceaide
+-- Building juceaide
+-- Exporting juceaide
+-- Testing juceaide
+-- Finished setting up juceaide
+-- Configuring done (35.7s)
+-- Generating done (0.0s)
+-- Build files have been written to: /Users/runner/work/triad/triad/SoundStitch/build-mac
+
+==> Building Sound Stitch (AU and VST3)
+[  1%] Generating juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData1.cpp, juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData2.cpp, juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData3.cpp, juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData4.cpp, juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData5.cpp, juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData6.cpp, juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData7.cpp, juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData8.cpp, juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData9.cpp, juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData10.cpp, juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData11.cpp, juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData12.cpp, juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData13.cpp, juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData.h
+[  3%] Building CXX object CMakeFiles/SoundStitch_vst3_helper.dir/deps/JUCE/modules/juce_audio_plugin_client/VST3/juce_VST3ManifestHelper.mm.o
+[  6%] Building CXX object CMakeFiles/SoundStitchFonts.dir/juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData2.cpp.o
+[  6%] Building CXX object CMakeFiles/SoundStitchFonts.dir/juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData1.cpp.o
+[  8%] Building CXX object CMakeFiles/SoundStitchFonts.dir/juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData3.cpp.o
+[ 10%] Building CXX object CMakeFiles/SoundStitchFonts.dir/juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData4.cpp.o
+[ 11%] Building CXX object CMakeFiles/SoundStitchFonts.dir/juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData5.cpp.o
+[ 13%] Building CXX object CMakeFiles/SoundStitchFonts.dir/juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData6.cpp.o
+[ 15%] Building CXX object CMakeFiles/SoundStitchFonts.dir/juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData7.cpp.o
+[ 16%] Building CXX object CMakeFiles/SoundStitchFonts.dir/juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData8.cpp.o
+[ 18%] Building CXX object CMakeFiles/SoundStitchFonts.dir/juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData9.cpp.o
+[ 20%] Building CXX object CMakeFiles/SoundStitchFonts.dir/juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData10.cpp.o
+[ 22%] Building CXX object CMakeFiles/SoundStitchFonts.dir/juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData11.cpp.o
+[ 23%] Building CXX object CMakeFiles/SoundStitchFonts.dir/juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData12.cpp.o
+[ 25%] Linking CXX executable SoundStitch_vst3_helper
+[ 27%] Building CXX object CMakeFiles/SoundStitchFonts.dir/juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData13.cpp.o
+[ 27%] Built target SoundStitch_vst3_helper
+[ 28%] Linking CXX static library libSoundStitchFonts.a
+[ 28%] Built target SoundStitchFonts
+[ 33%] Building CXX object CMakeFiles/SoundStitch.dir/Source/Triad/Look.cpp.o
+[ 33%] Building CXX object CMakeFiles/SoundStitch.dir/Source/Effects.cpp.o
+[ 33%] Building CXX object CMakeFiles/SoundStitch.dir/Source/Engine.cpp.o
+/Users/runner/work/triad/triad/SoundStitch/Source/Engine.cpp:642:16: warning: comparing floating point with == or != is unsafe [-Wfloat-equal]
+  642 |     return mix == s.ringMix && envA == s.envA && envD == s.envD && envS == s.envS && envR == s.envR && outputDb == s.outputDb;
+      |            ~~~ ^  ~~~~~~~~~
+/Users/runner/work/triad/triad/SoundStitch/Source/Engine.cpp:642:37: warning: comparing floating point with == or != is unsafe [-Wfloat-equal]
+  642 |     return mix == s.ringMix && envA == s.envA && envD == s.envD && envS == s.envS && envR == s.envR && outputDb == s.outputDb;
+      |                                ~~~~ ^  ~~~~~~
+/Users/runner/work/triad/triad/SoundStitch/Source/Engine.cpp:642:55: warning: comparing floating point with == or != is unsafe [-Wfloat-equal]
+  642 |     return mix == s.ringMix && envA == s.envA && envD == s.envD && envS == s.envS && envR == s.envR && outputDb == s.outputDb;
+      |                                                  ~~~~ ^  ~~~~~~
+/Users/runner/work/triad/triad/SoundStitch/Source/Engine.cpp:642:73: warning: comparing floating point with == or != is unsafe [-Wfloat-equal]
+  642 |     return mix == s.ringMix && envA == s.envA && envD == s.envD && envS == s.envS && envR == s.envR && outputDb == s.outputDb;
+      |                                                                    ~~~~ ^  ~~~~~~
+/Users/runner/work/triad/triad/SoundStitch/Source/Engine.cpp:642:91: warning: comparing floating point with == or != is unsafe [-Wfloat-equal]
+  642 |     return mix == s.ringMix && envA == s.envA && envD == s.envD && envS == s.envS && envR == s.envR && outputDb == s.outputDb;
+      |                                                                                      ~~~~ ^  ~~~~~~
+/Users/runner/work/triad/triad/SoundStitch/Source/Engine.cpp:642:113: warning: comparing floating point with == or != is unsafe [-Wfloat-equal]
+  642 |     return mix == s.ringMix && envA == s.envA && envD == s.envD && envS == s.envS && envR == s.envR && outputDb == s.outputDb;
+      |                                                                                                        ~~~~~~~~ ^  ~~~~~~~~~~
+/Users/runner/work/triad/triad/SoundStitch/Source/Engine.cpp:815:54: warning: declaration shadows a local variable [-Wshadow-uncaptured-local]
+  815 |         auto shape = [sr] (juce::AudioBuffer<float>& b, int from, int len, const Adsr& e)
+      |                                                      ^
+/Users/runner/work/triad/triad/SoundStitch/Source/Engine.cpp:678:63: note: previous declaration is here
+  678 | juce::AudioBuffer<float> render (const Sound& a, const Sound& b, const Settings& s, double sr, RenderInfo* info)
+      |                                                               ^
+In file included from /Users/runner/work/triad/triad/SoundStitch/Source/Triad/Look.cpp:2:
+/Users/runner/work/triad/triad/SoundStitch/Source/Triad/Theme.h:14:17: warning: declaration shadows a variable in namespace 'triad::ui' [-Wshadow]
+   14 |     enum Role { background = 0, panels, buttons, grids, gridLines, text, accent, timeLine, volumeLine, numRoles };
+      |                 ^
+/Users/runner/work/triad/triad/SoundStitch/Source/Triad/UiCommon.h:50:28: note: previous declaration is here
+   50 | inline const juce::Colour& background = currentPalette.background, & panel = currentPalette.panel,
+      |                            ^
+In file included from /Users/runner/work/triad/triad/SoundStitch/Source/Triad/Look.cpp:2:
+/Users/runner/work/triad/triad/SoundStitch/Source/Triad/Theme.h:14:74: warning: declaration shadows a variable in namespace 'triad::ui' [-Wshadow]
+   14 |     enum Role { background = 0, panels, buttons, grids, gridLines, text, accent, timeLine, volumeLine, numRoles };
+      |                                                                          ^
+/Users/runner/work/triad/triad/SoundStitch/Source/Triad/UiCommon.h:53:61: note: previous declaration is here
+   53 |                         & ledColour = currentPalette.led, & accent = currentPalette.accent,
+      |                                                             ^
+7 warnings generated.
+[ 35%] Building CXX object CMakeFiles/SoundStitch.dir/Source/Triad/Theme.cpp.o
+2 warnings generated.
+[ 37%] Building CXX object CMakeFiles/SoundStitch.dir/Source/Triad/Settings.cpp.o
+[ 38%] Building CXX object CMakeFiles/SoundStitch.dir/Source/Ui.cpp.o
+[ 40%] Building CXX object CMakeFiles/SoundStitch.dir/Source/NightIcons.cpp.o
+In file included from /Users/runner/work/triad/triad/SoundStitch/Source/Triad/Theme.cpp:1:
+/Users/runner/work/triad/triad/SoundStitch/Source/Triad/Theme.h:14:17: warning: declaration shadows a variable in namespace 'triad::ui' [-Wshadow]
+   14 |     enum Role { background = 0, panels, buttons, grids, gridLines, text, accent, timeLine, volumeLine, numRoles };
+      |                 ^
+/Users/runner/work/triad/triad/SoundStitch/Source/Triad/UiCommon.h:50:28: note: previous declaration is here
+   50 | inline const juce::Colour& background = currentPalette.background, & panel = currentPalette.panel,
+      |                            ^
+In file included from /Users/runner/work/triad/triad/SoundStitch/Source/Triad/Theme.cpp:1:
+/Users/runner/work/triad/triad/SoundStitch/Source/Triad/Theme.h:14:74: warning: declaration shadows a variable in namespace 'triad::ui' [-Wshadow]
+   14 |     enum Role { background = 0, panels, buttons, grids, gridLines, text, accent, timeLine, volumeLine, numRoles };
+      |                                                                          ^
+/Users/runner/work/triad/triad/SoundStitch/Source/Triad/UiCommon.h:53:61: note: previous declaration is here
+   53 |                         & ledColour = currentPalette.led, & accent = currentPalette.accent,
+      |                                                             ^
+In file included from /Users/runner/work/triad/triad/SoundStitch/Source/Ui.cpp:1:
+In file included from /Users/runner/work/triad/triad/SoundStitch/Source/Ui.h:5:
+/Users/runner/work/triad/triad/SoundStitch/Source/Triad/Theme.h:14:17: warning: declaration shadows a variable in namespace 'triad::ui' [-Wshadow]
+   14 |     enum Role { background = 0, panels, buttons, grids, gridLines, text, accent, timeLine, volumeLine, numRoles };
+      |                 ^
+/Users/runner/work/triad/triad/SoundStitch/Source/Triad/UiCommon.h:50:28: note: previous declaration is here
+   50 | inline const juce::Colour& background = currentPalette.background, & panel = currentPalette.panel,
+      |                            ^
+In file included from /Users/runner/work/triad/triad/SoundStitch/Source/Ui.cpp:1:
+In file included from /Users/runner/work/triad/triad/SoundStitch/Source/Ui.h:5:
+/Users/runner/work/triad/triad/SoundStitch/Source/Triad/Theme.h:14:74: warning: declaration shadows a variable in namespace 'triad::ui' [-Wshadow]
+   14 |     enum Role { background = 0, panels, buttons, grids, gridLines, text, accent, timeLine, volumeLine, numRoles };
+      |                                                                          ^
+/Users/runner/work/triad/triad/SoundStitch/Source/Triad/UiCommon.h:53:61: note: previous declaration is here
+   53 |                         & ledColour = currentPalette.led, & accent = currentPalette.accent,
+      |                                                             ^
+/Users/runner/work/triad/triad/SoundStitch/Source/Ui.cpp:74:21: warning: missing field 'page' initializer [-Wmissing-field-initializers]
+   74 |         { "Classic" },
+      |                     ^
+/Users/runner/work/triad/triad/SoundStitch/Source/Ui.cpp:426:10: warning: declaration shadows a field of 'ss::ui::ArcKnob' [-Wshadow]
+  426 |     auto valueArea = r.removeFromBottom (15.0f);
+      |          ^
+/Users/runner/work/triad/triad/SoundStitch/Source/Ui.h:126:28: note: previous declaration is here
+  126 |     juce::Rectangle<float> valueArea;   // where the value is drawn (the typing box goes there)
+      |                            ^
+/Users/runner/work/triad/triad/SoundStitch/Source/Ui.cpp:1317:41: warning: comparing floating point with == or != is unsafe [-Wfloat-equal]
+ 1317 |             same = monoData[(size_t) i] == monoAt (a, i);
+      |                    ~~~~~~~~~~~~~~~~~~~~ ^  ~~~~~~~~~~~~~
+/Users/runner/work/triad/triad/SoundStitch/Source/Ui.cpp:1484:43: warning: comparing floating point with == or != is unsafe [-Wfloat-equal]
+ 1484 |         g.setColour (line().withAlpha (db == -6.0f ? 0.55f : 0.3f));
+      |                                        ~~ ^  ~~~~~
+In file included from /Users/runner/work/triad/triad/SoundStitch/Source/NightIcons.cpp:1:
+In file included from /Users/runner/work/triad/triad/SoundStitch/Source/NightIcons.h:2:
+In file included from /Users/runner/work/triad/triad/SoundStitch/Source/Ui.h:5:
+/Users/runner/work/triad/triad/SoundStitch/Source/Triad/Theme.h:14:17: warning: declaration shadows a variable in namespace 'triad::ui' [-Wshadow]
+   14 |     enum Role { background = 0, panels, buttons, grids, gridLines, text, accent, timeLine, volumeLine, numRoles };
+      |                 ^
+/Users/runner/work/triad/triad/SoundStitch/Source/Triad/UiCommon.h:50:28: note: previous declaration is here
+   50 | inline const juce::Colour& background = currentPalette.background, & panel = currentPalette.panel,
+      |                            ^
+In file included from /Users/runner/work/triad/triad/SoundStitch/Source/NightIcons.cpp:1:
+In file included from /Users/runner/work/triad/triad/SoundStitch/Source/NightIcons.h:2:
+In file included from /Users/runner/work/triad/triad/SoundStitch/Source/Ui.h:5:
+/Users/runner/work/triad/triad/SoundStitch/Source/Triad/Theme.h:14:74: warning: declaration shadows a variable in namespace 'triad::ui' [-Wshadow]
+   14 |     enum Role { background = 0, panels, buttons, grids, gridLines, text, accent, timeLine, volumeLine, numRoles };
+      |                                                                          ^
+/Users/runner/work/triad/triad/SoundStitch/Source/Triad/UiCommon.h:53:61: note: previous declaration is here
+   53 |                         & ledColour = currentPalette.led, & accent = currentPalette.accent,
+      |                                                             ^
+/Users/runner/work/triad/triad/SoundStitch/Source/Ui.cpp:22:28: warning: unused function 'iSemi' [-Wunused-function]
+   22 | const juce::Typeface::Ptr& iSemi()      { static auto f = face (BinaryData::InterSemiBold_otf, BinaryData::InterSemiBold_otfSize); return f; }
+      |                            ^~~~~
+/Users/runner/work/triad/triad/SoundStitch/Source/NightIcons.cpp:14:90: warning: implicit conversion changes signedness: 'int' to 'unsigned int' [-Wsign-conversion]
+   14 | float hash01 (int i, int seed) { unsigned h = (unsigned) (i * 2654435761u) ^ (unsigned) (seed * 40503u); h ^= h >> 13; h *= 0x5bd1e995u; h ^= h >> 15; return (float) (h % 10000u) / 10000.0f; }
+      |                                                                                          ^~~~ ~
+/Users/runner/work/triad/triad/SoundStitch/Source/NightIcons.cpp:14:59: warning: implicit conversion changes signedness: 'int' to 'unsigned int' [-Wsign-conversion]
+   14 | float hash01 (int i, int seed) { unsigned h = (unsigned) (i * 2654435761u) ^ (unsigned) (seed * 40503u); h ^= h >> 13; h *= 0x5bd1e995u; h ^= h >> 15; return (float) (h % 10000u) / 10000.0f; }
+      |                                                           ^ ~
+2 warnings generated.
+[ 42%] Building CXX object CMakeFiles/SoundStitch.dir/Source/Panels.cpp.o
+/Users/runner/work/triad/triad/SoundStitch/Source/NightIcons.cpp:31:12: warning: unused function 'waveP' [-Wunused-function]
+   31 | juce::Path waveP (float x0, float x1, float y, float amp, float cycles, float fade = 0.0f, float phase = 0.0f)
+      |            ^~~~~
+5 warnings generated.
+[ 44%] Building CXX object CMakeFiles/SoundStitch.dir/Source/PluginEditor.cpp.o
+7 warnings generated.
+[ 45%] Building CXX object CMakeFiles/SoundStitch.dir/Source/PluginProcessor.cpp.o
+In file included from /Users/runner/work/triad/triad/SoundStitch/Source/Panels.cpp:1:
+In file included from /Users/runner/work/triad/triad/SoundStitch/Source/Panels.h:2:
+In file included from /Users/runner/work/triad/triad/SoundStitch/Source/Ui.h:5:
+/Users/runner/work/triad/triad/SoundStitch/Source/Triad/Theme.h:14:17: warning: declaration shadows a variable in namespace 'triad::ui' [-Wshadow]
+   14 |     enum Role { background = 0, panels, buttons, grids, gridLines, text, accent, timeLine, volumeLine, numRoles };
+      |                 ^
+/Users/runner/work/triad/triad/SoundStitch/Source/Triad/UiCommon.h:50:28: note: previous declaration is here
+   50 | inline const juce::Colour& background = currentPalette.background, & panel = currentPalette.panel,
+      |                            ^
+In file included from /Users/runner/work/triad/triad/SoundStitch/Source/Panels.cpp:1:
+In file included from /Users/runner/work/triad/triad/SoundStitch/Source/Panels.h:2:
+In file included from /Users/runner/work/triad/triad/SoundStitch/Source/Ui.h:5:
+/Users/runner/work/triad/triad/SoundStitch/Source/Triad/Theme.h:14:74: warning: declaration shadows a variable in namespace 'triad::ui' [-Wshadow]
+   14 |     enum Role { background = 0, panels, buttons, grids, gridLines, text, accent, timeLine, volumeLine, numRoles };
+      |                                                                          ^
+/Users/runner/work/triad/triad/SoundStitch/Source/Triad/UiCommon.h:53:61: note: previous declaration is here
+   53 |                         & ledColour = currentPalette.led, & accent = currentPalette.accent,
+      |                                                             ^
+In file included from /Users/runner/work/triad/triad/SoundStitch/Source/PluginEditor.cpp:1:
+In file included from /Users/runner/work/triad/triad/SoundStitch/Source/PluginEditor.h:2:
+In file included from /Users/runner/work/triad/triad/SoundStitch/Source/Panels.h:2:
+In file included from /Users/runner/work/triad/triad/SoundStitch/Source/Ui.h:5:
+/Users/runner/work/triad/triad/SoundStitch/Source/Triad/Theme.h:14:17: warning: declaration shadows a variable in namespace 'triad::ui' [-Wshadow]
+   14 |     enum Role { background = 0, panels, buttons, grids, gridLines, text, accent, timeLine, volumeLine, numRoles };
+      |                 ^
+/Users/runner/work/triad/triad/SoundStitch/Source/Triad/UiCommon.h:50:28: note: previous declaration is here
+   50 | inline const juce::Colour& background = currentPalette.background, & panel = currentPalette.panel,
+      |                            ^
+In file included from /Users/runner/work/triad/triad/SoundStitch/Source/PluginEditor.cpp:1:
+In file included from /Users/runner/work/triad/triad/SoundStitch/Source/PluginEditor.h:2:
+In file included from /Users/runner/work/triad/triad/SoundStitch/Source/Panels.h:2:
+In file included from /Users/runner/work/triad/triad/SoundStitch/Source/Ui.h:5:
+/Users/runner/work/triad/triad/SoundStitch/Source/Triad/Theme.h:14:74: warning: declaration shadows a variable in namespace 'triad::ui' [-Wshadow]
+   14 |     enum Role { background = 0, panels, buttons, grids, gridLines, text, accent, timeLine, volumeLine, numRoles };
+      |                                                                          ^
+/Users/runner/work/triad/triad/SoundStitch/Source/Triad/UiCommon.h:53:61: note: previous declaration is here
+   53 |                         & ledColour = currentPalette.led, & accent = currentPalette.accent,
+      |                                                             ^
+/Users/runner/work/triad/triad/SoundStitch/Source/Panels.cpp:1127:19: warning: declaration shadows a local variable [-Wshadow]
+ 1127 |         const int tagW = (int) nightui::choiceWidth (lookText (autoTag.getButtonText()), 14.0f);
+      |                   ^
+/Users/runner/work/triad/triad/SoundStitch/Source/Panels.cpp:1107:15: note: previous declaration is here
+ 1107 |     const int tagW = juce::GlyphArrangement::getStringWidthInt (mono (11.5f), autoTag.getButtonText()) + 18;
+      |               ^
+/Users/runner/work/triad/triad/SoundStitch/Source/PluginEditor.cpp:334:77: warning: missing field 'setSimple' initializer [-Wmissing-field-initializers]
+  334 |     : juce::AudioProcessorEditor (p), proc (p), ctx { p, {}, {}, {}, {}, {} }
+      |                                                                             ^
+/Users/runner/work/triad/triad/SoundStitch/Source/Panels.cpp:2374:16: warning: declaration shadows a local variable [-Wshadow]
+ 2374 |     for (auto* c : std::initializer_list<juce::Component*> { &voices, &glideMode, &mpeSel, &slide }) addAndMakeVisible (*c);
+      |                ^
+/Users/runner/work/triad/triad/SoundStitch/Source/Panels.cpp:2342:44: note: previous declaration is here
+ 2342 | InstrumentStrip::InstrumentStrip (Context& c) : ctx (c),
+      |                                            ^
+/Users/runner/work/triad/triad/SoundStitch/Source/Panels.cpp:3135:69: warning: missing field 'colour' initializer [-Wmissing-field-initializers]
+ 3135 |         hitWave.fades.push_back ({ cut + half - f, cut + half, true });
+      |                                                                     ^
+/Users/runner/work/triad/triad/SoundStitch/Source/Panels.cpp:3143:73: warning: missing field 'colour' initializer [-Wmissing-field-initializers]
+ 3143 |         bodyWave.fades.push_back ({ start - x / 2, start + x / 2, false });
+      |                                                                         ^
+/Users/runner/work/triad/triad/SoundStitch/Source/Panels.cpp:3268:16: warning: declaration shadows a local variable [-Wshadow]
+ 3268 |     for (auto* c : std::initializer_list<juce::Component*> { &chooseFolder, &resetFolder, &signature, &signOn, &autoAlways }) addAndMakeVisible (*c);
+      |                ^
+/Users/runner/work/triad/triad/SoundStitch/Source/Panels.cpp:3217:44: note: previous declaration is here
+ 3217 | SettingsOverlay::SettingsOverlay (Context& c, std::function<void (float)> s, std::function<void()> te)
+      |                                            ^
+/Users/runner/work/triad/triad/SoundStitch/Source/Panels.cpp:3277:16: warning: declaration shadows a local variable [-Wshadow]
+ 3277 |     for (auto* c : std::initializer_list<juce::Component*> { &quality, &hq }) addAndMakeVisible (*c);
+      |                ^
+/Users/runner/work/triad/triad/SoundStitch/Source/Panels.cpp:3217:44: note: previous declaration is here
+ 3217 | SettingsOverlay::SettingsOverlay (Context& c, std::function<void (float)> s, std::function<void()> te)
+      |                                            ^
+In file included from /Users/runner/work/triad/triad/SoundStitch/Source/PluginProcessor.cpp:3:
+In file included from /Users/runner/work/triad/triad/SoundStitch/Source/PluginEditor.h:2:
+In file included from /Users/runner/work/triad/triad/SoundStitch/Source/Panels.h:2:
+In file included from /Users/runner/work/triad/triad/SoundStitch/Source/Ui.h:5:
+/Users/runner/work/triad/triad/SoundStitch/Source/Triad/Theme.h:14:17: warning: declaration shadows a variable in namespace 'triad::ui' [-Wshadow]
+   14 |     enum Role { background = 0, panels, buttons, grids, gridLines, text, accent, timeLine, volumeLine, numRoles };
+      |                 ^
+/Users/runner/work/triad/triad/SoundStitch/Source/Triad/UiCommon.h:50:28: note: previous declaration is here
+   50 | inline const juce::Colour& background = currentPalette.background, & panel = currentPalette.panel,
+      |                            ^
+In file included from /Users/runner/work/triad/triad/SoundStitch/Source/PluginProcessor.cpp:3:
+In file included from /Users/runner/work/triad/triad/SoundStitch/Source/PluginEditor.h:2:
+In file included from /Users/runner/work/triad/triad/SoundStitch/Source/Panels.h:2:
+In file included from /Users/runner/work/triad/triad/SoundStitch/Source/Ui.h:5:
+/Users/runner/work/triad/triad/SoundStitch/Source/Triad/Theme.h:14:74: warning: declaration shadows a variable in namespace 'triad::ui' [-Wshadow]
+   14 |     enum Role { background = 0, panels, buttons, grids, gridLines, text, accent, timeLine, volumeLine, numRoles };
+      |                                                                          ^
+/Users/runner/work/triad/triad/SoundStitch/Source/Triad/UiCommon.h:53:61: note: previous declaration is here
+   53 |                         & ledColour = currentPalette.led, & accent = currentPalette.accent,
+      |                                                             ^
+/Users/runner/work/triad/triad/SoundStitch/Source/PluginProcessor.cpp:245:24: warning: declaration shadows a local variable [-Wshadow]
+  245 |             for (auto* v : { &p.a, &p.b, &p.ring })
+      |                        ^
+/Users/runner/work/triad/triad/SoundStitch/Source/PluginProcessor.cpp:209:9: note: previous declaration is here
+  209 |     int v;
+      |         ^
+/Users/runner/work/triad/triad/SoundStitch/Source/PluginProcessor.cpp:277:23: warning: declaration shadows a local variable [-Wshadow]
+  277 |             for (auto v : mono) pk = juce::jmax (pk, std::abs (v));
+      |                       ^
+/Users/runner/work/triad/triad/SoundStitch/Source/PluginProcessor.cpp:209:9: note: previous declaration is here
+  209 |     int v;
+      |         ^
+/Users/runner/work/triad/triad/SoundStitch/Source/PluginProcessor.cpp:438:71: warning: implicit conversion loses floating-point precision: 'double' to 'float' [-Wimplicit-float-conversion]
+  438 |             for (auto& f : voices) if (! f.on()) { f = v; fadeOut (f, 0.004); break; }
+      |                                                           ~~~~~~~     ^~~~~
+/Users/runner/work/triad/triad/SoundStitch/Source/PluginProcessor.cpp:471:106: warning: implicit conversion loses floating-point precision: 'double' to 'float' [-Wimplicit-float-conversion]
+  471 |             if (mode != 0) for (auto& v : voices) if (v.on() && ! v.preview && v.stage != 5) fadeOut (v, 0.004);   // MONO: one note at a time
+      |                                                                                              ~~~~~~~     ^~~~~
+/Users/runner/work/triad/triad/SoundStitch/Source/PluginProcessor.cpp:488:39: warning: implicit conversion loses floating-point precision: 'double' to 'float' [-Wimplicit-float-conversion]
+  488 |                 else { fadeOut (*cur, 0.004); startVoice (back, cur->vel, channel, false); }
+      |                        ~~~~~~~        ^~~~~
+/Users/runner/work/triad/triad/SoundStitch/Source/PluginProcessor.cpp:501:56: warning: implicit conversion loses floating-point precision: 'double' to 'float' [-Wimplicit-float-conversion]
+  501 |         for (auto& v : voices) if (v.on()) fadeOut (v, 0.004);
+      |                                            ~~~~~~~     ^~~~~
+/Users/runner/work/triad/triad/SoundStitch/Source/PluginProcessor.cpp:504:89: warning: implicit conversion loses floating-point precision: 'double' to 'float' [-Wimplicit-float-conversion]
+  504 |     if (previewStop.exchange (false)) for (auto& v : voices) if (v.preview) fadeOut (v, 0.02);
+      |                                                                             ~~~~~~~     ^~~~
+/Users/runner/work/triad/triad/SoundStitch/Source/PluginProcessor.cpp:574:114: warning: implicit conversion loses floating-point precision: 'double' to 'float' [-Wimplicit-float-conversion]
+  574 |         else if (msg.isAllNotesOff() || msg.isAllSoundOff()) { heldCount = 0; for (auto& v : voices) fadeOut (v, 0.005); }
+      |                                                                                                      ~~~~~~~     ^~~~~
+10 warnings generated.
+[ 47%] Building CXX object CMakeFiles/SoundStitch.dir/Source/MacKeysOther.cpp.o
+3 warnings generated.
+[ 49%] Building CXX object CMakeFiles/SoundStitch.dir/Source/MacKeys.mm.o
+[ 50%] Building CXX object CMakeFiles/SoundStitch.dir/deps/JUCE/modules/juce_audio_processors/juce_audio_processors.mm.o
+[ 52%] Building CXX object CMakeFiles/SoundStitch.dir/deps/JUCE/modules/juce_gui_extra/juce_gui_extra.mm.o
+[ 54%] Building CXX object CMakeFiles/SoundStitch.dir/deps/JUCE/modules/juce_gui_basics/juce_gui_basics.mm.o
+In file included from /Users/runner/work/triad/triad/SoundStitch/deps/JUCE/modules/juce_gui_basics/juce_gui_basics.mm:35:
+/Users/runner/work/triad/triad/SoundStitch/deps/JUCE/modules/juce_gui_basics/juce_gui_basics.cpp:61:2: warning: This version of JUCE does not use the splash screen, the flag JUCE_DISPLAY_SPLASH_SCREEN is ignored [-W#pragma-messages]
+   61 |  JUCE_COMPILER_WARNING ("This version of JUCE does not use the splash screen, the flag JUCE_DISPLAY_SPLASH_SCREEN is ignored")
+      |  ^
+/Users/runner/work/triad/triad/SoundStitch/deps/JUCE/modules/juce_core/system/juce_PlatformDefs.h:292:38: note: expanded from macro 'JUCE_COMPILER_WARNING'
+  292 |  #define JUCE_COMPILER_WARNING(msg)  _Pragma (JUCE_STRINGIFY (message (msg)))
+      |                                      ^
+<scratch space>:124:2: note: expanded from here
+  124 |  message ("This version of JUCE does not use the splash screen, the flag JUCE_DISPLAY_SPLASH_SCREEN is ignored")
+      |  ^
+[ 55%] Building CXX object CMakeFiles/SoundStitch.dir/deps/JUCE/modules/juce_graphics/juce_graphics_Harfbuzz.cpp.o
+8 warnings generated.
+[ 57%] Building C object CMakeFiles/SoundStitch.dir/deps/JUCE/modules/juce_graphics/juce_graphics_Sheenbidi.c.o
+[ 59%] Building CXX object CMakeFiles/SoundStitch.dir/deps/JUCE/modules/juce_graphics/juce_graphics.mm.o
+[ 61%] Building CXX object CMakeFiles/SoundStitch.dir/deps/JUCE/modules/juce_events/juce_events.mm.o
+[ 62%] Building CXX object CMakeFiles/SoundStitch.dir/deps/JUCE/modules/juce_core/juce_core_CompilationTime.cpp.o
+[ 64%] Building CXX object CMakeFiles/SoundStitch.dir/deps/JUCE/modules/juce_core/juce_core.mm.o
+1 warning generated.
+[ 66%] Building CXX object CMakeFiles/SoundStitch.dir/deps/JUCE/modules/juce_data_structures/juce_data_structures.mm.o
+[ 67%] Building CXX object CMakeFiles/SoundStitch.dir/deps/JUCE/modules/juce_audio_processors_headless/juce_audio_processors_headless_ara.cpp.o
+[ 69%] Building CXX object CMakeFiles/SoundStitch.dir/deps/JUCE/modules/juce_audio_processors_headless/juce_audio_processors_headless_lv2_libs.cpp.o
+[ 71%] Building CXX object CMakeFiles/SoundStitch.dir/deps/JUCE/modules/juce_audio_processors_headless/juce_audio_processors_headless.mm.o
+[ 72%] Building CXX object CMakeFiles/SoundStitch.dir/deps/JUCE/modules/juce_audio_basics/juce_audio_basics.mm.o
+[ 74%] Building CXX object CMakeFiles/SoundStitch.dir/deps/JUCE/modules/juce_audio_formats/juce_audio_formats.mm.o
+[ 76%] Building CXX object CMakeFiles/SoundStitch.dir/deps/JUCE/modules/juce_dsp/juce_dsp.mm.o
+[ 77%] Linking CXX static library "SoundStitch_artefacts/Release/libSound Stitch V10_SharedCode.a"
+[ 77%] Built target SoundStitch
+[ 79%] Generating SoundStitch_artefacts/JuceLibraryCode/SoundStitch_VST3/PkgInfo
+[ 83%] Building CXX object CMakeFiles/SoundStitch_VST3.dir/deps/JUCE/modules/juce_audio_plugin_client/juce_audio_plugin_client_Standalone.cpp.o
+[ 83%] Building CXX object CMakeFiles/SoundStitch_VST3.dir/deps/JUCE/modules/juce_audio_plugin_client/juce_audio_plugin_client_ARA.cpp.o
+[ 84%] Building CXX object CMakeFiles/SoundStitch_VST3.dir/deps/JUCE/modules/juce_audio_plugin_client/juce_audio_plugin_client_AAX_utils.cpp.o
+[ 86%] Building CXX object CMakeFiles/SoundStitch_VST3.dir/deps/JUCE/modules/juce_audio_plugin_client/juce_audio_plugin_client_Unity.cpp.o
+[ 88%] Building CXX object CMakeFiles/SoundStitch_VST3.dir/deps/JUCE/modules/juce_audio_plugin_client/juce_audio_plugin_client_AAX.mm.o
+[ 89%] Building CXX object CMakeFiles/SoundStitch_VST3.dir/deps/JUCE/modules/juce_audio_plugin_client/juce_audio_plugin_client_AU_1.mm.o
+[ 91%] Building CXX object CMakeFiles/SoundStitch_VST3.dir/deps/JUCE/modules/juce_audio_plugin_client/juce_audio_plugin_client_AU_2.mm.o
+[ 93%] Building CXX object CMakeFiles/SoundStitch_VST3.dir/deps/JUCE/modules/juce_audio_plugin_client/juce_audio_plugin_client_AUv3.mm.o
+[ 94%] Building CXX object CMakeFiles/SoundStitch_VST3.dir/deps/JUCE/modules/juce_audio_plugin_client/juce_audio_plugin_client_LV2.mm.o
+[ 96%] Building CXX object CMakeFiles/SoundStitch_VST3.dir/deps/JUCE/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST2.mm.o
+[ 98%] Building CXX object CMakeFiles/SoundStitch_VST3.dir/deps/JUCE/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.mm.o
+[100%] Linking CXX CFBundle shared module "SoundStitch_artefacts/Release/VST3/Sound Stitch V10.vst3/Contents/MacOS/Sound Stitch V10"
+/Users/runner/work/triad/triad/SoundStitch/build-mac/SoundStitch_artefacts/Release/VST3/Sound Stitch V10.vst3: code has no resources but signature indicates they must be present
+-- Replacing invalid signature with ad-hoc signature
+/Users/runner/work/triad/triad/SoundStitch/build-mac/SoundStitch_artefacts/Release/VST3/Sound Stitch V10.vst3: replacing existing signature
+removing moduleinfo.json
+creating /Users/runner/work/triad/triad/SoundStitch/build-mac/SoundStitch_artefacts/Release/VST3/Sound Stitch V10.vst3
+[100%] Built target SoundStitch_VST3
+[ 26%] Built target SoundStitchFonts
+[ 77%] Built target SoundStitch
+[ 78%] Generating SoundStitch_artefacts/JuceLibraryCode/SoundStitch_AU/PkgInfo
+[ 82%] Building CXX object CMakeFiles/SoundStitch_AU.dir/deps/JUCE/modules/juce_audio_plugin_client/juce_audio_plugin_client_AAX_utils.cpp.o
+[ 82%] Building CXX object CMakeFiles/SoundStitch_AU.dir/deps/JUCE/modules/juce_audio_plugin_client/juce_audio_plugin_client_ARA.cpp.o
+[ 84%] Building CXX object CMakeFiles/SoundStitch_AU.dir/deps/JUCE/modules/juce_audio_plugin_client/juce_audio_plugin_client_Standalone.cpp.o
+[ 85%] Building CXX object CMakeFiles/SoundStitch_AU.dir/deps/JUCE/modules/juce_audio_plugin_client/juce_audio_plugin_client_Unity.cpp.o
+[ 89%] Building CXX object CMakeFiles/SoundStitch_AU.dir/deps/JUCE/modules/juce_audio_plugin_client/juce_audio_plugin_client_AU_1.mm.o
+[ 89%] Building CXX object CMakeFiles/SoundStitch_AU.dir/deps/JUCE/modules/juce_audio_plugin_client/juce_audio_plugin_client_AAX.mm.o
+[ 91%] Building CXX object CMakeFiles/SoundStitch_AU.dir/deps/JUCE/modules/juce_audio_plugin_client/juce_audio_plugin_client_AU_2.mm.o
+[ 92%] Building CXX object CMakeFiles/SoundStitch_AU.dir/deps/JUCE/modules/juce_audio_plugin_client/juce_audio_plugin_client_AUv3.mm.o
+[ 94%] Building CXX object CMakeFiles/SoundStitch_AU.dir/deps/JUCE/modules/juce_audio_plugin_client/juce_audio_plugin_client_LV2.mm.o
+[ 96%] Building CXX object CMakeFiles/SoundStitch_AU.dir/deps/JUCE/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST2.mm.o
+[ 98%] Building CXX object CMakeFiles/SoundStitch_AU.dir/deps/JUCE/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.mm.o
+[100%] Linking CXX CFBundle shared module "SoundStitch_artefacts/Release/AU/Sound Stitch V10.component/Contents/MacOS/Sound Stitch V10"
+[100%] Built target SoundStitch_AU
+
+==> Preparing the plug-in bundles
+/Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/strip: warning: changes being made to the file will invalidate the code signature in: /Users/runner/work/triad/triad/SoundStitch/build-mac/pkg/vst3-root/Library/Audio/Plug-Ins/VST3/Sound Stitch V10.vst3/Contents/MacOS/Sound Stitch V10
+/Users/runner/work/triad/triad/SoundStitch/build-mac/pkg/vst3-root/Library/Audio/Plug-Ins/VST3/Sound Stitch V10.vst3: replacing existing signature
+  Sound Stitch V10.vst3: arm64, 13M, ad-hoc signed
+/Users/runner/work/triad/triad/SoundStitch/build-mac/pkg/au-root/Library/Audio/Plug-Ins/Components/Sound Stitch V10.component: replacing existing signature
+  Sound Stitch V10.component: arm64, 13M, ad-hoc signed
+
+==> Building the installer package
+
+==> Verifying the installer contents
+  SoundStitch-VST3.pkg -> /Library/Audio/Plug-Ins/VST3/Sound Stitch V10.vst3 (arm64, signature OK)
+  SoundStitch-AU.pkg -> /Library/Audio/Plug-Ins/Components/Sound Stitch V10.component (arm64, signature OK)
+
+Done: /Users/runner/work/triad/triad/SoundStitch/Installer/Sound-Stitch-V10-macOS-AppleSilicon.pkg (11M)

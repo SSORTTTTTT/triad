@@ -1,0 +1,230 @@
+Analysis
+  ok    kick onset found (1000, expected ~1000)
+  ok    kick transient length 3.4 ms
+  ok    808 pitch 46.25 Hz = F#1
+  ok    808 onset found (500)
+  ok    a 0.14 s hi-hat gets no note (read 0.0 Hz at 0.00, 29033.5 crossings/s)
+  ok    a 0.60 s hi-hat gets no note (read 0.0 Hz at 0.00, 29433.3 crossings/s)
+  ok    the kick keeps its note when it has one
+  ok    a 140 ms blend keeps attack, decay and release in order (2.0 / 41.4 / 41.4 ms)
+  ok    a long blend keeps the envelope's own times
+  ok    808 body starts on a zero crossing
+  ok    second 808 pitch 61.74 Hz = B1
+Stitching
+  ok    result has the body (1.13 s)
+  ok    rendered in 33.9 ms
+  ok    body tuned to a C: 65.40 Hz = C2 (shift 6.00 st)
+  ok    no click at the seam (jump 0.0122 vs body 0.0088)
+  ok    result is clean (no NaN)
+  ok    body starts after its 2 ms click (9.0 ms)
+  ok    hit kept 15.3 ms
+  ok    swap A / B renders
+  ok    manual semitones used
+  ok    sub from A, mid from B renders
+  ok    one sound only renders
+  ok    VOLUME B +6 dB doubles the body (2.00x)
+  ok    polarity flip on B turns the body upside down
+  ok    RELEASE 12 ms ends the hit at 12.0 ms
+  ok    body starts after a 12 ms release (18.8 ms)
+  ok    slow ATTACK and low SENSITIVITY still find the hit
+  ok    RELEASE auto value is shown (5.0 ms)
+  ok    fade 200 ms and crossfade 220 ms render cleanly
+  ok    crossfade off: both sides of the splice sit near zero (0.003, 0.003)
+  ok    crossfade off: no click (jump 0.0098 vs body 0.0084)
+  ok    sub and mid A + B blend renders
+  ok    new settings save and load
+  ok    hit detect, volume and polarity save and load
+  ok    BLEND renders (1.50 s, 70.6002 ms)
+  ok    BLEND tunes A to C and B to the same note (A 6.00 st, B 1.00 st)
+  ok    ring mod changes the sound (mix 0 vs mix 100 %)
+  ok    BLEND how RING A x B is clean
+  ok    BLEND how AM is clean
+  ok    BLEND how A x |B| is clean
+  ok    BLEND with one sound renders
+  ok    BLEND start and length per sound
+  ok    BLEND settings save and load
+  ok    BLEND: Sound B's ADSR (sustain 0) takes B out after its decay
+  ok    ADSR shape: attack, decay, sustain, release
+  ok    ADSR on A and B saves and loads
+  ok    octave C2: the body goes to C2 (6.00 st)
+  ok    octave C1: the body goes to C1 (-6.00 st)
+  ok    whole semitones only (6.00 st)
+  ok    AS LOADED: nothing is retuned
+  ok    delete removes the selection
+  ok    silence clears the selection
+  ok    paste inserts at the cursor
+  ok    fade out ends at zero
+  ok    a pasted clip saves and loads
+  ok    a clip from another sample rate is converted
+Effects
+  ok    Splitter L/H exists
+  ok      Splitter L/H (24 dB/oct) 0.58025 ms, peak 0.42
+  ok      Splitter L/H (48 dB/oct) 1.09425 ms, peak 0.48
+  ok    Splitter L/M/H exists
+  ok      Splitter L/M/H (24 dB/oct) 1.90796 ms, peak 0.55
+  ok      Splitter L/M/H (48 dB/oct) 3.81433 ms, peak 0.59
+  ok    Distortion exists
+  ok      Distortion (Tube) 0.448833 ms, peak 0.37
+  ok      Distortion (Hard) 0.208292 ms, peak 0.32
+  ok      Distortion (Diode) 0.374875 ms, peak 0.30
+  ok      Distortion (Fold) 0.36075 ms, peak 0.31
+  ok      Distortion (Rectify) 0.404 ms, peak 0.40
+  ok    Saturation exists
+  ok      Saturation (Tape) 0.570833 ms, peak 0.32
+  ok      Saturation (Tube) 0.543292 ms, peak 0.36
+  ok      Saturation (Transformer) 0.544708 ms, peak 0.33
+  ok    Waveshaper exists
+  ok      Waveshaper (Sine fold) 0.239708 ms, peak 0.37
+  ok      Waveshaper (Chebyshev) 0.0776667 ms, peak 0.10
+  ok      Waveshaper (Asymmetric) 0.358708 ms, peak 0.40
+  ok      Waveshaper (Quantize) 0.0772083 ms, peak 0.32
+  ok    Clipper exists
+  ok      Clipper (Soft) 0.0609167 ms, peak 0.48
+  ok      Clipper (Hard) 0.008375 ms, peak 0.48
+  ok      Clipper (Analog) 0.161583 ms, peak 0.63
+  ok    EQ exists
+  ok      EQ (Stereo) 0.6795 ms, peak 0.36
+  ok      EQ (Mid) 0.353208 ms, peak 0.34
+  ok      EQ (Side) 0.349708 ms, peak 0.33
+  ok    Filter exists
+  ok      Filter (Low pass) 0.400375 ms, peak 0.46
+  ok      Filter (High pass) 0.399375 ms, peak 0.82
+  ok      Filter (Band pass) 0.264458 ms, peak 0.44
+  ok      Filter (Notch) 0.263875 ms, peak 0.71
+  ok    Compressor exists
+  ok      Compressor (Clean) 0.130625 ms, peak 0.42
+  ok      Compressor (Punchy) 0.129375 ms, peak 0.42
+  ok      Compressor (Glue) 0.126458 ms, peak 0.42
+  ok    Multiband exists
+  ok      Multiband (OTT) 2.39504 ms, peak 0.84
+  ok      Multiband (Gentle) 2.29821 ms, peak 0.60
+  ok    Hyper / Dimension exists
+  ok      Hyper / Dimension (Wide) 1.31279 ms, peak 0.26
+  ok      Hyper / Dimension (Classic) 0.790583 ms, peak 0.27
+  ok    Chorus exists
+  ok      Chorus (Classic) 0.581125 ms, peak 0.29
+  ok      Chorus (Wide) 0.870333 ms, peak 0.28
+  ok    Flanger exists
+  ok      Flanger (Classic) 0.287583 ms, peak 0.32
+  ok      Flanger (Through-zero) 0.272792 ms, peak 0.33
+  ok    Phaser exists
+  ok      Phaser (4-stage) 0.923667 ms, peak 0.42
+  ok      Phaser (8-stage) 1.15962 ms, peak 0.41
+  ok    Bode exists
+  ok      Bode (Shift) 22.6304 ms, peak 0.39
+  ok      Bode (Stereo spread) 14.3356 ms, peak 0.40
+  ok    Delay exists
+  ok      Delay (Stereo) 0.204542 ms, peak 0.34
+  ok      Delay (Ping-pong) 0.122583 ms, peak 0.34
+  ok    Reverb exists
+  ok      Reverb (Room) 2.21779 ms, peak 0.65
+  ok      Reverb (Hall) 2.75396 ms, peak 0.66
+  ok      Reverb (Plate) 3.71854 ms, peak 0.66
+  ok    Convolve exists
+  ok      Convolve (Spring) 65.6084 ms, peak 0.47
+  ok      Convolve (Room) 62.4701 ms, peak 0.42
+  ok      Convolve (Plate) 61.7595 ms, peak 0.38
+  ok      Convolve (Metal) 57.3619 ms, peak 0.35
+  ok    Utility exists
+  ok      Utility (Stereo) 0.0127083 ms, peak 0.30
+  ok      Utility (Mono) 0.00804167 ms, peak 0.30
+  ok    empty splitter is flat (-0.00 dB)
+  ok    a band's reverb tail is kept
+  ok    EQ bell cuts 6 dB at 420 Hz (-6.00)
+Saving
+  ok    settings come back
+  ok    chains and splitter bands come back
+  ok    sounds are saved with the project
+  ok    WAV export
+  ok    exported WAV loads again
+Undo and editing
+  ok    a knob change is made
+  ok    undo brings the knob back (one knob move = one step)
+  ok    redo puts it back
+  ok    delete on Sound B shortens it
+  ok    Sound B is analysed again after the edit
+  ok    Cmd+Z undoes the edit
+  ok    Cmd+Z again brings it back (FL Studio style)
+  ok    Cmd+Opt+Z steps further back
+  ok    Cmd+Shift+Z steps forward
+  ok    copy from the combined sound
+  ok    paste on the combined sound adds the clip
+  ok    combined edits stay when a setting changes
+  ok    combined edits are saved with the project
+  ok    undo removes the paste
+Blend colours
+  ok    red + blue mix to purple (hue 296.727)
+  ok    blue + yellow mix to green (hue 107.294)
+  ok    red + yellow mix to orange (hue 27.6923)
+  ok    red + teal (Thomas's A and B) mix to purple (hue 291.31)
+  ok    all A is A's colour, all B is B's
+  ok    BLEND with only A dry: the colour is A's (0.000)
+  ok    BLEND with only B dry: the colour is B's (1.000)
+  ok    BLEND all ring mod: half and half, the mixed colour (0.500)
+  ok    BLEND swap: B x A differs from A x B (AM), and swapping back is the same sound again
+  ok    hit start set by hand is used (29.8 ms for 28.7, on a zero crossing)
+  ok    KEEP is measured from the new start
+  ok    the hit start is saved with the project
+  ok    BLEND keeps its parts for the live preview
+  ok    BLEND live preview = the real render at other Mix / ADSR / Output (worst 0.0000000)
+Null test: export vs playback
+  ok    export (32-bit float) nulls with playback: -200.0 dB left
+  ok    export (24-bit) nulls with playback to the 24-bit floor: -138.5 dB left
+  ok    export (32-bit float) nulls with playback (HQ): -200.0 dB left
+  ok    export (24-bit) nulls with playback to the 24-bit floor (HQ): -138.5 dB left
+  ok    the loud test really goes over 0 dB: 11.0 dB
+  ok    SOFT CLIP (raw peak 11.0 dB, now -0.1 dB): never passes -0.1 dB, the 24-bit export nulls (-138.5 dB)
+  ok    the loud test really goes over 0 dB: 11.0 dB
+  ok    NORMALIZE (raw peak 11.0 dB, now -0.3 dB): peak at -0.3 dB, the 24-bit export nulls (-138.5 dB)
+  ok    the loud test really goes over 0 dB: 11.0 dB
+  ok    OFF (raw peak 11.0 dB, now 11.0 dB): OFF still clips in 24-bit, as the warning says (8.1 dB left)
+  ok    soft clip leaves everything up to -6 dB untouched
+  ok    soft clip rises smoothly and stays under -0.1 dB up to +12 dB in
+Interface
+  ok    processor renders
+  ok    a MIDI note plays the sound
+  ok    editor opens
+  ok    the plug-in opens in the Simple view
+  ok    signature: off by default, added when on (808 x Kick (SSORT)), never twice
+  ok    a taken name gets _2, _3 ... (A x B (SSORT)_3.wav)
+  ok    snapshot /Users/runner/work/triad/triad/ci-ui/SoundStitch-main.png
+  ok    Auto name: 808 - LUV [M8] x BWB WAV 6 808 (4)_2
+  ok    Auto name every sound: follows a new sound (808 - LUV [M8] x Next 808)
+  ok    note names read (C1, f#2, Db1)
+  ok    typed C1: AS LOADED, Sound A shifted to C1 (-7.45 st)
+  ok    a typo changes nothing
+  ok    typed -3: Sound A down 3 semitones
+  ok    typed +2 st: up 2
+  ok    scroll / drag on the key: one semitone a step (+2 -> +3)
+  ok    Cmd+C on the waveform
+  ok    Cmd+V four times adds four copies (3208 samples, one cycle 802)
+  ok    the selection stays where it was, ready for the next paste
+  ok    undo takes the copies back out
+  frame times: first draw 24.07 ms, cached redraw 0.75 ms, drag step 1.79 ms
+  ok    a cached waveform redraw fits a 120 fps frame (0.75 ms < 4 ms)
+  ok    a marker drag step fits a 120 fps frame (1.79 ms < 8.3 ms)
+  ok    snapshot SoundStitch-effects-eq.png
+  ok    snapshot SoundStitch-effects-splitter.png
+  ok    snapshot SoundStitch-seam.png
+  ok    snapshot SoundStitch-select.png
+  ok    snapshot SoundStitch-blend.png
+  ok    snapshot SoundStitch-blend-fx.png
+  ok    snapshot SoundStitch-splitter.png
+  ok    snapshot SoundStitch-settings.png
+  ok    snapshot SoundStitch-empty.png
+  ok    plug-in state comes back (2 KB)
+  ok    808 slide: the overlapping note keeps the sound going (no restart)
+  ok    808 slide: halfway through, the pitch is between the notes (49.62)
+  ok    808 slide: it lands on the new note after the slide time
+  ok    let go of the top note: it slides back to the note still held
+  ok    MONO: a new note restarts the sound, one voice
+  ok    glide: a new note starts at the last one and glides (42.79)
+  ok    pitch bend all the way up with a 12 st range: an octave up
+  ok    POLY: a chord plays every note
+  ok    MPE: the newest note's own channel bends only it (+12 of 48 st)
+  ok    the instrument's settings are saved with the project
+  ok    a long name waits a moment before it slides
+  ok    hovered, a long name slides along (72.0119 px after 2.3 s)
+  ok    let go, it eases back to the start
+  ok    a name that fits never moves
+ALL TESTS PASSED
