@@ -212,6 +212,7 @@ public:
     void paint (juce::Graphics&) override;
     juce::Font font { juce::FontOptions (16.5f) };
     juce::Colour colour { 0xffe8e8ee };
+    juce::Justification fitJustification { juce::Justification::centredRight };   // where a name that fits sits
     float offsetForTests() const noexcept { return offset; }
     void advanceForTests (double seconds) { clockOffset += seconds; timerCallback(); }
 private:

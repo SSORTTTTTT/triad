@@ -1,6 +1,7 @@
 #pragma once
 #include "Ui.h"
 #include "PluginProcessor.h"
+#include "NightIcons.h"
 
 // The panels of Sound Stitch's window (the mockups): Sound A (the hit), the combined sound, Sound B (the body), the
 // export bar, the effects chains with their + menu and effect cards, and the Splitter, Trim and Settings screens.
@@ -105,8 +106,10 @@ public:
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseDown (const juce::MouseEvent&) override;
     void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
     void mouseDoubleClick (const juce::MouseEvent&) override;
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    MarqueeLabel& nameLabelForTests() { return nameLabel; }
     // the key ("F2"): drag it up / down or scroll on it to move the sound by semitones; double-click or right-click to type
     bool draggingKey = false;
     float keyDragStart = 0.0f;
@@ -132,6 +135,8 @@ private:
     WaveView wave;
     FlatButton loadButton { "Replace..." }, zoomOut { "-" }, zoomIn { "+" }, autoTag { "AUTO-CUT" };
     PolarityButton polarity;
+    MarqueeLabel nameLabel;          // night: the file name, right by the icons (a long one slides when hovered)
+    juce::Rectangle<int> nightKey;   // night: where the key sits (fixed: just past where "Set by hand" ends)
     ArcKnob k1, k2, k3, startKnob, volume, attack, release, sensitivity;
     ArcKnob envA, envD, envS, envR;   // BLEND: this sound's ADSR
     std::unique_ptr<juce::FileChooser> chooser;
@@ -263,10 +268,22 @@ public:
     void refresh();
     void paint (juce::Graphics&) override;
     void resized() override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
+    MarqueeLabel& nameLabelForTests() { return nameLabel; }
 private:
     struct DragTile;
+    struct NameBox final : public juce::TextEditor
+    {
+        std::function<void (bool)> onFocus;
+        void focusGained (FocusChangeType t) override { juce::TextEditor::focusGained (t); if (onFocus) onFocus (true); }
+        void focusLost (FocusChangeType t) override { juce::TextEditor::focusLost (t); if (onFocus) onFocus (false); }
+    };
     Context& ctx;
-    juce::TextEditor name;
+    NameBox name;
+    MarqueeLabel nameLabel;   // night: the name shown in the box when it is not being typed in (a long one slides when hovered)
+    ArcKnob knobL, knobR;     // night: Balance (Stitch) or Mix (Blend), and Output, on the left of the bar
+    NightButton exportN { "Export", nightui::exportSound };
     juce::ComboBox format;
     Segmented level { { "SOFT CLIP", "NORMALIZE", "OFF" }, juce::Colour (0xffe8b15c) };
     FlatButton savePreset { "Save preset" }, saveSound { "Save sound..." }, autoName { "Auto" };

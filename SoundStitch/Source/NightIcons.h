@@ -5,7 +5,7 @@
 // hovered (0 = at rest, drawn still); hovered, it animates as in the GIFs.
 namespace ss::ui::nightui
 {
-enum Icon { stitch = 0, blend, fx, instrument, advanced, swap, undo, redo, exportSound, dragDaw };
+enum Icon { stitch = 0, blend, fx, instrument, advanced, swap, undo, redo, exportSound, dragDaw, exportLong };   // exportLong: a longer waveform sloping down
 
 void drawIcon (juce::Graphics&, juce::Rectangle<float>, int icon, juce::Colour, double t);
 void drawLogo (juce::Graphics&, juce::Rectangle<float>);   // the temporary mark: two beams meeting in a point of light

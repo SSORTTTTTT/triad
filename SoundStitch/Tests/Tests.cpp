@@ -5658,7 +5658,8 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                         if (phase == 22)
                         {   // the export name box: a long name (Auto: Sound A x Sound B) slides the same way when hovered
                             const juce::String full = "F1LTHY LUKRATIVE KICK ONE SHOT AVALANCHE x 808 - SKYCORE EXODiA";
-                            frames ("exportnamegif", 360, 700, 70, [&] (juce::Graphics& g2, double t)
+                            for (int ver = 0; ver < 2; ++ver)
+                            frames (ver == 0 ? "exportnamegif" : "exportnamegif2", 480, 720, 70, [&] (juce::Graphics& g2, double t)
                             {
                                 g2.fillAll (page());
                                 { juce::ColourGradient lamp (C.withAlpha (0.10f), 520.0f, 35.0f, C.withAlpha (0.03f), 0.0f, 35.0f, true); g2.setGradientFill (lamp); g2.fillAll(); }   // the bar's soft light
@@ -5691,17 +5692,23 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                                 // Drag to DAW and Export beside it, as on the page
                                 menuCfg.dawIcon (g2, juce::Rectangle<float> (32, 32).withCentre ({ win.getRight() + 100.0f, cy }), text().withAlpha (0.85f), 0.0);
                                 g2.setColour (text()); g2.setFont (body (16.0f, true)); g2.drawText ("Drag to DAW", (int) win.getRight() + 124, (int) cy - 19, 120, 38, juce::Justification::centredLeft);
-                                { auto sv = juce::Rectangle<float> (146, 38).withPosition (win.getRight() + 270.0f, cy - 19); drawGlow (g2, sv.getCentre(), 110.0f, C, 0.3f);
-                                  g2.setColour (C.withAlpha (0.22f)); g2.fillRoundedRectangle (sv, 12.0f);
-                                  menuCfg.saveIcon (g2, juce::Rectangle<float> (48, 48).withCentre ({ sv.getX() + 38, cy }), C.brighter (0.45f), 0.0);
-                                  g2.setColour (C.brighter (0.45f)); g2.setFont (body (15.0f, true)); g2.drawText ("Export", sv.withTrimmedLeft (70).toNearestInt(), juce::Justification::centredLeft); }
-                                const float pin = (float) (ease ((t - 0.4) / 0.6) * (1.0 - ease ((t - hoverOff) / 0.5)));
-                                if (pin > 0.01f)
+                                {   // Export: a bigger icon (it plays while the pointer is over Export, from 11.6 s), the word shifted right
+                                    auto sv = juce::Rectangle<float> (176, 40).withPosition (win.getRight() + 262.0f, cy - 20); drawGlow (g2, sv.getCentre(), 116.0f, C, 0.3f);
+                                    g2.setColour (C.withAlpha (0.22f)); g2.fillRoundedRectangle (sv, 12.0f);
+                                    const double et = t > 11.6 ? t - 11.6 : 0.0;
+                                    nightui::drawIcon (g2, juce::Rectangle<float> (60, 60).withCentre ({ sv.getX() + 46, cy }), ver == 0 ? nightui::exportSound : nightui::exportLong, C.brighter (0.45f), et);
+                                    g2.setColour (C.brighter (0.45f)); g2.setFont (body (15.0f, true)); g2.drawText ("Export", sv.withTrimmedLeft (96).toNearestInt(), juce::Justification::centredLeft);
+                                }
+                                const float pin = (float) (ease ((t - 0.4) / 0.6) * (1.0 - ease ((t - hoverOff) / 0.5))), onExport = (float) ease ((t - 11.1) / 0.5);
+                                if (pin > 0.01f || onExport > 0.01f)
                                 {
-                                    const auto tip = juce::Point<float> (110.0f + 140.0f * (1.0f - pin), 40.0f + 30.0f * (1.0f - pin)); const float h = 16.0f;
+                                    const float a2 = juce::jmax (pin, onExport);
+                                    const auto tip = onExport > 0.01f ? juce::Point<float> (250.0f + (560.0f - 250.0f) * onExport, 70.0f - 30.0f * onExport)
+                                                                      : juce::Point<float> (110.0f + 140.0f * (1.0f - pin), 40.0f + 30.0f * (1.0f - pin)); const float h = 16.0f;
+                                    const float pinA = a2;
                                     juce::Path p; p.startNewSubPath (tip); p.lineTo (tip.x, tip.y + h); p.lineTo (tip.x + h * 0.26f, tip.y + h * 0.75f); p.lineTo (tip.x + h * 0.44f, tip.y + h * 1.08f);
                                     p.lineTo (tip.x + h * 0.58f, tip.y + h * 1.0f); p.lineTo (tip.x + h * 0.42f, tip.y + h * 0.7f); p.lineTo (tip.x + h * 0.72f, tip.y + h * 0.7f); p.closeSubPath();
-                                    g2.setColour (juce::Colours::black.withAlpha (pin)); g2.fillPath (p); g2.setColour (juce::Colours::white.withAlpha (pin)); g2.strokePath (p, juce::PathStrokeType (1.2f));
+                                    g2.setColour (juce::Colours::black.withAlpha (pinA)); g2.fillPath (p); g2.setColour (juce::Colours::white.withAlpha (pinA)); g2.strokePath (p, juce::PathStrokeType (1.2f));
                                 }
                             });
                             return 0;

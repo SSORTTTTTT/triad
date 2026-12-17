@@ -220,6 +220,26 @@ void exportIcon (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, do
     juce::Path ch; ch.startNewSubPath (x1 - hh, y - hh); ch.lineTo (x1, y); ch.lineTo (x1 - hh, y + hh); g.strokePath (ch, strk (w));
 }
 
+// ---- Export, longer: more bars, sloping down from the front (a hit fading out), scrolling within that slope; the arrow glows ----
+void exportLongIcon (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, double t)
+{
+    const int n = 9;
+    const float s = r.getWidth(), w = juce::jmax (1.4f, s * 0.036f), hv = (float) ease (t / 0.3), tt = (float) juce::jmax (0.0, t - 0.3);
+    const auto bb = juce::Rectangle<float> (r.getX() + s * 0.04f, r.getCentreY() - s * 0.25f, s * 0.6f, s * 0.5f);
+    g.setColour (c);
+    for (int i = 0; i < n; ++i)
+    {
+        const float slope = 0.95f - 0.72f * (float) i / (float) (n - 1);   // the progressive slope down
+        const float hgt = t > 0 ? slope * (0.55f + 0.45f * std::abs (std::sin ((float) i * 0.9f - tt * 3.0f))) : slope;
+        g.fillRoundedRectangle (juce::Rectangle<float> (w, juce::jmax (w, bb.getHeight() * hgt)).withCentre ({ bb.getX() + bb.getWidth() * ((float) i + 0.5f) / (float) n, bb.getCentreY() }), w * 0.5f);
+    }
+    if (hv > 0) drawGlow (g, { r.getRight() - s * 0.14f, r.getCentreY() }, s * 0.2f, colC(), 0.35f * hv);
+    const auto ac = c.interpolatedWith (colC().brighter (0.4f), hv);
+    const float x0 = bb.getRight() + s * 0.07f, x1 = r.getRight() - s * 0.04f, y = r.getCentreY(), hh = s * 0.085f, aw = juce::jmax (1.5f, s * 0.042f);
+    g.setColour (ac); g.drawLine (x0, y, x1, y, aw);
+    juce::Path ch; ch.startNewSubPath (x1 - hh, y - hh); ch.lineTo (x1, y); ch.lineTo (x1 - hh, y + hh); g.strokePath (ch, strk (aw));
+}
+
 // ---- Drag to DAW: a cursor drops a clip into the lanes; the lane lights ----
 void dragIcon (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, double t)
 {
@@ -267,6 +287,7 @@ void drawIcon (juce::Graphics& g, juce::Rectangle<float> r, int icon, juce::Colo
         case redo:        undoRedoIcon (g, r, c, true, t); break;
         case exportSound: exportIcon (g, r, c, t); break;
         case dragDaw:     dragIcon (g, r, c, t); break;
+        case exportLong:  exportLongIcon (g, r, c, t); break;
         default: break;
     }
 }

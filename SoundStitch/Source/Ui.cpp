@@ -151,6 +151,7 @@ float mapHue (float h, const float* from, const float* to)
 }
 void backlight (juce::Graphics& g, juce::Component& parent)
 {
+    if (night()) return;   // night: no light behind buttons (the chosen ones carry their own halo)
     // the looks: a soft light behind each button, switch and box (stronger behind a lit one, in its colour)
     if (lookId() == 0 || look().light) return;
     for (auto* ch : parent.getChildren())
@@ -2824,7 +2825,7 @@ void MarqueeLabel::paint (juce::Graphics& g)
     const float over = overflow(), w = (float) getWidth(), h = (float) getHeight();
     g.setFont (font);
     g.setColour (colour);
-    if (over <= 0.0f) { g.drawText (text, getLocalBounds(), juce::Justification::centredRight, false); return; }
+    if (over <= 0.0f) { g.drawText (text, getLocalBounds(), fitJustification, false); return; }
     const float tw = juce::GlyphArrangement::getStringWidth (font, text);
     g.drawText (text, juce::Rectangle<float> (-offset, 0.0f, tw + 4.0f, h), juce::Justification::centredLeft, false);
     // the fades: on the right while more is hidden there, on the left once it has moved (the page is flat black under it)

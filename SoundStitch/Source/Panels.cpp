@@ -517,6 +517,7 @@ SoundPanel::SoundPanel (Context& c, int r, bool bl)
       envS ("SUSTAIN", [] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + " %"; }), envR ("RELEASE", [] (double v) { return msText (v); })
 {
     addAndMakeVisible (wave);
+    addChildComponent (nameLabel);
     wave.showRuler = true;
     wave.onMarkerMoved = [this] (int m, double pos)
     {
@@ -802,6 +803,11 @@ void SoundPanel::refresh()
     // AUTO until something is moved by hand, then SET BY HAND (click it to go back to auto)
     autoTag.setButtonText (detEdited ? "DETECT  EDITED" : (cutAuto ? "AUTO" : "SET BY HAND"));
     loadButton.setButtonText (snd.loaded() ? "Replace..." : "Load...");
+    {
+        const auto& nm = snd.name;
+        const bool ext = nm.endsWithIgnoreCase (".wav") || nm.endsWithIgnoreCase (".aif") || nm.endsWithIgnoreCase (".aiff") || nm.endsWithIgnoreCase (".flac") || nm.endsWithIgnoreCase (".mp3");
+        nameLabel.setText (ext ? nm.upToLastOccurrenceOf (".", false, false) : nm);
+    }
     for (auto* c : std::initializer_list<juce::Component*> { &wave, &k1, &k2, &k3, &volume, &attack, &release, &sensitivity, &zoomIn, &zoomOut, &autoTag, &polarity })
         c->setVisible (snd.loaded());
     startKnob.setVisible (usesHitStart() && snd.loaded());
@@ -963,6 +969,7 @@ void SoundPanel::paint (juce::Graphics& g)
     }
     const int noteW = keyWidth();
     keyRect = nameBox.removeFromRight (noteW);
+    if (! nightKey.isEmpty()) keyRect = nightKey.withWidth (noteW);
     if (lookId() != 0 && note.isNotEmpty())   // the key on top, how far it is moved from the original under it
     {
         g.setColour (text().withAlpha (0.85f));
@@ -980,7 +987,8 @@ void SoundPanel::paint (juce::Graphics& g)
     }
     g.setColour (text());
     g.setFont (body (14.5f));
-    if (! simpleName.isEmpty())
+    if (nameLabel.isVisible()) {}   // night: the name is its own label (it slides)
+    else if (! simpleName.isEmpty())
     {
         g.setFont (body (16.5f, true));
         const auto shown_ = snd.name.endsWithIgnoreCase (".wav") || snd.name.endsWithIgnoreCase (".aif") || snd.name.endsWithIgnoreCase (".aiff") || snd.name.endsWithIgnoreCase (".flac")
@@ -1052,7 +1060,31 @@ void SoundPanel::resized()
     polarity.setBounds (hb.removeFromRight (lk ? 44 : 52).withSizeKeepingCentre (lk ? 44 : 52, lk ? 26 : 34));
     hb.removeFromLeft (150);
     const int tagW = juce::GlyphArrangement::getStringWidthInt (mono (11.5f), autoTag.getButtonText()) + 18;
-    if (ctx.simple && lk)
+    autoTag.glowPill = false;
+    nightKey = {};
+    const bool nightHeader = night() && ctx.simple;
+    nameLabel.setVisible (nightHeader && ctx.proc.getSound (soundIndex()).loaded());
+    if (nightHeader)
+    {
+        // night (the mockups): the title, the volume, the Auto / Set by hand tag, then the key, which stays put whichever the tag
+        // says; the file name on the right, next to the icons (a long one fades and slides when hovered)
+        const int titleW = juce::GlyphArrangement::getStringWidthInt (heading (26.0f), soundIndex() == 0 ? "Sound A" : "Sound B") + 14;
+        auto hl = header.withTrimmedLeft (titleW);
+        volume.compact = true;
+        const int w = (int) volume.idealCompactWidth() + 10;
+        volume.setBounds (hl.removeFromLeft (w).withSizeKeepingCentre (w, 32));
+        hl.removeFromLeft (12);
+        autoTag.glowPill = true;
+        const int tagW = (int) nightui::choiceWidth (lookText (autoTag.getButtonText()), 14.0f);
+        const int maxW = (int) juce::jmax (nightui::choiceWidth ("Set by hand", 14.0f), nightui::choiceWidth (lookText ("DETECT  EDITED"), 14.0f));
+        autoTag.setBounds (hl.getX(), header.getCentreY() - 15, tagW, 30);
+        nightKey = juce::Rectangle<int> (hl.getX() + maxW + 10, header.getY(), keyWidth(), header.getHeight());
+        const int nameX = nightKey.getRight() + 24;
+        nameLabel.font = body (16.5f, true);
+        nameLabel.colour = text();
+        nameLabel.setBounds (nameX, header.getY(), juce::jmax (0, polarity.getX() - 12 - nameX), header.getHeight());
+    }
+    else if (ctx.simple && lk)
     {
         // the Simple view, right to left from the polarity: the key, the AUTO / SET BY HAND tag, the volume; the name gets the rest
         hb.removeFromRight (keyWidth() + 6);   // (the key, drawn: as wide as "D#1 -> C1" and "-7.4 st" need)
@@ -1209,8 +1241,10 @@ void SoundPanel::mouseDown (const juce::MouseEvent& e)
         keyDragStart = currentSemis();
     }
 }
+void SoundPanel::mouseExit (const juce::MouseEvent&) { nameLabel.setHovered (false); }
 void SoundPanel::mouseMove (const juce::MouseEvent& e)
 {
+    nameLabel.setHovered (nameLabel.isVisible() && nameLabel.getBounds().contains (e.getPosition()));
     const bool overKey = ! keyRect.isEmpty() && keyRect.expanded (6, 4).contains (e.getPosition());
     setMouseCursor (overKey ? juce::MouseCursor::UpDownResizeCursor : juce::MouseCursor::NormalCursor);
     if (overKey) setTooltip ("Drag up / down or scroll: semitones. Double-click or right-click: type a note (C1) or semitones (-3, +2)");
@@ -1517,7 +1551,7 @@ void CombinedPanel::paint (juce::Graphics& g)
     g.setFont (mono (11.5f));
     const auto zoomInfo = wave.rangeText() + "  |  " + wave.zoomText();
     const int zw = juce::GlyphArrangement::getStringWidthInt (mono (11.5f), zoomInfo) + 8;
-    if (infoLeft >= 0) g.drawText (info, h.withLeft (infoLeft).withRight (infoRight), juce::Justification::centredLeft, true);   // Simple: between the knobs and the key
+    if (infoLeft >= 0) g.drawText (night() ? info.replace ("  |  ", "   ") : info, h.withLeft (infoLeft).withRight (infoRight), juce::Justification::centredLeft, true);   // Simple: between the knobs and the key
     else
     {
         g.drawText (zoomInfo, zoomOut.getX() - zw - 8, h.getY(), zw, h.getHeight(), juce::Justification::centredRight);
@@ -1593,6 +1627,22 @@ void CombinedPanel::resized()
         c->setVisible (! ctx.simple);
     volA.setVisible (false); volB.setVisible (false);   // (each sound's volume sits on its own card)
     infoLeft = infoRight = -1;
+    balance.setVisible (true); output.setVisible (true);
+    if (ctx.simple && night())
+    {
+        // night (the mockups): Balance and Output go to the bottom bar; the info, then Auto / As loaded, tune to C and Preview
+        wave.setBounds (r.withTrimmedBottom (-(controls.getHeight() + 6)).reduced (1));
+        controls = {};
+        groups.clear();
+        balance.setVisible (false); output.setVisible (false);
+        auto hb2 = header.withTrimmedLeft (230);
+        playButton.setBounds (hb2.removeFromRight (104).withSizeKeepingCentre (104, 32)); hb2.removeFromRight (18);
+        keyBox.setBounds (hb2.removeFromRight (118).withSizeKeepingCentre (118, 32)); hb2.removeFromRight (28);
+        const int kw = (int) keyMode.idealNightWidth() + 2;
+        keyMode.setBounds (hb2.removeFromRight (kw).withSizeKeepingCentre (kw, 32));
+        infoLeft = hb2.getX() + 4; infoRight = hb2.getRight() - 16;
+        return;
+    }
     if (ctx.simple && lk)
     {
         // the Simple view: Balance and Output beside the title, the key beside Preview; the waveform takes the rest
@@ -1869,6 +1919,7 @@ void BlendPanel::paint (juce::Graphics& g)
 {
     drawCard (g, getLocalBounds().toFloat(), juce::Colours::transparentBlack, true);
     backlight (g, *this);
+    if (! night())   // (night: no coloured line across the top, no borders)
     {
         auto top = getLocalBounds().toFloat().removeFromTop (4.0f);
         juce::ColourGradient grad (soundColours().a, top.getX(), 0.0f, soundColours().b, top.getRight(), 0.0f, false);
@@ -1895,7 +1946,7 @@ void BlendPanel::paint (juce::Graphics& g)
     const int zw = juce::GlyphArrangement::getStringWidthInt (mono (11.5f), zoomInfo) + 8;
     g.setColour (dim());
     g.setFont (mono (11.5f));
-    if (infoLeft >= 0) g.drawText (info, h.withLeft (infoLeft).withRight (infoRight), juce::Justification::centredLeft, true);   // Simple: between the knobs and the key
+    if (infoLeft >= 0) g.drawText (night() ? info.replace ("  |  ", "   ") : info, h.withLeft (infoLeft).withRight (infoRight), juce::Justification::centredLeft, true);   // Simple: between the knobs and the key
     else
     {
         g.drawText (zoomInfo, zoomOut.getX() - zw - 8, h.getY(), zw, h.getHeight(), juce::Justification::centredRight);
@@ -1953,6 +2004,24 @@ void BlendPanel::resized()
         cc->setVisible (! ctx.simple);
     for (auto* k : { &volA, &volB, &dryA, &dryB }) k->setVisible (false);   // (on the sound cards in Simple)
     infoLeft = infoRight = -1;
+    mix.setVisible (true); output.setVisible (true);
+    if (ctx.simple && night())
+    {
+        // night (the mockups): Mix and Output go to the bottom bar; the info, the ring mode, Auto / As loaded, tune to C, Preview
+        wave.setBounds (wave.getBounds().withBottom (controls.getBottom()));
+        controls = {};
+        mix.setVisible (false); output.setVisible (false);
+        auto hb2 = header.withTrimmedLeft (230);
+        playButton.setBounds (hb2.removeFromRight (104).withSizeKeepingCentre (104, 32)); hb2.removeFromRight (18);
+        keyBox.setBounds (hb2.removeFromRight (118).withSizeKeepingCentre (118, 32)); hb2.removeFromRight (28);
+        const int kw = (int) keyMode.idealNightWidth() + 2;
+        keyMode.setBounds (hb2.removeFromRight (kw).withSizeKeepingCentre (kw, 32)); hb2.removeFromRight (40);
+        how.shown = { juce::String::fromUTF8 ("Ring A \xc3\x97 B"), "AM", juce::String::fromUTF8 ("A \xc3\x97 |B|") };
+        const int hw = (int) how.idealNightWidth() + 2;
+        how.setBounds (hb2.removeFromRight (hw).withSizeKeepingCentre (hw, 32));
+        infoLeft = hb2.getX() + 4; infoRight = hb2.getRight() - 16;
+        return;
+    }
     if (ctx.simple && lk)
     {
         // the Simple view: Mix and Output beside the title; how they are combined and the key beside Preview; the waveform takes the rest
@@ -2168,11 +2237,26 @@ void EffectsPage::resized()
 }
 
 // ---- ExportBar -------------------------------------------------------------------------------------------------------------------------
-struct ExportBar::DragTile final : public juce::Component, public juce::SettableTooltipClient
+struct ExportBar::DragTile final : public juce::Component, public juce::SettableTooltipClient, private juce::Timer
 {
     explicit DragTile (ExportBar& o) : owner (o) { setMouseCursor (juce::MouseCursor::DraggingHandCursor); setTooltip ("Drag the sound onto a track in your DAW"); }
+    double hoverAt = -1.0;
+    void mouseEnter (const juce::MouseEvent&) override { hoverAt = juce::Time::getMillisecondCounterHiRes() * 0.001; startTimerHz (30); }
+    void mouseExit (const juce::MouseEvent&) override { hoverAt = -1.0; stopTimer(); repaint(); }
+    void timerCallback() override { repaint(); }
     void paint (juce::Graphics& g) override
     {
+        if (night())   // the cursor drops a clip into the lanes (hovered, it moves), and the words
+        {
+            auto r = getLocalBounds().toFloat();
+            const double t = hoverAt < 0.0 ? 0.0 : juce::jmax (0.0001, juce::Time::getMillisecondCounterHiRes() * 0.001 - hoverAt);
+            if (hoverAt >= 0.0) drawGlow (g, r.getCentre(), r.getWidth() * 0.45f, juce::Colours::white, 0.07f);
+            nightui::drawIcon (g, juce::Rectangle<float> (32.0f, 32.0f).withCentre ({ r.getX() + 22.0f, r.getCentreY() }), nightui::dragDaw, text().withAlpha (0.88f), t);
+            g.setColour (text());
+            g.setFont (body (16.0f, true));
+            g.drawText ("Drag to DAW", r.withTrimmedLeft (46.0f), juce::Justification::centredLeft, false);
+            return;
+        }
         const auto col = soundColours().c;
         auto r = getLocalBounds().toFloat().reduced (1.0f);
         g.setColour (col.withAlpha (0.1f));
@@ -2233,7 +2317,9 @@ static juce::File uniqueFile (const juce::File& folder, const juce::String& name
     for (int n = 2; f.exists() && n < 10000; ++n) f = folder.getChildFile (base + "_" + juce::String (n) + ".wav");
     return f;
 }
-ExportBar::ExportBar (Context& c) : ctx (c)
+ExportBar::ExportBar (Context& c) : ctx (c),
+    knobL ("BALANCE", [] (double v) { const int h = juce::roundToInt (50.0 - v * 50.0); return juce::String (h) + " / " + juce::String (100 - h); }),
+    knobR ("OUTPUT", [] (double v) { return (v > 0.05 ? "+" : "") + juce::String (v, 1) + " dB"; })
 {
     dragTile = std::make_unique<DragTile> (*this);
     addAndMakeVisible (*dragTile);
@@ -2241,8 +2327,18 @@ ExportBar::ExportBar (Context& c) : ctx (c)
     name.setColour (juce::TextEditor::backgroundColourId, field());
     name.setColour (juce::TextEditor::outlineColourId, line());
     name.setColour (juce::TextEditor::textColourId, text());
-    name.onTextChange = [this] { ctx.proc.exportName = name.getText(); };
+    name.onTextChange = [this] { ctx.proc.exportName = name.getText(); nameLabel.setText (name.getText()); };
     addAndMakeVisible (name);
+    // night: the name is shown by a label over the box (it slides when long); typing in the box shows the box's own text
+    addChildComponent (nameLabel);
+    name.addMouseListener (this, true);
+    name.onFocus = [this] (bool on) { nameLabel.setVisible (night() && ! on); name.applyColourToAllText (night() && ! on ? juce::Colours::transparentBlack : text()); };
+    addChildComponent (exportN);
+    exportN.lit = true; exportN.fontSize = 15.0f; exportN.iconW = exportN.iconH = 48.0f; exportN.gap = 6.0f;
+    exportN.setTooltip ("Export the sound as a WAV (the quality is set in the settings)");
+    for (auto* k : { &knobL, &knobR }) { k->compact = true; addChildComponent (*k); }
+    knobR.setRange (-24.0, 6.0, 0.1); knobR.defaultValue = -0.8;
+    knobR.onValueChange = [this] { const float v = (float) knobR.getValue(); ctx.edit ([v] (Settings& s) { s.outputDb = v; }); };
     // Auto: "<Sound A's file> x <Sound B's file>", without the extensions
     autoName.setTooltip ("Name it after the two sounds: Sound A x Sound B");
     autoName.onClick = [this]
@@ -2281,6 +2377,7 @@ ExportBar::ExportBar (Context& c) : ctx (c)
             if (ctx.refresh) ctx.refresh();
         }), true);
     };
+    exportN.onClick = [this] { saveSound.onClick(); };
     saveSound.onClick = [this]
     {
         saveFolder().createDirectory();
@@ -2345,6 +2442,25 @@ void ExportBar::refresh()
         name.applyColourToAllText (text());
     }
     level.setSelected (ctx.proc.getSettings().level);
+    {
+        // night: Balance (Stitch) or Mix (Blend), and Output
+        const auto& s = ctx.proc.getSettings();
+        const bool bl = s.mode == 1;
+        if (knobL.getName() != (bl ? "MIX" : "BALANCE"))
+        {
+            knobL.setName (bl ? "MIX" : "BALANCE");
+            if (bl) { knobL.format = [] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + " %"; }; knobL.setRange (0.0, 1.0, 0.01); knobL.defaultValue = 0.65;
+                      knobL.onValueChange = [this] { const float v = (float) knobL.getValue(); ctx.edit ([v] (Settings& st) { st.ringMix = v; }); }; }
+            else    { knobL.format = [] (double v) { const int h = juce::roundToInt (50.0 - v * 50.0); return juce::String (h) + " / " + juce::String (100 - h); }; knobL.setRange (-1.0, 1.0, 0.01); knobL.defaultValue = 0.0;
+                      knobL.onValueChange = [this] { const float v = (float) knobL.getValue(); ctx.edit ([v] (Settings& st) { st.balance = v; }); }; }
+            resized();
+        }
+        setKnob (knobL, bl ? s.ringMix : s.balance);
+        setKnob (knobR, s.outputDb);
+        for (auto* k : { &knobL, &knobR }) k->colour = soundColours().c;
+        nameLabel.setText (ctx.proc.exportName.isNotEmpty() ? ctx.proc.exportName : juce::String ("Sound Stitch"));
+        if (night() && ! name.hasKeyboardFocus (true)) name.applyColourToAllText (juce::Colours::transparentBlack);
+    }
     int id = 1;
     const int b = ctx.proc.exportBits; const double r = ctx.proc.exportRate;
     if (b == 16) id = 2; else if (b == 32) id = 6;
@@ -2352,8 +2468,30 @@ void ExportBar::refresh()
     format.setSelectedId (id, juce::dontSendNotification);
     repaint();
 }
+void ExportBar::mouseMove (const juce::MouseEvent& e)
+{
+    const auto p = e.getEventRelativeTo (this).getPosition();
+    nameLabel.setHovered (nameLabel.isVisible() && name.getBounds().contains (p));
+}
+void ExportBar::mouseExit (const juce::MouseEvent& e)
+{
+    const auto p = e.getEventRelativeTo (this).getPosition();
+    if (! name.getBounds().contains (p)) nameLabel.setHovered (false);
+}
 void ExportBar::paint (juce::Graphics& g)
 {
+    if (night())
+    {
+        // a soft light behind the bar (strongest toward Export), no boxes
+        const auto r = getLocalBounds().toFloat();
+        const auto C = lookColour (soundColours().c);
+        juce::ColourGradient lamp (C.withAlpha (0.10f), r.getWidth() * 0.62f, r.getCentreY(), C.withAlpha (0.0f), r.getWidth() * 0.62f + r.getWidth() * 0.42f, r.getCentreY(), true);
+        g.setGradientFill (lamp);
+        g.fillRect (r);
+        g.setColour (field());
+        g.fillRoundedRectangle (name.getBounds().toFloat(), 10.0f);
+        return;
+    }
     drawCard (g, getLocalBounds().toFloat(), juce::Colours::transparentBlack, false);
     backlight (g, *this);
     g.setColour (dim());
@@ -2383,6 +2521,41 @@ void ExportBar::paint (juce::Graphics& g)
 }
 void ExportBar::resized()
 {
+    const bool nt = night();
+    for (auto* c : std::initializer_list<juce::Component*> { &format, &savePreset, &saveSound }) c->setVisible (! nt);
+    for (auto* c : std::initializer_list<juce::Component*> { &knobL, &knobR, &exportN }) c->setVisible (nt);
+    nameLabel.setVisible (nt && ! name.hasKeyboardFocus (true));
+    if (nt)
+    {
+        // the mockups: Balance (or Mix) and Output on the left, Soft clip / Normalize / Off; on the right the name and Auto,
+        // Drag to DAW, Export (the main action, lit)
+        const int cy = getHeight() / 2;
+        int x = 4;
+        for (auto* k : { &knobL, &knobR })
+        {
+            const int w = juce::jmax (100, (int) k->idealCompactWidth() + 12);
+            k->setBounds (x, cy - 16, w, 32);
+            x += w + 8;
+        }
+        x += 14;
+        const int lw = (int) level.idealNightWidth() + 2;
+        level.setBounds (x, cy - 16, lw, 32);
+        int rx = getWidth() - 8;
+        exportN.setBounds (rx - 146, cy - 19, 146, 38); rx -= 146 + 30;
+        dragTile->setBounds (rx - 150, cy - 19, 150, 38); rx -= 150 + 12;
+        autoName.setBounds (rx - 50, cy - 12, 50, 24); rx -= 50 + 8;
+        name.setBounds (rx - 176, cy - 17, 176, 34);
+        name.setJustification (juce::Justification::centred);
+        name.setColour (juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack);
+        name.setColour (juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
+        name.setColour (juce::TextEditor::focusedOutlineColourId, juce::Colours::transparentBlack);
+        nameLabel.font = body (15.0f, true);
+        nameLabel.colour = text();
+        nameLabel.fitJustification = juce::Justification::centred;
+        nameLabel.setBounds (name.getBounds().reduced (14, 0));
+        nameLabel.toFront (false);
+        return;
+    }
     auto row = getLocalBounds().reduced (16, 0).withSizeKeepingCentre (getWidth() - 32, 32);
     row.removeFromLeft (70);
     name.setBounds (row.removeFromLeft (200));
