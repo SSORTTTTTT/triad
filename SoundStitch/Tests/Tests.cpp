@@ -4181,7 +4181,7 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                 g.setColour (text()); g.setFont (body (15.0f, true)); g.drawText (juce::String (picks[i].name) + (t < 0.6 || off > 0.5 ? "  (at rest)" : "  (hovered)"), cell.withTop (cell.getBottom() - 36).toNearestInt(), juce::Justification::centred);
             });
         }
-            if (phase == 8 || phase == 9 || phase == 10 || phase == 11 || phase == 12 || phase == 13 || phase == 14 || phase == 15 || phase == 16)
+            if (phase == 8 || phase == 9 || phase == 10 || phase == 11 || phase == 12 || phase == 13 || phase == 14 || phase == 15 || phase == 16 || phase == 17)
         {
             const IconFn stitchP = stitchFinal, blendP = blend[2].second, fxP = fx[2].second, instP = adsr[1].second;
             auto tw = [] (int i, double t) { return t <= 0 ? 0.35f : (float) juce::jlimit (0.0, 1.0, 0.5 + 0.7 * std::sin (t * juce::MathConstants<double>::twoPi * 0.55 + i * 2.3)); };
@@ -4642,7 +4642,7 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                 save (im, dir.getChildFile (file));
                 nightMode() = false;
             };
-            if (phase == 10 || phase == 11 || phase == 12 || phase == 13 || phase == 14 || phase == 15 || phase == 16)
+            if (phase == 10 || phase == 11 || phase == 12 || phase == 13 || phase == 14 || phase == 15 || phase == 16 || phase == 17)
             {
                 const IconFn adv2Pick = adv[9].second;   // a stand-in until the Advanced icon is picked
                 auto stackClickT = [&] (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, double t, std::function<void (juce::Graphics&, juce::Rectangle<float>, juce::Colour)> draw)
@@ -4848,7 +4848,7 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                 };
                 if (phase == 10) sheet ("Advanced, round 3: loading-up sweeps (1-8), 4 x 4 twinkles (9-13), swelling dots (14-17), mixes (18-20)", "Advanced", adv3, 1.6, "2 Advanced round 3.png");
                 if (phase == 10) gridGif ("adv3gif", adv3, 5, 8.0, 86, 86);
-                if (phase == 12 || phase == 14 || phase == 15 || phase == 16)
+                if (phase == 12 || phase == 14 || phase == 15 || phase == 16 || phase == 17)
                 {
                     auto hash01 = [] (int i, int seed) { unsigned h = (unsigned) (i * 2654435761u) ^ (unsigned) (seed * 40503u); h ^= h >> 13; h *= 0x5bd1e995u; h ^= h >> 15; return (float) (h % 10000u) / 10000.0f; };
                     auto bars = [&] (juce::Graphics& g, juce::Rectangle<float> b, const std::vector<float>& hs, juce::Colour c, float w, float alpha = 1.0f)
@@ -5047,6 +5047,94 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                             default: break;
                         }
                     };
+                    if (phase == 17)
+                    {
+                        // knobs 5, 9, 10 (round 3) with a glowing strip in place of the glowing dot; no lens
+                        struct KS4 { const char* name; int rows; int strip; float inner; int ptr; bool ramp; };
+                        // strip: 1 full glowing strip up to the value, 2 a short strip riding at the value, 3 both rows as strips
+                        // ptr: 0 white line, 1 glowing strip pointer (a short lit bar)
+                        const KS4 k4s[] {
+                            { "1  5 as a strip: two rows, a glowing strip up to the value", 2, 1, 0.0f, 0, false },
+                            { "2  5 as a strip: two rows, a short strip riding the value", 2, 2, 0.0f, 0, false },
+                            { "3  9 as a strip: full strip + big inner glow", 1, 1, 1.4f, 0, false },
+                            { "4  9 as a strip: short strip + big inner glow", 1, 2, 1.4f, 0, false },
+                            { "5  10 as a strip: full strip, the pointer a glowing bar", 1, 1, 0.0f, 1, false },
+                            { "6  10 as a strip: short strip, the pointer a glowing bar", 1, 2, 0.0f, 1, false },
+                            { "7  the strip brightens towards the value (ramp)", 1, 1, 0.9f, 0, true },
+                            { "8  two rows, both glowing strips", 2, 3, 0.0f, 1, true },
+                        };
+                        auto knob4 = [&] (juce::Graphics& g, const KS4& k, juce::Point<float> c2, float rr, float v, juce::Colour col, float hv)
+                        {
+                            const float av = kang (v);
+                            const juce::Colour off = juce::Colours::white.withAlpha (0.1f);
+                            auto glowStrip = [&] (float rad, float f0, float f1, float w, float bright)
+                            {
+                                if (f1 <= f0) return;
+                                const auto p = karc (c2, rad, kang (f0), kang (f1));
+                                g.setColour (col.withAlpha (0.10f * bright)); g.strokePath (p, strk (w * 5.0f));
+                                g.setColour (col.withAlpha (0.22f * bright)); g.strokePath (p, strk (w * 2.6f));
+                                g.setColour (col.brighter (0.25f * hv).withAlpha (juce::jmin (1.0f, 0.9f * bright + 0.1f))); g.strokePath (p, strk (w));
+                            };
+                            auto rampStrip = [&] (float rad, float f0, float f1, float w)
+                            {
+                                const int n = 20; for (int i = 0; i < n; ++i) { const float a = f0 + (f1 - f0) * (float) i / (float) n, b = f0 + (f1 - f0) * (float) (i + 1) / (float) n;
+                                    glowStrip (rad, a, b + 0.002f, w, 0.25f + 0.75f * (float) (i + 1) / (float) n); }
+                            };
+                            for (int row = 0; row < k.rows; ++row)
+                            {
+                                const float rad = rr * (1.0f - 0.15f * (float) row);
+                                const bool stripRow = (k.strip == 3) || row == 0;
+                                // the unlit track: dots
+                                const int n = 18 - row * 3;
+                                for (int i = 0; i <= n; ++i)
+                                {
+                                    const float f = (float) i / (float) n; const bool on = f <= v + 0.001f;
+                                    if (stripRow && on && k.strip != 2) continue;   // the strip covers the lit part
+                                    g.setColour (on ? col.withAlpha (row == 0 ? 0.9f : 0.6f) : off);
+                                    g.fillEllipse (juce::Rectangle<float> (rr * 0.09f, rr * 0.09f).withCentre (kring (c2, rad, kang (f))));
+                                }
+                                if (! stripRow) continue;
+                                const float w = rr * (row == 0 ? 0.09f : 0.07f);
+                                if (k.strip == 2) glowStrip (rad, juce::jmax (0.0f, v - 0.14f), v, w * 1.2f, 1.0f);
+                                else if (k.ramp) rampStrip (rad, 0.0f, v, w);
+                                else glowStrip (rad, 0.0f, v, w, 0.5f + 0.5f * v);
+                            }
+                            const float bk = k.rows == 1 ? 0.62f : 0.56f;
+                            const auto bodyR = juce::Rectangle<float> (rr * 2 * bk, rr * 2 * bk).withCentre (c2);
+                            { juce::ColourGradient b2 (control().brighter (0.12f), c2.x, c2.y - rr, control().darker (0.4f), c2.x, c2.y + rr, false); g.setGradientFill (b2); g.fillEllipse (bodyR); }
+                            if (k.inner > 0) { const float rad = bodyR.getWidth() * 0.5f * k.inner; juce::ColourGradient in (col.withAlpha (0.2f + 0.6f * v), c2.x, c2.y, col.withAlpha (0.0f), c2.x + rad, c2.y, true); g.setGradientFill (in); g.fillEllipse (juce::Rectangle<float> (rad * 2, rad * 2).withCentre (c2)); }
+                            if (k.ptr == 0) { g.setColour (juce::Colours::white.withAlpha (0.92f)); g.drawLine ({ kring (c2, rr * 0.05f, av), kring (c2, rr * bk * 0.8f, av) }, rr * 0.07f); }
+                            else { const juce::Line<float> l (kring (c2, rr * bk * 0.25f, av), kring (c2, rr * bk * 0.85f, av)); g.setColour (col.withAlpha (0.18f)); g.drawLine (l, rr * 0.3f); g.setColour (col.withAlpha (0.35f)); g.drawLine (l, rr * 0.16f); g.setColour (col.brighter (0.5f)); g.drawLine (l, rr * 0.07f); }
+                        };
+                        const int nK = (int) (sizeof (k4s) / sizeof (k4s[0])), cols = 4, rows = (nK + cols - 1) / cols, W = 40 + cols * 300 + 24, H = 66 + rows * 250 + 10;
+                        juce::Image im (juce::Image::ARGB, (int) (W * k), (int) (H * k), true);
+                        juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (k));
+                        g.fillAll (page());
+                        g.setColour (text()); g.setFont (heading (22.0f)); g.drawText ("Knobs, round 4: your 5, 9 and 10 with a glowing strip instead of a glowing dot (no lens). See the GIF", 40, 20, W - 60, 30, juce::Justification::left);
+                        for (int i = 0; i < nK; ++i)
+                        {
+                            auto cell = juce::Rectangle<float> (40.0f + (i % cols) * 300.0f, 66.0f + (i / cols) * 250.0f, 286.0f, 236.0f);
+                            g.setColour (card()); g.fillRoundedRectangle (cell, 16.0f);
+                            const juce::Colour cs[] { A, B, C };
+                            for (int j = 0; j < 3; ++j) knob4 (g, k4s[i], { cell.getX() + 52 + j * 91.0f, cell.getY() + 58 }, 24.0f, 0.15f + 0.4f * (float) j, cs[j], 0.0f);
+                            knob4 (g, k4s[i], { cell.getCentreX(), cell.getY() + 146 }, 32.0f, 0.75f, A, 1.0f);
+                            g.setColour (text()); g.setFont (body (12.5f, true)); g.drawFittedText (k4s[i].name, cell.withTop (cell.getBottom() - 40).reduced (8, 4).toNearestInt(), juce::Justification::centred, 2);
+                        }
+                        save (im, dir.getChildFile ("Knobs round 4, glowing strip.png"));
+                        frames ("knob4gif", 210, 20 + cols * 300, 12 + rows * 180 + 4, [&] (juce::Graphics& g2, double t)
+                        {
+                            const float hv = (float) (ease ((t - 0.5) / 0.3) * (1.0 - ease ((t - 6.3) / 0.3)));
+                            const float v = (float) (0.15 + 0.75 * ease ((t - 1.0) / 1.8) - 0.45 * ease ((t - 3.6) / 1.4));
+                            for (int i = 0; i < nK; ++i)
+                            {
+                                auto cell = juce::Rectangle<float> (20.0f + (i % cols) * 300.0f, 12.0f + (i / cols) * 180.0f, 288.0f, 170.0f);
+                                g2.setColour (card()); g2.fillRoundedRectangle (cell, 14.0f);
+                                knob4 (g2, k4s[i], cell.getCentre().translated (0, -14), 40.0f, v, i % 3 == 0 ? A : (i % 3 == 1 ? B : C), hv);
+                                g2.setColour (text()); g2.setFont (body (11.5f, true)); g2.drawFittedText (k4s[i].name, cell.withTop (cell.getBottom() - 28).reduced (6, 0).toNearestInt(), juce::Justification::centred, 2);
+                            }
+                        });
+                        return 0;
+                    }
                     if (phase == 15)
                     {
                         auto h01 = [] (int i, int seed) { unsigned h = (unsigned) (i * 2654435761u) ^ (unsigned) (seed * 40503u + 17u); h ^= h >> 13; h *= 0x5bd1e995u; h ^= h >> 15; return (float) (h % 10000u) / 10000.0f; };
@@ -6163,6 +6251,7 @@ int main (int argc, char** argv)
     if (argc > 3 && juce::String (argv[1]) == "--null") return nullFiles (argv[2], argv[3]);
     if (argc > 4 && juce::String (argv[1]) == "--looks") return lookShots (argv[2], argv[3], argv[4]);
     if (argc > 2 && juce::String (argv[1]) == "--icons") { juce::ScopedJuceInitialiser_GUI gui; return iconSheet (argv[2]); }
+    if (argc > 2 && juce::String (argv[1]) == "--explore17") return iconExplore5 (argv[2], 17);
     if (argc > 2 && juce::String (argv[1]) == "--explore16") return iconExplore5 (argv[2], 16);
     if (argc > 2 && juce::String (argv[1]) == "--explore15") return iconExplore5 (argv[2], 15);
     if (argc > 2 && juce::String (argv[1]) == "--explore14") return iconExplore5 (argv[2], 14);
