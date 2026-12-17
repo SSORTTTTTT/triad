@@ -4511,7 +4511,9 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                         drawGlow (g, seg.getCentre(), 46.0f, at.c, 0.2f);
                         g.setColour (field()); g.fillRoundedRectangle (seg, 10.0f);
                         g.setColour (at.c.brighter (0.35f)); g.setFont (body (14.0f, true)); g.drawText (word, seg.toNearestInt(), juce::Justification::centred);
-                        { juce::Graphics gi (im); gi.drawImageAt (strip, (int) ((bb.getX() + tw3 + 8) * 2), sy0); }
+                        {   // the key always sits where it would after "Set by hand", so it never moves when the button changes
+                            const float twMax = juce::GlyphArrangement::getStringWidth (body (14.0f, true), "Set by hand") + 30.0f;
+                            juce::Graphics gi (im); gi.drawImageAt (strip, (int) ((bb.getX() + twMax + 8) * 2), sy0); }
                     }
                 g.setColour (page()); g.fillRect (0.0f, 0.0f, W, barH);
                 if (menuCfg.logoFn) menuCfg.logoFn (g, juce::Rectangle<float> (40, 40).withCentre ({ 44.0f, barH * 0.5f }));
