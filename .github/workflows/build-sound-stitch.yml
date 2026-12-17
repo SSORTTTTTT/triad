@@ -44,7 +44,8 @@ jobs:
           sleep 5
           auval -a | grep -i "stitch" || true
           GEN="$(sed -n 's/^set(SS_GEN \([0-9]*\)).*/\1/p' SoundStitch/CMakeLists.txt)"
-          auval -v aumu "SSt$GEN" Tsrt | tee auval.log
+          if [ "$GEN" -lt 10 ]; then CODE="SSt$GEN"; else CODE="Ss$GEN"; fi
+          auval -v aumu "$CODE" Tsrt | tee auval.log
           grep -q "AU VALIDATION SUCCEEDED" auval.log
 
       - name: Engine and interface tests (native arm64)
