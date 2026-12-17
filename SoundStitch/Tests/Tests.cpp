@@ -705,7 +705,20 @@ static void interfaceTests (const juce::String& snapshotFolder)
     {
         // INSTRUMENT: slides (FL Studio: overlapping notes), legato, glide, pitch bend, MPE (Ableton), poly
         SoundStitchProcessor ip; juce::String e2;
-        ip.loadSound (0, juce::File ("/tmp/mocksnd/808 - SKYCORE EXODiA.wav"), e2); ip.loadSound (1, juce::File ("/tmp/mocksnd/808 - Spinz 2020.wav"), e2);
+        // two made-up 808s (a decaying 55 Hz sine with a click), so the test runs anywhere
+        auto tone = [] (const juce::String& name, double hz)
+        {
+            auto f = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile (name);
+            juce::AudioBuffer<float> b (1, 88200);
+            for (int i = 0; i < b.getNumSamples(); ++i) { const double t = i / 44100.0; b.setSample (0, i, (float) (std::sin (juce::MathConstants<double>::twoPi * hz * t) * std::exp (-t * 1.5) * 0.8 + (i < 200 ? 0.5 * (1.0 - i / 200.0) : 0.0))); }
+            f.deleteFile();
+            std::unique_ptr<juce::FileOutputStream> os (f.createOutputStream());
+            juce::WavAudioFormat wav;
+            std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (os.get(), 44100.0, 1, 24, {}, 0));
+            if (w != nullptr) { os.release(); w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples()); }
+            return f;
+        };
+        ip.loadSound (0, tone ("ss-test-a.wav", 55.0), e2); ip.loadSound (1, tone ("ss-test-b.wav", 49.0), e2);
         ip.prepareToPlay (44100.0, 512); ip.renderNow();
         juce::AudioBuffer<float> buf (2, 512);
         auto play = [&] (std::initializer_list<juce::MidiMessage> msgs, int blocks = 1)
