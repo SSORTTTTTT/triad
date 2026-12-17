@@ -59,7 +59,7 @@ struct Sound
 // A volume envelope (BLEND: each sound's own shape). Times in ms, sustain 0..1; the release ends with the sound.
 struct Adsr
 {
-    float a = 0.5f, d = 0.0f, s = 1.0f, r = 20.0f;
+    float a = 0.0f, d = 0.0f, s = 1.0f, r = 20.0f;   // attack 0 ms by default (the hit stays sharp)
     float at (double ms, double lengthMs) const;
 };
 

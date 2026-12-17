@@ -19,6 +19,8 @@ struct Context
     std::function<void()> openSettings;
     std::shared_ptr<const SoundStitchProcessor::Rendered> rendered;  // the latest result
     bool simple = false;                                            // the Simple view: only the main controls (Advanced shows all)
+    bool instrument = false;                                        // the INSTRUMENT tab is showing (the cards and the combined sound show envelopes)
+    bool simpleView() const noexcept { return simple || instrument; }   // the panels' layout: Simple (the Instrument tab always lays out like Simple)
     std::function<void (bool)> setSimple;                           // switch between them (the window grows or shrinks)
     void edit (const std::function<void (Settings&)>& fn) { proc.edit (fn); }
 };
@@ -110,6 +112,9 @@ public:
     void mouseDoubleClick (const juce::MouseEvent&) override;
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     MarqueeLabel& nameLabelForTests() { return nameLabel; }
+    bool instrument = false;   // the INSTRUMENT tab's card: this sound's envelope on its waveform, its ADSR under it
+    ss::Adsr& envFor (Settings&) const;               // the envelope these knobs and points move (Stitch's or Blend's, by the mode)
+    const ss::Adsr& envFor (const Settings&) const;
     // the key ("F2"): drag it up / down or scroll on it to move the sound by semitones; double-click or right-click to type
     bool draggingKey = false;
     float keyDragStart = 0.0f;
@@ -148,6 +153,7 @@ private:
     ss::Analysis hitCache;
     float autoRelCache = 0.0f;
     float envLengthMs = 1000.0f;
+    double envStart = 0.0, envSpeed = 1.0;   // where the drawn envelope starts (samples of the file) and the sound's pitch factor
     const ss::Analysis& hitFor (const ss::Sound&, const ss::Detect&);
     bool usesHitStart() const { return role == 0 && ! blend; }
     juce::String keyNote() const;
@@ -230,6 +236,26 @@ public:
     bool showingPreviewForTests() const noexcept { return showingPreview; }
     ArcKnob& mixKnobForTests() { return mix; }
     void showEnvelopeForTests (bool on) { if (showEnvelope != on) envButton.onClick(); }
+};
+
+// ---- The INSTRUMENT tab's controls, under the combined sound: the played note's ADSR, Poly / Mono / Legato, glide,
+// 808 slides (overlapping notes slide: in FL Studio, overlap the notes), the pitch bend range, MPE (Ableton: Enable MPE Mode)
+class InstrumentStrip final : public juce::Component
+{
+public:
+    explicit InstrumentStrip (Context&);
+    void refresh();
+    void paint (juce::Graphics&) override;
+    void resized() override;
+private:
+    Context& ctx;
+    ArcKnob ampA, ampD, ampS, ampR, glide, bend, mpeRange;
+    Segmented voices { { "POLY", "MONO", "LEGATO" }, juce::Colour (0xffe8b15c) }, glideMode { { "ALWAYS", "LEGATO ONLY" }, juce::Colour (0xffe8b15c) },
+              mpeSel { { "OFF", "ON" }, juce::Colour (0xffe8b15c) };
+    FlatButton slide { "808 slide" };
+    std::vector<std::pair<juce::String, juce::Rectangle<int>>> groups;
+public:
+    Segmented& voicesForTests() { return voices; }
 };
 
 // ---- The Effects tab: the combined sound to listen to, the three chains side by side, the selected effect big below ----

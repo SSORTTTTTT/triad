@@ -462,7 +462,7 @@ void SoundStitchProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         {
             // LEGATO / 808 slide: the sound keeps going, only its pitch moves to the new note
             cur->note = note; cur->channel = channel;
-            const float ms = slide ? inst.slideMs.load() : inst.glideMs.load();
+            const float ms = slide ? (inst.glideMs.load() > 0.0f ? inst.glideMs.load() : inst.slideMs.load()) : inst.glideMs.load();
             setGlide (*cur, (float) note, ms);
             cur->age = ++voiceClock;
         }
@@ -484,7 +484,7 @@ void SoundStitchProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
             {
                 // a key is still held: back to it (gliding, in LEGATO / with slides)
                 const int back = held[(size_t) heldCount - 1];
-                if (mode == 2 || slide) { setGlide (*cur, (float) back, slide ? inst.slideMs.load() : inst.glideMs.load()); cur->note = back; }
+                if (mode == 2 || slide) { setGlide (*cur, (float) back, slide ? (inst.glideMs.load() > 0.0f ? inst.glideMs.load() : inst.slideMs.load()) : inst.glideMs.load()); cur->note = back; }
                 else { fadeOut (*cur, 0.004); startVoice (back, cur->vel, channel, false); }
                 lastPitch = (float) back;
                 return;

@@ -692,10 +692,10 @@ SoundPanel::SoundPanel (Context& c, int r, bool bl)
             k.setRange (lo, hi, 0.01);
             if (mid > 0) k.setSkewFactorFromMidPoint (mid);
             k.defaultValue = def;
-            k.onValueChange = [this, &k, set] { const float v = (float) k.getValue(); ctx.edit ([this, set, v] (Settings& s) { set (role == 0 ? s.adsrA : s.adsrB, v); }); };
+            k.onValueChange = [this, &k, set] { const float v = (float) k.getValue(); ctx.edit ([this, set, v] (Settings& s) { set (envFor (s), v); }); };
             addAndMakeVisible (k);
         };
-        envKnob (envA, 0.0, 2000.0, 40.0, 0.5, [] (Adsr& e, float v) { e.a = v; });
+        envKnob (envA, 0.0, 2000.0, 40.0, 0.0, [] (Adsr& e, float v) { e.a = v; });
         envKnob (envD, 0.0, 4000.0, 300.0, 0.0, [] (Adsr& e, float v) { e.d = v; });
         envKnob (envS, 0.0, 1.0, 0.0, 1.0, [] (Adsr& e, float v) { e.s = v; });
         envKnob (envR, 0.0, 6000.0, 300.0, 20.0, [] (Adsr& e, float v) { e.r = v; });
@@ -705,15 +705,14 @@ SoundPanel::SoundPanel (Context& c, int r, bool bl)
         {
             const auto& snd = ctx.proc.getSound (role);
             const auto& s = ctx.proc.getSettings();
-            const auto& info = ctx.rendered != nullptr ? ctx.rendered->info : RenderInfo();
-            const double speed = std::pow (2.0, (role == 0 ? info.shiftA : info.shiftB) / 12.0);
-            const double start = snd.analysis.onset + (role == 0 ? s.blStartMsA : s.blStartMsB) / 1000.0 * snd.sampleRate;
+            const double start = envStart, speed = envSpeed;
+            juce::ignoreUnused (s, snd);
             const float ms = (float) juce::jmax (0.0, (pos - start) / snd.sampleRate / speed * 1000.0);
-            const auto& e = role == 0 ? s.adsrA : s.adsrB;
+            const auto e = envFor (s);
             const float lenMs = envLengthMs;
             ctx.edit ([this, i, ms, level, e, lenMs] (Settings& st)
             {
-                auto& x = role == 0 ? st.adsrA : st.adsrB;
+                auto& x = envFor (st);
                 if (i == 1) x.a = juce::jlimit (0.0f, 2000.0f, ms);
                 else if (i == 2) { x.d = juce::jlimit (0.0f, 4000.0f, ms - e.a); x.s = level; }
                 else if (i == 3) { x.r = juce::jlimit (0.0f, 6000.0f, lenMs - ms); x.s = level; }
@@ -742,6 +741,13 @@ int SoundPanel::soundIndex() const
     const bool swapped = ctx.proc.getSettings().swapped;
     return swapped ? 1 - role : role;
 }
+ss::Adsr& SoundPanel::envFor (Settings& s) const
+{
+    const int idx = soundIndex();
+    if (instrument && s.mode == 0) return idx == 0 ? s.stEnvA : s.stEnvB;
+    return role == 0 ? s.adsrA : s.adsrB;
+}
+const ss::Adsr& SoundPanel::envFor (const Settings& s) const { return envFor (const_cast<Settings&> (s)); }
 void SoundPanel::refresh()
 {
     const int idx = soundIndex();
@@ -823,17 +829,24 @@ void SoundPanel::refresh()
     for (auto* c : std::initializer_list<juce::Component*> { &wave, &k1, &k2, &k3, &volume, &attack, &release, &sensitivity, &zoomIn, &zoomOut, &autoTag, &polarity })
         c->setVisible (snd.loaded());
     startKnob.setVisible (usesHitStart() && snd.loaded());
-    if (ctx.simple)   // the Simple view: the sound's header, its waveform and its volume
+    if (ctx.simpleView())   // the Simple view: the sound's header, its waveform and its volume
         for (auto* c : std::initializer_list<juce::Component*> { &k1, &k2, &k3, &startKnob, &release, &sensitivity })
             c->setVisible (false);
 
     if (blend) for (auto* c : std::initializer_list<juce::Component*> { &release, &sensitivity }) c->setVisible (false);
-    if (blend && ! ctx.simple) autoTag.setVisible (false);
-    if (ctx.simple) attack.setVisible (false);   // Simple: Volume is the only knob (DRY is in Advanced)
-    for (auto* k : { &envA, &envD, &envS, &envR }) { k->setVisible (blend && snd.loaded() && ! ctx.simple); k->colour = col; }
+    if (blend && ! ctx.simpleView()) autoTag.setVisible (false);
+    if (ctx.simpleView()) attack.setVisible (false);   // Simple: Volume is the only knob (DRY is in Advanced)
+    for (auto* k : { &envA, &envD, &envS, &envR }) { k->setVisible ((blend && snd.loaded() && ! ctx.simpleView()) || (instrument && snd.loaded())); k->colour = col; }
+    if (instrument)
+    {
+        for (auto* c : std::initializer_list<juce::Component*> { &k1, &k2, &k3, &startKnob, &attack, &release, &sensitivity }) c->setVisible (false);
+        const auto& e = envFor (s);
+        setKnob (envA, e.a); setKnob (envD, e.d); setKnob (envS, e.s); setKnob (envR, e.r);
+        if (s.mode == 0) autoTag.setVisible (false);   // (Stitch: the blend's cut doesn't apply here)
+    }
     if (blend)
     {
-        const auto& e = role == 0 ? s.adsrA : s.adsrB;
+        const auto& e = envFor (s);
         setKnob (envA, e.a); setKnob (envD, e.d); setKnob (envS, e.s); setKnob (envR, e.r);
     }
     resized();
@@ -851,6 +864,24 @@ void SoundPanel::updateMarkers()
     const auto& info = ctx.rendered != nullptr ? ctx.rendered->info : RenderInfo();
     const auto& s = ctx.proc.getSettings();
     const auto& det = idx == 0 ? s.detA : s.detB;
+    if (instrument && s.mode == 0)
+    {
+        // INSTRUMENT, Stitch: the sound's envelope from its onset to its end (in its own time, as the render shapes it)
+        const double sr = snd.sampleRate, start = snd.analysis.onset, end = (double) snd.audio.getNumSamples();
+        const bool isHit = (idx == 0) != s.swapped;
+        const double speed = std::pow (2.0, (isHit ? info.hitShift : info.bodyShift) / 12.0);
+        const auto& e = envFor (s);
+        envStart = start; envSpeed = speed;
+        envLengthMs = (float) ((end - start) / sr / speed * 1000.0);
+        auto at = [&] (double ms) { return start + ms / 1000.0 * sr * speed; };
+        const double relStart = juce::jmax ((double) e.a + e.d, (double) envLengthMs - e.r);
+        wave.envColour = col;
+        wave.envCaption = idx == 0 ? "Sound A envelope" : "Sound B envelope";
+        wave.envDotted = false;
+        if (! wave.isInteracting())
+            wave.envelope = { { start, 0.0f, false, {} }, { at (e.a), 1.0f, true, "A" }, { at (e.a + e.d), e.s, true, "D" }, { at (relStart), e.s, true, "S" }, { end, 0.0f, false, "R" } };
+        return;
+    }
     if (blend)
     {
         const double on = snd.analysis.onset, sr = snd.sampleRate;
@@ -868,7 +899,9 @@ void SoundPanel::updateMarkers()
             wave.shades.push_back ({ end, (double) snd.audio.getNumSamples(), field().withAlpha (0.5f) });
         }
         // this sound's ADSR, drawn on its own waveform (in its own time)
-        const auto& e = role == 0 ? s.adsrA : s.adsrB;
+        const auto& e = envFor (s);
+        envStart = start; envSpeed = speed;
+        if (instrument) { wave.envCaption = idx == 0 ? "Sound A envelope" : "Sound B envelope"; wave.envDotted = false; }
         envLengthMs = (float) ((end - start) / sr / speed * 1000.0);
         auto at = [&] (double ms) { return start + ms / 1000.0 * sr * speed; };
         const double relStart = juce::jmax ((double) e.a + e.d, (double) envLengthMs - e.r);
@@ -935,7 +968,7 @@ void SoundPanel::paint (juce::Graphics& g)
         g.drawText (title, left, juce::Justification::centredLeft);
         g.setColour (dim());
         g.setFont (body (11.0f));
-        if (! ctx.simple) g.drawText (roleText.toLowerCase(), left.withTrimmedLeft (tw + 8).withTrimmedTop (3), juce::Justification::centredLeft);
+        if (! ctx.simpleView()) g.drawText (roleText.toLowerCase(), left.withTrimmedLeft (tw + 8).withTrimmedTop (3), juce::Justification::centredLeft);
     }
     else
     {
@@ -973,7 +1006,7 @@ void SoundPanel::paint (juce::Graphics& g)
     const juce::String note = keyNote();
     auto nameBox = juce::Rectangle<int> (autoTag.getRight() + 10, header.getY(), polarity.getX() - autoTag.getRight() - 16, header.getHeight());
     juce::Rectangle<int> simpleName;
-    if (ctx.simple && lookId() != 0)   // Simple: the key between the tag and the polarity; the name, larger, after the title
+    if (ctx.simpleView() && lookId() != 0)   // Simple: the key between the tag and the polarity; the name, larger, after the title
     {
         nameBox = juce::Rectangle<int> (autoTag.getRight() + 4, header.getY(), polarity.getX() - autoTag.getRight() - 10, header.getHeight());
         const int titleW = juce::GlyphArrangement::getStringWidthInt (heading (26.0f), idx == 0 ? "Sound A" : "Sound B") + 16;
@@ -1081,9 +1114,9 @@ void SoundPanel::resized()
         // night (the mockups): the title, the volume, the Auto / Set by hand tag, then the key, which stays put whichever the tag
         // says; the file name on the right, next to the icons (a long one fades and slides when hovered)
         int titleW = juce::GlyphArrangement::getStringWidthInt (heading (26.0f), soundIndex() == 0 ? "Sound A" : "Sound B") + 14;
-        if (! ctx.simple) titleW += 90;   // (Advanced: its role, small, after the title)
+        if (! ctx.simpleView()) titleW += 90;   // (Advanced: its role, small, after the title)
         auto hl = header.withTrimmedLeft (titleW);
-        if (ctx.simple)
+        if (ctx.simpleView())
         {
             volume.compact = true;
             const int w = (int) volume.idealCompactWidth() + 10;
@@ -1100,7 +1133,7 @@ void SoundPanel::resized()
         nameLabel.colour = text();
         nameLabel.setBounds (nameX, header.getY(), juce::jmax (0, polarity.getX() - 12 - nameX), header.getHeight());
     }
-    else if (ctx.simple && lk)
+    else if (ctx.simpleView() && lk)
     {
         // the Simple view, right to left from the polarity: the key, the AUTO / SET BY HAND tag, the volume; the name gets the rest
         hb.removeFromRight (keyWidth() + 6);   // (the key, drawn: as wide as "D#1 -> C1" and "-7.4 st" need)
@@ -1119,7 +1152,20 @@ void SoundPanel::resized()
         dropZone = r;
         return;
     }
-    if (ctx.simple && lk)   // the Simple view: the header (with the knobs) and the waveform, as tall as the card
+    if (instrument && lk)   // the INSTRUMENT tab: the waveform (its envelope drawn on it), then the ADSR in one slim row
+    {
+        knobRow = r.removeFromBottom (46);
+        r.removeFromBottom (6);
+        waveBox = r;
+        wave.setBounds (waveBox.reduced (1));
+        groups.clear();
+        auto kr = knobRow.withTrimmedTop (14).withHeight (30);
+        groups.push_back ({ "ENVELOPE (ADSR)", kr });
+        const int kw = juce::jmin (132, kr.getWidth() / 4);
+        for (auto* k : { &envA, &envD, &envS, &envR }) { k->compact = true; k->setBounds (kr.removeFromLeft (kw).reduced (1, 0)); }
+        return;
+    }
+    if (ctx.simpleView() && lk)   // the Simple view: the header (with the knobs) and the waveform, as tall as the card
     {
         knobRow = {};
         groups.clear();
@@ -1128,7 +1174,7 @@ void SoundPanel::resized()
         return;
     }
     // the looks: one slim row of compact knobs (ring + name + value), so the waveform gets the height
-    knobRow = r.removeFromBottom (lk ? (blend && ! ctx.simple ? 88 : 46) : 100);   // BLEND cards: two slim rows (9 knobs)
+    knobRow = r.removeFromBottom (lk ? (blend && ! ctx.simpleView() ? 88 : 46) : 100);   // BLEND cards: two slim rows (9 knobs)
     r.removeFromBottom (lk ? 6 : 8);
     waveBox = r;
     wave.setBounds (waveBox.reduced (1));
@@ -1364,6 +1410,30 @@ void SoundPanel::browse()
 }
 
 // ---- CombinedPanel --------------------------------------------------------------------------------------------------------------------
+// INSTRUMENT: the played note's envelope, drawn on the combined (or blended) sound as if the key were held through it
+static void showAmpEnvelope (WaveView& w, const Settings& s, double sr, double L)
+{
+    const double lenMs = L / sr * 1000.0;
+    auto at = [&] (double ms) { return juce::jlimit (0.0, L, ms / 1000.0 * sr); };
+    const auto& e = s.amp;
+    const double relStart = juce::jmax ((double) e.a + e.d, lenMs - e.r);
+    w.envColour = soundColours().c;
+    w.envCaption = "amp envelope  |  drag the points";
+    w.envDotted = false;
+    if (! w.isInteracting())
+        w.envelope = { { 0.0, 0.0f, false, {} }, { at (e.a), 1.0f, true, "A" }, { at (e.a + e.d), e.s, true, "D" }, { at (relStart), e.s, true, "S" }, { L, 0.0f, false, "R" } };
+}
+static void moveAmpEnvelope (Context& ctx, int i, double pos, float level, double sr, double L)
+{
+    const float ms = (float) juce::jmax (0.0, pos / sr * 1000.0), lenMs = (float) (L / sr * 1000.0);
+    ctx.edit ([i, ms, level, lenMs] (Settings& st)
+    {
+        auto& x = st.amp;
+        if (i == 1) x.a = juce::jlimit (0.0f, 2000.0f, ms);
+        else if (i == 2) { x.d = juce::jlimit (0.0f, 4000.0f, ms - x.a); x.s = juce::jlimit (0.0f, 1.0f, level); }
+        else if (i == 3) { x.r = juce::jlimit (0.0f, 6000.0f, lenMs - ms); x.s = juce::jlimit (0.0f, 1.0f, level); }
+    });
+}
 CombinedPanel::CombinedPanel (Context& c)
     : ctx (c),
       xfade ("CROSSFADE", [] (double v) { return v < 0.05 ? juce::String ("off") : msText (v); }),
@@ -1373,6 +1443,7 @@ CombinedPanel::CombinedPanel (Context& c)
       volB ("VOLUME B", [] (double v) { return (v > 0.05 ? "+" : "") + juce::String (v, 1) + " dB"; })
 {
     addAndMakeVisible (wave);
+    wave.onEnvMoved = [this] (int i, double pos, float level) { if (ctx.instrument && shown != nullptr) moveAmpEnvelope (ctx, i, pos, level, shown->sampleRate, shown->audio.getNumSamples()); };
     wave.showRuler = true;
     wave.onMarkerMoved = [this] (int, double pos)
     {
@@ -1514,6 +1585,8 @@ void CombinedPanel::refresh()
     const auto nEdits = ctx.proc.getCombinedEdits().size();
     clearEdits.setVisible (nEdits > 0);
     clearEdits.setButtonText ("Clear " + juce::String ((int) nEdits) + (nEdits == 1 ? " edit" : " edits"));
+    if (ctx.instrument && shown != nullptr && shown->audio.getNumSamples() > 0) showAmpEnvelope (wave, s, shown->sampleRate, shown->audio.getNumSamples());
+    else wave.envelope.clear();
     resized();
     repaint();
 }
@@ -1648,11 +1721,11 @@ void CombinedPanel::resized()
         clearEdits.setBounds (wave.getRight() - 120, wave.getY() + 6, 112, 24);
     for (auto* c : std::initializer_list<juce::Component*> { &xfade, &subFrom, &subMix, &midFrom, &midMix, &matchButton, &alignButton, &snapButton,
                                                              &zoomSeam, &zoomIn, &zoomOut, &fit, &loopButton })
-        c->setVisible (! ctx.simple);
+        c->setVisible (! ctx.simpleView());
     volA.setVisible (false); volB.setVisible (false);   // (each sound's volume sits on its own card)
     infoLeft = infoRight = -1;
     balance.setVisible (true); output.setVisible (true);
-    if (ctx.simple && night())
+    if (ctx.simpleView() && night())
     {
         // night (the mockups): Balance and Output go to the bottom bar; the info, then Auto / As loaded, tune to C and Preview
         wave.setBounds (r.withTrimmedBottom (-(controls.getHeight() + 6)).reduced (1));
@@ -1668,7 +1741,7 @@ void CombinedPanel::resized()
         infoLeft = hb2.getX() + 4; infoRight = hb2.getRight() - 16;
         return;
     }
-    if (ctx.simple && lk)
+    if (ctx.simpleView() && lk)
     {
         // the Simple view: Balance and Output beside the title, the key beside Preview; the waveform takes the rest
         wave.setBounds (r.withTrimmedBottom (-(controls.getHeight() + 6)).reduced (1));
@@ -1801,6 +1874,7 @@ BlendPanel::BlendPanel (Context& c)
     {
         if (shown == nullptr) return;
         const double sr = shown->sampleRate, L = shown->audio.getNumSamples();
+        if (ctx.instrument) { moveAmpEnvelope (ctx, i, pos, level, sr, L); return; }
         const auto& s = ctx.proc.getSettings();
         // start from the times as drawn (squeezed to fit a short blend), move the one handle, and store all three as
         // drawn: then what is stored is exactly what is seen, short sound or long
@@ -1928,7 +2002,8 @@ void BlendPanel::showWave()
     envButton.tinted = showEnvelope;
     envButton.litColour = soundColours().c;
     envButton.repaint();
-    if (! showEnvelope || ctx.simple) wave.envelope.clear();   // off until asked for, and never in the Simple view
+    if (ctx.instrument) showAmpEnvelope (wave, s, sr, (double) L);
+    else if (! showEnvelope || ctx.simpleView()) wave.envelope.clear();   // off until asked for, and never in the Simple view
     else if (! wave.isInteracting())
         wave.envelope = { { 0.0, 0.0f, false, {} }, { aS, 1.0f, true, "A" }, { aS + dS, s.envS, true, "D" }, { relStart, s.envS, true, "S" }, { L, 0.0f, false, "R" } };
     if (! zoomedOnce) { wave.showAll(); wave.fitHeight(); zoomedOnce = true; }
@@ -2014,10 +2089,10 @@ void BlendPanel::resized()
     fit.setBounds (hb.removeFromRight (44).withSizeKeepingCentre (44, 28)); hb.removeFromRight (6);
     zoomIn.setBounds (hb.removeFromRight (30).withSizeKeepingCentre (30, 28)); hb.removeFromRight (6);
     zoomOut.setBounds (hb.removeFromRight (30).withSizeKeepingCentre (30, 28));
-    envButton.setVisible (! ctx.simple);
+    envButton.setVisible (! ctx.simpleView());
     r.removeFromTop (8);
     const bool lk = lookId() != 0;
-    controls = r.removeFromBottom (ctx.simple ? (lk ? 66 : 102) : (lk ? 66 : 102));
+    controls = r.removeFromBottom (ctx.simpleView() ? (lk ? 66 : 102) : (lk ? 66 : 102));
     r.removeFromBottom (8);
     wave.setBounds (r.reduced (1));
     if (clearEdits.isVisible()) clearEdits.setBounds (wave.getRight() - 120, wave.getY() + 6, 112, 24);
@@ -2026,11 +2101,11 @@ void BlendPanel::resized()
     for (auto* k : { &attack, &decay, &sustain, &release, &mix, &tone, &output }) k->compact = lk;
     if (lk) c = c.withHeight (40);
     for (auto* cc : std::initializer_list<juce::Component*> { &attack, &decay, &sustain, &release, &tone, &zoomIn, &zoomOut, &fit, &loopButton })
-        cc->setVisible (! ctx.simple);
+        cc->setVisible (! ctx.simpleView());
     for (auto* k : { &volA, &volB, &dryA, &dryB }) k->setVisible (false);   // (on the sound cards in Simple)
     infoLeft = infoRight = -1;
     mix.setVisible (true); output.setVisible (true);
-    if (ctx.simple && night())
+    if (ctx.simpleView() && night())
     {
         // night (the mockups): Mix and Output go to the bottom bar; the info, the ring mode, Auto / As loaded, tune to C, Preview
         wave.setBounds (wave.getBounds().withBottom (controls.getBottom()));
@@ -2048,7 +2123,7 @@ void BlendPanel::resized()
         infoLeft = hb2.getX() + 4; infoRight = hb2.getRight() - 16;
         return;
     }
-    if (ctx.simple && lk)
+    if (ctx.simpleView() && lk)
     {
         // the Simple view: Mix and Output beside the title; how they are combined and the key beside Preview; the waveform takes the rest
         wave.setBounds (wave.getBounds().withBottom (controls.getBottom()));
@@ -2263,6 +2338,86 @@ void EffectsPage::resized()
 }
 
 // ---- ExportBar -------------------------------------------------------------------------------------------------------------------------
+// ---- InstrumentStrip -----------------------------------------------------------------------------------------------------------
+InstrumentStrip::InstrumentStrip (Context& c) : ctx (c),
+    ampA ("ATTACK", [] (double v) { return msText (v); }), ampD ("DECAY", [] (double v) { return msText (v); }),
+    ampS ("SUSTAIN", [] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + " %"; }), ampR ("RELEASE", [] (double v) { return msText (v); }),
+    glide ("TIME", [] (double v) { return v < 0.5 ? juce::String ("off") : msText (v); }),
+    bend ("BEND RANGE", [] (double v) { return juce::String::fromUTF8 ("\xc2\xb1") + juce::String (juce::roundToInt (v)) + " st"; }),
+    mpeRange ("PITCH BEND", [] (double v) { return juce::String (juce::roundToInt (v)) + " st"; })
+{
+    auto knob = [this] (ArcKnob& k, double lo, double hi, double mid, double def, double step, std::function<void (Settings&, float)> set, const juce::String& tip)
+    {
+        k.setRange (lo, hi, step);
+        if (mid > 0) k.setSkewFactorFromMidPoint (mid);
+        k.defaultValue = def;
+        k.compact = true;
+        k.setTooltip (tip);
+        k.onValueChange = [this, &k, set] { const float v = (float) k.getValue(); ctx.edit ([set, v] (Settings& s) { set (s, v); }); };
+        addAndMakeVisible (k);
+    };
+    knob (ampA, 0.0, 2000.0, 40.0, 0.0, 0.01, [] (Settings& s, float v) { s.amp.a = v; }, "Attack: how fast a played note comes in");
+    knob (ampD, 0.0, 4000.0, 300.0, 0.0, 0.01, [] (Settings& s, float v) { s.amp.d = v; }, "Decay: how fast it falls to the sustain level");
+    knob (ampS, 0.0, 1.0, 0.0, 1.0, 0.01, [] (Settings& s, float v) { s.amp.s = v; }, "Sustain: the level while the key is held");
+    knob (ampR, 0.0, 6000.0, 300.0, 30.0, 0.01, [] (Settings& s, float v) { s.amp.r = v; }, "Release: how long it fades after the key is let go (with Notes: hold to play)");
+    knob (glide, 0.0, 2000.0, 150.0, 0.0, 1.0, [] (Settings& s, float v) { s.glideMs = v; }, "Glide (portamento): how long the pitch takes to move to a new note. 808 slides take this long too (off: 70 ms)");
+    knob (bend, 0.0, 48.0, 0.0, 2.0, 1.0, [] (Settings& s, float v) { s.bendRange = v; }, "Pitch bend range: how far the pitch wheel, or your DAW's pitch (FL Studio's channel pitch), moves the note");
+    knob (mpeRange, 1.0, 96.0, 0.0, 48.0, 1.0, [] (Settings& s, float v) { s.mpeRange = v; }, "MPE pitch bend range: each note's own bend (48 st, as Ableton Live sends it)");
+    voices.onChange = [this] (int m) { ctx.edit ([m] (Settings& s) { s.voiceMode = m; }); };
+    voices.setTooltip ("POLY: every note sounds.  MONO: one note at a time, a new one restarts the sound.  LEGATO: one at a time, an overlapping note doesn't restart it, the pitch moves");
+    glideMode.onChange = [this] (int m) { ctx.edit ([m] (Settings& s) { s.glideMode = m; }); };
+    glideMode.setTooltip ("ALWAYS: every note glides from the last one.  LEGATO ONLY: only notes that overlap glide");
+    mpeSel.onChange = [this] (int m) { ctx.edit ([m] (Settings& s) { s.mpe = m == 1; }); };
+    mpeSel.setTooltip ("MPE: each note on its own MIDI channel, with its own pitch bend and pressure. In Ableton Live: right-click the plugin's title, Enable MPE Mode, then turn this on");
+    slide.onClick = [this] { ctx.edit ([] (Settings& s) { s.slide808 = ! s.slide808; }); };
+    slide.setTooltip ("808 slide: an overlapping note slides into the next one instead of starting again. In FL Studio, overlap the notes in the piano roll (FL's own slide notes only reach Image-Line's plugins)");
+    for (auto* c : std::initializer_list<juce::Component*> { &voices, &glideMode, &mpeSel, &slide }) addAndMakeVisible (*c);
+}
+void InstrumentStrip::refresh()
+{
+    const auto& s = ctx.proc.getSettings();
+    setKnob (ampA, s.amp.a); setKnob (ampD, s.amp.d); setKnob (ampS, s.amp.s); setKnob (ampR, s.amp.r);
+    setKnob (glide, s.glideMs); setKnob (bend, s.bendRange); setKnob (mpeRange, s.mpeRange);
+    voices.setSelected (s.voiceMode); glideMode.setSelected (s.glideMode); mpeSel.setSelected (s.mpe ? 1 : 0);
+    slide.tinted = s.slide808;
+    slide.litColour = soundColours().c;
+    for (auto* k : { &ampA, &ampD, &ampS, &ampR, &glide, &bend, &mpeRange }) k->colour = soundColours().c;
+    for (auto* sg : { &voices, &glideMode, &mpeSel }) sg->colour = soundColours().c;
+    mpeRange.setEnabled (s.mpe);
+    repaint();
+}
+void InstrumentStrip::paint (juce::Graphics& g)
+{
+    backlight (g, *this);
+    g.setFont (body (11.0f));
+    for (size_t i = 0; i < groups.size(); ++i)
+    {
+        g.setColour (dim());
+        g.drawText (groups[i].first, groups[i].second.getX(), groups[i].second.getY() - 18, 300, 14, juce::Justification::centredLeft);
+        if (i > 0) { g.setColour (juce::Colours::white.withAlpha (0.06f)); g.fillRect (groups[i].second.getX() - 14, groups[i].second.getY() - 16, 1, 50); }
+    }
+    if (! groups.empty() && voices.getSelected() != 0)
+    {
+        g.setColour (dim()); g.setFont (body (10.5f));
+        g.drawText (voices.getSelected() == 2 ? "overlapping notes keep the sound going, the pitch moves" : "one note at a time",
+                    voices.getX(), voices.getBottom() + 2, 300, 14, juce::Justification::centredLeft);
+    }
+}
+void InstrumentStrip::resized()
+{
+    groups.clear();
+    const int cy = getHeight() / 2 + 8;
+    int x = 22;
+    auto group = [&] (const juce::String& name, std::function<void()> lay) { const int x0 = x; lay(); groups.push_back ({ name, juce::Rectangle<int> (x0, cy - 16, x - x0, 32) }); x += 22; };
+    auto placeKnob = [&] (ArcKnob& k, int w) { k.setBounds (x, cy - 16, w, 32); x += w + 4; };
+    auto placeSeg = [&] (Segmented& sg) { const int w = (int) sg.idealNightWidth() + 2; sg.setBounds (x, cy - 16, w, 32); x += w + 6; };
+    group ("Combined envelope (ADSR)", [&] { for (auto* k : { &ampA, &ampD, &ampS, &ampR }) placeKnob (*k, 94); });
+    group ("Voices", [&] { placeSeg (voices); });
+    group ("Glide (portamento)", [&] { placeKnob (glide, 86); placeSeg (glideMode); });
+    group ("Slide notes", [&] { placeKnob (bend, 104); const int w = (int) nightui::choiceWidth ("808 slide", 14.0f); slide.setBounds (x, cy - 15, w, 30); x += w + 6; });
+    group ("MPE", [&] { placeSeg (mpeSel); placeKnob (mpeRange, juce::jmax (96, getWidth() - x - 4)); });
+}
+
 struct ExportBar::DragTile final : public juce::Component, public juce::SettableTooltipClient, private juce::Timer
 {
     explicit DragTile (ExportBar& o) : owner (o) { setMouseCursor (juce::MouseCursor::DraggingHandCursor); setTooltip ("Drag the sound onto a track in your DAW"); }
@@ -2569,7 +2724,7 @@ void ExportBar::resized()
 {
     const bool nt = night();
     for (auto* c : std::initializer_list<juce::Component*> { &format, &savePreset, &saveSound }) c->setVisible (! nt);
-    for (auto* c : std::initializer_list<juce::Component*> { &knobL, &knobR }) c->setVisible (nt && ctx.simple);   // (Advanced has them in the panel)
+    for (auto* c : std::initializer_list<juce::Component*> { &knobL, &knobR }) c->setVisible (nt && ctx.simpleView());   // (Advanced has them in the panel)
     exportN.setVisible (nt);
     nameLabel.setVisible (nt && ! name.hasKeyboardFocus (true));
     if (nt)
@@ -2578,7 +2733,7 @@ void ExportBar::resized()
         // Drag to DAW, Export (the main action, lit)
         const int cy = getHeight() / 2;
         int x = 4;
-        if (ctx.simple) for (auto* k : { &knobL, &knobR })
+        if (ctx.simpleView()) for (auto* k : { &knobL, &knobR })
         {
             const int w = juce::jmax (100, (int) k->idealCompactWidth() + 12);
             k->setBounds (x, cy - 16, w, 32);
