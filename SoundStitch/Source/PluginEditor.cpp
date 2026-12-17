@@ -79,6 +79,8 @@ struct TabBar final : public juce::Component
     }
 };
 
+static int advancedExtra (int tab) { return tab == 0 ? 52 + 64 : (tab == 1 ? 94 + 74 : 0); }
+
 struct SoundStitchEditor::Content final : public juce::Component
 {
     explicit Content (Context& c) : ctx (c), hit (c, 0), combined (c), body (c, 1), blendA (c, 0, true), blendB (c, 1, true), blendPanel (c), exportBar (c), effects (c)
@@ -119,6 +121,7 @@ struct SoundStitchEditor::Content final : public juce::Component
         if (ss::ui::nightMode())   // the black theme: one flat black, no lamp, no shadows, no light behind buttons
         {
             g.fillAll (l.page);
+            ss::ui::backlight (g, *this);   // the halos behind the chosen tab and Advanced
             paintTitle (g);
             return;
         }
@@ -233,7 +236,10 @@ struct SoundStitchEditor::Content final : public juce::Component
         exportBar.setBounds (r.removeFromBottom (lk ? 50 : 52));
         r.removeFromBottom (tight ? 2 : (lk ? 12 : 10));
         // A and B side by side on top, the combined sound full width under them
-        auto row = r.removeFromTop (r.getHeight() * (ctx.simple ? 58 : (lk ? 48 : 47)) / 100);   // Simple: A and B taller, the combined sound shorter
+        const int extraAdv = (ss::ui::night() && ! ctx.simple) ? advancedExtra (tabs.selected) : 0;
+        const int cardExtra = tabs.selected == 0 ? 52 : (tabs.selected == 1 ? 94 : 0);
+        auto row = extraAdv > 0 ? r.removeFromTop ((r.getHeight() - extraAdv) * 58 / 100 + cardExtra)   // night Advanced: Simple's split + the knob rows
+                                : r.removeFromTop (r.getHeight() * (ctx.simple ? 58 : (lk ? 48 : 47)) / 100);   // Simple: A and B taller, the combined sound shorter
         const bool swapUp = ss::ui::nightMode() && lookId() == 4;   // the black theme: swap moves up to the top bar, A and B sit close
         const int swapW = swapUp ? 0 : (lk ? 34 : 44);
         const int side = (row.getWidth() - swapW - (swapUp ? 4 : (lk ? 16 : 20))) / 2;   // night: A and B close (just room to grab what sits at their edges)
@@ -384,10 +390,17 @@ SoundStitchEditor::~SoundStitchEditor()
 void SoundStitchEditor::setUiScale (float s)
 {
     scale = juce::jlimit (0.6f, 1.6f, s);
-    const int h = ctx.simple ? simpleHeight : baseHeight;   // the Simple view is shorter; Advanced grows the window down
+    const int h = ctx.simple ? simpleHeight : advancedHeight();   // the Simple view is shorter; Advanced grows the window down
     content->setBounds (0, 0, baseWidth, h);
     content->setTransform (juce::AffineTransform::scale (scale));
     setSize (juce::roundToInt (baseWidth * scale), juce::roundToInt (h * scale));
+}
+// Advanced (night): the cards grow by their knob rows and the combined sound by its controls, so every waveform keeps
+// the size it has in Simple; the window grows down by that much (the FX tab keeps the Simple height)
+int SoundStitchEditor::advancedHeight() const
+{
+    if (! ss::ui::night()) return baseHeight;
+    return simpleHeight + advancedExtra (content != nullptr ? content->tabs.selected : 0);
 }
 void SoundStitchEditor::setSimple (bool s)
 {
@@ -492,6 +505,14 @@ void SoundStitchEditor::showPresetMenu()
     });
 }
 
+void SoundStitchEditor::mockInstrumentTabForTests()
+{
+    content->tabStitch.selected = content->tabBlend.selected = content->tabFx.selected = false;
+    content->tabInst.later = false; content->tabInst.setEnabled (true); content->tabInst.selected = true;
+    content->repaint();
+}
+juce::Rectangle<int> SoundStitchEditor::combinedBoundsForTests() const { return getLocalArea (&content->combined, content->combined.getLocalBounds()); }
+juce::Rectangle<int> SoundStitchEditor::exportBarBoundsForTests() const { return getLocalArea (&content->exportBar, content->exportBar.getLocalBounds()); }
 void SoundStitchEditor::stepPreset (int d)
 {
     // the preset bar's arrows: Init, then the saved presets in name order, round and round
@@ -509,6 +530,7 @@ void SoundStitchEditor::showTab (int t)
     // STITCH and BLEND are the two ways the sound is made; FX shows the chains of whichever is in use
     if (t < 2 && proc.getSettings().mode != t) proc.edit ([t] (ss::Settings& s) { s.mode = t; });
     content->showTab (t);
+    if (! ctx.simple && ss::ui::night()) setUiScale (scale);   // Advanced: the window fits this tab's knobs
     refreshAll();
 }
 

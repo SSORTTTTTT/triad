@@ -72,12 +72,21 @@ struct ChainView::Row final : public juce::Component
         if (e == nullptr) return;
         const bool sel = owner.showSelection && owner.selected == index;
         auto r = getLocalBounds().toFloat().reduced (0.5f);
-        g.setColour (sel ? control() : field());
-        g.fillRoundedRectangle (r, 6.0f);
-        g.setColour (sel ? owner.colour : line());
-        g.drawRoundedRectangle (r, 6.0f, 1.0f);
+        if (night())
+        {
+            // night: no outlines; the selected effect sits lit (a soft halo in its chain's colour, a quiet fill)
+            if (sel) { drawGlow (g, r.getCentre(), r.getWidth() * 0.45f, lookColour (owner.colour), 0.12f); g.setColour (field()); g.fillRoundedRectangle (r.reduced (2.0f), 10.0f); }
+        }
+        else
+        {
+            g.setColour (sel ? control() : field());
+            g.fillRoundedRectangle (r, 6.0f);
+            g.setColour (sel ? owner.colour : line());
+            g.drawRoundedRectangle (r, 6.0f, 1.0f);
+        }
         auto top = getLocalBounds().removeFromTop (34);
-        g.setColour (e->on ? owner.colour : line());
+        if (night() && e->on) drawGlow (g, { top.getX() + 17.0f, (float) top.getCentreY() }, 10.0f, lookColour (owner.colour), 0.4f);
+        g.setColour (e->on ? owner.colour : (night() ? dim() : line()));
         g.fillEllipse (top.getX() + 12.0f, top.getCentreY() - 5.0f, 10.0f, 10.0f);
         g.setColour (e->on ? text() : dim());
         g.setFont (heading (17.0f));
@@ -422,10 +431,13 @@ void EffectCard::paint (juce::Graphics& g)
     auto* e = effect();
     if (e == nullptr) return;
     auto r = getLocalBounds().toFloat().reduced (0.5f);
-    g.setColour (control());
-    g.fillRoundedRectangle (r, 8.0f);
-    g.setColour (line());
-    g.drawRoundedRectangle (r, 8.0f, 1.0f);
+    if (! night())   // (night: no box, the controls sit on the black)
+    {
+        g.setColour (control());
+        g.fillRoundedRectangle (r, 8.0f);
+        g.setColour (line());
+        g.drawRoundedRectangle (r, 8.0f, 1.0f);
+    }
     g.setColour (text());
     g.setFont (heading (20.0f));
     g.drawText (e->type, getLocalBounds().reduced (12, 0).removeFromTop (36), juce::Justification::centredLeft);
@@ -1062,18 +1074,22 @@ void SoundPanel::resized()
     const int tagW = juce::GlyphArrangement::getStringWidthInt (mono (11.5f), autoTag.getButtonText()) + 18;
     autoTag.glowPill = false;
     nightKey = {};
-    const bool nightHeader = night() && ctx.simple;
+    const bool nightHeader = night();   // (Simple and Advanced: the same header; Advanced keeps Volume in its knob row)
     nameLabel.setVisible (nightHeader && ctx.proc.getSound (soundIndex()).loaded());
     if (nightHeader)
     {
         // night (the mockups): the title, the volume, the Auto / Set by hand tag, then the key, which stays put whichever the tag
         // says; the file name on the right, next to the icons (a long one fades and slides when hovered)
-        const int titleW = juce::GlyphArrangement::getStringWidthInt (heading (26.0f), soundIndex() == 0 ? "Sound A" : "Sound B") + 14;
+        int titleW = juce::GlyphArrangement::getStringWidthInt (heading (26.0f), soundIndex() == 0 ? "Sound A" : "Sound B") + 14;
+        if (! ctx.simple) titleW += 90;   // (Advanced: its role, small, after the title)
         auto hl = header.withTrimmedLeft (titleW);
-        volume.compact = true;
-        const int w = (int) volume.idealCompactWidth() + 10;
-        volume.setBounds (hl.removeFromLeft (w).withSizeKeepingCentre (w, 32));
-        hl.removeFromLeft (12);
+        if (ctx.simple)
+        {
+            volume.compact = true;
+            const int w = (int) volume.idealCompactWidth() + 10;
+            volume.setBounds (hl.removeFromLeft (w).withSizeKeepingCentre (w, 32));
+            hl.removeFromLeft (12);
+        }
         autoTag.glowPill = true;
         const int tagW = (int) nightui::choiceWidth (lookText (autoTag.getButtonText()), 14.0f);
         const int maxW = (int) juce::jmax (nightui::choiceWidth ("Set by hand", 14.0f), nightui::choiceWidth (lookText ("DETECT  EDITED"), 14.0f));
@@ -1403,7 +1419,7 @@ CombinedPanel::CombinedPanel (Context& c)
     addAndMakeVisible (keyMode);
     keyMode.onChange = [this] (int m) { ctx.edit ([m] (Settings& s) { s.keyAuto = m == 0; }); };
     static const char* notes[] { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
-    for (int i = 0; i < 12; ++i) keyBox.addItem (juce::String ("tune to ") + notes[i], i + 1);
+    for (int i = 0; i < 12; ++i) keyBox.addItem (juce::String ("Tune to ") + notes[i], i + 1);
     keyBox.onChange = [this] { const int k = keyBox.getSelectedItemIndex(); ctx.edit ([k] (Settings& s) { s.keyNote = juce::jmax (0, k); }); };
     addAndMakeVisible (keyBox);
     keyMode.setTooltip ("AUTO: both sounds are detected and tuned to the key. AS LOADED: nothing is retuned (drums, percussion)");
@@ -1514,7 +1530,15 @@ void CombinedPanel::paint (juce::Graphics& g)
     drawCard (g, getLocalBounds().toFloat(), juce::Colours::transparentBlack, lookId() == 0);
     backlight (g, *this);
     // the stripe: A's colour into B's (the looks: a short lit edge from A's colour to B's)
-    if (lookId() != 0)
+    if (night())
+    {
+        // night: a short lit edge from the left (A's colour fading out), not a line across
+        const auto r = getLocalBounds().toFloat();
+        juce::ColourGradient grad (lookColour (soundColours()[hitIdx]).withAlpha (0.5f), r.getX() + 20.0f, 0.0f, lookColour (soundColours()[hitIdx]).withAlpha (0.0f), r.getX() + 400.0f, 0.0f, false);
+        g.setGradientFill (grad);
+        g.fillRect (r.getX() + 20.0f, r.getY() + 0.5f, 380.0f, 1.2f);
+    }
+    else if (lookId() != 0)
     {
         const auto r = getLocalBounds().toFloat();
         juce::ColourGradient grad (lookColour (soundColours()[hitIdx]).withAlpha (0.0f), r.getX() + 20.0f, 0.0f, lookColour (soundColours()[1 - hitIdx]).withAlpha (0.0f), r.getRight() - 20.0f, 0.0f, false);
@@ -1637,7 +1661,8 @@ void CombinedPanel::resized()
         balance.setVisible (false); output.setVisible (false);
         auto hb2 = header.withTrimmedLeft (230);
         playButton.setBounds (hb2.removeFromRight (104).withSizeKeepingCentre (104, 32)); hb2.removeFromRight (18);
-        keyBox.setBounds (hb2.removeFromRight (118).withSizeKeepingCentre (118, 32)); hb2.removeFromRight (28);
+        keyBox.setBounds (hb2.removeFromRight (104).withSizeKeepingCentre (104, 32)); hb2.removeFromRight (28);
+        keyBox.setJustificationType (juce::Justification::centredRight);   // the word right by its chevron
         const int kw = (int) keyMode.idealNightWidth() + 2;
         keyMode.setBounds (hb2.removeFromRight (kw).withSizeKeepingCentre (kw, 32));
         infoLeft = hb2.getX() + 4; infoRight = hb2.getRight() - 16;
@@ -1800,7 +1825,7 @@ BlendPanel::BlendPanel (Context& c)
     keyMode.onChange = [this] (int m) { ctx.edit ([m] (Settings& s) { s.keyAuto = m == 0; }); };
     keyMode.setTooltip ("AUTO: both sounds are detected and tuned to the key. AS LOADED: nothing is retuned");
     static const char* notes[] { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
-    for (int i = 0; i < 12; ++i) keyBox.addItem (juce::String ("tune to ") + notes[i], i + 1);
+    for (int i = 0; i < 12; ++i) keyBox.addItem (juce::String ("Tune to ") + notes[i], i + 1);
     keyBox.onChange = [this] { const int k = keyBox.getSelectedItemIndex(); ctx.edit ([k] (Settings& s) { s.keyNote = juce::jmax (0, k); }); };
     addAndMakeVisible (keyBox);
     addAndMakeVisible (how);
@@ -2013,7 +2038,8 @@ void BlendPanel::resized()
         mix.setVisible (false); output.setVisible (false);
         auto hb2 = header.withTrimmedLeft (230);
         playButton.setBounds (hb2.removeFromRight (104).withSizeKeepingCentre (104, 32)); hb2.removeFromRight (18);
-        keyBox.setBounds (hb2.removeFromRight (118).withSizeKeepingCentre (118, 32)); hb2.removeFromRight (28);
+        keyBox.setBounds (hb2.removeFromRight (104).withSizeKeepingCentre (104, 32)); hb2.removeFromRight (28);
+        keyBox.setJustificationType (juce::Justification::centredRight);   // the word right by its chevron
         const int kw = (int) keyMode.idealNightWidth() + 2;
         keyMode.setBounds (hb2.removeFromRight (kw).withSizeKeepingCentre (kw, 32)); hb2.removeFromRight (40);
         how.shown = { juce::String::fromUTF8 ("Ring A \xc3\x97 B"), "AM", juce::String::fromUTF8 ("A \xc3\x97 |B|") };
@@ -2317,6 +2343,7 @@ static juce::File uniqueFile (const juce::File& folder, const juce::String& name
     for (int n = 2; f.exists() && n < 10000; ++n) f = folder.getChildFile (base + "_" + juce::String (n) + ".wav");
     return f;
 }
+static void applyExportFormat (SoundStitchProcessor&, int formatId);
 ExportBar::ExportBar (Context& c) : ctx (c),
     knobL ("BALANCE", [] (double v) { const int h = juce::roundToInt (50.0 - v * 50.0); return juce::String (h) + " / " + juce::String (100 - h); }),
     knobR ("OUTPUT", [] (double v) { return (v > 0.05 ? "+" : "") + juce::String (v, 1) + " dB"; })
@@ -2334,7 +2361,7 @@ ExportBar::ExportBar (Context& c) : ctx (c),
     name.addMouseListener (this, true);
     name.onFocus = [this] (bool on) { nameLabel.setVisible (night() && ! on); name.applyColourToAllText (night() && ! on ? juce::Colours::transparentBlack : text()); };
     addChildComponent (exportN);
-    exportN.lit = true; exportN.fontSize = 15.0f; exportN.iconW = exportN.iconH = 48.0f; exportN.gap = 6.0f;
+    exportN.lit = true; exportN.fontSize = 16.0f; exportN.iconW = exportN.iconH = 60.0f; exportN.gap = 20.0f;   // (the word as big as Drag to DAW's)
     exportN.setTooltip ("Export the sound as a WAV (the quality is set in the settings)");
     for (auto* k : { &knobL, &knobR }) { k->compact = true; addChildComponent (*k); }
     knobR.setRange (-24.0, 6.0, 0.1); knobR.defaultValue = -0.8;
@@ -2357,6 +2384,7 @@ ExportBar::ExportBar (Context& c) : ctx (c),
     format.addItem ("WAV  32-bit float  48 kHz", 6);
     format.onChange = [this] { applyFormat(); };
     addAndMakeVisible (format);
+    if (const int saved = prefs().getIntValue ("exportFormat", 0); saved >= 1 && saved <= 6) applyExportFormat (ctx.proc, saved);   // the standard quality
     level.onChange = [this] (int m) { ctx.edit ([m] (Settings& s) { s.level = m; }); };
     level.setTooltip ("The last stage, on what you hear and what you export.  SOFT CLIP: untouched up to -6 dB, then rounded off so nothing passes -0.1 dB.  "
                       "NORMALIZE: one volume change that puts the peak at -0.3 dB.  OFF: nothing (a 24-bit file cuts off anything over 0 dB)");
@@ -2396,13 +2424,30 @@ ExportBar::ExportBar (Context& c) : ctx (c),
     };
 }
 ExportBar::~ExportBar() = default;
-void ExportBar::applyFormat()
+// The export formats (1..6): WAV 24-bit at the project rate, 16-bit 44.1, 24-bit 44.1 / 48 / 96, 32-bit float 48.
+// The one chosen in the settings is the standard export quality (kept for every Sound Stitch).
+static const char* exportFormatNames[] { "WAV  24-bit  project rate", "WAV  16-bit  44.1 kHz", "WAV  24-bit  44.1 kHz", "WAV  24-bit  48 kHz", "WAV  24-bit  96 kHz", "WAV  32-bit float  48 kHz" };
+static void applyExportFormat (SoundStitchProcessor& p, int i)
 {
-    const int i = format.getSelectedId();
     const int bits[] { 24, 24, 16, 24, 24, 24, 32 };
     const double rates[] { 0, 0, 44100, 44100, 48000, 96000, 48000 };
-    ctx.proc.exportBits = bits[juce::jlimit (0, 6, i)];
-    ctx.proc.exportRate = rates[juce::jlimit (0, 6, i)];
+    p.exportBits = bits[juce::jlimit (0, 6, i)];
+    p.exportRate = rates[juce::jlimit (0, 6, i)];
+}
+static int exportFormatId (const SoundStitchProcessor& p)
+{
+    const int b = p.exportBits; const double r = p.exportRate;
+    if (b == 16) return 2;
+    if (b == 32) return 6;
+    if (juce::approximatelyEqual (r, 44100.0)) return 3;
+    if (juce::approximatelyEqual (r, 48000.0)) return 4;
+    if (juce::approximatelyEqual (r, 96000.0)) return 5;
+    return 1;
+}
+void ExportBar::applyFormat()
+{
+    applyExportFormat (ctx.proc, format.getSelectedId());
+    prefs().setValue ("exportFormat", format.getSelectedId()); prefs().saveIfNeeded();
 }
 juce::String signedNameForTests (const juce::String& n) { return signedName (n); }
 juce::File uniqueFileForTests (const juce::File& folder, const juce::String& n) { return uniqueFile (folder, n); }
@@ -2435,8 +2480,8 @@ void ExportBar::refresh()
     if (lookId() != 0 || name.findColour (juce::TextEditor::backgroundColourId) != field())
     {
         // the look may have changed: the box takes its colours and type again
-        name.setColour (juce::TextEditor::backgroundColourId, look().light ? juce::Colours::white : field());
-        name.setColour (juce::TextEditor::outlineColourId, lookId() ? (look().light ? juce::Colours::black.withAlpha (0.1f) : juce::Colours::white.withAlpha (0.08f)) : line());
+        name.setColour (juce::TextEditor::backgroundColourId, night() ? juce::Colours::transparentBlack : (look().light ? juce::Colours::white : field()));
+        name.setColour (juce::TextEditor::outlineColourId, night() ? juce::Colours::transparentBlack : (lookId() ? (look().light ? juce::Colours::black.withAlpha (0.1f) : juce::Colours::white.withAlpha (0.08f)) : line()));
         name.setColour (juce::TextEditor::textColourId, text());
         name.applyFontToAllText (body (14.0f));
         name.applyColourToAllText (text());
@@ -2488,6 +2533,7 @@ void ExportBar::paint (juce::Graphics& g)
         juce::ColourGradient lamp (C.withAlpha (0.10f), r.getWidth() * 0.62f, r.getCentreY(), C.withAlpha (0.0f), r.getWidth() * 0.62f + r.getWidth() * 0.42f, r.getCentreY(), true);
         g.setGradientFill (lamp);
         g.fillRect (r);
+        backlight (g, *this);
         g.setColour (field());
         g.fillRoundedRectangle (name.getBounds().toFloat(), 10.0f);
         return;
@@ -2523,7 +2569,8 @@ void ExportBar::resized()
 {
     const bool nt = night();
     for (auto* c : std::initializer_list<juce::Component*> { &format, &savePreset, &saveSound }) c->setVisible (! nt);
-    for (auto* c : std::initializer_list<juce::Component*> { &knobL, &knobR, &exportN }) c->setVisible (nt);
+    for (auto* c : std::initializer_list<juce::Component*> { &knobL, &knobR }) c->setVisible (nt && ctx.simple);   // (Advanced has them in the panel)
+    exportN.setVisible (nt);
     nameLabel.setVisible (nt && ! name.hasKeyboardFocus (true));
     if (nt)
     {
@@ -2531,7 +2578,7 @@ void ExportBar::resized()
         // Drag to DAW, Export (the main action, lit)
         const int cy = getHeight() / 2;
         int x = 4;
-        for (auto* k : { &knobL, &knobR })
+        if (ctx.simple) for (auto* k : { &knobL, &knobR })
         {
             const int w = juce::jmax (100, (int) k->idealCompactWidth() + 12);
             k->setBounds (x, cy - 16, w, 32);
@@ -2541,7 +2588,7 @@ void ExportBar::resized()
         const int lw = (int) level.idealNightWidth() + 2;
         level.setBounds (x, cy - 16, lw, 32);
         int rx = getWidth() - 8;
-        exportN.setBounds (rx - 146, cy - 19, 146, 38); rx -= 146 + 30;
+        exportN.setBounds (rx - 176, cy - 20, 176, 40); rx -= 176 + 30;
         dragTile->setBounds (rx - 150, cy - 19, 150, 38); rx -= 150 + 12;
         autoName.setBounds (rx - 50, cy - 12, 50, 24); rx -= 50 + 8;
         name.setBounds (rx - 176, cy - 17, 176, 34);
@@ -3064,6 +3111,15 @@ SettingsOverlay::SettingsOverlay (Context& c, std::function<void (float)> s, std
     autoAlways.setTooltip ("On: the export name is always Sound A x Sound B, updated whenever a sound changes. Off: press Auto when you want it");
     autoAlways.onClick = [this] { prefs().setValue ("autoNameAlways", ! prefs().getBoolValue ("autoNameAlways", false)); prefs().saveIfNeeded(); refreshPresets(); if (ctx.refresh) ctx.refresh(); };
     for (auto* c : std::initializer_list<juce::Component*> { &chooseFolder, &resetFolder, &signature, &signOn, &autoAlways }) addAndMakeVisible (*c);
+    for (int i = 0; i < 6; ++i) quality.addItem (exportFormatNames[i], i + 1);
+    quality.setSelectedId (exportFormatId (ctx.proc), juce::dontSendNotification);
+    quality.setTooltip ("The standard export quality: every sound you export or drag out is written like this");
+    quality.onChange = [this] { const int id = quality.getSelectedId(); applyExportFormat (ctx.proc, id); prefs().setValue ("exportFormat", id); prefs().saveIfNeeded(); if (ctx.refresh) ctx.refresh(); };
+    hq.setTooltip ("Render at twice the sample rate: cleaner distortion and clipping (a little slower)");
+    hq.onClick = [this] { ctx.proc.hq = ! ctx.proc.hq.load(); ctx.proc.settingsChanged(); hq.tinted = ctx.proc.hq.load(); hq.repaint(); if (ctx.refresh) ctx.refresh(); };
+    hq.tinted = ctx.proc.hq.load();
+    hq.litColour = soundColours().c;
+    for (auto* c : std::initializer_list<juce::Component*> { &quality, &hq }) addAndMakeVisible (*c);
     presetName.setFont (body (14.0f));
     presetName.setText (currentColourPreset() == "Custom" ? "My colours" : currentColourPreset());
     presetName.setColour (juce::TextEditor::backgroundColourId, field());
@@ -3190,6 +3246,7 @@ void SettingsOverlay::paint (juce::Graphics& g)
     g.drawText (lookText ("OCTAVE"), octaveSel.getX() - 70, octaveSel.getY(), 64, octaveSel.getHeight(), juce::Justification::centredLeft);
     g.drawText (lookText ("FINE TUNE"), fineSel.getX() - 90, fineSel.getY(), 84, fineSel.getHeight(), juce::Justification::centredLeft);
     g.drawText (lookText ("SAVE SOUNDS TO"), folderText.getX(), folderText.getY() - 20, 300, 14, juce::Justification::left);
+    g.drawText (lookText ("EXPORT QUALITY"), folderText.getX(), quality.getY(), 124, quality.getHeight(), juce::Justification::centredLeft);
     g.drawText (lookText ("SIGNATURE"), signature.getX(), signature.getY() - 20, 300, 14, juce::Justification::left);
     {
         g.setColour (field());
@@ -3276,6 +3333,9 @@ void SettingsOverlay::resized()
     ex.removeFromLeft (8);
     signOn.setBounds (ex.removeFromLeft (juce::jmin (230, juce::jmax (0, ex.getWidth()))));
     autoAlways.setBounds (signature.getX(), signature.getBottom() + 12, 230, 32);   // under the signature
+    // under the folder: the standard export quality and HQ
+    quality.setBounds (folderText.getX() + 130, autoAlways.getY(), 230, 32);
+    hq.setBounds (quality.getRight() + 12, autoAlways.getY(), 170, 32);
 }
 void SettingsOverlay::mouseUp (const juce::MouseEvent& e)
 {

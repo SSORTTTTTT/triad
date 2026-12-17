@@ -702,6 +702,21 @@ static void interfaceTests (const juce::String& snapshotFolder)
     SoundStitchProcessor proc2;
     proc2.setStateInformation (state.getData(), (int) state.getSize());
     check (proc2.editSettings().chainA.effects.size() == 3, "plug-in state comes back (" + juce::String (state.getSize() / 1024) + " KB)");
+    {
+        // night: a long file name slides when hovered and eases home when left; a short one never moves
+        ss::ui::MarqueeLabel m; m.setBounds (0, 0, 120, 30); m.font = ss::ui::body (16.5f, true);
+        m.setText ("F1LTHY LUKRATIVE KICK ONE SHOT AVALANCHE");
+        m.setHovered (true); m.advanceForTests (0.3);
+        check (m.offsetForTests() == 0.0f, "a long name waits a moment before it slides");
+        m.advanceForTests (2.0);
+        const float moved = m.offsetForTests();
+        check (moved > 30.0f, "hovered, a long name slides along (" + juce::String (moved, 0) + " px after 2.3 s)");
+        m.setHovered (false); m.advanceForTests (1.0);
+        check (m.offsetForTests() == 0.0f, "let go, it eases back to the start");
+        ss::ui::MarqueeLabel shortName; shortName.setBounds (0, 0, 300, 30); shortName.setText ("808 - Spinz 2020");
+        shortName.setHovered (true); shortName.advanceForTests (3.0);
+        check (shortName.offsetForTests() == 0.0f, "a name that fits never moves");
+    }
     ed.reset();
 }
 #endif
@@ -4442,7 +4457,7 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                     { const float w3 = 96; const auto pr = juce::Rectangle<float> (rx3 - w3, cy2 - 16, w3, 32); juce::Path tri; tri.addTriangle (pr.getX() + 14, cy2 - 6, pr.getX() + 14, cy2 + 6, pr.getX() + 24, cy2);
                       g.setColour (text().withAlpha (0.85f)); g.fillPath (tri); g.setFont (body (15.0f, true)); g.drawText ("Preview", pr.withTrimmedLeft (32).toNearestInt(), juce::Justification::centredLeft); rx3 = pr.getX() - 24; }
                     // tune to C, with a small chevron
-                    { const float w3 = 104; const auto tu = juce::Rectangle<float> (rx3 - w3, cy2 - 16, w3, 32); g.setColour (text().withAlpha (0.85f)); g.setFont (body (15.0f, true)); g.drawText ("tune to C", tu.withTrimmedRight (20).toNearestInt(), juce::Justification::centredRight);
+                    { const float w3 = 104; const auto tu = juce::Rectangle<float> (rx3 - w3, cy2 - 16, w3, 32); g.setColour (text().withAlpha (0.85f)); g.setFont (body (15.0f, true)); g.drawText ("Tune to C", tu.withTrimmedRight (20).toNearestInt(), juce::Justification::centredRight);
                       juce::Path ch; ch.startNewSubPath (tu.getRight() - 14, cy2 - 3); ch.lineTo (tu.getRight() - 9, cy2 + 2); ch.lineTo (tu.getRight() - 4, cy2 - 3); g.strokePath (ch, strk (1.4f)); rx3 = tu.getX() - 22; }
                     // Auto / As loaded: the chosen one lit
                     { const char* opt[] { "Auto", "As loaded" }; const float ws[] { 70, 96 }; float x3 = rx3 - ws[0] - ws[1] - 6;
@@ -4701,9 +4716,9 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                         const float w2 = menuCfg.exportW > 0 ? menuCfg.exportW : (menuCfg.saveWord.length() > 10 ? 176.0f : 158.0f); auto sv = juce::Rectangle<float> (rx2 - w2, cy - 19, w2, 38);
                         drawGlow (g, sv.getCentre(), 110.0f, C, 0.3f);
                         g.setColour (C.withAlpha (0.22f)); g.fillRoundedRectangle (sv, 12.0f);
-                        const float isz = menuCfg.shortAuto ? 48.0f : 30.0f;
-                        menuCfg.saveIcon (g, juce::Rectangle<float> (isz, isz).withCentre ({ sv.getX() + 14 + isz * 0.5f, cy }), C.brighter (0.45f), 0.0);
-                        g.setColour (C.brighter (0.45f)); g.setFont (body (menuCfg.shortAuto ? 15.0f : 16.0f, true)); g.drawText (menuCfg.saveWord, sv.withTrimmedLeft (menuCfg.shortAuto ? 70 : 50).toNearestInt(), juce::Justification::centredLeft);
+                        const float isz = menuCfg.shortAuto ? 60.0f : 30.0f;
+                        menuCfg.saveIcon (g, juce::Rectangle<float> (isz, isz).withCentre ({ sv.getX() + (menuCfg.shortAuto ? 46.0f : 14 + isz * 0.5f), cy }), C.brighter (0.45f), 0.0);
+                        g.setColour (C.brighter (0.45f)); g.setFont (body (16.0f, true)); g.drawText (menuCfg.saveWord, sv.withTrimmedLeft (menuCfg.shortAuto ? 96 : 50).toNearestInt(), juce::Justification::centredLeft);
                         rx2 = sv.getX() - 30;
                     }
                     {
@@ -5650,7 +5665,7 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                         };
                         if (phase == 19)
                         {   // the final Simple page: knob 5 with the strip pointer, Auto / Set by hand like the combined Auto, "Export"
-                            menuCfg.newAuto = true; menuCfg.saveWord = "Export"; menuCfg.exportW = 146.0f; menuCfg.knobFn = keepKnob; menuCfg.shortAuto = true;
+                            menuCfg.newAuto = true; menuCfg.saveWord = "Export"; menuCfg.exportW = 176.0f; menuCfg.knobFn = keepKnob; menuCfg.shortAuto = true;
                             makeMenu (false, "Sound Stitch Simple page, final.png");
                             menuCfg.aByHand = true; makeMenu (false, "Sound Stitch Simple page, Sound A set by hand.png");
                             return 0;
@@ -5697,7 +5712,7 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                                     g2.setColour (C.withAlpha (0.22f)); g2.fillRoundedRectangle (sv, 12.0f);
                                     const double et = t > 11.6 ? t - 11.6 : 0.0;
                                     nightui::drawIcon (g2, juce::Rectangle<float> (60, 60).withCentre ({ sv.getX() + 46, cy }), ver == 0 ? nightui::exportSound : nightui::exportLong, C.brighter (0.45f), et);
-                                    g2.setColour (C.brighter (0.45f)); g2.setFont (body (15.0f, true)); g2.drawText ("Export", sv.withTrimmedLeft (96).toNearestInt(), juce::Justification::centredLeft);
+                                    g2.setColour (C.brighter (0.45f)); g2.setFont (body (16.0f, true)); g2.drawText ("Export", sv.withTrimmedLeft (96).toNearestInt(), juce::Justification::centredLeft);
                                 }
                                 const float pin = (float) (ease ((t - 0.4) / 0.6) * (1.0 - ease ((t - hoverOff) / 0.5))), onExport = (float) ease ((t - 11.1) / 0.5);
                                 if (pin > 0.01f || onExport > 0.01f)
@@ -5772,7 +5787,7 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                         }
                         if (phase == 20)
                         {   // the Simple Blend page in the same look
-                            menuCfg.newAuto = true; menuCfg.saveWord = "Export"; menuCfg.exportW = 146.0f; menuCfg.knobFn = keepKnob; menuCfg.tab = 1; menuCfg.shortAuto = true;
+                            menuCfg.newAuto = true; menuCfg.saveWord = "Export"; menuCfg.exportW = 176.0f; menuCfg.knobFn = keepKnob; menuCfg.tab = 1; menuCfg.shortAuto = true;
                             menuCfg.sndA = "/tmp/mocksnd/LUK AVALANCHE KICK x HIJACK 808 V2.wav"; menuCfg.sndB = "/tmp/mocksnd/F1LTHY LUKRATIVE KICK AVALANCHE.wav";
                             menuCfg.sndA = "/tmp/mocksnd/808 - SKYCORE EXODiA.wav"; menuCfg.sndB = "/tmp/mocksnd/F1LTHY LUKRATIVE KICK AVALANCHE.wav";
                             makeMenu (false, "Sound Stitch Blend page, Simple.png");
@@ -6518,6 +6533,247 @@ static int uiTime (const juce::String& a, const juce::String& b)
     return 0;
 }
 
+// ---- Mockups of the next pages (FX restyled, Instrument), drawn over the real night editor ----
+static int mockupPages (const juce::String& outDir)
+{
+    using namespace ss::ui;
+    juce::ScopedJuceInitialiser_GUI gui;
+    nightMode() = true; nightOldWidgetsForMockups() = false;
+    juce::File dir (outDir); dir.createDirectory();
+    setLook (4);
+    soundColours().a = juce::Colour (0xffe4574e); soundColours().b = juce::Colour (0xff5fb3d9); soundColours().c = juce::Colour (0xffb466e0);
+    const auto A = lookColour (soundColours().a), B = lookColour (soundColours().b), C = lookColour (soundColours().c);
+    const float PI = juce::MathConstants<float>::pi;
+    auto save = [&] (const juce::Image& im, const juce::String& name) { auto f = dir.getChildFile (name); f.deleteFile(); juce::FileOutputStream o (f); juce::PNGImageFormat p; p.writeImageToStream (im, o); };
+    auto strk = [] (float w) { return juce::PathStrokeType (w, juce::PathStrokeType::curved, juce::PathStrokeType::rounded); };
+    // a compact knob like the bar's: knob 5 on the left, its name over its value
+    auto knob = [&] (juce::Graphics& g, float x, float cy, const juce::String& name, const juce::String& value, float v, juce::Colour col, float rr = 15.0f)
+    {
+        nightui::drawKnob (g, { x + rr + 2.0f, cy }, rr, v, col, 0.0f, PI * 1.25f, PI * 2.75f);
+        g.setColour (dim()); g.setFont (body (11.0f)); g.drawText (name, (int) (x + rr * 2 + 10), (int) cy - 16, 110, 14, juce::Justification::centredLeft);
+        g.setColour (text()); g.setFont (body (13.5f, true)); g.drawText (value, (int) (x + rr * 2 + 10), (int) cy, 110, 16, juce::Justification::centredLeft);
+    };
+    auto bigKnob = [&] (juce::Graphics& g, juce::Point<float> c, const juce::String& name, const juce::String& value, float v, juce::Colour col)
+    {
+        drawGlow (g, c, 44.0f, col, 0.05f + 0.1f * v);
+        nightui::drawKnob (g, c, 30.0f, v, col, 0.0f, PI * 1.25f, PI * 2.75f);
+        g.setColour (dim()); g.setFont (body (12.0f)); g.drawText (name, juce::Rectangle<float> (120, 16).withCentre (c.translated (0, -48)).toNearestInt(), juce::Justification::centred);
+        g.setColour (text()); g.setFont (body (15.0f, true)); g.drawText (value, juce::Rectangle<float> (120, 18).withCentre (c.translated (0, 48)).toNearestInt(), juce::Justification::centred);
+    };
+    // choices side by side, the chosen one lit (and its halo)
+    auto choices = [&] (juce::Graphics& g, float x, float cy, const juce::StringArray& words, int on, juce::Colour col, float fs = 14.0f)
+    {
+        for (int i = 0; i < words.size(); ++i)
+        {
+            const float w = nightui::choiceWidth (words[i], fs);
+            const auto seg = juce::Rectangle<float> (x, cy - 15, w, 30);
+            if (i == on) drawGlow (g, seg.getCentre(), juce::jmax (44.0f, w * 0.62f), col, 0.22f);
+            nightui::drawChoice (g, seg, words[i], i == on, col, fs);
+            x += w + 6;
+        }
+        return x;
+    };
+    auto label = [&] (juce::Graphics& g, float x, float y, const juce::String& t) { g.setColour (dim()); g.setFont (body (11.0f)); g.drawText (t, (int) x, (int) y, 300, 14, juce::Justification::centredLeft); };
+    auto editorShot = [&] (int tab, bool instrument, juce::Rectangle<int>& combined, juce::Rectangle<int>& exportBar)
+    {
+        SoundStitchProcessor p; juce::String err;
+        p.loadSound (0, juce::File ("/tmp/mocksnd/808 - SKYCORE EXODiA.wav"), err); p.loadSound (1, juce::File ("/tmp/mocksnd/808 - Spinz 2020.wav"), err);
+        p.prepareToPlay (44100.0, 512); p.renderNow();
+        std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
+        auto* e = dynamic_cast<SoundStitchEditor*> (ed.get());
+        e->setUiScale (1.0f); e->setSimple (true);
+        if (tab != 0) e->showTab (tab);
+        e->lookChangedForTests();
+        for (int i = 0; i < 6; ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (25);
+        e->syncForTests();
+        if (instrument)
+        {
+            e->mockInstrumentTabForTests();
+            // the combined sound's amp envelope, drawn on its waveform (drag the points)
+            auto& w = e->combinedWaveForTests();
+            const double sr = 44100.0;
+            w.setView (0, 1.75 * sr); w.fitHeight();
+            w.envelope = { { 0.0, 0.0f, false, {} }, { 0.006 * sr, 1.0f, true, "A" }, { 0.16 * sr, 0.72f, true, "D" }, { 1.15 * sr, 0.72f, true, "S" }, { 1.6 * sr, 0.0f, true, "R" } };
+            w.envColour = C; w.envDotted = false; w.envCaption = "amp envelope  |  drag the points";
+            w.repaint();
+        }
+        combined = e->combinedBoundsForTests(); exportBar = e->exportBarBoundsForTests();
+        return ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
+    };
+
+    // =================================== the FX page, restyled ===================================
+    {
+        juce::Rectangle<int> cb, eb;
+        const auto stitchShot = editorShot (0, false, cb, eb);
+        juce::Rectangle<int> cb2, eb2;
+        const auto fxShot = editorShot (2, false, cb2, eb2);
+        const int W = 1440, H = 900;
+        juce::Image im (juce::Image::ARGB, W * 2, H * 2, true);
+        juce::Graphics g (im);
+        g.drawImageAt (fxShot.getClippedImage ({ 0, 0, W * 2, 104 }), 0, 0);   // the top bar, FX chosen
+        g.addTransform (juce::AffineTransform::scale (2.0f));
+        g.setColour (page()); g.fillRect (0, 52, W, H - 52);
+        // --- the sound strip: the combined waveform, larger, Preview beside it ---
+        {
+            const auto waveSrc = juce::Rectangle<int> (cb.getX() + 14, cb.getY() + 66, cb.getWidth() - 28, cb.getHeight() - 98);
+            const auto wimg = stitchShot.getClippedImage ({ waveSrc.getX() * 2, waveSrc.getY() * 2, waveSrc.getWidth() * 2, waveSrc.getHeight() * 2 });
+            g.drawImage (wimg, juce::Rectangle<float> (250, 64, (float) W - 272, 124), juce::RectanglePlacement::stretchToFit);
+            g.setColour (text()); g.setFont (heading (26.0f)); g.drawText ("Combined Sound", 22, 70, 230, 32, juce::Justification::centredLeft);
+            g.setColour (dim()); g.setFont (body (12.0f)); g.drawText ("1.72 s   peak -1.3 dB   5 effects", 22, 104, 230, 16, juce::Justification::centredLeft);
+            juce::Path tri; tri.addTriangle (30, 140, 30, 154, 41, 147); g.setColour (text().withAlpha (0.85f)); g.fillPath (tri);
+            g.setFont (body (15.0f, true)); g.drawText ("Preview", 50, 135, 100, 24, juce::Justification::centredLeft);
+            // a playhead, glowing
+            const float px = 250 + ((float) W - 272) * 0.31f;
+            drawGlow (g, { px, 126 }, 30, juce::Colours::white, 0.08f); g.setColour (juce::Colours::white.withAlpha (0.8f)); g.drawLine (px, 66, px, 186, 1.2f);
+        }
+        // --- the three chains: a glowing signal line through each, a lit node per effect, a tiny picture of what it does ---
+        struct Fx { const char* name; const char* mode; int pic; bool on; };
+        const std::vector<Fx> chains[3] { { { "Saturation", "Tape", 0, true }, { "Clipper", "Soft", 1, true } },
+                                          { { "EQ", "Stereo", 2, true } },
+                                          { { "Compressor", "Clean", 3, true }, { "Reverb", "Room", 4, false } } };
+        const char* roles[] { "The hit", "The body", "After the stitch" };
+        const char* titles[] { "Sound A", "Sound B", "Combined Sound" };
+        const juce::Colour cols[] { A, B, C };
+        auto pic = [&] (juce::Graphics& gg, juce::Rectangle<float> r, int kind, juce::Colour col, float glow)
+        {
+            juce::Path p;
+            for (int i = 0; i <= 40; ++i)
+            {
+                const float u = (float) i / 40.0f; float y = 0.0f;
+                switch (kind)
+                {
+                    case 0: y = std::tanh ((u * 2.0f - 1.0f) * 2.6f) * 0.5f + 0.5f; break;                                          // saturation
+                    case 1: y = juce::jlimit (0.0f, 1.0f, (u - 0.5f) * 1.8f + 0.5f); y = juce::jlimit (0.12f, 0.88f, y); break;        // clipper
+                    case 2: y = 0.5f + 0.32f * std::exp (-std::pow ((u - 0.35f) * 6.0f, 2.0f)) - 0.18f * std::exp (-std::pow ((u - 0.75f) * 7.0f, 2.0f)); break;   // EQ
+                    case 3: y = u < 0.55f ? u : 0.55f + (u - 0.55f) * 0.3f; break;                                                   // compressor
+                    default: y = 0.5f + 0.42f * std::exp (-u * 3.2f) * std::sin (u * 34.0f); break;                                   // reverb tail
+                }
+                const juce::Point<float> pt (r.getX() + r.getWidth() * u, r.getBottom() - r.getHeight() * y);
+                if (i == 0) p.startNewSubPath (pt); else p.lineTo (pt);
+            }
+            if (glow > 0) { gg.setColour (col.withAlpha (0.15f * glow)); gg.strokePath (p, strk (5.0f)); }
+            gg.setColour (col.withAlpha (0.4f + 0.5f * glow)); gg.strokePath (p, strk (1.5f));
+        };
+        const float colW = 448, gapW = 26, top = 212;
+        for (int c = 0; c < 3; ++c)
+        {
+            const float x0 = 22 + (colW + gapW) * (float) c;
+            const auto col = cols[c];
+            g.setColour (dim()); g.setFont (body (11.5f)); g.drawText (roles[c], (int) x0, (int) top, 200, 14, juce::Justification::centredLeft);
+            g.setColour (col); g.setFont (heading (26.0f)); g.drawText (titles[c], (int) x0, (int) top + 14, 300, 32, juce::Justification::centredLeft);
+            g.setColour (dim()); g.setFont (body (12.0f)); g.drawText (juce::String ((int) chains[c].size()) + (chains[c].size() == 1 ? " effect" : " effects"), (int) (x0 + colW - 120), (int) top + 24, 120, 16, juce::Justification::centredRight);
+            const float lx = x0 + 14, y0 = top + 84;
+            const int n = (int) chains[c].size();
+            const float rowH = 54;
+            // the signal line: in at the top, through every effect, out at the bottom (to the combined chain)
+            const float yEnd = y0 + rowH * (float) n + 54;
+            { juce::ColourGradient lg (col.withAlpha (0.55f), lx, y0, col.withAlpha (0.12f), lx, yEnd, false); g.setGradientFill (lg); g.fillRect (lx - 0.8f, y0 - 8, 1.6f, yEnd - y0 + 8); }
+            if (c == 2)
+            {   // the combined chain starts where A and B meet: the stitch, lit
+                drawGlow (g, { lx, y0 - 16 }, 18, C, 0.35f);
+                nightui::drawIcon (g, juce::Rectangle<float> (24, 18).withCentre ({ lx, y0 - 16 }), nightui::stitch, C.brighter (0.3f), 0.0);
+                g.setColour (dim()); g.setFont (body (11.0f)); g.drawText ("A and B, stitched", (int) lx + 20, (int) y0 - 24, 160, 16, juce::Justification::centredLeft);
+            }
+            for (int i = 0; i < n; ++i)
+            {
+                const auto& fx = chains[c][(size_t) i];
+                const auto row = juce::Rectangle<float> (x0 + 30, y0 + rowH * (float) i + 4, colW - 30, rowH - 10);
+                const bool sel = c == 0 && i == 0;
+                if (sel) { g.setColour (col.withAlpha (0.08f)); g.fillRoundedRectangle (row, 12.0f); drawGlow (g, { lx, row.getCentreY() }, 26, col, 0.3f); }
+                // the node on the line
+                const juce::Point<float> nd (lx, row.getCentreY());
+                if (fx.on) drawGlow (g, nd, 14, col, 0.5f);
+                g.setColour (fx.on ? col.brighter (0.3f) : dim()); g.fillEllipse (juce::Rectangle<float> (9, 9).withCentre (nd));
+                g.setColour (fx.on ? text() : dim()); g.setFont (body (16.5f, true)); g.drawText (fx.name, row.withTrimmedLeft (16).toNearestInt(), juce::Justification::centredLeft);
+                pic (g, juce::Rectangle<float> (58, 22).withCentre ({ row.getRight() - 140, row.getCentreY() }), fx.pic, col, fx.on ? (sel ? 1.0f : 0.5f) : 0.0f);
+                g.setColour (dim()); g.setFont (body (12.5f)); g.drawText (fx.mode, (int) (row.getRight() - 96), (int) row.getY(), 60, (int) row.getHeight(), juce::Justification::centredRight);
+                // on / off: a small dot switch
+                const juce::Point<float> sw (row.getRight() - 18, row.getCentreY());
+                g.setColour (fx.on ? col.withAlpha (0.25f) : juce::Colours::white.withAlpha (0.08f)); g.fillRoundedRectangle (juce::Rectangle<float> (22, 12).withCentre (sw), 6.0f);
+                g.setColour (fx.on ? col.brighter (0.4f) : dim()); g.fillEllipse (juce::Rectangle<float> (8, 8).withCentre (sw.translated (fx.on ? 5.0f : -5.0f, 0)));
+            }
+            // add an effect: a plus in a soft ring on the line, and the word
+            const juce::Point<float> ap (lx, y0 + rowH * (float) n + 22);
+            g.setColour (page()); g.fillEllipse (juce::Rectangle<float> (22, 22).withCentre (ap));
+            g.setColour (col.withAlpha (0.5f)); g.drawEllipse (juce::Rectangle<float> (20, 20).withCentre (ap), 1.2f);
+            g.setColour (col.brighter (0.2f)); g.drawLine (ap.x - 5, ap.y, ap.x + 5, ap.y, 1.5f); g.drawLine (ap.x, ap.y - 5, ap.x, ap.y + 5, 1.5f);
+            g.setColour (dim()); g.setFont (body (13.5f, true)); g.drawText ("Add effect", (int) ap.x + 22, (int) ap.y - 10, 120, 20, juce::Justification::centredLeft);
+            if (c < 2)
+            {   // out: an arrow toward the combined chain
+                g.setColour (dim()); g.setFont (body (11.0f)); g.drawText (juce::String::fromUTF8 ("into the stitch \xe2\x86\x92"), (int) lx - 6, (int) yEnd + 2, 200, 14, juce::Justification::centredLeft);
+            }
+        }
+        // --- the chosen effect, big: its curve glowing, its modes as choices, knob 5 dials ---
+        {
+            const float y0 = 590;
+            { juce::ColourGradient sep (A.withAlpha (0.5f), 22, y0, A.withAlpha (0.0f), 420, y0, false); g.setGradientFill (sep); g.fillRect (22.0f, y0, 400.0f, 1.2f); }
+            g.setColour (dim()); g.setFont (body (11.5f)); g.drawText ("Editing  Sound A", 22, (int) y0 + 14, 200, 14, juce::Justification::centredLeft);
+            g.setColour (text()); g.setFont (heading (30.0f)); g.drawText ("Saturation", 22, (int) y0 + 28, 300, 36, juce::Justification::centredLeft);
+            choices (g, 22, y0 + 92, { "Tape", "Tube", "Warm", "Digital" }, 0, A);
+            // the curve: what it does to the wave
+            const auto vis = juce::Rectangle<float> (22, y0 + 122, 330, 114);
+            for (int gx = 0; gx <= 10; ++gx) for (int gy = 0; gy <= 4; ++gy) { g.setColour (juce::Colours::white.withAlpha (0.08f)); g.fillEllipse (juce::Rectangle<float> (2, 2).withCentre ({ vis.getX() + vis.getWidth() * (float) gx / 10.0f, vis.getY() + vis.getHeight() * (float) gy / 4.0f })); }
+            { juce::Path d; d.startNewSubPath (vis.getBottomLeft()); d.lineTo (vis.getTopRight()); g.setColour (juce::Colours::white.withAlpha (0.12f)); const float dash[] { 3, 4 }; juce::Path dd; juce::PathStrokeType (1.0f).createDashedStroke (dd, d, dash, 2); g.fillPath (dd); }
+            juce::Path cur;
+            for (int i = 0; i <= 80; ++i) { const float u = (float) i / 80.0f; const float y = std::tanh ((u * 2.0f - 1.0f) * 2.2f) / std::tanh (2.2f) * 0.5f + 0.5f; const juce::Point<float> pt (vis.getX() + vis.getWidth() * u, vis.getBottom() - vis.getHeight() * y); if (i == 0) cur.startNewSubPath (pt); else cur.lineTo (pt); }
+            g.setColour (A.withAlpha (0.1f)); g.strokePath (cur, strk (12.0f)); g.setColour (A.withAlpha (0.25f)); g.strokePath (cur, strk (5.0f)); g.setColour (A.brighter (0.3f)); g.strokePath (cur, strk (2.0f));
+            // the dials
+            const char* kn[] { "Drive", "Warmth", "Tone", "Mix", "Output" }; const char* kv[] { "30 %", "55 %", "4.2 kHz", "80 %", "0.0 dB" }; const float vv[] { 0.3f, 0.55f, 0.6f, 0.8f, 0.8f };
+            for (int i = 0; i < 5; ++i) bigKnob (g, { 470.0f + 150.0f * (float) i, y0 + 170 }, kn[i], kv[i], vv[i], A);
+            // on, and what it is doing right now
+            { const auto on = juce::Rectangle<float> (W - 22 - 64, y0 + 30, 64, 30); drawGlow (g, on.getCentre(), 44, A, 0.22f); nightui::drawChoice (g, on, "On", true, A, 14.0f); }
+            g.setColour (dim()); g.setFont (body (12.0f)); g.drawText ("+2.4 dB of harmonics  |  peak -1.3 dB", W - 22 - 300, (int) y0 + 66, 300, 16, juce::Justification::centredRight);
+        }
+        // the bottom bar, as on the other pages
+        g.drawImage (stitchShot.getClippedImage ({ 0, eb.getY() * 2 - 8, W * 2, (900 - eb.getY()) * 2 + 8 }), juce::Rectangle<float> (0, (float) eb.getY() - 4, (float) W, (float) (900 - eb.getY()) + 4));
+        save (im, "FX page, restyled.png");
+    }
+
+    // =================================== the Instrument page ===================================
+    {
+        juce::Rectangle<int> cb, eb;
+        const auto shot = editorShot (0, true, cb, eb);
+        const int W = 1440, extra = 92, H = 900 + extra;
+        juce::Image im (juce::Image::ARGB, W * 2, H * 2, true);
+        juce::Graphics g (im);
+        g.fillAll (page());
+        const int cut = (cb.getBottom() - 2) * 2;
+        g.drawImageAt (shot.getClippedImage ({ 0, 0, W * 2, cut }), 0, 0);
+        g.drawImageAt (shot.getClippedImage ({ 0, cut, W * 2, shot.getHeight() - cut }), 0, cut + extra * 2);
+        g.addTransform (juce::AffineTransform::scale (2.0f));
+        // the instrument's controls, under the combined sound (the window grows by this strip)
+        const float y = (float) cb.getBottom() + 4, cy = y + 50;
+        float x = 36;
+        label (g, x, y + 10, "Amp envelope");
+        const char* an[] { "Attack", "Decay", "Sustain", "Release" }; const char* av[] { "6 ms", "160 ms", "72 %", "450 ms" }; const float vv[] { 0.08f, 0.35f, 0.72f, 0.5f };
+        for (int i = 0; i < 4; ++i) { knob (g, x, cy, an[i], av[i], vv[i], C); x += 104; }
+        g.setColour (juce::Colours::white.withAlpha (0.06f)); g.fillRect (x - 6, y + 14, 1.0f, 64.0f);
+        x += 14;
+        label (g, x, y + 10, "Voices");
+        const float vx = x; x = choices (g, x, cy, { "Poly", "Mono", "Legato" }, 2, C);
+        g.setColour (dim()); g.setFont (body (10.5f)); g.drawText ("one note at a time, overlapping notes glide", (int) vx, (int) cy + 18, 260, 14, juce::Justification::centredLeft);
+        g.setColour (juce::Colours::white.withAlpha (0.06f)); g.fillRect (x + 14, y + 14, 1.0f, 64.0f);
+        x += 24;
+        label (g, x, y + 10, "Glide (portamento)");
+        knob (g, x, cy, "Time", "80 ms", 0.3f, C); x += 100;
+        x = choices (g, x, cy, { "Always", "Legato only" }, 1, C);
+        g.setColour (juce::Colours::white.withAlpha (0.06f)); g.fillRect (x + 14, y + 14, 1.0f, 64.0f);
+        x += 24;
+        label (g, x, y + 10, "Slide notes");
+        knob (g, x, cy, "Bend range", juce::String::fromUTF8 ("\xc2\xb1") + "12 st", 0.5f, C); x += 112;
+        x = choices (g, x, cy, { "808 slide" }, 0, C);
+        g.setColour (juce::Colours::white.withAlpha (0.06f)); g.fillRect (x + 14, y + 14, 1.0f, 64.0f);
+        x += 24;
+        label (g, x, y + 10, "MPE");
+        x = choices (g, x, cy, { "Off", "On" }, 1, C);
+        x += 8;
+        knob (g, x, cy, "Pitch bend", "48 st", 0.9f, C);
+        save (im, "Instrument page.png");
+    }
+    std::cout << "mockup pages -> " << dir.getFullPathName() << std::endl;
+    return 0;
+}
+
 // The real editor in the night design, Simple view, snapshotted at 2x (checking V10 against the mockups)
 static int nightShot (const juce::String& outFile, int tab, const juce::String& sndA, const juce::String& sndB, bool advancedView)
 {
@@ -6526,10 +6782,19 @@ static int nightShot (const juce::String& outFile, int tab, const juce::String& 
     nightMode() = true;
     SoundStitchProcessor p; juce::String err;
     p.loadSound (0, juce::File (sndA), err); p.loadSound (1, juce::File (sndB), err);
+    if (tab == 2)
+    {   // the FX page with a few effects in, so it shows what it looks like in use
+        auto& st = p.editSettings();
+        st.chainA.effects.push_back (ss::createEffect ("Saturation")); st.chainA.effects.push_back (ss::createEffect ("Clipper"));
+        st.chainB.effects.push_back (ss::createEffect ("EQ"));
+        st.chainC.effects.push_back (ss::createEffect ("Compressor")); st.chainC.effects.push_back (ss::createEffect ("Reverb"));
+        p.settingsChanged();
+    }
     p.prepareToPlay (44100.0, 512); p.renderNow();
     std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
     auto* e = dynamic_cast<SoundStitchEditor*> (ed.get());
     e->setUiScale (1.0f); e->setSimple (! advancedView);
+    if (tab == 2) { e->showTab (2); e->selectEffectForTests (0, 0); }
     if (tab != 0) e->showTab (tab);
     setLook (4);
     soundColours().a = juce::Colour (0xffe4574e); soundColours().b = juce::Colour (0xff5fb3d9); soundColours().c = juce::Colour (0xffb466e0);
@@ -6554,6 +6819,7 @@ int main (int argc, char** argv)
     if (argc > 3 && juce::String (argv[1]) == "--null") return nullFiles (argv[2], argv[3]);
     if (argc > 4 && juce::String (argv[1]) == "--looks") return lookShots (argv[2], argv[3], argv[4]);
     if (argc > 2 && juce::String (argv[1]) == "--icons") { juce::ScopedJuceInitialiser_GUI gui; return iconSheet (argv[2]); }
+    if (argc > 2 && juce::String (argv[1]) == "--mockpages") return mockupPages (argv[2]);
     if (argc > 2 && juce::String (argv[1]) == "--nightshot")
         return nightShot (argv[2], argc > 3 ? juce::String (argv[3]).getIntValue() : 0, argc > 4 ? juce::String (argv[4]) : juce::String ("/tmp/mocksnd/808 - SKYCORE EXODiA.wav"),
                           argc > 5 ? juce::String (argv[5]) : juce::String ("/tmp/mocksnd/808 - Spinz 2020.wav"), argc > 6);

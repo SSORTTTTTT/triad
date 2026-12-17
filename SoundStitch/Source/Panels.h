@@ -376,6 +376,8 @@ private:
     Segmented viewSel { { "Advanced", "Simple" }, juce::Colour (0xffe8b15c) };                       // which view opens
     // EXPORTS: where Save sound opens, and a signature added to every exported name (off unless switched on)
     FlatButton chooseFolder { "Choose..." }, resetFolder { "Default" }, signOn { "Add to every export" }, autoAlways { "Auto name every sound" };
+    juce::ComboBox quality;                          // the standard export quality (the WAV format, out of the bottom bar)
+    FlatButton hq { "Render at 2x (HQ)" };            // cleaner distortion and clipping (out of the top bar)
     juce::TextEditor signature;
     std::unique_ptr<juce::FileChooser> folderChooser;
     juce::Rectangle<int> folderText;

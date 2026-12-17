@@ -16,7 +16,10 @@ public:
     // tests
     void selectEffectForTests (int panel, int index);
     void showTab (int tab);   // 0 STITCH, 1 BLEND, 2 FX
-    void stepPreset (int direction);   // the preset bar's arrows: the previous / next preset
+    void stepPreset (int direction);
+    void mockInstrumentTabForTests();   // (mockups: the Instrument tab shown as chosen)
+    juce::Rectangle<int> combinedBoundsForTests() const;
+    juce::Rectangle<int> exportBarBoundsForTests() const;   // the preset bar's arrows: the previous / next preset
     bool keyPressed (const juce::KeyPress&) override;
     bool commandKey (const juce::KeyPress&);              // Cmd keys, whoever caught them: the last waveform clicked, then undo / redo
     std::vector<std::pair<juce::String, std::function<void()>>> snapshotViewsForTests();
@@ -40,6 +43,7 @@ public:
 
     void* keyMonitor = nullptr;
     static constexpr int baseWidth = 1440, baseHeight = 900, simpleHeight = 900;
+    int advancedHeight() const;   // night: the Simple height plus room for the knobs under each waveform (the waveforms keep their size)
     void setSimple (bool simpleView);   // the Simple view (main controls) or Advanced (all of them)
 private:
     struct Content;

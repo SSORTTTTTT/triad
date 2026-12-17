@@ -151,7 +151,33 @@ float mapHue (float h, const float* from, const float* to)
 }
 void backlight (juce::Graphics& g, juce::Component& parent)
 {
-    if (night()) return;   // night: no light behind buttons (the chosen ones carry their own halo)
+    if (night())
+    {
+        // night: no light behind plain buttons; the chosen / lit ones get their halo here, in the parent, so it can spread past
+        // their edges (a component can't paint outside itself)
+        for (auto* ch : parent.getChildren())
+        {
+            if (! ch->isVisible()) continue;
+            const auto b = ch->getBounds().toFloat();
+            if (auto* sg = dynamic_cast<Segmented*> (ch))
+            {
+                const auto seg = sg->nightSegment (sg->getSelected()).translated (b.getX(), b.getY());
+                if (! seg.isEmpty()) drawGlow (g, seg.getCentre(), juce::jmax (46.0f, seg.getWidth() * 0.62f), lookColour (sg->colour), 0.22f);
+            }
+            else if (auto* fb = dynamic_cast<FlatButton*> (ch))
+            {
+                if (! fb->bare && fb->icon == FlatButton::noIcon && (fb->glowPill || fb->lit || fb->tinted))
+                    drawGlow (g, b.getCentre(), juce::jmax (40.0f, b.getWidth() * 0.62f), lookColour (fb->litColour), 0.2f);
+            }
+            else if (auto* nb = dynamic_cast<NightButton*> (ch))
+            {
+                const auto C = lookColour (soundColours().c);
+                if (nb->selected) drawGlow (g, b.getCentre(), juce::jmax (70.0f, b.getWidth() * 0.62f), C, 0.2f);
+                else if (nb->lit) drawGlow (g, b.getCentre(), b.getWidth() * 0.75f, C, 0.28f);
+            }
+        }
+        return;
+    }
     // the looks: a soft light behind each button, switch and box (stronger behind a lit one, in its colour)
     if (lookId() == 0 || look().light) return;
     for (auto* ch : parent.getChildren())
@@ -474,7 +500,7 @@ void ArcKnob::paintLook (juce::Graphics& g)
     track.addCentredArc (c.x, c.y, radius, radius, 0.0f, a0, a1, true);
     arc.addCentredArc (c.x, c.y, radius, radius, 0.0f, a0, ang, true);
     auto stroke = [&] (const juce::Path& p, float w, juce::Colour cc) { g.setColour (cc); g.strokePath (p, juce::PathStrokeType (w, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); };
-    if (night() && compact)   // knob 5: two rows of dots swelling and glowing at the value, the pointer a glowing strip
+    if (night())   // knob 5: two rows of dots swelling and glowing at the value, the pointer a glowing strip
         nightui::drawKnob (g, c, k.getWidth() * 0.5f - 2.0f, pos, col, isMouseOverOrDragging() ? 1.0f : 0.0f, a0, a1);
     else if (id == 3)
     {
@@ -1014,6 +1040,7 @@ void Segmented::mouseUp (const juce::MouseEvent& e)
 void Segmented::setSelected (int s, bool notify)
 {
     if (s == selected) return;
+    if (night() && getParentComponent() != nullptr) getParentComponent()->repaint (getBounds().expanded (70));   // its halo is drawn by the parent
     selected = s;
     repaint();
     if (notify && onChange) onChange (s);
