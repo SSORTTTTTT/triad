@@ -36,6 +36,7 @@ juce::StringArray lookNames();
 const LookSpec& look();
 bool& nightMode();                                    // the black theme (no outlines, one deep black): on by default
 bool night();                                        // the black theme is showing (night mode, in the Studio look)
+bool& nightOldWidgetsForMockups();                   // (the mockup renderer: the black page with the old widgets, which it draws over)
 bool colourLight();                                  // Halo, Studio: light in the sounds' colours
 bool whitePills();                                   // Graphite, Studio: selected switches are white pills
 juce::Colour lookColour (juce::Colour soundColour);  // a sound's colour as this look draws it
@@ -198,9 +199,33 @@ private:
     double hoverStart = -1.0, clickAt = -1.0;
 };
 
+// Night: a name too long for its room: cut, its end fading. Hovered, it waits a moment, then slowly slides along to show
+// the rest (like a sign), holds, and slides back; let go, it eases home. Short names sit right-aligned and never move.
+// It takes no clicks (the card under it keeps its own); the card tells it when the pointer is over it.
+class MarqueeLabel final : public juce::Component, private juce::Timer
+{
+public:
+    MarqueeLabel() { setInterceptsMouseClicks (false, false); }
+    void setText (const juce::String&);
+    juce::String getText() const { return text; }
+    void setHovered (bool);
+    void paint (juce::Graphics&) override;
+    juce::Font font { juce::FontOptions (16.5f) };
+    juce::Colour colour { 0xffe8e8ee };
+    float offsetForTests() const noexcept { return offset; }
+    void advanceForTests (double seconds) { clockOffset += seconds; timerCallback(); }
+private:
+    void timerCallback() override;
+    double now() const;
+    float overflow() const;
+    juce::String text;
+    double hoverAt = -1.0, leaveAt = -1.0, clockOffset = 0.0;
+    float offset = 0.0f, leaveFrom = 0.0f;
+};
+
 // Night: the preset bar. Three fading chevrons each side (step to the previous / next preset), the name (click: the
 // menu), the dots under it (where this preset sits in the list).
-class NightPresetBar final : public juce::Component, private juce::Timer
+class NightPresetBar final : public juce::Component, public juce::SettableTooltipClient, private juce::Timer
 {
 public:
     NightPresetBar();

@@ -100,7 +100,9 @@ void setLook (int i)
 juce::StringArray lookNames() { return { "Classic", "Graphite", "Halo", "Porcelain", "Studio" }; }
 bool colourLight() { return lookId() == 2 || lookId() == 4; }   // panels, knobs and the room lit by the sounds' colours
 bool whitePills()  { return lookId() == 1 || lookId() == 4; }   // selected switches as white pills
-bool& nightMode() { static bool n = false; return n; }
+bool& nightMode() { static bool n = true; return n; }   // the black theme: the design picked in the mockups (V10)
+bool& nightOldWidgetsForMockups() { static bool b = false; return b; }
+bool night() { return nightMode() && lookId() == 4 && ! nightOldWidgetsForMockups(); }
 const LookSpec& look()
 {
     if (nightMode() && lookId() == 4)
@@ -471,7 +473,9 @@ void ArcKnob::paintLook (juce::Graphics& g)
     track.addCentredArc (c.x, c.y, radius, radius, 0.0f, a0, a1, true);
     arc.addCentredArc (c.x, c.y, radius, radius, 0.0f, a0, ang, true);
     auto stroke = [&] (const juce::Path& p, float w, juce::Colour cc) { g.setColour (cc); g.strokePath (p, juce::PathStrokeType (w, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); };
-    if (id == 3)
+    if (night() && compact)   // knob 5: two rows of dots swelling and glowing at the value, the pointer a glowing strip
+        nightui::drawKnob (g, c, k.getWidth() * 0.5f - 2.0f, pos, col, isMouseOverOrDragging() ? 1.0f : 0.0f, a0, a1);
+    else if (id == 3)
     {
         // Porcelain: a raised white cap with a soft shadow, the arc around it
         stroke (track, 3.0f, juce::Colours::black.withAlpha (0.07f));
@@ -798,6 +802,22 @@ void drawIconForSheet (juce::Graphics& g, juce::Rectangle<float> a, int icon, ju
 void drawBasicIcon (juce::Graphics& g, juce::Rectangle<float> a, int icon, juce::Colour c) { drawIcon (g, a, icon, c); }
 void FlatButton::paintButton (juce::Graphics& g, bool over, bool down)
 {
+    if (night() && ! bare)
+    {
+        // night: no boxes. Icons plain (a soft light on hover); words plain, or lit (halo + quiet fill + colour) when on
+        auto r = getLocalBounds().toFloat();
+        if (icon != noIcon)
+        {
+            if (over || down) drawGlow (g, r.getCentre(), r.getHeight() * 0.8f, juce::Colours::white, 0.1f);
+            const auto ic = isEnabled() ? (over ? ss::ui::text() : ss::ui::text().withAlpha (0.88f)) : dim();
+            if (icon == load) drawOptionIcon (g, r.withSizeKeepingCentre (r.getHeight() * 0.82f, r.getHeight() * 0.82f), loadFolder, ic, false);
+            else drawIcon (g, r.reduced (r.getHeight() * 0.22f), icon, ic);
+            return;
+        }
+        nightui::drawChoice (g, r.reduced (0.5f), lookText (getButtonText()), lit || tinted || glowPill, lookColour (litColour),
+                             glowPill ? 14.0f : textSize + 2.0f, (over || down) && isEnabled() ? 1.0f : 0.0f);
+        return;
+    }
     if (lookId() != 0 && bare)   // just the icon (a soft glow behind it on hover)
     {
         auto r = getLocalBounds().toFloat();
@@ -871,6 +891,14 @@ void FlatButton::paintButton (juce::Graphics& g, bool over, bool down)
 // ---- PolarityButton -----------------------------------------------------------------------------------------------------------
 void PolarityButton::paintButton (juce::Graphics& g, bool over, bool down)
 {
+    if (night())   // a sine with its faint mirror; flipped, lit
+    {
+        auto r = getLocalBounds().toFloat();
+        if (over || down) drawGlow (g, r.getCentre(), r.getHeight() * 0.9f, flipped ? lookColour (litColour) : juce::Colours::white, flipped ? 0.2f : 0.1f);
+        drawOptionIcon (g, r.withSizeKeepingCentre (juce::jmin (r.getWidth(), r.getHeight() * 1.3f), r.getHeight()).reduced (2.0f), FlatButton::polMirror,
+                        flipped ? lookColour (litColour) : ss::ui::text(), flipped);
+        return;
+    }
     auto r = getLocalBounds().toFloat().reduced (0.5f);
     juce::Colour fill = flipped ? litColour.withAlpha (0.16f).overlaidWith (card().withAlpha (0.0f)) : control();
     if (over) fill = fill.brighter (0.08f);
@@ -912,6 +940,12 @@ void PolarityButton::paintButton (juce::Graphics& g, bool over, bool down)
 Segmented::Segmented (juce::StringArray o, juce::Colour c) : colour (c), options (std::move (o)) {}
 void Segmented::paint (juce::Graphics& g)
 {
+    if (night())   // the chosen one lit, the rest plain words (no box)
+    {
+        for (int i = 0; i < options.size(); ++i)
+            nightui::drawChoice (g, nightSegment (i), i < shown.size() ? shown[i] : lookText (options[i]), i == selected, lookColour (colour), nightFont, i == hovered && i != selected ? 1.0f : 0.0f);
+        return;
+    }
     if (lookId() != 0)
     {
         const auto& l = look();
@@ -968,6 +1002,11 @@ void Segmented::paint (juce::Graphics& g)
 }
 void Segmented::mouseUp (const juce::MouseEvent& e)
 {
+    if (night())
+    {
+        for (int i = 0; i < options.size(); ++i) if (nightSegment (i).contains (e.position)) { setSelected (i, true); return; }
+        return;
+    }
     const float w = (float) getWidth() / (float) juce::jmax (1, options.size());
     setSelected (juce::jlimit (0, options.size() - 1, (int) ((float) e.x / w)), true);
 }
@@ -2576,6 +2615,16 @@ void StitchLook::getIdealPopupMenuItemSizeWithOptions (const juce::String& t, bo
 void StitchLook::drawComboBox (juce::Graphics& g, int width, int height, bool down, int bx, int by, int bw, int bh, juce::ComboBox& box)
 {
     if (lookId() == 0) { TriadLook::drawComboBox (g, width, height, down, bx, by, bw, bh, box); return; }
+    if (night())   // the word and a small chevron, no box (a soft light on hover)
+    {
+        auto r = juce::Rectangle<float> ((float) width, (float) height);
+        if (box.isMouseOver (true)) drawGlow (g, r.getCentre(), r.getWidth() * 0.5f, juce::Colours::white, 0.07f);
+        juce::Path chev; const float cx = r.getRight() - 12.0f, cy = r.getCentreY();
+        chev.startNewSubPath (cx - 5.0f, cy - 2.5f); chev.lineTo (cx, cy + 2.5f); chev.lineTo (cx + 5.0f, cy - 2.5f);
+        g.setColour (text().withAlpha (0.85f));
+        g.strokePath (chev, juce::PathStrokeType (1.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        return;
+    }
     const auto& l = look();
     auto r = juce::Rectangle<float> ((float) width, (float) height).reduced (0.5f);
     const float rad = juce::jmin (10.0f, r.getHeight() * 0.5f);
@@ -2590,7 +2639,7 @@ void StitchLook::drawComboBox (juce::Graphics& g, int width, int height, bool do
     g.setColour (dim());
     g.strokePath (chev, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
-juce::Font StitchLook::getComboBoxFont (juce::ComboBox& b) { return lookId() ? body (14.0f, true) : TriadLook::getComboBoxFont (b); }
+juce::Font StitchLook::getComboBoxFont (juce::ComboBox& b) { return night() ? body (15.0f, true) : (lookId() ? body (14.0f, true) : TriadLook::getComboBoxFont (b)); }
 void StitchLook::drawTooltip (juce::Graphics& g, const juce::String& t, int width, int height)
 {
     if (lookId() == 0) { TriadLook::drawTooltip (g, t, width, height); return; }
@@ -2677,5 +2726,146 @@ juce::Rectangle<float> Segmented::nightSegment (int index) const
         x += w + 6.0f * k;
     }
     return {};
+}
+}
+
+// ---- Night widgets ------------------------------------------------------------------------------------------------------------
+namespace ss::ui
+{
+static double nowSeconds() { return juce::Time::getMillisecondCounterHiRes() * 0.001; }
+
+NightButton::NightButton (const juce::String& word, int ic) : juce::Button (word), icon (ic)
+{
+    setMouseCursor (juce::MouseCursor::PointingHandCursor);
+}
+float NightButton::idealWidth() const
+{
+    const float tw = showWord ? juce::GlyphArrangement::getStringWidth (body (fontSize, true), getButtonText()) : 0.0f;
+    return (icon >= 0 ? iconW + (showWord ? gap : 0.0f) : 0.0f) + tw + (showWord ? 14.0f : 6.0f) + (lit ? 18.0f : 0.0f);
+}
+double NightButton::hoverTime() const { return hoverStart < 0.0 ? 0.0 : juce::jmax (0.0001, nowSeconds() - hoverStart); }
+void NightButton::mouseEnter (const juce::MouseEvent& e) { juce::Button::mouseEnter (e); hoverStart = nowSeconds(); startTimerHz (30); }
+void NightButton::mouseExit (const juce::MouseEvent& e) { juce::Button::mouseExit (e); hoverStart = -1.0; repaint(); }
+void NightButton::clicked() { clickAt = nowSeconds(); startTimerHz (30); }
+void NightButton::timerCallback()
+{
+    repaint();
+    if (hoverStart < 0.0 && (clickAt < 0.0 || nowSeconds() - clickAt > 0.4)) stopTimer();
+}
+void NightButton::paintButton (juce::Graphics& g, bool over, bool down)
+{
+    auto r = getLocalBounds().toFloat();
+    const auto C = lookColour (soundColours().c);
+    const bool enabled = isEnabled() && ! later;
+    juce::Colour col = lit ? C.brighter (0.45f) : (selected ? C.brighter (0.3f) : juce::Colours::white.withAlpha (! enabled ? 0.33f : (over ? 0.95f : 0.8f)));
+    if (selected) { drawGlow (g, r.getCentre(), juce::jmax (60.0f, r.getWidth() * 0.6f), C, 0.22f); g.setColour (field().withAlpha (0.8f)); g.fillRoundedRectangle (r.reduced (0.5f), 11.0f); }
+    else if (lit)
+    {
+        drawGlow (g, r.getCentre(), r.getWidth() * 0.7f, C, over ? 0.38f : 0.3f);
+        g.setColour (C.withAlpha (down ? 0.3f : (over ? 0.26f : 0.22f))); g.fillRoundedRectangle (r.reduced (0.5f), 12.0f);
+    }
+    else if (over && enabled) drawGlow (g, r.getCentre(), juce::jmax (30.0f, r.getHeight() * 1.1f), juce::Colours::white, 0.07f);
+    // undo / redo nudge when clicked; the others animate while hovered
+    const double t = (icon == nightui::undo || icon == nightui::redo) ? (clickAt >= 0.0 && nowSeconds() - clickAt < 0.4 ? nowSeconds() - clickAt : 0.0) : (enabled ? hoverTime() : 0.0);
+    juce::Rectangle<float> ir;
+    if (showWord) ir = juce::Rectangle<float> (iconW, iconH).withCentre ({ r.getX() + (lit ? 16.0f : 4.0f) + iconW * 0.5f, r.getCentreY() });
+    else ir = juce::Rectangle<float> (iconW, iconH).withCentre (r.getCentre());
+    if (icon >= 0) nightui::drawIcon (g, ir, icon, col, t);
+    if (showWord)
+    {
+        g.setColour (col);
+        g.setFont (body (fontSize, true));
+        g.drawText (getButtonText(), r.withLeft (icon >= 0 ? ir.getRight() + gap : r.getX() + 4.0f), juce::Justification::centredLeft, false);
+    }
+}
+
+// ---- MarqueeLabel ----
+double MarqueeLabel::now() const { return nowSeconds() + clockOffset; }
+float MarqueeLabel::overflow() const { return juce::jmax (0.0f, juce::GlyphArrangement::getStringWidth (font, text) - (float) getWidth()); }
+void MarqueeLabel::setText (const juce::String& t)
+{
+    if (t == text) return;
+    text = t; offset = 0.0f; hoverAt = leaveAt = -1.0;
+    stopTimer(); repaint();
+}
+void MarqueeLabel::setHovered (bool h)
+{
+    if (h == (hoverAt >= 0.0)) return;
+    if (h) { hoverAt = now(); leaveAt = -1.0; }
+    else { hoverAt = -1.0; leaveAt = now(); leaveFrom = offset; }
+    if (overflow() > 0.0f) startTimerHz (60);
+}
+void MarqueeLabel::timerCallback()
+{
+    const float over = overflow();
+    const double speed = 40.0, slide = over / speed;
+    if (hoverAt >= 0.0)
+    {
+        // wait 0.5 s, slide to the end at 40 px/s, hold 1.2 s, slide back, hold, again
+        const double u = now() - hoverAt - 0.5;
+        if (u <= 0.0) offset = 0.0f;
+        else
+        {
+            const double cyc = slide * 2.0 + 2.4, k = std::fmod (u, cyc);
+            offset = (float) (k < slide ? k * speed : (k < slide + 1.2 ? over : (k < slide * 2.0 + 1.2 ? over - (k - slide - 1.2) * speed : 0.0)));
+        }
+    }
+    else if (leaveAt >= 0.0)
+    {
+        const double u = juce::jlimit (0.0, 1.0, (now() - leaveAt) / 0.6);
+        offset = leaveFrom * (float) (1.0 - u * u * (3.0 - 2.0 * u));
+        if (u >= 1.0) { offset = 0.0f; leaveAt = -1.0; stopTimer(); }
+    }
+    else stopTimer();
+    repaint();
+}
+void MarqueeLabel::paint (juce::Graphics& g)
+{
+    const float over = overflow(), w = (float) getWidth(), h = (float) getHeight();
+    g.setFont (font);
+    g.setColour (colour);
+    if (over <= 0.0f) { g.drawText (text, getLocalBounds(), juce::Justification::centredRight, false); return; }
+    const float tw = juce::GlyphArrangement::getStringWidth (font, text);
+    g.drawText (text, juce::Rectangle<float> (-offset, 0.0f, tw + 4.0f, h), juce::Justification::centredLeft, false);
+    // the fades: on the right while more is hidden there, on the left once it has moved (the page is flat black under it)
+    const float fw = juce::jmin (34.0f, w * 0.25f);
+    const auto bg = page();
+    if (offset < over - 0.5f) { juce::ColourGradient fr (bg.withAlpha (0.0f), w - fw, 0.0f, bg, w, 0.0f, false); g.setGradientFill (fr); g.fillRect (w - fw, 0.0f, fw + 1.0f, h); }
+    if (offset > 0.5f)        { juce::ColourGradient fl (bg, 0.0f, 0.0f, bg.withAlpha (0.0f), fw, 0.0f, false); g.setGradientFill (fl); g.fillRect (-1.0f, 0.0f, fw + 1.0f, h); }
+}
+
+// ---- NightPresetBar ----
+NightPresetBar::NightPresetBar() { setMouseCursor (juce::MouseCursor::PointingHandCursor); }
+int NightPresetBar::side (juce::Point<int> p) const { return p.x < getWidth() * 22 / 100 ? -1 : (p.x > getWidth() * 78 / 100 ? 1 : 0); }
+void NightPresetBar::mouseMove (const juce::MouseEvent& e)
+{
+    const int s = side (e.getPosition());
+    if (s != hoverSide) { hoverSide = s; hoverStart = nowSeconds(); startTimerHz (30); }
+}
+void NightPresetBar::mouseExit (const juce::MouseEvent&) { hoverSide = 0; startTimerHz (30); }
+void NightPresetBar::mouseUp (const juce::MouseEvent& e)
+{
+    if (! getLocalBounds().contains (e.getPosition())) return;
+    const int s = side (e.getPosition());
+    if (s != 0) { if (onStep) onStep (s); }
+    else if (onName) onName();
+}
+void NightPresetBar::timerCallback()
+{
+    auto toward = [] (float& v, float target) { v += (target - v) * 0.3f; if (std::abs (v - target) < 0.01f) v = target; };
+    toward (hovL, hoverSide == -1 ? 1.0f : 0.0f);
+    toward (hovR, hoverSide == 1 ? 1.0f : 0.0f);
+    repaint();
+    if (hoverSide == 0 && hovL <= 0.0f && hovR <= 0.0f) stopTimer();
+}
+void NightPresetBar::paint (juce::Graphics& g)
+{
+    auto bar = getLocalBounds().toFloat();
+    const double t = hoverSide != 0 ? juce::jmax (0.0001, nowSeconds() - hoverStart) : 0.0;
+    nightui::drawChevrons (g, bar, juce::Colours::white.withAlpha (0.75f), hovL, hovR, hoverSide == -1 ? t : 0.0, hoverSide == 1 ? t : 0.0);
+    g.setColour (text());
+    g.setFont (body (17.0f, true));
+    g.drawText (name, bar.reduced (bar.getWidth() * 0.2f, 0.0f).translated (0.0f, -5.0f), juce::Justification::centred, true);
+    nightui::drawPresetDots (g, bar, count, (float) index);
 }
 }

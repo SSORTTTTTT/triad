@@ -16,6 +16,7 @@ public:
     // tests
     void selectEffectForTests (int panel, int index);
     void showTab (int tab);   // 0 STITCH, 1 BLEND, 2 FX
+    void stepPreset (int direction);   // the preset bar's arrows: the previous / next preset
     bool keyPressed (const juce::KeyPress&) override;
     bool commandKey (const juce::KeyPress&);              // Cmd keys, whoever caught them: the last waveform clicked, then undo / redo
     std::vector<std::pair<juce::String, std::function<void()>>> snapshotViewsForTests();

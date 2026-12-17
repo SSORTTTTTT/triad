@@ -1,5 +1,6 @@
 #include "PluginEditor.h"
 #include "MacKeys.h"
+#include "NightIcons.h"
 
 using namespace ss::ui;
 
@@ -100,6 +101,16 @@ struct SoundStitchEditor::Content final : public juce::Component
         swap.bigText = true;
         swap.textSize = 20.0f;
         swap.setTooltip ("Swap A and B: the hit comes from the other sound (each keeps its own effects)");
+        for (auto* b : { &tabStitch, &tabBlend, &tabFx, &tabInst, &advancedN, &swapN, &undoN, &redoN }) addChildComponent (*b);
+        addChildComponent (presetBar);
+        tabInst.later = true; tabInst.setEnabled (false); tabInst.setTooltip ("The instrument: coming soon");
+        advancedN.fontSize = 17.0f; advancedN.iconW = advancedN.iconH = 28.0f;
+        advancedN.setTooltip ("Advanced: every control (the window grows). Click again for the Simple view");
+        swapN.fontSize = 14.0f; swapN.iconW = 26.0f; swapN.iconH = 22.0f; swapN.gap = 6.0f;
+        swapN.setTooltip ("Swap A and B");
+        for (auto* b : { &undoN, &redoN }) { b->showWord = false; b->iconW = b->iconH = 32.0f; }
+        undoN.setTooltip (undoButton.getTooltip()); redoN.setTooltip (redoButton.getTooltip());
+        presetBar.setTooltip ("Presets: the arrows step through them, click the name for the list");
     }
     void paintLookPage (juce::Graphics& g)
     {
@@ -138,6 +149,21 @@ struct SoundStitchEditor::Content final : public juce::Component
     }
     void paintTitle (juce::Graphics& g)
     {
+        if (ss::ui::night())
+        {
+            // the temporary mark (two beams meeting in a point of light), the name, the version
+            const float barH = 52.0f;
+            nightui::drawLogo (g, juce::Rectangle<float> (40.0f, 40.0f).withCentre ({ 44.0f, barH * 0.5f }));
+            g.setColour (text());
+            g.setFont (ss::ui::body (20.0f, true));
+            g.drawText ("Sound Stitch", 74, 0, 160, (int) barH, juce::Justification::centredLeft);
+           #ifdef SS_GEN
+            g.setColour (dim());
+            g.setFont (ss::ui::body (11.0f));
+            g.drawText ("V" + juce::String (SS_GEN), 74 + juce::GlyphArrangement::getStringWidthInt (ss::ui::body (20.0f, true), "Sound Stitch") + 12, 3, 40, (int) barH, juce::Justification::centredLeft);
+           #endif
+            return;
+        }
         const auto& l = ss::ui::look();
         // the mark: two short strokes meeting (a stitch), then the name
         const auto ca = lookColour (soundColours().a), cb = lookColour (soundColours().b);
@@ -177,8 +203,13 @@ struct SoundStitchEditor::Content final : public juce::Component
     void resized() override
     {
         const bool lk = lookId() != 0;
+        const bool nt = ss::ui::night();
         auto r = getLocalBounds().reduced (lk ? 18 : 22, 0);
-        auto top = r.removeFromTop (lk ? 62 : 66).withTrimmedTop (lk ? 12 : 14).withTrimmedBottom (lk ? 10 : 10);
+        auto top = r.removeFromTop (nt ? 52 : (lk ? 62 : 66)).withTrimmedTop (lk ? 12 : 14).withTrimmedBottom (lk ? 10 : 10);
+        for (auto* c : std::initializer_list<juce::Component*> { &tabs, &presetButton, &hq, &undoButton, &redoButton, &advanced }) c->setVisible (! nt);
+        for (auto* c : std::initializer_list<juce::Component*> { &tabStitch, &tabBlend, &tabFx, &tabInst, &advancedN, &swapN, &undoN, &redoN, &presetBar }) c->setVisible (nt);
+        if (nt) layoutNightBar();
+        else {
         top.removeFromLeft (262);
         tabs.setBounds (top.removeFromLeft (330).withSizeKeepingCentre (330, 40));
         // icons where everyone knows them: a large gear (colours & settings), a floppy (save preset), bowed arrows (undo / redo)
@@ -195,14 +226,15 @@ struct SoundStitchEditor::Content final : public juce::Component
         undoButton.setBounds (top.removeFromRight (34).withSizeKeepingCentre (34, 34));
         top.removeFromRight (16);
         advanced.setBounds (top.removeFromRight (92).withSizeKeepingCentre (92, 30));
-        const bool tight = ss::ui::nightMode();
+        }
+        const bool tight = ss::ui::nightMode() && lookId() == 4;
         r.removeFromBottom (tight ? 4 : (lk ? 14 : 12));
         auto page_ = r;
         exportBar.setBounds (r.removeFromBottom (lk ? 50 : 52));
         r.removeFromBottom (tight ? 2 : (lk ? 12 : 10));
         // A and B side by side on top, the combined sound full width under them
         auto row = r.removeFromTop (r.getHeight() * (ctx.simple ? 58 : (lk ? 48 : 47)) / 100);   // Simple: A and B taller, the combined sound shorter
-        const bool swapUp = ss::ui::nightMode();   // the black theme: swap moves up to the top bar, A and B sit close
+        const bool swapUp = ss::ui::nightMode() && lookId() == 4;   // the black theme: swap moves up to the top bar, A and B sit close
         const int swapW = swapUp ? 0 : (lk ? 34 : 44);
         const int side = (row.getWidth() - swapW - (swapUp ? 4 : (lk ? 16 : 20))) / 2;   // night: A and B close (just room to grab what sits at their edges)
         hit.setBounds (row.removeFromLeft (side));
@@ -210,6 +242,11 @@ struct SoundStitchEditor::Content final : public juce::Component
         body.setBounds (row.removeFromRight (side));
         blendB.setBounds (body.getBounds());
         swap.setBounds (swapUp ? juce::Rectangle<int>() : row.withSizeKeepingCentre (swapW, lk ? 34 : 44).translated (0, -10));
+        if (nt)   // Advanced sits in the middle of the bar, over where Sound B starts
+        {
+            const int w = (int) advancedN.idealWidth();
+            advancedN.setBounds (body.getX() + 4, 9, w, 52 - 18);
+        }
         times.setBounds (swap.getBounds());
         r.removeFromTop (tight ? 4 : (lk ? 12 : 10));
         combined.setBounds (r);
@@ -218,10 +255,33 @@ struct SoundStitchEditor::Content final : public juce::Component
         if (overlay != nullptr) overlay->setBounds (getLocalBounds());
         if (themePanel != nullptr) themePanel->setBounds (getLocalBounds());
     }
+    void layoutNightBar()
+    {
+        const int barH = 52, W = getWidth();
+        int x = 270;
+        for (auto* b : { &tabStitch, &tabBlend, &tabFx, &tabInst })
+        {
+            const int w = (int) b->idealWidth() + 22;
+            b->setBounds (x, 9, w, barH - 18);
+            x += w + 4;
+        }
+        // right to left: gear (a third smaller), floppy, the preset bar, redo, undo, Swap
+        int rx = W - 22;
+        settings.setBounds (rx - 23, (barH - 23) / 2, 23, 23); rx -= 23 + 16;
+        savePreset.setBounds (rx - 26, (barH - 26) / 2, 26, 26); rx -= 26 + 14;
+        presetBar.setBounds (rx - 236, barH / 2 - 25, 236, 50); rx -= 236 + 14;
+        redoN.setBounds (rx - 34, (barH - 34) / 2, 34, 34); rx -= 34 + 4;
+        undoN.setBounds (rx - 34, (barH - 34) / 2, 34, 34); rx -= 34 + 6;
+        const int sw = (int) swapN.idealWidth();
+        swapN.setBounds (rx - sw, (barH - 30) / 2, sw, 30);
+    }
     void showTab (int t)
     {
         tabs.selected = t;
         tabs.repaint();
+        tabStitch.selected = t == 0; tabBlend.selected = t == 1; tabFx.selected = t == 2;
+        for (auto* b : { &tabStitch, &tabBlend, &tabFx }) b->repaint();
+        swapN.setTooltip (t == 1 ? "Swap the carrier and the modulator (A x B <-> B x A)" : "Swap A and B: the hit comes from the other sound");
         for (auto* p : std::initializer_list<juce::Component*> { &hit, &combined, &body, &swap }) p->setVisible (t == 0);
         for (auto* p : std::initializer_list<juce::Component*> { &blendA, &blendB, &blendPanel, &times }) p->setVisible (t == 1);
         exportBar.setVisible (t != 2);
@@ -241,6 +301,10 @@ struct SoundStitchEditor::Content final : public juce::Component
     FlatButton presetButton { "Preset  Init" }, savePreset { "Save preset" }, hq { "HQ  2x" }, settings { juce::String::fromUTF8 ("\xe2\x9a\x99") },
                undoButton { juce::String::fromUTF8 ("\xe2\x86\xb6 Undo") }, redoButton { juce::String::fromUTF8 ("\xe2\x86\xb7 Redo") },
                swap { juce::String::fromUTF8 ("\xe2\x87\x84") }, times { juce::String::fromUTF8 ("\xe2\x87\x84") }, advanced { "Advanced" };
+    // night: the top bar picked in the mockups (icons with their words beside them, Advanced over Sound B, Swap by undo)
+    NightButton tabStitch { "Stitch", nightui::stitch }, tabBlend { "Blend", nightui::blend }, tabFx { "FX", nightui::fx }, tabInst { "Instrument", nightui::instrument },
+                advancedN { "Advanced", nightui::advanced }, swapN { "Swap", nightui::swap }, undoN { "Undo", nightui::undo }, redoN { "Redo", nightui::redo };
+    NightPresetBar presetBar;
     std::function<bool()> blendSwappedForLabel = [] { return false; };
     std::unique_ptr<Overlay> overlay;
     std::unique_ptr<triad::ui::ThemePanel> themePanel;
@@ -281,6 +345,16 @@ SoundStitchEditor::SoundStitchEditor (SoundStitchProcessor& p)
     content->times.onClick = [this] { proc.swapBlend(); };
     ctx.setSimple = [this] (bool s) { setSimple (s); };
     content->advanced.onClick = [this] { setSimple (! ctx.simple); };
+    // night: the top bar's buttons
+    content->tabStitch.onClick = [this] { showTab (0); };
+    content->tabBlend.onClick = [this] { showTab (1); };
+    content->tabFx.onClick = [this] { showTab (2); };
+    content->advancedN.onClick = [this] { setSimple (! ctx.simple); };
+    content->undoN.onClick = [this] { proc.undo(); };
+    content->redoN.onClick = [this] { proc.redo(); };
+    content->swapN.onClick = [this] { if (content->tabs.selected == 1) proc.swapBlend(); else proc.swapSounds(); };
+    content->presetBar.onStep = [this] (int d) { stepPreset (d); };
+    content->presetBar.onName = [this] { showPresetMenu(); };
     ctx.simple = prefs().getBoolValue ("simpleDefault", true);
     content->blendSwappedForLabel = [this] { return proc.getSettings().blendSwapped; };
     content->tabs.onChange = [this] (int t) { showTab (t); };
@@ -321,6 +395,8 @@ void SoundStitchEditor::setSimple (bool s)
     content->advanced.tinted = ! s;
     content->advanced.litColour = ss::ui::soundColours().c;
     content->advanced.repaint();
+    content->advancedN.selected = ! s;
+    content->advancedN.repaint();
     setUiScale (scale);
     // every panel lays itself out again (their sizes may not change, what they show does)
     std::function<void (juce::Component&)> relayout = [&] (juce::Component& c) { c.resized(); for (auto* ch : c.getChildren()) relayout (*ch); };
@@ -353,6 +429,19 @@ void SoundStitchEditor::refreshAll()
     content->tabs.repaint();
     content->undoButton.setEnabled (proc.canUndo());
     content->redoButton.setEnabled (proc.canRedo());
+    content->undoN.setEnabled (proc.canUndo());
+    content->redoN.setEnabled (proc.canRedo());
+    {
+        // night: the preset bar shows the name, and where it sits in the list (Init first)
+        auto files = SoundStitchProcessor::presetFolder().findChildFiles (juce::File::findFiles, false, "*.sspreset");
+        files.sort();
+        int idx = 0;
+        for (int i = 0; i < files.size(); ++i) if (files[i].getFileNameWithoutExtension() == proc.currentPreset) idx = i + 1;
+        content->presetBar.name = proc.currentPreset.isNotEmpty() ? proc.currentPreset : "Init";
+        content->presetBar.count = juce::jmin (9, files.size() + 1);
+        content->presetBar.index = juce::jmin (idx, content->presetBar.count - 1);
+        content->presetBar.repaint();
+    }
     content->presetButton.setButtonText (juce::String ("Preset  ") + (proc.currentPreset.isNotEmpty() ? proc.currentPreset : "Init") + juce::String::fromUTF8 ("  \xe2\x96\xbe"));
     content->hq.tinted = proc.hq.load();
     content->hq.litColour = soundColours().c;
@@ -393,7 +482,7 @@ void SoundStitchEditor::showPresetMenu()
     for (int i = 0; i < files.size(); ++i) m.addItem (100 + i, files[i].getFileNameWithoutExtension(), true, files[i].getFileNameWithoutExtension() == proc.currentPreset);
     m.addSeparator();
     m.addItem (2, "Show presets folder");
-    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&content->presetButton), [this, files] (int r)
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (ss::ui::night() ? static_cast<juce::Component*> (&content->presetBar) : &content->presetButton), [this, files] (int r)
     {
         if (r == 1) proc.initPreset();
         else if (r == 2) { SoundStitchProcessor::presetFolder().createDirectory(); SoundStitchProcessor::presetFolder().revealToUser(); }
@@ -403,6 +492,18 @@ void SoundStitchEditor::showPresetMenu()
     });
 }
 
+void SoundStitchEditor::stepPreset (int d)
+{
+    // the preset bar's arrows: Init, then the saved presets in name order, round and round
+    auto files = SoundStitchProcessor::presetFolder().findChildFiles (juce::File::findFiles, false, "*.sspreset");
+    files.sort();
+    int cur = 0;
+    for (int i = 0; i < files.size(); ++i) if (files[i].getFileNameWithoutExtension() == proc.currentPreset) cur = i + 1;
+    const int n = files.size() + 1, next = ((cur + d) % n + n) % n;
+    if (next == 0) proc.initPreset(); else proc.loadPreset (files[next - 1]);
+    refreshAll();
+    content->effects.rebuild();
+}
 void SoundStitchEditor::showTab (int t)
 {
     // STITCH and BLEND are the two ways the sound is made; FX shows the chains of whichever is in use
