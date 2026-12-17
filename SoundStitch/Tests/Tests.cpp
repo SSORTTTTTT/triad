@@ -4340,7 +4340,7 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                              bool advFirst = false, headerReorder = false, bottomOrder2 = false, advMid = false, nameRight = false;
                              std::function<void (juce::Graphics&, juce::Rectangle<float>)> logoFn;
                              std::function<void (juce::Graphics&, juce::Point<float>, float, float, juce::Colour)> knobFn;
-                             bool newAuto = false, bByHand = false; };
+                             bool newAuto = false, bByHand = false, aByHand = false; float exportW = 0.0f; };
             MenuCfg menuCfg; menuCfg.advIcon = adv[0].second;
             auto makeMenu = [&] (bool under, const juce::String& file)
             {
@@ -4349,6 +4349,7 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                 SoundStitchProcessor p; juce::String err;
                 p.loadSound (0, juce::File ("/tmp/mocksnd/808 - SKYCORE EXODiA.wav"), err); p.loadSound (1, juce::File ("/tmp/mocksnd/808 - Spinz 2020.wav"), err);
                 if (menuCfg.bByHand) p.editSettings().bodyStartMs = 15.1f;
+                if (menuCfg.aByHand) p.editSettings().keepMs = 47.6f;
                 p.prepareToPlay (44100.0, 512); p.renderNow();
                 std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
                 auto* e = dynamic_cast<SoundStitchEditor*> (ed.get());
@@ -4498,7 +4499,14 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                             const auto px = strip.getPixelAt (xx, yy); const int m = juce::jmax (px.getRed(), px.getGreen(), px.getBlue());
                             strip.setPixelAt (xx, yy, m < 46 ? juce::Colours::transparentBlack : px.withAlpha ((juce::uint8) juce::jlimit (0, 255, (m - 46) * 4)));
                         }
-                        { juce::Graphics gi (im); gi.setColour (bgc); gi.fillRect ((int) ((bb.getX() - 10) * 2), sy0 - 16, sx0 + sw0 + 60 - (int) ((bb.getX() - 10) * 2), sh0 + 32); }
+                        {   // clear it with the colours just above and below it (column by column), so no box shows
+                            const int cx0 = (int) ((bb.getX() - 10) * 2), cy0 = sy0 - 16, cw = sx0 + sw0 + 60 - cx0, ch = sh0 + 32;
+                            for (int xx = cx0; xx < cx0 + cw; ++xx)
+                            {
+                                const auto up = im.getPixelAt (xx, cy0 - 3), dn = im.getPixelAt (xx, cy0 + ch + 3);
+                                for (int yy = 0; yy < ch; ++yy) im.setPixelAt (xx, cy0 + yy, up.interpolatedWith (dn, (float) yy / (float) ch).withAlpha ((juce::uint8) 255));
+                            }
+                        }
                         const auto seg = juce::Rectangle<float> (tw3, 30.0f).withCentre (bb.getCentre()).withX (bb.getX());
                         drawGlow (g, seg.getCentre(), 46.0f, at.c, 0.2f);
                         g.setColour (field()); g.fillRoundedRectangle (seg, 10.0f);
@@ -4618,7 +4626,7 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                         }
                         x += 30;
                         if (menuCfg.nameRight)   // the name + Auto name slide right, next to Drag to DAW
-                            x = W - 26 - (menuCfg.saveWord.length() > 10 ? 176.0f : 158.0f) - 30 - 150 - 40 - 106 - 230;
+                            x = W - 26 - (menuCfg.exportW > 0 ? menuCfg.exportW : (menuCfg.saveWord.length() > 10 ? 176.0f : 158.0f)) - 30 - 150 - 40 - 106 - 230;
                         auto nameBox = juce::Rectangle<float> (x, cy - 17, 230, 34);
                         g.setColour (field()); g.fillRoundedRectangle (nameBox, 10.0f);
                         g.setColour (text()); g.setFont (body (15.0f, true)); g.drawText ("Sound Stitch 01", nameBox.reduced (14, 0).toNearestInt(), juce::Justification::centredLeft);
@@ -4661,7 +4669,7 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                     // right: drag to DAW, save sound (the main action, lit)
                     float rx2 = W - 26;
                     {
-                        const float w2 = menuCfg.saveWord.length() > 10 ? 176.0f : 158.0f; auto sv = juce::Rectangle<float> (rx2 - w2, cy - 19, w2, 38);
+                        const float w2 = menuCfg.exportW > 0 ? menuCfg.exportW : (menuCfg.saveWord.length() > 10 ? 176.0f : 158.0f); auto sv = juce::Rectangle<float> (rx2 - w2, cy - 19, w2, 38);
                         drawGlow (g, sv.getCentre(), 110.0f, C, 0.3f);
                         g.setColour (C.withAlpha (0.22f)); g.fillRoundedRectangle (sv, 12.0f);
                         menuCfg.saveIcon (g, juce::Rectangle<float> (30, 30).withCentre ({ sv.getX() + 28, cy }), C.brighter (0.45f), 0.0);
@@ -5597,6 +5605,7 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                     if (phase == 16 || phase == 19)
                     {
                         // the layout with the picks: Export #6, Drag to DAW #4, Advanced #1 (round 4), Advanced in the middle, the name next to Drag to DAW
+                        const auto keepKnob = menuCfg.knobFn;
                         menuCfg = { true, 52.0f, 0.82f, false, adv4[0].second };
                         menuCfg.night = true; menuCfg.swapTop = true; menuCfg.newExport = true; menuCfg.swapFont = 14.0f; menuCfg.swapIcon = swapIcon;
                         menuCfg.dawIcon = drag2[3].second; menuCfg.saveIcon = ex2[5].second; menuCfg.saveWord = "Export sound";
@@ -5611,9 +5620,9 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                         };
                         if (phase == 19)
                         {   // the final Simple page: knob 5 with the strip pointer, Auto / Set by hand like the combined Auto, "Export"
-                            menuCfg.newAuto = true; menuCfg.saveWord = "Export";
+                            menuCfg.newAuto = true; menuCfg.saveWord = "Export"; menuCfg.exportW = 122.0f; menuCfg.knobFn = keepKnob;
                             makeMenu (false, "Sound Stitch Simple page, final.png");
-                            menuCfg.bByHand = true; makeMenu (false, "Sound Stitch Simple page, Sound B set by hand.png");
+                            menuCfg.aByHand = true; makeMenu (false, "Sound Stitch Simple page, Sound A set by hand.png");
                             return 0;
                         }
                         makeMenu (false, "Layout with the picks.png");
