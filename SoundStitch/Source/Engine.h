@@ -97,6 +97,17 @@ struct Settings
     float toneHz = 8000.0f;                        // low-pass on the ring (20 kHz: open)
     int ringHow = 0;                               // 0 RING A x B, 1 AM, 2 A x |B|
     Adsr adsrA, adsrB;                             // each sound's own volume shape in the blend
+    // ---- INSTRUMENT ----
+    Adsr stEnvA { 0.0f, 0.0f, 1.0f, 0.0f }, stEnvB { 0.0f, 0.0f, 1.0f, 0.0f };   // STITCH: each sound's own volume shape (flat: no change)
+    Adsr amp { 0.0f, 0.0f, 1.0f, 30.0f };          // the played note's envelope (release: after the key is let go)
+    int voiceMode = 1;                             // 0 POLY, 1 MONO, 2 LEGATO (overlapping notes don't restart the sound)
+    float glideMs = 0.0f;                          // portamento time (0: off)
+    int glideMode = 0;                             // 0 ALWAYS, 1 LEGATO ONLY (only overlapping notes glide)
+    bool slide808 = false;                         // overlapping notes slide into each other (FL Studio: overlap the notes)
+    float slideMs = 70.0f;                         // how long an 808 slide takes
+    float bendRange = 2.0f;                        // pitch bend wheel / DAW pitch, semitones each way
+    bool mpe = false;                              // MPE: notes on their own channels, each with its own bend (Ableton: Enable MPE Mode)
+    float mpeRange = 48.0f;                        // MPE per-note bend range, semitones
     float subSplitHz = 120.0f, midSplitHz = 1500.0f;
     Chain chainA, chainB, chainC;         // Sound A's, Sound B's, the combined sound's
     juce::ValueTree toTree() const;

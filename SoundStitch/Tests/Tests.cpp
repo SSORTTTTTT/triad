@@ -703,6 +703,63 @@ static void interfaceTests (const juce::String& snapshotFolder)
     proc2.setStateInformation (state.getData(), (int) state.getSize());
     check (proc2.editSettings().chainA.effects.size() == 3, "plug-in state comes back (" + juce::String (state.getSize() / 1024) + " KB)");
     {
+        // INSTRUMENT: slides (FL Studio: overlapping notes), legato, glide, pitch bend, MPE (Ableton), poly
+        SoundStitchProcessor ip; juce::String e2;
+        ip.loadSound (0, juce::File ("/tmp/mocksnd/808 - SKYCORE EXODiA.wav"), e2); ip.loadSound (1, juce::File ("/tmp/mocksnd/808 - Spinz 2020.wav"), e2);
+        ip.prepareToPlay (44100.0, 512); ip.renderNow();
+        juce::AudioBuffer<float> buf (2, 512);
+        auto play = [&] (std::initializer_list<juce::MidiMessage> msgs, int blocks = 1)
+        {
+            juce::MidiBuffer mb; for (auto& m : msgs) mb.addEvent (m, 0);
+            ip.processBlock (buf, mb);
+            for (int i = 1; i < blocks; ++i) { juce::MidiBuffer none; ip.processBlock (buf, none); }
+        };
+        auto set = [&] (std::function<void (ss::Settings&)> f) { ip.edit (f); ip.pushInstrument(); };
+        // 808 slide: an overlapping note doesn't restart the sound, it slides to the new pitch
+        set ([] (ss::Settings& st) { st.voiceMode = 1; st.slide808 = true; st.slideMs = 50.0f; });
+        play ({ juce::MidiMessage::noteOn (1, 48, 0.9f) }, 8);
+        const double posBefore = ip.voicePosForTests();
+        play ({ juce::MidiMessage::noteOn (1, 55, 0.9f) });
+        check (ip.voicePosForTests() > posBefore, "808 slide: the overlapping note keeps the sound going (no restart)");
+        const float mid = ip.voicePitchForTests();
+        check (mid > 48.0f && mid < 55.0f, "808 slide: halfway through, the pitch is between the notes (" + juce::String (mid, 2) + ")");
+        play ({}, 6);
+        check (std::abs (ip.voicePitchForTests() - 55.0f) < 0.01f, "808 slide: it lands on the new note after the slide time");
+        play ({ juce::MidiMessage::noteOff (1, 55) }, 3);
+        check (std::abs (ip.voicePitchForTests() - 48.0f) < 0.01f || ip.voicePitchForTests() < 55.0f, "let go of the top note: it slides back to the note still held");
+        play ({ juce::MidiMessage::noteOff (1, 48), juce::MidiMessage::allNotesOff (1) }, 4);
+        // MONO without slides: a new note restarts
+        set ([] (ss::Settings& st) { st.slide808 = false; st.voiceMode = 1; st.glideMs = 0.0f; });
+        play ({ juce::MidiMessage::noteOn (1, 48, 0.9f) }, 8);
+        play ({ juce::MidiMessage::noteOn (1, 50, 0.9f) });
+        check (ip.voicePosForTests() < 600.0 && ip.activeVoicesForTests() == 1, "MONO: a new note restarts the sound, one voice");
+        play ({ juce::MidiMessage::allNotesOff (1) }, 4);
+        // glide (ALWAYS): even a new, separate note glides from the last one
+        set ([] (ss::Settings& st) { st.voiceMode = 1; st.glideMs = 100.0f; st.glideMode = 0; });
+        play ({ juce::MidiMessage::noteOn (1, 40, 0.9f), juce::MidiMessage::noteOff (1, 40) }, 2);
+        play ({ juce::MidiMessage::noteOn (1, 52, 0.9f) }, 2);
+        const float g = ip.voicePitchForTests();
+        check (g > 40.0f && g < 52.0f, "glide: a new note starts at the last one and glides (" + juce::String (g, 2) + ")");
+        play ({ juce::MidiMessage::allNotesOff (1) }, 4);
+        // pitch bend: the DAW's pitch (FL Studio's channel pitch) moves the note by the bend range
+        set ([] (ss::Settings& st) { st.glideMs = 0.0f; st.bendRange = 12.0f; st.mpe = false; });
+        play ({ juce::MidiMessage::noteOn (1, 48, 0.9f), juce::MidiMessage::pitchWheel (1, 16383) }, 2);
+        check (std::abs (ip.voicePitchForTests() - 60.0f) < 0.05f, "pitch bend all the way up with a 12 st range: an octave up");
+        play ({ juce::MidiMessage::pitchWheel (1, 8192), juce::MidiMessage::allNotesOff (1) }, 4);
+        // POLY: two notes, two voices
+        set ([] (ss::Settings& st) { st.voiceMode = 0; });
+        play ({ juce::MidiMessage::noteOn (2, 48, 0.9f), juce::MidiMessage::noteOn (3, 55, 0.9f) }, 2);
+        check (ip.activeVoicesForTests() == 2, "POLY: a chord plays every note");
+        // MPE: a bend on one note's channel moves only that note
+        set ([] (ss::Settings& st) { st.mpe = true; st.mpeRange = 48.0f; });
+        play ({ juce::MidiMessage::pitchWheel (3, 8192 + 2048) }, 1);
+        check (std::abs (ip.voicePitchForTests() - 67.0f) < 0.1f, "MPE: the newest note's own channel bends only it (+12 of 48 st)");
+        play ({ juce::MidiMessage::allNotesOff (1) }, 4);
+        // the settings come back with the project
+        ss::Settings st2; st2.fromTree (ip.getSettings().toTree());
+        check (st2.mpe && st2.voiceMode == 0 && std::abs (st2.bendRange - 12.0f) < 0.01f, "the instrument's settings are saved with the project");
+    }
+    {
         // night: a long file name slides when hovered and eases home when left; a short one never moves
         ss::ui::MarqueeLabel m; m.setBounds (0, 0, 120, 30); m.font = ss::ui::body (16.5f, true);
         m.setText ("F1LTHY LUKRATIVE KICK ONE SHOT AVALANCHE");

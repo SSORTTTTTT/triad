@@ -71,6 +71,7 @@ void SoundStitchProcessor::swapBlend()
 }
 void SoundStitchProcessor::settingsChanged()
 {
+    pushInstrument();
     ++version;
     wake.signal();
     sendChangeMessage();
@@ -153,6 +154,7 @@ void SoundStitchProcessor::restore (const Snapshot& s)
     {
         const juce::ScopedLock sl (modelLock);
         settings.fromTree (s.settings);
+        pushInstrument();
         for (size_t i = 0; i < 2; ++i)
         {
             if (s.sounds[i] != nullptr) sounds[i] = *s.sounds[i];
@@ -358,74 +360,193 @@ bool SoundStitchProcessor::isBusesLayoutSupported (const BusesLayout& layouts) c
     return out == juce::AudioChannelSet::stereo() || out == juce::AudioChannelSet::mono();
 }
 
+void SoundStitchProcessor::pushInstrument()
+{
+    const auto& s = settings;
+    inst.a = s.amp.a; inst.d = s.amp.d; inst.s = s.amp.s; inst.r = s.amp.r;
+    inst.glideMs = s.glideMs; inst.slideMs = s.slideMs; inst.bendRange = s.bendRange; inst.mpeRange = s.mpeRange;
+    inst.voiceMode = s.voiceMode; inst.glideMode = s.glideMode; inst.slide = s.slide808; inst.mpe = s.mpe;
+}
+float SoundStitchProcessor::voicePitchForTests() const
+{
+    const VoiceState* best = nullptr;
+    for (auto& v : voices) if (v.on() && v.stage != 5 && (best == nullptr || v.age > best->age)) best = &v;
+    return best == nullptr ? -1000.0f : best->pitch + globalBend + best->mpeBend;
+}
+double SoundStitchProcessor::voicePosForTests() const
+{
+    const VoiceState* best = nullptr;
+    for (auto& v : voices) if (v.on() && v.stage != 5 && (best == nullptr || v.age > best->age)) best = &v;
+    return best == nullptr ? -1.0 : best->pos;
+}
+
 void SoundStitchProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
     buffer.clear();
     const double sr = getSampleRate() > 0 ? getSampleRate() : hostRate.load();
     const int n = buffer.getNumSamples();
+    const int mode = inst.voiceMode.load();
+    const bool slide = inst.slide.load(), mpe = inst.mpe.load(), gated = gate.load();
+    const float aS = (float) juce::jmax (1.0, inst.a.load() * 0.001 * sr), dS = (float) juce::jmax (1.0, inst.d.load() * 0.001 * sr);
+    const float sus = juce::jlimit (0.0f, 1.0f, inst.s.load()), rS = (float) juce::jmax (1.0, inst.r.load() * 0.001 * sr);
 
     auto latest = [this]() -> std::shared_ptr<Rendered>
     {
         const juce::SpinLock::ScopedTryLockType tl (resultLock);
         return tl.isLocked() ? result : playing;
     };
-    auto startNote = [&] (int note, float velocity)
+    auto fadeOut = [&] (VoiceState& v, float seconds)
+    {
+        if (! v.on()) return;
+        v.stage = 5;
+        v.relStep = v.level / (float) juce::jmax (1.0, seconds * sr);
+    };
+    auto release = [&] (VoiceState& v)
+    {
+        if (! v.on() || v.stage >= 4) return;
+        v.stage = 4;
+        v.relStep = v.level / rS;
+    };
+    auto setGlide = [&] (VoiceState& v, float target, float ms)
+    {
+        v.target = target;
+        if (ms <= 0.0f) { v.pitch = target; v.glideStep = 0.0f; return; }
+        v.glideStep = std::abs (target - v.pitch) / (float) juce::jmax (1.0, ms * 0.001 * sr);
+    };
+    // the voice a new note uses: a free one, else the oldest
+    auto freeVoice = [&]() -> VoiceState&
+    {
+        for (auto& v : voices) if (! v.on()) return v;
+        VoiceState* oldest = &voices[0];
+        for (auto& v : voices) if (v.age < oldest->age) oldest = &v;
+        return *oldest;
+    };
+    auto newestSounding = [&]() -> VoiceState*
+    {
+        VoiceState* best = nullptr;
+        for (auto& v : voices) if (v.on() && v.stage < 4 && ! v.preview && (best == nullptr || v.age > best->age)) best = &v;
+        return best;
+    };
+    auto startVoice = [&] (int note, float velocity, int channel, bool preview) -> VoiceState*
     {
         auto r = latest();
-        if (r == nullptr || r->audio.getNumSamples() == 0) return;
-        // the sounding voice fades out over 4 ms
-        if (voices[0].on)
+        if (r == nullptr || r->audio.getNumSamples() == 0) return nullptr;
+        auto& v = freeVoice();
+        if (v.on())   // stealing: a copy fades out in another slot if there is one
         {
-            voices[1] = voices[0];
-            voices[1].target = 0.0f;
-            voices[1].step = -1.0f / (float) (0.004 * sr);
+            for (auto& f : voices) if (! f.on()) { f = v; fadeOut (f, 0.004); break; }
         }
-        auto& v = voices[0];
-        v.buf = r;
-        playing = r;
-        v.pos = 0;
-        v.speed = std::pow (2.0, (note - 60) / 12.0) * r->sampleRate / sr;
-        v.gain = velocity;
-        v.env = 1.0f;
-        v.step = 0.0f;
-        v.on = true;
-        heldNote = note;
+        v = VoiceState();
+        v.buf = r; playing = r;
+        v.note = note; v.channel = channel; v.vel = velocity; v.preview = preview;
+        v.pitch = v.target = (float) note;
+        // glide: from the last note played (ALWAYS mode, glide on)
+        const float gms = inst.glideMs.load();
+        if (! preview && gms > 0.0f && inst.glideMode.load() == 0 && lastPitch >= 0.0f) { v.pitch = lastPitch; setGlide (v, (float) note, gms); }
+        v.stage = 1; v.level = 0.0f;
+        v.age = ++voiceClock;
+        return &v;
     };
-    auto releaseVoice = [&] (float seconds)
+    auto pushHeld = [&] (int note) { for (int i = 0; i < heldCount; ++i) if (held[(size_t) i] == note) return; if (heldCount < (int) held.size()) held[(size_t) heldCount++] = note; };
+    auto popHeld = [&] (int note) { for (int i = 0; i < heldCount; ++i) if (held[(size_t) i] == note) { for (int j = i; j < heldCount - 1; ++j) held[(size_t) j] = held[(size_t) j + 1]; --heldCount; return; } };
+
+    auto noteOn = [&] (int note, float velocity, int channel)
     {
-        if (voices[0].on) voices[0].step = -1.0f / (float) juce::jmax (1.0, seconds * sr);
+        const bool overlapping = heldCount > 0;
+        auto* cur = newestSounding();
+        pushHeld (note);
+        heldNote = note;
+        const bool legatoNow = overlapping && cur != nullptr && (mode == 2 || slide);
+        if (legatoNow)
+        {
+            // LEGATO / 808 slide: the sound keeps going, only its pitch moves to the new note
+            cur->note = note; cur->channel = channel;
+            const float ms = slide ? inst.slideMs.load() : inst.glideMs.load();
+            setGlide (*cur, (float) note, ms);
+            cur->age = ++voiceClock;
+        }
+        else
+        {
+            if (mode != 0) for (auto& v : voices) if (v.on() && ! v.preview && v.stage != 5) fadeOut (v, 0.004);   // MONO: one note at a time
+            startVoice (note, velocity, channel, false);
+        }
+        lastPitch = (float) note;
+    };
+    auto noteOff = [&] (int note, int channel)
+    {
+        popHeld (note);
+        if (mode != 0)
+        {
+            auto* cur = newestSounding();
+            if (cur == nullptr || cur->note != note) return;
+            if (heldCount > 0)
+            {
+                // a key is still held: back to it (gliding, in LEGATO / with slides)
+                const int back = held[(size_t) heldCount - 1];
+                if (mode == 2 || slide) { setGlide (*cur, (float) back, slide ? inst.slideMs.load() : inst.glideMs.load()); cur->note = back; }
+                else { fadeOut (*cur, 0.004); startVoice (back, cur->vel, channel, false); }
+                lastPitch = (float) back;
+                return;
+            }
+            if (gated) release (*cur);
+            return;
+        }
+        if (! gated) return;
+        for (auto& v : voices) if (v.on() && ! v.preview && v.note == note && (! mpe || v.channel == channel)) release (v);
     };
 
-    if (previewRequest.exchange (false)) startNote (60, 0.9f);
-    if (previewStop.exchange (false)) releaseVoice (0.02);
+    if (previewRequest.exchange (false))
+    {
+        for (auto& v : voices) if (v.on()) fadeOut (v, 0.004);
+        startVoice (60, 0.9f, 1, true);
+    }
+    if (previewStop.exchange (false)) for (auto& v : voices) if (v.preview) fadeOut (v, 0.02);
 
     auto renderVoices = [&] (int from, int to)
     {
+        const float gb = globalBend;
         for (auto& v : voices)
         {
-            if (! v.on || v.buf == nullptr) continue;
+            if (! v.on() || v.buf == nullptr) continue;
             const auto& a = v.buf->audio;
             const int len = a.getNumSamples();
+            const double rate = v.buf->sampleRate / sr;
+            const float gain = v.vel * (1.0f + 0.4f * v.pressure);
             for (int i = from; i < to; ++i)
             {
                 if (v.pos > len - 1)
                 {
-                    if (&v == &voices[0] && loop.load() && previewOn.load()) v.pos = 0;
-                    else { v.on = false; break; }
+                    if (v.preview && loop.load() && previewOn.load()) v.pos = 0;
+                    else { v.stage = 0; break; }
                 }
+                // the envelope
+                switch (v.stage)
+                {
+                    case 1: v.level += 1.0f / aS; if (v.level >= 1.0f) { v.level = 1.0f; v.stage = 2; } break;
+                    case 2: v.level -= (1.0f - sus) / dS; if (v.level <= sus) { v.level = sus; v.stage = 3; } break;
+                    case 3: v.level = sus; break;
+                    default: v.level -= v.relStep; if (v.level <= 0.0f) { v.level = 0.0f; v.stage = 0; } break;
+                }
+                if (v.stage == 0) break;
+                if (v.preview && v.stage < 4) v.level = 1.0f;   // (Preview: the sound as it is)
+                // the pitch: gliding to its note, plus the bends
+                if (v.glideStep > 0.0f)
+                {
+                    if (std::abs (v.target - v.pitch) <= v.glideStep) { v.pitch = v.target; v.glideStep = 0.0f; }
+                    else v.pitch += v.target > v.pitch ? v.glideStep : -v.glideStep;
+                }
+                const double speed = std::pow (2.0, (v.pitch - 60.0f + gb + v.mpeBend) / 12.0) * rate;
                 const int i0 = (int) v.pos;
                 const float frac = (float) (v.pos - i0);
-                v.env += v.step;
-                if (v.env <= 0.0f) { v.on = false; break; }
-                const float g = v.gain * juce::jmin (1.0f, v.env);
+                const float g = gain * v.level;
                 for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
                 {
                     const int src = juce::jmin (ch, a.getNumChannels() - 1);
                     const float s0 = a.getSample (src, i0), s1 = a.getSample (src, juce::jmin (len - 1, i0 + 1));
                     buffer.addSample (ch, i, (s0 + (s1 - s0) * frac) * g);
                 }
-                v.pos += v.speed;
+                v.pos += speed;
             }
         }
     };
@@ -437,13 +558,28 @@ void SoundStitchProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         const int at = juce::jlimit (0, n, meta.samplePosition);
         renderVoices (cursor, at);
         cursor = at;
-        if (msg.isNoteOn()) startNote (msg.getNoteNumber(), msg.getFloatVelocity());
-        else if (msg.isNoteOff() && msg.getNoteNumber() == heldNote && gate.load()) releaseVoice (0.03);
-        else if (msg.isAllNotesOff() || msg.isAllSoundOff()) releaseVoice (0.005);
+        const int ch = msg.getChannel();
+        if (msg.isNoteOn()) noteOn (msg.getNoteNumber(), msg.getFloatVelocity(), ch);
+        else if (msg.isNoteOff()) noteOff (msg.getNoteNumber(), ch);
+        else if (msg.isPitchWheel())
+        {
+            const float b = (float) (msg.getPitchWheelValue() - 8192) / 8192.0f;
+            if (mpe && ch != 1) { for (auto& v : voices) if (v.on() && v.channel == ch) v.mpeBend = b * inst.mpeRange.load(); }   // MPE: that note only
+            else globalBend = b * inst.bendRange.load();
+        }
+        else if (msg.isChannelPressure() && mpe && ch != 1)
+        { for (auto& v : voices) if (v.on() && v.channel == ch) v.pressure = (float) msg.getChannelPressureValue() / 127.0f; }
+        else if (msg.isAftertouch())
+        { for (auto& v : voices) if (v.on() && v.note == msg.getNoteNumber()) v.pressure = (float) msg.getAfterTouchValue() / 127.0f; }
+        else if (msg.isAllNotesOff() || msg.isAllSoundOff()) { heldCount = 0; for (auto& v : voices) fadeOut (v, 0.005); }
     }
     renderVoices (cursor, n);
-    playPos = voices[0].on && voices[0].buf != nullptr ? voices[0].pos / voices[0].buf->sampleRate : -1.0;
-    if (! voices[0].on && previewOn.load() && ! loop.load()) previewOn = false;
+    const VoiceState* shown = nullptr;
+    for (auto& v : voices) if (v.on() && v.stage != 5 && (shown == nullptr || v.age > shown->age)) shown = &v;
+    playPos = shown != nullptr && shown->buf != nullptr ? shown->pos / shown->buf->sampleRate : -1.0;
+    bool previewing = false;
+    for (auto& v : voices) if (v.on() && v.preview) previewing = true;
+    if (! previewing && previewOn.load() && ! loop.load()) previewOn = false;
 }
 
 // ---- State ------------------------------------------------------------------------------------------------------------------
@@ -479,6 +615,7 @@ void SoundStitchProcessor::applyStateTree (const juce::ValueTree& t, bool withSo
     {
         const juce::ScopedLock sl (modelLock);
         settings.fromTree (t.getChildWithName ("SETTINGS"));
+        pushInstrument();
         if (withSounds)
         {
             for (int m = 0; m < 2; ++m)

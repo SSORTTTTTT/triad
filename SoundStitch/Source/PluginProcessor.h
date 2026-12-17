@@ -94,6 +94,7 @@ public:
     bool hasEditor() const override { return true; }
     const juce::String getName() const override { return "Sound Stitch"; }
     bool acceptsMidi() const override { return true; }
+    bool supportsMPE() const override { return true; }   // Ableton: "Enable MPE Mode" on the plugin sends each note on its own channel
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 0.0; }
@@ -143,17 +144,43 @@ private:
     std::shared_ptr<Rendered> result;
     std::vector<std::shared_ptr<Rendered>> retired;  // kept alive until the audio thread is surely done with them
 
-    // Plays the rendered sound (audio thread): one voice sounding plus one fading out, so a new note never clicks.
+    // Plays the rendered sound (audio thread), as an instrument: each note a voice with its own envelope (the INSTRUMENT
+    // tab's ADSR), POLY / MONO / LEGATO, glide, 808 slides (overlapping notes slide), pitch bend, and MPE (each note's own
+    // bend on its own channel). A voice that is cut fades out over 4 ms, so a new note never clicks.
     struct VoiceState
     {
         std::shared_ptr<Rendered> buf;
-        double pos = 0, speed = 1;
-        float gain = 0, env = 0, target = 0, step = 0;
-        bool on = false;
+        double pos = 0;
+        int note = -1, channel = 1;
+        float vel = 0.0f, pitch = 60.0f, target = 60.0f, glideStep = 0.0f;   // pitch in semitones (MIDI note numbers), gliding to target
+        float mpeBend = 0.0f, pressure = 0.0f;
+        int stage = 0;                // 0 off, 1 attack, 2 decay, 3 sustain, 4 release, 5 a quick fade (cut by a new note)
+        float level = 0.0f, relStep = 0.0f;
+        bool preview = false;
+        juce::uint32 age = 0;
+        bool on() const noexcept { return stage != 0; }
     };
-    std::array<VoiceState, 2> voices;
+    static constexpr int maxVoices = 12;
+    std::array<VoiceState, maxVoices> voices;
+    std::array<int, 16> held {};      // the keys held (MONO / LEGATO: let one go and the one held before sounds again)
+    int heldCount = 0;
+    float globalBend = 0.0f, lastPitch = -1.0f;
+    juce::uint32 voiceClock = 0;
     std::shared_ptr<Rendered> playing;
     int heldNote = -1;
+public:
+    // the instrument's settings, as the audio thread reads them (set from the settings on every change)
+    struct InstParams
+    {
+        std::atomic<float> a { 0.0f }, d { 0.0f }, s { 1.0f }, r { 30.0f }, glideMs { 0.0f }, slideMs { 70.0f }, bendRange { 2.0f }, mpeRange { 48.0f };
+        std::atomic<int> voiceMode { 1 }, glideMode { 0 };
+        std::atomic<bool> slide { false }, mpe { false };
+    } inst;
+    void pushInstrument();
+    int activeVoicesForTests() const { int n = 0; for (auto& v : voices) if (v.on() && v.stage != 5) ++n; return n; }
+    float voicePitchForTests() const;   // the newest sounding voice's pitch with its bends (semitones)
+    double voicePosForTests() const;
+private:
     std::atomic<bool> previewOn { false }, previewRequest { false }, previewStop { false };
     std::atomic<double> playPos { -1.0 }, hostRate { 44100.0 };
 

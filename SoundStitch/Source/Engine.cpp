@@ -384,6 +384,15 @@ juce::ValueTree Settings::toTree() const
         }
         t.appendChild (bt, nullptr);
     }
+    {
+        juce::ValueTree it ("INSTRUMENT");
+        auto putEnv = [&] (const juce::String& p, const Adsr& e) { it.setProperty (p + "a", e.a, nullptr); it.setProperty (p + "d", e.d, nullptr); it.setProperty (p + "s", e.s, nullptr); it.setProperty (p + "r", e.r, nullptr); };
+        putEnv ("stA", stEnvA); putEnv ("stB", stEnvB); putEnv ("amp", amp);
+        it.setProperty ("voices", voiceMode, nullptr); it.setProperty ("glide", glideMs, nullptr); it.setProperty ("glideMode", glideMode, nullptr);
+        it.setProperty ("slide", slide808, nullptr); it.setProperty ("slideMs", slideMs, nullptr); it.setProperty ("bend", bendRange, nullptr);
+        it.setProperty ("mpe", mpe, nullptr); it.setProperty ("mpeRange", mpeRange, nullptr);
+        t.appendChild (it, nullptr);
+    }
     t.setProperty ("midMix", midMix, nullptr);
     t.setProperty ("volDbA", volDbA, nullptr);
     t.setProperty ("volDbB", volDbB, nullptr);
@@ -445,6 +454,16 @@ void Settings::fromTree (const juce::ValueTree& t)
             const Adsr def;
             e.a = bt.getProperty ("envA" + p, def.a); e.d = bt.getProperty ("envD" + p, def.d); e.s = bt.getProperty ("envS" + p, def.s); e.r = bt.getProperty ("envR" + p, def.r);
         }
+    }
+    {
+        const auto it = t.getChildWithName ("INSTRUMENT");
+        auto getEnv = [&] (const juce::String& p, Adsr& e, const Adsr& def)
+        { e.a = it.getProperty (p + "a", def.a); e.d = it.getProperty (p + "d", def.d); e.s = it.getProperty (p + "s", def.s); e.r = it.getProperty (p + "r", def.r); };
+        getEnv ("stA", stEnvA, d.stEnvA); getEnv ("stB", stEnvB, d.stEnvB); getEnv ("amp", amp, d.amp);
+        voiceMode = juce::jlimit (0, 2, (int) it.getProperty ("voices", d.voiceMode));
+        glideMs = it.getProperty ("glide", d.glideMs); glideMode = juce::jlimit (0, 1, (int) it.getProperty ("glideMode", d.glideMode));
+        slide808 = it.getProperty ("slide", d.slide808); slideMs = it.getProperty ("slideMs", d.slideMs); bendRange = it.getProperty ("bend", d.bendRange);
+        mpe = it.getProperty ("mpe", d.mpe); mpeRange = it.getProperty ("mpeRange", d.mpeRange);
     }
     midMix = t.getProperty ("midMix", d.midMix);
     volDbA = t.getProperty ("volDbA", d.volDbA);
@@ -789,6 +808,23 @@ juce::AudioBuffer<float> render (const Sound& a, const Sound& b, const Settings&
     int bodyEndIn = body.audio.getNumSamples();
     if (s.bodyLengthS > 0.01f) bodyEndIn = juce::jmin (bodyEndIn, bodyStartIn + (int) (s.bodyLengthS * body.sampleRate * std::pow (2.0, bodyShift / 12.0)));
     auto bodyTrack = resample (body.audio, bodyStartIn - preIn, bodyEndIn - (bodyStartIn - preIn), bodySpeed);
+    {
+        // INSTRUMENT: each sound's own volume shape (flat by default): the hit over what is kept of it, the body from its start
+        const Adsr& hitEnv = s.swapped ? s.stEnvB : s.stEnvA;
+        const Adsr& bodyEnv = s.swapped ? s.stEnvA : s.stEnvB;
+        auto shape = [sr] (juce::AudioBuffer<float>& b, int from, int len, const Adsr& e)
+        {
+            if (e.a <= 0.0f && e.d <= 0.0f && e.s >= 0.999f && e.r <= 0.0f) return;
+            const double lenMs = juce::jmax (1, len) * 1000.0 / sr;
+            for (int i = juce::jmax (0, from); i < b.getNumSamples(); ++i)
+            {
+                const float g = i - from < len ? e.at ((i - from) * 1000.0 / sr, lenMs) : 0.0f;
+                for (int ch = 0; ch < b.getNumChannels(); ++ch) b.setSample (ch, i, b.getSample (ch, i) * g);
+            }
+        };
+        shape (hitTrack, 0, K + F + X, hitEnv);
+        shape (bodyTrack, preOut, bodyTrack.getNumSamples() - preOut, bodyEnv);
+    }
     int bodySeam = preOut;                            // where the body's start is in bodyTrack
 
     hitChain.process (hitTrack, sr);
