@@ -4181,7 +4181,7 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                 g.setColour (text()); g.setFont (body (15.0f, true)); g.drawText (juce::String (picks[i].name) + (t < 0.6 || off > 0.5 ? "  (at rest)" : "  (hovered)"), cell.withTop (cell.getBottom() - 36).toNearestInt(), juce::Justification::centred);
             });
         }
-            if (phase == 8 || phase == 9 || phase == 10 || phase == 11 || phase == 12 || phase == 13 || phase == 14 || phase == 15 || phase == 16 || phase == 17 || phase == 18)
+            if (phase == 8 || phase == 9 || phase == 10 || phase == 11 || phase == 12 || phase == 13 || phase == 14 || phase == 15 || phase == 16 || phase == 17 || phase == 18 || phase == 19)
         {
             const IconFn stitchP = stitchFinal, blendP = blend[2].second, fxP = fx[2].second, instP = adsr[1].second;
             auto tw = [] (int i, double t) { return t <= 0 ? 0.35f : (float) juce::jlimit (0.0, 1.0, 0.5 + 0.7 * std::sin (t * juce::MathConstants<double>::twoPi * 0.55 + i * 2.3)); };
@@ -4338,7 +4338,9 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                              bool night = false, swapTop = false, newExport = false; IconFn swapIcon, dawIcon, saveIcon;
                              float swapFont = 17.0f; juce::String saveWord { "Save sound" }; bool newCombined = false, knobsInExport = false;
                              bool advFirst = false, headerReorder = false, bottomOrder2 = false, advMid = false, nameRight = false;
-                             std::function<void (juce::Graphics&, juce::Rectangle<float>)> logoFn; };
+                             std::function<void (juce::Graphics&, juce::Rectangle<float>)> logoFn;
+                             std::function<void (juce::Graphics&, juce::Point<float>, float, float, juce::Colour)> knobFn;
+                             bool newAuto = false, bByHand = false; };
             MenuCfg menuCfg; menuCfg.advIcon = adv[0].second;
             auto makeMenu = [&] (bool under, const juce::String& file)
             {
@@ -4346,6 +4348,7 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                 nightMode() = menuCfg.night;
                 SoundStitchProcessor p; juce::String err;
                 p.loadSound (0, juce::File ("/tmp/mocksnd/808 - SKYCORE EXODiA.wav"), err); p.loadSound (1, juce::File ("/tmp/mocksnd/808 - Spinz 2020.wav"), err);
+                if (menuCfg.bByHand) p.editSettings().bodyStartMs = 15.1f;
                 p.prepareToPlay (44100.0, 512); p.renderNow();
                 std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
                 auto* e = dynamic_cast<SoundStitchEditor*> (ed.get());
@@ -4356,6 +4359,8 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                 // the card buttons to restyle: polarity (sine + faint mirror) and load (folder)
                 std::vector<juce::Rectangle<float>> pols, loads;
                 std::vector<std::pair<juce::Rectangle<float>, float>> knobs;
+                struct AutoTag { juce::Rectangle<float> r; juce::Colour c; bool byHand; };
+                std::vector<AutoTag> autoTags;
                 juce::Rectangle<float> exportArea, combinedArea; std::vector<juce::Rectangle<float>> soundAreas;
                 std::function<void (juce::Component&)> walk = [&] (juce::Component& c) {
                     for (auto* ch : c.getChildren())
@@ -4367,6 +4372,8 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                         if (dynamic_cast<SoundPanel*> (ch) != nullptr) soundAreas.push_back (bb);
                         if (dynamic_cast<PolarityButton*> (ch) != nullptr) pols.push_back (bb);
                         else if (auto* fb = dynamic_cast<FlatButton*> (ch); fb != nullptr && fb->icon == FlatButton::load) loads.push_back (bb);
+                        else if (auto* fb2 = dynamic_cast<FlatButton*> (ch); fb2 != nullptr && fb2->tinted && (fb2->getButtonText() == "AUTO" || fb2->getButtonText() == "SET BY HAND"))
+                            autoTags.push_back ({ bb, fb2->litColour, fb2->getButtonText() != "AUTO" });
                         else if (auto* kn = dynamic_cast<ArcKnob*> (ch); kn != nullptr && kn->compact) knobs.push_back ({ bb, (float) kn->valueToProportionOfLength (kn->getValue()) });
                         walk (*ch);
                     }
@@ -4395,6 +4402,7 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                     g.setColour (shot.getPixelAt ((int) (k0.getX() * 2) - 4, (int) (k0.getCentreY() * 2))); g.fillEllipse (kk.expanded (2));
                     const auto col = kk.getCentreY() > (float) shot.getHeight() * 0.25f + extra ? C : (kk.getCentreX() < W * 0.5f ? A : B);
                     const auto c = kk.getCentre(); const float rr = d * 0.5f - 2.0f;
+                    if (menuCfg.knobFn) { menuCfg.knobFn (g, c, rr, v, col); continue; }
                     const float a0 = PI * 1.25f, a1 = PI * 2.75f, av = a0 + (a1 - a0) * v;
                     drawGlow (g, c, rr * 1.6f, col, 0.06f + 0.14f * v);
                     for (int i = 0; i <= 20; ++i)
@@ -4408,6 +4416,7 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                 }
                 auto litKnob = [&] (juce::Point<float> c, float rr, float v, juce::Colour col)
                 {
+                    if (menuCfg.knobFn) { menuCfg.knobFn (g, c, rr, v, col); return; }
                     const float a0 = PI * 1.25f, a1 = PI * 2.75f, av = a0 + (a1 - a0) * v;
                     drawGlow (g, c, rr * 1.6f, col, 0.06f + 0.14f * v);
                     for (int i = 0; i <= 20; ++i) { const float a = a0 + (a1 - a0) * (float) i / 20.0f; g.setColour (a <= av + 0.001f ? col : juce::Colours::white.withAlpha (0.12f));
@@ -4437,6 +4446,7 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                       for (int i = 0; i < 2; ++i) { auto seg = juce::Rectangle<float> (x3, cy2 - 16, ws[i], 32); if (i == 0) { drawGlow (g, seg.getCentre(), 50.0f, C, 0.22f); g.setColour (field()); g.fillRoundedRectangle (seg, 10.0f); }
                           g.setColour (i == 0 ? C.brighter (0.35f) : text().withAlpha (0.6f)); g.setFont (body (14.5f, true)); g.drawText (opt[i], seg.toNearestInt(), juce::Justification::centred); x3 += ws[i] + 6; } }
                 }
+                std::vector<std::pair<juce::Rectangle<float>, float>> areaShift;
                 if (menuCfg.headerReorder)
                 {
                     // each sound card's header row: title | name | controls  ->  title | controls ...... name (next to the icons)
@@ -4467,9 +4477,34 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                         gi.setColour (bg); gi.fillRect (runs[1].first - 2, y0, x1 - runs[1].first + 2, y1 - y0);
                         const int cx = runs[1].first;
                         gi.drawImageAt (ctrlImg, cx, y0);
+                        areaShift.push_back ({ sa, (float) (cx - cFrom) / 2.0f });
                         gi.drawImageAt (nameImg, x1 - nameImg.getWidth() - 20, y0);
                     }
                 }
+                // Auto / Set by hand on the cards: like the combined header's Auto (soft halo, quiet fill, lit word, no outline)
+                if (menuCfg.newAuto)
+                    for (auto& at : autoTags)
+                    {
+                        float dxs = 0; for (auto& [sa2, dx2] : areaShift) if (sa2.contains (at.r.getCentre())) dxs = dx2;
+                        const auto bb = at.r.translated (dxs, extra);
+                        const auto bgc = page();
+                        const juce::String word = at.byHand ? "Set by hand" : "Auto";
+                        const float tw3 = juce::GlyphArrangement::getStringWidth (body (14.0f, true), word) + 30.0f;
+                        // the key text after it: lifted out (text only), moved right to make room, laid back on top of the halo so C1 stays readable
+                        const int sx0 = (int) (bb.getRight() * 2) + 2, sy0 = (int) ((bb.getY() - 4) * 2), sw0 = 70 * 2, sh0 = (int) ((bb.getHeight() + 8) * 2);
+                        auto strip = im.getClippedImage ({ sx0, sy0, sw0, sh0 }).createCopy();
+                        for (int yy = 0; yy < strip.getHeight(); ++yy) for (int xx = 0; xx < strip.getWidth(); ++xx)
+                        {
+                            const auto px = strip.getPixelAt (xx, yy); const int m = juce::jmax (px.getRed(), px.getGreen(), px.getBlue());
+                            strip.setPixelAt (xx, yy, m < 46 ? juce::Colours::transparentBlack : px.withAlpha ((juce::uint8) juce::jlimit (0, 255, (m - 46) * 4)));
+                        }
+                        { juce::Graphics gi (im); gi.setColour (bgc); gi.fillRect ((int) ((bb.getX() - 10) * 2), sy0 - 16, sx0 + sw0 + 60 - (int) ((bb.getX() - 10) * 2), sh0 + 32); }
+                        const auto seg = juce::Rectangle<float> (tw3, 30.0f).withCentre (bb.getCentre()).withX (bb.getX());
+                        drawGlow (g, seg.getCentre(), 46.0f, at.c, 0.2f);
+                        g.setColour (field()); g.fillRoundedRectangle (seg, 10.0f);
+                        g.setColour (at.c.brighter (0.35f)); g.setFont (body (14.0f, true)); g.drawText (word, seg.toNearestInt(), juce::Justification::centred);
+                        { juce::Graphics gi (im); gi.drawImageAt (strip, (int) ((bb.getX() + tw3 + 8) * 2), sy0); }
+                    }
                 g.setColour (page()); g.fillRect (0.0f, 0.0f, W, barH);
                 if (menuCfg.logoFn) menuCfg.logoFn (g, juce::Rectangle<float> (40, 40).withCentre ({ 44.0f, barH * 0.5f }));
                 else logo (g, { 42.0f, barH * 0.5f }, 30.0f);
@@ -4642,7 +4677,7 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                 save (im, dir.getChildFile (file));
                 nightMode() = false;
             };
-            if (phase == 10 || phase == 11 || phase == 12 || phase == 13 || phase == 14 || phase == 15 || phase == 16 || phase == 17 || phase == 18)
+            if (phase == 10 || phase == 11 || phase == 12 || phase == 13 || phase == 14 || phase == 15 || phase == 16 || phase == 17 || phase == 18 || phase == 19)
             {
                 const IconFn adv2Pick = adv[9].second;   // a stand-in until the Advanced icon is picked
                 auto stackClickT = [&] (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, double t, std::function<void (juce::Graphics&, juce::Rectangle<float>, juce::Colour)> draw)
@@ -4848,7 +4883,7 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                 };
                 if (phase == 10) sheet ("Advanced, round 3: loading-up sweeps (1-8), 4 x 4 twinkles (9-13), swelling dots (14-17), mixes (18-20)", "Advanced", adv3, 1.6, "2 Advanced round 3.png");
                 if (phase == 10) gridGif ("adv3gif", adv3, 5, 8.0, 86, 86);
-                if (phase == 12 || phase == 14 || phase == 15 || phase == 16 || phase == 17 || phase == 18)
+                if (phase == 12 || phase == 14 || phase == 15 || phase == 16 || phase == 17 || phase == 18 || phase == 19)
                 {
                     auto hash01 = [] (int i, int seed) { unsigned h = (unsigned) (i * 2654435761u) ^ (unsigned) (seed * 40503u); h ^= h >> 13; h *= 0x5bd1e995u; h ^= h >> 15; return (float) (h % 10000u) / 10000.0f; };
                     auto bars = [&] (juce::Graphics& g, juce::Rectangle<float> b, const std::vector<float>& hs, juce::Colour c, float w, float alpha = 1.0f)
@@ -5047,7 +5082,7 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                             default: break;
                         }
                     };
-                    if (phase == 18)
+                    if (phase == 18 || phase == 19)
                     {
                         // round 3's knob 5 (two rows, swelling glowing dots) and knob 10 (one row, swelling glowing dots), the pointer a glowing strip
                         struct K5 { const char* name; int rows; bool dotGlow; float inner; float barFrom, barTo; bool taper; float barW; };
@@ -5105,6 +5140,8 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                             knob5 (g, k5s[i], { cell.getCentreX(), cell.getY() + 146 }, 32.0f, 0.75f, A, 1.0f);
                             g.setColour (text()); g.setFont (body (12.5f, true)); g.drawFittedText (k5s[i].name, cell.withTop (cell.getBottom() - 40).reduced (8, 4).toNearestInt(), juce::Justification::centred, 2);
                         }
+                        if (phase == 19) { menuCfg.knobFn = [knob5, kk = k5s[0]] (juce::Graphics& g2, juce::Point<float> c2, float rr, float v, juce::Colour col) { knob5 (g2, kk, c2, rr, v, col, 0.0f); }; }
+                        if (phase == 18) {
                         save (im, dir.getChildFile ("Knobs round 5, strip pointer.png"));
                         frames ("knob5gif", 210, 20 + cols * 300, 12 + rows * 180 + 4, [&] (juce::Graphics& g2, double t)
                         {
@@ -5118,7 +5155,7 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                                 g2.setColour (text()); g2.setFont (body (11.5f, true)); g2.drawFittedText (k5s[i].name, cell.withTop (cell.getBottom() - 28).reduced (6, 0).toNearestInt(), juce::Justification::centred, 2);
                             }
                         });
-                        return 0;
+                        return 0; }
                     }
                     if (phase == 17)
                     {
@@ -5557,7 +5594,7 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                         });
                     }
 
-                    if (phase == 16)
+                    if (phase == 16 || phase == 19)
                     {
                         // the layout with the picks: Export #6, Drag to DAW #4, Advanced #1 (round 4), Advanced in the middle, the name next to Drag to DAW
                         menuCfg = { true, 52.0f, 0.82f, false, adv4[0].second };
@@ -5572,6 +5609,13 @@ static int iconExplore5 (const juce::String& outDir, int phase)
                             drawGlow (g, c2, s * 0.3f, a.interpolatedWith (b, 0.5f), 0.7f); g.setColour (juce::Colours::white); g.fillEllipse (juce::Rectangle<float> (s * 0.1f, s * 0.1f).withCentre (c2));
                             g.setColour (a.interpolatedWith (b, 0.5f)); g.drawLine (c2.x, c2.y, r.getRight() - s * 0.06f, c2.y, s * 0.06f);
                         };
+                        if (phase == 19)
+                        {   // the final Simple page: knob 5 with the strip pointer, Auto / Set by hand like the combined Auto, "Export"
+                            menuCfg.newAuto = true; menuCfg.saveWord = "Export";
+                            makeMenu (false, "Sound Stitch Simple page, final.png");
+                            menuCfg.bByHand = true; makeMenu (false, "Sound Stitch Simple page, Sound B set by hand.png");
+                            return 0;
+                        }
                         makeMenu (false, "Layout with the picks.png");
                         return 0;
                     }
@@ -6324,6 +6368,7 @@ int main (int argc, char** argv)
     if (argc > 3 && juce::String (argv[1]) == "--null") return nullFiles (argv[2], argv[3]);
     if (argc > 4 && juce::String (argv[1]) == "--looks") return lookShots (argv[2], argv[3], argv[4]);
     if (argc > 2 && juce::String (argv[1]) == "--icons") { juce::ScopedJuceInitialiser_GUI gui; return iconSheet (argv[2]); }
+    if (argc > 2 && juce::String (argv[1]) == "--explore19") return iconExplore5 (argv[2], 19);
     if (argc > 2 && juce::String (argv[1]) == "--explore18") return iconExplore5 (argv[2], 18);
     if (argc > 2 && juce::String (argv[1]) == "--explore17") return iconExplore5 (argv[2], 17);
     if (argc > 2 && juce::String (argv[1]) == "--explore16") return iconExplore5 (argv[2], 16);
