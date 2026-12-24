@@ -69,6 +69,7 @@ int v12Shots (const juce::String& outDir, const juce::String& what)
     {
         auto pic = [&] (juce::LookAndFeel& l, const juce::PopupMenu& m, int w, int lit, const char* n) { savePng (menuPicture (l, m, w, 2.0f, lit), dir.getChildFile (n)); };
         { Win w (sA, sB, false); w.save (dir.getChildFile ("1 Stitch - Advanced.png"), 1.0f); w.e->showTab (1); w.p.edit ([] (ss::Settings& s) { s.mode = 1; }); pump(); w.e->syncForTests(); pump(); w.save (dir.getChildFile ("2 Blend - Advanced.png"), 1.0f); }
+        { Win w (sA, sB); w.e->openSaveForTests(); if (auto* m = juce::Component::getCurrentlyModalComponent()) savePng (m->createComponentSnapshot (m->getLocalBounds(), true, 2.0f), dir.getChildFile ("10 Save preset.png")); juce::ModalComponentManager::getInstance()->cancelAllModalComponents(); pump(); say (*w.ed, "Couldn't write /Users/you/Music/Sound Stitch 01.wav"); if (auto* m = juce::Component::getCurrentlyModalComponent()) savePng (m->createComponentSnapshot (m->getLocalBounds(), true, 2.0f), dir.getChildFile ("11 Message.png")); juce::ModalComponentManager::getInstance()->cancelAllModalComponents(); pump(); }
         { Win w (sA, sB); w.e->openSettingsForTests(); pump (200); w.save (dir.getChildFile ("3 Settings.png"), 1.0f); }
         { Win w (sA, sB); for (auto& v : w.e->snapshotViewsForTests()) if (v.first == "empty") v.second(); pump (100); w.save (dir.getChildFile ("4 Nothing loaded.png"), 1.0f); }
         {
@@ -80,10 +81,10 @@ int v12Shots (const juce::String& outDir, const juce::String& what)
     }
     if (what == "film16" || what == "filmfx")   // every picture at once, moving
     {
-        struct Cell { std::unique_ptr<ss::Effect> fx; juce::String name; }; std::vector<Cell> cells; auto put = [&] (const char* n, int m, const char* label) { Cell c; c.fx = ss::createEffect (n); c.fx->mode = m; c.name = label; cells.push_back (std::move (c)); };
+        soundColours().c = juce::Colour (0xffb466e0); struct Cell { std::unique_ptr<ss::Effect> fx; juce::String name; }; std::vector<Cell> cells; auto put = [&] (const char* n, int m, const char* label) { Cell c; c.fx = ss::createEffect (n); c.fx->mode = m; c.name = label; cells.push_back (std::move (c)); };
         if (what == "film16") { auto f = ss::createEffect ("Distortion"); for (int m = 0; m < 16; ++m) put ("Distortion", m, f->modes[m].toRawUTF8()); }
         else { put ("Saturation", 0, "Saturation"); put ("Compressor", 0, "Compressor"); put ("Hyper / Dimension", 0, "Hyper / Dimension"); put ("Chorus", 0, "Chorus"); put ("Flanger", 0, "Flanger"); put ("Phaser", 0, "Phaser"); put ("Delay", 0, "Delay"); put ("Convolve", 0, "Convolve"); put ("Bode", 0, "Bode: Shift"); put ("Bode", 1, "Bode: Stereo spread"); put ("Bode", 2, "Bode: Left down, right up"); put ("Filter", 0, "Filter: Diffuser"); for (int m = 0; m < 4; ++m) put ("Reverb", m, m == 0 ? "Reverb: Room" : m == 1 ? "Reverb: Hall" : m == 2 ? "Reverb: Plate" : "Reverb: Space");
-               auto& df = *cells[11].fx; for (int m = 0; m < 200; ++m) { df.mode = m; if (fxart::isLive (df)) break; } for (int m = 12; m < 16; ++m) { cells[(size_t) m].fx->params[0].value = 0.8f; } }
+               auto& df = *cells[11].fx; for (int m = 0; m < 200; ++m) { df.mode = m; if (fxart::isLive (df)) break; } for (int m = 12; m < 16; ++m) { cells[(size_t) m].fx->params[0].value = 1.0f; } cells[6].fx->params[1].value = 0.6f; cells[6].fx->params[2].value = 0.8f; cells[7].fx->params[0].value = 0.8f; }
         const int bw = 264, bh = 148, gx = 14, gy = 34, W = 4 * bw + 5 * gx, H = 4 * (bh + gy) + 14; auto fd = dir.getChildFile (what); fd.deleteRecursively();
         for (int i = 0; i < 75; ++i)
         {
