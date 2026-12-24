@@ -8696,6 +8696,7 @@ int fxIdeas (const juce::String& outDir, int from, int to, bool still);
 int fxIconIdeas (const juce::String& dataFile, const juce::String& outDir);
 int fxIdeas2 (const juce::String& outDir, int from, int to, bool still, int round);
 int rainMock (const juce::String& outDir);
+int verbMock (const juce::String& outDir);
 int fxPageMock (const juce::String& basePng, const juce::String& outDir, const juce::String& what);
 int v11EngineTests();
 int v11Shots (const juce::String& outDir, const juce::String& what);
@@ -8707,6 +8708,7 @@ int main (int argc, char** argv)
     if (argc > 3 && juce::String (argv[1]) == "--v11shots") return v11Shots (argv[2], argv[3]);
     if (argc > 3 && juce::String (argv[1]) == "--fxiconideas") return fxIconIdeas (argv[2], argv[3]);
     if (argc > 2 && juce::String (argv[1]) == "--rain") return rainMock (argv[2]);
+    if (argc > 2 && juce::String (argv[1]) == "--verb12") return verbMock (argv[2]);
     if (argc > 4 && juce::String (argv[1]) == "--fxpage") return fxPageMock (argv[2], argv[3], argv[4]);
     if (argc > 4 && juce::String (argv[1]) == "--fxideas2") return fxIdeas2 (argv[2], juce::String (argv[3]).getIntValue(), juce::String (argv[4]).getIntValue(), argc > 5, 2);
     if (argc > 4 && juce::String (argv[1]) == "--fxideas3") return fxIdeas2 (argv[2], juce::String (argv[3]).getIntValue(), juce::String (argv[4]).getIntValue(), argc > 5, 3);
