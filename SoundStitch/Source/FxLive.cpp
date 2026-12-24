@@ -214,8 +214,10 @@ d dome (d r) { return r < 1 ? sqrt (1 - r * r) : 0; }      // half a ball
 // Asym: one peak and one bowl
 struct Pair { d px, pz, bx, bz; }; Pair pair() { const d a0 = T * .45; return { -.42 + .05 * cos (a0), .50 + .09 * sin (a0), .42 + .05 * cos (a0 + 2), .52 + .08 * sin (a0 * .8 + 1) }; }
 d peak (d r) { return mix (.8 * exp (-r * r * 10), 3.1 * exp (-r * 5.0), D); } d belly (d r, d R0) { return dome (r / R0); }
+// Tube: a lava lamp, heated from below. Where the blobs are is worked out here, the picture itself further down (soft::lava)
+struct LavaBlob { float x, y, r2; }; void lavaLamp();
 struct ModeLook { const char* n; void (*f)(); }; const ModeLook modeLooks[] {   // in the order of the effect's modes
-{ "Tube: A tube that swells", [] { const int n = 74; for (int i = 0; i < n; ++i) { const d x = -132 + 264.0 * i / (n - 1), s = .5 + .5 * Sm (x / 40 - T * .8 + 60, 0, 1), r = 13 + 47 * tanh ((.35 + 3.2 * D) * pow (s, 1.4)) * mix (.72, 1, D), lit_ = r / 60; juce::Path q; q.addEllipse ((float) (x - r * .20), (float) (-r + 2), (float) (r * .40), (float) (2 * r)); G->setColour (juce::Colours::black.withAlpha (.55f)); G->fillPath (q); G->setColour (C (.05 + .10 * lit_, 0)); G->fillPath (q); stk (q, .28 + .68 * lit_, .8 + .7 * lit_, i % 12 == 6, false); } } },
+{ "Tube: Heated from below", [] { lavaLamp(); } },
 { "Soft Clip: Flames", [] { for (int k = 0; k < 4; ++k) { const d H = 104 - 22 * k; auto f = [=] (d u) { const d x = u * (7 + k), e = pow (sin (PI * u), .6), b = mix (.5 + .5 * Sm (x + sin (T + k), 0, k + 2), pow (abs (J (x * 1.9 + k * 3, T * 1.9 + k * .3, 0)), .8), D * .85) * .7 + .3 * (.5 + .5 * sin (T * 2 + x)); return 72 - H * e * (.25 + .85 * b); }; full (f, 72, C (.13 + .13 * k, k == 3), 300); plt (-124, 124, f, .5 + .16 * k, 1.1 + .3 * k, k == 3, 340, false); } } },
 { "Hard Clip: Paper flames", [] { for (int k = 0; k < 6; ++k) { const d H = 128 - 19 * k; auto f = [=] (d u) { return 74 - H * hump (u * .9 + .05) * (.28 + .78 * tongue (u * (5 + .7 * k), T * 1.2 + k * .35, k + 2)); }; full (f, 74, shade (.16 + .27 * k + (k == 5 ? .5 : 0)), 300); } } },
 { "Diode 1: Spikes on a sheet", [] { const int nr = 13; for (int j = 0; j < nr; ++j) { const d v = j / (nr - 1.0), y0 = -30 + 86 * pow (v, 1.2), w = 84 + 38 * v; auto f = [=] (d u) { const d X = u * 9, Z = v * 6 + T * .55; const d s = mix (.5 + .5 * Sm (X * .5 + Z * .4, 0, 0) * sin (Z + X), pow (.5 + .5 * J (X * 1.4, Z * 1.6, 0), 5) * 2.3, D); return y0 - s * (9 + 13 * v) * (.6 + .9 * D); }; juce::Path q; q.startNewSubPath (pt (-w, y0 + 12)); for (int i = 0; i <= 220; ++i) q.lineTo (pt (-w + 2 * w * i / 220, f (i / 220.0))); q.lineTo (pt (w, y0 + 12)); q.closeSubPath(); G->setColour (C (1, 2)); G->fillPath (q); plt (-w, w, f, .25 + .7 * v, .8 + .8 * v, j == nr - 3, 220, false); } } },
@@ -303,6 +305,17 @@ d space (const RV& v, d x, d y)
     }
     return cuts (v, x, y, m * (s * .88 + .04 * after (v)) + .10 * flash (v) * m);
 }
+// ---- the Distortion's Tube (his pick, 24 Dec 23:42): blobs rising and sinking, lit by the heat below. DRIVE makes them fatter and the heat brighter ----
+void lava (const live::LavaBlob* b, int n, d D, d floorAt, d roofAt)
+{
+    const d k1 = .55f + .85f * D, k2 = .35f + .75f * D, hotTo = .55f + 1.45f * D, air = .10f + .55f * D; field ([=] (d x, d y)
+    {
+        d s = 0, gx = 0, gy = 0; for (int i = 0; i < n; ++i) { const d dx = x - b[i].x, dy = y - b[i].y, q = 1 / (dx * dx + dy * dy + 8), a = b[i].r2 * q, g = 2 * a * q; s += a; gx -= dx * g; gy -= dy * g; }
+        const d e1 = k1 * exp ((y - 72 + 5 * sin (x / 27 + floorAt)) / 9), e2 = k2 * exp (-(y + 72 + 5 * sin (x / 31 - roofAt)) / 9); s += e1 + e2; gy += (e1 - e2) / 9;
+        const d slope = std::sqrt (gx * gx + gy * gy) + 1e-5f, h = cl ((y + 72) / 144), dark = .02f + air * h * h * h, in = (s - 1) / (.7f * slope); if (in < -9) return dark;
+        const d lit = mix (.28f, hotTo, h * std::sqrt (h) * mix (1, h, .4f)) * (.80f + .34f * exp (-mx (0, s - 1) * 1.6f) * gy / slope); return mix (dark, lit, sig (in));
+    }, 330, 1);
+}
 // ---- Space's star dust (his pick, 24 Dec 22:05): SIZE zooms out: what is there draws together and gets smaller, more and more comes in from the edges. MIX more of them, FEEDBACK they leave copies behind,
 // DIFFUSION soft instead of sharp, DEPTH and RATE sway them with the light. Every hit runs through them from the middle outwards ----
 void stars (const RV& v)
@@ -321,6 +334,13 @@ void stars (const RV& v)
     }
 }
 
+}
+}
+namespace ss::ui::live
+{
+namespace
+{
+void lavaLamp() { static LavaBlob b[11]; for (int i = 0; i < 11; ++i) { const d r = (10 + 10 * hs (i + 8)) * (.80 + .55 * D); b[i] = { (float) (-108 + 216 * (i + .5) / 11 + 12 * sin (T * .28 + i * 2.1)), (float) (88 * (1 - 4 * abs (fr (T * (.045 + .030 * hs (i + 2)) + (i * 7 % 11 + .5) / 11) - .5))), (float) (r * r) }; } soft::lava (b, 11, (float) D, (float) std::fmod (T * .5, TAU), (float) std::fmod (T * .4, TAU)); }
 }
 }
 
