@@ -51,6 +51,7 @@ int distModes2 (const juce::File& out, const juce::String& what, int no);
 int distModes3 (const juce::File& out, const juce::String& what, int no);
 int distModes4 (const juce::File& out, const juce::String& what, int no);
 int distModes5 (const juce::File& out, const juce::String& what, int no);
+int distModes6 (const juce::File& out, const juce::String& what, int no);
 void delayTiles (bool pingPong, d age, d period, d feedback, d mixv);
 int lights (const juce::File& out, const juce::String& what);
 void poolFloor (d size, d time, d bright, d flash);
