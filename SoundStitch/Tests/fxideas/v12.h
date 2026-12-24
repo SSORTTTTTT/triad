@@ -47,6 +47,7 @@ int multis (const juce::File& out, const juce::String& what);
 int rooms (const juce::File& out, const juce::String& what);
 int fires (const juce::File& out, const juce::String& what);
 int distModes (const juce::File& out, const juce::String& what);
+int advs (const juce::File& out, const juce::String& what);
 int distModes2 (const juce::File& out, const juce::String& what, int no);
 int distModes3 (const juce::File& out, const juce::String& what, int no);
 int distModes4 (const juce::File& out, const juce::String& what, int no);
