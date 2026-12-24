@@ -13,8 +13,15 @@ permissions:
 
 jobs:
   build:
-    name: Build, package and validate Sound Stitch (Apple Silicon)
-    runs-on: macos-15
+    name: Build, package and validate Sound Stitch (${{ matrix.runner }})
+    # Apple Silicon runners are sometimes all taken. With [intel] in the commit message an Intel runner builds the same plugin for both kinds of Mac at the same time
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(contains(github.event.head_commit.message, '[intel]') && '[{"runner":"macos-15","archs":"arm64","native":"arm64","out":"ci-results-sound-stitch"},{"runner":"macos-15-intel","archs":"arm64;x86_64","native":"x86_64","out":"ci-results-sound-stitch-intel"}]' || '[{"runner":"macos-15","archs":"arm64","native":"arm64","out":"ci-results-sound-stitch"}]') }}
+    runs-on: ${{ matrix.runner }}
+    env:
+      SS_ARCHS: ${{ matrix.archs }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -25,7 +32,7 @@ jobs:
       - name: Upload installer
         uses: actions/upload-artifact@v4
         with:
-          name: Sound-Stitch-macOS-AppleSilicon-pkg
+          name: Sound-Stitch-macOS-${{ matrix.runner }}-pkg
           path: SoundStitch/Installer/*.pkg
           if-no-files-found: error
 
@@ -48,10 +55,10 @@ jobs:
           auval -v aumu "$CODE" Tsrt | tee auval.log
           grep -q "AU VALIDATION SUCCEEDED" auval.log
 
-      - name: Engine and interface tests (native arm64)
+      - name: Engine and interface tests (${{ matrix.native }})
         run: |
           set -euo pipefail
-          cmake -S SoundStitch -B build-tests -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 \
+          cmake -S SoundStitch -B build-tests -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=${{ matrix.native }} \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 -DSS_BUILD_PLUGIN=OFF -DSS_BUILD_TESTS=ON -DJUCE_SOURCE_DIR="$PWD/SoundStitch/deps/JUCE"
           cmake --build build-tests --config Release --target SoundStitchTests --parallel "$(sysctl -n hw.ncpu)"
           mkdir -p ci-ui
@@ -89,7 +96,7 @@ jobs:
           cp -f SoundStitch/Installer/*.pkg ci-ui/*.png "$out/" 2>/dev/null || true
           echo "run=${{ github.run_id }} sha=${{ github.sha }} job_status=${{ job.status }}" > "$out/RUN.txt"
           cd "$out"
-          git init -q -b ci-results-sound-stitch
+          git init -q -b "${{ matrix.out }}"
           git add -A
           git -c user.name="Sound Stitch CI" -c user.email="actions@users.noreply.github.com" commit -q -m "Sound Stitch CI results for ${{ github.sha }} (${{ job.status }})"
-          git push -q -f "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" ci-results-sound-stitch
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" "${{ matrix.out }}"

@@ -16,6 +16,7 @@ DEPS_DIR="$ROOT/deps"
 OUT_DIR="$ROOT/Installer"
 PKG_PATH="$OUT_DIR/Sound-Stitch-V$GEN-macOS-AppleSilicon.pkg"
 LOG="$ROOT/build-mac.log"
+ARCHS="${SS_ARCHS:-arm64}"      # SS_ARCHS="arm64;x86_64" makes one that also runs on Intel Macs (used when no Apple Silicon runner is free)
 
 export PATH="/opt/homebrew/bin:/usr/local/bin:/Applications/CMake.app/Contents/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
 exec > >(tee "$LOG") 2>&1
@@ -63,8 +64,8 @@ else
     fi
 fi
 
-step "Configuring (Release, arm64, macOS 12.0+)"
-cmake -S "$ROOT" -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 \
+step "Configuring (Release, $ARCHS, macOS 12.0+)"
+cmake -S "$ROOT" -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="$ARCHS" \
     -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 -DSS_BUILD_TESTS=OFF "${JUCE_ARGS[@]+"${JUCE_ARGS[@]}"}"
 
 step "Building Sound Stitch (AU and VST3)"
@@ -141,7 +142,7 @@ cat > "$PKG_WORK/distribution.xml" <<EOF
     <title>$PRODUCT ($VERSION)</title>
     <welcome file="welcome.html" mime-type="text/html"/>
     <conclusion file="conclusion.html" mime-type="text/html"/>
-    <options customize="allow" require-scripts="false" hostArchitectures="arm64"/>
+    <options customize="allow" require-scripts="false" hostArchitectures="${ARCHS//;/,}"/>
     <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
     <volume-check><allowed-os-versions><os-version min="12.0"/></allowed-os-versions></volume-check>
     <choices-outline><line choice="au"/><line choice="vst3"/></choices-outline>
