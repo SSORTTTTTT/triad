@@ -35,10 +35,16 @@ void FxAnim::show (const Effect* e, juce::Colour c)
 {
     colour = c;
     const auto was = type;
-    type = e != nullptr && fxart::hasAnimation (e->type) ? e->type : juce::String();
+    type = e != nullptr && e->type != "Utility" && e->type != "Multiband" && (fxart::hasAnimation (e->type) || fxart::isLive (*e)) ? e->type : juce::String();   // (V12: Utility is only knobs, Multiband has its own bands)
     setVisible (type.isNotEmpty());
     if (type.isEmpty()) { stopTimer(); return; }
-    state = stateFor (*e);
+    const bool wasLive = isLive; isLive = fxart::isLive (*e);
+    if (isLive)
+    {
+        liveTo = fxart::liveValues (*e); speed = fxart::liveSpeed (*e); every = fxart::liveEvery (*e); live.mode = e->mode; live.alpha = e->on ? 1.0 : 0.3;
+        if (was != type || ! wasLive || live.v.size() != liveTo.size()) { live.v = liveTo; for (auto& a : live.age) a = 9.0; if (every > 0.0) live.age[0] = every; if (notesPlayed) heard = notesPlayed(); }
+    }
+    else state = stateFor (*e);
     if (was != type || shownAmount < 0.0) { shownAmount = state.amount; phase = was == type ? phase : 0.0; paintMs = 0.0; }
     if (! isTimerRunning()) { last = juce::Time::getMillisecondCounterHiRes(); startTimerHz (30); }
     setMouseCursor (type == "Waveshaper" ? juce::MouseCursor::CrosshairCursor : juce::MouseCursor::NormalCursor);
@@ -46,6 +52,16 @@ void FxAnim::show (const Effect* e, juce::Colour c)
 }
 void FxAnim::advance (double dt)
 {
+    if (isLive)
+    {
+        live.T += dt * speed; const double k = 1.0 - std::exp (-dt * 11.0);
+        for (size_t i = 0; i < live.v.size() && i < liveTo.size(); ++i) live.v[i] += (liveTo[i] - live.v[i]) * (fxart::liveGlides (type, i) ? k : 1.0);
+        for (auto& a : live.age) a += dt;
+        const int now = notesPlayed ? notesPlayed() : 0;
+        if (every > 0.0 && (now != heard || live.age[0] > every)) { for (int i = 3; i > 0; --i) live.age[i] = live.age[i - 1]; live.age[0] = 0.0; }   // a note, or when nothing plays one now and then
+        heard = now;
+        return;
+    }
     phase += dt / fxart::loopSeconds (type);
     const double k = 1.0 - std::exp (-dt * 9.0);
     shownAmount += (state.amount - shownAmount) * k;
@@ -68,6 +84,7 @@ void FxAnim::paint (juce::Graphics& g)
     const double t0 = juce::Time::getMillisecondCounterHiRes();
     const auto r = getLocalBounds().toFloat();
     g.setColour (juce::Colour (0xff08080a)); g.fillRoundedRectangle (r, 14.0f);
+    if (isLive) { fxart::drawLive (g, r, type, colour.brighter (0.12f), live); const double took = juce::Time::getMillisecondCounterHiRes() - t0; paintMs = paintMs <= 0.0 ? took : paintMs * 0.9 + took * 0.1; return; }
     auto s = state;
     s.amount = phaseForTests >= 0.0 ? state.amount : shownAmount;
     if (phaseForTests < 0.0 && shownResponse.size() == state.response.size()) s.response = shownResponse;

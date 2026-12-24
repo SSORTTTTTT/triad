@@ -34,7 +34,7 @@ set_target_properties(SoundStitchFonts PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 set(SS_ENGINE_SOURCES Source/Effects.cpp Source/Verb.cpp Source/Filters.cpp Source/Engine.cpp)
 set(SS_UI_SOURCES Source/Triad/Look.cpp Source/Triad/Theme.cpp Source/Triad/Settings.cpp
-    Source/Ui.cpp Source/NightIcons.cpp Source/FxArt.cpp Source/FxEditor.cpp Source/Panels.cpp Source/PluginEditor.cpp Source/PluginProcessor.cpp Source/MacKeysOther.cpp)
+    Source/Ui.cpp Source/NightIcons.cpp Source/FxArt.cpp Source/FxEditor.cpp Source/FxLive.cpp Source/Panels.cpp Source/PluginEditor.cpp Source/PluginProcessor.cpp Source/MacKeysOther.cpp)
 if(APPLE)
     list(APPEND SS_UI_SOURCES Source/MacKeys.mm)
     set_source_files_properties(Source/MacKeys.mm PROPERTIES LANGUAGE CXX COMPILE_OPTIONS "-xobjective-c++")

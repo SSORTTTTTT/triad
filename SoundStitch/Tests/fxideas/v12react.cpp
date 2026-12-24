@@ -133,6 +133,32 @@ void bode (int k, const std::vector<d>& v, d T)
         }
     }
 }
+// ---- Bode, "Opposite": the left side goes down, the right side goes up, and they never run into one thing. u along the way, l the place in its own side, sd -1 left / +1 right, s how much, sp the spread ----
+struct Opp { const char* n; P (*f) (d u, d l, d sd, d s, d sp, d t); d speed; };
+d ud (d u, d sd) { return sd * (78 - 156 * u); }   // left falls, right rises
+const Opp opps[] {
+{ "Two curtains", [] (d u, d l, d sd, d s, d sp, d t) { return pt (sd * (7 + 20 * sp + (110 - 14 * sp) * l) + (4 + 8 * s) * sin (TAU * (l * 2.2 + u * .55 - t * .06)), ud (u, sd)); }, 1 },
+{ "Woven curtain", [] (d u, d l, d sd, d s, d sp, d t) { const d k = floor (l * 6) * 2 + (sd > 0 ? 1 : 0), q = .14 + .72 * fr (l * 6) * (1 - .45 * sp); return pt (-125 + (k + q) * 20.9 + (2 + 5 * s) * sin (TAU * (u * .7 + k * .11 - t * .06)), ud (u, sd)); }, 1 },
+{ "Escalators", [] (d u, d l, d sd, d s, d sp, d) { const d y = ud (u, sd); return pt (sd * (13 + 16 * sp + 96 * l) - (.22 + .42 * s) * y, y); }, 1 },
+{ "Waterfall and fountain", [] (d u, d l, d sd, d s, d sp, d t) { const d w = 1 + (.6 + 2.2 * s) * pow (cl ((u - .48) / .52), 1.7); return pt (sd * (60 + 8 * sp) + (l - .5) * 52 * w + 2 * sin (TAU * (u * 2 + l * 3 - t * .1)), ud (u, sd)); }, 1 },
+{ "The belt", [] (d u, d l, d sd, d s, d sp, d) { const d th = TAU * (u + (sd > 0 ? .5 : 0)), c = sin (th), q = cos (th), k = (.56 + .20 * sp) + (.48 - .16 * sp) * l; return pt (-116 * k * sg (c) * pow (abs (c), .62), -64 * k * sg (q) * pow (abs (q), .62 + .2 * s)); }, .55 },
+{ "Two lanes", [] (d u, d l, d sd, d s, d sp, d) { const d x = sd * (-130 + 260 * u); return pt (x, -sd * (7 + 9 * sp + 44 * l) - (.04 + .17 * s) * x); }, 1 },
+{ "Drapes", [] (d u, d l, d sd, d s, d sp, d t) { const d k = floor (l * 7), q = fr (l * 7), x = (k + .5 + .44 * sin (TAU * (q + .02 * t)) * (.55 + .45 * u)) / 7; return pt (sd * (8 + 34 * sp + (112 - 26 * sp) * x) + 3 * s * sin (TAU * (u * .8 - t * .07 + k * .2)), ud (u, sd)); }, 1 },
+{ "Drain and spring", [] (d u, d l, d sd, d s, d sp, d) { const d r = sd < 0 ? 4 + 60 * (1 - u) : 4 + 60 * u, th = TAU * l + sd * (1.4 + 4.2 * s) * (sd < 0 ? u : 1 - u); return pt (sd * (62 + 8 * sp) + r * cos (th) * .98, r * sin (th) * 1.02); }, .8 },
+{ "Rain and sparks", [] (d u, d l, d sd, d s, d sp, d t) { const d e = sd < 0 ? pow (u, 1.5) : 1 - pow (1 - u, 1.7), x = sd * (9 + 14 * sp + 104 * l); return pt (x + (sd > 0 ? (4 + 9 * s) * sin (u * 9 + l * 40 + t * .8) * u : 0), ud (e, sd)); }, 1 },
+{ "Steps", [] (d u, d l, d sd, d s, d sp, d) { const d k = u * 6, e = (floor (k) + sm (cl ((fr (k) - .55) / .45))) / 6; return pt (sd * (12 + 14 * sp + 76 * l) + sd * (u * 6 - 3) * (3 + 4.5 * s), ud (e, sd)); }, .8 },
+};
+void bodeOpp (int k, const std::vector<d>& v, d T)
+{
+    const auto& w = opps[k]; const d s0 = abs (v[0] - .5) * 2, sp = v[1], bl = v[2], fb = v[3] * .82, m = v[4], gap = mix (.022, .15, v[5]), dr = v[6]; const d L0 = mix (.012 + .045 * s0, .20, bl); const int n = 170;
+    for (int i = 0; i < n; ++i)
+    {
+        const d sd = i & 1 ? 1 : -1, l = hs (i * 1.7 + 3), u0 = fr (hs (i + 40) + T * .16 * w.speed * (.75 + .5 * hs (i + 9))), wet = cl ((m - hs (i + 77)) * 9 + .5 * (m > .02)), size = .8 + 1.1 * hs (i + 5), s = cl (s0 + dr * .7 * sin (TAU * (T * .35 + u0 + l)), 0, 1.5);
+        auto trail = [&] (d u1, d ss_, d len, d al, d wd, int white) { const int q = 7; P a1; for (int j = 0; j <= q; ++j) { const d u = u1 - len * (1 - (d) j / q); const P z = w.f (cl (u, -.05, 1.05), l, sd, ss_, sp, T); if (j && u > 0 && u < 1) ln (a1.x, a1.y, z.x, z.y, al * (.12 + .88 * j / q) * sin (PI * cl (u * 1.02)) * 1.25, wd, white); a1 = z; } dt (a1.x, a1.y, wd * .62, al * sin (PI * cl (u1)) * (1 - .55 * bl), white); };
+        if (wet < 1) { const P z = w.f (hs (i + 40), l, sd, 0, 0, 0); dt (z.x, z.y, .9 * size, .38 * (1 - wet), 1); }   // the sound as it was: it stands still
+        if (wet > 0) { const int soft = 1 + (int) (3.99 * bl); for (int b = 0; b < soft; ++b) { const d off = soft == 1 ? 0 : (b - (soft - 1) / 2.0) * .055 * bl; trail (u0 + off * .5, s + off, L0, wet * (b ? .42 : .95) * (1 - .25 * bl), size * (1 + .5 * bl), i % 9 == 0 && b == 0); } for (int r = 1; r < 6; ++r) { const d al = pow (fb, r); if (al < .05) break; trail (u0 - gap * r, s * (1 + .5 * r), L0 * .8, wet * al * .8, size * .85, 0); } }
+    }
+}
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------------
 struct Kn { const char* n; std::function<juce::String (d)> t; d rest; const char* says; d lo = 0, hi = 1; }; juce::String pc (d x) { return juce::String (juce::roundToInt (x * 100)) + "%"; }
 auto hz (d lo, d hi) { return [=] (d x) { return juce::String (lo * pow (hi / lo, x), 2) + " Hz"; }; }
@@ -197,6 +223,16 @@ int reacts (const juce::File& out, const juce::String& what)
                 word (g, nm[q], R (x + 6, 288, 380, 26), bf (17, true), W (.95)); word (g, sub_[q], R (x + 6, 314, 380, 22), bf (13.5), W (.6));
             }
             word (g, sp ? "Now the Spread knob" : "The Shift knob", R (40, 392, 300, 28), bf (18, true), lit (cC)); knob (g, 560, 406, 21, "Shift", juce::String (juce::roundToInt (shift)) + " Hz", .5 + shift / 1000, cC, ! sp); knob (g, 700, 406, 21, "Spread", pc (spread), spread, cC, sp); word (g, "grey: the note as it was", R (820, 392, 340, 28), bf (13.5), W (.5), Rt); f.add (im);
+        }
+    }
+    if (what.startsWith ("react-opp"))
+    {
+        const int pg = what.getTrailingIntValue(); Frames f { out.getChildFile ("r_opp" + juce::String (pg)) }; const char* nm[] { "Shift", "Spread", "Blur", "Feedback", "Mix", "Delay", "Drift" }; const char* say[] { "Shift: left falls, right rises, faster and faster", "Spread: the two sides move apart", "Blur: everything smears", "Feedback: repeats, shifted again", "Mix: grey is the sound as it was", "Delay: the repeats fall further behind", "Drift: it wanders" }; const d rest[] { .78, 0, .15, 0, 1, .25, 0 }; const int seq[] { 0, 1, 2, 3, 5, 6, 4 }; d T = .5;
+        for (int s = 0; s < 7; ++s) for (int i = 0; i < 56; ++i)
+        {
+            const int k = seq[s]; std::vector<d> v (rest, rest + 7); const d u = i / 56.0, io = mn (sm (cl (i / 7.0)), sm (cl ((56 - i) / 7.0))); if (k == 5) v[3] = mix (0, .85, io); v[(size_t) k] = mix (rest[k], k == 0 ? .5 + .5 * sweep (u) : k == 4 ? 1 - sweep (u) : sweep (u), io); T += (.10 + 1.5 * abs (v[0] - .5) * 2) / 25.0; if (i & 1) continue;
+            auto im = canvas (1200, 560, 1); juce::Graphics g (im); g.fillAll (juce::Colours::black); for (int q = 0; q < 5; ++q) { const int id = (pg - 1) * 5 + q; const float x = 10 + (q % 3) * 397.0f, y = 12 + (q / 3) * 276.0f; inBox (g, R (x, y, 386, 216), cC, [&] { bodeOpp (id, v, T); }); word (g, juce::String (id + 21) + "   " + opps[id].n, R (x + 6, y + 223, 340, 26), bf (17, true), W (.94)); }
+            const int at[] { 0, 1, 2, 3, 6, 4, 5 }; for (int q = 0; q < 7; ++q) { const int c = at[q]; knob (g, c < 4 ? 852 + c * 97 : 900 + (c - 4) * 97, c < 4 ? 354 : 458, 15, nm[q], q == 0 ? juce::String (juce::roundToInt ((v[0] - .5) * 1000)) + " Hz" : q == 5 ? juce::String (juce::roundToInt (500 * v[5])) + " ms" : pc (v[(size_t) q]), v[(size_t) q], cC, q == k); } word (g, say[k], R (804, 516, 386, 26), bf (15, true), lit (cC), M); f.add (im);
         }
     }
     if (what.startsWith ("react-bode"))

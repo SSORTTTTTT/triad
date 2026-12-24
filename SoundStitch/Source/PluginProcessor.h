@@ -122,6 +122,7 @@ private:
     std::atomic<bool> tempoMoved { false };
 public:
     double getBpm() const noexcept { return hostBpm.load(); }
+    std::atomic<int> notesPlayed { 0 };   // (the pictures flash with every note)
     void setBpmForTests (double b) { hostBpm = b; tempoMoved = true; }
 private:
     juce::ValueTree stateTree (bool withSounds) const;

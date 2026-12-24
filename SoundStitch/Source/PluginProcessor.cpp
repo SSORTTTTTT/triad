@@ -546,6 +546,7 @@ void SoundStitchProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         const float gms = inst.glideMs.load();
         if (! preview && gms > 0.0f && inst.glideMode.load() == 0 && lastPitch >= 0.0f) { v.pitch = lastPitch; setGlide (v, (float) note, gms); }
         v.stage = 1; v.level = 0.0f;
+        ++notesPlayed;
         v.age = ++voiceClock;
         return &v;
     };

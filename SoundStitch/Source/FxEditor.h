@@ -1,5 +1,6 @@
 #pragma once
 #include "FxArt.h"
+#include "FxLive.h"
 #include "Effects.h"
 
 // The two boxes beside an effect's knobs (V11): its animation, and what it does to the sound.
@@ -18,6 +19,8 @@ public:
     void mouseDrag (const juce::MouseEvent&) override;
     std::function<void (float x0, float y0, float x1, float y1)> onDraw;   // a stroke on the curve, 0..1 in and out
     static fxart::State stateFor (const Effect&);
+    std::function<int()> notesPlayed;            // V12: how many notes have been played so far: the pictures with hits in them flash with every one
+    fxart::Live& liveForTests() { return live; }
     double phaseForTests = -1.0;                 // (the tests: a still at this place in the loop)
     bool steppedForTests = false;                // (the tests: time passes only through advance())
     void advance (double seconds);
@@ -28,6 +31,7 @@ private:
     juce::String type;
     juce::Colour colour;
     fxart::State state;
+    fxart::Live live; std::vector<double> liveTo; bool isLive = false; double speed = 1.0, every = 0.0; int heard = -1;
     double shownAmount = -1.0, phase = 0.0, last = 0.0, paintMs = 0.0;
     juce::Point<float> lastDraw;
 };
