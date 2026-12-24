@@ -68,7 +68,7 @@ if(SS_BUILD_TESTS)
         target_sources(SoundStitchTests PRIVATE Tests/V11Engine.cpp ${SS_ENGINE_SOURCES})
         target_compile_definitions(SoundStitchTests PUBLIC SS_ENGINE_ONLY=1)
     else()
-        target_sources(SoundStitchTests PRIVATE Tests/Tests.cpp Tests/V11Engine.cpp Tests/V11Ui.cpp Tests/fxideas/a1.cpp Tests/fxideas/a2.cpp Tests/fxideas/a3.cpp Tests/fxideas/a4.cpp Tests/fxideas/b1.cpp Tests/fxideas/b2.cpp Tests/fxideas/b3.cpp Tests/fxideas/c1.cpp Tests/fxideas/d1.cpp Tests/fxideas/page.cpp Tests/fxideas/rain.cpp Tests/fxideas/verb12.cpp Tests/fxideas/v12common.cpp Tests/fxideas/v12anim.cpp Tests/fxideas/v12verb.cpp Tests/fxideas/v12page.cpp Tests/fxideas/main.cpp ${SS_ENGINE_SOURCES} ${SS_UI_SOURCES})
+        target_sources(SoundStitchTests PRIVATE Tests/Tests.cpp Tests/V11Engine.cpp Tests/V11Ui.cpp Tests/fxideas/a1.cpp Tests/fxideas/a2.cpp Tests/fxideas/a3.cpp Tests/fxideas/a4.cpp Tests/fxideas/b1.cpp Tests/fxideas/b2.cpp Tests/fxideas/b3.cpp Tests/fxideas/c1.cpp Tests/fxideas/d1.cpp Tests/fxideas/page.cpp Tests/fxideas/rain.cpp Tests/fxideas/verb12.cpp Tests/fxideas/v12common.cpp Tests/fxideas/v12anim.cpp Tests/fxideas/v12verb.cpp Tests/fxideas/v12page.cpp Tests/fxideas/v12dist.cpp Tests/fxideas/v12light.cpp Tests/fxideas/v12react.cpp Tests/fxideas/v12multi.cpp Tests/fxideas/v12rooms.cpp Tests/fxideas/v12fire.cpp Tests/fxideas/main.cpp ${SS_ENGINE_SOURCES} ${SS_UI_SOURCES})
     endif()
     target_include_directories(SoundStitchTests PRIVATE Source Source/Triad)
     target_compile_definitions(SoundStitchTests PUBLIC ${SS_DEFS} SS_TESTS=1 JUCE_MODAL_LOOPS_PERMITTED=1 JucePlugin_Name="Sound Stitch"

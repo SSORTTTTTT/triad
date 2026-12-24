@@ -160,6 +160,74 @@ void eq (juce::Graphics& g, const std::vector<float>& spec, int c, int hot, d ga
     word (g, "Double-click: add a band     Scroll on a dot: narrower or wider     Hold Alt: hear only that band", R (700, 936, 706, 24), bf (12), W (.42), Rt);
 }
 }
+// ---- round 2: the page in thirds, the short Instrument strips ----
+namespace
+{
+void soundStrip (juce::Graphics& g, float y, float h, d play = -1)      // the sound, any height
+{
+    const bool slim = h < 160; word (g, "Combined Sound", R (32, y + 10, 160, 18), bf (12.5), W (.62)); word (g, juce::String::fromUTF8 ("1.72 s   \xc2\xb7   peak -0.8 dB"), R (32, y + 29, 170, 18), bf (12), W (.45));
+    const float py = y + h - (slim ? 28 : 46); juce::Path t; t.addTriangle (62, py - 6, 62, py + 6, 71, py); g.setColour (W (.7)); g.fillPath (t); word (g, "Preview", R (76, py - 10, 80, 20), bf (13.5, true), W (.75));
+    const R w (196, y + 8, 1210, h - 34); const d secs = 1.75, seam = .034; g.setColour (W (.07)); for (int k = 1; k < 7; ++k) g.fillRect ((float) (w.getX() + w.getWidth() * k * .25 / secs), w.getY(), 1.0f, w.getHeight());
+    for (int b = 0; b < 2; ++b) { juce::Graphics::ScopedSaveState s (g); const auto cut = (float) (w.getWidth() * seam / secs); g.reduceClipRegion ((b ? w.withTrimmedLeft (cut) : w.withWidth (cut)).toNearestInt()); wave (g, w, both.b, both.sr, 0, secs, 1, b ? cB : cA, true); }
+    for (int k = 0; k < 7; ++k) word (g, juce::String (k * 250) + " ms", R ((float) (w.getX() + w.getWidth() * k * .25 / secs), w.getBottom() + 6, 80, 16), bf (11), W (.45)); if (play >= 0) { g.setColour (W (.9)); g.fillRect ((float) (w.getX() + w.getWidth() * play / secs), w.getY(), 1.4f, w.getHeight()); }
+}
+void chainsAt (juce::Graphics& g, const Page& pg, float y) { juce::Graphics::ScopedSaveState s (g); g.addTransform (juce::AffineTransform::translation (0, y - 246)); chains (g, pg); }
+void glyph (juce::Graphics& g, d x, d y, int k, juce::Colour c, d s = 1)
+{
+    auto bar = [&] (d x0, d y0, d w, d al = 1) { g.setColour (c.withMultipliedAlpha ((float) al)); g.fillRoundedRectangle ((float) (x + x0 * s), (float) (y + y0 * s), (float) (w * s), (float) (4.6 * s), (float) (2.3 * s)); };
+    if (k == 0) { bar (0, 0, 40); bar (0, 8, 40, .75); bar (0, 16, 40, .5); } else if (k == 1) { bar (0, 8, 17); bar (22, 8, 18, .75); }
+    else { bar (0, 15, 18); bar (22, 1, 18, .9); juce::Path q; q.startNewSubPath (pt (x + 15 * s, y + 17 * s)); q.cubicTo (pt (x + 22 * s, y + 17 * s), pt (x + 17 * s, y + 3.5 * s), pt (x + 25 * s, y + 3.5 * s)); g.setColour (c.withMultipliedAlpha (.75f)); g.strokePath (q, juce::PathStrokeType ((float) (3.2 * s), juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); }
+}
+d words (juce::Graphics& g, d x, d y, std::initializer_list<const char*> w, int on, d size, d gap) { int i = 0; for (auto* t : w) { const float ww = wordW (t, bf (size, true)); word (g, t, R ((float) x, (float) y, ww + 3, 26), bf (size, true), i == on ? lit (cC) : W (.48)); x += ww + gap; ++i; } return x; }
+void cap (juce::Graphics& g, d x, d y, const char* t) { word (g, t, R ((float) x, (float) y, 200, 16), bf (12), W (.55)); }
+void mpe (juce::Graphics& g, d x, d y, bool on = false) { const R b ((float) x, (float) y, 46, 22); g.setColour (on ? cC.withAlpha (.22f) : W (.07)); g.fillRoundedRectangle (b, 11); word (g, "MPE", b, bf (12, true), on ? lit (cC) : W (.55), M); }
+void bend (juce::Graphics& g, d x, d y, d w) { fader (g, R ((float) x, (float) y, (float) w, 44), "Pitch bend", juce::String::fromUTF8 ("\xc2\xb1""2 st"), .08, cC); }
+void tuneTo (juce::Graphics& g, d x, d y, d size) { word (g, "Tune to C", R ((float) x, (float) y, 90, 26), bf (size, true), W (.95)); chevron (g, x + wordW ("Tune to C", bf (size, true)) + 14, y + 13, W (.8)); }
+void instBar (juce::Graphics& g, d y)
+{
+    g.setColour (juce::Colour (0xff101012)); g.fillRoundedRectangle (R (26, (float) y - 16, 190, 32), 8); word (g, "Sound Stitch 01", R (26, (float) y - 16, 190, 32), bf (14, true), W (.95), M); word (g, "Auto", R (232, (float) y - 12, 44, 24), bf (13, true), W (.45)); fader (g, R (330, (float) y - 22, 300, 44), "Output", "-0.8 dB", .78, cC);
+    words (g, 700, y - 13, { "Soft clip", "Normalize", "Off" }, 2, 15.5, 24); nightui::drawIcon (g, R (1052, (float) y - 17, 34, 34), nightui::dragDaw, W (.9), 0); word (g, "Drag to DAW", R (1092, (float) y - 12, 100, 24), bf (14, true), W (.95)); nightui::drawIcon (g, R (1268, (float) y - 17, 66, 34), nightui::exportLong, lit (cC), 0); word (g, "Export", R (1344, (float) y - 12, 70, 24), bf (14, true), lit (cC));
+}
+const char* adsr[] { "Attack", "Decay", "Sustain", "Release" }; const char* adsrV[] { "0.0 ms", "0.0 ms", "100 %", "30.0 ms" }; const d adsrF[] { .03, .03, .97, .22 }; const char* vn[] { "Poly", "Mono", "Legato" };
+int strip (juce::Graphics& g, int v)       // one idea; gives back how tall it is
+{
+    auto env = [&] (d x, d y, d w, d gap) { for (int k = 0; k < 4; ++k) fader (g, R ((float) (x + k * (w + gap)), (float) y, (float) w, 44), adsr[k], adsrV[k], adsrF[k], cC); };
+    if (v == 0)
+    {   // one line, no titles
+        d x = 34; for (int k = 0; k < 3; ++k) { const auto c = k == 1 ? lit (cC) : W (.48); glyph (g, x, 14, k, c, .8); word (g, vn[k], R ((float) x, 38, 90, 24), bf (17, true), c); x += k == 0 ? 66 : 68; }
+        fader (g, R (268, 12, 126, 44), "Glide", "off", .03, cC); words (g, 268, 46, { "Always", "Legato" }, 0, 12, 12); env (430, 12, 104, 14); mpe (g, 934, 23); bend (g, 996, 12, 96); words (g, 1122, 23, { "Cut", "Play out" }, 1, 14, 14); words (g, 1242, 5, { "Auto" }, 0, 13.5, 0); words (g, 1242, 23, { "Percussive" }, 1, 13.5, 0); words (g, 1242, 41, { "As loaded" }, 1, 13.5, 0); tuneTo (g, 1328, 23, 14); return 76;
+    }
+    if (v == 1)
+    {   // voices stacked in the corner, two lines beside them
+        for (int k = 0; k < 3; ++k) { const auto c = k == 1 ? lit (cC) : W (.48); glyph (g, 34, 13 + k * 31, k, c, .8); word (g, vn[k], R (78, 8.0f + k * 31, 100, 28), bf (20, true), c); }
+        env (216, 8, 150, 16); fader (g, R (216, 58, 150, 44), "Glide", "off", .03, cC); words (g, 384, 70, { "Always", "Legato" }, 0, 13, 14); mpe (g, 540, 73); bend (g, 606, 58, 104);
+        cap (g, 910, 6, "After the note"); words (g, 910, 24, { "Cut", "Play out" }, 1, 15.5, 18); cap (g, 910, 58, "Tuning"); words (g, 910, 76, { "Auto", "Percussive", "As loaded" }, 0, 15.5, 18); tuneTo (g, 1120, 76, 15.5); return 108;
+    }
+    if (v == 2)
+    {   // the envelope as one small drawing you drag
+        d x = 34; for (int k = 0; k < 3; ++k) { const auto c = k == 1 ? lit (cC) : W (.48); glyph (g, x, 18, k, c, .9); word (g, vn[k], R ((float) x, 46, 90, 26), bf (18, true), c); x += k == 0 ? 74 : 78; }
+        fader (g, R (290, 14, 130, 44), "Glide", "off", .03, cC); words (g, 290, 50, { "Always", "Legato" }, 0, 12.5, 12); const R e (456, 10, 250, 66); g.setColour (boxC.brighter (.04f)); g.fillRoundedRectangle (e, 9); const P q[] { { e.getX() + 10, e.getBottom() - 8 }, { e.getX() + 22, e.getY() + 12 }, { e.getX() + 78, e.getY() + 24 }, { e.getX() + 176, e.getY() + 24 }, { e.getX() + 236, e.getBottom() - 8 } }; juce::Path l, f; l.startNewSubPath (q[0]); l.lineTo (q[1]); l.quadraticTo ({ e.getX() + 38, e.getY() + 23 }, q[2]); l.lineTo (q[3]); l.quadraticTo ({ e.getX() + 190, e.getBottom() - 14 }, q[4]); f = l; f.closeSubPath(); g.setColour (cC.withAlpha (.24f)); g.fillPath (f); g.setColour (lit (cC)); g.strokePath (l, juce::PathStrokeType (2, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); for (int k = 1; k < 5; ++k) { g.setColour (juce::Colours::white); g.fillEllipse (R (8, 8).withCentre (q[k])); }
+        for (int k = 0; k < 4; ++k) { word (g, adsr[k], R (722.0f + (k % 2) * 92, 12.0f + (k / 2) * 32, 60, 14), bf (11.5), W (.55)); word (g, adsrV[k], R (722.0f + (k % 2) * 92, 25.0f + (k / 2) * 32, 70, 16), bf (12.5, true), W (.92)); }
+        mpe (g, 930, 24); bend (g, 992, 14, 96); words (g, 930, 50, { "Cut", "Play out" }, 1, 14, 14); words (g, 1130, 14, { "Auto", "Percussive", "As loaded" }, 0, 14.5, 15); tuneTo (g, 1130, 44, 14.5); return 86;
+    }
+    if (v == 3)
+    {   // small knobs
+        d x = 34; for (int k = 0; k < 3; ++k) { const auto c = k == 1 ? lit (cC) : W (.48); glyph (g, x, 20, k, c, .9); word (g, vn[k], R ((float) x, 48, 90, 26), bf (18, true), c); x += k == 0 ? 74 : 78; }
+        auto kn = [&] (d cx, const char* n, const juce::String& t, d val) { nightui::drawKnob (g, pt (cx, 45), 13, (float) val, cC, 0, (float) (PI * 1.25), (float) (PI * 2.75)); word (g, n, R (80, 14).withCentre (pt (cx, 14)), bf (12), W (.6), M); word (g, t, R (80, 14).withCentre (pt (cx, 77)), bf (12, true), W (.92), M); };
+        kn (324, "Glide", "off", .02); words (g, 368, 32, { "Always" }, 0, 13, 0); words (g, 368, 50, { "Legato" }, 1, 13, 0); for (int k = 0; k < 4; ++k) kn (490 + k * 84, adsr[k], adsrV[k], adsrF[k]); kn (846, "Pitch bend", juce::String::fromUTF8 ("\xc2\xb1""2 st"), .08); mpe (g, 890, 34); words (g, 976, 20, { "Cut", "Play out" }, 1, 15, 16); word (g, "after the note", R (976, 46, 120, 18), bf (12), W (.42)); words (g, 1130, 20, { "Auto", "Percussive", "As loaded" }, 0, 14.5, 15); tuneTo (g, 1130, 48, 14.5); return 88;
+    }
+    if (v == 4)
+    {   // two thin lines: how it plays, and what it sounds like
+        d x = 34; for (int k = 0; k < 3; ++k) { const auto c = k == 1 ? lit (cC) : W (.48); glyph (g, x, 18, k, c, .72); word (g, vn[k], R ((float) x + 38, 12, 90, 28), bf (20, true), c); x += k == 0 ? 100 : 110; }
+        env (370, 6, 122, 14); mpe (g, 934, 17); bend (g, 996, 6, 104); word (g, "Glide", R (34, 60, 50, 26), bf (13), W (.6)); fader (g, R (78, 46, 120, 44), "", "", .03, cC); words (g, 212, 60, { "Always", "Legato" }, 0, 13, 12);
+        cap (g, 370, 65, "After the note"); words (g, 464, 60, { "Cut", "Play out" }, 1, 14.5, 16); cap (g, 640, 65, "Tuning"); words (g, 692, 60, { "Auto", "Percussive", "As loaded" }, 0, 14.5, 18); tuneTo (g, 940, 60, 14.5); return 94;
+    }
+    // five quiet groups, the voices on a soft plate in the corner
+    g.setColour (juce::Colour (0xff0c0b10)); g.fillRoundedRectangle (R (26, 6, 242, 74), 11); d x = 42; for (int k = 0; k < 3; ++k) { const auto c = k == 1 ? lit (cC) : W (.48); if (k == 1) { g.setColour (cC.withAlpha (.13f)); g.fillRoundedRectangle (R ((float) x - 10, 11, 70, 64), 9); } glyph (g, x, 21, k, c, .9); word (g, vn[k], R ((float) x, 47, 90, 24), bf (17, true), c); x += k == 0 ? 74 : 76; }
+    fader (g, R (292, 18, 120, 44), "Glide", "off", .03, cC); words (g, 292, 53, { "Always", "Legato" }, 0, 12.5, 12); env (446, 18, 102, 14); g.setColour (W (.07)); for (float lx : { 280.0f, 428.0f, 916.0f, 1100.0f }) g.fillRect (lx, 16.0f, 1.0f, 56.0f);
+    mpe (g, 932, 21); bend (g, 990, 18, 94); words (g, 932, 53, { "Cut", "Play out" }, 1, 13.5, 14); words (g, 1118, 18, { "Auto", "Percussive", "As loaded" }, 0, 14.5, 16); tuneTo (g, 1118, 48, 14.5); return 86;
+}
+}
 int pages (const juce::File& out, const juce::String& what)
 {
     kick = load ("/tmp/mocksnd/F1LTHY LUKRATIVE KICK AVALANCHE.wav"); bass = load ("/tmp/mocksnd/808 - Spinz 2020.wav"); both = load ("/tmp/mocksnd/LUK AVALANCHE KICK x HIJACK 808 V2.wav");
@@ -250,6 +318,22 @@ int pages (const juce::File& out, const juce::String& what)
             bar (g, 232, true); savePng (im, out.getChildFile ("Instrument " + juce::String (v + 1) + (v ? " - voices stacked.png" : " - voices on top.png")));
         }
         { auto im = canvas (1440, 84, 2); juce::Graphics g (im); g.fillAll (juce::Colour (0xff030304)); g.addTransform (juce::AffineTransform::scale (2.0f)); bar (g, 42, false); savePng (im, out.getChildFile ("Stitch bottom bar - tuning moved away.png")); }
+    }
+    if (what == "page-inst2")
+    {
+        const char* nm[] { "One line, no titles", "Voices stacked in the corner", "The envelope as one small drawing", "Small knobs", "Two thin lines", "Voices on a soft plate" }; auto im = canvas (1440, 1140, 2); juce::Graphics g (im); g.fillAll (juce::Colour (0xff030304)); g.addTransform (juce::AffineTransform::scale (2.0f)); float y = 8;
+        for (int v = 0; v < 6; ++v) { word (g, juce::String (v + 1) + "   " + nm[v], R (34, y, 500, 22), bf (13, true), juce::Colour (0xfff0c35a)); juce::Graphics::ScopedSaveState s (g); g.addTransform (juce::AffineTransform::translation (0, y + 26)); const int h = strip (g, v); instBar (g, h + 34); y += h + 34 + 30 + 26 + 10; g.setColour (W (.10)); g.fillRect (0.0f, (float) h + 68, 1440.0f, 1.0f); }
+        std::cout << "height " << y << std::endl; savePng (im.getClippedImage ({ 0, 0, 2880, juce::jmin (2280, (int) (2 * y)) }), out.getChildFile ("Instrument - six shorter versions.png"));
+    }
+    if (what == "page-thirds")
+    {   // three areas of the same height; in the editor three of the same width. Few knobs: on the left. Many: underneath, the two pictures the same size
+        const float A = 62, H = 304, B = A + H + 8, C0 = B + H + 4; auto pg = usual(); pg.sc = 0; pg.si = 0; const juce::StringArray dm { "Tube", "Hard", "Diode", "Fold", "Rectify" };
+        { auto im = start(); { On o (im, 2); auto& g = o.g; header (g); soundStrip (g, A, H); chainsAt (g, pg, B); title (g, "Distortion", 0, dm, 0, C0); const float y = C0 + 44, h = 996 - 12 - y, w = 445; knob (g, 96, y + h / 2, 30, "Drive", "60%", .6, cA, 1); knob (g, 246, y + h / 2, 25, "Tone", "9.0 kHz", .8, cA); knob (g, 386, y + h / 2, 25, "Mix", "70%", .7, cA); inBox (g, R (34 + w + 18, y, w, h), cA, [] { distortion ({ 0, .6, .95, .7, 2.4 }); }); beforeAfter (g, R (34 + 2 * (w + 18), y, w, h), "Distortion", { .6f, 9000, .7f }, 0, kick, cA, .1); } savePng (im, out.getChildFile ("FX page - equal thirds.png")); }
+        pg.sc = 2; pg.si = 2;
+        { auto im = start(); { On o (im, 2); auto& g = o.g; header (g); soundStrip (g, A, H); chainsAt (g, pg, B); title (g, "Reverb", 2, { "Room", "Hall", "Plate", "Space" }, 1, C0); const float y = C0 + 42, h = 150, w = 677; inBox (g, R (34, y, w, h), cC, [] { poolFloor (150, .9, .85, .25); }); beforeAfter (g, R (34 + w + 18, y, w, h), "Reverb", { .9f, 1.0f, .5f }, 1, shot, cC, 1.6);
+            const std::vector<K> ks { { "Mix", "50%", .5, true }, { "Decay", "4.2 s", .62 }, { "Size", "70%", .7 }, { "Pre-delay", "1/32", .2, false, true }, { "Diffusion", "80%", .8 }, { "Movement", "25%", .25 }, { "Low cut", "120 Hz", .28 }, { "High cut", "9.0 kHz", .8 } }; for (size_t i = 0; i < ks.size(); ++i) { const d cx = 94 + i * 128.0, cy = y + h + 53; knob (g, cx, cy, 17, ks[i].n, ks[i].t, ks[i].v, cC, ks[i].main ? 1 : 0); if (ks[i].caret) chevron (g, cx + wordW (ks[i].t, bf (13, true)) / 2 + 11, cy + 17 * 1.75 + 9, W (.7)); } word (g, "Freeze", R (1110, y + h + 41, 70, 24), bf (14, true), W (.5)); word (g, "Play out after the note", R (1200, y + h + 41, 206, 24), bf (14, true), lit (cC), Rt); } savePng (im, out.getChildFile ("Reverb - knobs underneath.png")); }
+        pg.sc = 2; pg.si = 1; Split s; s.spec = spectrum (both, .09, 420); s.lane[0] = { { "Compressor" } }; s.lane[1] = { { "Distortion" }, { "Chorus" } }; s.lane[2] = { { "Reverb" } };
+        { auto im = start(); { On o (im, 2); auto& g = o.g; header (g); soundStrip (g, 62, 118); chainsAt (g, pg, 190); splitter (g, s, 2); } savePng (im, out.getChildFile ("Splitter - the sound folds up to make room.png")); }
     }
     if (what == "page-insticon")
     {   // the bars keep moving; behind them three blocks fade in one after the other, as on the FX icon

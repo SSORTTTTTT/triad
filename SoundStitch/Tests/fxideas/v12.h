@@ -40,4 +40,13 @@ const char* reverbName (int k);
 int pages (const juce::File& out, const juce::String& what);
 int anims (const juce::File& out, const juce::String& what);
 int verbs (const juce::File& out, const juce::String& what);
+int dists (const juce::File& out, const juce::String& what);
+int delays (const juce::File& out);
+int reacts (const juce::File& out, const juce::String& what);
+int multis (const juce::File& out, const juce::String& what);
+int rooms (const juce::File& out, const juce::String& what);
+int fires (const juce::File& out, const juce::String& what);
+void delayTiles (bool pingPong, d age, d period, d feedback, d mixv);
+int lights (const juce::File& out, const juce::String& what);
+void poolFloor (d size, d time, d bright, d flash);
 }
