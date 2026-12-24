@@ -145,7 +145,10 @@ public:
     std::array<float, points> curve;
     // V12: the drawn curve as points you drag, from -1 to 1 both ways, each with the bend of the line to the next one. None: `curve` (drawn before V12)
     struct Node { float x = 0, y = 0, bend = 0; };
-    std::vector<Node> nodes;
+    std::vector<Node> nodes;                                // the shape at AMOUNT 100 %
+    std::vector<Node> from;                                 // the shape at AMOUNT 0 %, drawn as well (none: a straight line, as it always was). AMOUNT slides from one into the other
+    std::vector<Node> shapeAt (bool first) const { return first ? (from.empty() ? startShape (6) : from) : nodesNow(); }
+    void setShape (bool first, std::vector<Node>);
     static float along (const std::vector<Node>&, float x);
     static std::vector<Node> startShape (int which);        // 0 soft, 1 hard, 2 fold, 3 sine, 4 steps, 5 one side, 6 a straight line
     static juce::StringArray startNames() { return { "Soft", "Hard", "Fold", "Sine", "Steps", "One side", "Line" }; }

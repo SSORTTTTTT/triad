@@ -94,7 +94,7 @@ public:
     void mouseMove (const juce::MouseEvent&) override; void mouseExit (const juce::MouseEvent&) override; void mouseDown (const juce::MouseEvent&) override; void mouseDrag (const juce::MouseEvent&) override; void mouseUp (const juce::MouseEvent&) override; void mouseDoubleClick (const juce::MouseEvent&) override;
     void tick (double) override;
     juce::Point<float> toScreen (float x, float y) const; juce::Point<float> toCurve (juce::Point<float>) const;
-    bool snap = true, alike = false;
+    bool snap = true, alike = false, first = false;  // first: the shape at 0 % is being drawn, not the one at 100 %
     void flip(); void reset();
 private:
     int find (juce::Point<float>, bool& bend) const;

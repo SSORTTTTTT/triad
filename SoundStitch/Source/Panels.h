@@ -86,6 +86,7 @@ public:
     FxAnim& animForTests() { return anim; }
     FxWave& waveForTests() { return wave; }
     juce::Component* flipForTests (int k);
+    Segmented& shapeForTests() { return shapeAB; }
     juce::ComboBox& modeForTests() { return modeBox; }
     FlatButton* toggleForTests (const juce::String& name) { for (auto& t : toggles) if (t.second->getButtonText() == name) return t.second.get(); return nullptr; }
     ArcKnob* knobForTests (const juce::String& name) { for (auto& k : knobs) if (k->getName() == name) return k.get(); return nullptr; }
@@ -97,7 +98,7 @@ private:
     // V12
     struct Lane;                                    // a splitter's band: its effects, Mute, Solo, its level
     struct FlipSwitch;                              // Utility: a side as it is, or turned over
-    BandsView bands; SplitView splitView; ShaperView shaper; ShapePicker shapes; EqView eqView;
+    BandsView bands; SplitView splitView; ShaperView shaper; ShapePicker shapes; EqView eqView; Segmented shapeAB { { "SHAPE A", "SHAPE B" }, juce::Colour (0xffb466e0) };
     struct Dim; std::unique_ptr<Dim> dimmer;       // behind an opened effect: click it to close
     std::vector<std::unique_ptr<Lane>> lanes;
     std::vector<std::pair<int, std::unique_ptr<FlipSwitch>>> flips;

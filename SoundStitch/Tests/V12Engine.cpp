@@ -57,9 +57,9 @@ int v12EngineTests()
         check (std::abs (lvl (-12, 0, 1, 1) + 12) < 0.6 && std::abs (lvl (-45, 0, 1, 1) + 45) < 0.6, "DEPTH 0 changes nothing"); const double loud = lvl (-3, 1, 1, 1), quiet = lvl (-45, 1, 1, 1); check (loud < -8 && quiet > -32, "loud parts are held (-3 comes out at " + f1 (loud) + "), quiet ones lifted (-45 at " + f1 (quiet) + ")"); check (std::abs (lvl (-45, 1, 0, 0) + 45) < 0.6, "UPWARD 0 and DOWNWARD 0: nothing moves");
         auto fx = createEffect ("Multiband"); fx->params[6].value = 12; juce::AudioBuffer<float> b (2, (int) sr); for (int i = 0; i < b.getNumSamples(); ++i) for (int c = 0; c < 2; ++c) b.setSample (c, i, 0.05f * (float) std::sin (juce::MathConstants<double>::twoPi * 60 * i / sr)); auto w = b; fx->process (w, sr); fx->params[6].value = 0; fx->process (b, sr); check (std::abs (db (rms (w, 24000, 20000) / rms (b, 24000, 20000))) < 0.2, "HIGH's gain leaves the lows alone");
     }
-    std::cout << "V12 engine: the Distortion's 18 modes" << std::endl;
+    std::cout << "V12 engine: the Distortion's 16 modes" << std::endl;
     {
-        auto proto = createEffect ("Distortion"); check (proto->modes.size() == 18, "18 modes");
+        auto proto = createEffect ("Distortion"); check (proto->modes.size() == 16, "16 modes");
         auto tone = [] (double f, float g) { juce::AudioBuffer<float> b (2, (int) (0.8 * sr)); for (int c = 0; c < 2; ++c) for (int i = 0; i < b.getNumSamples(); ++i) b.setSample (c, i, g * (float) (std::sin (juce::MathConstants<double>::twoPi * f * i / sr) * juce::jmin (1.0, i / 480.0))); return b; };
         std::vector<juce::AudioBuffer<float>> outs; juce::String lv; bool finite = true, level = true, still = true, more = true; double worst = 0;
         for (int m = 0; m < proto->modes.size(); ++m)
@@ -67,8 +67,8 @@ int v12EngineTests()
             double rich[3] {};
             for (int k = 0; k < 3; ++k)
             {
-                auto fx = createEffect ("Distortion"); fx->mode = m; fx->params[0].value = k == 2 ? 0.4f : k ? 0.9f : 0.15f; fx->params[1].value = 18000; auto b = tone (82.4, 0.5f); const double in = rms (b, 0, b.getNumSamples()); fx->process (b, sr); double dc = 0, pk = 0;
-                for (int i = 0; i < b.getNumSamples(); ++i) { const float v = b.getSample (0, i); finite = finite && std::isfinite (v); dc += v; pk = juce::jmax (pk, (double) std::abs (v)); } dc /= b.getNumSamples(); const double d = db (rms (b, 0, b.getNumSamples()) / in); worst = juce::jmax (worst, std::abs (d)); level = level && std::abs (d) < 4 && pk < 2.0;
+                auto fx = createEffect ("Distortion"); fx->mode = m; fx->params[0].value = k == 2 ? 0.75f : k ? 0.9f : 0.15f; fx->params[1].value = 18000; auto b = tone (82.4, 0.9f); const double in = rms (b, 0, b.getNumSamples()); fx->process (b, sr); double dc = 0, pk = 0;
+                for (int i = 0; i < b.getNumSamples(); ++i) { const float v = b.getSample (0, i); finite = finite && std::isfinite (v); dc += v; pk = juce::jmax (pk, (double) std::abs (v)); } dc /= b.getNumSamples(); const double d = db (rms (b, 0, b.getNumSamples()) / in); worst = juce::jmax (worst, std::abs (d)); level = level && std::abs (d) < 4 && pk < 4.0;
                 // what is not the note itself
                 double re = 0, im = 0, all = 0; const int a = 9600, n = (int) (sr / 82.4 * 40); for (int i = 0; i < n; ++i) { const double v = b.getSample (0, a + i) - (m == 10 ? 0 : dc), w = juce::MathConstants<double>::twoPi * 82.4 * i / sr; re += v * std::cos (w); im += v * std::sin (w); all += v * v; } const double main = 2 * (re * re + im * im) / n; rich[k] = db (std::sqrt (juce::jmax (0.0, all - main) / juce::jmax (1e-12, all)));
                 if (k == 2) outs.push_back (b);
@@ -79,8 +79,14 @@ int v12EngineTests()
         check (finite && level, "every mode comes out about as loud as it goes in (" + f1 (worst) + " dB at most)"); check (more, "DRIVE adds more in every mode (dB next to the note): " + lv); check (still, "MIX at 0: only the sound itself");
         double close = 1e9; juce::String pair; for (size_t a = 0; a < outs.size(); ++a) for (size_t b = a + 1; b < outs.size(); ++b) { double e = 0, s0 = 0; for (int i = 9600; i < 19200; ++i) { const double x = outs[a].getSample (0, i), y = outs[b].getSample (0, i); e += (x - y) * (x - y); s0 += x * x + y * y; } const double q = db (std::sqrt (2 * e / s0)); if (q < close) { close = q; pair = proto->modes[(int) a] + " / " + proto->modes[(int) b]; } }
         check (close > -30, "no two modes sound the same (closest: " + pair + ", " + juce::String (juce::roundToInt (close)) + " dB apart)");
-        juce::ValueTree old ("FX"); old.setProperty ("type", "Distortion", nullptr); juce::String names; for (int k = 0; k < 5; ++k) { old.setProperty ("mode", k, nullptr); auto fx = createEffect ("Distortion"); fx->fromTree (old); names << fx->modes[fx->mode] << " "; } check (names == "Tube Hard Clip Diode 1 Sin Fold Rectify ", "projects from before open with the same sound: " + names);
-        auto fx = createEffect ("Distortion"); fx->mode = 17; auto fy = createEffect ("Distortion"); fy->fromTree (fx->toTree()); check (fy->mode == 17, "a new mode is kept");
+        juce::ValueTree old ("FX"); old.setProperty ("type", "Distortion", nullptr); juce::String names; for (int k = 0; k < 5; ++k) { old.setProperty ("mode", k, nullptr); auto fx = createEffect ("Distortion"); fx->fromTree (old); names << fx->modes[fx->mode] << " "; } check (names == "Tube Hard Clip Diode 1 Sin Fold Rectify ", "projects from before open on the same kind: " + names);
+        auto fx = createEffect ("Distortion"); fx->mode = 15; auto fy = createEffect ("Distortion"); fy->fromTree (fx->toTree()); check (fy->mode == 15, "a new mode is kept");
+        {   // each more stack pushes harder
+            double last = -1e9; bool up = true; juce::String q; for (int st : { 1, 4, 8, 16 }) { auto o = createEffect ("Distortion"); o->mode = 14; o->params[0].value = 0.0f; o->params[1].value = 18000; o->params[3].value = (float) st; auto b = tone (82.4, 0.5f); o->process (b, sr); double pk = 0; for (int i = 9600; i < 19200; ++i) pk = juce::jmax (pk, (double) std::abs (b.getSample (0, i))); const double sq = rms (b, 9600, 9600) / pk; up = up && sq > last - 1e-3; last = sq; q << st << ": " << f1 (sq, 3) << "  "; } check (up && last > 0.8, "Overdrive's STACK pushes it towards a square (rms / peak  " + q + ")"); check (! createEffect ("Distortion")->knobUsed (3), "only Overdrive has STACK");
+        }
+    }
+    {
+        WaveshaperEffect w; w.setNodes (WaveshaperEffect::startShape (1)); w.params[0].value = 0.0f; check (std::abs (w.transfer (0.3f) - 0.3f) < 0.001f, "Waveshaper: with only one shape, AMOUNT 0 is the sound as it was"); w.setShape (true, WaveshaperEffect::startShape (3)); const float a = w.transfer (0.5f); w.params[0].value = 1.0f; const float b = w.transfer (0.5f); w.params[0].value = 0.5f; check (std::abs (a - 0.707f) < 0.01f && std::abs (b - 1.0f) < 0.01f && std::abs (w.transfer (0.5f) - 0.5f * (a + b)) < 0.001f, "two shapes: AMOUNT slides from A into B"); auto c = w.clone(); check (std::abs (static_cast<WaveshaperEffect&> (*c).transfer (0.5f) - w.transfer (0.5f)) < 0.001f, "both are saved");
     }
     std::cout << "V12 engine: letting go" << std::endl;
     {

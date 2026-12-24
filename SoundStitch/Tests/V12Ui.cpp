@@ -52,6 +52,15 @@ int v12Shots (const juce::String& outDir, const juce::String& what)
         auto snap = [&] { g.drawImageAt (pg.createComponentSnapshot (area, true, 1.0f), (k % 2) * area.getWidth(), (k / 2) * area.getHeight()); ++k; }; snap(); for (int i = 0; i < 10; ++i) { cv.dragTo (0, 0); cv.stepRows(); } snap(); for (int i = 0; i < 12; ++i) { cv.dragTo (0, 62.0f * (float) i / 11.0f); cv.stepRows(); } snap(); for (int i = 0; i < 20; ++i) { cv.dragTo (0, 62.0f + 40.0f * (float) juce::jmin (i, 10) / 10.0f); cv.stepRows(); } snap(); cv.drop(); for (int i = 0; i < 6; ++i) cv.stepRows(); snap(); for (int i = 0; i < 40; ++i) cv.stepRows(); snap();
         int del = 0; for (int i = 0; i < (int) ss::effectList().size(); ++i) if (ss::effectList()[(size_t) i].name == "Phaser") del = i; cv.menuPicked (1, 100 + del); snap(); for (int i = 0; i < 40; ++i) cv.stepRows(); snap(); savePng (sheet, dir.getChildFile ("Dragging.png"));
     }
+    if (on ("dist"))
+    {
+        Win w (sA, sB); w.add (2, "Distortion"); w.sync(); w.e->showTab (2); pump(); auto& pg = w.page(); const int H = 316; juce::Image sheet (juce::Image::RGB, 1404 * 2 / 2 * 2, H * 8, true); juce::Graphics g (sheet);
+        for (int m = 0; m < 16; ++m) { w.p.edit ([m] (ss::Settings& s) { auto& f = *s.chainC.effects[0]; f.mode = m; f.params[0].value = m == 5 || m == 6 ? 0.25f : 0.7f; f.params[3].value = 6; }); w.sync(); pg.select (2, 0); pump (40); auto& c = pg.cardForTests(); live (c, 2.2); c.waveForTests().waitForTests(); g.drawImageAt (pg.createComponentSnapshot (pg.getLocalBounds().removeFromBottom (H), true, 1.0f), (m % 2) * 1404, (m / 2) * H); } savePng (sheet, dir.getChildFile ("Distortion modes.png"));
+    }
+    if (what == "ab") for (int k = 0; k < 3; ++k)
+    {
+        Win w (sA, sB); w.add (1, "Filter"); w.add (2, "Waveshaper"); w.sync(); w.e->showTab (2); pump(); auto& pg = w.page(); pg.select (2, 0); pump(); auto& c = pg.cardForTests(); w.p.edit ([&] (ss::Settings& s) { auto& f = static_cast<ss::WaveshaperEffect&> (*s.chainC.effects[0]); f.setShape (true, ss::WaveshaperEffect::startShape (0)); f.setShape (false, { { -1, -1, 0 }, { -0.62f, 0.1f, 0.3f }, { -0.3f, -0.75f, 0 }, { 0, 0, 0 }, { 0.3f, 0.75f, 0.3f }, { 0.62f, -0.1f, 0 }, { 1, 1, 0 } }); f.params[0].value = k == 2 ? 1.0f : 0.4f; }); w.sync(); pg.select (2, 0); c.shapeForTests().setSelected (k == 0 ? 0 : 1, true); pump(); c.waveForTests().waitForTests(); w.save (dir.getChildFile ("Two shapes " + juce::String (k) + ".png"));
+    }
     if (on ("space")) for (int m = 0; m < 4; ++m)
     {
         Win w (sA, sB); w.add (0, "Distortion").mode = 1; w.add (1, "Filter"); w.add (2, "EQ"); w.add (2, "Chorus"); auto& rv = w.add (2, "Reverb"); rv.mode = m; if (m == 3) { rv.params[0].value = 0.75f; rv.params[2].value = 0.6f; rv.params[3].value = 250.0f; } w.sync(); w.e->showTab (2); pump(); auto& pg = w.page(); pg.select (2, 2); live (pg.cardForTests(), 3.1); pg.cardForTests().waveForTests().waitForTests(); w.save (dir.getChildFile ("Reverb " + rv.modes[m] + ".png"));
