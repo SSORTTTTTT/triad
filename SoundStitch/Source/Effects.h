@@ -19,12 +19,30 @@ struct Param
     bool centred = false;                     // V11: zero in the middle, fine around it, coarse at the ends (the Bode's shift)
     float curve = 1.0f;                       // V11: below 1, the low values get more of the knob's turn
     bool toggle = false;                      // V11: on / off, a word instead of a knob ("Flip left")
+    bool timed = false;                       // V12: a time (or a speed) that can also be a note value, following the project's tempo
+    int note = 0;                             // V12: 0 as set by hand (ms, Hz); 1..18: that note value, `value` follows the tempo
+    bool hidden = false;                      // V12: no knob of its own (dragged in the picture)
+    static constexpr int numNotes = 18;       // 1/32 triplet .. 1/1 dotted, short to long
+    static juce::String noteName (int note);  // "1/8", "1/8 dotted", "1/8 triplet"
+    static double noteMs (int note, double bpm);
+    static int noteFrom (int division, int kind);   // division 0..5: 1/1 .. 1/32; kind 0 straight, 1 dotted, 2 triplet
+    void followTempo (double bpm);            // a note value's `value`
+    int nearestNote (double bpm) const;       // the note value closest to where it stands
     float normalised() const;                 // 0..1 for the knob's arc
     void setNormalised (float);
     juce::String text() const;                // "38%", "2.4 kHz", "-18 dB", "4:1"
 };
 
 class Chain;
+
+// V12: how a chain is run. As it is; or for a note that was let go (what goes into the first effect that rings on stops there, the
+// ringing goes on); or without what rings on (so the part that rings can be told from the rest)
+struct Pass
+{
+    int stopAt = -1, stopLen = 0, keep = 0;   // samples: where the sound stops, over how long, and how much of the buffer is needed after it anyway
+    bool noTails = false;
+    void apply (juce::AudioBuffer<float>&) const;
+};
 
 class Effect
 {
@@ -50,6 +68,10 @@ public:
     // Processes the buffer in place; may make it longer (tail).
     virtual void process (juce::AudioBuffer<float>&, double sampleRate) = 0;
     virtual double tailSeconds() const { return 0.0; }
+    virtual bool ringsOn() const { return false; }                                       // V12: a reverb, a delay ...: goes on after the note
+    virtual void processDry (juce::AudioBuffer<float>& b, double sampleRate) { process (b, sampleRate); }   // the same without the part that rings on
+    virtual void followTempo (double bpm) { for (auto& q : params) q.followTempo (bpm); }
+    virtual bool usesTempo() const { for (auto& q : params) if (q.note > 0) return true; return false; }
     virtual juce::ValueTree toTree() const;
     virtual void fromTree (const juce::ValueTree&);
     virtual bool isSplitter() const { return false; }
@@ -66,7 +88,10 @@ public:
     Chain (const Chain& other) { *this = other; }
     Chain& operator= (const Chain& other);
     std::vector<std::unique_ptr<Effect>> effects;
-    void process (juce::AudioBuffer<float>&, double sampleRate) const;
+    void process (juce::AudioBuffer<float>&, double sampleRate, const Pass& = {}) const;
+    bool ringsOn() const;
+    void followTempo (double bpm);
+    bool usesTempo() const;
     juce::ValueTree toTree (const juce::String& name) const;
     void fromTree (const juce::ValueTree&);
     int countOn() const;
@@ -139,9 +164,15 @@ public:
     float crossover (int i) const { return params[(size_t) i].value; }   // 0: low/mid (or the split), 1: mid/high
     void process (juce::AudioBuffer<float>&, double sampleRate) override;
     double tailSeconds() const override;
+    bool ringsOn() const override { for (auto& c : bandChains) if (c.ringsOn()) return true; return false; }
+    void processDry (juce::AudioBuffer<float>&, double sampleRate) override;
+    void followTempo (double bpm) override { for (auto& c : bandChains) c.followTempo (bpm); }
+    bool usesTempo() const override { for (auto& c : bandChains) if (c.usesTempo()) return true; return false; }
     juce::ValueTree toTree() const override;
     void fromTree (const juce::ValueTree&) override;
     bool isSplitter() const override { return true; }
+private:
+    void run (juce::AudioBuffer<float>&, double sampleRate, const Pass&);
 };
 
 // Linkwitz-Riley crossover pieces, used by the engine's sub / mid sources too.

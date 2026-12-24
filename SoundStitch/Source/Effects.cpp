@@ -1,4 +1,5 @@
 #include "Effects.h"
+#include "Verb.h"
 
 namespace ss
 {
@@ -338,45 +339,63 @@ public:
 class Multiband final : public Effect
 {
 public:
+    enum { depth = 0, time, upward, in, out, downward, gain0, lo0 = 9, hi0 = 12 };   // (bands: 0 high, 1 mid, 2 low, as they stand on the page)
     Multiband() : Effect ("Multiband")
     {
         modes = { "OTT", "Gentle" };
-        addParam ("LOW", 0, 1, 0.3f, Unit::percent);
-        addParam ("MID", 0, 1, 0.45f, Unit::percent);
-        addParam ("HIGH", 0, 1, 0.2f, Unit::percent);
-        mainKnob = 1;
+        addParam ("DEPTH", 0, 1, 0.6f, Unit::percent);
+        addParam ("TIME", 0.1f, 2, 1, Unit::percent);
+        addParam ("UPWARD", 0, 2, 1, Unit::percent);
+        addParam ("IN", -24, 24, 0, Unit::db);
+        addParam ("OUT", -24, 24, 0, Unit::db);
+        addParam ("DOWNWARD", 0, 2, 1, Unit::percent);
+        for (auto n : { "HIGH", "MID", "LOW" }) addParam (n, -24, 24, 0, Unit::db);
+        for (auto n : { "HIGH LIFT", "MID LIFT", "LOW LIFT" }) { addParam (n, -60, -6, -32, Unit::db); params.back().hidden = true; }
+        for (auto n : { "HIGH HOLD", "MID HOLD", "LOW HOLD" }) { addParam (n, -48, 0, -19, Unit::db); params.back().hidden = true; }
+        mainKnob = 0;
     }
+    void fromTree (const juce::ValueTree& t) override
+    {
+        Effect::fromTree (t);
+        if (! t.hasProperty ("p3"))   // saved before V12: one amount for each band
+        {
+            const Multiband fresh; params = fresh.params;
+            params[depth].value = juce::jlimit (0.0f, 1.0f, ((float) t.getProperty ("p0", 0.3f) + (float) t.getProperty ("p1", 0.45f) + (float) t.getProperty ("p2", 0.2f)) / 3.0f);
+        }
+    }
+    // what comes out (dB) for a level going in (dB), once it has settled. The page draws with it
+    double held (int band, double db) const
+    {
+        const double hi = p (hi0 + band), lo = juce::jmin ((double) p (lo0 + band), hi), soft = mode == 0 ? 1.0 : 0.55, d = p (depth) * soft; double r = db;
+        if (db > hi) r = db - (db - hi) * juce::jmin (0.97, 0.9 * d * p (downward));
+        else if (db < lo) { const double lift = juce::jmin (30.0, (lo - db) * juce::jmin (0.92, 0.72 * d * p (upward))); r = db + lift * juce::jlimit (0.0, 1.0, (db + 84.0) / 24.0); }   // (never the noise under everything)
+        return r;
+    }
+    double makeUp() const { return 6.5 * p (depth) * juce::jmin (1.0f, p (downward)) * (mode == 0 ? 1.0 : 0.55); }
     void process (juce::AudioBuffer<float>& b, double sr) override
     {
+        b.applyGain (dbToGain (p (in)));
         juce::AudioBuffer<float> low (b), mid (b), high (b);
         lrFilter (low, false, 120, sr, false);  lrAllpass (low, 2500, sr, false);
         lrFilter (mid, true, 120, sr, false);   lrFilter (mid, false, 2500, sr, false);
         lrFilter (high, true, 120, sr, false);  lrFilter (high, true, 2500, sr, false);
-        juce::AudioBuffer<float>* bands[] { &low, &mid, &high };
-        const float strength = mode == 0 ? 0.8f : 0.4f;
+        juce::AudioBuffer<float>* bands[] { &high, &mid, &low };
+        const double atk[] { 5.0, 11.0, 26.0 }, rel[] { 90.0, 130.0, 210.0 };
         for (int k = 0; k < 3; ++k)
         {
-            auto& band = *bands[k];
-            const float amt = p (k) * strength;
-            const double a = std::exp (-1.0 / (0.003 * sr)), r = std::exp (-1.0 / (0.08 * sr));
-            double env = 1.0e-4;
+            auto& band = *bands[k]; const double t = p (time) * (mode == 0 ? 1.0 : 2.0);
+            const double a = std::exp (-1.0 / (atk[k] * t * 0.001 * sr)), r = std::exp (-1.0 / (rel[k] * t * 0.001 * sr)), peakFall = std::exp (-1.0 / ((k == 2 ? 0.022 : 0.006) * sr));
+            const double up = makeUp() + p (gain0 + k); double peak = 0, g = 0; bool first = true;
             for (int i = 0; i < band.getNumSamples(); ++i)
             {
-                float peak = 0;
-                for (int ch = 0; ch < band.getNumChannels(); ++ch) peak = juce::jmax (peak, std::abs (band.getSample (ch, i)));
-                env = peak > env ? a * env + (1 - a) * peak : r * env + (1 - r) * peak;
-                const float db = juce::Decibels::gainToDecibels ((float) env, -90.0f);
-                const float target = -16.0f;
-                const float g = db < -70.0f ? 1.0f : dbToGain (juce::jlimit (-18.0f, 18.0f, (target - db) * amt));
-                for (int ch = 0; ch < band.getNumChannels(); ++ch) band.setSample (ch, i, band.getSample (ch, i) * g);
+                double v = 0; for (int ch = 0; ch < band.getNumChannels(); ++ch) v = juce::jmax (v, (double) std::abs (band.getSample (ch, i)));
+                peak = juce::jmax (v, peak * peakFall); const double db = 20.0 * std::log10 (juce::jmax (1.0e-6, peak)), want = held (k, db) - db;
+                if (first) { g = 0; first = false; } g = want < g ? want + (g - want) * a : want + (g - want) * r;
+                const float amp = dbToGain ((float) (g + up)); for (int ch = 0; ch < band.getNumChannels(); ++ch) band.setSample (ch, i, band.getSample (ch, i) * amp);
             }
         }
-        for (int ch = 0; ch < b.getNumChannels(); ++ch)
-        {
-            b.copyFrom (ch, 0, low, ch, 0, b.getNumSamples());
-            b.addFrom (ch, 0, mid, ch, 0, b.getNumSamples());
-            b.addFrom (ch, 0, high, ch, 0, b.getNumSamples());
-        }
+        const float o = dbToGain (p (out));
+        for (int ch = 0; ch < b.getNumChannels(); ++ch) { b.copyFrom (ch, 0, low, ch, 0, b.getNumSamples()); b.addFrom (ch, 0, mid, ch, 0, b.getNumSamples()); b.addFrom (ch, 0, high, ch, 0, b.getNumSamples()); b.applyGain (ch, 0, b.getNumSamples(), o); }
     }
 };
 
@@ -420,7 +439,7 @@ public:
     Chorus() : Effect ("Chorus")
     {
         modes = { "Classic", "Wide" };
-        addParam ("RATE", 0.05f, 5, 0.8f, Unit::hz, true);
+        addParam ("RATE", 0.05f, 5, 0.8f, Unit::hz, true); params.back().timed = true;
         addParam ("DEPTH", 0, 1, 0.35f, Unit::percent);
         addParam ("MIX", 0, 1, 0.25f, Unit::percent);
         mainKnob = 1;
@@ -437,7 +456,7 @@ public:
     Flanger() : Effect ("Flanger")
     {
         modes = { "Classic", "Through-zero" };
-        addParam ("RATE", 0.02f, 4, 0.4f, Unit::hz, true);
+        addParam ("RATE", 0.02f, 4, 0.4f, Unit::hz, true); params.back().timed = true;
         addParam ("FEEDBACK", 0, 1, 0.5f, Unit::percent);
         addParam ("MIX", 0, 1, 0.3f, Unit::percent);
         mainKnob = 1;
@@ -470,7 +489,7 @@ public:
     Phaser() : Effect ("Phaser")
     {
         modes = { "4-stage", "8-stage" };
-        addParam ("RATE", 0.02f, 5, 0.6f, Unit::hz, true);
+        addParam ("RATE", 0.02f, 5, 0.6f, Unit::hz, true); params.back().timed = true;
         addParam ("FEEDBACK", 0, 1, 0.4f, Unit::percent);
         addParam ("MIX", 0, 1, 0.35f, Unit::percent);
         mainKnob = 1;
@@ -657,12 +676,14 @@ public:
         addParam ("MIX", 0, 1, 1.0f, Unit::percent);
         addParam ("BLUR", 0, 1, 0.5f, Unit::percent);
         addParam ("DELAY", 0, 500, 0, Unit::ms);
-        params.back().curve = 0.4f;
+        params.back().curve = 0.4f; params.back().timed = true;
         addParam ("FEEDBACK", 0, 0.95f, 0.0f, Unit::percent);
         addParam ("DRIFT", 0, 1, 0.0f, Unit::percent);
         knobOrder = { 3, 0, 4, 5, 6, 1, 2 };
         mainKnob = 3;
     }
+    bool ringsOn() const override { return p (2) > 0.001f && p (5) > 0.02f; }
+    void processDry (juce::AudioBuffer<float>& b, double sr) override { const float fb = params[5].value; params[5].value = 0.0f; process (b, sr); params[5].value = fb; }   // the first pass, no repeats
     void fromTree (const juce::ValueTree& t) override
     {
         if (! t.hasProperty ("p3")) for (int i = 3; i < 7; ++i) params[(size_t) i].value = 0.0f;   // saved before V11: it had none of these, so it sounds the same
@@ -733,16 +754,18 @@ public:
     Delay() : Effect ("Delay")
     {
         modes = { "Stereo", "Ping-pong" };
-        addParam ("TIME", 10, 1000, 180, Unit::ms, true);
-        addParam ("FEEDBACK", 0, 0.95f, 0.25f, Unit::percent);
-        addParam ("MIX", 0, 1, 0.15f, Unit::percent);
+        addParam ("TIME", 10, 1000, 180, Unit::ms, true); params.back().timed = true;
+        addParam ("FEEDBACK", 0, 0.95f, 0.45f, Unit::percent);
+        addParam ("MIX", 0, 1, 0.35f, Unit::percent);   // (V12: 15 % could hardly be heard)
         mainKnob = 1;
     }
+    bool ringsOn() const override { return p (2) > 0.001f; }
+    void processDry (juce::AudioBuffer<float>& b, double) override { ensureStereo (b); }
     double tailSeconds() const override
     {
         const double fb = juce::jmax (0.05, (double) p (1));
         const double repeats = juce::jlimit (1.0, 40.0, std::log (0.001) / std::log (fb));
-        return juce::jmin (4.0, p (0) * 0.001 * repeats);
+        return juce::jmin (9.0, p (0) * 0.001 * repeats);
     }
     void process (juce::AudioBuffer<float>& b, double sr) override
     {
@@ -772,29 +795,54 @@ public:
 class Reverb final : public Effect
 {
 public:
+    enum { size = 0, decay, mixKnob, pre, diffusion, movement, lowCut, highCut, feedback, rate, freeze };
     Reverb() : Effect ("Reverb")
     {
-        modes = { "Room", "Hall", "Plate" };
-        addParam ("SIZE", 0, 1, 0.35f, Unit::percent);
-        addParam ("DECAY", 0, 1, 0.4f, Unit::percent);
-        addParam ("MIX", 0, 1, 0.12f, Unit::percent);
-        mainKnob = 2;
+        modes = { "Room", "Hall", "Plate", "Space" };
+        addParam ("SIZE", 0, 1, 0.45f, Unit::percent);
+        addParam ("DECAY", 0, 1, 0.5f, Unit::percent);
+        addParam ("MIX", 0, 1, 0.35f, Unit::percent);
+        // V12
+        addParam ("PRE-DELAY", 0, 500, 0, Unit::ms); params.back().curve = 0.4f; params.back().timed = true;
+        addParam ("DIFFUSION", 0, 1, 0.6f, Unit::percent);
+        addParam ("MOVEMENT", 0, 1, 0.25f, Unit::percent);
+        addParam ("LOW CUT", 20, 1000, 90, Unit::hz, true);
+        addParam ("HIGH CUT", 1000, 20000, 9000, Unit::hz, true);
+        addParam ("FEEDBACK", 0, 1, 0.45f, Unit::percent);
+        addParam ("RATE", 0.05f, 10, 0.4f, Unit::hz, true); params.back().timed = true;
+        addParam ("FREEZE", 0, 1, 0, Unit::percent); params.back().toggle = true;
+        knobOrder = { mixKnob, decay, feedback, size, pre, diffusion, movement, rate, lowCut, highCut, freeze };
+        mainKnob = mixKnob;
     }
-    double tailSeconds() const override { return 0.6 + p (0) * 2.0 + p (1) * 1.5 + mode * 0.5; }
+    bool isSpace() const { return mode == verb::space; }
+    juce::String knobName (int i) const override { return i == movement && isSpace() ? juce::String ("DEPTH") : Effect::knobName (i); }
+    bool knobUsed (int i) const override { return i == decay || i == freeze ? ! isSpace() : i == feedback || i == rate ? isSpace() : true; }
+    static double secondsAt (float v) { return 0.2 * std::pow (100.0, (double) v); }
+    juce::String knobText (int i, const Param& at) const override
+    {
+        if (i == decay) { const double t = secondsAt (at.value); return juce::String (t, t < 1.0 ? 2 : 1) + " s"; }
+        if (i == lowCut && at.value < 20.5f) return "Off";
+        if (i == highCut && at.value > 19800.0f) return "Off";
+        return Effect::knobText (i, at);
+    }
+    verb::Settings now() const
+    {
+        verb::Settings v; v.type = mode; v.size = p (size); v.seconds = secondsAt (p (decay)); v.preMs = p (pre); v.diffusion = p (diffusion); v.movement = p (movement);
+        v.lowCut = p (lowCut) < 20.5f ? 5.0 : p (lowCut); v.highCut = p (highCut); v.feedback = p (feedback); v.rate = p (rate); v.freeze = ! isSpace() && p (freeze) > 0.5f; return v;
+    }
+    // MIX: up to the middle the reverb comes in next to the sound, past it the sound itself goes. All the way up: only the reverb
+    static float dryGain (float m) { return juce::jmin (1.0f, 2.0f - 2.0f * m); }
+    static float wetGain (float m) { return juce::jmin (1.0f, 2.0f * m); }
+    double tailSeconds() const override { return verb::tail (now()); }
+    bool ringsOn() const override { return p (mixKnob) > 0.001f; }
+    void processDry (juce::AudioBuffer<float>& b, double) override { ensureStereo (b); b.applyGain (dryGain (p (mixKnob))); }
     void process (juce::AudioBuffer<float>& b, double sr) override
     {
         ensureStereo (b);
-        juce::Reverb rv;
-        juce::Reverb::Parameters prm;
-        const float sizeBase[] { 0.35f, 0.7f, 0.55f };
-        prm.roomSize = juce::jlimit (0.0f, 0.98f, sizeBase[mode] + p (0) * 0.3f);
-        prm.damping = juce::jlimit (0.0f, 1.0f, 1.0f - p (1) * (mode == 2 ? 1.0f : 0.8f));
-        prm.wetLevel = p (2);
-        prm.dryLevel = 1.0f - p (2) * 0.5f;
-        prm.width = 1.0f;
-        rv.setParameters (prm);
-        rv.setSampleRate (sr);
-        rv.processStereo (b.getWritePointer (0), b.getWritePointer (1), b.getNumSamples());
+        juce::AudioBuffer<float> wet;
+        verb::run (b, wet, sr, now());
+        b.applyGain (dryGain (p (mixKnob)));
+        for (int ch = 0; ch < 2; ++ch) b.addFrom (ch, 0, wet, ch, 0, b.getNumSamples(), wetGain (p (mixKnob)));
     }
 };
 
@@ -810,10 +858,45 @@ public:
         mainKnob = 2;
     }
     double tailSeconds() const override { return 0.2 + p (0) * 2.0; }
+    bool ringsOn() const override { return p (2) > 0.001f; }
+    void processDry (juce::AudioBuffer<float>& b, double) override { ensureStereo (b); b.applyGain (1.0f - p (2)); }
+    // V12: every note comes out about as loud. The space keeps its colour (at half strength); the peaks and holes between one
+    // frequency and the next go, they made some bass notes 19 dB louder than others
+    static void evenOut (juce::AudioBuffer<float>& ir, double sr)
+    {
+        const int len = ir.getNumSamples(); int order = 1; while ((1 << order) < len * 2) ++order; const int size = 1 << order; juce::dsp::FFT fft (order); using C = juce::dsp::Complex<float>;
+        for (int ch = 0; ch < ir.getNumChannels(); ++ch)
+        {
+            std::vector<C> t ((size_t) size), f ((size_t) size); std::vector<float> target ((size_t) size / 2 + 1);
+            for (int i = 0; i < len; ++i) t[(size_t) i] = { ir.getSample (ch, i), 0.0f };
+            std::vector<float> env ((size_t) len); { const float a = std::exp (-1.0f / (float) (0.02 * sr)); float e = 0; for (int i = len; --i >= 0;) { e = juce::jmax (std::abs (ir.getSample (ch, i)), e * a); env[(size_t) i] = e; } e = 0; for (int i = 0; i < len; ++i) { e = juce::jmax (env[(size_t) i], e * a); env[(size_t) i] = e; } }
+            for (int round = 0; round < 4; ++round)
+            {
+                fft.perform (t.data(), f.data(), false);
+                if (round == 0)
+                {   // its colour: the energy around every frequency, half an octave wide
+                    std::vector<double> sum ((size_t) size / 2 + 2, 0.0); for (int k = 0; k <= size / 2; ++k) sum[(size_t) k + 1] = sum[(size_t) k] + std::norm (f[(size_t) k]);
+                    double ref = 0; int nref = 0; for (int k = 0; k <= size / 2; ++k) { const int a = (int) (k * 0.84), b = juce::jmin (size / 2, juce::jmax (a + 6, (int) (k * 1.19))); const double m = std::sqrt ((sum[(size_t) b + 1] - sum[(size_t) a]) / (b + 1 - a)); target[(size_t) k] = (float) std::sqrt (m + 1.0e-9); const double hz = k * sr / size; if (hz > 45 && hz < 1200) { ref += std::log (target[(size_t) k] + 1.0e-9) / juce::jmax (1.0, hz); ++nref; } }
+                    double w = 0; for (int k = 0; k <= size / 2; ++k) { const double hz = k * sr / size; if (hz > 45 && hz < 1200) w += 1.0 / hz; } const float g = nref > 0 ? (float) std::exp (-ref / w) : 1.0f; for (auto& v : target) v = juce::jlimit (0.2f, 3.0f, v * g);
+                }
+                for (int k = 0; k <= size / 2; ++k) { const float m = std::abs (f[(size_t) k]); const C v = m > 1.0e-9f ? f[(size_t) k] * (target[(size_t) k] / m) : C { target[(size_t) k], 0.0f }; f[(size_t) k] = v; if (k > 0 && k < size / 2) f[(size_t) (size - k)] = std::conj (v); }
+                fft.perform (f.data(), t.data(), true);
+                for (int i = 0; i < size; ++i) t[(size_t) i] = { i < len ? juce::jlimit (-6.0f * env[(size_t) i], 6.0f * env[(size_t) i], t[(size_t) i].real()) : 0.0f, 0.0f };
+            }
+            for (int i = 0; i < len; ++i) ir.setSample (ch, i, t[(size_t) i].real());
+        }
+    }
     void process (juce::AudioBuffer<float>& b, double sr) override
     {
         ensureStereo (b);
         juce::AudioBuffer<float> dry (b);
+        convolve (b, response (sr));
+        mixDryWet (b, dry, p (2));
+    }
+    juce::AudioBuffer<float> response (double sr) const
+    {
+        static juce::CriticalSection lock; static struct { int mode = -1; float size = 0, tone = 0; double sr = 0; juce::AudioBuffer<float> ir; } last;   // (it only changes with SIZE, TONE and the type)
+        const juce::ScopedLock sl (lock); if (last.mode == mode && last.size == p (0) && last.tone == p (1) && last.sr == sr) return last.ir;
         const int len = juce::jmax (64, (int) ((0.15 + p (0) * 1.8) * sr));
         juce::AudioBuffer<float> ir (2, len);
         juce::Random rnd (1234 + mode);
@@ -827,10 +910,10 @@ public:
                 if (mode == 3) v = std::sin (twoPi * 1700 * t) * std::sin (twoPi * 2310 * t) + v * 0.2;     // metallic
                 ir.setSample (ch, i, (float) (v * std::exp (-decay * t) * (mode == 1 ? 1.0 : 0.7)));
             }
+        evenOut (ir, sr);
         runFilter (Biquad::make (Biquad::lp, 1500 + p (1) * 14000, 0.7, 0, sr), ir);
-        ir.applyGain (1.0f / juce::jmax (1.0f, std::sqrt ((float) len) * 0.05f));
-        convolve (b, ir);
-        mixDryWet (b, dry, p (2));
+        last.mode = mode; last.size = p (0); last.tone = p (1); last.sr = sr; last.ir = ir;
+        return ir;
     }
 };
 
@@ -957,8 +1040,26 @@ void crossoverFilter (juce::AudioBuffer<float>& b, bool high, double hz, double 
 void crossoverAllpass (juce::AudioBuffer<float>& b, double hz, double sr) { lrAllpass (b, hz, sr, false); }
 
 // ---- Params -------------------------------------------------------------------------------------------------------
+juce::String Param::noteName (int n)
+{
+    const int k = juce::jlimit (1, (int) numNotes, n) - 1; static const char* d[] { "1/32", "1/16", "1/8", "1/4", "1/2", "1/1" }; static const char* w[] { " triplet", "", " dotted" };
+    return juce::String (d[k / 3]) + w[k % 3];
+}
+int Param::noteFrom (int division, int kind) { return (5 - juce::jlimit (0, 5, division)) * 3 + (kind == 2 ? 0 : kind == 1 ? 2 : 1) + 1; }
+double Param::noteMs (int n, double bpm)
+{
+    const int k = juce::jlimit (1, (int) numNotes, n) - 1; const double whole = 240000.0 / juce::jlimit (20.0, 400.0, bpm); static const double f[] { 2.0 / 3.0, 1.0, 1.5 };
+    return whole / 32.0 * (1 << (k / 3)) * f[k % 3];
+}
+void Param::followTempo (double bpm) { if (timed && note > 0) { const double ms = noteMs (note, bpm); value = (float) (unit == Unit::hz ? 1000.0 / ms : ms); } }
+int Param::nearestNote (double bpm) const
+{
+    const double ms = juce::jmax (1.0, unit == Unit::hz ? 1000.0 / juce::jmax (0.001, (double) value) : (double) value); int best = 1; double d = 1.0e9;
+    for (int n = 1; n <= numNotes; ++n) { const double e = std::abs (std::log (noteMs (n, bpm) / ms)); if (e < d) { d = e; best = n; } } return best;
+}
 float Param::normalised() const
 {
+    if (note > 0) { const float n = (float) (note - 1) / (float) (numNotes - 1); return unit == Unit::hz ? 1.0f - n : n; }   // (a speed: shorter notes are faster)
     if (logScale && min > 0) return (float) (std::log (value / min) / std::log (max / min));
     if (centred) return 0.5f + 0.5f * std::copysign (std::cbrt (std::abs (value) / max), value);
     const float n = (value - min) / (max - min);
@@ -967,12 +1068,14 @@ float Param::normalised() const
 void Param::setNormalised (float n)
 {
     n = juce::jlimit (0.0f, 1.0f, n);
+    if (note > 0) { note = 1 + juce::roundToInt ((unit == Unit::hz ? 1.0f - n : n) * (float) (numNotes - 1)); return; }
     if (logScale && min > 0) { value = min * std::pow (max / min, n); return; }
     if (centred) { const float c = std::abs (n - 0.5f) < 0.004f ? 0.0f : n * 2.0f - 1.0f; value = c * c * c * max; return; }
     value = min + (juce::approximatelyEqual (curve, 1.0f) ? n : std::pow (n, 1.0f / curve)) * (max - min);
 }
 juce::String Param::text() const
 {
+    if (note > 0) return noteName (note);
     auto sign = [] (float v) { return juce::String (v > 0.05f ? "+" : (v < -0.05f ? "-" : "")); };
     switch (unit)
     {
@@ -1009,6 +1112,7 @@ juce::ValueTree Effect::toTree() const
     t.setProperty ("on", on, nullptr);
     t.setProperty ("mode", mode, nullptr);
     for (size_t i = 0; i < params.size(); ++i) t.setProperty ("p" + juce::String ((int) i), params[i].value, nullptr);
+    for (size_t i = 0; i < params.size(); ++i) if (params[i].note > 0) t.setProperty ("n" + juce::String ((int) i), params[i].note, nullptr);
     return t;
 }
 void Effect::fromTree (const juce::ValueTree& t)
@@ -1018,7 +1122,8 @@ void Effect::fromTree (const juce::ValueTree& t)
     for (size_t i = 0; i < params.size(); ++i)
     {
         const auto key = "p" + juce::String ((int) i);
-        if (t.hasProperty (key)) params[i].value = juce::jlimit (params[i].min, params[i].max, (float) t.getProperty (key));
+        params[i].note = params[i].timed ? juce::jlimit (0, (int) Param::numNotes, (int) t.getProperty ("n" + juce::String ((int) i), 0)) : 0;
+        if (t.hasProperty (key)) params[i].value = params[i].note > 0 ? (float) t.getProperty (key) : juce::jlimit (params[i].min, params[i].max, (float) t.getProperty (key));
     }
 }
 std::unique_ptr<Effect> Effect::clone() const
@@ -1035,21 +1140,37 @@ Chain& Chain::operator= (const Chain& other)
     for (const auto& e : other.effects) if (auto c = e->clone()) effects.push_back (std::move (c));
     return *this;
 }
-void Chain::process (juce::AudioBuffer<float>& buf, double sr) const
+void Pass::apply (juce::AudioBuffer<float>& b) const
 {
+    if (stopAt < 0) return;
+    const int n = b.getNumSamples(), a = juce::jlimit (0, n, stopAt), e = juce::jlimit (a, n, stopAt + juce::jmax (1, stopLen)), stay = juce::jlimit (juce::jmin (n, 1), n, juce::jmax (e, keep));
+    for (int ch = 0; ch < b.getNumChannels(); ++ch) { if (e > a) b.applyGainRamp (ch, a, e - a, 1.0f, juce::jmax (0.0f, 1.0f - (float) (e - a) / (float) juce::jmax (1, stopLen))); if (n > e) b.clear (ch, e, n - e); }
+    b.setSize (b.getNumChannels(), stay, true, true, false);
+}
+void Chain::process (juce::AudioBuffer<float>& buf, double sr, const Pass& pass) const
+{
+    juce::ScopedNoDenormals quiet;
+    bool stopped = pass.stopAt < 0;
     for (const auto& e : effects)
     {
         if (! e->on) continue;
+        const bool rings = e->ringsOn();
+        if (rings && pass.noTails) { e->processDry (buf, sr); continue; }
+        if (rings && ! stopped) { pass.apply (buf); stopped = true; }
         const double tail = e->tailSeconds();
         if (tail > 0.0)
         {
             const int extra = (int) (tail * sr);
-            const int newLen = juce::jmin (buf.getNumSamples() + extra, (int) (8.0 * sr));
+            const int newLen = juce::jmin (buf.getNumSamples() + extra, (int) (14.0 * sr));
             if (newLen > buf.getNumSamples()) buf.setSize (buf.getNumChannels(), newLen, true, true, false);
         }
         e->process (buf, sr);
     }
+    if (! stopped) pass.apply (buf);
 }
+bool Chain::ringsOn() const { for (auto& e : effects) if (e->on && e->ringsOn()) return true; return false; }
+void Chain::followTempo (double bpm) { for (auto& e : effects) e->followTempo (bpm); }
+bool Chain::usesTempo() const { for (auto& e : effects) if (e->on && e->usesTempo()) return true; return false; }
 juce::ValueTree Chain::toTree (const juce::String& name) const
 {
     juce::ValueTree t (name);
@@ -1259,9 +1380,11 @@ double SplitterEffect::tailSeconds() const
     for (int b = 0; b < numBands(); ++b)
         for (const auto& e : bandChains[(size_t) b].effects)
             if (e->on) t += e->tailSeconds();
-    return juce::jmin (4.0, t);
+    return juce::jmin (11.0, t);
 }
-void SplitterEffect::process (juce::AudioBuffer<float>& buf, double sr)
+void SplitterEffect::process (juce::AudioBuffer<float>& buf, double sr) { run (buf, sr, {}); }
+void SplitterEffect::processDry (juce::AudioBuffer<float>& buf, double sr) { Pass p_; p_.noTails = true; run (buf, sr, p_); }
+void SplitterEffect::run (juce::AudioBuffer<float>& buf, double sr, const Pass& pass)
 {
     const bool steep = mode == 1;
     const float f1 = crossover (0), f2 = juce::jmax (crossover (0) * 1.2f, crossover (1));
@@ -1282,7 +1405,7 @@ void SplitterEffect::process (juce::AudioBuffer<float>& buf, double sr)
     int longest = buf.getNumSamples();
     for (int b = 0; b < numBands(); ++b)
     {
-        bandChains[(size_t) b].process (parts[(size_t) b], sr);
+        bandChains[(size_t) b].process (parts[(size_t) b], sr, pass);
         longest = juce::jmax (longest, parts[(size_t) b].getNumSamples());
     }
     const int chans = buf.getNumChannels();

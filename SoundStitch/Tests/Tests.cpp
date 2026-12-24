@@ -8699,7 +8699,7 @@ int rainMock (const juce::String& outDir);
 int verbMock (const juce::String& outDir);
 int v12Mock (const juce::String& outDir, const juce::String& what);
 int fxPageMock (const juce::String& basePng, const juce::String& outDir, const juce::String& what);
-int v11EngineTests();
+int v11EngineTests(); int v12EngineTests();
 int v11Shots (const juce::String& outDir, const juce::String& what);
 int v11UiTests();
 int main (int argc, char** argv)
@@ -8719,6 +8719,7 @@ int main (int argc, char** argv)
     if (argc > 4 && juce::String (argv[1]) == "--fxideas") return fxIdeas (argv[2], juce::String (argv[3]).getIntValue(), juce::String (argv[4]).getIntValue(), argc > 5);
    #endif
     if (argc > 1 && juce::String (argv[1]) == "--v11engine") return v11EngineTests();
+    if (argc > 1 && juce::String (argv[1]) == "--v12engine") { juce::ScopedJuceInitialiser_GUI gui12; return v12EngineTests(); }
     if (argc > 2 && juce::String (argv[1]) == "--analyse")
     {
         juce::ScopedJuceInitialiser_GUI gui;

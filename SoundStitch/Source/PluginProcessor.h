@@ -53,13 +53,20 @@ public:
     void setSoundForTests (int index, const ss::Sound&);
 
     // ---- the result ----
+    struct RenderInputs;
     struct Rendered
     {
         juce::AudioBuffer<float> audio;
         double sampleRate = 44100.0;
         ss::RenderInfo info;
         int version = 0;
+        // V12: what rings on after the note is let go (the reverbs' and delays' part of `audio`; empty: nothing rings), and what it takes to
+        // make the sound again for a note that stops early
+        juce::AudioBuffer<float> ringing;
+        std::shared_ptr<const RenderInputs> made;
+        bool rings() const { return ringing.getNumSamples() > 0; }
     };
+    struct RenderInputs { ss::Sound a, b; ss::Settings s; std::vector<ss::Edit> edits; bool hq = false; ss::Measured as; int length = 0; float levelGain = 1.0f; };
     std::shared_ptr<const Rendered> getRenderedResult() const;
     const juce::AudioBuffer<float>& getRendered() const;     // tests
     void renderNow();                                        // tests: render on this thread
@@ -97,7 +104,7 @@ public:
     bool supportsMPE() const override { return true; }   // Ableton: "Enable MPE Mode" on the plugin sends each note on its own channel
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.0; }
+    double getTailLengthSeconds() const override { return tailLength.load(); }
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
     void setCurrentProgram (int) override {}
@@ -110,6 +117,13 @@ private:
     void run() override;
     void handleAsyncUpdate() override { sendChangeMessage(); }
     std::shared_ptr<Rendered> doRender (double sampleRate);
+    static juce::AudioBuffer<float> renderPass (const RenderInputs&, double sampleRate, const ss::RenderPass&, ss::RenderInfo*);   // with the edits, before the level stage
+    std::atomic<double> tailLength { 0.0 }, hostBpm { 120.0 };
+    std::atomic<bool> tempoMoved { false };
+public:
+    double getBpm() const noexcept { return hostBpm.load(); }
+    void setBpmForTests (double b) { hostBpm = b; tempoMoved = true; }
+private:
     juce::ValueTree stateTree (bool withSounds) const;
     void applyStateTree (const juce::ValueTree&, bool withSounds);
 
@@ -158,10 +172,38 @@ private:
         float level = 0.0f, relStep = 0.0f;
         bool preview = false;
         juce::uint32 age = 0;
+        // V12, let go with PLAY OUT: the sound fades with the release, what rings goes on; as soon as the real tail (the sound stopped where
+        // the key was let go) is made, it takes over
+        bool ringing = false;
+        float ringLevel = 0.0f, over = 0.0f, dryAtCut = 0.0f;   // the level when it was let go; how far the real tail has taken over (0..1)
+        int job = -1;
         bool on() const noexcept { return stage != 0; }
     };
-    static constexpr int maxVoices = 12;
+    static constexpr int maxVoices = 24;
     std::array<VoiceState, maxVoices> voices;
+    // The real tails, made next to the audio thread: a voice asks (0 free -> 1 asked), the maker answers (2 ready), the voice gives it back.
+    // Only the maker ever frees anything. When the project is being exported there is no hurry: the audio thread makes it itself.
+    struct TailJob
+    {
+        std::atomic<int> state { 0 };
+        std::atomic<bool> given { false };    // the voice doesn't need it any more
+        std::shared_ptr<Rendered> from;
+        double at = 0, len = 0;               // seconds in the rendered sound
+        std::shared_ptr<const juce::AudioBuffer<float>> tail;
+    };
+    std::array<TailJob, 48> jobs;
+    struct TailMaker final : public juce::Thread
+    {
+        explicit TailMaker (SoundStitchProcessor& p_) : juce::Thread ("Sound Stitch tails"), owner (p_) {}
+        void run() override;
+        std::shared_ptr<const juce::AudioBuffer<float>> make (const std::shared_ptr<Rendered>&, double at, double len);
+        SoundStitchProcessor& owner;
+        juce::WaitableEvent wake;
+        struct Kept { std::shared_ptr<Rendered> from; int at = 0, len = 0; std::shared_ptr<const juce::AudioBuffer<float>> tail; };
+        std::vector<Kept> kept;               // the last ones: a loop asks for the same tails again and again
+        juce::CriticalSection lock;
+    };
+    TailMaker tails { *this };
     std::array<int, 16> held {};      // the keys held (MONO / LEGATO: let one go and the one held before sounds again)
     int heldCount = 0;
     float globalBend = 0.0f, lastPitch = -1.0f;
@@ -174,7 +216,7 @@ public:
     {
         std::atomic<float> a { 0.0f }, d { 0.0f }, s { 1.0f }, r { 30.0f }, glideMs { 0.0f }, slideMs { 70.0f }, bendRange { 2.0f }, mpeRange { 48.0f };
         std::atomic<int> voiceMode { 1 }, glideMode { 0 };
-        std::atomic<bool> slide { false }, mpe { false };
+        std::atomic<bool> slide { false }, mpe { false }, playOut { true };
     } inst;
     void pushInstrument();
     int activeVoicesForTests() const { int n = 0; for (auto& v : voices) if (v.on() && v.stage != 5) ++n; return n; }

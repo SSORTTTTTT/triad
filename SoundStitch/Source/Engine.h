@@ -109,10 +109,11 @@ struct Settings
     int voiceMode = 1;                             // 0 POLY, 1 MONO, 2 LEGATO (overlapping notes don't restart the sound)
     float glideMs = 0.0f;                          // portamento time (0: off)
     int glideMode = 0;                             // 0 ALWAYS, 1 LEGATO ONLY (only overlapping notes glide)
-    bool slide808 = true;                          // (V11: on by default) overlapping notes slide into each other (FL Studio: overlap the notes)
+    bool slide808 = false;                         // (V12: off; the button is gone, FL's slide notes come with the FL version) overlapping notes slide into each other (FL Studio: overlap the notes)
     float slideMs = 70.0f;                         // how long an 808 slide takes
     float bendRange = 2.0f;                        // pitch bend wheel / DAW pitch, semitones each way
     bool mpe = false;                              // MPE: notes on their own channels, each with its own bend (Ableton: Enable MPE Mode)
+    bool playOut = true;                           // V12: let go of a note and the reverbs and delays play on (off: cut with the note)
     float mpeRange = 48.0f;                        // MPE per-note bend range, semitones
     float subSplitHz = 120.0f, midSplitHz = 1500.0f;
     Chain chainA, chainB, chainC;         // Sound A's, Sound B's, the combined sound's
@@ -131,8 +132,19 @@ struct BlendParts
     bool usedFor (const Settings&) const;
 };
 
+// V12: what a render measured, so the same sound can be made again for a note that is let go early (its levels and its seam stay where they were)
+struct Measured
+{
+    bool known = false;
+    int seam = 0, keep = 0, moved = 0, offset = 0;      // samples: where the body starts in its track, the hit's length, the body's slide, where the result's start is in the body's track
+    float hitGain = 1, bodyGain = 1, peakA = 0, peakB = 0, peakRing = 0;
+};
+// how to render: all of it; or for a note let go at `stopAt` seconds, fading over `stopLen`; or without the parts that ring on
+struct RenderPass { double stopAt = -1, stopLen = 0; bool noTails = false; const Measured* as = nullptr; };
+
 struct RenderInfo
 {
+    Measured measured;
     double hitNoteHz = 0, bodyNoteHz = 0;   // detected (before shifting)
     float shiftA = 0, shiftB = 0;           // semitones applied to Sound A and Sound B (either mode)
     float hitShift = 0, bodyShift = 0;      // semitones applied
@@ -169,7 +181,7 @@ void applyEdit (juce::AudioBuffer<float>&, double sampleRate, const Edit&);
 juce::AudioBuffer<float> resampleBuffer (const juce::AudioBuffer<float>&, double fromRate, double toRate);
 
 // Renders the stitched sound at the given sample rate. Thread-safe as long as each call gets its own copies.
-juce::AudioBuffer<float> render (const Sound& a, const Sound& b, const Settings&, double sampleRate, RenderInfo* info = nullptr);
+juce::AudioBuffer<float> render (const Sound& a, const Sound& b, const Settings&, double sampleRate, RenderInfo* info = nullptr, const RenderPass& = {});
 
 // Reads an audio file (WAV, AIFF, FLAC, MP3 where the system decodes it) into a Sound and analyses it.
 bool loadSound (const juce::File&, Sound&, juce::String& error);

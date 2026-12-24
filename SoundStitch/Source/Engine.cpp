@@ -395,6 +395,7 @@ juce::ValueTree Settings::toTree() const
         putEnv ("stA", stEnvA); putEnv ("stB", stEnvB); putEnv ("amp", amp);
         it.setProperty ("voices", voiceMode, nullptr); it.setProperty ("glide", glideMs, nullptr); it.setProperty ("glideMode", glideMode, nullptr);
         it.setProperty ("slide", slide808, nullptr); it.setProperty ("slideMs", slideMs, nullptr); it.setProperty ("bend", bendRange, nullptr);
+        it.setProperty ("playOut", playOut, nullptr);
         it.setProperty ("mpe", mpe, nullptr); it.setProperty ("mpeRange", mpeRange, nullptr);
         t.appendChild (it, nullptr);
     }
@@ -470,7 +471,8 @@ void Settings::fromTree (const juce::ValueTree& t)
         getEnv ("stA", stEnvA, d.stEnvA); getEnv ("stB", stEnvB, d.stEnvB); getEnv ("amp", amp, d.amp);
         voiceMode = juce::jlimit (0, 2, (int) it.getProperty ("voices", d.voiceMode));
         glideMs = it.getProperty ("glide", d.glideMs); glideMode = juce::jlimit (0, 1, (int) it.getProperty ("glideMode", d.glideMode));
-        slide808 = it.getProperty ("slide", d.slide808); slideMs = it.getProperty ("slideMs", d.slideMs); bendRange = it.getProperty ("bend", d.bendRange);
+        slide808 = false;   // (V12: gone from the page. LEGATO with a glide does the same)
+        playOut = it.getProperty ("playOut", d.playOut); slideMs = it.getProperty ("slideMs", d.slideMs); bendRange = it.getProperty ("bend", d.bendRange);
         mpe = it.getProperty ("mpe", d.mpe); mpeRange = it.getProperty ("mpeRange", d.mpeRange);
     }
     midMix = t.getProperty ("midMix", d.midMix);
@@ -516,7 +518,11 @@ static std::shared_ptr<const juce::AudioBuffer<float>> startOf (const juce::Audi
     for (int ch = 0; ch < c->getNumChannels(); ++ch) c->copyFrom (ch, 0, b, ch, 0, c->getNumSamples());
     return c;
 }
-juce::AudioBuffer<float> renderBlend (const Sound& a, const Sound& b, const Settings& s, double sr, RenderInfo& inf)
+Pass passFor (const RenderPass& rp, double sr, int offset, int keep)   // offset: where the result's start is in this track
+{
+    Pass q; q.noTails = rp.noTails; if (rp.stopAt >= 0.0) { q.stopAt = juce::jmax (0, offset + (int) (rp.stopAt * sr)); q.stopLen = juce::jmax (1, (int) (rp.stopLen * sr)); q.keep = keep; } return q;
+}
+juce::AudioBuffer<float> renderBlend (const Sound& a, const Sound& b, const Settings& s, double sr, RenderInfo& inf, const RenderPass& rp)
 {
     // tuning: A (the carrier) is the reference; B goes to the same note
     float shA = s.semisA, shB = s.semisB;
@@ -564,7 +570,7 @@ juce::AudioBuffer<float> renderBlend (const Sound& a, const Sound& b, const Sett
         }
         if (env.len > 0.0f) t.setSize (t.getNumChannels(), juce::jlimit (1, juce::jmax (1, t.getNumSamples()), (int) (env.len * 0.001 * sr)), true, true, false);   // the release ends earlier: so does the sound
         inf.beforeFx[&chain == &s.chainA ? 0 : 1] = startOf (t, sr);
-        chain.process (t, sr);
+        chain.process (t, sr, passFor (rp, sr, 0, (int) (0.02 * sr)));
         return t;
     };
     auto ta = track (a, shA, s.blStartMsA, s.blLenA, s.chainA, s.volDbA, s.adsrA);
@@ -574,8 +580,10 @@ juce::AudioBuffer<float> renderBlend (const Sound& a, const Sound& b, const Sett
     juce::AudioBuffer<float> out (2, L);
     out.clear();
     auto at = [] (const juce::AudioBuffer<float>& t, int ch, int i) { return i < t.getNumSamples() ? t.getSample (ch, i) : 0.0f; };
-    const float pa = ta.getNumSamples() > 0 ? ta.getMagnitude (0, ta.getNumSamples()) : 0.0f;
-    const float pb = tb.getNumSamples() > 0 ? tb.getMagnitude (0, tb.getNumSamples()) : 0.0f;
+    const auto* was = rp.as != nullptr && rp.as->known ? rp.as : nullptr;
+    const float pa = was != nullptr ? was->peakA : ta.getNumSamples() > 0 ? ta.getMagnitude (0, ta.getNumSamples()) : 0.0f;
+    const float pb = was != nullptr ? was->peakB : tb.getNumSamples() > 0 ? tb.getMagnitude (0, tb.getNumSamples()) : 0.0f;
+    inf.measured.known = true; inf.measured.peakA = pa; inf.measured.peakB = pb;
 
     // the ring part, each sound at full scale so the product is strong
     juce::AudioBuffer<float> ring (2, L);
@@ -590,8 +598,9 @@ juce::AudioBuffer<float> renderBlend (const Sound& a, const Sound& b, const Sett
                 const float v = s.ringHow == 0 ? x * y : (s.ringHow == 1 ? x * (0.5f + 0.5f * y) : x * std::abs (y));
                 ring.setSample (ch, i, v);
             }
-        const float rp = ring.getMagnitude (0, L);
-        if (rp > 1.0e-6f) ring.applyGain (juce::jmax (pa, pb) / rp);
+        const float rpk = was != nullptr ? was->peakRing : ring.getMagnitude (0, L);
+        inf.measured.peakRing = rpk;
+        if (rpk > 1.0e-6f) ring.applyGain (juce::jmax (pa, pb) / rpk);
         if (s.toneHz < 19000.0f)
             for (int ch = 0; ch < 2; ++ch)
                 for (int stage = 0; stage < 2; ++stage)
@@ -647,7 +656,7 @@ juce::AudioBuffer<float> renderBlend (const Sound& a, const Sound& b, const Sett
         for (int ch = 0; ch < 2; ++ch)
             out.setSample (ch, L - 1 - i, out.getSample (ch, L - 1 - i) * (float) i / (float) endFade);
     inf.beforeFx[2] = startOf (out, sr);
-    s.chainC.process (out, sr);
+    { Pass whole; whole.noTails = rp.noTails; s.chainC.process (out, sr, whole); }
     out.applyGain (juce::Decibels::decibelsToGain (s.outputDb));
     inf.stitchSample = 0;
     inf.lengthS = out.getNumSamples() / sr;
@@ -705,7 +714,7 @@ void blendPreview (const BlendParts& p, const Settings& s, std::vector<float>& m
 }
 
 // ---- Render ------------------------------------------------------------------------------------------------------------
-juce::AudioBuffer<float> render (const Sound& a, const Sound& b, const Settings& s, double sr, RenderInfo* info)
+juce::AudioBuffer<float> render (const Sound& a, const Sound& b, const Settings& s, double sr, RenderInfo* info, const RenderPass& rp)
 {
     RenderInfo localInfo;
     auto& inf = info ? *info : localInfo;
@@ -763,12 +772,12 @@ juce::AudioBuffer<float> render (const Sound& a, const Sound& b, const Settings&
     inf.bodyShift = bodyShift;
     inf.shiftA = s.swapped ? bodyShift : hitShift;
     inf.shiftB = s.swapped ? hitShift : bodyShift;
-    if (s.mode == 1) return renderBlend (aW, bW, s, sr, inf);
+    if (s.mode == 1) return renderBlend (aW, bW, s, sr, inf, rp);
 
     auto finish = [&] (juce::AudioBuffer<float> out)
     {
         inf.beforeFx[2] = startOf (out, sr);
-        s.chainC.process (out, sr);
+        { Pass whole; whole.noTails = rp.noTails; s.chainC.process (out, sr, whole); }
         out.applyGain (juce::Decibels::decibelsToGain (s.outputDb));
         inf.lengthS = out.getNumSamples() / sr;
         inf.peakDb = juce::Decibels::gainToDecibels (out.getMagnitude (0, out.getNumSamples()), -100.0f);
@@ -786,7 +795,7 @@ juce::AudioBuffer<float> render (const Sound& a, const Sound& b, const Settings&
         out.applyGain (hit.loaded() ? hitVol : bodyVol);
         applyWidth (out, hit.loaded() == s.swapped ? s.widthB : s.widthA);
         inf.beforeFx[hit.loaded() == s.swapped ? 1 : 0] = startOf (out, sr);
-        (hit.loaded() ? hitChain : bodyChain).process (out, sr);
+        (hit.loaded() ? hitChain : bodyChain).process (out, sr, passFor (rp, sr, 0, (int) (0.02 * sr)));
         return finish (std::move (out));
     }
 
@@ -866,11 +875,12 @@ juce::AudioBuffer<float> render (const Sound& a, const Sound& b, const Settings&
 
     inf.beforeFx[s.swapped ? 1 : 0] = startOf (hitTrack, sr);
     inf.beforeFx[s.swapped ? 0 : 1] = startOf (bodyTrack, sr);
-    hitChain.process (hitTrack, sr);
-    bodyChain.process (bodyTrack, sr);
+    const auto* was = rp.as != nullptr && rp.as->known ? rp.as : nullptr;
+    hitChain.process (hitTrack, sr, passFor (rp, sr, 0, K + F + X + (int) (0.06 * sr)));
+    bodyChain.process (bodyTrack, sr, passFor (rp, sr, was != nullptr ? was->offset : X, preOut + (int) (0.06 * sr)));
 
     // ---- Phase align: move the body by up to half its period so its wave lines up with the hit's at the seam ----
-    if (s.phaseAlign)
+    if (s.phaseAlign && was == nullptr)
     {
         const double period = (body.analysis.pitchHz > 0 ? sr / (body.analysis.pitchHz * std::pow (2.0, bodyShift / 12.0)) : sr * 0.02);
         const int search = juce::jlimit (8, (int) (0.02 * sr), (int) (period * 0.5));
@@ -893,7 +903,7 @@ juce::AudioBuffer<float> render (const Sound& a, const Sound& b, const Settings&
         }
         bodySeam = juce::jlimit (0, juce::jmax (0, bodyTrack.getNumSamples() - 1), bodySeam + bestD);
     }
-    if (hard && s.snapZero && K > 1 && K < hitTrack.getNumSamples())
+    if (hard && s.snapZero && K > 1 && K < hitTrack.getNumSamples() && was == nullptr)
     {
         // a hard splice meets zero to zero: the body starts on its own crossing going the same way as the hit's
         auto monoAt = [] (const juce::AudioBuffer<float>& t, int i) { return (t.getSample (0, i) + t.getSample (1, i)) * 0.5f; };
@@ -903,9 +913,12 @@ juce::AudioBuffer<float> render (const Sound& a, const Sound& b, const Settings&
         bodySeam = nearestZeroCrossing (bm.data(), (int) bm.size(), bodySeam, juce::jlimit (8, (int) (0.02 * sr), (int) period), slope);
     }
 
+    if (was != nullptr) bodySeam = juce::jlimit (0, juce::jmax (0, bodyTrack.getNumSamples() - 1), was->seam);
+    inf.measured.known = true; inf.measured.seam = bodySeam;
+
     // ---- Levels ----
     float hitGain = 1.0f, bodyGain = 1.0f;
-    if (s.autoMatch)
+    if (s.autoMatch && was == nullptr)
     {
         const int w = juce::jmax ((int) (0.004 * sr), juce::jmin (K, (int) (0.012 * sr)));
         const float rh = rmsRange (hitTrack, K - w, w), rb = rmsRange (bodyTrack, bodySeam, (int) (0.015 * sr));
@@ -918,6 +931,8 @@ juce::AudioBuffer<float> render (const Sound& a, const Sound& b, const Settings&
     }
     hitGain *= juce::Decibels::decibelsToGain (-s.balance * 6.0f) * hitVol;
     bodyGain *= juce::Decibels::decibelsToGain (s.balance * 6.0f) * bodyVol;
+    if (was != nullptr) { hitGain = was->hitGain; bodyGain = was->bodyGain; }
+    inf.measured.hitGain = hitGain; inf.measured.bodyGain = bodyGain;
     hitTrack.applyGain (hitGain);
     bodyTrack.applyGain (bodyGain);
     inf.hitGainDb = juce::Decibels::gainToDecibels (hitGain);
@@ -996,8 +1011,8 @@ juce::AudioBuffer<float> render (const Sound& a, const Sound& b, const Settings&
         for (int t = 0; t < outLen; ++t) bmono[(size_t) t] = (aligned.getSample (0, t) + aligned.getSample (1, t)) * 0.5f;
         // the body's crossing at or after its own start (never back into its click)
         const int q = nearestZeroCrossing (bmono.data(), outLen, P + (int) (period * 0.5), (int) (period * 0.5) + 2, slope);
-        bodyShiftSamples = q - P;
-        K = P;
+        bodyShiftSamples = was != nullptr ? was->moved : q - P;
+        K = was != nullptr ? was->keep : P;
         inf.keepMs = (float) (K * 1000.0 / sr);
         if (bodyShiftSamples != 0)
         {
@@ -1038,6 +1053,7 @@ juce::AudioBuffer<float> render (const Sound& a, const Sound& b, const Settings&
             out.setSample (ch, outLen - 1 - i, out.getSample (ch, outLen - 1 - i) * (float) i / (float) endFade);
 
     inf.stitchSample = K;
+    inf.measured.keep = K; inf.measured.moved = bodyShiftSamples; inf.measured.offset = offset + bodyShiftSamples;
     return finish (std::move (out));
 }
 

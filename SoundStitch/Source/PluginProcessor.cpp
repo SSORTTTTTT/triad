@@ -17,10 +17,12 @@ SoundStitchProcessor::SoundStitchProcessor()
         settings.level = juce::jlimit (0, 2, pf.getIntValue ("defaultLevel", 2));
     }
     startThread (juce::Thread::Priority::normal);
+    tails.startThread (juce::Thread::Priority::high);
 }
 
 SoundStitchProcessor::~SoundStitchProcessor()
 {
+    tails.signalThreadShouldExit(); tails.wake.signal(); tails.stopThread (8000);
     signalThreadShouldExit();
     wake.signal();
     stopThread (4000);
@@ -209,36 +211,31 @@ void SoundStitchProcessor::undoToggle()
 }
 
 // ---- Rendering -----------------------------------------------------------------------------------------------------------
-std::shared_ptr<SoundStitchProcessor::Rendered> SoundStitchProcessor::doRender (double sampleRate)
+namespace
 {
-    ss::Sound a, b;
-    ss::Settings s;
-    std::vector<ss::Edit> edits;
-    int v;
-    {
-        const juce::ScopedLock sl (modelLock);
-        a = sounds[0]; b = sounds[1];
-        s.fromTree (settings.toTree());
-        edits = combinedEdits[(size_t) juce::jlimit (0, 1, settings.mode)];
-        v = version.load();
-    }
-    auto r = std::make_shared<Rendered>();
-    r->version = v;
-    r->sampleRate = sampleRate;
-    if (hq.load())
+void levelLike (juce::AudioBuffer<float>& b, const SoundStitchProcessor::RenderInputs& in)   // the level stage, as it was for the whole sound
+{
+    if (in.s.level == 0) { for (int ch = 0; ch < b.getNumChannels(); ++ch) { auto* d = b.getWritePointer (ch); for (int i = 0; i < b.getNumSamples(); ++i) d[i] = ss::softClip (d[i]); } }
+    else if (in.s.level == 1) b.applyGain (in.levelGain);
+}
+}
+juce::AudioBuffer<float> SoundStitchProcessor::renderPass (const RenderInputs& in, double sampleRate, const ss::RenderPass& pass, ss::RenderInfo* out)
+{
+    ss::RenderInfo info;
+    juce::AudioBuffer<float> r;
+    if (in.hq)
     {
         // render at twice the rate (cleaner distortion), then back down
-        ss::RenderInfo info;
-        auto big = ss::render (a, b, s, sampleRate * 2.0, &info);
+        auto big = ss::render (in.a, in.b, in.s, sampleRate * 2.0, &info, pass);
         const int n = big.getNumSamples() / 2;
-        r->audio.setSize (2, juce::jmax (1, n));
-        r->audio.clear();
+        r.setSize (2, juce::jmax (1, n));
+        r.clear();
         for (int ch = 0; ch < 2 && big.getNumSamples() > 0; ++ch)
         {
             juce::WindowedSincInterpolator interp;
             std::vector<float> src ((size_t) big.getNumSamples() + 256, 0.0f);
             std::copy (big.getReadPointer (ch), big.getReadPointer (ch) + big.getNumSamples(), src.begin());
-            interp.process (2.0, src.data(), r->audio.getWritePointer (ch), n, (int) src.size(), 0);
+            interp.process (2.0, src.data(), r.getWritePointer (ch), n, (int) src.size(), 0);
         }
         info.stitchSample /= 2;
         if (info.mixB != nullptr)   // back to the output rate, like the audio
@@ -262,27 +259,61 @@ std::shared_ptr<SoundStitchProcessor::Rendered> SoundStitchProcessor::doRender (
             }
             p.sr = sampleRate;
         }
-        r->info = info;
     }
     else
-        r->audio = ss::render (a, b, s, sampleRate, &r->info);
+        r = ss::render (in.a, in.b, in.s, sampleRate, &info, pass);
     // the edits made on the combined sound, on top of the stitch
-    for (const auto& e : edits) ss::applyEdit (r->audio, sampleRate, e);
-    if (! edits.empty()) r->info.lengthS = r->audio.getNumSamples() / sampleRate;
+    for (const auto& e : in.edits) ss::applyEdit (r, sampleRate, e);
+    if (! in.edits.empty()) info.lengthS = r.getNumSamples() / sampleRate;
+    if (out != nullptr) *out = info;
+    return r;
+}
+
+std::shared_ptr<SoundStitchProcessor::Rendered> SoundStitchProcessor::doRender (double sampleRate)
+{
+    auto in = std::make_shared<RenderInputs>();
+    ss::Settings& s = in->s;
+    int v;
+    {
+        const juce::ScopedLock sl (modelLock);
+        in->a = sounds[0]; in->b = sounds[1];
+        s.fromTree (settings.toTree());
+        in->edits = combinedEdits[(size_t) juce::jlimit (0, 1, settings.mode)];
+        v = version.load();
+    }
+    in->hq = hq.load();
+    for (auto* c : { &s.chainA, &s.chainB, &s.chainC }) c->followTempo (hostBpm.load());   // the times set as note values
+    auto r = std::make_shared<Rendered>();
+    r->version = v;
+    r->sampleRate = sampleRate;
+    r->audio = renderPass (*in, sampleRate, {}, &r->info);
+    // V12: what of it rings on after a note: all of it less the same without the reverbs and delays
+    const bool rings = s.playOut && (s.chainA.ringsOn() || s.chainB.ringsOn() || s.chainC.ringsOn());
+    juce::AudioBuffer<float> plain;
+    if (rings) { ss::RenderPass pass; pass.noTails = true; pass.as = &r->info.measured; plain = renderPass (*in, sampleRate, pass, nullptr); }
     // the last stage: what plays, previews, drags and saves all come from here, so they are the same sound
     ss::applyLevel (r->audio, s.level, r->info);
+    in->as = r->info.measured; in->length = r->audio.getNumSamples(); in->levelGain = juce::Decibels::decibelsToGain (r->info.levelDb);
+    if (rings)
+    {
+        levelLike (plain, *in);
+        r->ringing.makeCopyOf (r->audio);
+        for (int ch = 0; ch < juce::jmin (r->ringing.getNumChannels(), plain.getNumChannels()); ++ch) r->ringing.addFrom (ch, 0, plain, ch, 0, juce::jmin (plain.getNumSamples(), r->ringing.getNumSamples()), -1.0f);
+        r->made = in;
+    }
+    tailLength = rings ? juce::jmin (12.0, r->audio.getNumSamples() / sampleRate) : 0.0;
     // the blend's parts give the waveform while Mix or the ADSR turns: matched to the peak of what really came out
     if (r->info.blendParts != nullptr)
     {
         auto& p = *r->info.blendParts;
-        if (! edits.empty() || (int) p.a.size() != r->audio.getNumSamples()) r->info.blendParts = nullptr;
+        if (! in->edits.empty() || (int) p.a.size() != r->audio.getNumSamples()) r->info.blendParts = nullptr;
         else
         {
             std::vector<float> mono, w;
             p.scale = 1.0f;
             ss::blendPreview (p, s, mono, w);
             float pk = 0.0f, real = 0.0f;
-            for (auto v : mono) pk = juce::jmax (pk, std::abs (v));
+            for (auto q : mono) pk = juce::jmax (pk, std::abs (q));
             const int nc = r->audio.getNumChannels();
             for (int i = 0; i < r->audio.getNumSamples(); ++i)
             {
@@ -296,6 +327,39 @@ std::shared_ptr<SoundStitchProcessor::Rendered> SoundStitchProcessor::doRender (
     return r;
 }
 
+// ---- V12: the tails ------------------------------------------------------------------------------------------------------
+std::shared_ptr<const juce::AudioBuffer<float>> SoundStitchProcessor::TailMaker::make (const std::shared_ptr<Rendered>& from, double at, double len)
+{
+    const int qa = juce::roundToInt (at * 1000.0), ql = juce::jmax (1, juce::roundToInt (len * 1000.0));
+    {
+        const juce::ScopedLock sl (lock);
+        for (auto& k : kept) if (k.from == from && k.at == qa && k.len == ql) return k.tail;
+    }
+    ss::RenderPass pass; pass.stopAt = qa * 0.001; pass.stopLen = ql * 0.001; pass.as = &from->made->as;
+    auto b = std::make_shared<juce::AudioBuffer<float>> (renderPass (*from->made, from->sampleRate, pass, nullptr));
+    levelLike (*b, *from->made);
+    int n = b->getNumSamples(); while (n > 64 && b->getMagnitude (juce::jmax (0, n - 512), juce::jmin (512, n)) < 2.0e-5f) n = juce::jmax (0, n - 512);   // (silence at the end: the voice is free again)
+    b->setSize (b->getNumChannels(), juce::jmax (1, n), true, false, false);
+    const juce::ScopedLock sl (lock);
+    kept.erase (std::remove_if (kept.begin(), kept.end(), [&] (const Kept& k) { return k.from != from; }), kept.end());
+    if (kept.size() > 40) kept.erase (kept.begin(), kept.begin() + 8);
+    kept.push_back ({ from, qa, ql, b });
+    return b;
+}
+void SoundStitchProcessor::TailMaker::run()
+{
+    while (! threadShouldExit())
+    {
+        wake.wait (100);
+        for (auto& j : owner.jobs)
+        {
+            if (threadShouldExit()) return;
+            if (j.state.load() == 1 && ! j.given.load()) { j.tail = make (j.from, j.at, j.len); j.state = 2; }
+            if (j.state.load() != 0 && j.given.load()) { j.tail = nullptr; j.from = nullptr; j.given = false; j.state = 0; }
+        }
+    }
+}
+
 void SoundStitchProcessor::run()
 {
     int done = -1;
@@ -303,6 +367,11 @@ void SoundStitchProcessor::run()
     {
         wake.wait (200);
         if (threadShouldExit()) break;
+        if (tempoMoved.exchange (false))   // the project has another tempo: times set as note values follow it
+        {
+            const juce::ScopedLock sl (modelLock);
+            if (settings.chainA.usesTempo() || settings.chainB.usesTempo() || settings.chainC.usesTempo()) ++version;
+        }
         if (version.load() == done) continue;
         juce::Thread::sleep (25);   // let a burst of knob moves settle
         busy = true;
@@ -373,7 +442,7 @@ void SoundStitchProcessor::pushInstrument()
     const auto& s = settings;
     inst.a = s.amp.a; inst.d = s.amp.d; inst.s = s.amp.s; inst.r = s.amp.r;
     inst.glideMs = s.glideMs; inst.slideMs = s.slideMs; inst.bendRange = s.bendRange; inst.mpeRange = s.mpeRange;
-    inst.voiceMode = s.voiceMode; inst.glideMode = s.glideMode; inst.slide = s.slide808; inst.mpe = s.mpe;
+    inst.voiceMode = s.voiceMode; inst.glideMode = s.glideMode; inst.slide = s.slide808; inst.mpe = s.mpe; inst.playOut = s.playOut;
 }
 float SoundStitchProcessor::voicePitchForTests() const
 {
@@ -394,6 +463,8 @@ void SoundStitchProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     buffer.clear();
     const double sr = getSampleRate() > 0 ? getSampleRate() : hostRate.load();
     const int n = buffer.getNumSamples();
+    if (auto* ph = getPlayHead()) if (auto pos = ph->getPosition()) if (auto bpm = pos->getBpm()) if (*bpm > 1.0 && std::abs (*bpm - hostBpm.load()) > 0.005) { hostBpm = *bpm; tempoMoved = true; }
+    const bool playOut = inst.playOut.load(), exporting = isNonRealtime();
     const int mode = inst.voiceMode.load();
     const bool slide = inst.slide.load(), mpe = inst.mpe.load(), gated = gate.load();
     const float aS = (float) juce::jmax (1.0, inst.a.load() * 0.001 * sr), dS = (float) juce::jmax (1.0, inst.d.load() * 0.001 * sr);
@@ -404,15 +475,33 @@ void SoundStitchProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         const juce::SpinLock::ScopedTryLockType tl (resultLock);
         return tl.isLocked() ? result : playing;
     };
+    auto giveBack = [this] (VoiceState& v) { if (v.job >= 0) { jobs[(size_t) v.job].given = true; tails.wake.signal(); v.job = -1; } };
+    // V12, PLAY OUT: the note stops over so many samples, its reverbs and delays go on
+    auto letRing = [&] (VoiceState& v, float samples)
+    {
+        if (! playOut || v.preview || v.ringing || v.buf == nullptr || ! v.buf->rings()) return false;
+        v.ringing = true; v.ringLevel = v.level; v.over = 0.0f; v.stage = 4; v.relStep = v.level / juce::jmax (1.0f, samples);
+        const double speed = std::pow (2.0, (v.pitch - 60.0f + globalBend + v.mpeBend) / 12.0), at = v.pos / v.buf->sampleRate, len = samples / sr * speed;
+        for (size_t i = 0; i < jobs.size(); ++i)
+        {
+            auto& j = jobs[i]; if (j.state.load() != 0) continue;
+            j.from = v.buf; j.at = at; j.len = len; j.given = false; v.job = (int) i;
+            if (exporting) { j.tail = tails.make (j.from, at, len); j.state = 2; } else { j.state = 1; tails.wake.signal(); }
+            break;
+        }
+        return true;
+    };
     auto fadeOut = [&] (VoiceState& v, float seconds)
     {
         if (! v.on()) return;
+        if (v.ringing && v.stage != 5) { v.dryAtCut = v.ringLevel > 0.0f ? v.level / v.ringLevel : 0.0f; v.level = v.ringLevel; }
         v.stage = 5;
         v.relStep = v.level / (float) juce::jmax (1.0, seconds * sr);
     };
     auto release = [&] (VoiceState& v)
     {
         if (! v.on() || v.stage >= 4) return;
+        if (letRing (v, rS)) return;
         v.stage = 4;
         v.relStep = v.level / rS;
     };
@@ -426,7 +515,10 @@ void SoundStitchProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     auto freeVoice = [&]() -> VoiceState&
     {
         for (auto& v : voices) if (! v.on()) return v;
-        VoiceState* oldest = &voices[0];
+        VoiceState* oldest = nullptr;
+        for (auto& v : voices) if (v.stage >= 4 && (oldest == nullptr || v.age < oldest->age)) oldest = &v;   // (first the ones already let go)
+        if (oldest != nullptr) return *oldest;
+        oldest = &voices[0];
         for (auto& v : voices) if (v.age < oldest->age) oldest = &v;
         return *oldest;
     };
@@ -443,7 +535,8 @@ void SoundStitchProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         auto& v = freeVoice();
         if (v.on())   // stealing: a copy fades out in another slot if there is one
         {
-            for (auto& f : voices) if (! f.on()) { f = v; fadeOut (f, 0.004); break; }
+            for (auto& f : voices) if (! f.on()) { f = v; v.job = -1; fadeOut (f, 0.004); break; }
+            giveBack (v);
         }
         v = VoiceState();
         v.buf = r; playing = r;
@@ -476,7 +569,7 @@ void SoundStitchProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         }
         else
         {
-            if (mode != 0) for (auto& v : voices) if (v.on() && ! v.preview && v.stage != 5) fadeOut (v, 0.004);   // MONO: one note at a time
+            if (mode != 0) for (auto& v : voices) if (v.on() && ! v.preview && v.stage != 5 && ! v.ringing && ! letRing (v, 0.004f * (float) sr)) fadeOut (v, 0.004);   // MONO: one note at a time (what rings may ring on)
             startVoice (note, velocity, channel, false);
         }
         lastPitch = (float) note;
@@ -493,7 +586,7 @@ void SoundStitchProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
                 // a key is still held: back to it (gliding, in LEGATO / with slides)
                 const int back = held[(size_t) heldCount - 1];
                 if (mode == 2 || slide) { setGlide (*cur, (float) back, slide ? (inst.glideMs.load() > 0.0f ? inst.glideMs.load() : inst.slideMs.load()) : inst.glideMs.load()); cur->note = back; }
-                else { fadeOut (*cur, 0.004); startVoice (back, cur->vel, channel, false); }
+                else { if (! letRing (*cur, 0.004f * (float) sr)) fadeOut (*cur, 0.004); startVoice (back, cur->vel, channel, false); }
                 lastPitch = (float) back;
                 return;
             }
@@ -519,11 +612,13 @@ void SoundStitchProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
             if (! v.on() || v.buf == nullptr) continue;
             const auto& a = v.buf->audio;
             const int len = a.getNumSamples();
+            const juce::AudioBuffer<float>* real = nullptr;   // the tail as it really is, once it's made
+            if (v.job >= 0 && jobs[(size_t) v.job].state.load() == 2) real = jobs[(size_t) v.job].tail.get();
             const double rate = v.buf->sampleRate / sr;
             const float gain = v.vel * (1.0f + 0.4f * v.pressure);
             for (int i = from; i < to; ++i)
             {
-                if (v.pos > len - 1)
+                if (v.pos > len - 1 || (v.ringing && v.over >= 1.0f && real != nullptr && v.pos > real->getNumSamples() - 1))
                 {
                     if (v.preview && loop.load() && previewOn.load()) v.pos = 0;
                     else { v.stage = 0; break; }
@@ -534,7 +629,7 @@ void SoundStitchProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
                     case 1: v.level += 1.0f / aS; if (v.level >= 1.0f) { v.level = 1.0f; v.stage = 2; } break;
                     case 2: v.level -= (1.0f - sus) / dS; if (v.level <= sus) { v.level = sus; v.stage = 3; } break;
                     case 3: v.level = sus; break;
-                    default: v.level -= v.relStep; if (v.level <= 0.0f) { v.level = 0.0f; v.stage = 0; } break;
+                    default: v.level -= v.relStep; if (v.level <= 0.0f) { v.level = 0.0f; if (! v.ringing || v.stage == 5) v.stage = 0; } break;
                 }
                 if (v.stage == 0) break;
                 if (v.preview && v.stage < 4) v.level = 1.0f;   // (Preview: the sound as it is)
@@ -548,6 +643,21 @@ void SoundStitchProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
                 const int i0 = (int) v.pos;
                 const float frac = (float) (v.pos - i0);
                 const float g = gain * v.level;
+                if (v.ringing)
+                {
+                    if (real != nullptr && v.over < 1.0f) v.over = juce::jmin (1.0f, v.over + 1.0f / (0.012f * (float) sr));
+                    const float fade = v.stage == 5 ? v.level : v.ringLevel, now = v.stage == 5 ? v.level * v.dryAtCut : v.level;   // (cut while it rings: all of it fades)
+                    auto at = [&] (const juce::AudioBuffer<float>& b, int ch) { const int m = b.getNumSamples(), src = juce::jmin (ch, b.getNumChannels() - 1); if (i0 >= m) return 0.0f; const float s0 = b.getSample (src, i0), s1 = b.getSample (src, juce::jmin (m - 1, i0 + 1)); return s0 + (s1 - s0) * frac; };
+                    for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+                    {
+                        float o = 0.0f;
+                        if (v.over < 1.0f) o += (1.0f - v.over) * (at (a, ch) * now + at (v.buf->ringing, ch) * (fade - now));
+                        if (v.over > 0.0f && real != nullptr) o += v.over * at (*real, ch) * fade;
+                        buffer.addSample (ch, i, o * gain);
+                    }
+                    v.pos += speed;
+                    continue;
+                }
                 for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
                 {
                     const int src = juce::jmin (ch, a.getNumChannels() - 1);
@@ -556,6 +666,7 @@ void SoundStitchProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
                 }
                 v.pos += speed;
             }
+            if (! v.on()) giveBack (v);
         }
     };
 
