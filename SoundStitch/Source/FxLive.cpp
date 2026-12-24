@@ -91,25 +91,7 @@ void phaser (const std::vector<d>& v, d T)
 using Way = P (*) (d u, d l, d s, d t); struct Path_ { const char* n; Way f; d speed; };
 const Path_ ways[] {
 { "River", [] (d u, d l, d s, d) { return pt (-130 + 260 * u, (l - .5) * 116 - s * 46 * sm (u)); }, 1 },
-{ "Through the gate", [] (d u, d l, d s, d) { return pt (-130 + 260 * u, (l - .5) * 74 - s * 44 * sm (cl ((u - .44) / .12))); }, 1 },
-{ "Climbing lanes", [] (d u, d l, d s, d) { const d k = u * 5, st = floor (k) + sm (cl ((fr (k) - .7) / .3)); return pt (-130 + 260 * u, (l - .5) * 100 - s * 13 * (st - 2.2)); }, 1 },
-{ "Fan from one point", [] (d u, d l, d s, d) { const d r = 18 + 246 * u, th = (l - .5) * 1.0 - s * .62 * u; return pt (-134 + r * cos (th), r * sin (th)); }, 1 },
-{ "Spiral", [] (d u, d l, d s, d) { const d r = 8 + 118 * pow (u, .85), th = TAU * l + 3.4 * s * u + .6 * u; return pt (r * cos (th) * 1.12, r * sin (th) * .72); }, .8 },
-{ "Orbit", [] (d u, d l, d s, d) { const d r = 30 + 46 * l + 24 * s, th = TAU * u; return pt (r * cos (th) * 1.45, r * sin (th) * .80); }, .7 },
-{ "Helix", [] (d u, d l, d s, d t) { const d th = TAU * (u * (1.1 + 1.5 * s) + floor (l * 3) / 3 + t * .05), R0 = 34 + 12 * fr (l * 3); return pt (-130 + 260 * u, R0 * sin (th)); }, .9 },
-{ "Rising", [] (d u, d l, d s, d) { return pt (-124 + 248 * l + 52 * s * u, 76 - 152 * u); }, .9 },
-{ "Hour glass", [] (d u, d l, d s, d) { const d w = .16 + .84 * pow (abs (2 * u - 1), 1.4); return pt (-130 + 260 * u, (l - .5) * 126 * w - s * 34 * (u > .5 ? sm ((u - .5) * 2) : 0)); }, 1 },
-{ "Wave", [] (d u, d l, d s, d t) { return pt (-130 + 260 * u, (l - .5) * 52 + (16 + 16 * abs (s)) * sin (TAU * (u * (1.2 + 1.1 * s) - t * .06))); }, 1 },
-{ "Tunnel", [] (d u, d l, d s, d) { const d r = 5 + 150 * pow (u, 2.0), th = TAU * l + s * 1.6 * (1 - u); return pt (r * cos (th) * 1.1, r * sin (th) * .8 - 26 * s * (1 - u)); }, .8 },
-{ "Whirl round a stone", [] (d u, d l, d s, d) { const d x = -130 + 260 * u, y = (l - .5) * 122, r2 = x * x + y * y * 1.4 + 300; return pt (x, y + y * 1500 / r2 - s * 5200 / (r2 / 24 + 120)); }, 1 },
-{ "Folding fan", [] (d u, d l, d s, d) { const d th = (l - .5) * (1.9 + .9 * s) - 0.0, r = 20 + 128 * u; return pt (r * sin (th), 66 - r * cos (th) - 10 * s); }, .9 },
 { "Two rivers", [] (d u, d l, d s, d) { const d side = l < .5 ? -1 : 1, q = fr (l * 2) - .5; return pt (-130 + 260 * u, side * 34 + q * 40 - s * 26 * side * sm (u)); }, 1 },
-{ "Ladder", [] (d u, d l, d s, d) { const d row = floor (l * 9), q = fr (l * 9); return pt (-130 + 260 * u, -56 + 14 * row + 3 * (q - .5) - s * 7 * (row - 4) * .5 - s * 22); }, 1 },
-{ "Diagonal", [] (d u, d l, d s, d) { const d a1 = -s * .72, c = -150 + 300 * u, e = (l - .5) * 210; return pt (c * cos (a1) - e * sin (a1), c * sin (a1) + e * cos (a1)); }, 1 },
-{ "Drain", [] (d u, d l, d s, d) { const d w = 1 - u, r = 10 + 130 * pow (w, .8), th = TAU * l + (1.2 + 2.6 * abs (s)) * (s < 0 ? -1 : 1) * (1 - w) * 2; return pt (r * cos (th) * 1.1, r * sin (th) * .55 + 20 * (1 - w)); }, .7 },
-{ "Curtain", [] (d u, d l, d s, d t) { return pt (-126 + 252 * l + 15 * sin (TAU * (u * .8 + l * 2 - t * .05)) * (1 + abs (s)), -76 + 152 * (s < 0 ? u : 1 - u)); }, .8 },
-{ "Knot", [] (d u, d l, d s, d) { const d th = TAU * u, k = 2 + s * .5, r = 1 + (l - .5) * .28; return pt (96 * r * sin (th), 50 * r * sin (k * th + .4 * s)); }, .5 },
-{ "Breath", [] (d u, d l, d s, d t) { const d th = TAU * (l + u * .12), r = 40 + 30 * s + 13 * sin (TAU * (l * 3 + t * .08)) + 34 * (u - .5); return pt (r * cos (th) * 1.45, r * sin (th) * .92); }, .6 },
 };
 void bode (int k, const std::vector<d>& v, d T)
 {
@@ -158,7 +140,20 @@ void diffuserLook (int look, d fc, d res, d shape, d t)
     stk (line, 1 - .35 * many, 1.7 - .8 * many, 1, many < .4);
 }
 
-// ---- Distortion: flames. DRIVE makes them jagged, TONE takes the colour out, MIX sets how fast they move ----
+// ---- Bode, Left down, right up: a waterfall on the left, a fountain on the right. The left side goes down, the right side up, and they never run into one thing ----
+P fallAndRise (d u, d l, d sd, d s, d sp, d t) { const d w = 1 + (.6 + 2.2 * s) * pow (cl ((u - .48) / .52), 1.7); return pt (sd * (60 + 8 * sp) + (l - .5) * 52 * w + 2 * sin (TAU * (u * 2 + l * 3 - t * .1)), sd * (78 - 156 * u)); }
+void bodeOpposite (const std::vector<d>& v, d T)
+{
+    const d s0 = abs (v[0] - .5) * 2, sp = v[1], bl = v[2], fb = v[3] * .82, m = v[4], gap = mix (.022, .15, v[5]), dr = v[6]; const d L0 = mix (.012 + .045 * s0, .20, bl); const int n = 170;
+    for (int i = 0; i < n; ++i)
+    {
+        const d sd = i & 1 ? 1 : -1, l = hs (i * 1.7 + 3), u0 = fr (hs (i + 40) + T * .16 * 1.0 * (.75 + .5 * hs (i + 9))), wet = cl ((m - hs (i + 77)) * 9 + .5 * (m > .02)), size = .8 + 1.1 * hs (i + 5), s = cl (s0 + dr * .7 * sin (TAU * (T * .35 + u0 + l)), 0, 1.5);
+        auto trail = [&] (d u1, d ss_, d len, d al, d wd, int white) { const int q = 7; P a1; for (int j = 0; j <= q; ++j) { const d u = u1 - len * (1 - (d) j / q); const P z = fallAndRise (cl (u, -.05, 1.05), l, sd, ss_, sp, T); if (j && u > 0 && u < 1) ln (a1.x, a1.y, z.x, z.y, al * (.12 + .88 * j / q) * sin (PI * cl (u * 1.02)) * 1.25, wd, white); a1 = z; } dt (a1.x, a1.y, wd * .62, al * sin (PI * cl (u1)) * (1 - .55 * bl), white); };
+        if (wet < 1) { const P z = fallAndRise (hs (i + 40), l, sd, 0, 0, 0); dt (z.x, z.y, .9 * size, .38 * (1 - wet), 1); }   // the sound as it was: it stands still
+        if (wet > 0) { const int soft = 1 + (int) (3.99 * bl); for (int b = 0; b < soft; ++b) { const d off = soft == 1 ? 0 : (b - (soft - 1) / 2.0) * .055 * bl; trail (u0 + off * .5, s + off, L0, wet * (b ? .42 : .95) * (1 - .25 * bl), size * (1 + .5 * bl), i % 9 == 0 && b == 0); } for (int r = 1; r < 6; ++r) { const d al = pow (fb, r); if (al < .05) break; trail (u0 - gap * r, s * (1 + .5 * r), L0 * .8, wet * al * .8, size * .85, 0); } }
+    }
+}
+// ---- Distortion: a picture for each mode. DRIVE does to it what the mode does to the sound, TONE takes the colour out, MIX sets how fast it moves (never fast) ----
 d D = 0;
 // one value per step in x that changes into another as t goes on: with corners (J) or smooth (Sm). wrap: comes round again after so many steps
 d node (d i, d t, d s, int wrap) { if (wrap) i = i - wrap * floor (i / wrap); const d it = floor (t), f = sm (cl ((t - it - .15) / .7)); return mix (hs (i * 1.31 + it * 7.77 + s * 17.7), hs (i * 1.31 + (it + 1) * 7.77 + s * 17.7), f) * 2 - 1; }
@@ -167,11 +162,21 @@ d rough (d x, d t, d s) { return mix (Sm (x * .8, t, s) * .85, J (x * 1.1, t, s)
 d tongue (d x, d t, d s, int wrap = 0) { return mix (.5 + .5 * Sm (x, t, s, wrap), .78 * pow (abs (J (x * 2, t, s, wrap * 2)), .75) + .30 * abs (J (x * 5, t * 1.3, s + 2, wrap * 5)), .9 * D) * .75 + .25 * (.5 + .5 * sin (t * 1.4 + (wrap ? 0 : x))); }
 d spike (d x, d t, d s, int wrap = 0) { return mix (.35 + .35 * Sm (x * .5, t, s, wrap / 2), pow (.5 + .5 * J (x * 1.4, t, s, wrap ? (int) (wrap * 1.4) : 0), 4.5) * 2.1 + .05, D); }
 template <class Fn> void full (Fn f, d base, juce::Colour c, int n = 260) { juce::Path q; q.startNewSubPath (pt (-124, base)); for (int i = 0; i <= n; ++i) q.lineTo (pt (-124 + 248.0 * i / n, f ((d) i / n))); q.lineTo (pt (124, base)); q.closeSubPath(); G->setColour (c); G->fillPath (q); }
-void distortion (const std::vector<d>& v, d T)
+d T = 0;
+juce::Colour shade (d v) { return v < 1 ? juce::Colour (0xff08080a).interpolatedWith (col, (float) cl (v)) : col.interpolatedWith (juce::Colours::white, (float) cl (v - 1)); }
+d hump (d u) { return pow (sin (PI * cl (u, .001, .999)), .55); }
+d folded (d v) { v = fr (v / 2) * 2; return v > 1 ? 2 - v : v; }                       // over the top it comes back down
+struct ModeLook { const char* n; void (*f)(); }; const ModeLook modeLooks[] {
+{ "Tube: Flames", [] { for (int k = 0; k < 4; ++k) { const d H = 104 - 22 * k; auto f = [=] (d u) { const d x = u * (7 + k), e = pow (sin (PI * u), .6); const d soft = .5 + .5 * Sm (x + sin (T + k), 0, k + 2), fat = pow (abs (sin (x * 1.35 + 1.2 * Sm (x * .5, T * .8, k) + T * .5 + k)), .55) * (.55 + .5 * abs (Sm (x * .8, T * .9 + k * .3, 0))); return 72 - H * e * (.25 + .85 * (mix (soft, fat, D * .9) * .7 + .3 * (.5 + .5 * sin (T * 2 + x)))); }; full (f, 72, C (.13 + .13 * k, k == 3), 300); plt (-124, 124, f, .5 + .16 * k, 1.1 + .3 * k, k == 3, 340, false); } } },
+{ "Hard: Ranges passing by", [] { for (int k = 0; k < 5; ++k) { const d z = k / 4.0, y0 = -14 + 74 * z, sp = .35 + 1.5 * z, A0 = 13 + 25 * z, top = mix (3, .34, pow (D, .6)); auto f = [=] (d u) { const d v = (.35 + mix (Sm (u * (5 - 2.2 * z) * .8 + T * sp * .8, 0, k) * .9, J (u * (5 - 2.2 * z) * 1.3 + T * sp * 1.3, 0, k) * 1.5, D)) * (1 + .5 * D); return y0 - A0 * cl (v, -top - .1, top + .28); }; full (f, 72, juce::Colours::black, 420); full (f, 72, C (.10 + .24 * z, 0), 420); plt (-124, 124, f, .3 + .7 * z, .9 + 1.2 * z, k == 3, 640, false); } } },
+{ "Diode: Spikes rolling in", [] { const int nr = 13; const d q0 = T * .6; for (int j = 0; j <= nr; ++j) { const d v = (j + fr (q0)) / nr, id = j - floor (q0), y0 = -36 + 118 * pow (v, 1.7), on = cl (v * 7), H = (7 + 52 * pow (v, 1.4)) * (.45 + .75 * D); auto f = [=] (d u) { return y0 - H * spike ((u - .5) * mix (38, 19, v) + 60, T * .35, id); }; full (f, y0 + 26 * v + 8, juce::Colours::black, 320); plt (-124, 124, f, on * (.25 + .75 * v), .7 + 1.4 * v, (int) abs (id) % 5 == 2, 420, false); } } },
+{ "Fold: Fire falling", [] { for (int k = 0; k < 4; ++k) { const d H = 74 - 13 * k; auto f = [=] (d u) { const d x = u * (6.5 + k), v = .35 + .65 * (.5 + .5 * Sm (x, T * 1.3 + k * .4, k + 2)) + .25 * (.5 + .5 * sin (T * 1.6 + x)); return -72 + H * (.16 + 1.25 * folded (v * (.62 + 3.1 * D))) * (.6 + .4 * hump (u)); }; full (f, -72, C (.13 + .15 * k, 0), 420); plt (-124, 124, f, .5 + .16 * k, 1.1 + .3 * k, k == 3, 520, false); } } },
+{ "Rectify: Paper flames", [] { for (int k = 0; k < 6; ++k) { const d H = 128 - 19 * k; auto f = [=] (d u) { return 74 - H * hump (u * .9 + .05) * (.28 + .78 * tongue (u * (5 + .7 * k), T * 1.2 + k * .35, k + 2)); }; full (f, 74, shade (.16 + .27 * k + (k == 5 ? .5 : 0)), 300); } } },
+};
+void distortion (const std::vector<d>& v, d t, int mode)
 {
-    const auto keep = col; col = keep.withMultipliedSaturation ((float) mix (.08, 1, pow (v[1], .8))).withMultipliedBrightness ((float) mix (.55, 1, v[1])); D = v[0];
-    { for (int k = 0; k < 4; ++k) { const d H = 104 - 22 * k; auto f = [=] (d u) { const d x = u * (7 + k), e = pow (sin (PI * u), .6), b = mix (.5 + .5 * Sm (x + sin (T + k), 0, k + 2), pow (abs (J (x * 1.9 + k * 3, T * 1.9 + k * .3, 0)), .8), D * .85) * .7 + .3 * (.5 + .5 * sin (T * 2 + x)); return 72 - H * e * (.25 + .85 * b); }; full (f, 72, C (.13 + .13 * k, k == 3), 300); plt (-124, 124, f, .5 + .16 * k, 1.1 + .3 * k, k == 3, 340, false); } }
-    col = keep;
+    const auto keep = col; col = keep.withMultipliedSaturation ((float) mix (.08, 1, pow (v[1], .8))).withMultipliedBrightness ((float) mix (.55, 1, v[1])); D = v[0]; T = t;
+    modeLooks[juce::jlimit (0, 4, mode)].f(); col = keep;
 }
 }
 }
@@ -260,7 +265,7 @@ std::vector<double> liveValues (const Effect& e)
     const auto& t = e.type;
     if (t == "Compressor") return { nrm (e, 0), std::sqrt (juce::jlimit (0.0, 1.0, (e.p (1) - 1.0) / 19.0)), nrm (e, 2) };
     if (t == "Phaser") return { nrm (e, 0), nrm (e, 1), nrm (e, 2), e.mode == 1 ? 1.0 : 0.0 };
-    if (t == "Bode") return { nrm (e, 0), nrm (e, 1) * (e.mode == 1 ? 1.0 : 0.4), nrm (e, 3), nrm (e, 5), nrm (e, 2), nrm (e, 4), nrm (e, 6), e.mode == 2 ? 1.0 : 0.0 };
+    if (t == "Bode") return { nrm (e, 0), nrm (e, 1) * (e.mode == 0 ? 0.4 : 1.0), nrm (e, 3), nrm (e, 5), nrm (e, 2), nrm (e, 4), nrm (e, 6), e.mode == 2 ? 1.0 : 0.0 };
     if (t == "Delay") return { juce::jlimit (0.03, 4.0, e.p (0) * 0.001), e.p (1), e.p (2), e.mode == 1 ? 1.0 : 0.0 };
     if (t == "Reverb") return { nrm (e, 2), nrm (e, 1), nrm (e, 0), juce::jlimit (0.0, 1.5, e.p (3) / 500.0), nrm (e, 4), nrm (e, 5), nrm (e, 6), nrm (e, 7), nrm (e, 8), nrm (e, 9), e.mode < 3 ? e.p (10) : 0.0 };
     if (diffuses (e)) return { nrm (e, 0), e.p (1), e.p (3) };
@@ -272,6 +277,7 @@ double liveSpeed (const Effect& e)
     if (t == "Chorus") return e.p (0);
     if (t == "Flanger") return 0.08 + 0.8 * e.p (0);
     if (t == "Phaser") return 0.9 * e.p (0);
+    if (t == "Bode" && e.mode == 2) return 0.10 + 3.0 * std::abs (nrm (e, 0) - 0.5);
     if (t == "Distortion") { const double m = nrm (e, 2); return 0.22 + 1.25 * m * m; }
     if (t == "Reverb") { const double q = e.mode == 3 ? nrm (e, 9) : nrm (e, 5); return e.mode < 3 && e.p (10) > 0.5f ? 0.0 : e.mode == 3 ? 0.15 + 4.5 * q * q : 0.4 + 3.2 * q * q; }
     return t == "Filter" ? 0.25 : 1.0;
@@ -292,13 +298,13 @@ void drawLive (juce::Graphics& g, juce::Rectangle<float> box, const juce::String
     g.addTransform (juce::AffineTransform::scale (juce::jmax (box.getHeight() / 138.0f, box.getWidth() / 246.0f)).translated (box.getCentreX(), box.getCentreY()));
     G = &g; col = colour; const auto& v = l.v; const double T = l.T;
     if (type == "Saturation") saturation (v, T, 0);
-    else if (type == "Distortion") distortion (v, T + 3);
+    else if (type == "Distortion") distortion (v, T + 3, l.mode);
     else if (type == "Compressor") compressor (v, T);
     else if (type == "Hyper / Dimension") hyper (v, T);
     else if (type == "Chorus") chorus (v, T);
     else if (type == "Flanger") flanger (v, T);
     else if (type == "Phaser") phaser (v, T);
-    else if (type == "Bode") bode (l.mode == 1 ? 13 : l.mode == 2 ? 6 : 0, v, T);
+    else if (type == "Bode") { if (l.mode == 2) bodeOpposite (v, T); else bode (l.mode == 1 ? 1 : 0, v, T); }
     else if (type == "Convolve") convolve (v, T, 3.3);
     else if (type == "Delay") delayTiles (v[3] > 0.5, l.age[0], v[0], v[1], v[2]);
     else if (type == "Filter") diffuserLook (1, 20.0 * std::pow (1000.0, v[0]), v[1], v[2], T);

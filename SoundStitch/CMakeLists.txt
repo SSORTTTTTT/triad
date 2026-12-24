@@ -34,7 +34,7 @@ set_target_properties(SoundStitchFonts PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 set(SS_ENGINE_SOURCES Source/Effects.cpp Source/Verb.cpp Source/Filters.cpp Source/Engine.cpp)
 set(SS_UI_SOURCES Source/Triad/Look.cpp Source/Triad/Theme.cpp Source/Triad/Settings.cpp
-    Source/Ui.cpp Source/NightIcons.cpp Source/FxArt.cpp Source/FxEditor.cpp Source/FxLive.cpp Source/Panels.cpp Source/PluginEditor.cpp Source/PluginProcessor.cpp Source/MacKeysOther.cpp)
+    Source/Ui.cpp Source/NightIcons.cpp Source/FxArt.cpp Source/FxEditor.cpp Source/FxLive.cpp Source/FxViews.cpp Source/Panels.cpp Source/PluginEditor.cpp Source/PluginProcessor.cpp Source/MacKeysOther.cpp)
 if(APPLE)
     list(APPEND SS_UI_SOURCES Source/MacKeys.mm)
     set_source_files_properties(Source/MacKeys.mm PROPERTIES LANGUAGE CXX COMPILE_OPTIONS "-xobjective-c++")
@@ -68,7 +68,7 @@ if(SS_BUILD_TESTS)
         target_sources(SoundStitchTests PRIVATE Tests/V11Engine.cpp Tests/V12Engine.cpp Source/PluginProcessor.cpp ${SS_ENGINE_SOURCES})
         target_compile_definitions(SoundStitchTests PUBLIC SS_ENGINE_ONLY=1)
     else()
-        target_sources(SoundStitchTests PRIVATE Tests/Tests.cpp Tests/V11Engine.cpp Tests/V12Engine.cpp Tests/V11Ui.cpp Tests/fxideas/a1.cpp Tests/fxideas/a2.cpp Tests/fxideas/a3.cpp Tests/fxideas/a4.cpp Tests/fxideas/b1.cpp Tests/fxideas/b2.cpp Tests/fxideas/b3.cpp Tests/fxideas/c1.cpp Tests/fxideas/d1.cpp Tests/fxideas/page.cpp Tests/fxideas/rain.cpp Tests/fxideas/verb12.cpp Tests/fxideas/v12common.cpp Tests/fxideas/v12anim.cpp Tests/fxideas/v12verb.cpp Tests/fxideas/v12page.cpp Tests/fxideas/v12dist.cpp Tests/fxideas/v12light.cpp Tests/fxideas/v12react.cpp Tests/fxideas/v12multi.cpp Tests/fxideas/v12rooms.cpp Tests/fxideas/v12fire.cpp Tests/fxideas/main.cpp ${SS_ENGINE_SOURCES} ${SS_UI_SOURCES})
+        target_sources(SoundStitchTests PRIVATE Tests/Tests.cpp Tests/V11Engine.cpp Tests/V12Engine.cpp Tests/V11Ui.cpp Tests/V12Ui.cpp Tests/fxideas/a1.cpp Tests/fxideas/a2.cpp Tests/fxideas/a3.cpp Tests/fxideas/a4.cpp Tests/fxideas/b1.cpp Tests/fxideas/b2.cpp Tests/fxideas/b3.cpp Tests/fxideas/c1.cpp Tests/fxideas/d1.cpp Tests/fxideas/page.cpp Tests/fxideas/rain.cpp Tests/fxideas/verb12.cpp Tests/fxideas/v12common.cpp Tests/fxideas/v12anim.cpp Tests/fxideas/v12verb.cpp Tests/fxideas/v12page.cpp Tests/fxideas/v12dist.cpp Tests/fxideas/v12light.cpp Tests/fxideas/v12react.cpp Tests/fxideas/v12multi.cpp Tests/fxideas/v12rooms.cpp Tests/fxideas/v12fire.cpp Tests/fxideas/v12modes.cpp Tests/fxideas/v12modes2.cpp Tests/fxideas/main.cpp ${SS_ENGINE_SOURCES} ${SS_UI_SOURCES})
     endif()
     target_include_directories(SoundStitchTests PRIVATE Source Source/Triad)
     target_compile_definitions(SoundStitchTests PUBLIC ${SS_DEFS} SS_TESTS=1 JUCE_MODAL_LOOPS_PERMITTED=1 JucePlugin_Name="Sound Stitch"

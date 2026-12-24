@@ -478,6 +478,15 @@ void ArcKnob::paintLook (juce::Graphics& g)
         const float rr = ring * (1.0f + 0.1f * hv);
         const auto lit = colour.brighter (0.25f), W = juce::Colours::white;
         const float a0_ = getRotaryParameters().startAngleRadians, a1_ = getRotaryParameters().endAngleRadians;
+        if (beside)
+        {
+            const juce::Point<float> c_ (r.getX() + ring * 1.75f + 2.0f, m.y); const float tx = c_.x + ring * 1.75f + 8.0f;
+            nightui::drawKnob (g, c_, rr, (float) valueToProportionOfLength (getValue()), colour, hv, a0_, a1_);
+            g.setColour (lit); g.setFont (body (15.0f, true)); g.drawText (name, juce::Rectangle<float> (tx, m.y - 21.0f, r.getRight() - tx, 20.0f), juce::Justification::centredLeft);
+            valueArea = juce::Rectangle<float> (tx, m.y + 1.0f, r.getRight() - tx, 20.0f); if (typing != nullptr) return;
+            g.setColour (W.withAlpha (0.92f)); g.setFont (body (13.0f, true)); g.drawText (value, valueArea, juce::Justification::centredLeft);
+            return;
+        }
         nightui::drawKnob (g, m, rr, (float) valueToProportionOfLength (getValue()), colour, juce::jmax (hv, leading ? 0.6f : 0.0f), a0_, a1_);
         g.setColour (W.withAlpha (leading ? 0.95f : 0.6f + 0.35f * hv)); g.setFont (body (leading ? 13.5f : 12.5f, leading));
         g.drawText (name, juce::Rectangle<float> (r.getWidth() + 20.0f, 18.0f).withCentre ({ m.x, m.y - ring - 23.0f }), juce::Justification::centred);
@@ -485,6 +494,11 @@ void ArcKnob::paintLook (juce::Graphics& g)
         if (typing != nullptr) return;
         g.setColour (W.withAlpha (0.92f).interpolatedWith (lit, leading ? 1.0f : hv)); g.setFont (body (13.0f + 0.8f * hv, true));
         g.drawText (value, valueArea, juce::Justification::centred);
+        if (onCaret)
+        {
+            const float x = m.x + juce::GlyphArrangement::getStringWidth (body (13.0f + 0.8f * hv, true), value) * 0.5f + 10.0f, y = valueArea.getCentreY() + 0.5f; juce::Path q; q.startNewSubPath (x - 4.0f, y - 2.0f); q.lineTo (x, y + 2.4f); q.lineTo (x + 4.0f, y - 2.0f);
+            g.setColour (W.withAlpha (0.55f + 0.45f * hv)); g.strokePath (q, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        }
         return;
     }
     if (compact)
@@ -578,6 +592,7 @@ void ArcKnob::mouseUp (const juce::MouseEvent& e) { juce::Slider::mouseUp (e); i
 void ArcKnob::mouseDown (const juce::MouseEvent& e)
 {
     if (e.mods.isPopupMenu()) { startTyping(); return; }
+    if (onCaret && large && night() && valueArea.expanded (0.0f, 4.0f).contains (e.position) && e.position.x > valueArea.getCentreX()) { onCaret(); return; }   // (the caret, and the half of the value next to it)
     juce::Slider::mouseDown (e);
 }
 void ArcKnob::startTyping()
@@ -627,7 +642,7 @@ void ArcKnob::finishTyping (bool apply)
     if (txt.endsWith ("k") || txt.endsWith ("khz")) v *= 1000.0;
     setValue (juce::jlimit (getMinimum(), getMaximum(), v), juce::sendNotificationSync);
 }
-void ArcKnob::mouseDoubleClick (const juce::MouseEvent&) { if (onReset) onReset(); else setValue (defaultValue, juce::sendNotificationSync); }
+void ArcKnob::mouseDoubleClick (const juce::MouseEvent& e) { if (onCaret && large && night() && valueArea.expanded (6.0f).contains (e.position)) { onCaret(); return; } if (onReset) onReset(); else setValue (defaultValue, juce::sendNotificationSync); }
 
 // ---- FlatButton -------------------------------------------------------------------------------------------------------------
 FlatButton::FlatButton (const juce::String& t, juce::Colour c) : juce::Button (t), litColour (c)

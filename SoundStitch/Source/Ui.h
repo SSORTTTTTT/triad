@@ -147,6 +147,8 @@ public:
     bool large = false;              // night, the effect page: a big ring, the name over it and the value under it
     float ring = 27.0f;              // ...and that ring's radius
     bool leading = false;            // ...the effect's main knob: its name and value always lit
+    bool beside = false;             // V12: name and value on the right of the ring (Multiband's three gains)
+    std::function<void()> onCaret;   // V12: a time: the little caret by its value (or a double-click on it) opens the note values
     Ease hover { [this] { repaint(); } };
     bool compact = false;            // the looks' small form: the ring on the left, name and value beside it
     bool heldForTests = false;       // (the tests: behave as if a hand is on it, like a mouse drag)

@@ -46,6 +46,8 @@ int reacts (const juce::File& out, const juce::String& what);
 int multis (const juce::File& out, const juce::String& what);
 int rooms (const juce::File& out, const juce::String& what);
 int fires (const juce::File& out, const juce::String& what);
+int distModes (const juce::File& out, const juce::String& what);
+int distModes2 (const juce::File& out, const juce::String& what, int no);
 void delayTiles (bool pingPong, d age, d period, d feedback, d mixv);
 int lights (const juce::File& out, const juce::String& what);
 void poolFloor (d size, d time, d bright, d flash);

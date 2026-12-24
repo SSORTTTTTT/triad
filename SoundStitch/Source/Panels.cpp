@@ -282,6 +282,7 @@ void ChainView::showAddMenu()
     for (int i = 0; i < (int) list.size(); ++i)
     {
         if (i == 10) m.addColumnBreak();
+        if (inBand && list[(size_t) i].name.startsWith ("Splitter")) continue;
         if (night()) { m.addCustomItem (i + 1, std::make_unique<FxMenuItem> (list[(size_t) i], colour), nullptr, list[(size_t) i].name); continue; }
         triad::ui::addItemWithRight (m, i + 1, list[(size_t) i].name, list[(size_t) i].description);
     }
@@ -318,9 +319,112 @@ void ChainView::moveEffect (int from, int to)
 }
 
 // ---- EffectCard ------------------------------------------------------------------------------------------------------------------
+// V12: a band of the splitter: its name and range, Mute and Solo, its effects with a plus under them, its level
+struct EffectCard::Lane final : public juce::Component
+{
+    Lane (EffectCard& o, int b, juce::Colour c) : owner (o), band (b), tint (c), view (o.ctx, [&o, b]() -> Chain* { auto* sp = dynamic_cast<SplitterEffect*> (o.effect()); return sp != nullptr ? &sp->bandChains[(size_t) b] : nullptr; }, c),
+                                                  level ("Level", [] (double v) { return (v > 0.05 ? "+" : "") + juce::String (v, 1) + " dB"; })
+    {
+        view.plainRows = true; view.inBand = true; view.showSelection = false; view.onUserSelect = [this] { owner.openPop (band, view.selected); }; addAndMakeVisible (view); view.rebuild();
+        for (auto* q : { &mute, &solo }) { q->leftAlign = true; q->textSize = 12.0f; q->litColour = tint; addAndMakeVisible (*q); }
+        mute.onClick = [this] { if (auto* s = splitter()) { owner.ctx.edit ([s, this] (Settings&) { auto& m = s->mute[(size_t) band]; m = ! m; }); sync(); owner.refreshPictures(); } };
+        solo.onClick = [this] { if (auto* s = splitter()) { owner.ctx.edit ([s, this] (Settings&) { auto& m = s->solo[(size_t) band]; m = ! m; }); sync(); owner.refreshPictures(); } };
+        level.showText = false; level.colour = tint; level.setRange (-24.0, 12.0, 0.1); level.defaultValue = 0.0; level.onValueChange = [this] { const float v = (float) level.getValue(); if (auto* s = splitter()) owner.ctx.edit ([s, v, this] (Settings&) { s->bandLevelDb[(size_t) band] = v; }); repaint(); }; addAndMakeVisible (level);
+        sync();
+    }
+    SplitterEffect* splitter() const { return dynamic_cast<SplitterEffect*> (owner.effect()); }
+    void sync()
+    {
+        auto* s = splitter(); if (s == nullptr) return;
+        mute.lit = s->mute[(size_t) band]; solo.lit = s->solo[(size_t) band]; mute.repaint(); solo.repaint(); if (! level.isMouseButtonDown()) level.setValue (s->bandLevelDb[(size_t) band], juce::dontSendNotification);
+        if (const auto now = chainSignature (&s->bandChains[(size_t) band]) + juce::String::toHexString ((juce::pointer_sized_int) (s->bandChains[(size_t) band].effects.empty() ? nullptr : s->bandChains[(size_t) band].effects.front().get())); now != was) { was = now; view.rebuild(); }
+        repaint();
+    }
+    void paint (juce::Graphics& g) override
+    {
+        auto* s = splitter(); if (s == nullptr) return;
+        const int nb = s->numBands(); const float w = (float) getWidth(), h = (float) getHeight(); const char* n3[] { "Low", "Mid", "High" }; const char* n2[] { "Low", "High" };
+        g.setColour (tint.withAlpha (0.8f)); g.fillRoundedRectangle (0.0f, 0.0f, w, 2.2f, 1.1f); g.setColour (tint.brighter (0.2f)); g.setFont (body (15.0f, true)); g.drawText (nb == 3 ? n3[band] : n2[band], juce::Rectangle<float> (2, 9, 60, 22), juce::Justification::centredLeft, false);
+        const double f1 = s->crossover (0), f2 = s->crossover (1); const juce::String range = band == 0 ? "20 Hz - " + formatHz (f1) : band == nb - 1 ? formatHz (nb == 3 ? f2 : f1) + " - 20 kHz" : formatHz (f1) + " - " + formatHz (f2);
+        g.setColour (juce::Colours::white.withAlpha (0.5f)); g.setFont (body (12.0f)); g.drawText (range, juce::Rectangle<float> (48, 9, 170, 22), juce::Justification::centredLeft, false);
+        g.setColour (juce::Colours::white.withAlpha (0.85f)); g.setFont (body (12.0f, true)); g.drawText (level.format (level.getValue()), juce::Rectangle<float> (w - 64, h - 22, 62, 20), juce::Justification::centredRight, false);
+    }
+    void resized() override { const int w = getWidth(), h = getHeight(); solo.setBounds (w - 36, 9, 34, 22); mute.setBounds (w - 78, 9, 36, 22); level.setBounds (0, h - 24, w - 72, 24); view.setBounds (-6, 34, w + 6, h - 34 - 26); }
+    EffectCard& owner; int band; juce::Colour tint; ChainView view; Fader level; FlatButton mute { "Mute" }, solo { "Solo" }; juce::String was;
+};
+// Utility: one side as it is, or turned over. The little wave turns with it
+struct EffectCard::FlipSwitch final : public juce::Button
+{
+    FlipSwitch (const juce::String& n, juce::Colour c) : juce::Button (n), side (n), colour (c) { setMouseCursor (juce::MouseCursor::PointingHandCursor); }
+    void paintButton (juce::Graphics& g, bool over, bool) override
+    {
+        turn.to (on ? 1.0f : 0.0f); const auto r = getLocalBounds().toFloat(); const auto m = r.getCentre(); const float k = 1.0f - 2.0f * turn.shaped(); const auto W = juce::Colours::white; const auto c = W.withAlpha (over ? 0.8f : 0.55f).interpolatedWith (colour.brighter (0.25f), turn.shaped());
+        juce::Path q; for (int i = 0; i <= 40; ++i) { const float u = (float) i / 40.0f; const juce::Point<float> z (m.x + (u - 0.5f) * 48.0f, m.y - k * 12.0f * std::sin (juce::MathConstants<float>::twoPi * u)); if (i) q.lineTo (z); else q.startNewSubPath (z); }
+        g.setColour (W.withAlpha (0.18f)); g.fillRect (m.x - 24.0f, m.y - 0.5f, 48.0f, 1.0f); g.setColour (c); g.strokePath (q, juce::PathStrokeType (2.3f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.setColour (W.withAlpha (over ? 0.95f : 0.6f)); g.setFont (body (13.0f)); g.drawText (side, r.withHeight (18.0f).withY (m.y - 47.0f), juce::Justification::centred, false); g.setColour (on ? colour.brighter (0.25f) : W.withAlpha (0.92f)); g.setFont (body (13.0f, true)); g.drawText (on ? "Flipped" : "Normal", r.withHeight (18.0f).withY (m.y + 29.0f), juce::Justification::centred, false);
+    }
+    juce::String side; juce::Colour colour; bool on = false; Ease turn { [this] { repaint(); } };
+};
+struct EffectCard::Dim final : public juce::Component { std::function<void()> onClick; void paint (juce::Graphics& g) override { g.setColour (juce::Colours::black.withAlpha (0.5f)); g.fillRoundedRectangle (getLocalBounds().toFloat(), 14.0f); } void mouseUp (const juce::MouseEvent&) override { if (onClick) onClick(); } };
+EffectCard::~EffectCard() = default;
+bool EffectCard::wantsRoom() const { auto* e = effect(); return e != nullptr && (e->isSplitter() || e->isEq() || e->type == "Waveshaper"); }
+std::vector<ArcKnob*> EffectCard::usedKnobs() { std::vector<ArcKnob*> v; auto* e = effect(); for (size_t i = 0; i < knobs.size(); ++i) if (e != nullptr && (i >= knobParam.size() || e->knobUsed (knobParam[i]))) v.push_back (knobs[i].get()); return v; }
+juce::String EffectCard::laneSignature() const { auto* e = effect(); return e == nullptr || ! e->isSplitter() ? juce::String() : juce::String::toHexString ((juce::pointer_sized_int) e) + juce::String (static_cast<SplitterEffect*> (e)->numBands()); }
+void EffectCard::closePop() { if (pop == nullptr) return; popBand = -1; dimmer->setVisible (false); juce::Component::SafePointer<EffectCard> me (this); pop->setVisible (false); juce::MessageManager::callAsync ([me] { if (me != nullptr && me->popBand < 0) me->pop = nullptr; }); }
+void EffectCard::openPop (int band, int i)
+{
+    auto* sp = dynamic_cast<SplitterEffect*> (effect()); if (sp == nullptr || i < 0 || i >= (int) sp->bandChains[(size_t) band].effects.size()) { closePop(); return; }
+    const auto tint = bandTint (band, sp->numBands(), colour); const char* n3[] { "Low", "Mid", "High" }; const char* n2[] { "Low", "High" };
+    if (dimmer == nullptr) { dimmer = std::make_unique<Dim>(); dimmer->onClick = [this] { closePop(); }; addAndMakeVisible (*dimmer); }
+    pop = std::make_unique<EffectCard> (ctx, tint); popBand = band; pop->popped = true; pop->onPage = true; pop->soundName = sp->numBands() == 3 ? n3[band] : n2[band]; pop->soundIn = soundIn; pop->soundRate = soundRate; pop->onClose = [this] { closePop(); }; pop->onLayoutChanged = [this] { if (pop != nullptr) pop->resized(); refreshPictures(); };
+    addAndMakeVisible (*pop); dimmer->setVisible (true); resizedNight(); dimmer->toFront (false); pop->toFront (false); pop->show (&sp->bandChains[(size_t) band], i); pop->resized();
+}
+void EffectCard::setBandCount (int n)
+{
+    auto* old = dynamic_cast<SplitterEffect*> (effect()); if (old == nullptr || old->numBands() == n) return;
+    closePop(); lanes.clear();
+    ctx.edit ([&] (Settings&)
+    {
+        auto fresh = createEffect (n == 3 ? "Splitter L/M/H" : "Splitter L/H"); auto& f = static_cast<SplitterEffect&> (*fresh); f.on = old->on; f.mode = old->mode; f.params[0].value = n == 3 ? juce::jmin (old->crossover (0), 400.0f) : old->crossover (0); if (n == 3) f.params[1].value = 1500.0f;
+        const int a = n == 3 ? 2 : 1, b = n == 3 ? 1 : 2; f.bandChains[0] = old->bandChains[0]; f.bandChains[(size_t) a] = old->bandChains[(size_t) b]; f.bandLevelDb[0] = old->bandLevelDb[0]; f.bandLevelDb[(size_t) a] = old->bandLevelDb[(size_t) b]; f.mute[0] = old->mute[0]; f.mute[(size_t) a] = old->mute[(size_t) b]; f.solo[0] = old->solo[0]; f.solo[(size_t) a] = old->solo[(size_t) b];
+        if (n == 2) for (auto& e : old->bandChains[1].effects) f.bandChains[1].effects.push_back (e->clone());   // (the middle band's effects go on in the high one)
+        chain->effects[(size_t) index] = std::move (fresh);
+    });
+    build(); if (onLayoutChanged) onLayoutChanged();
+}
+void EffectCard::timePicked (int param)
+{
+    auto* e = effect(); if (e == nullptr || param >= (int) e->params.size()) return; ArcKnob* k = nullptr; for (size_t i = 0; i < knobParam.size(); ++i) if (knobParam[i] == param) k = knobs[i].get(); if (k == nullptr) return;
+    juce::Component::SafePointer<EffectCard> me (this);
+    showNoteMenu (*k, e->params[(size_t) param], colour, ctx.proc.getBpm(), [me, param] (int note)
+    {
+        auto* fx = me != nullptr ? me->effect() : nullptr; if (fx == nullptr || param >= (int) fx->params.size()) return;
+        me->ctx.edit ([&] (Settings&) { auto& q = fx->params[(size_t) param]; q.note = note; if (note == 0) q.value = juce::jlimit (q.min, q.max, q.value); else q.followTempo (me->ctx.proc.getBpm()); });
+        me->refreshPictures(); for (auto& kk : me->knobs) { kk->updateText(); kk->repaint(); }
+    });
+}
 EffectCard::EffectCard (Context& c, juce::Colour col) : colour (col), ctx (c)
 {
-    for (auto* p : std::initializer_list<juce::Component*> { &anim, &wave, &splitGraph }) addChildComponent (*p);
+    for (auto* p : std::initializer_list<juce::Component*> { &anim, &wave, &splitGraph, &bands, &splitView, &shaper, &shapes, &eqView, &modeWords, &bandWords, &snapWord, &alikeWord, &flipWord, &resetWord, &closeWord }) addChildComponent (*p);
+    anim.notesPlayed = [this] { return ctx.proc.notesPlayed.load(); };
+    for (auto* v : std::initializer_list<LiveView*> { &bands, &splitView, &shaper, &eqView })
+    {
+        v->playing = [this] { return ctx.proc.getPlayPosition(); };
+        v->edit = [this] (const std::function<void()>& f) { ctx.edit ([&f] (Settings&) { f(); }); };
+        v->onChange = [this] { refreshPictures(); };
+    }
+    eqView.onSelect = [this] { refreshEqControls(); };
+    shapes.onPick = [this] (int i) { if (auto* w = dynamic_cast<WaveshaperEffect*> (effect())) { ctx.edit ([w, i] (Settings&) { w->setNodes (WaveshaperEffect::startShape (i)); }); refreshPictures(); } };
+    for (auto* w : { &snapWord, &alikeWord, &flipWord, &resetWord, &closeWord }) { w->leftAlign = true; w->textSize = 13.5f; }
+    snapWord.onClick = [this] { shaper.snap = ! shaper.snap; snapWord.lit = shaper.snap; snapWord.repaint(); }; alikeWord.onClick = [this] { shaper.alike = ! shaper.alike; alikeWord.lit = shaper.alike; alikeWord.repaint(); };
+    flipWord.onClick = [this] { shaper.flip(); }; resetWord.onClick = [this] { shaper.reset(); }; closeWord.onClick = [this] { if (onClose) onClose(); };
+    modeWords.nightFont = 14.0f; bandWords.nightFont = 14.0f;
+    modeWords.onChange = [this] (int m)
+    {
+        if (auto* e = effect(); e != nullptr && e->isSplitter()) { juce::Component::SafePointer<EffectCard> me (this); juce::MessageManager::callAsync ([me, m] { if (me != nullptr) me->setBandCount (m + 2); }); return; }
+        ctx.edit ([this, m] (Settings&) { if (auto* e = effect()) e->typeChosen (m); }); followKnobs(); refreshPictures(); resized(); repaint();
+    };
+    bandWords.onChange = [this] (int t) { if (auto* q = dynamic_cast<EqEffect*> (effect())) { ctx.edit ([q, t] (Settings&) { q->bands[(size_t) q->selected].type = t; }); refreshPictures(); } };
     anim.onDraw = [this] (float x0, float y0, float x1, float y1)
     {
         if (dynamic_cast<WaveshaperEffect*> (effect()) == nullptr) return;
@@ -380,8 +484,13 @@ Effect* EffectCard::effect() const
 }
 void EffectCard::show (Chain* c, int i)
 {
-    chain = c;
-    index = i;
+    const bool same = c == chain && i == index; chain = c; index = i;
+    if (same && night() && onPage && ! lanes.empty() && laneSignature() == lanesFor)
+    {
+        for (auto& l : lanes) l->sync();
+        if (auto* sp = static_cast<SplitterEffect*> (effect()); pop != nullptr && popBand >= 0 && (pop->index >= (int) sp->bandChains[(size_t) popBand].effects.size() || pop->knobs.empty())) closePop(); else if (pop != nullptr) pop->show (pop->chain, pop->index);
+        refreshPictures(); return;
+    }
     build();
 }
 int EffectCard::getIdealHeight() const
@@ -397,6 +506,7 @@ void EffectCard::build()
     knobs.clear();
     knobParam.clear();
     toggles.clear();
+    flips.clear(); lanes.clear(); pop = nullptr; popBand = -1; if (dimmer != nullptr) dimmer->setVisible (false);
     bandTabs.clear();
     auto* e = effect();
     setVisible (e != nullptr);
@@ -473,6 +583,13 @@ void EffectCard::build()
         {
             if (e->isSplitter() && i == 1 && ! static_cast<SplitterEffect*> (e)->three) break;
             auto prm = e->params[(size_t) i];
+            if (prm.hidden) continue;
+            if (prm.toggle && onPage && night() && e->type == "Utility")
+            {
+                auto t = std::make_unique<FlipSwitch> (prm.name.contains ("LEFT") ? "Left" : "Right", colour); t->on = prm.value > 0.5f; t->turn.jump (t->on ? 1.0f : 0.0f);
+                t->onClick = [this, i, b = t.get()] { ctx.edit ([this, i] (Settings&) { if (auto* fx = effect()) { auto& v = fx->params[(size_t) i].value; v = v > 0.5f ? 0.0f : 1.0f; } }); if (auto* fx = effect()) b->on = fx->p (i) > 0.5f; b->repaint(); };
+                addAndMakeVisible (*t); flips.emplace_back (i, std::move (t)); continue;
+            }
             if (prm.toggle)
             {
                 auto t = std::make_unique<FlatButton> (prm.name.substring (0, 1) + prm.name.substring (1).toLowerCase(), colour);
@@ -488,7 +605,7 @@ void EffectCard::build()
                 toggles.emplace_back (i, std::move (t));
                 continue;
             }
-            auto k = std::make_unique<ArcKnob> (e->knobName (i), [this, i, prm] (double v) mutable { prm.setNormalised ((float) v); const auto* fx = effect(); return fx != nullptr && i < (int) fx->params.size() ? fx->knobText (i, prm) : prm.text(); });
+            auto k = std::make_unique<ArcKnob> (e->knobName (i), [this, i, prm] (double v) mutable { const auto* fx = effect(); if (fx != nullptr && i < (int) fx->params.size()) prm.note = fx->params[(size_t) i].note; prm.setNormalised ((float) v); return fx != nullptr && i < (int) fx->params.size() ? fx->knobText (i, prm) : prm.text(); });
             k->colour = colour;
             k->setRange (0.0, 1.0);
             k->setValue (prm.normalised(), juce::dontSendNotification);
@@ -496,9 +613,10 @@ void EffectCard::build()
             k->onValueChange = [this, i, kk = k.get()]
             {
                 const double v = kk->getValue();
-                ctx.edit ([this, i, v] (Settings&) { if (auto* fx = effect()) if (i < (int) fx->params.size()) fx->params[(size_t) i].setNormalised ((float) v); });
+                ctx.edit ([this, i, v] (Settings&) { if (auto* fx = effect()) if (i < (int) fx->params.size()) { auto& q = fx->params[(size_t) i]; q.setNormalised ((float) v); q.followTempo (ctx.proc.getBpm()); } });
                 refreshPictures();
             };
+            if (prm.timed && night()) k->onCaret = [this, i] { timePicked (i); };
             k->leading = ! e->isSplitter() && i == e->mainKnob;
             addChildComponent (*k);
             k->setVisible (e->knobUsed (i));
@@ -510,9 +628,23 @@ void EffectCard::build()
     for (auto& k : knobs) k->large = onPage && night();
     splitGraph.splitter = dynamic_cast<SplitterEffect*> (e);
     splitGraph.large = true;
-    splitGraph.setVisible (onPage && night() && e->isSplitter());
-    wave.setVisible (onPage && night());
-    if (! (onPage && night())) anim.show (nullptr, colour);
+    const bool big = onPage && night(), isWs = e->type == "Waveshaper", isMb = e->type == "Multiband";
+    splitGraph.setVisible (false); wave.setVisible (big && ! popped && ! isEq && ! e->isSplitter() && ! isMb && e->type != "Utility");
+    if (! big) anim.show (nullptr, colour);
+    if (big)
+    {
+        eqGraph.setVisible (false); bandType.setVisible (false); bandOn.setVisible (false); editBands.setVisible (false); for (auto& t : bandTabs) t->setVisible (false); if (isEq || e->isSplitter()) for (auto& k : knobs) k->setVisible (false);
+        for (size_t q = 0; q < knobs.size() && isMb; ++q) if (knobParam[q] >= 6) { knobs[q]->beside = true; knobs[q]->colour = bandTint (8 - knobParam[q], 3, colour); knobs[q]->setName (knobParam[q] == 6 ? "High" : knobParam[q] == 7 ? "Mid" : "Low"); }
+        // the modes as words, the chosen one lit (many types: a menu)
+        const bool words = e->isSplitter() || (e->modeGroups().empty() && e->modes.size() > 1 && e->modes.size() <= 5 && ! isWs);
+        modeWords.colour = colour; modeWords.options = e->isSplitter() ? juce::StringArray { "2 bands", "3 bands" } : e->modes; modeWords.shown = modeWords.options; modeWords.setSelected (e->isSplitter() ? static_cast<SplitterEffect*> (e)->numBands() - 2 : e->mode); modeWords.setVisible (words); if (words || isWs) modeBox.setVisible (false);
+        bandWords.options.clear(); for (int t = 0; t < EqBand::numTypes; ++t) bandWords.options.add (EqBand::typeName (t)); bandWords.shown = bandWords.options; bandWords.setVisible (isEq);
+        if (e->isSplitter()) { auto* sp = static_cast<SplitterEffect*> (e); for (int b = 0; b < sp->numBands(); ++b) { lanes.push_back (std::make_unique<Lane> (*this, b, bandTint (b, sp->numBands(), colour))); addAndMakeVisible (*lanes.back()); } }
+        lanesFor = laneSignature(); onButton.setVisible (true);
+    }
+    else { modeWords.setVisible (false); bandWords.setVisible (false); }
+    bands.setVisible (big && isMb); splitView.setVisible (big && e->isSplitter()); eqView.setVisible (big && isEq); shaper.setVisible (big && isWs); shapes.setVisible (big && isWs && ! popped); closeWord.setVisible (big && popped);
+    for (auto* w : { &snapWord, &alikeWord, &flipWord, &resetWord }) { w->setVisible (big && isWs && ! popped); w->litColour = colour; } snapWord.lit = shaper.snap; alikeWord.lit = shaper.alike;
     refreshPictures();
     resized();
     repaint();
@@ -521,9 +653,17 @@ void EffectCard::refreshPictures()
 {
     auto* e = effect();
     if (! onPage || ! night() || e == nullptr) return;
-    anim.show (e->isEq() || e->isSplitter() ? nullptr : e, colour);
-    wave.show (soundIn, soundRate, chain, index, colour);
-    if (splitGraph.isVisible()) splitGraph.repaint();
+    if (e->usesTempo()) e->followTempo (ctx.proc.getBpm());
+    const bool ws = e->type == "Waveshaper"; anim.show (e->isEq() || e->isSplitter() || ws ? nullptr : e, colour);
+    if (wave.isVisible()) wave.show (soundIn, soundRate, chain, index, colour);
+    for (auto* v : std::initializer_list<LiveView*> { &bands, &splitView, &shaper, &eqView }) v->colour = colour;
+    if (bands.isVisible()) bands.show (e, soundIn, soundRate);
+    if (splitView.isVisible()) { splitView.show (static_cast<SplitterEffect*> (e), soundIn, soundRate); for (auto& l : lanes) l->repaint(); }
+    if (eqView.isVisible()) { auto* q = static_cast<EqEffect*> (e); eqView.show (q, soundIn, soundRate); bandWords.colour = EqView::bandColourFor (q->selected); bandWords.setSelected (q->bands[(size_t) q->selected].type); bandWords.repaint(); }
+    if (ws) { shapes.colour = colour; if (shaper.isVisible()) shaper.show (static_cast<WaveshaperEffect*> (e), soundIn, soundRate); }
+    if (modeWords.isVisible() && ! e->isSplitter()) modeWords.setSelected (e->mode);
+    for (auto& f : flips) if (const bool on = e->p (f.first) > 0.5f; f.second->on != on) { f.second->on = on; f.second->repaint(); }
+    if (pop != nullptr) { pop->soundIn = soundIn; pop->soundRate = soundRate; pop->refreshPictures(); }
     // the knobs follow (undo, a preset, the graph dragged)
     if (! e->isEq())
         for (size_t i = 0; i < knobs.size() && i < knobParam.size(); ++i)
@@ -546,9 +686,12 @@ void EffectCard::followKnobs()
         setKnob (k, e->params[(size_t) q].normalised());
         k.updateText(); k.repaint();
     }
+    for (auto& t : toggles) t.second->setVisible (e->knobUsed (t.first));
+    if (onPage && night()) resized();
 }
 void EffectCard::refreshEqControls()
 {
+    if (eqView.isVisible()) { refreshPictures(); return; }
     auto* eq = dynamic_cast<EqEffect*> (effect());
     if (eq == nullptr) return;
     const auto& b = eq->bands[(size_t) eq->selected];
@@ -588,66 +731,101 @@ void EffectCard::paint (juce::Graphics& g)
     g.setFont (heading (20.0f));
     g.drawText (e->type, getLocalBounds().reduced (12, 0).removeFromTop (36), juce::Justification::centredLeft);
 }
-// night, the effect page: the icon and the name in the sound's colour, its mode and On on the right; the knobs, then the
-// animation, then the start of the sound before (grey) and after (its colour)
+// night, the effect page: the icon and the name in the sound's colour, its modes and On on the right. Under it, a third each: the knobs,
+// the picture, the start of the sound before (grey) and after (its colour). Many knobs: underneath, the two pictures over them
 void EffectCard::paintNight (juce::Graphics& g)
 {
     auto* e = effect();
     const auto W = juce::Colours::white, lit = colour.brighter (0.25f).withMultipliedAlpha (e->on ? 1.0f : 0.5f);
-    const auto top = getLocalBounds().toFloat().withHeight (44.0f);
-    fxart::drawIcon (g, juce::Rectangle<float> (32.0f, 32.0f).withCentre ({ 18.0f, top.getCentreY() }), e->type, lit);
-    g.setColour (lit); g.setFont (heading (26.0f));
-    g.drawText (e->type, top.withTrimmedLeft (48.0f), juce::Justification::centredLeft);
-    const float nw = juce::GlyphArrangement::getStringWidth (heading (26.0f), e->type);
+    if (popped)
+    {
+        const auto r = getLocalBounds().toFloat(); g.setColour (juce::Colour (0xff101014)); g.fillRoundedRectangle (r, 16.0f);
+        fxart::drawIcon (g, juce::Rectangle<float> (27.0f, 27.0f).withCentre ({ 32.0f, 29.0f }), e->type, lit); g.setColour (lit); g.setFont (heading (22.0f)); g.drawText (e->type, juce::Rectangle<float> (56, 12, 260, 34), juce::Justification::centredLeft);
+        const float nw = juce::GlyphArrangement::getStringWidth (heading (22.0f), e->type); g.setColour (W.withAlpha (0.45f)); g.setFont (body (12.5f)); g.drawText ("on " + soundName, juce::Rectangle<float> (56 + nw + 12, 14, 120, 34), juce::Justification::centredLeft); return;
+    }
+    const auto top = getLocalBounds().toFloat().withHeight (40.0f);
+    fxart::drawIcon (g, juce::Rectangle<float> (33.0f, 33.0f).withCentre ({ 18.0f, top.getCentreY() }), e->type, lit);
+    g.setColour (lit); g.setFont (heading (27.0f));
+    g.drawText (e->type, top.withTrimmedLeft (50.0f), juce::Justification::centredLeft);
+    const float nw = juce::GlyphArrangement::getStringWidth (heading (27.0f), e->type);
     g.setColour (W.withAlpha (0.45f)); g.setFont (body (13.0f));
-    g.drawText ("on " + soundName, top.withTrimmedLeft (48.0f + nw + 14.0f).translated (0.0f, 3.0f), juce::Justification::centredLeft);
-    if (e->isEq() || e->isSplitter()) { g.setColour (juce::Colour (0xff08080a)); g.fillRoundedRectangle ((e->isEq() ? eqGraph.getBounds() : splitGraph.getBounds()).toFloat().expanded (6.0f), 14.0f); }
+    g.drawText ("on " + soundName, top.withTrimmedLeft (50.0f + nw + 14.0f).translated (0.0f, 3.0f), juce::Justification::centredLeft);
+    if (e->isEq()) { g.setFont (body (12.0f)); g.setColour (W.withAlpha (0.42f)); g.drawText ("Double-click: add a band     Scroll on a dot: narrower or wider     Right-click: take it away", juce::Rectangle<int> (getWidth() - 720, bandWords.getY(), 720, bandWords.getHeight()), juce::Justification::centredRight); }
+    if (e->type == "Waveshaper") { g.setFont (body (12.0f)); g.setColour (W.withAlpha (0.5f)); g.drawText ("Start from", juce::Rectangle<int> (shapes.getX(), shapes.getY() - 25, 120, 20), juce::Justification::centredLeft); }
+}
+namespace
+{
+void placeKnob (ArcKnob& k, float cx, float cy, float ring, float wide = 124.0f) { k.ring = ring; const float h = (ring + 34.0f) * 2.0f; k.setBounds (juce::Rectangle<float> (wide, h).withCentre ({ cx, cy }).toNearestInt()); }
 }
 void EffectCard::resizedNight()
 {
-    auto r = getLocalBounds();
-    auto top = r.removeFromTop (44);
-    onButton.setBounds (top.removeFromRight (52).withSizeKeepingCentre (52, 30));
-    top.removeFromRight (10);
-    if (const int mw = effect() != nullptr && ! effect()->modeGroups().empty() ? 220 : 150; modeBox.isVisible()) modeBox.setBounds (top.removeFromRight (mw).withSizeKeepingCentre (mw, 30));
-    modeBox.setJustificationType (juce::Justification::centredRight);
-    r.removeFromTop (8);
     auto* e = effect();
+    auto r = getLocalBounds();
+    if (popped) { resizedPopped(); return; }
+    auto top = r.removeFromTop (40);
+    onButton.setBounds (top.removeFromRight (44).withSizeKeepingCentre (44, 30)); top.removeFromRight (18);
+    if (modeWords.isVisible()) { const int mw = (int) std::ceil (modeWords.idealNightWidth()) + 2; modeWords.setBounds (top.removeFromRight (mw).withSizeKeepingCentre (mw, 30)); }
+    if (const int mw = e != nullptr && ! e->modeGroups().empty() ? 220 : 150; modeBox.isVisible()) modeBox.setBounds (top.removeFromRight (mw).withSizeKeepingCentre (mw, 30));
+    modeBox.setJustificationType (juce::Justification::centredRight);
+    r.removeFromTop (4);
     if (e == nullptr) return;
-    const int h = r.getHeight();
-    wave.setBounds (r.removeFromRight (juce::roundToInt ((float) h * 1.86f))); r.removeFromRight (20);
-    const auto box = r.removeFromRight (juce::roundToInt ((float) h * 246.0f / 138.0f)); r.removeFromRight (26);
-    anim.setBounds (box); eqGraph.setBounds (box.reduced (6)); splitGraph.setBounds (box.reduced (6));
-    const int n = (int) knobs.size();
-    if (n == 0) return;
-    if (e->isEq())   // the eight bands, the chosen one's knobs, its type
+    const float X = (float) r.getX(), Y = (float) r.getY(), H = (float) r.getHeight(); const int W_ = r.getWidth(), gap = 18, third = (W_ - gap * 2) / 3;
+    if (e->isEq()) { eqView.setBounds (r.withTrimmedBottom (38)); bandWords.setBounds (r.getX(), r.getBottom() - 32, (int) std::ceil (bandWords.idealNightWidth()) + 4, 30); return; }
+    if (e->isSplitter())
     {
-        auto tabs = r.removeFromTop (28);
-        const int w = tabs.getWidth() / juce::jmax (1, (int) bandTabs.size());
-        for (auto& t : bandTabs) t->setBounds (tabs.removeFromLeft (w));
-        auto row = r.removeFromBottom (32);
-        bandType.setBounds (row.removeFromLeft (150)); row.removeFromLeft (16);
-        bandOn.setBounds (row.removeFromLeft (100));
-    }
-    if (e->isSplitter()) editBands.setBounds (r.removeFromBottom (40).removeFromLeft (130));
-    if (n <= 4)
-    {
-        const int kw = juce::jmin (112, r.getWidth() / n);
-        auto row = r.withSizeKeepingCentre (r.getWidth(), juce::jmin (150, r.getHeight()));
-        for (auto& k : knobs) { k->ring = 27.0f; k->setBounds (row.removeFromLeft (kw)); }
+        const int sh = juce::jmin (214, r.getHeight() * 54 / 100); splitView.setBounds (r.removeFromTop (sh)); r.removeFromTop (10); const int n = (int) lanes.size(), lw = (W_ - gap * (n - 1)) / juce::jmax (1, n);
+        for (int i = 0; i < n; ++i) lanes[(size_t) i]->setBounds (r.getX() + i * (lw + gap), r.getY(), lw, r.getHeight());
+        if (dimmer != nullptr) dimmer->setBounds (0, 0, getWidth(), getHeight());
+        if (pop != nullptr) pop->setBounds (juce::Rectangle<int> (juce::jmin (940, W_ - 40), 232).withCentre ({ getWidth() / 2, splitView.getBounds().getCentreY() + 10 }));
         return;
     }
-    // more than four: the main one large on the left, the rest beside it in two rows
-    auto main = r.removeFromLeft (134);
-    if (! toggles.empty()) { auto row = main.removeFromBottom (28); const int w = row.getWidth() / (int) toggles.size(); for (auto& t : toggles) t.second->setBounds (row.removeFromLeft (w)); }
-    knobs[0]->ring = toggles.empty() ? 42.0f : 38.0f;
-    knobs[0]->setBounds (main);
-    const int per = n / 2, kw = juce::jmin (100, r.getWidth() / juce::jmax (1, per));
-    for (int i = 1; i < n; ++i)
+    if (e->type == "Waveshaper")
     {
-        knobs[(size_t) i]->ring = 21.0f;
-        knobs[(size_t) i]->setBounds (r.getX() + ((i - 1) % per) * kw, r.getY() + ((i - 1) / per) * r.getHeight() / 2, kw, r.getHeight() / 2);
+        shaper.setBounds (r.removeFromLeft (560)); r.removeFromLeft (28); r.removeFromTop (26); shapes.setBounds (r.removeFromTop (62)); r.removeFromTop (14);
+        auto low = r.removeFromBottom (128); r.removeFromBottom (8); wave.setBounds (r); const auto used = usedKnobs(); for (size_t i = 0; i < used.size(); ++i) placeKnob (*used[i], (float) low.getX() + 62.0f + (float) i * 132.0f, (float) low.getCentreY(), i == 0 ? 26.0f : 22.0f);
+        int x = low.getX() + 438; for (auto* w : { &snapWord, &alikeWord, &flipWord, &resetWord }) { const int ww = (int) juce::GlyphArrangement::getStringWidth (body (13.5f, true), w->getButtonText()) + 6; w->setBounds (x, low.getCentreY() - 12, ww, 24); x += ww + 22; }
+        return;
     }
+    if (e->type == "Utility")
+    {
+        const auto used = usedKnobs(); const float step = juce::jmin (156.0f, ((float) W_ - 250.0f) / (float) juce::jmax (1, (int) used.size())); for (size_t i = 0; i < used.size(); ++i) placeKnob (*used[i], X + 82.0f + (float) i * step, Y + H * 0.5f + 4.0f, i == 0 ? 38.0f : 32.0f, 140.0f);
+        for (size_t i = 0; i < flips.size(); ++i) flips[i].second->setBounds (juce::Rectangle<float> (100, 110).withCentre ({ (float) r.getRight() - 170.0f + (float) i * 110.0f, Y + H * 0.5f + 4.0f }).toNearestInt());
+        return;
+    }
+    if (e->type == "Multiband")
+    {
+        const int bx = r.getX() + 476; bands.setBounds (bx, r.getY() + 2, juce::jmax (300, W_ - 476 - 136), r.getHeight() - 4);
+        for (size_t i = 0; i < knobs.size(); ++i)
+        {
+            const int q = knobParam[i]; if (q < 6) placeKnob (*knobs[i], X + 66.0f + (float) (q % 3) * 140.0f, Y + (q < 3 ? H * 0.25f : H * 0.76f), 21.0f);
+            else { const auto b = bands.band (q - 6); knobs[i]->ring = 19.0f; knobs[i]->setBounds (bands.getRight() + 10, bands.getY() + (int) b.getY(), r.getRight() - bands.getRight() - 6, (int) b.getHeight()); }
+        }
+        return;
+    }
+    const auto used = usedKnobs(); const int n = (int) used.size();
+    if (n > 5 || ! toggles.empty())   // many: underneath, the two pictures the same size over them
+    {
+        const int w2 = (W_ - gap) / 2, ph = juce::jmin (150, r.getHeight() - 104); anim.setBounds (r.getX(), r.getY(), w2, ph); wave.setBounds (r.getRight() - w2, r.getY(), w2, ph); const float cy = Y + (float) ph + (H - (float) ph) * 0.5f + 1.0f, step = juce::jmin (128.0f, ((float) W_ - (toggles.empty() ? 0.0f : 120.0f)) / (float) n);
+        for (int i = 0; i < n; ++i) placeKnob (*used[(size_t) i], X + 60.0f + (float) i * step, cy, 17.0f, step);
+        for (size_t i = 0; i < toggles.size(); ++i) toggles[i].second->setBounds (r.getRight() - 90 * (int) (toggles.size() - i), (int) cy - 14, 84, 28); return;
+    }
+    anim.setBounds (r.getX() + third + gap, r.getY(), third, r.getHeight()); wave.setBounds (r.getX() + 2 * (third + gap), r.getY(), third, r.getHeight());
+    if (n <= 3) { const float at[3][3] { { 0.5f, 0, 0 }, { 0.28f, 0.72f, 0 }, { 0.14f, 0.476f, 0.79f } }; for (int i = 0; i < n; ++i) placeKnob (*used[(size_t) i], X + at[n - 1][i] * (float) third, Y + H * 0.5f, used[(size_t) i]->leading ? 30.0f : 25.0f, (float) third / (float) n); return; }
+    const int per = 3; for (int i = 0; i < n; ++i) { const int row = i / per, in = row == 0 ? per : n - per; const float w = (float) third / (float) per; placeKnob (*used[(size_t) i], X + w * ((float) (i % per) + 0.5f) + (row == 0 || in == per ? 0.0f : w * 0.5f * (float) (per - in)), Y + H * (row == 0 ? 0.27f : 0.77f), 21.0f, w); }
+}
+// opened from a band: its knobs on the left, its picture on the right
+void EffectCard::resizedPopped()
+{
+    auto* e = effect(); if (e == nullptr) return;
+    auto r = getLocalBounds().reduced (20, 0).withTrimmedBottom (14); auto top = r.removeFromTop (48); closeWord.setBounds (top.removeFromRight (42).withSizeKeepingCentre (42, 24)); top.removeFromRight (14); onButton.setBounds (top.removeFromRight (40).withSizeKeepingCentre (40, 28)); top.removeFromRight (12);
+    if (modeWords.isVisible()) { modeWords.nightFont = 13.0f; const int mw = (int) std::ceil (modeWords.idealNightWidth()) + 2; modeWords.setBounds (top.removeFromRight (mw).withSizeKeepingCentre (mw, 28)); } if (modeBox.isVisible()) { modeBox.setBounds (top.removeFromRight (200).withSizeKeepingCentre (200, 28)); modeBox.setJustificationType (juce::Justification::centredRight); }
+    r.removeFromTop (4); if (e->isEq()) { eqView.setBounds (r.withTrimmedBottom (26)); bandWords.nightFont = 12.5f; bandWords.setBounds (r.getX(), r.getBottom() - 24, (int) std::ceil (bandWords.idealNightWidth()) + 4, 24); return; }
+    const bool wide = e->type != "Utility"; auto pic = wide ? r.removeFromRight (r.getWidth() / 2) : juce::Rectangle<int>(); if (wide) r.removeFromRight (16); anim.setBounds (pic); shaper.setBounds (pic.withSizeKeepingCentre (juce::jmin (pic.getWidth(), pic.getHeight() * 3 / 2), pic.getHeight()));
+    std::vector<ArcKnob*> used; for (auto* k : usedKnobs()) if (! k->beside) used.push_back (k); else { k->ring = 13.0f; }
+    if (e->type == "Multiband") { bands.setBounds (pic.withTrimmedRight (104)); for (size_t i = 0; i < knobs.size(); ++i) if (knobParam[i] >= 6) { const auto b = bands.band (knobParam[i] - 6); knobs[i]->setBounds (bands.getRight() + 6, bands.getY() + (int) b.getY(), 98, (int) b.getHeight()); } }
+    const int n = (int) used.size(), rows = n > 4 ? 2 : 1, per = juce::jmax (1, (n + rows - 1) / rows); const float w = (float) r.getWidth() / (float) (per + (flips.empty() ? 0 : 1));
+    for (int i = 0; i < n; ++i) placeKnob (*used[(size_t) i], (float) r.getX() + w * ((float) (i % per) + 0.5f), (float) r.getY() + (float) r.getHeight() * (rows == 1 ? 0.5f : i < per ? 0.25f : 0.75f), rows == 1 ? 23.0f : 12.0f, w);
+    for (size_t i = 0; i < flips.size(); ++i) flips[i].second->setBounds (r.getRight() - (int) w + 4, r.getY() + (int) i * r.getHeight() / 2 - 6, (int) w - 4, r.getHeight() / 2 + 6); for (size_t i = 0; i < toggles.size(); ++i) toggles[i].second->setBounds (getWidth() / 2 - 100, 14, 84, 26);
 }
 void EffectCard::resized()
 {
@@ -2749,6 +2927,20 @@ void EffectsPage::refresh()
 }
 void EffectsPage::paint (juce::Graphics& g)
 {
+    if (night())
+    {
+        const auto& s = ctx.proc.getSettings(); const auto W = juce::Colours::white; const bool blend = s.mode == 1; auto tx = stripBox.reduced (16, 0).withTrimmedTop (4).withWidth (160);
+        g.setColour (W.withAlpha (0.55f)); g.setFont (body (12.0f)); g.drawText (blend ? "Blended Sound" : "Combined Sound", tx.removeFromTop (20), juce::Justification::centredLeft);
+        g.setColour (W.withAlpha (0.4f)); g.setFont (body (11.0f)); if (shown != nullptr && shown->audio.getNumSamples() > 0) g.drawText (juce::String (shown->info.lengthS, 2) + " s   " + juce::String::fromUTF8 ("\xc2\xb7") + "   peak " + juce::String (shown->info.peakDb, 1) + " dB", tx.removeFromTop (18), juce::Justification::centredLeft);
+        const char* names[] { "Sound A", "Sound B", blend ? "Blended Sound" : "Combined Sound" }; const char* roles[] { blend ? (s.blendSwapped ? "The modulator" : "The carrier") : (s.swapped ? "The body" : "The hit"), blend ? (s.blendSwapped ? "The carrier" : "The modulator") : (s.swapped ? "The hit" : "The body"), blend ? "After the blend" : "After the stitch" }; const size_t counts[] { s.chainA.effects.size(), s.chainB.effects.size(), s.chainC.effects.size() };
+        for (int i = 0; i < 3; ++i)
+        {
+            const auto c = columns[(size_t) i].toFloat().withHeight (34.0f); g.setColour (soundColours()[i]); g.setFont (heading (21.0f)); g.drawText (names[i], c, juce::Justification::centredLeft); const float nw = juce::GlyphArrangement::getStringWidth (heading (21.0f), names[i]);
+            g.setColour (W.withAlpha (0.45f)); g.setFont (body (12.0f)); g.drawText (roles[i], c.withTrimmedLeft (nw + 14.0f).translated (0, 1.5f), juce::Justification::centredLeft); if (counts[i] > 0) g.drawText (juce::String ((int) counts[i]) + (counts[i] == 1 ? " effect" : " effects"), c.translated (0, 1.5f), juce::Justification::centredRight);
+        }
+        if (const auto* c = chains[(size_t) active]->chain(); c == nullptr || c->effects.empty()) { g.setColour (W.withAlpha (0.35f)); g.setFont (body (14.0f)); g.drawText ("Add an effect with +", cardBox, juce::Justification::centred); }
+        return;
+    }
     // the combined strip
     drawCard (g, stripBox.toFloat(), juce::Colours::transparentBlack, false);
     g.setColour (dim());
@@ -2810,6 +3002,15 @@ void EffectsPage::paint (juce::Graphics& g)
 }
 void EffectsPage::resized()
 {
+    if (night())
+    {
+        // V12: three areas of the same height: the sound, the chains, the effect. The splitter, the EQ and the waveshaper need more: the sound folds up for them
+        auto r = getLocalBounds(); const bool room = card.wantsRoom(); const int H = r.getHeight(), top = room ? 118 : (H - 12) / 3, mid = room ? 338 : top;
+        stripBox = r.removeFromTop (top); auto sb = stripBox.reduced (16, 0); auto left = sb.removeFromLeft (162); playButton.setBounds (left.removeFromBottom (room ? 40 : 58).removeFromTop (34).withWidth (110).translated (-6, 0)); strip.setBounds (sb.withTrimmedTop (2).withTrimmedBottom (2)); r.removeFromTop (room ? 6 : 8);
+        auto cols = r.removeFromTop (mid); const int w = (cols.getWidth() - 32 - 36) / 3; for (int i = 0; i < 3; ++i) { columns[(size_t) i] = { cols.getX() + 16 + i * (w + 18), cols.getY(), w, cols.getHeight() }; chains[(size_t) i]->setBounds (columns[(size_t) i].withTrimmedTop (38).withTrimmedBottom (2)); }
+        r.removeFromTop (4); cardBox = r; cardView.setBounds (cardBox.reduced (16, 0).withTrimmedBottom (8)); cardView.setScrollBarsShown (false, false); card.setBounds (0, 0, cardView.getWidth(), cardView.getHeight()); cardHolder.setSize (cardView.getWidth(), cardView.getHeight());
+        return;
+    }
     auto r = getLocalBounds();
     stripBox = r.removeFromTop (100);
     auto sb = stripBox.reduced (14, 10);

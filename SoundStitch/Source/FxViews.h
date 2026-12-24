@@ -1,0 +1,117 @@
+#pragma once
+#include "Ui.h"
+#include "Effects.h"
+// V12: the big pictures on the FX page you work in with the mouse: Multiband's three bands, the splitter with the sound moving through it, the waveshaper's
+// curve, and the sound behind the EQ. And the menu that sets a time in milliseconds or as a note value.
+namespace ss::ui
+{
+juce::Colour bandTint (int band, int bands, juce::Colour);          // low .. high round the sound's own colour
+
+// Which part of the spectrum sounds right now: follows the sound where it is playing, falls slowly, rests on the sound's own spectrum when nothing plays
+class SpectrumFeed final
+{
+public:
+    static constexpr int points = 260;
+    void sound (std::shared_ptr<const juce::AudioBuffer<float>>, double sampleRate);
+    bool step (double playSeconds, double dt);                     // < 0: nothing plays. True while anything moves
+    std::vector<float> now { std::vector<float> ((size_t) points, 0.0f) };   // 0..1, 20 Hz .. 20 kHz
+    static std::vector<float> at (const juce::AudioBuffer<float>&, double sampleRate, double seconds);
+private:
+    std::shared_ptr<const juce::AudioBuffer<float>> buf; double sr = 44100.0; std::vector<float> rest;
+};
+
+// A view that moves: a timer that only runs while it can be seen
+class LiveView : public juce::Component, private juce::Timer
+{
+public:
+    std::function<double()> playing;                                // where the sound is, in seconds (< 0: silent)
+    std::function<void()> onChange;                                 // after the mouse changed something (inside: onEdit)
+    std::function<void (const std::function<void()>&)> edit;        // changes go through this (undo, the render thread kept out)
+    juce::Colour colour;
+    bool stillForTests = false;
+    void visibilityChanged() override { if (isVisible()) { last = juce::Time::getMillisecondCounterHiRes(); startTimerHz (30); } else stopTimer(); }
+    virtual void tick (double dt) = 0;
+protected:
+    void change (const std::function<void()>& f) { if (edit) edit (f); else f(); if (onChange) onChange(); repaint(); }
+private:
+    void timerCallback() override { const double n = juce::Time::getMillisecondCounterHiRes(), dt = juce::jlimit (0.0, 0.2, (n - last) * 0.001); last = n; if (isShowing() && ! stillForTests) tick (dt); }
+    double last = 0;
+};
+
+// Multiband: three wide bands with the sound running through them. White line: louder is held down. Dashed line: quieter is lifted. Both are dragged
+class BandsView final : public LiveView
+{
+public:
+    void show (Effect*, std::shared_ptr<const juce::AudioBuffer<float>>, double sampleRate);
+    void paint (juce::Graphics&) override;
+    void mouseMove (const juce::MouseEvent&) override; void mouseExit (const juce::MouseEvent&) override; void mouseDown (const juce::MouseEvent&) override; void mouseDrag (const juce::MouseEvent&) override; void mouseUp (const juce::MouseEvent&) override; void mouseDoubleClick (const juce::MouseEvent&) override;
+    void tick (double) override;
+    juce::Rectangle<float> band (int b) const;
+    double place = 0;                                                // how far the sound has run by, in columns
+private:
+    int find (juce::Point<float>) const;                            // which line: band * 2 + (0 the white one, 1 the dashed one)
+    float yOf (int b, double db) const;
+    void levels();                                                   // the sound's level in each band, column by column
+    Effect* fx = nullptr; std::shared_ptr<const juce::AudioBuffer<float>> buf; double sr = 44100.0; std::vector<float> level[3]; int hot = -1, held = -1;
+};
+
+// The splitter: the bands' curves with the sound's spectrum moving through them, the crossovers dragged
+class SplitView final : public LiveView
+{
+public:
+    void show (SplitterEffect*, std::shared_ptr<const juce::AudioBuffer<float>>, double sampleRate);
+    void paint (juce::Graphics&) override;
+    void mouseMove (const juce::MouseEvent&) override; void mouseExit (const juce::MouseEvent&) override; void mouseDown (const juce::MouseEvent&) override; void mouseDrag (const juce::MouseEvent&) override; void mouseUp (const juce::MouseEvent&) override; void mouseDoubleClick (const juce::MouseEvent&) override;
+    void tick (double) override;
+    float xOf (double hz) const; double hzAt (float x) const;
+private:
+    int find (juce::Point<float>) const;
+    SplitterEffect* fx = nullptr; SpectrumFeed feed; int hot = -1, held = -1;
+};
+
+// The EQ, large: the sound behind it (grey as it comes in, coloured as it goes out), every band in its own colour, the one in hand says what it does
+class EqView final : public LiveView
+{
+public:
+    void show (EqEffect*, std::shared_ptr<const juce::AudioBuffer<float>>, double sampleRate);
+    std::function<void()> onSelect;
+    void paint (juce::Graphics&) override;
+    void mouseMove (const juce::MouseEvent&) override; void mouseExit (const juce::MouseEvent&) override; void mouseDown (const juce::MouseEvent&) override; void mouseDrag (const juce::MouseEvent&) override; void mouseUp (const juce::MouseEvent&) override; void mouseDoubleClick (const juce::MouseEvent&) override; void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    void tick (double) override;
+    float xOf (double hz) const; double hzAt (float x) const; float yOf (double db) const; double dbAt (float y) const; juce::Point<float> node (int b) const;
+    static juce::Colour bandColourFor (int b);
+private:
+    int find (juce::Point<float>) const;
+    EqEffect* fx = nullptr; SpectrumFeed feed; int hot = -1, held = -1; bool moved = false;
+};
+
+// The waveshaper's curve, large: points to drag, a handle on every line to bend it, double-click for a new point (or on one to take it away)
+class ShaperView final : public LiveView
+{
+public:
+    void show (WaveshaperEffect*, std::shared_ptr<const juce::AudioBuffer<float>>, double sampleRate);
+    void paint (juce::Graphics&) override;
+    void mouseMove (const juce::MouseEvent&) override; void mouseExit (const juce::MouseEvent&) override; void mouseDown (const juce::MouseEvent&) override; void mouseDrag (const juce::MouseEvent&) override; void mouseUp (const juce::MouseEvent&) override; void mouseDoubleClick (const juce::MouseEvent&) override;
+    void tick (double) override;
+    juce::Point<float> toScreen (float x, float y) const; juce::Point<float> toCurve (juce::Point<float>) const;
+    bool snap = true, alike = false;
+    void flip(); void reset();
+private:
+    int find (juce::Point<float>, bool& bend) const;
+    void put (std::vector<WaveshaperEffect::Node>);
+    WaveshaperEffect* fx = nullptr; std::shared_ptr<const juce::AudioBuffer<float>> buf; double sr = 44100.0, level = 0; int hot = -1, held = -1; bool hotBend = false, heldBend = false; float bendFrom = 0, yFrom = 0;
+};
+// "Start from": the seven little shapes
+class ShapePicker final : public juce::Component
+{
+public:
+    std::function<void (int)> onPick; juce::Colour colour; WaveshaperEffect* fx = nullptr;
+    void paint (juce::Graphics&) override; void mouseMove (const juce::MouseEvent&) override; void mouseExit (const juce::MouseEvent&) override { over = -1; repaint(); } void mouseUp (const juce::MouseEvent&) override;
+private:
+    juce::Rectangle<float> cell (int) const; int over = -1;
+};
+
+// The time menu: Milliseconds, or Notes: straight, dotted, triplet. Gives the note (0: milliseconds)
+void showNoteMenu (juce::Component& target, const Param&, juce::Colour, double bpm, std::function<void (int note)>);
+juce::Image noteMenuForTests (const Param&, juce::Colour);
+}

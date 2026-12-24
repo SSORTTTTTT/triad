@@ -1229,6 +1229,42 @@ WaveshaperEffect::WaveshaperEffect() : Effect ("Waveshaper")
     addParam ("MIX", 0, 1, 0.7f, Unit::percent);
     mode = drawn;   // a new one starts as a soft curve, ready to be drawn over
     for (int i = 0; i < points; ++i) curve[(size_t) i] = std::tanh (3.0f * (float) i / (float) (points - 1)) / std::tanh (3.0f);
+    nodes = startShape (0);
+}
+float WaveshaperEffect::along (const std::vector<Node>& v, float x)
+{
+    if (v.empty()) return x;
+    if (x <= v.front().x) return v.front().y;
+    for (size_t i = 1; i < v.size(); ++i)
+        if (x <= v[i].x)
+        {
+            const auto& a = v[i - 1]; const auto& b = v[i]; const float u = (x - a.x) / juce::jmax (1.0e-6f, b.x - a.x), k = a.bend * 7.0f;
+            return a.y + (b.y - a.y) * (std::abs (k) < 0.01f ? u : (std::exp (k * u) - 1.0f) / (std::exp (k) - 1.0f));
+        }
+    return v.back().y;
+}
+std::vector<WaveshaperEffect::Node> WaveshaperEffect::startShape (int w)
+{
+    if (w == 0) return { { -1, -1, 0.58f }, { 0, 0, -0.58f }, { 1, 1, 0 } };
+    if (w == 1) return { { -1, -1, 0 }, { -0.4f, -1, 0 }, { 0.4f, 1, 0 }, { 1, 1, 0 } };
+    if (w == 2) return { { -1, 1, -0.2f }, { -0.7f, -0.2f, 0.25f }, { -0.36f, -1, -0.25f }, { 0, 0, 0.25f }, { 0.36f, 1, -0.25f }, { 0.7f, 0.2f, 0.2f }, { 1, -1, 0 } };
+    if (w == 3) return { { -1, -1, 0.26f }, { -0.5f, -0.707f, 0.06f }, { 0, 0, -0.06f }, { 0.5f, 0.707f, -0.26f }, { 1, 1, 0 } };
+    if (w == 4) { std::vector<Node> v; for (int i = -4; i <= 4; ++i) { const float y = (float) i / 4.0f; v.push_back ({ juce::jmax (-1.0f, y - 0.115f), y, 0 }); v.push_back ({ juce::jmin (1.0f, y + 0.115f), y, 0 }); } return v; }
+    if (w == 5) return { { -1, -0.35f, 0 }, { 0, 0, -0.62f }, { 1, 1, 0 } };
+    return { { -1, -1, 0 }, { 0, 0, 0 }, { 1, 1, 0 } };
+}
+std::vector<WaveshaperEffect::Node> WaveshaperEffect::nodesNow() const
+{
+    if (mode == drawn && ! nodes.empty()) return nodes;
+    std::vector<Node> v; constexpr int n = 8; for (int i = -n; i <= n; ++i) { const float x = (float) i / (float) n; v.push_back ({ x, juce::jlimit (-1.0f, 1.0f, transfer (x)), 0 }); } return v;
+}
+void WaveshaperEffect::setNodes (std::vector<Node> v)
+{
+    if (v.size() < 2) return;
+    std::stable_sort (v.begin(), v.end(), [] (const Node& a, const Node& b) { return a.x < b.x; });
+    for (auto& q : v) { q.x = juce::jlimit (-1.0f, 1.0f, q.x); q.y = juce::jlimit (-1.0f, 1.0f, q.y); q.bend = juce::jlimit (-1.0f, 1.0f, q.bend); }
+    if (mode != drawn) { mode = drawn; params[0].value = 1.0f; }
+    nodes = std::move (v);
 }
 float WaveshaperEffect::transfer (float v) const
 {
@@ -1240,6 +1276,11 @@ float WaveshaperEffect::transfer (float v) const
         case 2: return v > 0 ? std::tanh (v * (1 + a * 8)) : std::tanh (v * (1 + a * 2)) * (1 - a * 0.5f);
         case 3: { const float steps = 2.0f + (1.0f - a) * 30.0f; return std::round (v * steps) / steps; }
         default: break;
+    }
+    if (! nodes.empty())   // (a curve that doesn't pass through the middle: the part of it that would only be a steady offset is taken off, so silence stays silent)
+    {
+        const float y = along (nodes, juce::jlimit (-1.0f, 1.0f, v)) - along (nodes, 0.0f);
+        return v + (y - v) * a;
     }
     // the drawn curve; it always starts at nothing in, nothing out, so silence stays silent
     const float x = juce::jmin (1.0f, std::abs (v)) * (float) (points - 1);
@@ -1263,6 +1304,7 @@ void WaveshaperEffect::draw (float x0, float y0, float x1, float y1)
         mode = drawn;
         params[0].value = 1.0f;
     }
+    if (! nodes.empty()) { for (int i = 0; i < points; ++i) curve[(size_t) i] = juce::jlimit (0.0f, 1.0f, along (nodes, (float) i / (float) (points - 1))); nodes.clear(); }   // (free drawing)
     if (x1 < x0) { std::swap (x0, x1); std::swap (y0, y1); }
     const float m = (float) (points - 1);
     const int a = juce::jlimit (0, points - 1, juce::roundToInt (x0 * m)), b = juce::jlimit (0, points - 1, juce::roundToInt (x1 * m));
@@ -1280,11 +1322,17 @@ juce::ValueTree WaveshaperEffect::toTree() const
     juce::StringArray c;
     for (float v : curve) c.add (juce::String (v, 4));
     t.setProperty ("curve", c.joinIntoString (" "), nullptr);
+    juce::StringArray q; for (auto& v : nodes) q.add (juce::String (v.x, 4) + "," + juce::String (v.y, 4) + "," + juce::String (v.bend, 4));
+    t.setProperty ("nodes", q.joinIntoString (" "), nullptr);
     return t;
 }
 void WaveshaperEffect::fromTree (const juce::ValueTree& t)
 {
     Effect::fromTree (t);
+    nodes.clear();   // (saved before V12: only the curve)
+    for (const auto& n : juce::StringArray::fromTokens (t.getProperty ("nodes").toString(), " ", "")) { const auto v = juce::StringArray::fromTokens (n, ",", ""); if (v.size() == 3) nodes.push_back ({ v[0].getFloatValue(), v[1].getFloatValue(), v[2].getFloatValue() }); }
+    if (nodes.size() == 1) nodes.clear();
+    if (nodes.empty() && ! t.hasProperty ("curve") && ! t.hasProperty ("mode")) nodes = startShape (0);
     const auto c = juce::StringArray::fromTokens (t.getProperty ("curve").toString(), " ", "");
     if (c.size() == points) for (int i = 0; i < points; ++i) curve[(size_t) i] = juce::jlimit (0.0f, 1.0f, c[i].getFloatValue());
 }

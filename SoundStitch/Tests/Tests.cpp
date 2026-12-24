@@ -8699,7 +8699,7 @@ int rainMock (const juce::String& outDir);
 int verbMock (const juce::String& outDir);
 int v12Mock (const juce::String& outDir, const juce::String& what);
 int fxPageMock (const juce::String& basePng, const juce::String& outDir, const juce::String& what);
-int v11EngineTests(); int v12EngineTests();
+int v11EngineTests(); int v12EngineTests(); int v12Shots (const juce::String&, const juce::String&);
 int v11Shots (const juce::String& outDir, const juce::String& what);
 int v11UiTests();
 int main (int argc, char** argv)
@@ -8707,6 +8707,7 @@ int main (int argc, char** argv)
    #if ! SS_ENGINE_ONLY
     if (argc > 1 && juce::String (argv[1]) == "--v11ui") return v11UiTests();
     if (argc > 3 && juce::String (argv[1]) == "--v11shots") return v11Shots (argv[2], argv[3]);
+    if (argc > 3 && juce::String (argv[1]) == "--v12shots") return v12Shots (argv[2], argv[3]);
     if (argc > 3 && juce::String (argv[1]) == "--fxiconideas") return fxIconIdeas (argv[2], argv[3]);
     if (argc > 2 && juce::String (argv[1]) == "--rain") return rainMock (argv[2]);
     if (argc > 3 && juce::String (argv[1]) == "--v12") return v12Mock (argv[2], argv[3]);

@@ -1,6 +1,7 @@
 #pragma once
 #include "Ui.h"
 #include "FxEditor.h"
+#include "FxViews.h"
 #include "PluginProcessor.h"
 #include "NightIcons.h"
 
@@ -37,6 +38,7 @@ public:
     int selected = 0;
     std::function<void()> onSelectionChanged, onLayoutChanged, onUserSelect;
     bool showSelection = true;
+    bool inBand = false;                            // V12: a splitter's lane: no splitters inside a splitter
     bool plainRows = false;                         // night, the effect page: a splitter's graph is in the editor, not in its row
     juce::String splitterTitle;
     juce::Colour colour;
@@ -58,6 +60,7 @@ class EffectCard final : public juce::Component
 {
 public:
     EffectCard (Context&, juce::Colour);
+    ~EffectCard() override;
     void show (Chain*, int index);
     int getIdealHeight() const;
     void paint (juce::Graphics&) override;
@@ -76,7 +79,39 @@ public:
     ArcKnob* knobForTests (const juce::String& name) { for (auto& k : knobs) if (k->getName() == name) return k.get(); return nullptr; }
 private:
     void resizedNight();
+    void resizedPopped();
     void paintNight (juce::Graphics&);
+    void timePicked (int param);                    // the caret: the note values
+    // V12
+    struct Lane;                                    // a splitter's band: its effects, Mute, Solo, its level
+    struct FlipSwitch;                              // Utility: a side as it is, or turned over
+    BandsView bands; SplitView splitView; ShaperView shaper; ShapePicker shapes; EqView eqView;
+    struct Dim; std::unique_ptr<Dim> dimmer;       // behind an opened effect: click it to close
+    std::vector<std::unique_ptr<Lane>> lanes;
+    std::vector<std::pair<int, std::unique_ptr<FlipSwitch>>> flips;
+    std::unique_ptr<EffectCard> pop;                // an effect in a band, opened in front of the crossover
+    int popBand = -1;
+    Segmented modeWords { {}, juce::Colours::white }, bandWords { {}, juce::Colours::white };
+    FlatButton snapWord { "Snap" }, alikeWord { "Both sides alike" }, flipWord { "Flip" }, resetWord { "Reset" };
+    FlatButton closeWord { "Close" };
+    void openPop (int band, int effectIndex);
+    void setBandCount (int);
+    std::vector<ArcKnob*> usedKnobs();
+    juce::String laneSignature() const;
+    juce::String lanesFor;
+public:
+    bool popped = false;                            // this card is one opened from a band
+    std::function<void()> onClose;
+    void closePop();
+    bool wantsRoom() const;                         // the splitter, the EQ and the waveshaper: the sound on top folds up to make room
+    EffectCard* popForTests() { return pop.get(); }
+    void openPopForTests (int band, int i) { openPop (band, i); }
+    BandsView& bandsForTests() { return bands; }
+    SplitView& splitForTests() { return splitView; }
+    ShaperView& shaperForTests() { return shaper; }
+    EqView& eqForTests() { return eqView; }
+    Segmented& modeWordsForTests() { return modeWords; }
+private:
     FxAnim anim;
     FxWave wave;
     SplitterGraph splitGraph;

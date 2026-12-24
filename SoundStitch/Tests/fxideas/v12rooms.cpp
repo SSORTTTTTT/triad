@@ -59,6 +59,24 @@ d space (const RV& v, d x, d y)
     }
     return cuts (v, x, y, m * (s * .88 + .04 * after (v)) + .10 * flash (v) * m);
 }
+// ---- Plate, SIZE carries you: up to about half the opening grows; past that you are pushed back and to the side, until (from 85 % on) you look at it from the side and the light falls down in shafts.
+// The light is followed into the depth z: every place in the picture gathers what comes from the opening on its way
+d stepBack (d size) { return sm (cl ((size - .52) / .34)); }
+d plateFar (const RV& v, d x, d y)
+{
+    const d cam = stepBack (v.size); const d straight = cam < .30 ? plate (v, x, y) : 0; if (cam <= .001) return straight;
+    const d T = v.T, m = much (v), R0 = mix (19, 72, v.size), Rx = mix (R0, 88, cam), k = mix (.90, .27, cam), cy = -41 * cam, g = 92 * cam, s = mix (1.15, .42, cam), dec = mix (.22, 1.5, v.decay);
+    const d th0 = atan2 ((y - cy) / k, x), wob = mix (.6, 15, v.move) * (sin (th0 * 5 + T) * .5 + sin (th0 * 9 - 2 * T) * .35 + sin (th0 * 3 + 2 * T) * .4) * (1 - .62 * cam) / 45, e = hypot (x / Rx, (y - cy) / (k * Rx)) + wob, in = sig ((1 - e) * Rx * mix (1, k, .7) / mix (1.0, 6, v.diff));
+    const d wetIn = m * after (v) * (.42 + .85 * pow (netc (mix ((x + 123) / 90, x / 70 + .5, cam), mix ((y + 69) / 90, (y - cy) / (70 * k) + .5, cam), T, 4), mix (8, 2.6, v.diff))), src = in * 1.35 * exp (-hypot (x - 6 * (1 - cam), (y - cy + 5 * (1 - cam)) / k) / (7 + 6 * R0 / 45)) * (.55 + .7 * flash (v));
+    d beams = 0; const int N = 26; for (int i = 0; i < N; ++i)
+    {
+        const d z = pow ((i + .5) / N, 1.35) * 2.1, w = 1 + s * z, qx = x / (Rx * w), qy = (y - cy - g * z) / (k * Rx * w), q = hypot (qx, qy); if (q > 1.05) continue; const d th = atan2 (qy, qx);
+        const d rim = sm (cl ((q - .50) / .32)) * sig ((1 - q) * 22) * mix (pow (.5 + .5 * sin (th * 17 + 3 * sin (th * 4 + T)), 3), .42, sm (v.diff));   // from below: rays round the edge
+        const d wave1 = .5 + .5 * sin (qx * 8.5 + .9 * sin (T * .45) + 1.1), wave2 = .5 + .5 * sin (qx * 19 - T * .5), shaft = mix (pow (wave1, 5) * 1.25 + .55 * pow (wave2, 6), .55, sm (v.diff)) * sig ((.93 - q) * 9);                                  // from the side: shafts
+        beams += mix (rim, shaft, sm (cl (cam * 1.25))) * exp (-z / dec) * after (v, z * .22) * pow ((i + .5) / N, .35);
+    }
+    beams *= m * mix (.30, .26, cam); const d far = src + cuts (v, x, y, in * wetIn + (1 - in * .82) * beams); return mix (straight, far, sm (cl (cam / .28)));
+}
 // ---- other ways to see the two pictures, and three mixtures of them ----
 d deep2 (const RV& v, d x, d y)       // falling into it: net after net comes towards you
 {
@@ -83,6 +101,33 @@ d mixC (const RV& v, d x, d y)       // the opening's rays, cut by the net of th
 {
     const d m = much (v), T = v.T, th = atan2 (y, x), R0 = mix (16, 60, v.size), r = hypot (x, y * 1.1) + mix (.4, 9, v.move) * sin (th * 5 + T) * .5, in = sig ((R0 - r) / mix (1, 6, v.diff)), ray = pow (.5 + .5 * sin (th * 17 + 3 * sin (th * 4 + T)), 2), n = pow (netc ((x + 123) / 104, (y + 69) / 104, T, 5), mix (6, 2.6, v.diff)); return cuts (v, x, y, in * (m * after (v) * (.35 + 1.0 * n) + 1.2 * exp (-hypot (x - 5, y + 4) / (6 + 6 * R0 / 45)) * (.55 + .6 * flash (v))) + (1 - in) * m * after (v, mx (0, r - R0) / 120 * .34) * mix (ray, .5, sm (v.diff)) * (.30 + 1.5 * n) * exp (-mx (0, r - R0) / mix (12, 110, v.decay)));
 }
+// ---- Space with star dust: the same net of light, and small stars in it. MIX more of them, FEEDBACK they leave copies behind, SIZE further apart and deeper, DIFFUSION soft instead of sharp, DEPTH and RATE sway them with the light,
+// every hit runs through them from the middle outwards ----
+void stars (const RV& v, int kind)
+{
+    // SIZE zooms out: what is there draws together and gets smaller, more and more comes in from the edges. kind 3: far out you begin to see that it is a galaxy
+    const d m = much (v), T = v.T, base = mix (46, 215, v.size), wob = v.move * v.move * 30 + 1.5, zoom = 1.45 * pow (.215, v.size), soft = v.diff; const int n = (int) ((kind == 3 ? 2100 : 3000) * (.12 + .88 * v.mix)); int seen = 0;
+    const d turn = T * (kind == 3 ? .035 : .010) , ct = cos (turn), st = sin (turn);
+    for (int i = 0; i < n; ++i)
+    {
+        const d z = hs (i * 1.3 + 7), near_ = .35 + .65 * z * z, zz = zoom * (kind == 2 ? .80 + .55 * z : .94 + .12 * z); d wx, wy;
+        if (kind == 3)
+        {   // two arms, a bright middle, and loose stars everywhere
+            const d q = hs (i + 3), h = hs (i + 11); if (i % 10 < 6) { const d R0 = 10 + 330 * pow (q, .75), th = 1.9 * log (R0 / 14) + (i & 1) * PI, off = (hs (i + 31) + hs (i + 37) + hs (i + 41) - 1.5) * (.16 * R0 + 12); wx = R0 * cos (th) - off * sin (th); wy = R0 * sin (th) + off * cos (th); } else if (i % 10 == 6) { const d R0 = 58 * q * h; wx = R0 * cos (TAU * hs (i + 5)); wy = R0 * sin (TAU * hs (i + 5)); if (hs (i + 61) > .35 + .65 * v.size) continue; } else { wx = (q - .5) * 860; wy = (h - .5) * 860; }
+            const d a0 = wx * ct - wy * st, b0 = wx * st + wy * ct; wx = a0; wy = b0 * .62; const d tl = -.32, ca = cos (tl), sa = sin (tl); const d a1 = wx * ca - wy * sa; wy = wx * sa + wy * ca; wx = a1;
+        }
+        else { wx = (fr (hs (i) + T * .0012 * near_) - .5) * 860; wy = (fr (hs (i + 50) - T * .0008 * near_) - .5) * 482; }
+        d x = wx * zz, y = wy * zz; if (abs (x) > 126 || abs (y) > 72) continue; ++seen;
+        const d sz = pow (zoom, .45); d al = (.35 + .65 * near_) * mix (1, .82, v.size), r0 = (.34 + .85 * z * z * z * (.5 + hs (i + 9))) * sz;
+        x += wob * .55 * sin (y / 34 + T * .9 + z * 2); y += wob * .40 * sin (x / 41 - T * .8 + z * 3); const d tw = .55 + .45 * sin (T * (1.1 + 2.2 * hs (i + 21)) + TAU * hs (i + 22)), far_ = hypot (x, y) / 130;
+        d lit = .40; for (d a0 : v.age) { const d t = a0 - far_ * .28; if (t > 0) lit += 1.1 * exp (-t / (.18 + .55 * v.fb)); } if (v.freeze) lit = 1.2;
+        if (kind == 1) { const d q = pow (netc ((x + 123) / base, (y + 69) / base, T * .8, 5), 2.2); al *= .06 + 1.8 * q; r0 *= .75 + .7 * q; }
+        al = cuts (v, x, y, cl (al * tw * mn (lit, 1.5) * (.35 + .75 * m))); if (al < .02) continue; const int white = i % 5 != 0 ? 1 : 0;
+        for (int c = 0; c < 3; ++c) { const d ga = c ? pow (v.fb * .8, c) * .55 : 1; if (ga < .05 || (c && r0 < .42)) break; const d k = 1 + .055 * c * (1 + v.pre), X = x * k, Y = y * k; if (r0 > .34) hal (X, Y, r0 * (2.6 + 3.4 * soft) + .6, al * ga * mix (.16, .34, soft), white); dt (X, Y, r0 * (.78 + .5 * soft), al * ga * (1 - .62 * soft), white); }
+        if (z > .93 && al > .3 && soft < .7) { const d L0 = r0 * 4.5 * al * (1 - soft); ln (x - L0, y, x + L0, y, al * .5, .45, white); ln (x, y - L0, x, y + L0, al * .5, .45, white); }
+    }
+    juce::ignoreUnused (seen);
+}
 using Look = d (*) (const RV&, d, d); void draw (Look f, const RV& v) { field ([&] (d x, d y) { return f (v, x, y); }); }
 juce::String pc (d x) { return juce::String (juce::roundToInt (x * 100)) + "%"; } juce::String hzs (d f) { return f < 1000 ? juce::String (juce::roundToInt (f)) + " Hz" : juce::String (f / 1000, 1) + " kHz"; }
 struct Kk { const char* n; const char* say; d RV::* at; d lo, hi; juce::String (*t) (d); };
@@ -100,6 +145,27 @@ int rooms (const juce::File& out, const juce::String& what)
             const d u = (d) i / per, e = u < .45 ? sm (u / .45) : u < .6 ? 1 : 1 - sm ((u - .6) / .4), io = mn (sm (cl (i / 7.0)), sm (cl ((per - i) / 7.0))); for (auto& q : ks) v.*(q.at) = rest.*(q.at); v.*(ks[k].at) = mix (rest.*(ks[k].at), mix (ks[k].lo, ks[k].hi, e), io); tick (v, .04, ck, 1.04); v.T += (.4 + 3.2 * v.move * v.move) * .04; if (i & 1) continue; fine = 186;
             auto im = canvas (1200, 800, 1); juce::Graphics g (im); g.fillAll (juce::Colours::black); for (int q = 0; q < 7; ++q) { const float x = 10 + (q % 3) * 397.0f, y = 10 + (q / 3) * 264.0f; inBox (g, R (x, y, 386, 216), cC, [&] { draw (f7[q], v); }); word (g, nm[q], R (x + 6, y + 220, 370, 26), bf (16, true), W (.94)); }
             for (int q = 0; q < 5; ++q) knob (g, 480 + q * 140, 636, 22, ks[q].n, ks[q].t (v.*(ks[q].at)), v.*(ks[q].at), cC, q == k); word (g, ks[k].say, R (420, 722, 760, 26), bf (16, true), lit (cC), M); f.add (im);
+        }
+        return 0;
+    }
+    if (what == "rooms-stars")
+    {
+        Frames f { out.getChildFile ("rooms_stars") }; const char* nm[] { "1   Star dust in the light", "2   Stars along the threads", "3   A galaxy, far out" }; const std::vector<Kk> ks { { "Size", "Size: you zoom out, more and more stars come in", &RV::size, 0, 1, +size }, { "Mix", "Mix: more light, more stars", &RV::mix, 0, 1, +size }, { "Feedback", "Feedback: more repeats, the stars leave copies", &RV::fb, 0, 1, +size }, { "Pre-delay", "Pre-delay: the time between the repeats", &RV::pre, 0, 1, +pre }, { "Diffusion", "Diffusion: light and stars go soft", &RV::diff, 0, 1, +size }, { "Depth", "Depth: how far everything sways", &RV::move, 0, 1, +size }, { "Rate", "Rate: how fast", &RV::rate, .05, 1, +rt } };
+        RV v; v.size = .4; v.pre = .3; v.move = .3; v.mix = .75; const RV rest = v; d ck = 0; for (int k = 0; k < (int) ks.size(); ++k) for (int i = 0, per = k == 0 ? 150 : 34; i < per; ++i)
+        {
+            const d u = (d) i / per, e = u < .42 ? sm (u / .42) : u < .62 ? 1 : 1 - sm ((u - .62) / .38), io = mn (sm (cl (i / 7.0)), sm (cl ((per - i) / 7.0))); for (auto& q : ks) v.*(q.at) = rest.*(q.at); v.*(ks[(size_t) k].at) = mix (rest.*(ks[(size_t) k].at), mix (ks[(size_t) k].lo, ks[(size_t) k].hi, e), io); tick (v, .04, ck, 1.0); v.T += (.15 + 4.5 * v.rate * v.rate) * .04; if (i & 1) continue; fine = 186;
+            auto im = canvas (1100, 690, 1); juce::Graphics g (im); g.fillAll (juce::Colours::black); for (int q = 0; q < 3; ++q) { const float x = 10 + (q % 2) * 546.0f, y = 10 + (q / 2) * 338.0f; inBox (g, R (x, y, 534, 300), cC, [&] { RV w = v; w.mix *= .80; draw (space, w); stars (v, q == 2 ? 3 : q); }); word (g, nm[q], R (x + 6, y + 303, 370, 26), bf (16, true), W (.94)); } word (g, ks[(size_t) k].say, R (572, 352, 510, 28), bf (17, true), lit (cC)); for (int q = 0; q < (int) ks.size(); ++q) knob (g, 632 + (q % 4) * 128, 452 + (q / 4) * 130, 21, ks[(size_t) q].n, ks[(size_t) q].t (v.*(ks[(size_t) q].at)), v.*(ks[(size_t) q].at), cC, q == k); f.add (im);
+        }
+        return 0;
+    }
+    if (what == "rooms-far")
+    {   // Size all the way and back, then the other knobs from the side
+        Frames f { out.getChildFile ("rooms_far") }; RV v; v.mix = .8; v.size = .12; d ck = 0; struct Leg { const char* say; d RV::* at; d from, to, back; int n; }; const Leg legs[] { { "Size: the opening grows ...", &RV::size, .12, 1, 1, 150 }, { "Decay, seen from the side", &RV::decay, .45, 1, .45, 60 }, { "Diffusion, seen from the side", &RV::diff, .4, 1, .4, 60 }, { "Movement, seen from the side", &RV::move, .35, 1, .35, 60 }, { "Size down: back underneath it", &RV::size, 1, .12, .12, 110 } }; const Kk ks[] { { "Mix", "", &RV::mix, 0, 1, +size }, { "Decay", "", &RV::decay, 0, 1, +dec }, { "Size", "", &RV::size, 0, 1, +size }, { "Pre-delay", "", &RV::pre, 0, 1, +pre }, { "Diffusion", "", &RV::diff, 0, 1, +size }, { "Movement", "", &RV::move, 0, 1, +size } };
+        for (auto& l : legs) for (int i = 0; i < l.n; ++i)
+        {
+            const d u = (d) i / l.n; const bool there = l.to == l.back; v.*(l.at) = there ? mix (l.from, l.to, sm (cl (u / .86))) : u < .5 ? mix (l.from, l.to, sm (u / .42)) : mix (l.to, l.back, sm ((u - .58) / .4)); tick (v, .04, ck, 1.2); v.T += (.4 + 3.2 * v.move * v.move) * .04; if (i & 1) continue;
+            const d c = stepBack (v.size); const juce::String say = l.at == &RV::size && there && l.to > .5 ? (c < .02 ? juce::String ("Size: the opening grows") : c < .98 ? juce::String ("Size past half: you are pushed back, to the side") : juce::String ("Size at the top: you see it from the side")) : juce::String (l.say);
+            auto im = canvas (1200, 460, 1); juce::Graphics g (im); g.fillAll (juce::Colours::black); inBox (g, R (12, 12, 760, 426), cC, [&] { draw (plateFar, v); }); word (g, "Plate", R (806, 14, 200, 40), hf (28), lit (cC)); word (g, say, R (806, 54, 390, 24), bf (14, true), W (.92)); for (int q = 0; q < 6; ++q) knob (g, 860 + (q % 3) * 128, 160 + (q / 3) * 140, ks[q].at == l.at ? 24 : 19, ks[q].n, ks[q].t (v.*(ks[q].at)), v.*(ks[q].at), cC, ks[q].at == l.at); f.add (im);
         }
         return 0;
     }

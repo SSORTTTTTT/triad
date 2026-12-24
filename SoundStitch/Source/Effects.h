@@ -143,6 +143,14 @@ public:
     enum { drawn = 4, points = 65 };
     WaveshaperEffect();
     std::array<float, points> curve;
+    // V12: the drawn curve as points you drag, from -1 to 1 both ways, each with the bend of the line to the next one. None: `curve` (drawn before V12)
+    struct Node { float x = 0, y = 0, bend = 0; };
+    std::vector<Node> nodes;
+    static float along (const std::vector<Node>&, float x);
+    static std::vector<Node> startShape (int which);        // 0 soft, 1 hard, 2 fold, 3 sine, 4 steps, 5 one side, 6 a straight line
+    static juce::StringArray startNames() { return { "Soft", "Hard", "Fold", "Sine", "Steps", "One side", "Line" }; }
+    std::vector<Node> nodesNow() const;                     // the points on show: the drawn ones, or what stands for the curve of this mode
+    void setNodes (std::vector<Node>);                      // from here on it is the user's own
     float transfer (float x) const;                         // what comes out for x (-1..1), before the mix
     std::vector<float> shownCurve() const;                  // the current mode's curve, 0..1 in, -1..1 out (what the page draws)
     void draw (float x0, float y0, float x1, float y1);     // a stroke on the curve; the first one starts from the shape shown
