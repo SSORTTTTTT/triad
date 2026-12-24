@@ -624,6 +624,7 @@ juce::StringPairArray SoundStitchEditor::frameTimesForTests()
     };
     w.setView (0, 0.7 * proc.getHostRate());
     out.set ("paintFirst", juce::String (timePaint(), 2));
+    w.settleForTests();   // (only how long the waveform itself takes, not the old picture fading out over it)
     double cached = 0;
     for (int i = 0; i < 20; ++i) cached += timePaint();
     out.set ("paintCached", juce::String (cached / 20.0, 2));

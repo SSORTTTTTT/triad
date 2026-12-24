@@ -354,6 +354,7 @@ public:
 class WaveView final : public juce::Component, public juce::SettableTooltipClient
 {
 public:
+    void settleForTests() { prevAlpha = 0.0f; prevLayer = {}; }   // the picture from before is gone
     WaveView();
     ~WaveView() override;
     // Shows a buffer. The view stays where it is (kept inside the new length); call showAll() or setView() to move it.
