@@ -36,6 +36,8 @@ public:
     void blendEnvelopeForTests (bool on);
     bool isSimpleForTests() const { return ctx.simple; }
     void openSettingsForTests();
+    void openPresetMenuForTests() { showPresetMenu(); }
+    void openSaveForTests();
     void openSplitterForTests();   // the combined sound's first effect
     void refreshAllForTests() { refreshAll(); }
     ss::ui::SoundPanel& soundPanelForTests (int index);

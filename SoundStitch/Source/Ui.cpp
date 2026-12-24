@@ -2238,7 +2238,7 @@ void WaveView::editCommand (int command)
 }
 void WaveView::showMenu()
 {
-    juce::PopupMenu m;
+    juce::PopupMenu m; menuColour() = colour;
     const bool sel = hasSelection(), paste_ = canPaste != nullptr && canPaste();
     const bool ed = editable && onApplyEdit != nullptr;
     m.addItem (cut, "Cut", ed && sel, false);
@@ -2647,21 +2647,83 @@ struct MenuFade final : public juce::ComponentListener
     }
     void step()
     {
-        if (comp == nullptr) return;
+        if (comp == nullptr || done) return;
         if (start == 0.0) start = juce::Time::getMillisecondCounterHiRes();
         const float t = juce::jlimit (0.0f, 1.0f, (float) ((juce::Time::getMillisecondCounterHiRes() - start) / 140.0));
-        const float e = 1.0f - std::pow (1.0f - t, 3.0f);
-        comp->setAlpha (e);
-        if (t >= 1.0f) { comp->removeComponentListener (this); comp = nullptr; juce::MessageManager::callAsync ([this] { delete this; }); }
+        comp->setAlpha (1.0f - std::pow (1.0f - t, 3.0f));
+        done = t >= 1.0f;
     }
-    void componentBeingDeleted (juce::Component& c) override { c.removeComponentListener (this); comp = nullptr; juce::MessageManager::callAsync ([this] { delete this; }); }
+    // lives as long as its menu. The display link has to go while the menu is still there: a menu closed before it had faded in used to leave it pointing at nothing
+    void componentBeingDeleted (juce::Component& c) override { c.removeComponentListener (this); comp = nullptr; vb = {}; juce::MessageManager::callAsync ([this] { delete this; }); }
     juce::Component* comp;
+    bool done = false;
     juce::VBlankAttachment vb;
     double start = 0.0;
 };
 }
+void StepArrow::paint (juce::Graphics& g)
+{
+    const auto c = getLocalBounds().toFloat().getCentre(); const float d = (float) dir; juce::Path p; p.startNewSubPath (c.x - 2.8f * d, c.y - 5.5f); p.lineTo (c.x + 2.8f * d, c.y); p.lineTo (c.x - 2.8f * d, c.y + 5.5f);
+    const bool on = isMouseOver(); g.setColour (on ? menuLit (colour) : juce::Colours::white.withAlpha (0.55f)); g.strokePath (p, juce::PathStrokeType (isMouseButtonDown() ? 2.1f : 1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+}
+void StitchLook::positionComboBoxText (juce::ComboBox& box, juce::Label& l)
+{
+    if (nightMode() && box.getProperties().contains ("arrows")) { l.setBounds (box.getLocalBounds()); l.setFont (getComboBoxFont (box)); return; }
+    TriadLook::positionComboBoxText (box, l);
+}
+juce::Colour& menuColour() { static juce::Colour c = soundColours().c; return c; }
+juce::Colour menuLit (juce::Colour c) { return c.brighter (0.25f); }
+juce::Component*& menuHostForTests() { static juce::Component* c = nullptr; return c; }
+juce::Component* StitchLook::getParentComponentForMenuOptions (const juce::PopupMenu::Options& o) { return menuHostForTests() != nullptr ? menuHostForTests() : TriadLook::getParentComponentForMenuOptions (o); }
+int StitchLook::getMenuWindowFlags() { return nightMode() ? 0 : TriadLook::getMenuWindowFlags(); }      // (the system's own shadow puts a light edge round the box)
+int StitchLook::getPopupMenuColumnSeparatorWidthWithOptions (const juce::PopupMenu::Options& o) { return nightMode() ? 0 : TriadLook::getPopupMenuColumnSeparatorWidthWithOptions (o); }
+void StitchLook::drawPopupMenuColumnSeparatorWithOptions (juce::Graphics& g, const juce::Rectangle<int>& r, const juce::PopupMenu::Options& o) { if (! nightMode()) TriadLook::drawPopupMenuColumnSeparatorWithOptions (g, r, o); }
+void StitchLook::getIdealPopupMenuSectionHeaderSizeWithOptions (const juce::String& t, int standard, int& w, int& h, const juce::PopupMenu::Options& o)
+{
+    TriadLook::getIdealPopupMenuSectionHeaderSizeWithOptions (t, standard, w, h, o); if (nightMode()) h = 28;
+}
+juce::PopupMenu::Options StitchLook::getOptionsForComboBoxPopupMenu (juce::ComboBox& box, juce::Label& label)
+{
+    const auto& p = box.getProperties(); menuColour() = p.contains ("menuColour") ? juce::Colour ((juce::uint32) (juce::int64) p["menuColour"]) : soundColours().c;
+    return TriadLook::getOptionsForComboBoxPopupMenu (box, label);
+}
+void StitchLook::drawLabel (juce::Graphics& g, juce::Label& l)
+{
+    auto* box = nightMode() ? dynamic_cast<juce::ComboBox*> (l.getParentComponent()) : nullptr; if (box == nullptr || l.isBeingEdited()) { TriadLook::drawLabel (g, l); return; }
+    const auto& p = box->getProperties(); const auto c = p.contains ("menuColour") ? juce::Colour ((juce::uint32) (juce::int64) p["menuColour"]) : soundColours().c;   // over it: the word lights up, as in the menus
+    g.setColour (! box->isEnabled() ? juce::Colours::white.withAlpha (0.3f) : box->isMouseOver (true) || box->isPopupActive() ? menuLit (c) : l.findColour (juce::Label::textColourId)); g.setFont (getLabelFont (l));
+    const auto a = getLabelBorderSize (l).subtractedFrom (l.getLocalBounds()); g.drawFittedText (l.getText(), a, l.getJustificationType(), 1, l.getMinimumHorizontalScale());
+}
+// ---- questions and messages: the same box, their buttons are words
+juce::Font StitchLook::getAlertWindowTitleFont() { return nightMode() ? body (17.0f, true) : TriadLook::getAlertWindowTitleFont(); }
+juce::Font StitchLook::getAlertWindowMessageFont() { return nightMode() ? body (13.5f) : TriadLook::getAlertWindowMessageFont(); }
+juce::Font StitchLook::getAlertWindowFont() { return nightMode() ? body (13.5f) : TriadLook::getAlertWindowFont(); }
+int StitchLook::getAlertWindowButtonHeight() { return nightMode() ? 32 : TriadLook::getAlertWindowButtonHeight(); }
+void StitchLook::drawAlertBox (juce::Graphics& g, juce::AlertWindow& w, const juce::Rectangle<int>& area, juce::TextLayout& layout)
+{
+    if (! nightMode()) { TriadLook::drawAlertBox (g, w, area, layout); return; }
+    g.setColour (menuBox); g.fillRoundedRectangle (w.getLocalBounds().toFloat(), 14.0f); layout.draw (g, area.toFloat());
+}
+void StitchLook::drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour& c, bool over, bool down)
+{
+    if (nightMode() && dynamic_cast<juce::AlertWindow*> (b.getParentComponent()) != nullptr) return;
+    TriadLook::drawButtonBackground (g, b, c, over, down);
+}
+void StitchLook::drawButtonText (juce::Graphics& g, juce::TextButton& b, bool over, bool down)
+{
+    if (! nightMode() || dynamic_cast<juce::AlertWindow*> (b.getParentComponent()) == nullptr) { TriadLook::drawButtonText (g, b, over, down); return; }
+    g.setColour (over || down ? menuLit (soundColours().c) : juce::Colours::white.withAlpha (0.9f)); g.setFont (body (15.0f, true)); g.drawText (b.getButtonText(), b.getLocalBounds(), juce::Justification::centred);
+}
+juce::AlertWindow* question (juce::Component& from, const juce::String& title, const juce::String& message)
+{
+    auto* w = new juce::AlertWindow (title, message, juce::MessageBoxIconType::NoIcon, &from); if (nightMode()) { w->setLookAndFeel (&from.getLookAndFeel()); w->setDropShadowEnabled (false); w->setOpaque (false); } return w;
+}
+void say (juce::Component& from, const juce::String& message)
+{
+    auto* w = question (from, "Sound Stitch", message); w->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey), juce::KeyPress (juce::KeyPress::escapeKey)); w->enterModalState (true, nullptr, true);
+}
 juce::Font StitchLook::getPopupMenuFont() { return lookId() ? body (14.0f) : TriadLook::getPopupMenuFont(); }
-int StitchLook::getPopupMenuBorderSizeWithOptions (const juce::PopupMenu::Options& o) { return lookId() ? 8 : TriadLook::getPopupMenuBorderSizeWithOptions (o); }
+int StitchLook::getPopupMenuBorderSizeWithOptions (const juce::PopupMenu::Options& o) { return nightMode() ? 11 : lookId() ? 8 : TriadLook::getPopupMenuBorderSizeWithOptions (o); }
 void StitchLook::preparePopupMenuWindow (juce::Component& w)
 {
     if (lookId() != 0) new MenuFade (w);   // deletes itself once the menu is in, or goes
@@ -2670,9 +2732,9 @@ void StitchLook::drawPopupMenuBackgroundWithOptions (juce::Graphics& g, int widt
 {
     if (lookId() == 0) { TriadLook::drawPopupMenuBackgroundWithOptions (g, width, height, o); return; }
     const auto& l = look();
+    if (nightMode()) { if (! juce::Desktop::canUseSemiTransparentWindows() && menuHostForTests() == nullptr) g.fillAll (menuBox); g.setColour (menuBox); g.fillRoundedRectangle (juce::Rectangle<float> ((float) width, (float) height), 11.0f); return; }
     const auto r = juce::Rectangle<float> ((float) width, (float) height).reduced (0.5f);
     if (! juce::Desktop::canUseSemiTransparentWindows()) g.fillAll (l.card);
-    if (nightMode()) { g.setColour (juce::Colour (0xff0b0b0e)); g.fillRoundedRectangle (r, 14.0f); }   // V11: a solid back, never see-through
     juce::ColourGradient body (l.light ? juce::Colours::white : l.cardTop.brighter (0.05f).withAlpha (1.0f), 0.0f, 0.0f, l.card.withAlpha (1.0f), 0.0f, (float) height, false);
     g.setGradientFill (body);
     g.fillRoundedRectangle (r, 14.0f);
@@ -2690,6 +2752,15 @@ void StitchLook::drawPopupMenuItemWithOptions (juce::Graphics& g, const juce::Re
 {
     if (lookId() == 0) { TriadLook::drawPopupMenuItemWithOptions (g, area, isHighlighted, item, o); return; }
     const auto& l = look();
+    if (nightMode())
+    {
+        if (item.isSeparator) return;      // a little room, no line
+        const auto W = juce::Colours::white; const auto lit = menuLit (item.colour.isTransparent() ? menuColour() : item.colour); const bool on = isHighlighted && item.isEnabled;
+        const auto ink = ! item.isEnabled ? W.withAlpha (0.28f) : on || item.isTicked ? lit : W.withAlpha (0.9f); auto t = area.toFloat().withTrimmedLeft (18.0f).withTrimmedRight (18.0f);
+        if (item.subMenu != nullptr) { juce::Path p; const float ax = (float) area.getRight() - 20.0f, y = area.toFloat().getCentreY(); p.startNewSubPath (ax - 2.5f, y - 5.0f); p.lineTo (ax + 2.5f, y); p.lineTo (ax - 2.5f, y + 5.0f); g.setColour (on ? lit : W.withAlpha (0.6f)); g.strokePath (p, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); t.removeFromRight (14.0f); }
+        if (item.shortcutKeyDescription.isNotEmpty()) { g.setColour (W.withAlpha (0.42f)); g.setFont (body (12.0f)); g.drawText (item.shortcutKeyDescription, t, juce::Justification::centredRight, true); }
+        g.setColour (ink); g.setFont (body (15.0f, true)); g.drawText (item.text, t, juce::Justification::centredLeft, true); return;
+    }
     if (item.isSeparator)
     {
         g.setColour (l.light ? juce::Colours::black.withAlpha (0.07f) : juce::Colours::white.withAlpha (0.06f));
@@ -2740,6 +2811,7 @@ void StitchLook::drawPopupMenuItemWithOptions (juce::Graphics& g, const juce::Re
 void StitchLook::drawPopupMenuSectionHeaderWithOptions (juce::Graphics& g, const juce::Rectangle<int>& area, const juce::String& t, const juce::PopupMenu::Options& o)
 {
     if (lookId() == 0) { TriadLook::drawPopupMenuSectionHeaderWithOptions (g, area, t, o); return; }
+    if (nightMode()) { g.setColour (juce::Colours::white.withAlpha (0.42f)); g.setFont (body (12.0f)); g.drawText (lookText (t), area.withTrimmedLeft (18), juce::Justification::centredLeft); return; }
     g.setColour (dim());
     g.setFont (body (11.5f, true));
     g.drawText (lookText (t), area.reduced (18, 0).withTrimmedTop (6), juce::Justification::centredLeft);
@@ -2747,6 +2819,7 @@ void StitchLook::drawPopupMenuSectionHeaderWithOptions (juce::Graphics& g, const
 void StitchLook::getIdealPopupMenuItemSizeWithOptions (const juce::String& t, bool sep, int standard, int& w, int& h, const juce::PopupMenu::Options& o)
 {
     if (lookId() == 0) { TriadLook::getIdealPopupMenuItemSizeWithOptions (t, sep, standard, w, h, o); return; }
+    if (nightMode()) { h = sep ? 9 : 32; w = sep ? 60 : juce::jmax (120, juce::GlyphArrangement::getStringWidthInt (body (15.0f, true), t) + 58); return; }
     h = sep ? 11 : 32;
     w = juce::GlyphArrangement::getStringWidthInt (body (14.0f, true), t) + 74;
 }
@@ -2755,10 +2828,11 @@ void StitchLook::drawComboBox (juce::Graphics& g, int width, int height, bool do
     if (lookId() == 0) { TriadLook::drawComboBox (g, width, height, down, bx, by, bw, bh, box); return; }
     if (night())   // the word and a small chevron, no box (a soft light on hover)
     {
+        if (box.getProperties().contains ("arrows")) return;       // (its arrows are beside it)
         auto r = juce::Rectangle<float> ((float) width, (float) height);
         juce::Path chev; const float cx = r.getRight() - 12.0f, cy = r.getCentreY();
         chev.startNewSubPath (cx - 5.0f, cy - 2.5f); chev.lineTo (cx, cy + 2.5f); chev.lineTo (cx + 5.0f, cy - 2.5f);
-        g.setColour (text().withAlpha (box.isMouseOver (true) ? 1.0f : 0.7f));
+        const auto& mp = box.getProperties(); g.setColour (box.isEnabled() && (box.isMouseOver (true) || box.isPopupActive()) ? menuLit (mp.contains ("menuColour") ? juce::Colour ((juce::uint32) (juce::int64) mp["menuColour"]) : soundColours().c) : text().withAlpha (0.7f));
         g.strokePath (chev, juce::PathStrokeType (1.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         return;
     }
@@ -2800,7 +2874,8 @@ void StitchLook::applyLook()
     setColour (juce::TextEditor::focusedOutlineColourId, lookColour (soundColours().c));
     setColour (juce::CaretComponent::caretColourId, l.text);
     setColour (juce::Label::textColourId, l.text);
-    setColour (juce::PopupMenu::backgroundColourId, l.card);
+    setColour (juce::PopupMenu::backgroundColourId, nightMode() ? menuBox.withAlpha ((juce::uint8) 254) : l.card);     // not quite solid: a solid one gets white corners from JUCE
+    if (nightMode()) { setColour (juce::AlertWindow::textColourId, juce::Colours::white.withAlpha (0.9f)); setColour (juce::AlertWindow::backgroundColourId, menuBox); setColour (juce::AlertWindow::outlineColourId, juce::Colours::transparentBlack); }
     setColour (juce::PopupMenu::textColourId, l.text);
     setColour (juce::PopupMenu::highlightedTextColourId, l.text);
     setColour (juce::TooltipWindow::textColourId, l.text);

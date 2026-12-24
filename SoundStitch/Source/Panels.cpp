@@ -151,7 +151,7 @@ struct ChainView::Row final : public juce::Component
     void showMenu()
     {
         juce::Component::SafePointer<ChainView> safe (&owner); const int idx = index;
-        owner.menuFor (index).showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [safe, idx] (int r) { if (safe != nullptr && r > 0) safe->menuPicked (idx, r); });
+        menuColour() = owner.colour; owner.menuFor (index).showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [safe, idx] (int r) { if (safe != nullptr && r > 0) safe->menuPicked (idx, r); });
     }
     ChainView& owner;
     int index;
@@ -204,6 +204,7 @@ void ChainView::paintOverChildren (juce::Graphics& g)
     const auto* c = chain(); if (dragRow < 0 || c == nullptr || dragRow >= (int) c->effects.size()) return;
     juce::Graphics::ScopedSaveState s (g); g.addTransform (juce::AffineTransform::translation (0.0f, dragY)); Row::drawNight (g, *c->effects[(size_t) dragRow], colour, (float) getWidth(), (float) rowH, showSelection && selected == dragRow, true, lift, 1.0f);
 }
+void ChainView::menuForTests (int row) { rows[(size_t) row]->showMenu(); }
 juce::PopupMenu ChainView::menuFor (int row)
 {
     juce::PopupMenu m; m.addSubMenu ("Replace", effectsMenu (100)); m.addItem (1, "Duplicate"); m.addItem (2, "Move up", row > 0); m.addItem (3, "Move down", row < (int) rows.size() - 1); m.addSeparator(); m.addItem (4, "Remove"); return m;
@@ -238,34 +239,30 @@ void ChainView::rebuild()
     if (onLayoutChanged) onLayoutChanged();
     if (onSelectionChanged) onSelectionChanged();
 }
-// night: an effect in the + menu: its icon, its name, what it does. Hovered, only the icon and the name light up
+// night: an effect in the + and Replace menus: its icon and its name. Under the mouse both light up
 struct FxMenuItem final : public juce::PopupMenu::CustomComponent
 {
     FxMenuItem (const EffectInfo& i, juce::Colour c) : juce::PopupMenu::CustomComponent (true), info (i), colour (c) {}
-    void getIdealSize (int& w, int& h) override { w = 430; h = 42; }
+    void getIdealSize (int& w, int& h) override { w = 178; h = 44; }
     void paint (juce::Graphics& g) override
     {
         const bool on = isItemHighlighted();
-        const auto W = juce::Colours::white, lit = colour.brighter (0.4f);
-        const float y = (float) getHeight() * 0.5f, w = (float) getWidth();
-        fxart::drawIcon (g, juce::Rectangle<float> (28.0f, 28.0f).withCentre ({ 32.0f, y }), info.name, on ? lit : W.withAlpha (0.88f));
-        g.setColour (on ? lit : W.withAlpha (0.92f)); g.setFont (body (15.0f, true));
-        g.drawText (info.name, juce::Rectangle<float> (60.0f, y - 11.0f, 180.0f, 22.0f), juce::Justification::centredLeft);
-        g.setColour (W.withAlpha (on ? 0.7f : 0.42f)); g.setFont (body (12.0f));
-        g.drawText (info.description, juce::Rectangle<float> (w - 220.0f, y - 11.0f, 200.0f, 22.0f), juce::Justification::centredRight);
+        const auto W = juce::Colours::white, lit = menuLit (colour); const float y = (float) getHeight() * 0.5f;
+        fxart::drawIcon (g, juce::Rectangle<float> (24.0f, 24.0f).withCentre ({ 32.0f, y }), info.name, on ? lit : W.withAlpha (0.85f));
+        g.setColour (on ? lit : W.withAlpha (0.92f)); g.setFont (body (14.5f, true)); g.drawText (info.name == "Hyper / Dimension" ? juce::String ("Hyper / Dim.") : info.name, juce::Rectangle<float> (54.0f, y - 12.0f, (float) getWidth() - 56.0f, 24.0f), juce::Justification::centredLeft);
     }
     const EffectInfo info;
     const juce::Colour colour;
 };
 juce::Image addEffectMenuForTests (juce::Colour c, int highlighted)
 {
-    const auto& list = effectList();
-    juce::Image im (juce::Image::RGB, 900 * 2, (10 * 42 + 40) * 2, true); juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (2.0f)); g.fillAll (juce::Colour (0xff0b0b0e));
+    const auto& list = effectList(); const int rows = ((int) list.size() + 2) / 3;
+    juce::Image im (juce::Image::RGB, 534 * 2, (rows * 44 + 22) * 2, true); juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (2.0f)); g.fillAll (menuBox);
     for (int i = 0; i < (int) list.size(); ++i)
     {
         FxMenuItem m (list[(size_t) i], c); int w = 0, h = 0; m.getIdealSize (w, h); m.setSize (w, h);
         if (i == highlighted) m.setHighlighted (true);
-        juce::Graphics::ScopedSaveState ss_ (g); g.setOrigin (10 + (i / 10) * 445, 20 + (i % 10) * 42); m.paint (g);
+        juce::Graphics::ScopedSaveState ss_ (g); g.setOrigin ((i % 3) * 178, 11 + (i / 3) * 44); m.paint (g);
     }
     return im;
 }
@@ -290,19 +287,19 @@ void ChainView::resized()
 }
 juce::PopupMenu ChainView::effectsMenu (int firstId) const
 {
-    juce::PopupMenu m; if (firstId == 1) m.addSectionHeader ("ADD AN EFFECT"); const auto& list = effectList();
-    for (int i = 0; i < (int) list.size(); ++i)
+    juce::PopupMenu m; const auto& list = effectList(); if (! night() && firstId == 1) m.addSectionHeader ("ADD AN EFFECT");
+    std::vector<int> all; for (int i = 0; i < (int) list.size(); ++i) if (! (inBand && list[(size_t) i].name.startsWith ("Splitter"))) all.push_back (i);
+    if (night())   // three columns, read from left to right
     {
-        if (i == 10) m.addColumnBreak();
-        if (inBand && list[(size_t) i].name.startsWith ("Splitter")) continue;
-        if (night()) m.addCustomItem (firstId + i, std::make_unique<FxMenuItem> (list[(size_t) i], colour), nullptr, list[(size_t) i].name);
-        else triad::ui::addItemWithRight (m, firstId + i, list[(size_t) i].name, list[(size_t) i].description);
+        for (size_t c = 0; c < 3; ++c) { for (size_t k = c; k < all.size(); k += 3) { const int i = all[k]; m.addCustomItem (firstId + i, std::make_unique<FxMenuItem> (list[(size_t) i], colour), nullptr, list[(size_t) i].name); } if (c < 2) m.addColumnBreak(); }
+        return m;
     }
+    for (size_t k = 0; k < all.size(); ++k) { if (k == 10) m.addColumnBreak(); triad::ui::addItemWithRight (m, firstId + all[k], list[(size_t) all[k]].name, list[(size_t) all[k]].description); }
     return m;
 }
 void ChainView::showAddMenu()
 {
-    auto m = effectsMenu (1);
+    auto m = effectsMenu (1); menuColour() = colour;
     juce::Component::SafePointer<ChainView> safe (this);
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&plus).withMinimumWidth (getWidth()), [safe] (int r)
     {
@@ -410,6 +407,15 @@ void EffectCard::setBandCount (int n)
     });
     build(); if (onLayoutChanged) onLayoutChanged();
 }
+void EffectCard::stepMode (int by)
+{
+    if (auto* e = effect(); e != nullptr && e->modes.size() > 1) { const int n = e->modes.size(); modeBox.setSelectedId ((e->mode + by + n) % n + 1, juce::sendNotificationSync); }
+}
+void EffectCard::placeModes (juce::Rectangle<int>& top, int h)
+{
+    auto* e = effect(); if (e == nullptr || ! modeBox.isVisible()) return; float w = 0; for (const auto& m : e->modes) w = juce::jmax (w, juce::GlyphArrangement::getStringWidth (getLookAndFeel().getComboBoxFont (modeBox), m));   // as wide as the longest name: the arrows stay where they are while you click
+    top.removeFromRight (2); modeNext.setBounds (top.removeFromRight (26).withSizeKeepingCentre (26, h)); const int mw = (int) std::ceil (w) + 14; modeBox.setBounds (top.removeFromRight (mw).withSizeKeepingCentre (mw, h)); modeBox.setJustificationType (juce::Justification::centred); modeBack.setBounds (top.removeFromRight (26).withSizeKeepingCentre (26, h));
+}
 void EffectCard::timePicked (int param)
 {
     auto* e = effect(); if (e == nullptr || param >= (int) e->params.size()) return; ArcKnob* k = nullptr; for (size_t i = 0; i < knobParam.size(); ++i) if (knobParam[i] == param) k = knobs[i].get(); if (k == nullptr) return;
@@ -452,7 +458,7 @@ EffectCard::EffectCard (Context& c, juce::Colour col) : colour (col), ctx (c)
         refreshPictures();
     };
     splitGraph.onChange = [this] { ctx.proc.settingsChanged(); refreshPictures(); };
-    addChildComponent (modeBox);
+    addChildComponent (modeBox); for (auto* a : { &modeBack, &modeNext }) { addChildComponent (*a); a->onStep = [this] (int d) { stepMode (d); }; }
     modeBox.onChange = [this]
     {
         const int m = modeBox.getSelectedId() - 1;
@@ -532,7 +538,7 @@ void EffectCard::build()
     if (e == nullptr) { anim.show (nullptr, colour); wave.show (nullptr, 44100.0, nullptr, -1, colour); return; }
     modeBox.clear (juce::dontSendNotification);
     if (const auto groups = e->modeGroups(); groups.empty())
-        for (int m = 0; m < e->modes.size(); ++m) modeBox.addItem (e->modes[m], m + 1);
+        for (int m = 0; m < e->modes.size(); ++m) { if (e->modes.size() > 10 && m == (e->modes.size() + 1) / 2) modeBox.getRootMenu()->addColumnBreak(); modeBox.addItem (e->modes[m], m + 1); }
     else
         for (const auto& gr : groups)   // many types: one menu for each kind of them
         {
@@ -546,7 +552,8 @@ void EffectCard::build()
             modeBox.getRootMenu()->addSubMenu (gr.first, sub);
         }
     modeBox.setSelectedId (e->mode + 1, juce::dontSendNotification);
-    modeBox.setVisible (e->modes.size() > 1);
+    const bool arrows = onPage && night(); if (arrows) modeBox.getProperties().set ("arrows", true); else modeBox.getProperties().remove ("arrows"); for (auto* a : { &modeBack, &modeNext }) { a->colour = colour; a->setVisible (arrows && e->modes.size() > 1); }
+    modeBox.setVisible (e->modes.size() > 1); for (auto* b : { &modeBox, &bandType }) b->getProperties().set ("menuColour", (juce::int64) colour.getARGB());
     onButton.setButtonText (e->on ? "On" : "Off");
     onButton.tinted = e->on;
     onButton.litColour = colour;
@@ -656,7 +663,7 @@ void EffectCard::build()
         for (size_t q = 0; q < knobs.size() && isMb; ++q) if (knobParam[q] >= 6) { knobs[q]->beside = true; knobs[q]->colour = bandTint (8 - knobParam[q], 3, colour); knobs[q]->setName (knobParam[q] == 6 ? "High" : knobParam[q] == 7 ? "Mid" : "Low"); }
         // the modes as words, the chosen one lit (many types: a menu)
         const bool words = e->isSplitter() || (e->modeGroups().empty() && e->modes.size() > 1 && e->modes.size() <= 5 && ! isWs);
-        modeWords.colour = colour; modeWords.options = e->isSplitter() ? juce::StringArray { "2 bands", "3 bands" } : e->modes; modeWords.shown = modeWords.options; modeWords.setSelected (e->isSplitter() ? static_cast<SplitterEffect*> (e)->numBands() - 2 : e->mode); modeWords.setVisible (words); if (words || isWs) modeBox.setVisible (false);
+        modeWords.colour = colour; modeWords.options = e->isSplitter() ? juce::StringArray { "2 bands", "3 bands" } : e->modes; modeWords.shown = modeWords.options; modeWords.setSelected (e->isSplitter() ? static_cast<SplitterEffect*> (e)->numBands() - 2 : e->mode); modeWords.setVisible (words); if (words || isWs) for (auto* c : std::initializer_list<juce::Component*> { &modeBox, &modeBack, &modeNext }) c->setVisible (false);
         bandWords.options.clear(); for (int t = 0; t < EqBand::numTypes; ++t) bandWords.options.add (EqBand::typeName (t)); bandWords.shown = bandWords.options; bandWords.setVisible (isEq);
         if (e->isSplitter()) { auto* sp = static_cast<SplitterEffect*> (e); for (int b = 0; b < sp->numBands(); ++b) { lanes.push_back (std::make_unique<Lane> (*this, b, bandTint (b, sp->numBands(), colour))); addAndMakeVisible (*lanes.back()); } }
         lanesFor = laneSignature(); onButton.setVisible (true);
@@ -785,8 +792,7 @@ void EffectCard::resizedNight()
     auto top = r.removeFromTop (40);
     onButton.setBounds (top.removeFromRight (44).withSizeKeepingCentre (44, 30)); top.removeFromRight (18);
     if (modeWords.isVisible()) { const int mw = (int) std::ceil (modeWords.idealNightWidth()) + 2; modeWords.setBounds (top.removeFromRight (mw).withSizeKeepingCentre (mw, 30)); }
-    if (const int mw = e != nullptr && ! e->modeGroups().empty() ? 220 : 150; modeBox.isVisible()) modeBox.setBounds (top.removeFromRight (mw).withSizeKeepingCentre (mw, 30));
-    modeBox.setJustificationType (juce::Justification::centredRight);
+    placeModes (top, 30);
     r.removeFromTop (4);
     if (e == nullptr) return;
     const float X = (float) r.getX(), Y = (float) r.getY(), H = (float) r.getHeight(); const int W_ = r.getWidth(), gap = 18, third = (W_ - gap * 2) / 3;
@@ -838,7 +844,7 @@ void EffectCard::resizedPopped()
 {
     auto* e = effect(); if (e == nullptr) return;
     auto r = getLocalBounds().reduced (20, 0).withTrimmedBottom (14); auto top = r.removeFromTop (48); closeWord.setBounds (top.removeFromRight (42).withSizeKeepingCentre (42, 24)); top.removeFromRight (14); onButton.setBounds (top.removeFromRight (40).withSizeKeepingCentre (40, 28)); top.removeFromRight (12);
-    if (modeWords.isVisible()) { modeWords.nightFont = 13.0f; const int mw = (int) std::ceil (modeWords.idealNightWidth()) + 2; modeWords.setBounds (top.removeFromRight (mw).withSizeKeepingCentre (mw, 28)); } if (modeBox.isVisible()) { modeBox.setBounds (top.removeFromRight (200).withSizeKeepingCentre (200, 28)); modeBox.setJustificationType (juce::Justification::centredRight); }
+    if (modeWords.isVisible()) { modeWords.nightFont = 13.0f; const int mw = (int) std::ceil (modeWords.idealNightWidth()) + 2; modeWords.setBounds (top.removeFromRight (mw).withSizeKeepingCentre (mw, 28)); } placeModes (top, 28);
     r.removeFromTop (4); if (e->isEq()) { eqView.setBounds (r.withTrimmedBottom (26)); bandWords.nightFont = 12.5f; bandWords.setBounds (r.getX(), r.getBottom() - 24, (int) std::ceil (bandWords.idealNightWidth()) + 4, 24); return; }
     const bool wide = e->type != "Utility"; auto pic = wide ? r.removeFromRight (r.getWidth() / 2) : juce::Rectangle<int>(); if (wide) r.removeFromRight (16); anim.setBounds (pic); shaper.setBounds (pic.withSizeKeepingCentre (juce::jmin (pic.getWidth(), pic.getHeight() * 3 / 2), pic.getHeight()));
     std::vector<ArcKnob*> used; for (auto* k : usedKnobs()) if (! k->beside) used.push_back (k); else { k->ring = 13.0f; }
@@ -1967,7 +1973,7 @@ void SoundPanel::filesDropped (const juce::StringArray& files, int, int)
             if (! prefs().getBoolValue ("tuneNew", true) && ctx.proc.getSettings().keyAuto) ctx.edit ([] (Settings& s) { s.keyAuto = false; });
             break;
         }
-        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Sound Stitch", err);
+        say (*this, err);
     }
     repaint();
 }
@@ -1981,7 +1987,7 @@ void SoundPanel::browse()
         if (safe == nullptr || fc.getResult() == juce::File()) return;
         juce::String err;
         if (! safe->ctx.proc.loadSound (safe->soundIndex(), fc.getResult(), err))
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Sound Stitch", err);
+            say (*safe, err);
         else if (! prefs().getBoolValue ("tuneNew", true) && safe->ctx.proc.getSettings().keyAuto)
             safe->ctx.edit ([] (Settings& s) { s.keyAuto = false; });
     });
@@ -3417,7 +3423,7 @@ ExportBar::ExportBar (Context& c) : ctx (c),
     saveSound.textSize = 13.0f;
     savePreset.onClick = [this]
     {
-        auto* w = new juce::AlertWindow ("Save preset", "The settings and effects (not the sounds), to use again.", juce::MessageBoxIconType::NoIcon);
+        auto* w = question (*this, "Save preset", "The settings and effects (not the sounds), to use again.");
         w->addTextEditor ("name", ctx.proc.currentPreset.isNotEmpty() ? ctx.proc.currentPreset : "My stitch");
         w->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
         w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
@@ -3441,7 +3447,7 @@ ExportBar::ExportBar (Context& c) : ctx (c),
             const double rate = p.exportRate > 0 ? p.exportRate : p.getHostRate();
             const auto audio = p.renderForExport (rate);
             if (! writeWav (fc.getResult().withFileExtension ("wav"), audio, rate, p.exportBits))
-                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Sound Stitch", "Couldn't write " + fc.getResult().getFullPathName());
+                say (*safe, "Couldn't write " + fc.getResult().getFullPathName());
         });
     };
 }
@@ -3819,7 +3825,7 @@ struct SplitterOverlay::Strip final : public juce::Component
         if (sp == nullptr) return;
         mouseDown (e);
         const int d = dragging;
-        auto* w = new juce::AlertWindow ("Crossover", "Type the frequency (e.g. 120, 1.5k)", juce::MessageBoxIconType::NoIcon);
+        auto* w = question (*this, "Crossover", "Type the frequency (e.g. 120, 1.5k)");
         w->addTextEditor ("hz", formatHz (sp->crossover (d)));
         w->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey));
         w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
@@ -4252,7 +4258,7 @@ SettingsOverlay::SettingsOverlay (Context& c, std::function<void (float)> s, std
     reset.onClick = [this] { applyColours (colourPreset ("Sound Blend"), "Sound Blend"); refreshPresets(); if (ctx.refresh) ctx.refresh(); };
     themeMenu.onClick = [this]
     {
-        juce::PopupMenu m;
+        juce::PopupMenu m; menuColour() = soundColours().c;
         triad::ui::addThemeItems (m, 1000, true);
         juce::Component::SafePointer<SettingsOverlay> safe (this);
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&themeMenu), [safe] (int r)

@@ -113,5 +113,5 @@ private:
 
 // The time menu: Milliseconds, or Notes: straight, dotted, triplet. Gives the note (0: milliseconds)
 void showNoteMenu (juce::Component& target, const Param&, juce::Colour, double bpm, std::function<void (int note)>);
-juce::Image noteMenuForTests (const Param&, juce::Colour);
+juce::Image noteMenuForTests (const Param&, juce::Colour, int over = -1);
 }

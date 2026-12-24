@@ -51,13 +51,14 @@ public:
     void drop();
     bool stepRows();                                // one frame of the movement; false: everything is at rest
     juce::PopupMenu menuFor (int row);
+    juce::PopupMenu effectsMenu (int firstId) const;
     void menuPicked (int row, int result);          // result: 1 to 5, or 100 + the effect to replace it with
     int landing() const { return landAt; }
+    void menuForTests (int row);
     juce::Rectangle<int> rowBounds (int row) const;
 private:
     struct Row; struct Mover;
     std::unique_ptr<Mover> mover; int dragRow = -1, landAt = -1, freshRow = -1; float dragY = 0, lift = 0, fresh = 0; bool dropping = false;
-    juce::PopupMenu effectsMenu (int firstId) const;
     Context& ctx;
     std::function<Chain*()> getChain;
     std::vector<std::unique_ptr<Row>> rows;
@@ -88,6 +89,7 @@ public:
     juce::Component* flipForTests (int k);
     Segmented& shapeForTests() { return shapeAB; }
     juce::ComboBox& modeForTests() { return modeBox; }
+    StepArrow& arrowForTests (int dir) { return dir < 0 ? modeBack : modeNext; }
     FlatButton* toggleForTests (const juce::String& name) { for (auto& t : toggles) if (t.second->getButtonText() == name) return t.second.get(); return nullptr; }
     ArcKnob* knobForTests (const juce::String& name) { for (auto& k : knobs) if (k->getName() == name) return k.get(); return nullptr; }
 private:
@@ -135,6 +137,9 @@ private:
     Chain* chain = nullptr;
     int index = -1;
     juce::ComboBox modeBox;
+    StepArrow modeBack { -1 }, modeNext { 1 };      // V12: < Tube >: step through the types; a click on the name opens the whole list
+    void stepMode (int by);
+    void placeModes (juce::Rectangle<int>& top, int height);
     FlatButton onButton { "On" }, editBands { "Edit bands" };
     std::vector<std::unique_ptr<ArcKnob>> knobs;
     std::vector<int> knobParam;                     // which of the effect's settings each knob turns

@@ -361,7 +361,7 @@ SoundStitchEditor::SoundStitchEditor (SoundStitchProcessor& p)
     : juce::AudioProcessorEditor (p), proc (p), ctx { p, {}, {}, {}, {}, {} }
 {
     look.applyLook();
-    setLookAndFeel (&look);
+    setLookAndFeel (&look); tooltips.setOpaque (false);      // (round corners)
     ctx.rendered = proc.getRenderedResult();
     ctx.refresh = [this] { refreshAll(); };
     ctx.openSplitter = [this] (ss::Chain* chain, int index, juce::String t, juce::Colour c)
@@ -379,7 +379,7 @@ SoundStitchEditor::SoundStitchEditor (SoundStitchProcessor& p)
     content->presetButton.onClick = [this] { showPresetMenu(); };
     content->savePreset.onClick = [this]
     {
-        auto* w = new juce::AlertWindow ("Save preset", "The settings and effects (not the sounds), to use again.", juce::MessageBoxIconType::NoIcon);
+        auto* w = question (*this, "Save preset", "The settings and effects (not the sounds), to use again.");
         w->addTextEditor ("name", proc.currentPreset.isNotEmpty() ? proc.currentPreset : "My stitch");
         w->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
         w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
@@ -540,8 +540,8 @@ void SoundStitchEditor::openThemeEditor()
 
 void SoundStitchEditor::showPresetMenu()
 {
-    juce::PopupMenu m;
-    m.addSectionHeader ("PRESETS");
+    juce::PopupMenu m; menuColour() = soundColours().c;
+    if (! ss::ui::night()) m.addSectionHeader ("PRESETS");
     m.addItem (1, "Init (start fresh)");
     auto files = SoundStitchProcessor::presetFolder().findChildFiles (juce::File::findFiles, false, "*.sspreset");
     files.sort();
@@ -656,6 +656,7 @@ juce::String SoundStitchEditor::autoNameForTests() { return content->exportBar.a
 ss::ui::ArcKnob& SoundStitchEditor::mixKnobForTests() { return content->blendPanel.mixKnobForTests(); }
 ss::ui::SoundPanel& SoundStitchEditor::soundPanelForTests (int index) { return index == 0 ? content->hit : content->body; }
 void SoundStitchEditor::openSplitterForTests() { ctx.openSplitter (&proc.editSettings().chainC, 0, "SPLITTER  COMBINED SOUND", ss::ui::soundColours().c); }
+void SoundStitchEditor::openSaveForTests() { content->savePreset.onClick(); }
 void SoundStitchEditor::openSettingsForTests() { content->settings.onClick(); }
 void SoundStitchEditor::blendEnvelopeForTests (bool on) { content->blendPanel.showEnvelopeForTests (on); }
 bool SoundStitchEditor::blendShowingPreviewForTests() const { return content->blendPanel.showingPreviewForTests(); }

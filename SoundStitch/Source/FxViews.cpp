@@ -293,12 +293,13 @@ struct NoteGrid final : public juce::PopupMenu::CustomComponent
     R ms() const { return { 18, 10, 110, 26 }; }
     void paint (juce::Graphics& g) override
     {
-        const auto lit = colour.brighter (0.25f); word (g, speed ? "Hertz" : "Milliseconds", ms(), body (13.5f, true), note == 0 ? lit : W (over == 100 ? 0.95f : 0.5f)); word (g, "Notes", R (142, 10, 60, 26), body (13.5f, true), note > 0 ? lit : W (0.5f)); word (g, juce::String (juce::roundToInt (bpm)) + " BPM", R (200, 10, 84, 26), body (11.5f), W (0.4f), juce::Justification::centredRight);
+        const auto lit = menuLit (colour); word (g, speed ? "Hertz" : "Milliseconds", ms(), body (15.0f, true), note == 0 || over == 100 ? lit : W (0.9f)); word (g, "Notes", R (142, 10, 60, 26), body (15.0f, true), note > 0 ? lit : W (0.42f)); word (g, juce::String (juce::roundToInt (bpm)) + " BPM", R (200, 10, 84, 26), body (11.5f), W (0.4f), juce::Justification::centredRight);
         const char* kd[] { "Straight", "Dotted", "Triplet" }; for (int k = 0; k < 3; ++k) word (g, kd[k], R (18.0f + (float) k * 90.0f, 44, 84, 18), body (11.5f), W (0.42f));
-        for (int i = 0; i < 6; ++i) for (int k = 0; k < 3; ++k) { const int n = Param::noteFrom (i, k); const auto d = Param::noteName (n).upToFirstOccurrenceOf (" ", false, false); word (g, d + (k == 1 ? " ." : k == 2 ? " T" : ""), cell (i, k), body (14.0f, true), n == note ? lit : W (over == n ? 1.0f : 0.8f)); }
+        for (int i = 0; i < 6; ++i) for (int k = 0; k < 3; ++k) { const int n = Param::noteFrom (i, k); const auto d = Param::noteName (n).upToFirstOccurrenceOf (" ", false, false); word (g, d + (k == 1 ? " ." : k == 2 ? " T" : ""), cell (i, k), body (15.0f, true), n == note || n == over ? lit : W (0.9f)); }
     }
     int at (P p) const { if (ms().contains (p)) return 100; for (int i = 0; i < 6; ++i) for (int k = 0; k < 3; ++k) if (cell (i, k).contains (p)) return Param::noteFrom (i, k); return -1; }
     void mouseMove (const juce::MouseEvent& e) override { const int o = at (e.position); if (o != over) { over = o; repaint(); } }
+    void mouseExit (const juce::MouseEvent&) override { over = -1; repaint(); }
     void mouseUp (const juce::MouseEvent& e) override { const int o = at (e.position); if (o < 0) return; if (pick) pick (o == 100 ? 0 : o); triggerMenuItem(); }
     int note, over = -1; double bpm; bool speed; juce::Colour colour; std::function<void (int)> pick;
 };
@@ -307,5 +308,5 @@ void showNoteMenu (juce::Component& target, const Param& p, juce::Colour c, doub
 {
     juce::PopupMenu m; m.addCustomItem (1, std::make_unique<NoteGrid> (p.note, c, bpm, p.unit == Unit::hz, std::move (done)), nullptr, "Time"); m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&target));
 }
-juce::Image noteMenuForTests (const Param& p, juce::Colour c) { NoteGrid n (p.note, c, 120, p.unit == Unit::hz, {}); int w = 0, h = 0; n.getIdealSize (w, h); n.setSize (w, h); juce::Image im (juce::Image::RGB, w * 2, h * 2, true); juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (2.0f)); g.fillAll (juce::Colour (0xff131318)); n.paint (g); return im; }
+juce::Image noteMenuForTests (const Param& p, juce::Colour c, int over) { NoteGrid n (p.note, c, 120, p.unit == Unit::hz, {}); n.over = over; int w = 0, h = 0; n.getIdealSize (w, h); n.setSize (w, h); juce::Image im (juce::Image::RGB, w * 2, h * 2, true); juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (2.0f)); g.fillAll (juce::Colour (0xff131318)); n.paint (g); return im; }
 }

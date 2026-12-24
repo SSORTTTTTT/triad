@@ -78,6 +78,14 @@ juce::Colour ink();         // dark text on a bright fill
 void drawCard (juce::Graphics&, juce::Rectangle<float>, juce::Colour stripe, bool strong);
 void drawTag (juce::Graphics&, juce::Rectangle<float>, const juce::String&, juce::Colour);
 
+// A small arrow to step with: left (-1) or right (1). Lights up under the mouse.
+struct StepArrow final : public juce::Component
+{
+    explicit StepArrow (int d) : dir (d) { setRepaintsOnMouseActivity (true); setMouseCursor (juce::MouseCursor::PointingHandCursor); }
+    void paint (juce::Graphics&) override;
+    void mouseUp (const juce::MouseEvent& e) override { if (getLocalBounds().contains (e.getPosition()) && ! e.mods.isPopupMenu() && onStep) onStep (dir); }
+    const int dir; juce::Colour colour { 0xffb466e0 }; std::function<void (int)> onStep;
+};
 // The window's look: Triad's (Classic), or menus, dropdowns and tooltips in the chosen look. Menus fade in with the display.
 class StitchLook final : public triad::ui::TriadLook
 {
@@ -91,11 +99,35 @@ public:
                                                int& idealWidth, int& idealHeight, const juce::PopupMenu::Options&) override;
     int getPopupMenuBorderSizeWithOptions (const juce::PopupMenu::Options&) override;
     void preparePopupMenuWindow (juce::Component&) override;
+    // V12: every menu is the same quiet box: dark, round, no edge; only the word under the mouse lights up, in the colour of what it belongs to
+    int getMenuWindowFlags() override;
+    juce::Component* getParentComponentForMenuOptions (const juce::PopupMenu::Options&) override;
+    int getPopupMenuColumnSeparatorWidthWithOptions (const juce::PopupMenu::Options&) override;
+    void drawPopupMenuColumnSeparatorWithOptions (juce::Graphics&, const juce::Rectangle<int>&, const juce::PopupMenu::Options&) override;
+    void getIdealPopupMenuSectionHeaderSizeWithOptions (const juce::String&, int standardMenuItemHeight, int& idealWidth, int& idealHeight, const juce::PopupMenu::Options&) override;
+    juce::PopupMenu::Options getOptionsForComboBoxPopupMenu (juce::ComboBox&, juce::Label&) override;
+    void drawLabel (juce::Graphics&, juce::Label&) override;
+    void drawAlertBox (juce::Graphics&, juce::AlertWindow&, const juce::Rectangle<int>& textArea, juce::TextLayout&) override;
+    juce::Font getAlertWindowTitleFont() override;
+    juce::Font getAlertWindowMessageFont() override;
+    juce::Font getAlertWindowFont() override;
+    int getAlertWindowButtonHeight() override;
+    void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour&, bool over, bool down) override;
+    void drawButtonText (juce::Graphics&, juce::TextButton&, bool over, bool down) override;
+    void positionComboBoxText (juce::ComboBox&, juce::Label&) override;
     void drawComboBox (juce::Graphics&, int width, int height, bool down, int, int, int, int, juce::ComboBox&) override;
     juce::Font getComboBoxFont (juce::ComboBox&) override;
     void drawTooltip (juce::Graphics&, const juce::String& text, int width, int height) override;
     void applyLook();   // the colours JUCE's own widgets take (text boxes, dropdowns, menus) for the chosen look
 };
+// The colour that lights up in the next menu (a sound's own, else the combined sound's). Set it right before a menu opens.
+juce::Colour& menuColour();
+juce::Component*& menuHostForTests();                 // (no screen: the menus open inside this component)
+const juce::Colour menuBox { 0xff131318 };
+juce::Colour menuLit (juce::Colour);
+// A question or a message in a window of the menus' look.
+juce::AlertWindow* question (juce::Component& from, const juce::String& title, const juce::String& message);
+void say (juce::Component& from, const juce::String& message);
 // Draws a menu, open, into an image (the snapshots: what the menu looks like without opening a window).
 juce::Image menuPicture (juce::LookAndFeel&, const juce::PopupMenu&, int width, float scale, int highlighted);
 
@@ -466,6 +498,9 @@ private:
     float prevAlpha = 0.0f;
     juce::String layerViewKey;
     void stepMarker (int direction);
+public:
+    void showMenuForTests() { showMenu(); }
+private:
     void showMenu();
     void placeEditBar();
     void rebuildPeaks();

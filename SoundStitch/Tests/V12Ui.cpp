@@ -65,6 +65,93 @@ int v12Shots (const juce::String& outDir, const juce::String& what)
     {
         Win w (sA, sB); w.add (0, "Distortion").mode = 1; w.add (1, "Filter"); w.add (2, "EQ"); w.add (2, "Chorus"); auto& rv = w.add (2, "Reverb"); rv.mode = m; if (m == 3) { rv.params[0].value = 0.75f; rv.params[2].value = 0.6f; rv.params[3].value = 250.0f; } w.sync(); w.e->showTab (2); pump(); auto& pg = w.page(); pg.select (2, 2); live (pg.cardForTests(), 3.1); pg.cardForTests().waveForTests().waitForTests(); w.save (dir.getChildFile ("Reverb " + rv.modes[m] + ".png"));
     }
+    if (on ("menus"))   // every window and menu that isn't one of the four pages
+    {
+        auto pic = [&] (juce::LookAndFeel& l, const juce::PopupMenu& m, int w, int lit, const char* n) { savePng (menuPicture (l, m, w, 2.0f, lit), dir.getChildFile (n)); };
+        { Win w (sA, sB, false); w.save (dir.getChildFile ("1 Stitch - Advanced.png"), 1.0f); w.e->showTab (1); w.p.edit ([] (ss::Settings& s) { s.mode = 1; }); pump(); w.e->syncForTests(); pump(); w.save (dir.getChildFile ("2 Blend - Advanced.png"), 1.0f); }
+        { Win w (sA, sB); w.e->openSettingsForTests(); pump (200); w.save (dir.getChildFile ("3 Settings.png"), 1.0f); }
+        { Win w (sA, sB); for (auto& v : w.e->snapshotViewsForTests()) if (v.first == "empty") v.second(); pump (100); w.save (dir.getChildFile ("4 Nothing loaded.png"), 1.0f); }
+        {
+            Win w (sA, sB); for (auto n : { "Filter", "Distortion", "Reverb" }) w.add (2, n); w.sync(); w.e->showTab (2); pump(); auto& pg = w.page(); auto& l = w.ed->getLookAndFeel(); auto& cv = pg.chainForTests (2);
+            pic (l, cv.effectsMenu (1), 320, 5, "5 Add an effect.png"); pic (l, cv.menuFor (1), 220, 2, "6 Right-click an effect.png");
+            pg.select (2, 0); pump(); pic (l, *pg.cardForTests().modeForTests().getRootMenu(), 230, 2, "7 Filter types.png"); pg.select (2, 1); pump(); pic (l, *pg.cardForTests().modeForTests().getRootMenu(), 200, 3, "8 Distortion types.png");
+            juce::PopupMenu m; m.addSectionHeader ("PRESETS"); m.addItem (1, "Init (start fresh)"); for (auto n : { "Avalanche x Hijack", "Hard 808 splice", "Soft clip demo" }) m.addItem (10, n, true, juce::String (n) == "Hard 808 splice"); m.addSeparator(); m.addItem (2, "Show presets folder"); pic (l, m, 260, 3, "9 Presets.png");
+        }
+    }
+    if (what == "film16" || what == "filmfx")   // every picture at once, moving
+    {
+        struct Cell { std::unique_ptr<ss::Effect> fx; juce::String name; }; std::vector<Cell> cells; auto put = [&] (const char* n, int m, const char* label) { Cell c; c.fx = ss::createEffect (n); c.fx->mode = m; c.name = label; cells.push_back (std::move (c)); };
+        if (what == "film16") { auto f = ss::createEffect ("Distortion"); for (int m = 0; m < 16; ++m) put ("Distortion", m, f->modes[m].toRawUTF8()); }
+        else { put ("Saturation", 0, "Saturation"); put ("Compressor", 0, "Compressor"); put ("Hyper / Dimension", 0, "Hyper / Dimension"); put ("Chorus", 0, "Chorus"); put ("Flanger", 0, "Flanger"); put ("Phaser", 0, "Phaser"); put ("Delay", 0, "Delay"); put ("Convolve", 0, "Convolve"); put ("Bode", 0, "Bode: Shift"); put ("Bode", 1, "Bode: Stereo spread"); put ("Bode", 2, "Bode: Left down, right up"); put ("Filter", 0, "Filter: Diffuser"); for (int m = 0; m < 4; ++m) put ("Reverb", m, m == 0 ? "Reverb: Room" : m == 1 ? "Reverb: Hall" : m == 2 ? "Reverb: Plate" : "Reverb: Space");
+               auto& df = *cells[11].fx; for (int m = 0; m < 200; ++m) { df.mode = m; if (fxart::isLive (df)) break; } for (int m = 12; m < 16; ++m) { cells[(size_t) m].fx->params[0].value = 0.8f; } }
+        const int bw = 264, bh = 148, gx = 14, gy = 34, W = 4 * bw + 5 * gx, H = 4 * (bh + gy) + 14; auto fd = dir.getChildFile (what); fd.deleteRecursively();
+        for (int i = 0; i < 75; ++i)
+        {
+            juce::Image im (juce::Image::RGB, W, H, true); juce::Graphics g (im); const double t = i / 12.5;
+            for (size_t k = 0; k < cells.size(); ++k)
+            {
+                auto& fx = *cells[k].fx; if (fx.type == "Distortion") { fx.params[0].value = (float) (0.55 - 0.40 * std::cos (t / 6.0 * juce::MathConstants<double>::twoPi)); if (k == 5 || k == 6) fx.params[0].value *= 0.7f; } fxart::Live l; l.v = fxart::liveValues (fx); l.mode = fx.mode; l.T = 5 + t * fxart::liveSpeed (fx) * (fx.type == "Distortion" ? 0.8 : 1); const double ev = fxart::liveEvery (fx); if (ev > 0) for (int a = 0; a < (int) std::size (l.age); ++a) l.age[a] = std::fmod (t, 3.0) + a * 3.0;
+                const juce::Rectangle<float> r ((float) (gx + (int) (k % 4) * (bw + gx)), (float) (10 + (int) (k / 4) * (bh + gy)), (float) bw, (float) bh); g.setColour (juce::Colour (0xff08080a)); g.fillRoundedRectangle (r, 12); fxart::drawLive (g, r, fx.type, soundColours().c, l); g.setColour (juce::Colours::white.withAlpha (0.92f)); g.setFont (body (13.0f)); g.drawText (cells[k].name, r.withY (r.getBottom() + 5).withHeight (18).translated (3, 0), juce::Justification::left);
+            }
+            juce::File f (fd.getChildFile (juce::String (i).paddedLeft ('0', 4) + ".png")); f.getParentDirectory().createDirectory(); juce::FileOutputStream o (f); juce::PNGImageFormat().writeImageToStream (im, o);
+        }
+    }
+    if (what == "menufilm")   // the real menus, opened and used: the mouse goes over them and clicks something
+    {
+        auto fd = dir.getChildFile ("menufilm"); fd.deleteRecursively(); int no = 0; auto folder = SoundStitchProcessor::presetFolder(); folder.createDirectory(); for (auto n : { "Hard 808 splice", "Punchy kick, long tail", "Soft clip demo" }) if (! folder.getChildFile (juce::String (n) + ".sspreset").existsAsFile()) folder.getChildFile (juce::String (n) + ".sspreset").replaceWithText ("{}");
+        const int W = 900, H = 520; using P = juce::Point<float>;
+        struct Pop { juce::Component* c = nullptr; P at; int sel = -1; };
+        auto newest = [] { auto* h = menuHostForTests(); juce::Component* m = nullptr; for (auto* c : h->getChildren()) { const auto n = juce::String (typeid (*c).name()); if (n.contains ("MenuWindow")) m = c; } if (m == nullptr) { std::cout << "no menu" << std::endl; std::exit (2); } return m; };
+        auto frame = [&] (const juce::Image& page, juce::Rectangle<int> crop, const std::vector<Pop>& pops, P mouse, float alpha, bool press)
+        {
+            juce::Image im (juce::Image::RGB, W, H, true); juce::Graphics g (im); g.drawImageAt (page.getClippedImage (crop), 0, 0);
+            for (auto& q : pops) { g.setOpacity (alpha); g.drawImageAt (q.c->createComponentSnapshot (q.c->getLocalBounds(), true, 1.0f), (int) q.at.x, (int) q.at.y); }
+            g.setOpacity (1); if (press) { g.setColour (juce::Colours::white.withAlpha (0.35f)); g.fillEllipse (juce::Rectangle<float> (26, 26).withCentre (mouse)); }
+            juce::Path a; a.startNewSubPath (0, 0); a.lineTo (0, 17.5f); a.lineTo (4.2f, 13.6f); a.lineTo (7.0f, 20.0f); a.lineTo (10.0f, 18.7f); a.lineTo (7.2f, 12.5f); a.lineTo (12.8f, 12.3f); a.closeSubPath(); a.applyTransform (juce::AffineTransform::translation (mouse.x, mouse.y)); g.setColour (juce::Colours::black); g.strokePath (a, juce::PathStrokeType (2.4f)); g.setColour (juce::Colours::white); g.fillPath (a);
+            juce::File f (fd.getChildFile (juce::String (no++).paddedLeft ('0', 4) + ".png")); f.getParentDirectory().createDirectory(); juce::FileOutputStream o (f); juce::PNGImageFormat().writeImageToStream (im, o);
+        };
+        // the rows that can be chosen, from top to bottom
+        auto rowsOf = [] (juce::Component& m) { std::vector<juce::Component*> v; for (auto* c : m.getChildren()) if (c->getHeight() >= 24) v.push_back (c); if (v.empty()) { std::cout << "empty menu " << m.getNumChildComponents() << std::endl; std::exit (2); } return v; };
+        auto over_ = [] (juce::Component& m, P at) { if (! m.getLocalBounds().toFloat().contains (at)) return; const auto now = juce::Time::getCurrentTime(); auto ev = [&] (juce::Component& c, P p) { return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), p, {}, 0, 0, 0, 0, 0, &c, &c, now, p, now, 1, false); }; m.mouseMove (ev (m, at)); auto* c = m.getComponentAt (at); if (c != nullptr && juce::String (typeid (*c).name()).contains ("NoteGrid")) c->mouseMove (ev (*c, c->getLocalPoint (&m, at))); };
+        // a visit to a menu: rows = the ones it goes over (row on screen, and its number among those that can be chosen)
+        struct Go { int row, sel; P px { -1, -1 }; };
+        auto visit = [&] (Win& w, juce::Rectangle<int> crop, P from, P click, P menuAt, const std::function<void()>& open, const std::vector<Go>& over, bool choose, const std::function<void()>& after, int subRow = -1, P subAt = {}, const std::vector<Go>& subOver = {})
+        {
+            menuHostForTests() = w.ed.get(); auto page = w.shot (1.0f); auto mv = [&] (P a, P b, int n, const std::vector<Pop>& pops, auto each) { for (int i = 1; i <= n; ++i) { const float u = (float) i / (float) n, e = u * u * (3 - 2 * u); const P m = a + (b - a) * e; each (m); frame (page, crop, pops, m, 1, false); } };
+            std::vector<Pop> pops; mv (from, click, 9, pops, [] (P) {}); frame (page, crop, pops, click, 1, true); open(); Pop q; q.c = newest(); q.c->setOpaque (false); q.at = menuAt; pops.push_back (q); frame (page, crop, pops, click, 0.45f, false); frame (page, crop, pops, click, 1, false); frame (page, crop, pops, click, 1, false);
+            P at = click; auto rows = rowsOf (*pops[0].c); auto centre = [] (const Pop& p, juce::Component* c, float dx) { return p.at + P ((float) c->getX() + dx, (float) c->getBounds().getCentreY() - 4); };
+            auto along = [&] (size_t which, const std::vector<Go>& list) { for (auto& k : list) { auto rs = rowsOf (*pops[which].c); if (k.row >= (int) rs.size()) { std::cout << "row " << k.row << " of " << rs.size() << std::endl; std::exit (2); } const P to = k.px.x >= 0 ? pops[which].at + k.px : centre (pops[which], rs[(size_t) k.row], juce::jmin (112.0f, (float) rs[(size_t) k.row]->getWidth() * 0.72f)); const P a = at; for (int i = 1; i <= 6; ++i) { const float u = (float) i / 6; at = a + (to - a) * (u * u * (3 - 2 * u)); over_ (*pops[which].c, at - pops[which].at); frame (page, crop, pops, at, 1, false); } for (int i = 0; i < 3; ++i) frame (page, crop, pops, at, 1, false); } };
+            along (0, over);
+            if (subRow >= 0) { pops[0].c->keyPressed (juce::KeyPress (juce::KeyPress::rightKey)); Pop s; s.c = newest(); s.c->setOpaque (false); s.at = subAt.x >= 0 ? subAt : P (pops[0].at.x - (float) s.c->getWidth() + 4, subAt.y); pops.push_back (s); for (int i = 0; i < 2; ++i) frame (page, crop, pops, at, 1, false); along (1, subOver); }
+            frame (page, crop, pops, at, 1, choose); frame (page, crop, pops, at, 1, false); if (auto* nc = pops.back().c->getComponentAt (at - pops.back().at); choose && nc != nullptr && juce::String (typeid (*nc).name()).contains ("NoteGrid")) { const P p = nc->getLocalPoint (pops.back().c, at - pops.back().at); const auto now = juce::Time::getCurrentTime(); nc->mouseUp (juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), p, {}, 0, 0, 0, 0, 0, nc, nc, now, p, now, 1, false)); } else if (choose) pops.back().c->keyPressed (juce::KeyPress (juce::KeyPress::returnKey)); else juce::PopupMenu::dismissAllActiveMenus(); pump (60); if (after) after(); pump (30); page = w.shot (1.0f); pops.clear(); menuHostForTests() = nullptr; for (int i = 0; i < 9; ++i) frame (page, crop, pops, at, 1, false);
+        };
+        { Win w (sA, sB); w.e->syncForTests(); visit (w, { 540, 0, W, H }, { 520, 300 }, { 681, 22 }, { 600, 52 }, [&] { w.e->openPresetMenuForTests(); }, { { 0, 0 }, { 1, 1 }, { 2, 2 }, { 3, 3 }, { 2, 2 } }, false, {}); }
+        { Win w (sA, sB); auto& wave = w.e->soundWaveForTests (1); wave.setSelection (400, 1400); pump(); visit (w, { 540, 60, W, H }, { 681, 60 }, { 420, 120 }, { 420, 120 }, [&] { wave.showMenuForTests(); }, { { 1, 0 }, { 5, 1 }, { 6, 2 }, { 9, 3 } }, false, {}); }
+        {
+            Win w (sA, sB); for (auto n : { "Distortion", "Clipper", "Chorus", "Reverb" }) w.add (1, n); for (auto n : { "EQ", "Compressor" }) w.add (2, n); w.sync(); w.e->showTab (2); pump(); auto& pg = w.page(); pg.select (1, 0); pump(); auto ready = [&] { live (pg.cardForTests(), 2); pg.cardForTests().waveForTests().waitForTests(); }; ready();
+            { auto& cv = pg.chainForTests (1); const auto a = w.ed->getLocalArea (&cv, cv.getLocalBounds()).toFloat(); const juce::Rectangle<int> crop ((int) a.getX() - 40, (int) a.getY() - 70, W, H); const P o ((float) crop.getX(), (float) crop.getY()); const P row = a.getPosition() - o + P (110, 17.0f + 39.0f);
+              visit (w, crop, { 600, 460 }, row, row + P (8, 8), [&] { cv.menuForTests (1); }, { { 1, 0 }, { 0, 0 } }, true, [&] { pump (200); ready(); }, 0, row + P (8 + 126, 8), { { 1, 0 }, { 8, 0 }, { 9, 0 }, { 4, 0 } }); }
+            { auto& cv = pg.chainForTests (2); const auto a = w.ed->getLocalArea (&cv, cv.getLocalBounds()).toFloat(); const juce::Rectangle<int> crop (540, (int) a.getY() - 70, W, H); const P o ((float) crop.getX(), (float) crop.getY()); const P plus (a.getX() - o.x + a.getWidth() * 0.5f, a.getY() - o.y + 2 * 39.0f + 18);
+              visit (w, crop, { 200, 460 }, plus, plus + P (-292, 24), [&] { cv.showAddMenu(); }, { { 8, 0 }, { 10, 0 }, { 17, 0 } }, true, [&] { pump (200); ready(); }); }
+        }
+        {
+            Win w (sA, sB); w.add (2, "Distortion"); w.sync(); w.e->showTab (2); pump(); auto& pg = w.page(); pg.select (2, 0); pump(); auto& c = pg.cardForTests(); live (c, 2); c.waveForTests().waitForTests(); auto& box = c.modeForTests(); const auto b = w.ed->getLocalArea (&box, box.getLocalBounds()).toFloat(); const juce::Rectangle<int> crop (540, (int) b.getY() - 90, W, H); const P o ((float) crop.getX(), (float) crop.getY());
+            // first with the arrows, then the menu
+            auto ready = [&] { pump (200); live (c, 2); c.waveForTests().waitForTests(); }; auto& ar = c.arrowForTests (1); auto& al = c.arrowForTests (-1); const auto ra = w.ed->getLocalArea (&ar, ar.getLocalBounds()).toFloat(), rl = w.ed->getLocalArea (&al, al.getLocalBounds()).toFloat(); P at (400, 430);
+            for (auto [area, clicks] : { std::pair { ra, 4 }, std::pair { rl, 1 } }) { const P to = area.getCentre() - o + P (-1, 2), a = at; auto page = w.shot (1.0f); for (int i = 1; i <= 9; ++i) { const float u = (float) i / 9; at = a + (to - a) * (u * u * (3 - 2 * u)); frame (page, crop, {}, at, 1, false); } for (int k = 0; k < clicks; ++k) { frame (page, crop, {}, at, 1, true); (clicks > 1 ? ar : al).onStep (clicks > 1 ? 1 : -1); ready(); page = w.shot (1.0f); for (int i = 0; i < 7; ++i) frame (page, crop, {}, at, 1, i == 0); } }
+            visit (w, crop, at, P (b.getCentreX(), b.getCentreY()) - o, P (b.getRight() - 250, b.getBottom() + 4) - o, [&] { box.showPopup(); }, { { 1, 0 }, { 4, 0 }, { 13, 0 } }, true, ready);
+        }
+        {
+            Win w (sA, sB); w.add (2, "Filter"); w.sync(); w.e->showTab (2); pump(); auto& pg = w.page(); pg.select (2, 0); pump(); auto& c = pg.cardForTests(); live (c, 2); c.waveForTests().waitForTests(); auto& box = c.modeForTests(); const auto b = w.ed->getLocalArea (&box, box.getLocalBounds()).toFloat(); const juce::Rectangle<int> crop (540, (int) b.getY() - 60, W, H); const P o ((float) crop.getX(), (float) crop.getY());
+            visit (w, crop, { 400, 430 }, P (b.getCentreX(), b.getCentreY()) - o, P (b.getRight() - 190, b.getBottom() + 4) - o, [&] { box.showPopup(); }, { { 2, 2 }, { 1, 1 } }, true, [&] { pump (200); live (c, 1); c.waveForTests().waitForTests(); }, 1, P (-1, b.getBottom() + 34 - o.y), { { 2, 2 }, { 4, 4 } });
+        }
+        {   // milliseconds or a note, by the caret of a time knob
+            Win w (sA, sB); w.add (0, "Delay"); w.sync(); w.e->showTab (2); pump(); auto& pg = w.page(); pg.select (0, 0); pump(); auto& c = pg.cardForTests(); auto ready = [&] { live (c, 2.2); c.waveForTests().waitForTests(); }; ready(); std::vector<ArcKnob*> ks; findAll (c, ks); ArcKnob* k = nullptr; for (auto* q : ks) if (q->onCaret && k == nullptr) k = q;
+            const auto b = w.ed->getLocalArea (k, k->getLocalBounds()).toFloat(); const juce::Rectangle<int> crop (0, w.ed->getHeight() - H, W, H); const P o ((float) crop.getX(), (float) crop.getY()); const P caret = P (b.getCentreX() + 30, b.getBottom() - 14) - o, m (b.getX() - o.x + 4, b.getY() - o.y - 262);
+            visit (w, crop, { 560, 440 }, caret, m, [&] { k->onCaret(); }, { { 0, 0, { 128, 190 } }, { 0, 0, { 128, 163 } }, { 0, 0, { 52, 136 } }, { 0, 0, { 142, 136 } } }, true, [&] { pump (200); ready(); });
+        }
+        std::cout << no << " frames" << std::endl;
+    }
     if (on ("times"))   // how long one picture takes, at the size it has on the page and twice the pixels
     {
         for (auto& info : ss::effectList()) { auto fx = ss::createEffect (info.name); for (int m = 0; m < juce::jlimit (1, 16, fx->modes.size()); ++m) { fx->mode = m; if (! fxart::isLive (*fx)) continue; if (info.name == "Reverb") fx->params[0].value = 0.95f; fxart::Live l; l.v = fxart::liveValues (*fx); l.mode = m; l.T = 3; l.age[0] = 0.2; juce::Image im (juce::Image::RGB, 890, 512, true); double best = 1e9; for (int k = 0; k < 5; ++k) { juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (2)); const double t = juce::Time::getMillisecondCounterHiRes(); fxart::drawLive (g, { 0, 0, 445, 256 }, info.name, juce::Colour (0xffb466e0), l); best = juce::jmin (best, juce::Time::getMillisecondCounterHiRes() - t); l.T += 0.1; } std::cout << "  " << info.name << " " << fx->modes[m] << ": " << juce::String (best, 1) << " ms" << std::endl; } }
