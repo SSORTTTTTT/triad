@@ -60,6 +60,10 @@ struct Sound
 struct Adsr
 {
     float a = 0.0f, d = 0.0f, s = 1.0f, r = 20.0f;   // attack 0 ms by default (the hit stays sharp)
+    float len = 0.0f;                                 // V11: where the release ends (ms; 0: with the sound). Dragged earlier, the sound is shorter
+    double endFor (double lengthMs) const { return len > 0.0f ? juce::jmin ((double) len, lengthMs) : lengthMs; }
+    double releaseFrom (double lengthMs) const { return juce::jmin (endFor (lengthMs), juce::jmax ((double) a + d, endFor (lengthMs) - r)); }
+    bool flat() const { return a <= 0.0f && d <= 0.0f && s >= 0.999f && r <= 0.0f && len <= 0.0f; }
     float at (double ms, double lengthMs) const;
 };
 
@@ -74,6 +78,7 @@ struct Settings
     float bodyStartMs = -1.0f;            // where the body starts in its own file (-1: auto, after its click)
     float bodyLengthS = 0.0f;             // 0: all of it
     bool keyAuto = true;                  // AUTO: detect and tune to the key; off: AS LOADED (only the SEMITONES knobs move them)
+    bool percussive = false;              // V11 PERCUSSIVE: like AS LOADED, and no pitch is read or shown at all (drums, hats, claps)
     int keyNote = 0;                      // 0 = C .. 11 = B
     int octave = 0;                       // 0 nearest to the sound's own note, 1 the key in octave 1 (C1), 2 octave 2 (C2)
     bool wholeSemis = false;              // tune by whole semitones only (keeps the sound's own cents)
@@ -82,11 +87,12 @@ struct Settings
     float xfadeMs = 4.0f;                 // 0: off (a hard splice, zero crossing to zero crossing)
     float balance = 0.0f;                 // -1 more hit .. +1 more body
     float outputDb = -0.8f;
-    int level = 0;                        // the last stage, on what you hear and export: 0 SOFT CLIP, 1 NORMALIZE (peak to -0.3 dB), 2 OFF
+    int level = 2;                        // (V11: OFF by default, so playback = export untouched) the last stage, on what you hear and export: 0 SOFT CLIP, 1 NORMALIZE (peak to -0.3 dB), 2 OFF
     int subFrom = 2, midFrom = 2;         // 0 = A, 1 = B, 2 = A + B: where the hit section's sub and mids come from
     float subMix = 0.5f, midMix = 0.5f;   // A + B: how much is B (0 .. 1)
     float volDbA = 0.0f, volDbB = 0.0f;   // each sound's VOLUME (on top of auto-match)
     bool invA = false, invB = false;      // each sound's polarity
+    float widthA = 1.0f, widthB = 1.0f;   // V11: each sound's stereo width: 0 mono, 1 as loaded, 2 twice as wide
     Detect detA, detB;                    // each sound's HIT DETECT
     // ---- BLEND (ring mod) ----
     float blStartMsA = 0.0f, blStartMsB = 0.0f;   // where each sound starts (after its own onset)
@@ -103,7 +109,7 @@ struct Settings
     int voiceMode = 1;                             // 0 POLY, 1 MONO, 2 LEGATO (overlapping notes don't restart the sound)
     float glideMs = 0.0f;                          // portamento time (0: off)
     int glideMode = 0;                             // 0 ALWAYS, 1 LEGATO ONLY (only overlapping notes glide)
-    bool slide808 = false;                         // overlapping notes slide into each other (FL Studio: overlap the notes)
+    bool slide808 = true;                          // (V11: on by default) overlapping notes slide into each other (FL Studio: overlap the notes)
     float slideMs = 70.0f;                         // how long an 808 slide takes
     float bendRange = 2.0f;                        // pitch bend wheel / DAW pitch, semitones each way
     bool mpe = false;                              // MPE: notes on their own channels, each with its own bend (Ableton: Enable MPE Mode)
@@ -142,6 +148,8 @@ struct RenderInfo
     // as half of each). Smoothed over ~4 ms. The waveform colours itself from it: A's colour, B's colour, mixed like paint.
     std::shared_ptr<const std::vector<float>> mixB;
     std::shared_ptr<BlendParts> blendParts;   // BLEND only
+    // the start of Sound A, Sound B and the combined sound as they go into their effects (the effect page's "before")
+    std::array<std::shared_ptr<const juce::AudioBuffer<float>>, 3> beforeFx;
 };
 // The blend for these settings from its parts: the waveform (mono) and how much of it is B, sample by sample
 void blendPreview (const BlendParts&, const Settings&, std::vector<float>& mono, std::vector<float>& weightsB);

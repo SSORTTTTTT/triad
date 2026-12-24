@@ -1,5 +1,6 @@
 #pragma once
 #include "Ui.h"
+#include "FxEditor.h"
 #include "PluginProcessor.h"
 #include "NightIcons.h"
 
@@ -36,6 +37,7 @@ public:
     int selected = 0;
     std::function<void()> onSelectionChanged, onLayoutChanged, onUserSelect;
     bool showSelection = true;
+    bool plainRows = false;                         // night, the effect page: a splitter's graph is in the editor, not in its row
     juce::String splitterTitle;
     juce::Colour colour;
     void resized() override;
@@ -47,6 +49,7 @@ private:
     std::function<Chain*()> getChain;
     std::vector<std::unique_ptr<Row>> rows;
     FlatButton plus { "+" };
+    int rowH = 34;
     void moveEffect (int from, int to);
 };
 
@@ -61,7 +64,22 @@ public:
     void resized() override;
     juce::Colour colour;
     std::function<void()> onLayoutChanged;
+    bool onPage = false;                            // night: the effect page's editor (knobs, animation, waveform). Off: the small card in a splitter's band
+    juce::String soundName;                         // night: "on Sound A", after the effect's name
+    std::shared_ptr<const juce::AudioBuffer<float>> soundIn;   // night: the sound as it goes into this chain
+    double soundRate = 44100.0;
+    void refreshPictures();                         // night: the animation and the waveform follow the effect as it is now
+    FxAnim& animForTests() { return anim; }
+    FxWave& waveForTests() { return wave; }
+    juce::ComboBox& modeForTests() { return modeBox; }
+    FlatButton* toggleForTests (const juce::String& name) { for (auto& t : toggles) if (t.second->getButtonText() == name) return t.second.get(); return nullptr; }
+    ArcKnob* knobForTests (const juce::String& name) { for (auto& k : knobs) if (k->getName() == name) return k.get(); return nullptr; }
 private:
+    void resizedNight();
+    void paintNight (juce::Graphics&);
+    FxAnim anim;
+    FxWave wave;
+    SplitterGraph splitGraph;
     Effect* effect() const;
     void build();
     void refreshEqControls();
@@ -71,6 +89,9 @@ private:
     juce::ComboBox modeBox;
     FlatButton onButton { "On" }, editBands { "Edit bands" };
     std::vector<std::unique_ptr<ArcKnob>> knobs;
+    std::vector<int> knobParam;                     // which of the effect's settings each knob turns
+    std::vector<std::pair<int, std::unique_ptr<FlatButton>>> toggles;   // on / off settings: a word that lights up ("Flip left")
+    void followKnobs();
     EqGraph eqGraph;
     std::vector<std::unique_ptr<FlatButton>> bandTabs;
     juce::ComboBox bandType;
@@ -112,6 +133,10 @@ public:
     void mouseDoubleClick (const juce::MouseEvent&) override;
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     MarqueeLabel& nameLabelForTests() { return nameLabel; }
+    Fader& volumeFaderForTests() { return volF; }
+    ArcKnob& widthKnobForTests() { return width; }
+    Fader& releaseFaderForTests() { return fadR; }
+    PolarityButton& polarityForTests() { return polarity; }
     bool instrument = false;   // the INSTRUMENT tab's card: this sound's envelope on its waveform, its ADSR under it
     ss::Adsr& envFor (Settings&) const;               // the envelope these knobs and points move (Stitch's or Blend's, by the mode)
     const ss::Adsr& envFor (const Settings&) const;
@@ -144,6 +169,15 @@ private:
     juce::Rectangle<int> nightKey;   // night: where the key sits (fixed: just past where "Set by hand" ends)
     ArcKnob k1, k2, k3, startKnob, volume, attack, release, sensitivity;
     ArcKnob envA, envD, envS, envR;   // BLEND: this sound's ADSR
+    // V11, night: the strip over the waveform (the name in its colour, its key and shift, the volume fader, four icons),
+    // the envelope's faders under it on the Instrument tab, one slim row of knobs in Advanced
+    Fader volF, fadA, fadD, fadS, fadR;
+    ArcKnob width;
+    bool overKey = false;
+    juce::AudioBuffer<float> shaped;                 // the sound with its envelope on it (the Instrument tab)
+    void resizedNight();
+    void paintNight (juce::Graphics&);
+    void shapeWave();
     std::unique_ptr<juce::FileChooser> chooser;
     juce::Rectangle<int> header, waveBox, dropZone, knobRow;
     juce::String lastSoundId;
@@ -203,6 +237,8 @@ private:
     std::shared_ptr<const SoundStitchProcessor::Rendered> shown;
     std::vector<std::pair<juce::String, juce::Rectangle<int>>> groups;
     bool zoomedOnce = false;
+    void resizedNight();
+    juce::Rectangle<int> factsLine;   // night: the small facts under the ruler
 };
 
 // ---- The BLEND tab's result: A x B over the whole sound, the ring mod's ADSR drawn on it (drag the points) ----
@@ -229,6 +265,8 @@ private:
     std::vector<std::pair<juce::String, juce::Rectangle<int>>> groups;
     std::shared_ptr<const SoundStitchProcessor::Rendered> shown;
     bool zoomedOnce = false;
+    void resizedNight();
+    juce::Rectangle<int> factsLine;                    // night: the small facts under the ruler
     void showWave();                                   // the render, or (while Mix / the ADSR / Output move) the instant mix of its parts
     juce::AudioBuffer<float> preview;
     bool showingPreview = false;
@@ -254,8 +292,13 @@ private:
               mpeSel { { "OFF", "ON" }, juce::Colour (0xffe8b15c) };
     FlatButton slide { "808 slide" };
     std::vector<std::pair<juce::String, juce::Rectangle<int>>> groups;
+    // V11, night: faders, and one Off / Slide / MPE choice
+    Fader fA, fD, fS, fR, fGlide, fSlide, fBend, fMpe;
+    Segmented slideSel { { "OFF", "SLIDE", "MPE" }, juce::Colour (0xffe8b15c) };
+    std::vector<int> rules;   // where the thin lines between the groups stand
 public:
     Segmented& voicesForTests() { return voices; }
+    Segmented& slideSelForTests() { return slideSel; }
 };
 
 // ---- The Effects tab: the combined sound to listen to, the three chains side by side, the selected effect big below ----
@@ -269,6 +312,7 @@ public:
     void resized() override;
     void select (int column, int effectIndex);   // tests
     int effectCount() const;
+    EffectCard& cardForTests() { return card; }
 private:
     void showCard();
     Context& ctx;
@@ -309,13 +353,24 @@ private:
     NameBox name;
     MarqueeLabel nameLabel;   // night: the name shown in the box when it is not being typed in (a long one slides when hovered)
     ArcKnob knobL, knobR;     // night: Balance (Stitch) or Mix (Blend), and Output, on the left of the bar
-    NightButton exportN { "Export", nightui::exportSound };
+    bool knobLReady = false;
+    NightButton exportN { "Export", nightui::exportLong };
+    // V11, night: Balance or Mix and Output as faders; how the two are blended; the pitch: Auto / Percussive / As loaded, and the key
+    Fader fadL, fadR;
+    int fadLMode = -1;
+    Segmented how { { "RING  A x B", "AM", "A x |B|" }, juce::Colour (0xffe8b15c) }, pitch { { "AUTO", "PERCUSSIVE", "AS LOADED" }, juce::Colour (0xffe8b15c) };
+    juce::ComboBox keyBox;
+    void resizedNight();
     juce::ComboBox format;
     Segmented level { { "SOFT CLIP", "NORMALIZE", "OFF" }, juce::Colour (0xffe8b15c) };
     FlatButton savePreset { "Save preset" }, saveSound { "Save sound..." }, autoName { "Auto" };
     std::unique_ptr<DragTile> dragTile;
 public:
     juce::String autoNameForTests() { autoName.onClick(); return name.getText(); }
+    Fader& leftFaderForTests() { return fadL; }
+    Fader& outputFaderForTests() { return fadR; }
+    Segmented& pitchForTests() { return pitch; }
+    juce::ComboBox& keyBoxForTests() { return keyBox; }
     juce::String autoNameText() const;
 private:
     std::unique_ptr<juce::FileChooser> chooser;
@@ -400,6 +455,7 @@ private:
                gate { "Notes: hold to play" }, snap { "Snap cuts to zero crossings" }, reset { "Reset to default" }, tuneNew { "Tune new sounds to the key" };
     Segmented lookSel { { "Studio", "Graphite", "Halo", "Classic" }, juce::Colour (0xffe8b15c) };   // looks 4, 1, 2, 0
     Segmented viewSel { { "Advanced", "Simple" }, juce::Colour (0xffe8b15c) };                       // which view opens
+    Segmented levelDefault { { "Soft clip", "Normalize", "Off" }, juce::Colour (0xffe8b15c) };       // V11: the output stage a new instance starts on
     // EXPORTS: where Save sound opens, and a signature added to every exported name (off unless switched on)
     FlatButton chooseFolder { "Choose..." }, resetFolder { "Default" }, signOn { "Add to every export" }, autoAlways { "Auto name every sound" };
     juce::ComboBox quality;                          // the standard export quality (the WAV format, out of the bottom bar)

@@ -101,44 +101,41 @@ void blendIcon (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, dou
     }
 }
 
-// ---- FX: a rack of three units, their lights breathing softly ----
+// ---- FX: a rack of three units; moving, they fade in one after the other, top to bottom, hold, and go again ----
 void fxIcon (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, double t)
 {
     const int n = 3;
+    const double cyc = std::fmod (juce::jmax (0.0, t), 3.0), each = 0.32, gap = 0.1;
+    const auto box = r.withSizeKeepingCentre (juce::jmin (r.getWidth(), r.getHeight()) * 1.06f, r.getHeight() * 0.92f);
     for (int i = 0; i < n; ++i)
     {
-        const float uh = r.getHeight() * (0.8f / (float) n) * 0.82f;
-        const auto u = juce::Rectangle<float> (r.getWidth() * 0.78f, uh).withCentre ({ r.getCentreX(), r.getY() + r.getHeight() * (0.1f + 0.8f * ((float) i + 0.5f) / (float) n) });
-        g.setColour (c.withMultipliedAlpha (0.85f)); g.drawRoundedRectangle (u, 3.0f, 1.5f);
-        const float lvl = t <= 0 ? (i == 0 ? 1.0f : 0.25f) : 0.25f + 0.75f * (0.5f + 0.5f * std::sin ((float) t * PI2 / 2.2f - (float) i * 1.1f));
-        const auto lp = juce::Point<float> (u.getX() + u.getWidth() * 0.14f, u.getCentreY());
-        drawGlow (g, lp, r.getWidth() * 0.12f, colC(), 0.4f * lvl);
-        g.setColour (c.withMultipliedAlpha (0.3f).interpolatedWith (colC().brighter (0.4f), lvl)); g.fillEllipse (juce::Rectangle<float> (uh * 0.36f, uh * 0.36f).withCentre (lp));
-        g.setColour (c.withMultipliedAlpha (0.6f)); g.drawLine (u.getX() + u.getWidth() * 0.3f, u.getCentreY(), u.getRight() - u.getWidth() * 0.1f, u.getCentreY(), 1.4f);
+        float a = 1.0f;
+        if (t > 0.0) a = (float) (ease ((cyc - i * (each + gap)) / each) * (1.0 - ease ((cyc - 2.4) / 0.4)));
+        const float uh = box.getHeight() / (float) n * 0.76f;
+        const auto u = juce::Rectangle<float> (box.getX(), box.getY() + box.getHeight() / (float) n * ((float) i + 0.5f) - uh * 0.5f, box.getWidth(), uh);
+        const float in = 0.14f + 0.86f * a;   // (never quite gone, so the icon is always there)
+        g.setColour (c.withMultipliedAlpha (0.95f * in)); g.drawRoundedRectangle (u, 2.4f, 1.35f);
+        g.setColour ((t > 0.0 ? colC().brighter (0.4f).withAlpha (c.getFloatAlpha()) : c).withMultipliedAlpha (in)); g.fillEllipse (juce::Rectangle<float> (uh * 0.36f, uh * 0.36f).withCentre ({ u.getX() + u.getWidth() * 0.16f, u.getCentreY() }));
+        g.setColour (c.withMultipliedAlpha (0.65f * in)); g.drawLine (u.getX() + u.getWidth() * 0.32f, u.getCentreY(), u.getRight() - u.getWidth() * 0.12f, u.getCentreY(), 1.15f);
     }
 }
 
-// ---- Instrument: four rounded bars (the stages); hovered, copies stack up behind ----
+// ---- Instrument: four rounded bars (the stages); moving, they slide up and down, back and forth ----
 void instrumentIcon (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, double t)
 {
-    auto bars4 = [&] (juce::Rectangle<float> rr, juce::Colour cc)
+    const float h0[] { 1.0f, 0.62f, 0.62f, 0.28f }, h1[] { 0.42f, 1.0f, 0.34f, 0.74f }, wd[] { 0.13f, 0.17f, 0.3f, 0.2f };
+    const auto b = r.reduced (r.getWidth() * 0.12f, r.getHeight() * 0.18f);
+    const float hv = (float) ease (t / 0.4);
+    float x = b.getX();
+    for (int i = 0; i < 4; ++i)
     {
-        const float h[] { 1.0f, 0.62f, 0.62f, 0.28f }, wd[] { 0.13f, 0.17f, 0.3f, 0.2f };
-        const auto b = rr.reduced (rr.getWidth() * 0.12f, rr.getHeight() * 0.18f);
-        float x = b.getX(); const float sum = 0.8f;
-        for (int i = 0; i < 4; ++i)
-        {
-            const float bw = b.getWidth() * wd[i] / sum;
-            const auto bar = juce::Rectangle<float> (x, b.getBottom() - b.getHeight() * h[i], bw - 2.5f, b.getHeight() * h[i]);
-            g.setColour (cc.withAlpha (cc.getFloatAlpha() * (0.5f + 0.17f * (float) (3 - i))));
-            g.fillRoundedRectangle (bar, bar.getWidth() * 0.45f);
-            x += bw;
-        }
-    };
-    const float hv = (float) ease (t / 0.35);
-    for (int kk = 2; kk >= 1; --kk)
-        if (hv > 0) bars4 (r.translated ((float) kk * r.getWidth() * 0.07f * hv, -(float) kk * r.getHeight() * 0.07f * hv), c.withMultipliedAlpha ((kk == 2 ? 0.22f : 0.42f) * hv));
-    bars4 (r, c);
+        const float bw = b.getWidth() * wd[i] / 0.8f, go = hv * (0.5f - 0.5f * std::cos ((float) t * PI2 / 2.4f - (float) i * 0.35f) * 1.0f);
+        const float h = h0[i] + (h1[i] - h0[i]) * juce::jlimit (0.0f, 1.0f, go);
+        const auto bar = juce::Rectangle<float> (x, b.getBottom() - b.getHeight() * h, bw - 2.5f, b.getHeight() * h);
+        g.setColour (c.withMultipliedAlpha (0.5f + 0.17f * (float) (3 - i)));
+        g.fillRoundedRectangle (bar, bar.getWidth() * 0.45f);
+        x += bw;
+    }
 }
 
 // ---- Advanced: a 5 x 5 grid; hovered, it fills in random order over about 3.4 s, twinkling, then breathes ----
@@ -220,16 +217,17 @@ void exportIcon (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, do
     juce::Path ch; ch.startNewSubPath (x1 - hh, y - hh); ch.lineTo (x1, y); ch.lineTo (x1 - hh, y + hh); g.strokePath (ch, strk (w));
 }
 
-// ---- Export, longer: more bars, sloping down from the front (a hit fading out), scrolling within that slope; the arrow glows ----
+// ---- Export, longer: big, small, not-quite-as-big, smaller ... stepping down like a waveform dying away; hovered it dances; the arrow glows ----
 void exportLongIcon (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, double t)
 {
     const int n = 9;
+    static const float steps[n] { 0.98f, 0.60f, 0.82f, 0.46f, 0.67f, 0.35f, 0.51f, 0.24f, 0.36f };
     const float s = r.getWidth(), w = juce::jmax (1.4f, s * 0.036f), hv = (float) ease (t / 0.3), tt = (float) juce::jmax (0.0, t - 0.3);
     const auto bb = juce::Rectangle<float> (r.getX() + s * 0.04f, r.getCentreY() - s * 0.25f, s * 0.6f, s * 0.5f);
     g.setColour (c);
     for (int i = 0; i < n; ++i)
     {
-        const float slope = 0.95f - 0.72f * (float) i / (float) (n - 1);   // the progressive slope down
+        const float slope = steps[i];
         const float hgt = t > 0 ? slope * (0.55f + 0.45f * std::abs (std::sin ((float) i * 0.9f - tt * 3.0f))) : slope;
         g.fillRoundedRectangle (juce::Rectangle<float> (w, juce::jmax (w, bb.getHeight() * hgt)).withCentre ({ bb.getX() + bb.getWidth() * ((float) i + 0.5f) / (float) n, bb.getCentreY() }), w * 0.5f);
     }
@@ -379,14 +377,8 @@ float choiceWidth (const juce::String& word, float fontSize)
 }
 void drawChoice (juce::Graphics& g, juce::Rectangle<float> seg, const juce::String& word, bool on, juce::Colour col, float fontSize, float hover)
 {
-    if (on)
-    {
-        drawGlow (g, seg.getCentre(), juce::jmax (40.0f, seg.getWidth() * 0.62f), col, 0.2f + 0.06f * hover);
-        g.setColour (field()); g.fillRoundedRectangle (seg, 10.0f);
-    }
-    else if (hover > 0.0f)
-        drawGlow (g, seg.getCentre(), juce::jmax (34.0f, seg.getWidth() * 0.5f), juce::Colours::white, 0.08f * hover);
-    g.setColour (on ? col.brighter (0.35f) : text().withAlpha (0.6f + 0.3f * hover));
+    // no box, no light behind it: hovered the word turns white, chosen it lights in its colour
+    g.setColour (on ? col.brighter (0.35f) : juce::Colours::white.withAlpha (0.5f + 0.48f * hover));
     g.setFont (body (fontSize, true));
     g.drawText (word, seg, juce::Justification::centred);
 }

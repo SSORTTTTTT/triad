@@ -101,6 +101,32 @@ juce::Image menuPicture (juce::LookAndFeel&, const juce::PopupMenu&, int width, 
 
 // ---- Widgets ----
 // A round knob with an arc (the mockups'): its name above, its value below. Double-click: back to default.
+// Something that eases between 0 and 1 (a hover, a flip): it runs only while it moves.
+class Ease final : private juce::Timer
+{
+public:
+    explicit Ease (std::function<void()> step, float seconds = 0.16f) : onStep (std::move (step)), secs (seconds) {}
+    float value = 0.0f;
+    float shaped() const noexcept { return value * value * (3.0f - 2.0f * value); }
+    void to (float v) { if (juce::approximatelyEqual (v, target)) return; target = v; last = juce::Time::getMillisecondCounterHiRes(); startTimerHz (60); }
+    void jump (float v) { target = value = v; stopTimer(); }
+    float goal() const noexcept { return target; }
+private:
+    void timerCallback() override
+    {
+        const double now = juce::Time::getMillisecondCounterHiRes();
+        const float d = (float) juce::jlimit (0.0, 0.05, (now - last) * 0.001) / secs;
+        last = now;
+        value = target > value ? juce::jmin (target, value + d) : juce::jmax (target, value - d);
+        if (juce::approximatelyEqual (value, target)) stopTimer();
+        if (onStep) onStep();
+    }
+    std::function<void()> onStep;
+    const float secs;
+    float target = 0.0f;
+    double last = 0.0;
+};
+
 class ArcKnob final : public juce::Slider
 {
 public:
@@ -115,6 +141,13 @@ public:
     void startTyping();
     void finishTyping (bool apply);
     juce::TextEditor* typingBox() const { return typing.get(); }
+    void mouseEnter (const juce::MouseEvent&) override;         // night: it grows a little, its name and value light up
+    void mouseExit (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    bool large = false;              // night, the effect page: a big ring, the name over it and the value under it
+    float ring = 27.0f;              // ...and that ring's radius
+    bool leading = false;            // ...the effect's main knob: its name and value always lit
+    Ease hover { [this] { repaint(); } };
     bool compact = false;            // the looks' small form: the ring on the left, name and value beside it
     bool heldForTests = false;       // (the tests: behave as if a hand is on it, like a mouse drag)
     double defaultValue = 0.0;
@@ -135,6 +168,7 @@ public:
     juce::Colour litColour;
     bool lit = false, tinted = false, bigText = false, dashed = false;
     float textSize = 12.0f;
+    bool leftAlign = false;   // night: the word starts at the left edge (a column of words)
     // an icon instead of the text (the text stays as its name / tooltip); bare: no button box, just the icon (it glows on hover)
     enum Icon { noIcon = 0, gear, floppy, undo, redo, load, minus, plus,
                 // options being chosen (icon sheet): sound files / load, and the polarity flip
@@ -142,6 +176,7 @@ public:
                 polSine, polSineBar, polMirror, polPhi };
     int icon = noIcon;
     bool bare = false;
+    Ease hover { [this] { repaint(); }, 0.22f };   // night: the folder's copies stack out behind it
     bool glowPill = false;   // night: always drawn lit (a soft halo, a quiet fill, its word in colour): the card's Auto / Set by hand
 };
 
@@ -152,6 +187,7 @@ public:
     PolarityButton() : juce::Button ("Flip polarity") { setMouseCursor (juce::MouseCursor::PointingHandCursor); setTooltip ("Flip polarity (turn the wave upside down)"); }
     bool flipped = false;
     juce::Colour litColour { 0xffe8b15c };
+    Ease flip { [this] { repaint(); }, 0.35f };    // night: the wave crossfades into its mirror
     void paintButton (juce::Graphics&, bool over, bool down) override;
 };
 
@@ -169,6 +205,8 @@ public:
     juce::StringArray options;
     juce::StringArray shown;          // night: the words drawn (when they differ from lookText (option))
     float nightFont = 14.5f;
+    bool column = false;              // night: the words under each other, left-aligned, no padding
+    float columnStep = 16.0f;
     float idealNightWidth() const;    // night: each choice as wide as its word, side by side
     juce::Rectangle<float> nightSegment (int index) const;
 private:
@@ -196,8 +234,41 @@ public:
     void clicked() override;
 private:
     void timerCallback() override;
-    double hoverStart = -1.0, clickAt = -1.0;
+    double hoverStart = -1.0, clickAt = -1.0, chosenAt = -1.0;
 };
+
+// Night: a slider with a mixer-fader cap (the strips' volumes, Balance, Output, the envelopes). Its name sits over the
+// left end of the track and its value over the right, unless they are off.
+class Fader final : public juce::Slider
+{
+public:
+    Fader (const juce::String& name, std::function<juce::String (double)> format);
+    std::function<juce::String (double)> format;
+    std::function<void()> onReset;
+    double defaultValue = 0.0;
+    juce::Colour colour { 0xffb466e0 }, from, to;   // from / to: the track fades from one colour to the other (Balance, Mix)
+    juce::String leftEnd, rightEnd;                 // small words at the ends ("A" ... "B")
+    juce::Colour leftColour, rightColour;
+    bool showText = true, middleMark = false;
+    float capScale = 1.0f, textSize = 11.5f;
+    bool heldForTests = false;
+    void paint (juce::Graphics&) override;
+    void mouseEnter (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
+    juce::TextEditor* typingBox() const { return typing.get(); }
+    void startTyping();
+    void finishTyping (bool apply);
+    juce::Rectangle<float> track() const;
+    Ease hover { [this] { repaint(); } };
+private:
+    std::unique_ptr<juce::TextEditor> typing;
+    double downValue = 0.0;
+};
+void drawFaderCap (juce::Graphics&, juce::Point<float> centre, juce::Colour, float scale, float grow);
 
 // Night: a name too long for its room: cut, its end fading. Hovered, it waits a moment, then slowly slides along to show
 // the rest (like a sign), holds, and slides back; let go, it eases home. Short names sit right-aligned and never move.
@@ -311,10 +382,13 @@ public:
     float vZoom = 1.0f;            // vertical zoom (Option + scroll)
     std::function<void (int markerIndex, double samples)> onMarkerMoved;
     // an envelope drawn over the waveform (BLEND's ADSR): points you drag, level 0..1
-    struct EnvPoint { double pos = 0; float level = 0; bool draggable = true; juce::String label; };
+    struct EnvPoint { double pos = 0; float level = 0; bool draggable = true; juce::String label, note; };   // note: words by the point ("Release 612 ms")
     std::vector<EnvPoint> envelope;
     juce::Colour envColour { 0xffe8b15c };
     juce::String envCaption;
+    bool envCurved = false;   // V11: the last stretch (the release) falls as a curve
+    const juce::AudioBuffer<float>* ghost = nullptr;   // V11: drawn faint behind (the sound before its envelope)
+    std::function<void (int markerIndex)> onMarkerReset;   // V11: a line double-clicked goes back to automatic
     bool envDotted = false;   // drawn light: a thin dotted line and small handles, no fill (so it stays out of the way)
     std::function<void (int pointIndex, double samples, float level)> onEnvMoved;
     std::function<void()> onDoubleClick, onViewChanged;
@@ -367,6 +441,7 @@ private:
     int markerAt (float x) const;
     int envPointAt (juce::Point<float>) const;
     juce::Point<float> envToXY (const EnvPoint&) const;
+    juce::Point<float> handleXY (const EnvPoint&) const;
     float sampleAt (int i) const;
     float sincAt (double pos) const;
     double snapped (double s, bool freely) const;
@@ -374,6 +449,7 @@ private:
     void drawLayer (juce::Graphics&, float scale);   // grid, waveform, zero crossings, ruler: cached as an image
     void frame (double timestamp);
 public:
+    juce::Point<float> handleForTests (int i) const { return handleXY (envelope[(size_t) i]); }
     void tick (double timestamp) { frame (timestamp); }   // (the tests: step the animation clock by hand)
 private:
     // gliding: markers, shades and fades ease to where they are set (instead of jumping zero crossing to zero crossing),

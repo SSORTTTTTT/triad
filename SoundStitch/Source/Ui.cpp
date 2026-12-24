@@ -153,8 +153,7 @@ void backlight (juce::Graphics& g, juce::Component& parent)
 {
     if (night())
     {
-        // night: no light behind plain buttons; the chosen / lit ones get their halo here, in the parent, so it can spread past
-        // their edges (a component can't paint outside itself)
+        if (nightMode()) return;   // V11: nothing is lit from behind; only the words and icons themselves light up
         for (auto* ch : parent.getChildren())
         {
             if (! ch->isVisible()) continue;
@@ -472,6 +471,22 @@ void ArcKnob::paintLook (juce::Graphics& g)
     juce::Rectangle<float> k, nameArea, noteArea;
     const juce::String name = lookText (getName());
     const juce::String value = format ? format (getValue()) : juce::String (getValue(), 2);
+    const float hv = night() ? hover.shaped() : 0.0f;
+    if (large && night())   // the effect page: name, ring, value
+    {
+        const auto m = r.getCentre();
+        const float rr = ring * (1.0f + 0.1f * hv);
+        const auto lit = colour.brighter (0.25f), W = juce::Colours::white;
+        const float a0_ = getRotaryParameters().startAngleRadians, a1_ = getRotaryParameters().endAngleRadians;
+        nightui::drawKnob (g, m, rr, (float) valueToProportionOfLength (getValue()), colour, juce::jmax (hv, leading ? 0.6f : 0.0f), a0_, a1_);
+        g.setColour (W.withAlpha (leading ? 0.95f : 0.6f + 0.35f * hv)); g.setFont (body (leading ? 13.5f : 12.5f, leading));
+        g.drawText (name, juce::Rectangle<float> (r.getWidth() + 20.0f, 18.0f).withCentre ({ m.x, m.y - ring - 23.0f }), juce::Justification::centred);
+        valueArea = juce::Rectangle<float> (r.getWidth(), 18.0f).withCentre ({ m.x, m.y + ring + 23.0f });
+        if (typing != nullptr) return;
+        g.setColour (W.withAlpha (0.92f).interpolatedWith (lit, leading ? 1.0f : hv)); g.setFont (body (13.0f + 0.8f * hv, true));
+        g.drawText (value, valueArea, juce::Justification::centred);
+        return;
+    }
     if (compact)
     {
         // ring on the left; name over value beside it (the note after the value, smaller)
@@ -501,7 +516,7 @@ void ArcKnob::paintLook (juce::Graphics& g)
     arc.addCentredArc (c.x, c.y, radius, radius, 0.0f, a0, ang, true);
     auto stroke = [&] (const juce::Path& p, float w, juce::Colour cc) { g.setColour (cc); g.strokePath (p, juce::PathStrokeType (w, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); };
     if (night())   // knob 5: two rows of dots swelling and glowing at the value, the pointer a glowing strip
-        nightui::drawKnob (g, c, k.getWidth() * 0.5f - 2.0f, pos, col, isMouseOverOrDragging() ? 1.0f : 0.0f, a0, a1);
+        nightui::drawKnob (g, c, (k.getWidth() * 0.5f - 3.2f) * (1.0f + 0.1f * hv), pos, col, hv, a0, a1);
     else if (id == 3)
     {
         // Porcelain: a raised white cap with a soft shadow, the arc around it
@@ -529,17 +544,17 @@ void ArcKnob::paintLook (juce::Graphics& g)
         g.setColour (text().withAlpha (0.9f));
         g.drawLine (c.x + std::sin (ang) * cr * 0.25f, c.y - std::cos (ang) * cr * 0.25f, c.x + std::sin (ang) * cr * 0.78f, c.y - std::cos (ang) * cr * 0.78f, 1.6f);
     }
-    g.setColour (dim());
+    g.setColour (dim().interpolatedWith (juce::Colours::white, 0.85f * hv));
     g.setFont (body (compact ? 10.5f : 11.0f));
     g.drawText (name, nameArea, compact ? juce::Justification::centredLeft : juce::Justification::centred, true);
     if (typing != nullptr) return;
-    g.setColour (text());
-    g.setFont (body (compact ? 12.5f : 12.5f, true));
+    g.setColour (text().interpolatedWith (lookColour (colour).brighter (0.3f), hv));
+    g.setFont (body (12.5f, true));
     if (compact)
     {
         const int vw = juce::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), value);
         g.drawText (value, valueArea, juce::Justification::centredLeft, true);
-        if (note.isNotEmpty() && valueArea.getWidth() - (float) vw > 24.0f)
+        if (note.isNotEmpty() && ! night() && valueArea.getWidth() - (float) vw > 24.0f)   // (night: no small print)
         {
             g.setColour (noteColour.isTransparent() ? dim() : lookColour (noteColour));
             g.setFont (body (9.5f));
@@ -557,6 +572,9 @@ void ArcKnob::paintLook (juce::Graphics& g)
         }
     }
 }
+void ArcKnob::mouseEnter (const juce::MouseEvent& e) { juce::Slider::mouseEnter (e); hover.to (isEnabled() ? 1.0f : 0.0f); }
+void ArcKnob::mouseExit (const juce::MouseEvent& e) { juce::Slider::mouseExit (e); if (! isMouseButtonDown()) hover.to (0.0f); }
+void ArcKnob::mouseUp (const juce::MouseEvent& e) { juce::Slider::mouseUp (e); if (! isMouseOver()) hover.to (0.0f); }
 void ArcKnob::mouseDown (const juce::MouseEvent& e)
 {
     if (e.mods.isPopupMenu()) { startTyping(); return; }
@@ -835,10 +853,16 @@ void FlatButton::paintButton (juce::Graphics& g, bool over, bool down)
         auto r = getLocalBounds().toFloat();
         if (icon != noIcon)
         {
-            if (over || down) drawGlow (g, r.getCentre(), r.getHeight() * 0.8f, juce::Colours::white, 0.1f);
             const auto ic = isEnabled() ? (over ? ss::ui::text() : ss::ui::text().withAlpha (0.88f)) : dim();
             if (icon == load) drawOptionIcon (g, r.withSizeKeepingCentre (r.getHeight() * 0.82f, r.getHeight() * 0.82f), loadFolder, ic, false);
             else drawIcon (g, r.reduced (r.getHeight() * 0.22f), icon, ic);
+            return;
+        }
+        if (leftAlign)
+        {
+            g.setColour (! isEnabled() ? dim().withMultipliedAlpha (0.6f) : (lit || tinted ? lookColour (litColour).brighter (0.3f) : juce::Colours::white.withAlpha (over || down ? 0.95f : 0.42f)));
+            g.setFont (body (textSize, true));
+            g.drawText (lookText (getButtonText()), r, juce::Justification::centredLeft, false);
             return;
         }
         nightui::drawChoice (g, r.reduced (0.5f), lookText (getButtonText()), lit || tinted || glowPill, lookColour (litColour),
@@ -848,6 +872,29 @@ void FlatButton::paintButton (juce::Graphics& g, bool over, bool down)
     if (lookId() != 0 && bare)   // just the icon (a soft glow behind it on hover)
     {
         auto r = getLocalBounds().toFloat();
+        if (night())
+        {
+            const auto W = juce::Colours::white;
+            if (icon == load)   // the folder: hovered, two copies of it stack out behind
+            {
+                hover.to (over && isEnabled() ? 1.0f : 0.0f);
+                const float k = hover.shaped(), h = juce::jmin (22.0f, r.getHeight() * 0.8f);
+                const auto f = juce::Rectangle<float> (h, h).withCentre (r.getCentre());
+                for (int i = 2; i >= 1; --i) if (k > 0.0f) drawOptionIcon (g, f.translated ((float) i * 2.4f * k, (float) -i * 2.4f * k), loadFolder, W.withAlpha ((i == 2 ? 0.22f : 0.42f) * k), false);
+                drawOptionIcon (g, f, loadFolder, W.withAlpha (0.88f + 0.12f * k), false);
+                return;
+            }
+            const auto c = tinted ? lookColour (litColour) : W.withAlpha (! isEnabled() ? 0.3f : (over || down ? 1.0f : (icon == minus || icon == plus ? 0.66f : 0.82f)));
+            if (icon == minus || icon == plus)
+            {
+                const auto m = r.getCentre();
+                g.setColour (c); g.fillRoundedRectangle (juce::Rectangle<float> (12.5f, 1.6f).withCentre (m), 0.8f);
+                if (icon == plus) g.fillRoundedRectangle (juce::Rectangle<float> (1.6f, 12.5f).withCentre (m), 0.8f);
+                return;
+            }
+            drawIcon (g, r.reduced (r.getHeight() * 0.12f), icon, c);
+            return;
+        }
         if (over || down) drawGlow (g, r.getCentre(), r.getWidth() * 0.6f, lookColour (litColour), 0.22f);
         const auto c = tinted ? lookColour (litColour) : (isEnabled() ? (over ? ss::ui::text() : ss::ui::text().withAlpha (0.82f)) : dim());
         drawIcon (g, r.reduced (r.getHeight() * 0.12f), icon, c);
@@ -921,9 +968,12 @@ void PolarityButton::paintButton (juce::Graphics& g, bool over, bool down)
     if (night())   // a sine with its faint mirror; flipped, lit
     {
         auto r = getLocalBounds().toFloat();
-        if (over || down) drawGlow (g, r.getCentre(), r.getHeight() * 0.9f, flipped ? lookColour (litColour) : juce::Colours::white, flipped ? 0.2f : 0.1f);
-        drawOptionIcon (g, r.withSizeKeepingCentre (juce::jmin (r.getWidth(), r.getHeight() * 1.3f), r.getHeight()).reduced (2.0f), FlatButton::polMirror,
-                        flipped ? lookColour (litColour) : ss::ui::text(), flipped);
+        flip.to (flipped ? 1.0f : 0.0f);
+        const float k = flip.shaped(), h = juce::jmin (20.0f, r.getHeight());
+        const auto box = juce::Rectangle<float> (h * 1.4f, h).withCentre (r.getCentre());
+        const auto c = juce::Colours::white.withAlpha (over || down ? 1.0f : 0.88f).interpolatedWith (lookColour (litColour).brighter (0.3f), k);
+        if (k < 1.0f) drawOptionIcon (g, box, FlatButton::polMirror, c.withMultipliedAlpha (1.0f - k), false);
+        if (k > 0.0f) drawOptionIcon (g, box, FlatButton::polMirror, c.withMultipliedAlpha (k), true);
         return;
     }
     auto r = getLocalBounds().toFloat().reduced (0.5f);
@@ -969,6 +1019,16 @@ void Segmented::paint (juce::Graphics& g)
 {
     if (night())   // the chosen one lit, the rest plain words (no box)
     {
+        if (column)
+        {
+            for (int i = 0; i < options.size(); ++i)
+            {
+                g.setColour (i == selected ? lookColour (colour).brighter (0.3f) : juce::Colours::white.withAlpha (i == hovered ? 0.95f : 0.42f));
+                g.setFont (body (nightFont, true));
+                g.drawText (i < shown.size() ? shown[i] : lookText (options[i]), nightSegment (i), juce::Justification::centredLeft, false);
+            }
+            return;
+        }
         for (int i = 0; i < options.size(); ++i)
             nightui::drawChoice (g, nightSegment (i), i < shown.size() ? shown[i] : lookText (options[i]), i == selected, lookColour (colour), nightFont, i == hovered && i != selected ? 1.0f : 0.0f);
         return;
@@ -1420,12 +1480,19 @@ int WaveView::markerAt (float x) const
 juce::Point<float> WaveView::envToXY (const EnvPoint& p) const
 {
     const auto r = plotArea();
-    return { sampleToX (p.pos), r.getY() + 16.0f + (1.0f - p.level) * (r.getHeight() - 30.0f) };
+    const float x = sampleToX (p.pos);
+    return { x, r.getY() + 16.0f + (1.0f - p.level) * (r.getHeight() - 30.0f) };
+}
+juce::Point<float> WaveView::handleXY (const EnvPoint& p) const   // night: a point at the very edge stays whole, so it can be seen and grabbed
+{
+    auto q = envToXY (p);
+    if (night() && q.x > -2.0f && q.x < (float) getWidth() + 2.0f) q.x = juce::jlimit (9.5f, (float) getWidth() - 9.5f, q.x);
+    return q;
 }
 int WaveView::envPointAt (juce::Point<float> pt) const
 {
     for (int i = (int) envelope.size() - 1; i >= 0; --i)
-        if (envelope[(size_t) i].draggable && envToXY (envelope[(size_t) i]).getDistanceFrom (pt) < 10.0f) return i;
+        if (envelope[(size_t) i].draggable && handleXY (envelope[(size_t) i]).getDistanceFrom (pt) < 10.0f) return i;
     return -1;
 }
 double WaveView::snapped (double s, bool freely) const
@@ -1852,13 +1919,27 @@ void WaveView::paint (juce::Graphics& g)
     const auto r = plotArea();
     const float scale = juce::jmax (1.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
     const float mid = r.getCentreY(), half = r.getHeight() * 0.47f * vZoom;
-    juce::ignoreUnused (half);
     syncGlide();
     for (size_t si = 0; si < shades.size(); ++si)
     {
         const auto& s = shades[si];
         const float x0 = juce::jmax (0.0f, sampleToX (gShadeFrom[si])), x1 = juce::jmin (r.getWidth(), sampleToX (gShadeTo[si]));
         if (x1 > x0) { g.setColour (s.colour); g.fillRect (x0, r.getY(), x1 - x0, r.getHeight()); }
+    }
+    if (ghost != nullptr && ghost->getNumSamples() > 0)   // the sound before its envelope, faint behind
+    {
+        const auto* d = ghost->getReadPointer (0);
+        juce::Path p; bool open = false;
+        for (float x = 0.0f; x < r.getWidth(); x += 1.0f)
+        {
+            const int a = (int) xToSample (x), b = juce::jmin (ghost->getNumSamples(), juce::jmax (a + 1, (int) xToSample (x + 1.0f)));
+            if (a < 0 || a >= b) continue;
+            float lo = 1.0e9f, hi = -1.0e9f;
+            for (int i = a; i < b; ++i) { lo = juce::jmin (lo, d[i]); hi = juce::jmax (hi, d[i]); }
+            if (! open) { p.startNewSubPath (x, mid - hi * half); open = true; }
+            p.lineTo (x, mid - hi * half); p.lineTo (x, mid - lo * half);
+        }
+        g.setColour (lookColour (colour).withAlpha (0.13f)); g.strokePath (p, juce::PathStrokeType (1.0f));
     }
     // the waveform layer, drawn again only when something it shows has changed
     const juce::String key = juce::String (viewStart, 3) + "|" + juce::String (viewEnd, 3) + "|" + juce::String (getWidth()) + "x" + juce::String (getHeight())
@@ -1919,6 +2000,11 @@ void WaveView::paint (juce::Graphics& g)
         {
             const auto q = envToXY (envelope[i]);
             if (i == 0) { p.startNewSubPath (q); fill.startNewSubPath (q.x, r.getBottom() - 10.0f); }
+            if (envCurved && i > 1 && i + 1 == envelope.size())   // the release: fast, then easing out (as it sounds)
+            {
+                const auto q0 = envToXY (envelope[i - 1]);
+                for (int k = 1; k < 28; ++k) { const float u = (float) k / 28.0f; const juce::Point<float> c (q0.x + (q.x - q0.x) * u, q.y + (q0.y - q.y) * (1.0f - u) * (1.0f - u)); p.lineTo (c); fill.lineTo (c); }
+            }
             p.lineTo (q); fill.lineTo (q);
         }
         fill.lineTo (envToXY (envelope.back()).x, r.getBottom() - 10.0f);
@@ -1938,12 +2024,12 @@ void WaveView::paint (juce::Graphics& g)
             g.setColour (envColour);
             g.strokePath (p, juce::PathStrokeType (2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         }
-        const float hr = envDotted ? 5.5f : 8.0f;   // handle radius
+        const float hr = envDotted ? 5.5f : (night() ? 7.5f : 8.0f);   // handle radius
         float lastX = -100.0f;
         for (const auto& e : envelope)
         {
             if (e.label.isEmpty()) continue;
-            const auto q = envToXY (e);
+            const auto q = handleXY (e);
             if (q.x - lastX < 14.0f && &e != &envelope.back()) continue;   // points on top of each other: one handle
             lastX = q.x;
             g.setColour (field());
@@ -1956,8 +2042,15 @@ void WaveView::paint (juce::Graphics& g)
                 g.drawText (e.label, juce::Rectangle<float> (q.x + hr + 2.0f, q.y - 12.0f - hr, 14.0f, 12.0f), juce::Justification::centredLeft);
                 continue;
             }
-            g.setFont (mono (11.0f, true));
+            g.setFont (mono (night() ? 9.5f : 11.0f, true));
+            if (night()) g.setColour (juce::Colours::white);
             g.drawText (e.label, juce::Rectangle<float> (q.x - 8.0f, q.y - 8.0f, 16.0f, 16.0f), juce::Justification::centred);
+            if (e.note.isNotEmpty())
+            {
+                g.setColour (envColour.brighter (0.2f)); g.setFont (body (11.0f, true));
+                const float w = juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), e.note) + 4.0f, x = q.x + 14.0f + w > r.getRight() ? q.x - 14.0f - w : q.x + 14.0f;
+                g.drawText (e.note, juce::Rectangle<float> (x, q.y - 28.0f, w, 14.0f), juce::Justification::centredLeft, false);
+            }
         }
         if (envCaption.isNotEmpty() && envelope.size() > 2 && ! envDotted)
         {
@@ -2280,8 +2373,9 @@ void WaveView::fitHeight (double from, double to)
     repaint();
 }
 void WaveView::mouseMagnify (const juce::MouseEvent& e, float scale) { zoomAround (xToSample ((float) e.x), 1.0 / juce::jmax (0.1f, scale)); }
-void WaveView::mouseDoubleClick (const juce::MouseEvent&)
+void WaveView::mouseDoubleClick (const juce::MouseEvent& e)
 {
+    if (onMarkerReset) if (const int m = markerAt ((float) e.x); m >= 0) { onMarkerReset (m); return; }
     if (onDoubleClick) onDoubleClick();
     else { vZoom = 1.0f; showAll(); }
 }
@@ -2563,7 +2657,8 @@ void StitchLook::drawPopupMenuBackgroundWithOptions (juce::Graphics& g, int widt
     const auto& l = look();
     const auto r = juce::Rectangle<float> ((float) width, (float) height).reduced (0.5f);
     if (! juce::Desktop::canUseSemiTransparentWindows()) g.fillAll (l.card);
-    juce::ColourGradient body (l.light ? juce::Colours::white : l.cardTop.brighter (0.05f), 0.0f, 0.0f, l.card, 0.0f, (float) height, false);
+    if (nightMode()) { g.setColour (juce::Colour (0xff0b0b0e)); g.fillRoundedRectangle (r, 14.0f); }   // V11: a solid back, never see-through
+    juce::ColourGradient body (l.light ? juce::Colours::white : l.cardTop.brighter (0.05f).withAlpha (1.0f), 0.0f, 0.0f, l.card.withAlpha (1.0f), 0.0f, (float) height, false);
     g.setGradientFill (body);
     g.fillRoundedRectangle (r, 14.0f);
     if (! l.light)
@@ -2588,7 +2683,7 @@ void StitchLook::drawPopupMenuItemWithOptions (juce::Graphics& g, const juce::Re
     }
     const auto row = area.toFloat().reduced (4.0f, 1.5f);
     const auto accent = lookId() == 1 ? juce::Colours::white : lookColour (soundColours().c);
-    if (isHighlighted && item.isEnabled)
+    if (isHighlighted && item.isEnabled && ! nightMode())   // (night: only the words light up)
     {
         g.setColour (l.light ? juce::Colours::black.withAlpha (0.05f) : juce::Colours::white.withAlpha (0.07f));
         g.fillRoundedRectangle (row, 9.0f);
@@ -2602,7 +2697,7 @@ void StitchLook::drawPopupMenuItemWithOptions (juce::Graphics& g, const juce::Re
         g.fillEllipse (x, cy - 2.5f, 5.0f, 5.0f);
     }
     x += 16.0f;
-    auto ink = item.colour.isTransparent() ? (item.isTicked || isHighlighted ? text() : text().withAlpha (0.82f)) : lookColour (item.colour);
+    auto ink = item.colour.isTransparent() ? (isHighlighted && nightMode() ? accent.brighter (0.35f) : item.isTicked || isHighlighted ? text() : text().withAlpha (0.82f)) : lookColour (item.colour);
     if (! item.isEnabled) ink = dim().withMultipliedAlpha (0.7f);
     g.setColour (ink);
     g.setFont (body (14.0f, item.isTicked));
@@ -2646,10 +2741,9 @@ void StitchLook::drawComboBox (juce::Graphics& g, int width, int height, bool do
     if (night())   // the word and a small chevron, no box (a soft light on hover)
     {
         auto r = juce::Rectangle<float> ((float) width, (float) height);
-        if (box.isMouseOver (true)) drawGlow (g, r.getCentre(), r.getWidth() * 0.5f, juce::Colours::white, 0.07f);
         juce::Path chev; const float cx = r.getRight() - 12.0f, cy = r.getCentreY();
         chev.startNewSubPath (cx - 5.0f, cy - 2.5f); chev.lineTo (cx, cy + 2.5f); chev.lineTo (cx + 5.0f, cy - 2.5f);
-        g.setColour (text().withAlpha (0.85f));
+        g.setColour (text().withAlpha (box.isMouseOver (true) ? 1.0f : 0.7f));
         g.strokePath (chev, juce::PathStrokeType (1.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         return;
     }
@@ -2739,12 +2833,23 @@ void Segmented::mouseMove (const juce::MouseEvent& e)
 void Segmented::mouseExit (const juce::MouseEvent&) { if (hovered != -1) { hovered = -1; repaint(); } }
 float Segmented::idealNightWidth() const
 {
+    if (column)
+    {
+        float w = 0.0f;
+        for (int i = 0; i < options.size(); ++i) w = juce::jmax (w, juce::GlyphArrangement::getStringWidth (body (nightFont, true), i < shown.size() ? shown[i] : lookText (options[i])));
+        return w + 4.0f;
+    }
     float w = 0.0f;
     for (int i = 0; i < options.size(); ++i) w += nightui::choiceWidth (i < shown.size() ? shown[i] : lookText (options[i]), nightFont) + (i > 0 ? 6.0f : 0.0f);
     return w;
 }
 juce::Rectangle<float> Segmented::nightSegment (int index) const
 {
+    if (column)
+    {
+        const float y0 = ((float) getHeight() - columnStep * (float) options.size()) * 0.5f;
+        return index < 0 || index >= options.size() ? juce::Rectangle<float>() : juce::Rectangle<float> (0.0f, y0 + columnStep * (float) index, (float) getWidth(), columnStep);
+    }
     const float ideal = idealNightWidth(), k = ideal > (float) getWidth() ? (float) getWidth() / ideal : 1.0f;
     float x = 0.0f;
     for (int i = 0; i < options.size(); ++i)
@@ -2777,34 +2882,152 @@ void NightButton::mouseExit (const juce::MouseEvent& e) { juce::Button::mouseExi
 void NightButton::clicked() { clickAt = nowSeconds(); startTimerHz (30); }
 void NightButton::timerCallback()
 {
+    if (selected && ! isShowing()) return;
     repaint();
-    if (hoverStart < 0.0 && (clickAt < 0.0 || nowSeconds() - clickAt > 0.4)) stopTimer();
+    if (! selected && hoverStart < 0.0 && (clickAt < 0.0 || nowSeconds() - clickAt > 0.4)) stopTimer();
 }
 void NightButton::paintButton (juce::Graphics& g, bool over, bool down)
 {
     auto r = getLocalBounds().toFloat();
-    const auto C = lookColour (soundColours().c);
+    const auto C = lookColour (soundColours().c), W = juce::Colours::white;
     const bool enabled = isEnabled() && ! later;
-    juce::Colour col = lit ? C.brighter (0.45f) : (selected ? C.brighter (0.3f) : juce::Colours::white.withAlpha (! enabled ? 0.33f : (over ? 0.95f : 0.8f)));
-    if (selected) { drawGlow (g, r.getCentre(), juce::jmax (60.0f, r.getWidth() * 0.6f), C, 0.22f); g.setColour (field().withAlpha (0.8f)); g.fillRoundedRectangle (r.reduced (0.5f), 11.0f); }
-    else if (lit)
-    {
-        drawGlow (g, r.getCentre(), r.getWidth() * 0.7f, C, over ? 0.38f : 0.3f);
-        g.setColour (C.withAlpha (down ? 0.3f : (over ? 0.26f : 0.22f))); g.fillRoundedRectangle (r.reduced (0.5f), 12.0f);
-    }
-    else if (over && enabled) drawGlow (g, r.getCentre(), juce::jmax (30.0f, r.getHeight() * 1.1f), juce::Colours::white, 0.07f);
-    // undo / redo nudge when clicked; the others animate while hovered
-    const double t = (icon == nightui::undo || icon == nightui::redo) ? (clickAt >= 0.0 && nowSeconds() - clickAt < 0.4 ? nowSeconds() - clickAt : 0.0) : (enabled ? hoverTime() : 0.0);
+    // nothing is lit from behind: hovered the word turns white, chosen it lights in its colour; a chosen tab's icon keeps moving
+    if (selected && chosenAt < 0.0) { chosenAt = nowSeconds(); startTimerHz (30); }
+    if (! selected) chosenAt = -1.0;
+    const auto word = ! enabled ? W.withAlpha (0.33f) : (lit || selected ? C.brighter (lit && over ? 0.6f : 0.35f) : W.withAlpha (over ? 1.0f : 0.62f));
+    const auto pic = ! enabled ? W.withAlpha (0.33f) : (lit ? C.brighter (0.3f) : (selected || over ? W : W.withAlpha (showWord ? 0.55f : 0.8f)));
+    double t = enabled ? hoverTime() : 0.0;
+    if (icon == nightui::undo || icon == nightui::redo) t = clickAt >= 0.0 && nowSeconds() - clickAt < 0.4 ? nowSeconds() - clickAt : 0.0;   // (they nudge when clicked)
+    else if (selected && t <= 0.0) t = nowSeconds() - chosenAt + 0.001;
+    if (icon == nightui::advanced && t > 0.0) t = std::fmod (t, 9.0) + 0.3;
     juce::Rectangle<float> ir;
-    if (showWord) ir = juce::Rectangle<float> (iconW, iconH).withCentre ({ r.getX() + (lit ? 16.0f : 4.0f) + iconW * 0.5f, r.getCentreY() });
+    if (showWord) ir = juce::Rectangle<float> (iconW, iconH).withCentre ({ r.getX() + 4.0f + iconW * 0.5f, r.getCentreY() });
     else ir = juce::Rectangle<float> (iconW, iconH).withCentre (r.getCentre());
-    if (icon >= 0) nightui::drawIcon (g, ir, icon, col, t);
+    if (icon >= 0) nightui::drawIcon (g, ir, icon, pic.withMultipliedAlpha (down ? 0.8f : 1.0f), t);
     if (showWord)
     {
-        g.setColour (col);
+        g.setColour (word);
         g.setFont (body (fontSize, true));
         g.drawText (getButtonText(), r.withLeft (icon >= 0 ? ir.getRight() + gap : r.getX() + 4.0f), juce::Justification::centredLeft, false);
     }
+}
+
+// ---- Fader ----
+void drawFaderCap (juce::Graphics& g, juce::Point<float> c, juce::Colour col, float scale, float grow)
+{
+    const float k = scale * (1.0f + 0.18f * grow);
+    const auto r = juce::Rectangle<float> (13.0f * k, 22.0f * k).withCentre (c);
+    juce::ColourGradient gr (juce::Colour (0xffc9ccd2).brighter (0.2f * grow), r.getX(), r.getY(), juce::Colour (0xff5d6168), r.getRight(), r.getBottom(), false);
+    g.setGradientFill (gr); g.fillRoundedRectangle (r, 2.5f * k);
+    g.setColour (juce::Colours::black.withAlpha (0.35f));
+    for (int i = -1; i <= 1; i += 2) g.fillRect (r.getX() + 2.0f * k, c.y + (float) i * 6.0f * k - 0.5f, r.getWidth() - 4.0f * k, 1.0f);
+    g.setColour (col.brighter (0.4f)); g.fillRect (r.getX() + 1.5f * k, c.y - 1.2f * k, r.getWidth() - 3.0f * k, 2.4f * k);
+}
+Fader::Fader (const juce::String& n, std::function<juce::String (double)> f) : format (std::move (f))
+{
+    setName (n);
+    setSliderStyle (juce::Slider::LinearHorizontal);
+    setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    setScrollWheelEnabled (true);
+    setMouseCursor (juce::MouseCursor::PointingHandCursor);
+}
+juce::Rectangle<float> Fader::track() const
+{
+    const float cap = 8.0f * capScale, l = juce::jmax (cap, leftEnd.isNotEmpty() ? juce::GlyphArrangement::getStringWidth (body (10.5f, true), leftEnd) + 7.0f : 0.0f),
+                rr = juce::jmax (cap, rightEnd.isNotEmpty() ? juce::GlyphArrangement::getStringWidth (body (10.5f, true), rightEnd) + 7.0f : 0.0f);
+    const float cy = showText ? (float) getHeight() - 13.0f * capScale - 1.0f : (float) getHeight() * 0.5f;
+    return { l, cy - 2.0f, (float) getWidth() - l - rr, 4.0f };
+}
+void Fader::paint (juce::Graphics& g)
+{
+    const auto t = track();
+    const float v = (float) valueToProportionOfLength (getValue()), cy = t.getCentreY(), hv = hover.shaped();
+    const auto W = juce::Colours::white, col = isEnabled() ? colour : dim();
+    if (! from.isTransparent())
+    {
+        juce::ColourGradient gr (from.withAlpha (0.78f), t.getX(), cy, to.withAlpha (0.85f), t.getRight(), cy, false);
+        if (middleMark) gr.addColour (0.5, W.withAlpha (0.14f));
+        g.setGradientFill (gr); g.fillRoundedRectangle (t.withSizeKeepingCentre (t.getWidth(), 3.0f), 1.5f);
+        if (middleMark) { g.setColour (W.withAlpha (0.4f)); g.fillRect (t.getCentreX() - 0.5f, cy - 6.0f, 1.0f, 12.0f); }
+    }
+    else
+    {
+        g.setColour (W.withAlpha (0.09f)); g.fillRoundedRectangle (t.withSizeKeepingCentre (t.getWidth(), 3.0f), 1.5f);
+        g.setColour (col.withAlpha (0.85f)); g.fillRoundedRectangle (t.getX(), cy - 1.0f, t.getWidth() * v, 2.0f, 1.0f);
+    }
+    auto capCol = col;
+    if (middleMark) capCol = W.withAlpha (0.95f).interpolatedWith (from, juce::jlimit (0.0f, 1.0f, (0.5f - v) * 1.4f)).interpolatedWith (to, juce::jlimit (0.0f, 1.0f, (v - 0.5f) * 1.4f));
+    drawFaderCap (g, { t.getX() + t.getWidth() * v, cy }, capCol, capScale, hv);
+    g.setFont (body (10.5f, true));
+    if (leftEnd.isNotEmpty()) { g.setColour (leftColour); g.drawText (leftEnd, juce::Rectangle<float> (0.0f, cy - 7.0f, t.getX() - 7.0f + 3.0f, 14.0f), juce::Justification::centredLeft, false); }
+    if (rightEnd.isNotEmpty()) { g.setColour (rightColour); g.drawText (rightEnd, juce::Rectangle<float> (t.getRight() + 7.0f, cy - 7.0f, (float) getWidth() - t.getRight() - 6.0f, 14.0f), juce::Justification::centredLeft, false); }
+    if (! showText) return;
+    const float l = leftEnd.isNotEmpty() ? t.getX() : 0.0f, rr = rightEnd.isNotEmpty() ? t.getRight() : (float) getWidth();
+    const auto line = juce::Rectangle<float> (l, juce::jmax (0.0f, cy - 13.0f * capScale - textSize - 3.0f), rr - l, textSize + 3.0f);
+    g.setFont (body (textSize)); g.setColour (W.withAlpha (0.5f + 0.45f * hv));
+    g.drawText (lookText (getName()), line, juce::Justification::centredLeft, false);
+    if (typing != nullptr) return;
+    g.setColour (W.withAlpha (0.8f).interpolatedWith (middleMark ? W : col.brighter (0.4f), hv));
+    g.drawText (format ? format (getValue()) : juce::String (getValue(), 2), line, juce::Justification::centredRight, false);
+}
+void Fader::mouseEnter (const juce::MouseEvent& e) { juce::Slider::mouseEnter (e); hover.to (isEnabled() ? 1.0f : 0.0f); }
+void Fader::mouseExit (const juce::MouseEvent& e) { juce::Slider::mouseExit (e); if (! isMouseButtonDown()) hover.to (0.0f); }
+void Fader::mouseDown (const juce::MouseEvent& e)
+{
+    if (e.mods.isPopupMenu()) { startTyping(); return; }
+    if (! isEnabled()) return;
+    // on the cap: it is held where it was taken; on the track: it comes to the pointer
+    const auto t = track();
+    const float cap = t.getX() + t.getWidth() * (float) valueToProportionOfLength (getValue());
+    startedDragging();
+    if (onDragStart) onDragStart();
+    if (std::abs (e.position.x - cap) > 9.0f * capScale) setValue (proportionOfLengthToValue (juce::jlimit (0.0, 1.0, (double) ((e.position.x - t.getX()) / t.getWidth()))), juce::sendNotificationSync);
+    downValue = valueToProportionOfLength (getValue());
+}
+void Fader::mouseDrag (const juce::MouseEvent& e)
+{
+    if (e.mods.isPopupMenu() || ! isEnabled()) return;
+    const float fine = e.mods.isShiftDown() || e.mods.isCommandDown() ? 0.15f : 1.0f;
+    setValue (proportionOfLengthToValue (juce::jlimit (0.0, 1.0, downValue + (double) ((float) e.getDistanceFromDragStartX() * fine / track().getWidth()))), juce::sendNotificationSync);
+}
+void Fader::mouseUp (const juce::MouseEvent& e)
+{
+    if (! e.mods.isPopupMenu()) { stoppedDragging(); if (onDragEnd) onDragEnd(); }
+    if (! isMouseOver()) hover.to (0.0f);
+}
+void Fader::mouseDoubleClick (const juce::MouseEvent&) { if (onReset) onReset(); else setValue (defaultValue, juce::sendNotificationSync); }
+void Fader::startTyping()
+{
+    typing = std::make_unique<juce::TextEditor>();
+    auto digits = (format ? format (getValue()) : juce::String (getValue(), 2)).retainCharacters ("0123456789.,-+");
+    typing->setText (digits.isEmpty() ? juce::String (getValue(), 1) : digits, false);
+    typing->setFont (body (12.0f, true));
+    typing->setJustification (juce::Justification::centred);
+    typing->onReturnKey = [this] { finishTyping (true); };
+    typing->onEscapeKey = [this] { finishTyping (false); };
+    typing->onFocusLost = [this] { finishTyping (true); };
+    addAndMakeVisible (*typing);
+    const auto t = track();
+    typing->setBounds (juce::Rectangle<int> (64, 20).withCentre ({ juce::roundToInt (showText ? juce::jmin (t.getRight(), (float) getWidth()) - 32.0f : t.getCentreX()), showText ? 10 : getHeight() / 2 }));
+    typing->selectAll();
+    typing->grabKeyboardFocus();
+    repaint();
+}
+void Fader::finishTyping (bool apply)
+{
+    if (typing == nullptr) return;
+    const auto txt = typing->getText().trim();
+    auto old = std::move (typing);
+    old->onFocusLost = nullptr;
+    if (apply && txt.isNotEmpty() && txt.containsAnyOf ("0123456789"))
+    {
+        double v = txt.replaceCharacter (',', '.').retainCharacters ("0123456789.-").getDoubleValue();
+        if (middleMark) v = juce::jlimit (-1.0, 1.0, 1.0 - v / 50.0);                    // Balance is typed as A's share ("70" = 70 / 30)
+        else if (getMaximum() <= 1.0 && getMinimum() >= 0.0) v *= 0.01;                  // a share is typed in percent
+        setValue (v, juce::sendNotificationSync);
+    }
+    juce::MessageManager::callAsync ([e = std::shared_ptr<juce::TextEditor> (std::move (old))] {});
+    repaint();
 }
 
 // ---- MarqueeLabel ----

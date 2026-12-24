@@ -8,6 +8,14 @@ SoundStitchProcessor::SoundStitchProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       juce::Thread ("Sound Stitch render")
 {
+    // V11: a new instance starts on the output stage chosen in the settings ("Output on load"), OFF unless changed
+    {
+        juce::PropertiesFile::Options o;
+        o.applicationName = "SoundStitch"; o.folderName = "Sound Stitch"; o.filenameSuffix = "settings";
+        o.osxLibrarySubFolder = "Application Support"; o.storageFormat = juce::PropertiesFile::storeAsXML;
+        juce::PropertiesFile pf (o);
+        settings.level = juce::jlimit (0, 2, pf.getIntValue ("defaultLevel", 2));
+    }
     startThread (juce::Thread::Priority::normal);
 }
 

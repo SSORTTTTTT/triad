@@ -2,6 +2,7 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_dsp/juce_dsp.h>
 #include <juce_data_structures/juce_data_structures.h>
+#include "Filters.h"
 
 // Sound Stitch effects. Everything here runs offline on a short one-shot (the sound is re-rendered whenever a
 // setting changes), so effects can be as heavy as they like and may make the sound longer (delay and reverb tails).
@@ -15,6 +16,9 @@ struct Param
     float min = 0.0f, max = 1.0f, def = 0.0f, value = 0.0f;
     Unit unit = Unit::percent;
     bool logScale = false;
+    bool centred = false;                     // V11: zero in the middle, fine around it, coarse at the ends (the Bode's shift)
+    float curve = 1.0f;                       // V11: below 1, the low values get more of the knob's turn
+    bool toggle = false;                      // V11: on / off, a word instead of a knob ("Flip left")
     float normalised() const;                 // 0..1 for the knob's arc
     void setNormalised (float);
     juce::String text() const;                // "38%", "2.4 kHz", "-18 dB", "4:1"
@@ -33,8 +37,16 @@ public:
     int mode = 0;
     juce::StringArray modes;                  // the menu next to the name ("Tube", "Hard" ...)
     std::vector<Param> params;
+    std::vector<int> knobOrder;               // the knobs' order on the page (empty: as listed). New knobs are added at the end of params, so older presets keep theirs
+    int mainKnob = 0;                         // the knob this effect is about: lit, and what its animation follows
 
     float p (int i) const { return params[(size_t) i].value; }
+    // V11: a knob can change what it is with the type (the filter's fourth: STAGES, BLEND, DAMP ...), or not be there at all
+    virtual juce::String knobName (int i) const { return params[(size_t) i].name; }
+    virtual bool knobUsed (int) const { return true; }
+    virtual juce::String knobText (int, const Param& at) const { return at.text(); }   // what the knob says when it stands there
+    virtual void typeChosen (int newMode) { mode = juce::jlimit (0, juce::jmax (0, modes.size() - 1), newMode); }   // from the menu
+    virtual std::vector<std::pair<juce::String, std::pair<int, int>>> modeGroups() const { return {}; }              // the menu's groups: name, first, how many
     // Processes the buffer in place; may make it longer (tail).
     virtual void process (juce::AudioBuffer<float>&, double sampleRate) = 0;
     virtual double tailSeconds() const { return 0.0; }
@@ -60,6 +72,21 @@ public:
     int countOn() const;
 };
 
+// ---- Filter: every type in Filters.cpp, in groups ------------------------------------------------------------------
+class FilterEffect final : public Effect
+{
+public:
+    enum { cutoff = 0, res, drive, shape, wet };
+    FilterEffect();
+    void process (juce::AudioBuffer<float>&, double sampleRate) override;
+    double tailSeconds() const override;
+    juce::String knobName (int) const override;
+    bool knobUsed (int) const override;
+    juce::String knobText (int, const Param&) const override;
+    void typeChosen (int) override;
+    std::vector<std::pair<juce::String, std::pair<int, int>>> modeGroups() const override;
+};
+
 // ---- EQ: up to 8 bands (Ableton EQ Eight's numbering, a Kilohearts-size panel) -----------------------------------
 struct EqBand
 {
@@ -82,6 +109,21 @@ public:
     void fromTree (const juce::ValueTree&) override;
     bool isEq() const override { return true; }
     double responseDb (double hz, double sampleRate) const;   // all bands that are on
+};
+
+// ---- Waveshaper: the wave goes through a curve. "Drawn": the one the user draws (0..1 in, 0..1 out, the same for the lower half) ----
+class WaveshaperEffect final : public Effect
+{
+public:
+    enum { drawn = 4, points = 65 };
+    WaveshaperEffect();
+    std::array<float, points> curve;
+    float transfer (float x) const;                         // what comes out for x (-1..1), before the mix
+    std::vector<float> shownCurve() const;                  // the current mode's curve, 0..1 in, -1..1 out (what the page draws)
+    void draw (float x0, float y0, float x1, float y1);     // a stroke on the curve; the first one starts from the shape shown
+    void process (juce::AudioBuffer<float>&, double sampleRate) override;
+    juce::ValueTree toTree() const override;
+    void fromTree (const juce::ValueTree&) override;
 };
 
 // ---- Splitter: 2 or 3 bands with draggable crossovers; each band has its own chain --------------------------------

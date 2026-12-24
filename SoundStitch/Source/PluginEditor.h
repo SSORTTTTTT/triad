@@ -36,6 +36,7 @@ public:
     void blendEnvelopeForTests (bool on);
     bool isSimpleForTests() const { return ctx.simple; }
     void openSettingsForTests();
+    void openSplitterForTests();   // the combined sound's first effect
     void refreshAllForTests() { refreshAll(); }
     ss::ui::SoundPanel& soundPanelForTests (int index);
     juce::Rectangle<int> presetButtonBoundsForTests() const;

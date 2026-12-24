@@ -298,8 +298,12 @@ float Adsr::at (double ms, double lengthMs) const
     if (ms < a) e = ms / juce::jmax (0.001, (double) a);
     else if (ms < a + d) e = 1.0 - (1.0 - s) * (ms - a) / juce::jmax (0.001, (double) d);
     else e = s;
-    const double relStart = juce::jmax ((double) a + d, lengthMs - r);
-    if (ms >= relStart) e = juce::jmin (e, (double) s) * juce::jmax (0.0, 1.0 - (ms - relStart) / juce::jmax (0.001, lengthMs - relStart));
+    const double end = endFor (lengthMs), relStart = releaseFrom (lengthMs);
+    if (ms >= relStart)   // the release falls fast, then eases out, as it is drawn
+    {
+        const double q = juce::jmax (0.0, 1.0 - (ms - relStart) / juce::jmax (0.001, end - relStart));
+        e = juce::jmin (e, (double) s) * q * q;
+    }
     return (float) juce::jlimit (0.0, 1.0, e);
 }
 
@@ -353,6 +357,7 @@ juce::ValueTree Settings::toTree() const
     t.setProperty ("bodyStartMs", bodyStartMs, nullptr);
     t.setProperty ("bodyLengthS", bodyLengthS, nullptr);
     t.setProperty ("keyAuto", keyAuto, nullptr);
+    t.setProperty ("percussive", percussive, nullptr);
     t.setProperty ("keyNote", keyNote, nullptr);
     t.setProperty ("semisA", semisA, nullptr);
     t.setProperty ("semisB", semisB, nullptr);
@@ -380,13 +385,13 @@ juce::ValueTree Settings::toTree() const
         {
             const auto& e = i == 0 ? adsrA : adsrB;
             const juce::String p = i == 0 ? "A" : "B";
-            bt.setProperty ("envA" + p, e.a, nullptr); bt.setProperty ("envD" + p, e.d, nullptr); bt.setProperty ("envS" + p, e.s, nullptr); bt.setProperty ("envR" + p, e.r, nullptr);
+            bt.setProperty ("envA" + p, e.a, nullptr); bt.setProperty ("envD" + p, e.d, nullptr); bt.setProperty ("envS" + p, e.s, nullptr); bt.setProperty ("envR" + p, e.r, nullptr); if (e.len > 0.0f) bt.setProperty ("envLen" + p, e.len, nullptr);
         }
         t.appendChild (bt, nullptr);
     }
     {
         juce::ValueTree it ("INSTRUMENT");
-        auto putEnv = [&] (const juce::String& p, const Adsr& e) { it.setProperty (p + "a", e.a, nullptr); it.setProperty (p + "d", e.d, nullptr); it.setProperty (p + "s", e.s, nullptr); it.setProperty (p + "r", e.r, nullptr); };
+        auto putEnv = [&] (const juce::String& p, const Adsr& e) { it.setProperty (p + "a", e.a, nullptr); it.setProperty (p + "d", e.d, nullptr); it.setProperty (p + "s", e.s, nullptr); it.setProperty (p + "r", e.r, nullptr); if (e.len > 0.0f) it.setProperty (p + "len", e.len, nullptr); };
         putEnv ("stA", stEnvA); putEnv ("stB", stEnvB); putEnv ("amp", amp);
         it.setProperty ("voices", voiceMode, nullptr); it.setProperty ("glide", glideMs, nullptr); it.setProperty ("glideMode", glideMode, nullptr);
         it.setProperty ("slide", slide808, nullptr); it.setProperty ("slideMs", slideMs, nullptr); it.setProperty ("bend", bendRange, nullptr);
@@ -396,6 +401,7 @@ juce::ValueTree Settings::toTree() const
     t.setProperty ("midMix", midMix, nullptr);
     t.setProperty ("volDbA", volDbA, nullptr);
     t.setProperty ("volDbB", volDbB, nullptr);
+    t.setProperty ("widthA", widthA, nullptr); t.setProperty ("widthB", widthB, nullptr);
     t.setProperty ("invA", invA, nullptr);
     t.setProperty ("invB", invB, nullptr);
     for (int i = 0; i < 2; ++i)
@@ -423,6 +429,8 @@ void Settings::fromTree (const juce::ValueTree& t)
     bodyStartMs = t.getProperty ("bodyStartMs", d.bodyStartMs);
     bodyLengthS = t.getProperty ("bodyLengthS", d.bodyLengthS);
     keyAuto = t.getProperty ("keyAuto", d.keyAuto);
+    percussive = t.getProperty ("percussive", d.percussive);
+    if (percussive) keyAuto = false;
     keyNote = juce::jlimit (0, 11, (int) t.getProperty ("keyNote", d.keyNote));
     semisA = t.getProperty ("semisA", d.semisA);
     semisB = t.getProperty ("semisB", d.semisB);
@@ -452,13 +460,13 @@ void Settings::fromTree (const juce::ValueTree& t)
             auto& e = i == 0 ? adsrA : adsrB;
             const juce::String p = i == 0 ? "A" : "B";
             const Adsr def;
-            e.a = bt.getProperty ("envA" + p, def.a); e.d = bt.getProperty ("envD" + p, def.d); e.s = bt.getProperty ("envS" + p, def.s); e.r = bt.getProperty ("envR" + p, def.r);
+            e.a = bt.getProperty ("envA" + p, def.a); e.d = bt.getProperty ("envD" + p, def.d); e.s = bt.getProperty ("envS" + p, def.s); e.r = bt.getProperty ("envR" + p, def.r); e.len = bt.getProperty ("envLen" + p, 0.0f);
         }
     }
     {
         const auto it = t.getChildWithName ("INSTRUMENT");
         auto getEnv = [&] (const juce::String& p, Adsr& e, const Adsr& def)
-        { e.a = it.getProperty (p + "a", def.a); e.d = it.getProperty (p + "d", def.d); e.s = it.getProperty (p + "s", def.s); e.r = it.getProperty (p + "r", def.r); };
+        { e.a = it.getProperty (p + "a", def.a); e.d = it.getProperty (p + "d", def.d); e.s = it.getProperty (p + "s", def.s); e.r = it.getProperty (p + "r", def.r); e.len = it.getProperty (p + "len", 0.0f); };
         getEnv ("stA", stEnvA, d.stEnvA); getEnv ("stB", stEnvB, d.stEnvB); getEnv ("amp", amp, d.amp);
         voiceMode = juce::jlimit (0, 2, (int) it.getProperty ("voices", d.voiceMode));
         glideMs = it.getProperty ("glide", d.glideMs); glideMode = juce::jlimit (0, 1, (int) it.getProperty ("glideMode", d.glideMode));
@@ -468,6 +476,7 @@ void Settings::fromTree (const juce::ValueTree& t)
     midMix = t.getProperty ("midMix", d.midMix);
     volDbA = t.getProperty ("volDbA", d.volDbA);
     volDbB = t.getProperty ("volDbB", d.volDbB);
+    widthA = juce::jlimit (0.0f, 2.0f, (float) t.getProperty ("widthA", d.widthA)); widthB = juce::jlimit (0.0f, 2.0f, (float) t.getProperty ("widthB", d.widthB));
     invA = t.getProperty ("invA", d.invA);
     invB = t.getProperty ("invB", d.invB);
     for (int i = 0; i < 2; ++i)
@@ -490,13 +499,30 @@ void Settings::fromTree (const juce::ValueTree& t)
 // ---- BLEND: A x B over the whole sound, the ring mod coming in with its ADSR ----
 namespace
 {
+// a sound's stereo width: its middle stays, its sides are scaled (0: mono)
+static void applyWidth (juce::AudioBuffer<float>& b, float width)
+{
+    if (b.getNumChannels() < 2 || std::abs (width - 1.0f) < 0.001f) return;
+    auto* l = b.getWritePointer (0); auto* r = b.getWritePointer (1);
+    for (int i = 0; i < b.getNumSamples(); ++i)
+    {
+        const float m = 0.5f * (l[i] + r[i]), side = 0.5f * (l[i] - r[i]) * width;
+        l[i] = m + side; r[i] = m - side;
+    }
+}
+static std::shared_ptr<const juce::AudioBuffer<float>> startOf (const juce::AudioBuffer<float>& b, double sr)
+{
+    auto c = std::make_shared<juce::AudioBuffer<float>> (b.getNumChannels(), juce::jmin (b.getNumSamples(), (int) (2.0 * sr)));
+    for (int ch = 0; ch < c->getNumChannels(); ++ch) c->copyFrom (ch, 0, b, ch, 0, c->getNumSamples());
+    return c;
+}
 juce::AudioBuffer<float> renderBlend (const Sound& a, const Sound& b, const Settings& s, double sr, RenderInfo& inf)
 {
     // tuning: A (the carrier) is the reference; B goes to the same note
     float shA = s.semisA, shB = s.semisB;
-    inf.hitNoteHz = a.analysis.pitchHz;
-    inf.bodyNoteHz = b.analysis.pitchHz;
-    if (s.keyAuto)
+    inf.hitNoteHz = s.percussive ? 0.0 : a.analysis.pitchHz;
+    inf.bodyNoteHz = s.percussive ? 0.0 : b.analysis.pitchHz;
+    if (s.keyAuto && ! s.percussive)
     {
         shA = shB = 0.0f;
         const double ma = hzToMidi (a.analysis.pitchHz), mb = hzToMidi (b.analysis.pitchHz);
@@ -528,6 +554,7 @@ juce::AudioBuffer<float> renderBlend (const Sound& a, const Sound& b, const Sett
         if (lenS > 0.01f) len = juce::jmin (len, (int) (lenS * snd.sampleRate * std::pow (2.0, shift / 12.0)));
         auto t = resample (snd.audio, start, len, speed);
         t.applyGain (juce::Decibels::decibelsToGain (volDb));
+        applyWidth (t, &chain == &s.chainA ? s.widthA : s.widthB);
         // the sound's own ADSR
         const double lenMs = t.getNumSamples() * 1000.0 / sr;
         for (int i = 0; i < t.getNumSamples(); ++i)
@@ -535,6 +562,8 @@ juce::AudioBuffer<float> renderBlend (const Sound& a, const Sound& b, const Sett
             const float g = env.at (i * 1000.0 / sr, lenMs);
             for (int ch = 0; ch < t.getNumChannels(); ++ch) t.setSample (ch, i, t.getSample (ch, i) * g);
         }
+        if (env.len > 0.0f) t.setSize (t.getNumChannels(), juce::jlimit (1, juce::jmax (1, t.getNumSamples()), (int) (env.len * 0.001 * sr)), true, true, false);   // the release ends earlier: so does the sound
+        inf.beforeFx[&chain == &s.chainA ? 0 : 1] = startOf (t, sr);
         chain.process (t, sr);
         return t;
     };
@@ -617,6 +646,7 @@ juce::AudioBuffer<float> renderBlend (const Sound& a, const Sound& b, const Sett
     for (int i = 0; i < endFade; ++i)
         for (int ch = 0; ch < 2; ++ch)
             out.setSample (ch, L - 1 - i, out.getSample (ch, L - 1 - i) * (float) i / (float) endFade);
+    inf.beforeFx[2] = startOf (out, sr);
     s.chainC.process (out, sr);
     out.applyGain (juce::Decibels::decibelsToGain (s.outputDb));
     inf.stitchSample = 0;
@@ -706,10 +736,10 @@ juce::AudioBuffer<float> render (const Sound& a, const Sound& b, const Settings&
     const float manualHit = s.swapped ? s.semisB : s.semisA, manualBody = s.swapped ? s.semisA : s.semisB;
 
     // ---- Key ----
-    inf.hitNoteHz = hit.analysis.pitchHz;
-    inf.bodyNoteHz = body.analysis.pitchHz;
+    inf.hitNoteHz = s.percussive ? 0.0 : hit.analysis.pitchHz;
+    inf.bodyNoteHz = s.percussive ? 0.0 : body.analysis.pitchHz;
     float hitShift = manualHit, bodyShift = manualBody;
-    if (s.keyAuto)
+    if (s.keyAuto && ! s.percussive)
     {
         hitShift = bodyShift = 0.0f;
         const double mb = hzToMidi (body.analysis.pitchHz), mh = hzToMidi (hit.analysis.pitchHz);
@@ -728,7 +758,7 @@ juce::AudioBuffer<float> render (const Sound& a, const Sound& b, const Settings&
             }
         }
     }
-    if (s.keyAuto && s.wholeSemis) { hitShift = std::round (hitShift); bodyShift = std::round (bodyShift); }
+    if (s.keyAuto && ! s.percussive && s.wholeSemis) { hitShift = std::round (hitShift); bodyShift = std::round (bodyShift); }
     inf.hitShift = hitShift;
     inf.bodyShift = bodyShift;
     inf.shiftA = s.swapped ? bodyShift : hitShift;
@@ -737,6 +767,7 @@ juce::AudioBuffer<float> render (const Sound& a, const Sound& b, const Settings&
 
     auto finish = [&] (juce::AudioBuffer<float> out)
     {
+        inf.beforeFx[2] = startOf (out, sr);
         s.chainC.process (out, sr);
         out.applyGain (juce::Decibels::decibelsToGain (s.outputDb));
         inf.lengthS = out.getNumSamples() / sr;
@@ -753,6 +784,8 @@ juce::AudioBuffer<float> render (const Sound& a, const Sound& b, const Settings&
         const double speed = (one.sampleRate / sr) * std::pow (2.0, shift / 12.0);
         auto out = resample (one.audio, one.analysis.onset, one.audio.getNumSamples() - one.analysis.onset, speed);
         out.applyGain (hit.loaded() ? hitVol : bodyVol);
+        applyWidth (out, hit.loaded() == s.swapped ? s.widthB : s.widthA);
+        inf.beforeFx[hit.loaded() == s.swapped ? 1 : 0] = startOf (out, sr);
         (hit.loaded() ? hitChain : bodyChain).process (out, sr);
         return finish (std::move (out));
     }
@@ -814,7 +847,7 @@ juce::AudioBuffer<float> render (const Sound& a, const Sound& b, const Settings&
         const Adsr& bodyEnv = s.swapped ? s.stEnvA : s.stEnvB;
         auto shape = [sr] (juce::AudioBuffer<float>& b, int from, int len, const Adsr& e)
         {
-            if (e.a <= 0.0f && e.d <= 0.0f && e.s >= 0.999f && e.r <= 0.0f) return;
+            if (e.flat()) return;
             const double lenMs = juce::jmax (1, len) * 1000.0 / sr;
             for (int i = juce::jmax (0, from); i < b.getNumSamples(); ++i)
             {
@@ -824,9 +857,15 @@ juce::AudioBuffer<float> render (const Sound& a, const Sound& b, const Settings&
         };
         shape (hitTrack, 0, K + F + X, hitEnv);
         shape (bodyTrack, preOut, bodyTrack.getNumSamples() - preOut, bodyEnv);
+        if (bodyEnv.len > 0.0f)   // the release ends earlier: so does the sound
+            bodyTrack.setSize (bodyTrack.getNumChannels(), juce::jlimit (preOut + 64, juce::jmax (preOut + 64, bodyTrack.getNumSamples()), preOut + (int) (bodyEnv.len * 0.001 * sr)), true, true, false);
     }
+    applyWidth (hitTrack, s.swapped ? s.widthB : s.widthA);
+    applyWidth (bodyTrack, s.swapped ? s.widthA : s.widthB);
     int bodySeam = preOut;                            // where the body's start is in bodyTrack
 
+    inf.beforeFx[s.swapped ? 1 : 0] = startOf (hitTrack, sr);
+    inf.beforeFx[s.swapped ? 0 : 1] = startOf (bodyTrack, sr);
     hitChain.process (hitTrack, sr);
     bodyChain.process (bodyTrack, sr);
 

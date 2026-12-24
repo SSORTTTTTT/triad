@@ -140,7 +140,7 @@ void shape (juce::AudioBuffer<float>& buf, float mix, float makeupTowardsDry, Fn
 }
 
 // Analytic signal through one big FFT (offline, so the whole sound at once).
-void frequencyShift (juce::AudioBuffer<float>& buf, double shiftHz, double sr, double spreadHz)
+void frequencyShift (juce::AudioBuffer<float>& buf, double shiftLeft, double shiftRight, double sr)
 {
     const int n = buf.getNumSamples();
     int order = 1;
@@ -157,7 +157,7 @@ void frequencyShift (juce::AudioBuffer<float>& buf, double shiftHz, double sr, d
         for (int k = 1; k < size / 2; ++k) out[(size_t) k] *= 2.0f;
         for (int k = size / 2 + 1; k < size; ++k) out[(size_t) k] = {};
         fft.perform (out.data(), in.data(), true);
-        const double f = shiftHz + (ch == 0 ? -spreadHz : spreadHz);
+        const double f = ch == 0 ? shiftLeft : shiftRight;
         auto* d = buf.getWritePointer (ch);
         for (int i = 0; i < n; ++i)
         {
@@ -269,34 +269,6 @@ public:
     }
 };
 
-class Waveshaper final : public Effect
-{
-public:
-    Waveshaper() : Effect ("Waveshaper")
-    {
-        modes = { "Sine fold", "Chebyshev", "Asymmetric", "Quantize" };
-        addParam ("AMOUNT", 0, 1, 0.45f, Unit::percent);
-        addParam ("SYMMETRY", 0, 1, 0.5f, Unit::percent);
-        addParam ("MIX", 0, 1, 0.7f, Unit::percent);
-    }
-    void process (juce::AudioBuffer<float>& b, double) override
-    {
-        const float a = p (0), sym = (p (1) - 0.5f) * 1.2f;
-        const int m = mode;
-        shape (b, p (2), 0.8f, [a, sym, m] (float x, int)
-        {
-            const float v = x + sym * 0.3f;
-            switch (m)
-            {
-                case 0: return std::sin (v * (1.0f + a * 9.0f));
-                case 1: { const float t = juce::jlimit (-1.0f, 1.0f, v * (1.0f + a * 2.0f)); return t * (1 - a) + (4 * t * t * t - 3 * t) * a; }
-                case 2: return v > 0 ? std::tanh (v * (1 + a * 8)) : std::tanh (v * (1 + a * 2)) * (1 - a * 0.5f);
-                default: { const float steps = 2.0f + (1.0f - a) * 30.0f; return std::round (v * steps) / steps; }
-            }
-        });
-    }
-};
-
 class Clipper final : public Effect
 {
 public:
@@ -306,6 +278,7 @@ public:
         addParam ("CEILING", -24, 0, -0.8f, Unit::db);
         addParam ("KNEE", 0, 1, 0.35f, Unit::percent);
         addParam ("GAIN", 0, 24, 4, Unit::db);
+        mainKnob = 2;
     }
     void process (juce::AudioBuffer<float>& b, double) override
     {
@@ -329,34 +302,6 @@ public:
                 d[i] = juce::jlimit (-1.0f, 1.0f, y) * ceil;
             }
         }
-    }
-};
-
-class Filter final : public Effect
-{
-public:
-    Filter() : Effect ("Filter")
-    {
-        modes = { "Low pass", "High pass", "Band pass", "Notch" };
-        addParam ("CUTOFF", 20, 20000, 3200, Unit::hz, true);
-        addParam ("RES", 0, 1, 0.2f, Unit::percent);
-        addParam ("DRIVE", 0, 1, 0.1f, Unit::percent);
-    }
-    void process (juce::AudioBuffer<float>& b, double sr) override
-    {
-        if (p (2) > 0.01f)
-        {
-            const float k = 1.0f + p (2) * 6.0f;
-            for (int ch = 0; ch < b.getNumChannels(); ++ch)
-            {
-                auto* d = b.getWritePointer (ch);
-                for (int i = 0; i < b.getNumSamples(); ++i) d[i] = std::tanh (d[i] * k) / std::tanh (k);
-            }
-        }
-        const Biquad::Kind kinds[] { Biquad::lp, Biquad::hp, Biquad::bp, Biquad::notch };
-        const double q = 0.6 + p (1) * p (1) * 14.0;
-        runFilter (Biquad::make (kinds[juce::jlimit (0, 3, mode)], p (0), q, 0, sr), b);
-        if (mode < 2) runFilter (Biquad::make (kinds[mode], p (0), 0.6, 0, sr), b);   // 24 dB/oct
     }
 };
 
@@ -399,6 +344,7 @@ public:
         addParam ("LOW", 0, 1, 0.3f, Unit::percent);
         addParam ("MID", 0, 1, 0.45f, Unit::percent);
         addParam ("HIGH", 0, 1, 0.2f, Unit::percent);
+        mainKnob = 1;
     }
     void process (juce::AudioBuffer<float>& b, double sr) override
     {
@@ -477,6 +423,7 @@ public:
         addParam ("RATE", 0.05f, 5, 0.8f, Unit::hz, true);
         addParam ("DEPTH", 0, 1, 0.35f, Unit::percent);
         addParam ("MIX", 0, 1, 0.25f, Unit::percent);
+        mainKnob = 1;
     }
     void process (juce::AudioBuffer<float>& b, double sr) override
     {
@@ -493,6 +440,7 @@ public:
         addParam ("RATE", 0.02f, 4, 0.4f, Unit::hz, true);
         addParam ("FEEDBACK", 0, 1, 0.5f, Unit::percent);
         addParam ("MIX", 0, 1, 0.3f, Unit::percent);
+        mainKnob = 1;
     }
     void process (juce::AudioBuffer<float>& b, double sr) override
     {
@@ -525,6 +473,7 @@ public:
         addParam ("RATE", 0.02f, 5, 0.6f, Unit::hz, true);
         addParam ("FEEDBACK", 0, 1, 0.4f, Unit::percent);
         addParam ("MIX", 0, 1, 0.35f, Unit::percent);
+        mainKnob = 1;
     }
     void process (juce::AudioBuffer<float>& b, double sr) override
     {
@@ -555,21 +504,225 @@ public:
     }
 };
 
+// Two all-pass chains whose outputs stay a quarter turn apart: a frequency shifter that works sample by sample, for the
+// inside of a feedback loop. The coefficients come from the standard elliptic half-band design.
+class Quadrature
+{
+public:
+    Quadrature()
+    {
+        const double k0 = std::tan ((1.0 - transition * 2.0) * juce::MathConstants<double>::pi / 4.0), k = k0 * k0;
+        const double kr = std::pow (1.0 - k * k, 0.25), e = 0.5 * (1.0 - kr) / (1.0 + kr), e4 = e * e * e * e;
+        const double q = e * (1.0 + e4 * (2.0 + e4 * (15.0 + 150.0 * e4)));
+        const int order = count * 2 + 1;
+        for (int c = 1; c <= count; ++c)
+        {
+            double num = 0.0, den = 0.5;
+            for (int i = 0; i < 12; ++i) num += (i % 2 ? -1.0 : 1.0) * std::pow (q, i * (i + 1)) * std::sin ((i * 2 + 1) * c * juce::MathConstants<double>::pi / order);
+            for (int i = 1; i < 12; ++i) den += (i % 2 ? -1.0 : 1.0) * std::pow (q, i * i) * std::cos (i * 2 * c * juce::MathConstants<double>::pi / order);
+            const double ww = std::pow (num * std::pow (q, 0.25) / den, 2.0), x = std::sqrt ((1.0 - ww * k) * (1.0 - ww / k)) / (1.0 + ww);
+            coef[c - 1] = (1.0 - x) / (1.0 + x);
+        }
+    }
+    std::pair<double, double> tick (double in)
+    {
+        double a = in, b = last;
+        last = in;
+        for (int i = 0; i < count; ++i) { auto& v = i % 2 ? b : a; v = pass (i, v); }
+        return { a, b };
+    }
+private:
+    static constexpr int count = 12;
+    static constexpr double transition = 0.0004;
+    double coef[count] {}, x1[count] {}, x2[count] {}, y1[count] {}, y2[count] {}, last = 0.0;
+    double pass (int i, double x)
+    {
+        const double y = coef[i] * (x + y2[i]) - x2[i];
+        x2[i] = x1[i]; x1[i] = x; y2[i] = y1[i]; y1[i] = y;
+        return y;
+    }
+};
+
+// BLUR: the sound is smeared in time, nothing else: it runs through a row of eight short all-pass delays, each answering a
+// click with a small cloud, and the clouds multiply. Not louder, not duller: the same energy, spread out. Tuned by ear and
+// measurement to centre the smear about 3.5, 8.5, 18 and 30 ms after the sound at 25, 50, 75 and 100 %, left and right a
+// little different. DRIFT lets the delays wander slowly and quiver, like worn tape: chorus, wow and flutter.
+class Blur
+{
+public:
+    Blur (float amount, float driftAmount, double sr, int channel) : amt (juce::jlimit (0.0f, 1.0f, amount)), rate (sr)
+    {
+        static const double share[stages] { 0.0449, 0.0631, 0.0817, 0.1093, 0.1339, 0.1637, 0.1877, 0.2157 };   // no common factors
+        static const double right[stages] { 1.031, 0.972, 1.043, 0.961, 1.027, 0.978, 1.018, 0.985 };
+        const double b = amt, centre = 29.4 * std::pow (b, 1.85) + 1.0 * juce::jmin (1.0, b * 4.0);
+        double extra = 0.0;
+        for (int i = 0; i < stages; ++i)
+        {
+            const double want = share[i] * centre * (channel == 0 ? 1.0 : right[i]) * 0.001 * sr;
+            deep[i] = driftAmount * (0.11 + 0.05 * i) * 0.001 * sr;   // at full: about a quarter tone either way, like a worn tape
+            len[i] = juce::jmax (want, minimum + deep[i] * 1.02);
+            extra += len[i] - want;   // (what the shortest delay possible, and the room to drift, add: taken off again at the end)
+            line[i].assign ((size_t) (len[i] + deep[i] * 1.05) + 2 * taps, 0.0f);
+            wow[i] = 0.27 + 0.13 * i; flutter[i] = 4.7 + 0.67 * i; turn[i] = 0.19 * i + 0.27 * channel;
+        }
+        ahead = (int) std::lround (extra);
+        // how much each stage rings: a little more when the blur is short, so it stays thick
+        gain = (float) (b < 0.25 ? 0.79 * std::sqrt (b * 4.0) : b < 0.5 ? 0.79 - 0.11 * (b - 0.25) * 4.0 : b < 0.75 ? 0.68 - 0.09 * (b - 0.5) * 4.0 : 0.59 - 0.013 * (b - 0.75) * 4.0);
+        off = amt <= 0.0f && driftAmount <= 0.0f;
+    }
+    int latency() const { return off ? 0 : ahead; }
+    float tick (float x)
+    {
+        if (off) return x;
+        if (n % hop == 0) drift();
+        for (int i = 0; i < stages; ++i)
+        {
+            auto& l = line[i];
+            const int w = (int) (n % (juce::int64) l.size());
+            const float d = read (l, w, now[i]), v = x + gain * d;
+            now[i] += slope[i];
+            l[(size_t) w] = v;
+            x = d - gain * v;
+        }
+        ++n;
+        return x;
+    }
+private:
+    static constexpr int stages = 8, hop = 32, taps = 12, phases = 256;
+    static constexpr double minimum = taps / 2 + 1;
+    const float amt; const double rate;
+    float gain = 0.0f;
+    int ahead = 0;
+    bool off = false;
+    juce::int64 n = 0;
+    double len[stages] {}, deep[stages] {}, wow[stages] {}, flutter[stages] {}, turn[stages] {}, now[stages] {}, slope[stages] {};
+    std::vector<float> line[stages];
+    double lengthAt (int i, juce::int64 at) const
+    {
+        const double t = (double) at / rate;
+        return juce::jmax (minimum, len[i] + deep[i] * (0.85 * std::sin (twoPi * (wow[i] * t + turn[i])) + 0.15 * std::sin (twoPi * (flutter[i] * t + turn[i] * 2.0))));
+    }
+    void drift()   // where each delay is now and how it glides over the next few samples
+    {
+        for (int i = 0; i < stages; ++i) { now[i] = lengthAt (i, n); slope[i] = (lengthAt (i, n + hop) - now[i]) / hop; }
+    }
+    // between two samples, read through a short windowed sinc: six delays in a row (and again on every repeat) would
+    // lose the top end with anything simpler
+    static float read (const std::vector<float>& l, int w, double delay)
+    {
+        static const auto table = []
+        {
+            std::vector<float> t ((size_t) ((phases + 1) * taps));
+            for (int p = 0; p <= phases; ++p)
+            {
+                double sum = 0.0;
+                for (int k = 0; k < taps; ++k)
+                {
+                    const double x = k - (taps / 2 - 1) - (double) p / phases, win = 0.5 + 0.5 * std::cos (juce::MathConstants<double>::pi * juce::jlimit (-1.0, 1.0, x / (taps / 2)));
+                    const double v = win * (std::abs (x) < 1.0e-9 ? 1.0 : std::sin (juce::MathConstants<double>::pi * x) / (juce::MathConstants<double>::pi * x));
+                    t[(size_t) (p * taps + k)] = (float) v; sum += v;
+                }
+                for (int k = 0; k < taps; ++k) t[(size_t) (p * taps + k)] /= (float) sum;
+            }
+            return t;
+        }();
+        const int size = (int) l.size();
+        const double at = (double) w - delay + size;
+        const int i0 = (int) at;
+        const float ph = (float) (at - i0) * phases;
+        const int p = (int) ph;
+        const float f = ph - (float) p;
+        const float* c = table.data() + p * taps;
+        float out = 0.0f;
+        for (int k = 0; k < taps; ++k)
+        {
+            int j = i0 + k - (taps / 2 - 1);
+            while (j >= size) j -= size;
+            while (j < 0) j += size;
+            out += l[(size_t) j] * (c[k] + ((p < phases ? c[k + taps] : c[k]) - c[k]) * f);
+        }
+        return out;
+    }
+};
+
 class Bode final : public Effect
 {
 public:
     Bode() : Effect ("Bode")
     {
-        modes = { "Shift", "Stereo spread" };
-        addParam ("SHIFT", -500, 500, 12, Unit::hz);
-        addParam ("SPREAD", 0, 1, 0.2f, Unit::percent);
-        addParam ("MIX", 0, 1, 0.4f, Unit::percent);
+        modes = { "Shift", "Stereo spread", "Left down, right up" };
+        addParam ("SHIFT", -500, 500, 0, Unit::hz);
+        params.back().centred = true;
+        addParam ("SPREAD", 0, 1, 0.0f, Unit::percent);
+        addParam ("MIX", 0, 1, 1.0f, Unit::percent);
+        addParam ("BLUR", 0, 1, 0.5f, Unit::percent);
+        addParam ("DELAY", 0, 500, 0, Unit::ms);
+        params.back().curve = 0.4f;
+        addParam ("FEEDBACK", 0, 0.95f, 0.0f, Unit::percent);
+        addParam ("DRIFT", 0, 1, 0.0f, Unit::percent);
+        knobOrder = { 3, 0, 4, 5, 6, 1, 2 };
+        mainKnob = 3;
+    }
+    void fromTree (const juce::ValueTree& t) override
+    {
+        if (! t.hasProperty ("p3")) for (int i = 3; i < 7; ++i) params[(size_t) i].value = 0.0f;   // saved before V11: it had none of these, so it sounds the same
+        Effect::fromTree (t);
+    }
+    double tailSeconds() const override
+    {
+        const double once = p (4) * 0.001 + p (3) * 0.075 + p (6) * 0.02, fb = p (5);
+        const double repeats = fb < 0.02 ? 1.0 : juce::jlimit (1.0, 60.0, std::log (0.003) / std::log (fb));
+        return once <= 0.0005 && fb < 0.02 ? 0.0 : juce::jmin (5.0, once * repeats + p (3) * 0.12);
     }
     void process (juce::AudioBuffer<float>& b, double sr) override
     {
         ensureStereo (b);
         juce::AudioBuffer<float> dry (b);
-        frequencyShift (b, p (0), sr, mode == 1 ? p (1) * 40.0 : p (1) * 8.0);
+        const double spread = mode == 1 ? p (1) * 40.0 : p (1) * 8.0;
+        const float blur = p (3), drift = p (6), fb = p (5);
+        const int n = b.getNumSamples(), delay = (int) (p (4) * 0.001 * sr);
+        auto shiftOf = [&] (int ch) { return mode == 2 ? (ch == 0 ? -std::abs (p (0)) : std::abs (p (0))) - (ch == 0 ? spread : -spread) : p (0) + (ch == 0 ? -spread : spread); };
+        // the first pass: delayed and blurred, then shifted (exact, over the whole sound at once)
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            Blur first (blur, drift, sr, ch);
+            const int early = first.latency();
+            auto* w = b.getWritePointer (ch);
+            for (int i = 0; i < n + early; ++i)
+            {
+                const float v = first.tick (i >= delay && i - delay < n ? dry.getSample (ch, i - delay) : 0.0f);
+                if (i >= early) w[i - early] = v;
+            }
+        }
+        if (std::abs (shiftOf (0)) > 0.0005 || std::abs (shiftOf (1)) > 0.0005) frequencyShift (b, shiftOf (0), shiftOf (1), sr);
+        // what is fed back goes round again: later, blurrier and shifted once more each time
+        if (fb > 0.005f)
+        {
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                Blur again (blur, drift, sr, ch);
+                Quadrature quad;
+                const int gap = juce::jmax (1, juce::jmax (delay, (int) (0.004 * sr)) - again.latency());
+                auto* w = b.getWritePointer (ch);
+                const double step = twoPi * shiftOf (ch) / sr;
+                double angle = 0.0;
+                for (int i = 0; i < n; ++i, angle += step)
+                {
+                    const float in = again.tick (i >= gap ? w[i - gap] * fb : 0.0f);
+                    float back = in;
+                    if (std::abs (step) > 0.0) { const auto [re, im] = quad.tick (in); back = (float) (re * std::cos (angle) - im * std::sin (angle)); }
+                    const float v = w[i] + back;
+                    w[i] = std::abs (v) < 1.5f ? v : std::copysign (1.5f + std::tanh (std::abs (v) - 1.5f), v);
+                }
+            }
+        }
+        // a long tail is let down gently at its end, never cut
+        const int extra = juce::jmin (n / 2, (int) (tailSeconds() * sr)), fade = juce::jmin (extra / 2, (int) (1.2 * sr));
+        for (int i = 0; i < fade; ++i)
+        {
+            const float g = 0.5f + 0.5f * std::cos (juce::MathConstants<float>::pi * (float) (i + 1) / (float) fade);
+            for (int ch = 0; ch < 2; ++ch) b.getWritePointer (ch)[n - fade + i] *= g;
+        }
         mixDryWet (b, dry, p (2));
     }
 };
@@ -583,6 +736,7 @@ public:
         addParam ("TIME", 10, 1000, 180, Unit::ms, true);
         addParam ("FEEDBACK", 0, 0.95f, 0.25f, Unit::percent);
         addParam ("MIX", 0, 1, 0.15f, Unit::percent);
+        mainKnob = 1;
     }
     double tailSeconds() const override
     {
@@ -624,6 +778,7 @@ public:
         addParam ("SIZE", 0, 1, 0.35f, Unit::percent);
         addParam ("DECAY", 0, 1, 0.4f, Unit::percent);
         addParam ("MIX", 0, 1, 0.12f, Unit::percent);
+        mainKnob = 2;
     }
     double tailSeconds() const override { return 0.6 + p (0) * 2.0 + p (1) * 1.5 + mode * 0.5; }
     void process (juce::AudioBuffer<float>& b, double sr) override
@@ -652,6 +807,7 @@ public:
         addParam ("SIZE", 0, 1, 0.6f, Unit::percent);
         addParam ("TONE", 0, 1, 0.5f, Unit::percent);
         addParam ("MIX", 0, 1, 0.2f, Unit::percent);
+        mainKnob = 2;
     }
     double tailSeconds() const override { return 0.2 + p (0) * 2.0; }
     void process (juce::AudioBuffer<float>& b, double sr) override
@@ -687,22 +843,114 @@ public:
         addParam ("GAIN", -24, 24, 0, Unit::db);
         addParam ("WIDTH", 0, 2, 1, Unit::percent);
         addParam ("PAN", -1, 1, 0, Unit::plain);
+        // V11: polarity left / right, a low pass, a high pass, mono bass up to a frequency, mix. All off (or fully open) to start with
+        addParam ("LOW PASS", 20, 20000, 20000, Unit::hz, true);
+        addParam ("HIGH PASS", 20, 20000, 20, Unit::hz, true);
+        addParam ("MONO BASS", 20, 1000, 20, Unit::hz, true);
+        addParam ("MIX", 0, 1, 1, Unit::percent);
+        addParam ("FLIP LEFT", 0, 1, 0, Unit::percent); params.back().toggle = true;
+        addParam ("FLIP RIGHT", 0, 1, 0, Unit::percent); params.back().toggle = true;
+        knobOrder = { 0, 3, 4, 5, 1, 2, 6, 7, 8 };
     }
-    void process (juce::AudioBuffer<float>& b, double) override
+    juce::String knobText (int i, const Param& at) const override
+    {
+        if (i == 3 && at.value > 19900.0f) return "Off";
+        if ((i == 4 || i == 5) && at.value < 20.1f) return "Off";
+        return Effect::knobText (i, at);
+    }
+    void process (juce::AudioBuffer<float>& b, double sr) override
     {
         ensureStereo (b);
+        const bool mixed = p (6) < 0.999f;
+        juce::AudioBuffer<float> dry; if (mixed) dry.makeCopyOf (b);
+        if (p (7) > 0.5f) b.applyGain (0, 0, b.getNumSamples(), -1.0f);
+        if (p (8) > 0.5f) b.applyGain (1, 0, b.getNumSamples(), -1.0f);
+        if (p (4) > 20.1f) runFilter (Biquad::make (Biquad::hp, p (4), 0.7071, 0, sr), b);
+        if (p (3) < 19900.0f) runFilter (Biquad::make (Biquad::lp, p (3), 0.7071, 0, sr), b);
         const float g = dbToGain (p (0)), width = mode == 1 ? 0.0f : p (1), pan = p (2);
         const float lg = g * std::sqrt (juce::jlimit (0.0f, 1.0f, (1 - pan) * 0.5f)) * 1.4142f;
         const float rg = g * std::sqrt (juce::jlimit (0.0f, 1.0f, (1 + pan) * 0.5f)) * 1.4142f;
+        // mono bass: the sides lose everything under the frequency (24 dB), the middle is never touched
+        const bool monoBass = p (5) > 20.1f;
+        Biquad side[2] { Biquad::make (Biquad::hp, p (5), 0.5412, 0, sr), Biquad::make (Biquad::hp, p (5), 1.3066, 0, sr) };
         for (int i = 0; i < b.getNumSamples(); ++i)
         {
             const float l = b.getSample (0, i), r = b.getSample (1, i);
-            const float m = (l + r) * 0.5f, s = (l - r) * 0.5f * width;
+            const float m = (l + r) * 0.5f;
+            float s = (l - r) * 0.5f * width;
+            if (monoBass) s = side[1].run (side[0].run (s, 0), 0);
             b.setSample (0, i, (m + s) * lg);
             b.setSample (1, i, (m - s) * rg);
         }
+        if (mixed) mixDryWet (b, dry, p (6));
     }
 };
+}
+
+// ---- Filter -------------------------------------------------------------------------------------------------------
+FilterEffect::FilterEffect() : Effect ("Filter")
+{
+    for (const auto& t : filters::types()) modes.add (t.name);
+    addParam ("CUTOFF", 20, 20000, 3200, Unit::hz, true);
+    addParam ("RES", 0, 1, 0.2f, Unit::percent);
+    addParam ("DRIVE", 0, 1, 0.1f, Unit::percent);
+    addParam ("SHAPE", 0, 1, 0.0f, Unit::percent);
+    addParam ("MIX", 0, 1, 1.0f, Unit::percent);
+    knobOrder = { cutoff, res, drive, wet, shape };
+}
+void FilterEffect::process (juce::AudioBuffer<float>& b, double sr)
+{
+    juce::AudioBuffer<float> dry; if (p (wet) < 0.999f) dry.makeCopyOf (b);
+    if (mode > 3) filters::run (mode, b, sr, p (cutoff), p (res), p (drive), p (shape));
+    else   // the four it has always had, exactly as they were
+    {
+        if (p (drive) > 0.01f)
+        {
+            const float k = 1.0f + p (drive) * 6.0f;
+            for (int ch = 0; ch < b.getNumChannels(); ++ch)
+            {
+                auto* d = b.getWritePointer (ch);
+                for (int i = 0; i < b.getNumSamples(); ++i) d[i] = std::tanh (d[i] * k) / std::tanh (k);
+            }
+        }
+        const Biquad::Kind kinds[] { Biquad::lp, Biquad::hp, Biquad::bp, Biquad::notch };
+        runFilter (Biquad::make (kinds[juce::jlimit (0, 3, mode)], p (cutoff), 0.6 + p (res) * p (res) * 14.0, 0, sr), b);
+        if (mode < 2) runFilter (Biquad::make (kinds[mode], p (cutoff), 0.6, 0, sr), b);   // 24 dB/oct
+    }
+    if (dry.getNumSamples() > 0) mixDryWet (b, dry, p (wet));
+}
+double FilterEffect::tailSeconds() const   // what rings on after the sound: combs, the room, a diffuser with many stages, a sharp resonance
+{
+    if (mode < 4) return 0.0;
+    const auto name = modes[mode];
+    if ((name.containsIgnoreCase ("comb") || name.startsWith ("Flange")) || name == "Small room") return juce::jmin (2.5, 0.1 + p (res) * 60.0 / juce::jmax (20.0f, p (cutoff)));
+    if (filters::isDiffuser (mode)) return juce::jmin (2.0, 0.02 + filters::diffuserStages (p (shape)) * (0.5 + p (res) * 5.0) / juce::jmax (20.0f, p (cutoff)));
+    return juce::jmin (0.6, p (res) * 14.0 / juce::jmax (20.0f, p (cutoff)));
+}
+juce::String FilterEffect::knobName (int i) const { return i == shape ? filters::types()[(size_t) mode].shape : Effect::knobName (i); }
+bool FilterEffect::knobUsed (int i) const { return i != shape || filters::types()[(size_t) mode].shape.isNotEmpty(); }
+juce::String FilterEffect::knobText (int i, const Param& at) const
+{
+    if (i != shape) return Effect::knobText (i, at);
+    const auto what = filters::types()[(size_t) mode].shape;
+    if (what == "STAGES") return juce::String (filters::diffuserStages (at.value));
+    if (what == "BOOST") { const float db = (at.value - 0.5f) * 36.0f; return (db > 0.05f ? "+" : "") + juce::String (db, 1) + " dB"; }
+    if (what == "VOWEL") { static const char* v[] { "A", "E", "I", "O", "U" }; return v[juce::jlimit (0, 4, juce::roundToInt (at.value * 4.0f))]; }
+    return Effect::knobText (i, at);
+}
+void FilterEffect::typeChosen (int m)
+{
+    const auto was = filters::types()[(size_t) mode].shape;
+    Effect::typeChosen (m);
+    const auto& now = filters::types()[(size_t) mode];
+    if (now.shape != was) params[(size_t) shape].value = now.shapeDefault;   // the fourth knob is something else now: it starts where that is useful
+}
+std::vector<std::pair<juce::String, std::pair<int, int>>> FilterEffect::modeGroups() const
+{
+    std::vector<std::pair<juce::String, std::pair<int, int>>> g;
+    const auto& t = filters::types();
+    for (int i = 0; i < (int) t.size(); ++i) { if (g.empty() || g.back().first != t[(size_t) i].group) g.push_back ({ t[(size_t) i].group, { i, 0 } }); ++g.back().second.second; }
+    return g;
 }
 
 void crossoverFilter (juce::AudioBuffer<float>& b, bool high, double hz, double sr) { lrFilter (b, high, hz, sr, false); }
@@ -712,12 +960,16 @@ void crossoverAllpass (juce::AudioBuffer<float>& b, double hz, double sr) { lrAl
 float Param::normalised() const
 {
     if (logScale && min > 0) return (float) (std::log (value / min) / std::log (max / min));
-    return (value - min) / (max - min);
+    if (centred) return 0.5f + 0.5f * std::copysign (std::cbrt (std::abs (value) / max), value);
+    const float n = (value - min) / (max - min);
+    return juce::approximatelyEqual (curve, 1.0f) ? n : std::pow (n, curve);
 }
 void Param::setNormalised (float n)
 {
     n = juce::jlimit (0.0f, 1.0f, n);
-    value = (logScale && min > 0) ? min * std::pow (max / min, n) : min + n * (max - min);
+    if (logScale && min > 0) { value = min * std::pow (max / min, n); return; }
+    if (centred) { const float c = std::abs (n - 0.5f) < 0.004f ? 0.0f : n * 2.0f - 1.0f; value = c * c * c * max; return; }
+    value = min + (juce::approximatelyEqual (curve, 1.0f) ? n : std::pow (n, 1.0f / curve)) * (max - min);
 }
 juce::String Param::text() const
 {
@@ -847,6 +1099,75 @@ double EqBand::magnitudeDb (double hz, double sr) const
     for (const auto& bq : f) db += bq.magnitudeDb (hz, sr);
     return db;
 }
+// ---- Waveshaper -----------------------------------------------------------------------------------------------------
+WaveshaperEffect::WaveshaperEffect() : Effect ("Waveshaper")
+{
+    modes = { "Sine fold", "Chebyshev", "Asymmetric", "Quantize", "Drawn" };
+    addParam ("AMOUNT", 0, 1, 1.0f, Unit::percent);
+    addParam ("SYMMETRY", 0, 1, 0.5f, Unit::percent);
+    addParam ("MIX", 0, 1, 0.7f, Unit::percent);
+    mode = drawn;   // a new one starts as a soft curve, ready to be drawn over
+    for (int i = 0; i < points; ++i) curve[(size_t) i] = std::tanh (3.0f * (float) i / (float) (points - 1)) / std::tanh (3.0f);
+}
+float WaveshaperEffect::transfer (float v) const
+{
+    const float a = p (0);
+    switch (mode)
+    {
+        case 0: return std::sin (v * (1.0f + a * 9.0f));
+        case 1: { const float t = juce::jlimit (-1.0f, 1.0f, v * (1.0f + a * 2.0f)); return t * (1 - a) + (4 * t * t * t - 3 * t) * a; }
+        case 2: return v > 0 ? std::tanh (v * (1 + a * 8)) : std::tanh (v * (1 + a * 2)) * (1 - a * 0.5f);
+        case 3: { const float steps = 2.0f + (1.0f - a) * 30.0f; return std::round (v * steps) / steps; }
+        default: break;
+    }
+    // the drawn curve; it always starts at nothing in, nothing out, so silence stays silent
+    const float x = juce::jmin (1.0f, std::abs (v)) * (float) (points - 1);
+    const int k = juce::jmin ((int) x, points - 2);
+    const float y0 = k == 0 ? 0.0f : curve[(size_t) k], y = y0 + (curve[(size_t) k + 1] - y0) * (x - (float) k);
+    return v + (std::copysign (y, v) - v) * a;
+}
+std::vector<float> WaveshaperEffect::shownCurve() const
+{
+    std::vector<float> out;
+    for (int i = 0; i < 257; ++i) out.push_back (juce::jlimit (-1.0f, 1.0f, transfer ((float) i / 256.0f)));
+    return out;
+}
+void WaveshaperEffect::draw (float x0, float y0, float x1, float y1)
+{
+    if (mode != drawn)   // from here on it is the user's own, starting from the shape on show
+    {
+        std::vector<float> now;
+        for (int i = 0; i < points; ++i) now.push_back (juce::jlimit (0.0f, 1.0f, transfer ((float) i / (float) (points - 1))));
+        std::copy (now.begin(), now.end(), curve.begin());
+        mode = drawn;
+        params[0].value = 1.0f;
+    }
+    if (x1 < x0) { std::swap (x0, x1); std::swap (y0, y1); }
+    const float m = (float) (points - 1);
+    const int a = juce::jlimit (0, points - 1, juce::roundToInt (x0 * m)), b = juce::jlimit (0, points - 1, juce::roundToInt (x1 * m));
+    for (int i = a; i <= b; ++i)
+        curve[(size_t) i] = juce::jlimit (0.0f, 1.0f, b == a ? y1 : y0 + (y1 - y0) * (float) (i - a) / (float) (b - a));
+}
+void WaveshaperEffect::process (juce::AudioBuffer<float>& b, double)
+{
+    const float sym = (p (1) - 0.5f) * 1.2f;
+    shape (b, p (2), 0.8f, [this, sym] (float x, int) { return transfer (x + sym * 0.3f); });
+}
+juce::ValueTree WaveshaperEffect::toTree() const
+{
+    auto t = Effect::toTree();
+    juce::StringArray c;
+    for (float v : curve) c.add (juce::String (v, 4));
+    t.setProperty ("curve", c.joinIntoString (" "), nullptr);
+    return t;
+}
+void WaveshaperEffect::fromTree (const juce::ValueTree& t)
+{
+    Effect::fromTree (t);
+    const auto c = juce::StringArray::fromTokens (t.getProperty ("curve").toString(), " ", "");
+    if (c.size() == points) for (int i = 0; i < points; ++i) curve[(size_t) i] = juce::jlimit (0.0f, 1.0f, c[i].getFloatValue());
+}
+
 EqEffect::EqEffect() : Effect ("EQ")
 {
     modes = { "Stereo", "Mid", "Side" };
@@ -1009,11 +1330,11 @@ const std::vector<EffectInfo>& effectList()
 {
     static const std::vector<EffectInfo> list {
         { "Splitter L/H", "low + high, FX per band" }, { "Splitter L/M/H", "low + mid + high, FX per band" },
-        { "Distortion", "crunch and grit" }, { "Saturation", "warm, thicker tone" }, { "Waveshaper", "bends the wave" },
-        { "Clipper", "louder, cuts the peaks" }, { "EQ", "shape lows, mids, highs" }, { "Filter", "darken or thin it out" },
+        { "Distortion", "crunch and grit" }, { "Saturation", "warm, thicker tone" }, { "Waveshaper", "draw the curve" },
+        { "Clipper", "louder, cuts the peaks" }, { "EQ", "shape lows, mids, highs" }, { "Filter", "every kind, and a diffuser" },
         { "Compressor", "evens out, more punch" }, { "Multiband", "squash each band" }, { "Hyper / Dimension", "wider, more layered" },
         { "Chorus", "thick, slightly detuned" }, { "Flanger", "jet-like sweep" }, { "Phaser", "swirly, moving tone" },
-        { "Bode", "metallic frequency shift" }, { "Delay", "echoes" }, { "Reverb", "space and tail" },
+        { "Bode", "shifts and blurs" }, { "Delay", "echoes" }, { "Reverb", "space and tail" },
         { "Convolve", "real rooms, textures" }, { "Utility", "gain, width, pan, mono" } };
     return list;
 }
@@ -1023,10 +1344,10 @@ std::unique_ptr<Effect> createEffect (const juce::String& type)
     if (type == "Splitter L/M/H") return std::make_unique<SplitterEffect> (true);
     if (type == "Distortion") return std::make_unique<Distortion>();
     if (type == "Saturation") return std::make_unique<Saturation>();
-    if (type == "Waveshaper") return std::make_unique<Waveshaper>();
+    if (type == "Waveshaper") return std::make_unique<WaveshaperEffect>();
     if (type == "Clipper") return std::make_unique<Clipper>();
     if (type == "EQ") return std::make_unique<EqEffect>();
-    if (type == "Filter") return std::make_unique<Filter>();
+    if (type == "Filter") return std::make_unique<FilterEffect>();
     if (type == "Compressor") return std::make_unique<Compressor>();
     if (type == "Multiband") return std::make_unique<Multiband>();
     if (type == "Hyper / Dimension") return std::make_unique<Hyper>();

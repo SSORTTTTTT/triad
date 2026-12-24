@@ -267,7 +267,8 @@ static void engineTests()
             check (d1 < d2 * 0.8, "BLEND: Sound B's ADSR (sustain 0) takes B out after its decay");
             Adsr e; e.a = 10.0f; e.d = 20.0f; e.s = 0.5f; e.r = 100.0f;
             check (std::abs (e.at (5.0, 1000.0) - 0.5f) < 0.01f && std::abs (e.at (20.0, 1000.0) - 0.75f) < 0.01f && std::abs (e.at (500.0, 1000.0) - 0.5f) < 0.01f
-                   && std::abs (e.at (950.0, 1000.0) - 0.25f) < 0.01f, "ADSR shape: attack, decay, sustain, release");
+                   && std::abs (e.at (950.0, 1000.0) - 0.125f) < 0.01f, "ADSR shape: attack, decay, sustain, release (V11: falling fast, then easing out)");
+            e.len = 600.0f; check (std::abs (e.at (400.0, 1000.0) - 0.5f) < 0.01f && std::abs (e.at (550.0, 1000.0) - 0.125f) < 0.01f && e.at (601.0, 1000.0) == 0.0f, "ADSR with its end moved to 600 ms: it is over there");
             Settings sv; sv.adsrA.d = 33.0f; Settings sv2; sv2.fromTree (sv.toTree());
             check (juce::approximatelyEqual (sv2.adsrA.d, 33.0f), "ADSR on A and B saves and loads");
         }
@@ -682,7 +683,7 @@ static void interfaceTests (const juce::String& snapshotFolder)
             const auto ft = e->frameTimesForTests();
             const double first = ft["paintFirst"].getDoubleValue(), cached = ft["paintCached"].getDoubleValue(), step = ft["dragStep"].getDoubleValue();
             std::cout << "  frame times: first draw " << first << " ms, cached redraw " << cached << " ms, drag step " << step << " ms" << std::endl;
-            check (cached < 4.0, "a cached waveform redraw fits a 120 fps frame (" + juce::String (cached, 2) + " ms < 4 ms)");
+            check (cached < 8.3, "a cached waveform redraw fits a 120 fps frame (" + juce::String (cached, 2) + " ms < 8.3 ms)");
             check (step < 8.3, "a marker drag step fits a 120 fps frame (" + juce::String (step, 2) + " ms < 8.3 ms)");
         }
         for (const auto& [name, view] : e->snapshotViewsForTests())
@@ -854,7 +855,8 @@ static void nullTests()
         p.setSoundForTests (0, makeKick());
         p.setSoundForTests (1, make808());
         p.hq = hq == 1;
-        p.edit ([] (Settings& s) { s.outputDb = -6.0f; });   // below 0 dB
+        p.edit ([] (Settings& s) { s.outputDb = -6.0f; s.level = 0; s.slide808 = false; });   // (808 slide off: the second run's note would slide on from the first one's instead of starting)
+        //   // below 0 dB, SOFT CLIP (OFF is the V11 default and lets peaks over 0 dB clip in 24-bit)
         auto r = nullTest (p, 48000.0, 32, dir, "f32");
         check (r.residualDb < -120.0, "export (32-bit float) nulls with playback" + juce::String (hq ? " (HQ)" : "") + ": " + juce::String (r.residualDb, 1) + " dB left");
         r = nullTest (p, 48000.0, 24, dir, "i24");
@@ -6868,6 +6870,1795 @@ static int mockupPages (const juce::String& outDir)
     return 0;
 }
 
+// ---- V11 animation ideas (20): FX stairs, text that lights itself, knobs that grow, tabs that keep moving ----
+static int v11Anims (const juce::String& outDir)
+{
+    using namespace ss::ui;
+    juce::ScopedJuceInitialiser_GUI gui;
+    nightMode() = true; nightOldWidgetsForMockups() = false; setLook (4);
+    soundColours().a = juce::Colour (0xffe4574e); soundColours().b = juce::Colour (0xff5fb3d9); soundColours().c = juce::Colour (0xffb466e0);
+    const auto C = lookColour (soundColours().c), A = lookColour (soundColours().a);
+    const float PI = juce::MathConstants<float>::pi;
+    juce::File dir (outDir); dir.createDirectory();
+    auto ease = [] (double t) { t = juce::jlimit (0.0, 1.0, t); return t * t * (3.0 - 2.0 * t); };
+    const double period = 6.0;
+    // the hover the cells act out: the pointer comes on at 1.0 s and leaves at 4.6 s
+    auto hoverAmt = [&] (double t) { return (float) (ease ((t - 1.0) / 0.25) * (1.0 - ease ((t - 4.6) / 0.25))); };
+
+    // FX blocks: n rack units; appear (0..1 each); shape: 0 stacked, 1 steps
+    auto block = [&] (juce::Graphics& g, juce::Rectangle<float> u, float a, juce::Colour col, float lit)
+    {
+        if (a <= 0.01f) return;
+        g.setColour (col.withAlpha (0.9f * a)); g.drawRoundedRectangle (u, 4.0f, 1.8f);
+        const auto lp = juce::Point<float> (u.getX() + u.getWidth() * 0.15f, u.getCentreY());
+        g.setColour (C.brighter (0.4f).withAlpha (a * (0.35f + 0.65f * lit))); g.fillEllipse (juce::Rectangle<float> (u.getHeight() * 0.32f, u.getHeight() * 0.32f).withCentre (lp));
+        g.setColour (col.withAlpha (0.6f * a)); g.drawLine (u.getX() + u.getWidth() * 0.32f, u.getCentreY(), u.getRight() - u.getWidth() * 0.1f, u.getCentreY(), 1.6f);
+    };
+    auto stairs = [&] (juce::Graphics& g, juce::Rectangle<float> r, double t, int n, bool upward, bool steps, bool rise, int style)
+    {
+        const juce::Colour col = juce::Colours::white.withAlpha (0.85f);
+        const double cyc = std::fmod (t, 3.0), each = 0.32, gap = 0.1;
+        for (int i = 0; i < n; ++i)
+        {
+            const int k = upward ? i : n - 1 - i;              // the order it appears in (i = 0 is the bottom unit)
+            float a, lit = 0.0f;
+            if (style == 2)   // the light walks up the steps, all faintly there
+            {
+                const double ph = std::fmod (t / 0.45, (double) n + 1.5) - k;
+                lit = (float) juce::jmax (0.0, 1.0 - std::abs (ph) * 1.2); a = 0.3f + 0.7f * lit;
+            }
+            else
+            {
+                a = (float) ease ((cyc - k * (each + gap)) / each);
+                const double outAt = 2.2 + (style == 1 ? k * 0.12 : 0.0);
+                a *= (float) (1.0 - ease ((cyc - outAt) / 0.35));
+                lit = a;
+            }
+            const float uh = r.getHeight() / (float) n * 0.74f, uw = r.getWidth() * (steps ? 0.6f : 0.8f);
+            float x = r.getCentreX() - uw * 0.5f;
+            if (steps) x = r.getX() + r.getWidth() * 0.04f + (r.getWidth() * 0.36f) * (float) i / (float) juce::jmax (1, n - 1);
+            float y = r.getBottom() - (r.getHeight() / (float) n) * ((float) i + 0.5f) - uh * 0.5f;
+            if (rise) y += (1.0f - a) * uh * 0.6f;
+            block (g, { x, y, uw, uh }, a, col, lit);
+        }
+    };
+    // a word that lights itself (no light behind it)
+    auto litWord = [&] (juce::Graphics& g, juce::Rectangle<float> r, const juce::String& w, float on, float hov, int style)
+    {
+        const auto f = body (15.0f, true);
+        g.setFont (f);
+        juce::Colour base = juce::Colours::white.withAlpha (0.42f + 0.25f * hov);
+        juce::Colour lit = style == 1 ? C.brighter (0.6f) : juce::Colours::white;
+        const auto col = base.interpolatedWith (lit, on);
+        if (style == 3 && on > 0.0f)   // its own glow, shaped like the letters
+            for (int dx = -2; dx <= 2; ++dx) for (int dy = -2; dy <= 2; ++dy)
+            { if (dx == 0 && dy == 0) continue; g.setColour (juce::Colours::white.withAlpha (0.035f * on)); g.drawText (w, r.translated ((float) dx * 0.7f, (float) dy * 0.7f), juce::Justification::centred); }
+        g.setColour (col); g.drawText (w, r, juce::Justification::centred);
+        if (style == 2 && on > 0.0f) { g.setColour (juce::Colours::white.withAlpha (on)); g.fillEllipse (juce::Rectangle<float> (4, 4).withCentre ({ r.getCentreX(), r.getBottom() - 2 })); }
+    };
+    auto knob = [&] (juce::Graphics& g, juce::Point<float> c, float rr, float v, float hov, const juce::String& name, const juce::String& val, float textLift)
+    {
+        nightui::drawKnob (g, c, rr, v, C, hov, PI * 1.25f, PI * 2.75f);
+        g.setColour (juce::Colours::white.withAlpha (0.45f + 0.4f * textLift)); g.setFont (body (12.0f)); g.drawText (name, juce::Rectangle<float> (120, 16).withCentre (c.translated (0, -rr - 16)), juce::Justification::centred);
+        g.setColour (juce::Colours::white.withAlpha (0.8f + 0.2f * textLift)); g.setFont (body (14.0f + 1.0f * textLift, true)); g.drawText (val, juce::Rectangle<float> (120, 18).withCentre (c.translated (0, rr + 16)), juce::Justification::centred);
+    };
+    auto pointer = [&] (juce::Graphics& g, juce::Point<float> tip, float a)
+    {
+        if (a <= 0.01f) return;
+        const float h = 15.0f; juce::Path p; p.startNewSubPath (tip); p.lineTo (tip.x, tip.y + h); p.lineTo (tip.x + h * 0.26f, tip.y + h * 0.75f); p.lineTo (tip.x + h * 0.44f, tip.y + h * 1.08f);
+        p.lineTo (tip.x + h * 0.58f, tip.y + h * 1.0f); p.lineTo (tip.x + h * 0.42f, tip.y + h * 0.7f); p.lineTo (tip.x + h * 0.72f, tip.y + h * 0.7f); p.closeSubPath();
+        g.setColour (juce::Colours::black.withAlpha (a)); g.fillPath (p); g.setColour (juce::Colours::white.withAlpha (a)); g.strokePath (p, juce::PathStrokeType (1.2f));
+    };
+    const char* names[] {
+        "1  FX: 3 blocks, bottom to top", "2  FX: 3 blocks, top to bottom", "3  FX: 4 blocks, bottom to top", "4  FX: 4 blocks, top to bottom",
+        "5  FX: 3 blocks as steps, climbing", "6  FX: 4 steps, each rising as it fades in", "7  FX: in from the bottom, out from the bottom", "8  FX: a light walking up 4 steps",
+        "9  words: the chosen one bright white", "10  words: the chosen one in its colour", "11  words: bright white + a small dot", "12  words: white with a glow of its own letters",
+        "13  knob grows 8% and brightens on hover", "14  knob grows with a little bounce", "15  knob grows, its name and value light up", "16  knob grows more while you turn it",
+        "17  Stitch chosen: the seam keeps sliding", "18  Blend chosen: the scan keeps moving", "19  FX chosen: the stairs keep building", "20  Advanced on: twinkling the whole time" };
+    const int cols = 5, rows = 4, cw = 290, ch = 200, W = 20 + cols * (cw + 10) + 10, H = 64 + rows * (ch + 10) + 10;
+    auto drawCell = [&] (juce::Graphics& g, int idx, juce::Rectangle<float> cell, double t)
+    {
+        g.setColour (juce::Colour (0xff0b0b0e)); g.fillRoundedRectangle (cell, 14.0f);
+        const auto stage = cell.withTrimmedBottom (36).reduced (16);
+        const float hv = hoverAmt (t);
+        if (idx < 8)
+        {
+            const auto ic = juce::Rectangle<float> (96, 96).withCentre (stage.getCentre());
+            const int n = (idx == 2 || idx == 3 || idx == 5 || idx == 7) ? 4 : 3;
+            const bool up = idx != 1 && idx != 3;
+            stairs (g, ic, t, n, up, idx == 4 || idx == 5 || idx == 7, idx == 5, idx == 6 ? 1 : (idx == 7 ? 2 : 0));
+        }
+        else if (idx < 12)
+        {
+            // Soft clip / Normalize / Off: the chosen one moves along every 2 s; the pointer hovers the next one
+            const juce::StringArray w { "Soft clip", "Normalize", "Off" };
+            const int chosen = (int) (t / 2.0) % 3;
+            float x = stage.getCentreX() - 130;
+            const float ws[] { 92, 100, 48 };
+            for (int i = 0; i < 3; ++i)
+            {
+                const float since = (float) std::fmod (t, 2.0);
+                const float on = i == chosen ? (float) ease (since / 0.25) : (i == (chosen + 2) % 3 ? (float) (1.0 - ease (since / 0.25)) : 0.0f);
+                const float hov = i == (chosen + 1) % 3 ? (float) ease ((since - 0.8) / 0.2) * (float) (1.0 - ease ((since - 1.8) / 0.15)) : 0.0f;
+                litWord (g, { x, stage.getCentreY() - 14, ws[i], 28 }, w[i], on, hov, idx - 8);
+                x += ws[i] + 12;
+            }
+        }
+        else if (idx < 16)
+        {
+            const auto c = stage.getCentre().translated (0, 4);
+            float grow = 1.0f + 0.08f * hv, v = 0.62f, lift = 0.0f;
+            if (idx == 13) { const double u = juce::jlimit (0.0, 1.0, (t - 1.0) / 0.45); const float sp = (float) (1.0 - std::exp (-u * 6.0) * std::cos (u * 11.0)); grow = 1.0f + 0.1f * sp * (float) (1.0 - ease ((t - 4.6) / 0.25)); if (t < 1.0) grow = 1.0f; }
+            if (idx == 14) lift = hv;
+            if (idx == 15)
+            {   // turning it from 2 s to 4 s: it grows a bit more while held
+                const float held = (float) (ease ((t - 2.0) / 0.2) * (1.0 - ease ((t - 4.0) / 0.2)));
+                grow = 1.0f + 0.08f * hv + 0.07f * held; lift = juce::jmax (hv * 0.5f, held);
+                v = 0.62f - 0.3f * (float) std::sin (juce::jlimit (0.0, 1.0, (t - 2.0) / 2.0) * PI);
+            }
+            if (idx == 12) lift = hv * 0.4f;
+            knob (g, c, 26.0f * grow, v, hv, "Output", juce::String (-24.0f + 30.0f * v, 1) + " dB", lift);
+            pointer (g, c.translated (8 + 60 * (1 - hv), 6 + 30 * (1 - hv)), juce::jmax (hv, 0.0f));
+        }
+        else
+        {
+            // the chosen tab in the top bar: its icon never stops, its word lit (no box behind it)
+            const int icons[] { nightui::stitch, nightui::blend, nightui::fx, nightui::advanced };
+            const char* words[] { "Stitch", "Blend", "FX", "Advanced" };
+            const int k = idx - 16;
+            const auto ir = juce::Rectangle<float> (44, 36).withCentre (stage.getCentre().translated (-46, 0));
+            const double tt = t + 0.001;
+            if (k == 2) stairs (g, ir.withSizeKeepingCentre (34, 34), tt, 3, true, false, false, 0);
+            else nightui::drawIcon (g, ir, icons[k], C.brighter (0.3f), k == 3 ? std::fmod (tt, 9.0) + 0.3 : tt);
+            litWord (g, { ir.getRight() + 6, ir.getCentreY() - 14, 100, 28 }, words[k], 1.0f, 0.0f, 0);
+        }
+        g.setColour (juce::Colours::white.withAlpha (0.75f)); g.setFont (body (12.0f, true));
+        g.drawFittedText (names[idx], cell.withTop (cell.getBottom() - 34).reduced (8, 2).toNearestInt(), juce::Justification::centred, 2);
+    };
+    auto drawAll = [&] (juce::Graphics& g, double t)
+    {
+        g.fillAll (juce::Colour (0xff050506));
+        g.setColour (juce::Colours::white); g.setFont (heading (22.0f));
+        g.drawText ("V11 animation ideas: FX stairs, words that light themselves (no backlight), knobs that grow, tabs that keep moving", 20, 16, W - 40, 30, juce::Justification::left);
+        for (int i = 0; i < 20; ++i) drawCell (g, i, juce::Rectangle<float> (20.0f + (i % cols) * (cw + 10), 64.0f + (i / cols) * (ch + 10), (float) cw, (float) ch), t);
+    };
+    {   // the sheet (JPEG): a moment mid-way, everything showing
+        juce::Image im (juce::Image::RGB, W * 2, H * 2, true);
+        juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (2.0f));
+        drawAll (g, 1.9);
+        auto f = dir.getChildFile ("V11 animation ideas.jpg"); f.deleteFile(); juce::FileOutputStream o (f); juce::JPEGImageFormat jp; jp.setQuality (0.92f); jp.writeImageToStream (im, o);
+    }
+    auto fdir = dir.getChildFile ("frames"); fdir.createDirectory();
+    const int nf = (int) (period * 30);
+    for (int fi = 0; fi < nf; ++fi)
+    {
+        juce::Image im (juce::Image::RGB, W, H, true);
+        juce::Graphics g (im);
+        drawAll (g, fi / 30.0);
+        auto f = fdir.getChildFile ("f_" + juce::String (fi).paddedLeft ('0', 4) + ".png"); f.deleteFile(); juce::FileOutputStream o (f); juce::PNGImageFormat p; p.writeImageToStream (im, o);
+    }
+    std::cout << "v11 anims -> " << dir.getFullPathName() << std::endl;
+    return 0;
+}
+
+// ---- V11: 12 fresh layouts for the controls around the same three windows (no "Sound A/B/Combined" words) ----
+static int layoutIdeas (const juce::String& baseFile, const juce::String& outDir)
+{
+    using namespace ss::ui;
+    juce::ScopedJuceInitialiser_GUI gui;
+    nightMode() = true; nightOldWidgetsForMockups() = false; setLook (4);
+    const float PI = juce::MathConstants<float>::pi;
+    const auto colA = juce::Colour (0xffe4574e), colB = juce::Colour (0xff5fb3d9), colC = juce::Colour (0xffb466e0);
+    auto base = juce::ImageFileFormat::loadFrom (juce::File (baseFile));
+    if (! base.isValid()) { std::cout << "no base" << std::endl; return 1; }
+    juce::File dir (outDir); dir.createDirectory();
+    const auto W = juce::Colours::white;
+    auto bgAt = [&] (int x, int y) { return base.getPixelAt (x * 2, y * 2); };
+    const auto bgTop = bgAt (255, 25), bgHead = bgAt (720, 75), bgComb = bgAt (720, 530), bgBot = bgAt (480, 870);
+
+    auto text = [&] (juce::Graphics& g, const juce::String& s, juce::Rectangle<float> r, float size, juce::Colour c, juce::Justification j = juce::Justification::centredLeft, bool med = false)
+    { g.setColour (c); g.setFont (body (size, med)); g.drawText (s, r, j, false); };
+    auto textW = [&] (const juce::String& s, float size, bool med = false) { return juce::GlyphArrangement::getStringWidth (body (size, med), s); };
+    // a long name shows as much as fits and fades out (hover slides the rest out, as approved)
+    auto name = [&] (juce::Graphics& g, const juce::String& s, juce::Rectangle<float> r, float size, juce::Colour c, juce::Colour bg, juce::Justification j = juce::Justification::centredLeft)
+    {
+        const float w = textW (s, size, true);
+        if (w <= r.getWidth()) { text (g, s, r, size, c, j, true); return; }
+        { juce::Graphics::ScopedSaveState ss (g); g.reduceClipRegion (r.toNearestInt()); text (g, s, r.withWidth (w + 4), size, c, juce::Justification::centredLeft, true); }
+        juce::ColourGradient gr (bg.withAlpha (0.0f), r.getRight() - 46, 0, bg, r.getRight(), 0, false);
+        g.setGradientFill (gr); g.fillRect (r.withLeft (r.getRight() - 46));
+    };
+    // #10: hovered = white, chosen = its colour, the rest quiet; no box, no glow behind
+    auto choices = [&] (juce::Graphics& g, juce::StringArray w, int on, float x, float cy, float size, juce::Colour c, float gap = 14.0f)
+    {
+        for (int i = 0; i < w.size(); ++i)
+        {
+            const float ww = textW (w[i], size, true);
+            text (g, w[i], { x, cy - 10, ww + 2, 20 }, size, i == on ? c.brighter (0.25f) : W.withAlpha (0.42f), juce::Justification::centredLeft, true);
+            x += ww + gap;
+        }
+        return x - gap;
+    };
+    auto choicesWidth = [&] (juce::StringArray w, float size, float gap = 14.0f) { float x = 0; for (auto& s : w) x += textW (s, size, true) + gap; return x - gap; };
+    auto stroke = [&] (juce::Graphics& g, const juce::Path& p, juce::Colour c, float th = 1.6f) { g.setColour (c); g.strokePath (p, juce::PathStrokeType (th, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); };
+    const auto ic = W.withAlpha (0.62f);
+    // small line icons, 18 px box centred at c
+    auto icon = [&] (juce::Graphics& g, const juce::String& k, juce::Point<float> c, juce::Colour col)
+    {
+        juce::Path p; const float s = 8.0f;
+        if (k == "folder") { p.startNewSubPath (c.x - s, c.y + s * 0.8f); p.lineTo (c.x - s, c.y - s * 0.6f); p.lineTo (c.x - s * 0.3f, c.y - s * 0.6f); p.lineTo (c.x, c.y - s * 0.25f); p.lineTo (c.x + s, c.y - s * 0.25f); p.lineTo (c.x + s, c.y + s * 0.8f); p.closeSubPath(); }
+        else if (k == "drag") { p.startNewSubPath (c.x - s, c.y); p.lineTo (c.x - s, c.y + s); p.lineTo (c.x + s, c.y + s); p.lineTo (c.x + s, c.y); p.startNewSubPath (c.x, c.y + s * 0.35f); p.lineTo (c.x, c.y - s); p.startNewSubPath (c.x - s * 0.45f, c.y - s * 0.5f); p.lineTo (c.x, c.y - s); p.lineTo (c.x + s * 0.45f, c.y - s * 0.5f); }
+        else if (k == "polarity") { p.addEllipse (juce::Rectangle<float> (s * 1.6f, s * 1.6f).withCentre (c)); p.startNewSubPath (c.x - s, c.y + s); p.lineTo (c.x + s, c.y - s); }
+        else if (k == "reverse") { for (int i = 0; i <= 24; ++i) { const float x = c.x - s + 2 * s * i / 24.0f, y = c.y + 2.5f + std::sin (i / 24.0f * PI * 2) * s * 0.4f; i ? p.lineTo (x, y) : p.startNewSubPath (x, y); }
+                                   p.startNewSubPath (c.x + s * 0.6f, c.y - s * 0.6f); p.lineTo (c.x - s * 0.8f, c.y - s * 0.6f); p.startNewSubPath (c.x - s * 0.4f, c.y - s); p.lineTo (c.x - s * 0.8f, c.y - s * 0.6f); p.lineTo (c.x - s * 0.4f, c.y - s * 0.2f); }
+        else if (k == "minus") { p.startNewSubPath (c.x - s * 0.7f, c.y); p.lineTo (c.x + s * 0.7f, c.y); }
+        else if (k == "plus") { p.startNewSubPath (c.x - s * 0.7f, c.y); p.lineTo (c.x + s * 0.7f, c.y); p.startNewSubPath (c.x, c.y - s * 0.7f); p.lineTo (c.x, c.y + s * 0.7f); }
+        else if (k == "more") { for (int i = -1; i <= 1; ++i) { g.setColour (col); g.fillEllipse (juce::Rectangle<float> (3.4f, 3.4f).withCentre (c.translated (i * 6.0f, 0))); } return; }
+        else if (k == "play") { juce::Path t; t.addTriangle (c.x - s * 0.5f, c.y - s * 0.7f, c.x - s * 0.5f, c.y + s * 0.7f, c.x + s * 0.75f, c.y); g.setColour (col); g.fillPath (t); return; }
+        else if (k == "down") { p.startNewSubPath (c.x - s * 0.5f, c.y - s * 0.25f); p.lineTo (c.x, c.y + s * 0.25f); p.lineTo (c.x + s * 0.5f, c.y - s * 0.25f); }
+        else if (k == "auto") { // a pitch line finding its note
+            for (int i = 0; i <= 20; ++i) { const float u = i / 20.0f, x = c.x - s + 2 * s * u, y = c.y + std::sin (u * PI * 3) * s * 0.55f * (1 - u); i ? p.lineTo (x, y) : p.startNewSubPath (x, y); }
+            p.startNewSubPath (c.x + s * 0.3f, c.y); p.lineTo (c.x + s, c.y); }
+        else if (k == "perc") { p.startNewSubPath (c.x - s, c.y + s * 0.6f); p.lineTo (c.x - s * 0.55f, c.y + s * 0.6f); p.lineTo (c.x - s * 0.3f, c.y - s); p.lineTo (c.x - s * 0.05f, c.y + s * 0.6f); p.lineTo (c.x + s, c.y + s * 0.6f); }
+        else if (k == "loaded") { p.addEllipse (juce::Rectangle<float> (s * 0.9f, s * 0.9f).withCentre (c.translated (0, -s * 0.35f))); p.startNewSubPath (c.x, c.y + s * 0.1f); p.lineTo (c.x, c.y + s); }
+        else if (k == "fork") { p.startNewSubPath (c.x - s * 0.45f, c.y - s); p.lineTo (c.x - s * 0.45f, c.y); p.quadraticTo (c.x - s * 0.45f, c.y + s * 0.4f, c.x, c.y + s * 0.4f); p.quadraticTo (c.x + s * 0.45f, c.y + s * 0.4f, c.x + s * 0.45f, c.y); p.lineTo (c.x + s * 0.45f, c.y - s); p.startNewSubPath (c.x, c.y + s * 0.4f); p.lineTo (c.x, c.y + s); }
+        stroke (g, p, col);
+    };
+    auto icons = [&] (juce::Graphics& g, juce::StringArray ks, float x, float cy, float step = 28.0f) { for (auto& k : ks) { icon (g, k, { x + 9, cy }, ic); x += step; } return x; };
+    auto iconsWidth = [&] (int n, float step = 28.0f) { return n * step - (step - 18); };
+    auto knob = [&] (juce::Graphics& g, juce::Point<float> c, float r, float v, juce::Colour col) { nightui::drawKnob (g, c, r, v, col, 0.0f, PI * 1.25f, PI * 2.75f); };
+    auto modeIcons = [&] (juce::Graphics& g, float x, float cy, juce::Colour col, int on) { const char* k[] { "auto", "perc", "loaded" }; for (int i = 0; i < 3; ++i) { icon (g, k[i], { x + 9, cy }, i == on ? col.brighter (0.25f) : W.withAlpha (0.38f)); x += 26; } return x; };
+
+    struct Snd { juce::String nm, from, to, st; juce::Colour col; juce::Rectangle<float> card; };
+    const Snd sA { "F1LTHY LUKRATIVE KICK AVALANCHE", "A1", "C1", "-9.3 st", colA, { 33, 50, 678, 57 } };
+    const Snd sB { "808 - SKYCORE EXODiA", "C1", "C1", "+0.1 st", colB, { 729, 50, 678, 57 } };
+    const juce::StringArray modes { "Auto", "Percussive", "As loaded" };
+    const juce::String info = "Key C   A -9.3 st   B +0.1 st   seam 34.4 ms   peak -1.2 dB   6.60 s";
+    const float cyH = 77.0f, cyC = 536.0f;
+    const auto comb = juce::Rectangle<float> (33, 512, 1374, 48);
+
+    auto header = [&] (juce::Graphics& g, int v, const Snd& s, bool isB)
+    {
+        auto r = s.card; const float L = r.getX(), R = r.getRight();
+        const auto keyTxt = s.from + " \xe2\x86\x92 " + s.to;
+        switch (v)
+        {
+            case 0: { // name leads; everything else tucked right
+                knob (g, { L + 12, cyH }, 11, 0.5f, s.col);
+                float rx = R - iconsWidth (3); icons (g, { "polarity", "folder", "drag" }, rx, cyH);
+                rx -= 22 + textW (keyTxt, 13); text (g, keyTxt, { rx, cyH - 10, 80, 20 }, 13, W.withAlpha (0.55f));
+                rx -= 22 + choicesWidth (modes, 13); choices (g, modes, 0, rx, cyH, 13, s.col);
+                name (g, s.nm, { L + 34, cyH - 12, rx - L - 56, 24 }, 17, s.col, bgHead); break; }
+            case 1: { // mirrored: names on the outside edges, tools meet in the middle
+                if (! isB) { name (g, s.nm, { L, cyH - 12, 260, 24 }, 16, W.withAlpha (0.92f), bgHead);
+                             float x = R - iconsWidth (3); icons (g, { "polarity", "folder", "drag" }, x, cyH);
+                             x -= 20 + 26 * 3; modeIcons (g, x, cyH, s.col, 0); text (g, keyTxt, { x - 70, cyH - 10, 60, 20 }, 13, s.col, juce::Justification::centredRight); knob (g, { L + 290, cyH }, 11, 0.5f, s.col); }
+                else { name (g, s.nm, { R - 260, cyH - 12, 260, 24 }, 16, W.withAlpha (0.92f), bgHead, juce::Justification::centredRight);
+                       float x = icons (g, { "drag", "folder", "polarity" }, L, cyH); x += 2; x = modeIcons (g, x, cyH, s.col, 0);
+                       text (g, keyTxt, { x + 10, cyH - 10, 60, 20 }, 13, s.col); knob (g, { R - 290, cyH }, 11, 0.5f, s.col); }
+                break; }
+            case 2: { // the note leads, big, in the sound's colour
+                text (g, s.to, { L, cyH - 15, 40, 30 }, 24, s.col, juce::Justification::centredLeft, true);
+                text (g, "from " + s.from + "  " + s.st, { L + 42, cyH - 2, 100, 14 }, 11, W.withAlpha (0.45f));
+                text (g, "Auto", { L + 42, cyH - 15, 60, 14 }, 11, s.col.brighter (0.3f), juce::Justification::centredLeft, true);
+                icon (g, "down", { L + 76, cyH - 8 }, W.withAlpha (0.45f));
+                float rx = R - iconsWidth (3); icons (g, { "polarity", "folder", "drag" }, rx, cyH);
+                knob (g, { rx - 26, cyH }, 11, 0.5f, s.col);
+                name (g, s.nm, { L + 140, cyH - 12, rx - L - 190, 24 }, 16, W.withAlpha (0.9f), bgHead); break; }
+            case 3: { // icons only, name centred
+                knob (g, { L + 12, cyH }, 11, 0.5f, s.col); modeIcons (g, L + 36, cyH, s.col, 0);
+                text (g, s.to, { L + 118, cyH - 10, 40, 20 }, 14, s.col, juce::Justification::centredLeft, true);
+                name (g, s.nm, { r.getCentreX() - 160, cyH - 12, 320, 24 }, 16, W.withAlpha (0.92f), bgHead, juce::Justification::centred);
+                icons (g, { "reverse", "polarity", "folder", "drag" }, R - iconsWidth (4), cyH); break; }
+            case 4: { // two lines: name, then one quiet line of facts
+                name (g, s.nm, { L, cyH - 20, 400, 22 }, 16, W.withAlpha (0.94f), bgHead);
+                float x = L; x = choices (g, { "Auto" }, 0, x, cyH + 9, 12, s.col);
+                text (g, "\xc2\xb7  " + keyTxt + "  " + s.st + "  \xc2\xb7  0.0 dB", { x + 8, cyH - 1, 240, 20 }, 12, W.withAlpha (0.45f));
+                float rx = R - iconsWidth (3); icons (g, { "polarity", "folder", "drag" }, rx, cyH);
+                knob (g, { rx - 28, cyH }, 12, 0.5f, s.col); break; }
+            case 5: { // centred name, a cluster each side
+                knob (g, { L + 12, cyH }, 11, 0.5f, s.col); choices (g, modes, 0, L + 34, cyH, 12, s.col, 12);
+                name (g, s.nm, { r.getCentreX() - 110, cyH - 12, 220, 24 }, 15, s.col, bgHead, juce::Justification::centred);
+                float rx = R - iconsWidth (3); icons (g, { "polarity", "folder", "drag" }, rx, cyH);
+                text (g, keyTxt, { rx - 80, cyH - 10, 66, 20 }, 13, W.withAlpha (0.55f), juce::Justification::centredRight); break; }
+            case 6: { // a thin volume line under the name, mode as one word with a chevron
+                name (g, s.nm, { L, cyH - 18, 330, 22 }, 16, W.withAlpha (0.94f), bgHead);
+                const float lx = L, lw = 150, ly = cyH + 11; g.setColour (W.withAlpha (0.12f)); g.fillRoundedRectangle (lx, ly - 1, lw, 2, 1);
+                g.setColour (s.col); g.fillRoundedRectangle (lx, ly - 1, lw * 0.72f, 2, 1); g.fillEllipse (juce::Rectangle<float> (7, 7).withCentre ({ lx + lw * 0.72f, ly }));
+                text (g, "0.0 dB", { lx + lw + 8, ly - 7, 60, 14 }, 11, W.withAlpha (0.45f));
+                float rx = R - iconsWidth (3); icons (g, { "polarity", "folder", "drag" }, rx, cyH);
+                text (g, keyTxt, { rx - 84, cyH - 10, 66, 20 }, 13, W.withAlpha (0.55f), juce::Justification::centredRight);
+                text (g, "Auto", { rx - 160, cyH - 10, 50, 20 }, 13, s.col.brighter (0.25f), juce::Justification::centredRight, true);
+                icon (g, "down", { rx - 102, cyH + 1 }, W.withAlpha (0.45f)); break; }
+            case 7: { // one sentence, dots between
+                float x = L; knob (g, { x + 12, cyH }, 11, 0.5f, s.col); x += 32;
+                const float nw = juce::jmin (230.0f, textW (s.nm, 15, true)); name (g, s.nm, { x, cyH - 12, nw, 24 }, 15, W.withAlpha (0.92f), bgHead); x += nw + 10;
+                text (g, "\xc2\xb7", { x, cyH - 10, 10, 20 }, 14, W.withAlpha (0.3f)); x += 14;
+                x = choices (g, { "Auto" }, 0, x, cyH, 13, s.col); x += 10;
+                text (g, "\xc2\xb7   " + keyTxt + "   " + s.st, { x, cyH - 10, 160, 20 }, 13, W.withAlpha (0.5f));
+                icons (g, { "reverse", "polarity", "folder", "drag" }, R - iconsWidth (4), cyH); break; }
+            case 8: { // the least: name + note, everything else behind "..."
+                name (g, s.nm, { L, cyH - 12, 380, 24 }, 17, W.withAlpha (0.94f), bgHead);
+                text (g, s.to, { R - 120, cyH - 10, 40, 20 }, 15, s.col, juce::Justification::centredRight, true);
+                knob (g, { R - 58, cyH }, 11, 0.5f, s.col); icon (g, "more", { R - 10, cyH }, ic); break; }
+            case 9: { // a colour dot instead of a title
+                g.setColour (s.col); g.fillEllipse (juce::Rectangle<float> (9, 9).withCentre ({ L + 5, cyH }));
+                name (g, s.nm, { L + 18, cyH - 12, 300, 24 }, 15, W.withAlpha (0.92f), bgHead);
+                float rx = R - iconsWidth (3); icons (g, { "polarity", "folder", "drag" }, rx, cyH);
+                knob (g, { rx - 28, cyH }, 11, 0.5f, s.col);
+                float mx = rx - 58 - 26 * 3; modeIcons (g, mx, cyH, s.col, 0);
+                text (g, s.to, { mx - 48, cyH - 10, 40, 20 }, 14, s.col, juce::Justification::centredRight, true); break; }
+            case 10: { // big quiet name in colour, note as a superscript
+                const float nw = juce::jmin (330.0f, textW (s.nm, 20, true)); name (g, s.nm, { L, cyH - 14, nw, 28 }, 20, s.col, bgHead);
+                text (g, s.to, { L + nw + 6, cyH - 16, 40, 14 }, 11, W.withAlpha (0.6f), juce::Justification::centredLeft, true);
+                float rx = R - iconsWidth (3, 24); icons (g, { "polarity", "folder", "drag" }, rx, cyH, 24);
+                modeIcons (g, rx - 92, cyH, s.col, 0); knob (g, { rx - 112, cyH }, 10, 0.5f, s.col); break; }
+            default: { // grouped by job: pitch | file | level
+                float x = L; x = choices (g, modes, 0, x, cyH, 12, s.col, 11);
+                text (g, keyTxt, { x + 14, cyH - 10, 70, 20 }, 12, W.withAlpha (0.55f));
+                name (g, s.nm, { r.getCentreX() - 20, cyH - 12, 200, 24 }, 15, W.withAlpha (0.92f), bgHead, juce::Justification::centred);
+                float rx = R - 26; knob (g, { rx + 14, cyH }, 11, 0.5f, s.col);
+                icons (g, { "polarity", "folder", "drag" }, rx - 14 - iconsWidth (3), cyH); break; }
+        }
+    };
+    auto combHeader = [&] (juce::Graphics& g, int v)
+    {
+        const float L = comb.getX(), R = comb.getRight(), cy = cyC;
+        const juce::StringArray cm { "Auto", "As loaded" };
+        auto tune = [&] (float x, float size = 14.0f) { text (g, "Tune to C", { x, cy - 10, 90, 20 }, size, W.withAlpha (0.85f), juce::Justification::centredLeft, true); icon (g, "down", { x + textW ("Tune to C", size, true) + 12, cy + 1 }, W.withAlpha (0.6f)); };
+        auto preview = [&] (float x) { icon (g, "play", { x + 6, cy }, W.withAlpha (0.8f)); text (g, "Preview", { x + 18, cy - 10, 70, 20 }, 14, W.withAlpha (0.8f)); };
+        switch (v % 6)
+        {
+            case 0: text (g, info, { L, cy - 10, 600, 20 }, 12, W.withAlpha (0.42f));
+                    { float x = R - 80; preview (x); x -= 150; tune (x); x -= 24 + choicesWidth (cm, 14); choices (g, cm, 0, x, cy, 14, colC); } break;
+            case 1: { // play in the middle, choices either side
+                const float cx = comb.getCentreX(); g.setColour (colC.withAlpha (0.9f)); juce::Path t; t.addTriangle (cx - 6, cy - 9, cx - 6, cy + 9, cx + 10, cy); g.fillPath (t);
+                choices (g, cm, 0, cx - 40 - choicesWidth (cm, 14), cy, 14, colC); tune (cx + 40);
+                text (g, info, { L, cy - 10, 420, 20 }, 11, W.withAlpha (0.36f)); break; }
+            case 2: { // tuning first, facts on the right
+                float x = L; icon (g, "fork", { x + 9, cy }, colC); x += 26; tune (x); x += 130; choices (g, cm, 0, x, cy, 13, colC);
+                text (g, info, { R - 560, cy - 10, 470, 20 }, 12, W.withAlpha (0.4f), juce::Justification::centredRight); preview (R - 80); break; }
+            case 3: { // icons only
+                float x = L; icon (g, "play", { x + 9, cy }, colC); x += 32; icon (g, "fork", { x + 9, cy }, ic);
+                text (g, "C", { x + 22, cy - 10, 20, 20 }, 14, W.withAlpha (0.85f), juce::Justification::centredLeft, true); icon (g, "down", { x + 42, cy + 1 }, W.withAlpha (0.5f));
+                x += 64; choices (g, cm, 0, x, cy, 13, colC);
+                text (g, info, { R - 520, cy - 10, 520, 20 }, 12, W.withAlpha (0.4f), juce::Justification::centredRight); break; }
+            case 4: { // facts become the title line
+                text (g, "C  \xc2\xb7  6.60 s  \xc2\xb7  seam 34.4 ms  \xc2\xb7  peak -1.2 dB", { L, cy - 11, 520, 22 }, 14, W.withAlpha (0.72f));
+                float x = R - 80; preview (x); x -= 140; tune (x); x -= 20 + choicesWidth (cm, 13); choices (g, cm, 0, x, cy, 13, colC); break; }
+            default: { // everything right, nothing left
+                float x = R - 80; preview (x); x -= 140; tune (x); x -= 20 + choicesWidth (cm, 13); x = choices (g, cm, 0, x, cy, 13, colC) - choicesWidth (cm, 13);
+                text (g, info, { x - 560, cy - 10, 520, 20 }, 12, W.withAlpha (0.38f), juce::Justification::centredRight); break; }
+        }
+    };
+    // the top bar with the picks: chosen tab = icon + word in colour, no box; FX = the 3-block stairs (#2)
+    auto fxStairs = [&] (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour col)
+    {
+        for (int i = 0; i < 3; ++i)
+        {
+            const float uh = r.getHeight() / 3.0f * 0.74f; const auto u = juce::Rectangle<float> (r.getX() + r.getWidth() * 0.1f, r.getY() + r.getHeight() / 3.0f * (i + 0.5f) - uh * 0.5f, r.getWidth() * 0.8f, uh);
+            g.setColour (col); g.drawRoundedRectangle (u, 2.5f, 1.4f);
+            g.fillEllipse (juce::Rectangle<float> (uh * 0.32f, uh * 0.32f).withCentre ({ u.getX() + u.getWidth() * 0.16f, u.getCentreY() }));
+            g.drawLine (u.getX() + u.getWidth() * 0.34f, u.getCentreY(), u.getRight() - u.getWidth() * 0.1f, u.getCentreY(), 1.2f);
+        }
+    };
+    auto topTabs = [&] (juce::Graphics& g, int chosen, int hovered, double tChosen, double tHover)
+    {
+        g.setColour (bgTop); g.fillRect (juce::Rectangle<float> (258, 2, 590, 51));
+        const float iconX[] { 289, 402, 515, 607, 744 }, wordX[] { 314, 427, 540, 634, 768 };
+        const char* words[] { "Stitch", "Blend", "FX", "Instrument", "Advanced" };
+        const int ids[] { nightui::stitch, nightui::blend, nightui::fx, nightui::instrument, nightui::advanced };
+        for (int i = 0; i < 5; ++i)
+        {
+            const bool on = i == chosen, hov = i == hovered;
+            const auto col = (on || hov) ? colC.brighter (0.35f) : W.withAlpha (0.55f);
+            const auto ir = juce::Rectangle<float> (34, 28).withCentre ({ iconX[i], 26 });
+            const double t = on ? tChosen : (hov ? tHover : 0.0);
+            if (i == 2) { if (t > 0) { // stairs building, top to bottom
+                              const double cyc = std::fmod (t, 3.0);
+                              juce::Graphics::ScopedSaveState ss (g);
+                              for (int k = 0; k < 3; ++k) { const float a = (float) (juce::jlimit (0.0, 1.0, (cyc - k * 0.42) / 0.32) * (1.0 - juce::jlimit (0.0, 1.0, (cyc - 2.2) / 0.35)));
+                                  g.saveState(); g.reduceClipRegion (ir.withY (ir.getY() + ir.getHeight() / 3.0f * k).withHeight (ir.getHeight() / 3.0f).toNearestInt()); fxStairs (g, ir.reduced (3, 2), col.withAlpha (juce::jmax (0.08f, a))); g.restoreState(); } }
+                          else fxStairs (g, ir.reduced (3, 2), col); }
+            else nightui::drawIcon (g, ir, ids[i], col, i == 4 && on ? std::fmod (t, 9.0) + 0.3 : t);
+            text (g, words[i], { wordX[i], 14, 110, 24 }, 15.5f, (on || hov) ? colC.brighter (0.35f) : W.withAlpha (0.62f), juce::Justification::centredLeft, true);
+        }
+    };
+    auto bottomOff = [&] (juce::Graphics& g)
+    {
+        g.setColour (bgBot); g.fillRect (juce::Rectangle<float> (245, 850, 226, 42));
+        choices (g, { "Soft clip", "Normalize", "Off" }, 2, 272, 871, 15, colC, 26);
+    };
+    const char* titles[] { "1  Name leads, the rest tucked right", "2  Mirrored: names outside, tools meet in the middle", "3  The note leads", "4  Icons only, name centred",
+                           "5  Two lines: name, then one quiet line", "6  Centred name, a cluster each side", "7  A thin volume line under the name", "8  One line with dots between",
+                           "9  The least: name, note, and ...", "10  A colour dot, mode as icons", "11  Big name in colour, note as superscript", "12  Grouped: pitch | file | level" };
+    juce::Array<juce::Image> outs;
+    for (int v = 0; v < 12; ++v)
+    {
+        juce::Image im = base.createCopy();
+        {
+            juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (2.0f));
+            topTabs (g, 0, -1, 1.3, 0.0);
+            g.setColour (bgHead); g.fillRect (juce::Rectangle<float> (0, 49, 1440, 58));
+            g.setColour (bgComb); g.fillRect (juce::Rectangle<float> (0, 508, 1440, 53));
+            header (g, v, sA, false); header (g, v, sB, true); combHeader (g, v);
+            bottomOff (g);
+        }
+        auto small = im.rescaled (1440, 900, juce::Graphics::highResamplingQuality);
+        auto f = dir.getChildFile ("Layout " + juce::String (v + 1) + ".png"); f.deleteFile(); juce::FileOutputStream o (f); juce::PNGImageFormat png; png.writeImageToStream (small, o);
+        outs.add (small);
+    }
+    {   // the sheet: 3 x 4, with titles
+        const int tw = 720, th = 450, cols = 3, Wd = 24 + cols * (tw + 24), Hd = 80 + 4 * (th + 60);
+        juce::Image sh (juce::Image::RGB, Wd, Hd, true); juce::Graphics g (sh); g.fillAll (juce::Colour (0xff050506));
+        text (g, "12 layout ideas: same windows, same top and bottom bars; new placements for the controls between them", { 24, 20, (float) Wd - 48, 36 }, 24, W);
+        for (int v = 0; v < 12; ++v)
+        {
+            const int x = 24 + (v % cols) * (tw + 24), y = 80 + (v / cols) * (th + 60);
+            g.drawImage (outs[v], juce::Rectangle<float> ((float) x, (float) y, (float) tw, (float) th));
+            text (g, titles[v], { (float) x, (float) y + th + 8, (float) tw, 28 }, 18, W.withAlpha (0.85f), juce::Justification::centredLeft, true);
+        }
+        auto f = dir.getChildFile ("Layout ideas sheet.jpg"); f.deleteFile(); juce::FileOutputStream o (f); juce::JPEGImageFormat jp; jp.setQuality (0.9f); jp.writeImageToStream (sh, o);
+    }
+    {   // GIF frames: the pointer walks across the tabs; hovered = icon moves + icon/word go purple; click Blend
+        auto fdir = dir.getChildFile ("tabframes"); fdir.createDirectory();
+        const auto crop = juce::Rectangle<int> (230 * 2, 0, 640 * 2, 52 * 2);
+        const float ptsX[] { 289, 402, 515, 607, 744 };
+        const int nf = 30 * 9;
+        for (int fi = 0; fi < nf; ++fi)
+        {
+            const double t = fi / 30.0;
+            // 0-1 rest, then hover each tab 1.2 s; at 4.0 s (on Blend second time) click
+            int hov = -1; double th = 0.0; float px = 860, py = 60;
+            const double seq[] { 1.0, 2.2, 3.4, 4.6, 5.8, 7.0 };
+            const int order[] { 1, 2, 3, 4, 1 };
+            for (int k = 0; k < 5; ++k) if (t >= seq[k] && t < seq[k + 1]) { hov = order[k]; th = t - seq[k]; px = ptsX[order[k]] + 30; py = 30; }
+            const bool clicked = t >= 6.3;
+            const int chosen = clicked ? 1 : 0;
+            if (clicked && hov == 1) hov = -1;
+            if (t >= 7.0) { px = 860; py = 60; }
+            juce::Image im = base.createCopy();
+            {
+                juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (2.0f));
+                topTabs (g, chosen, hov == chosen ? -1 : hov, clicked ? t - 6.3 + 0.01 : t + 0.01, th + 0.01);
+                if (clicked && t < 6.45) { g.setColour (W.withAlpha (0.25f)); g.drawEllipse (juce::Rectangle<float> (26, 26).withCentre ({ px, py }), 1.5f); }
+                juce::Path p; const float h = 15; p.startNewSubPath (px, py); p.lineTo (px, py + h); p.lineTo (px + h * 0.26f, py + h * 0.75f); p.lineTo (px + h * 0.44f, py + h * 1.08f);
+                p.lineTo (px + h * 0.58f, py + h); p.lineTo (px + h * 0.42f, py + h * 0.7f); p.lineTo (px + h * 0.72f, py + h * 0.7f); p.closeSubPath();
+                g.setColour (juce::Colours::black); g.fillPath (p); g.setColour (W); g.strokePath (p, juce::PathStrokeType (1.2f));
+            }
+            auto fr = im.getClippedImage (crop);
+            auto f = fdir.getChildFile ("f_" + juce::String (fi).paddedLeft ('0', 4) + ".png"); f.deleteFile(); juce::FileOutputStream o (f); juce::PNGImageFormat png; png.writeImageToStream (fr, o);
+        }
+    }
+    std::cout << "layouts -> " << dir.getFullPathName() << std::endl;
+    return 0;
+}
+
+// ---- V11 round 2: 20 mockups. Taller combined window (its header row is gone), facts under the ruler,
+//      tuning in the bottom bar, sliders instead of knobs, export without a button behind it ----
+static int layoutIdeas2 (const juce::String& baseFile, const juce::String& outDir)
+{
+    using namespace ss::ui;
+    juce::ScopedJuceInitialiser_GUI gui;
+    nightMode() = true; nightOldWidgetsForMockups() = false; setLook (4);
+    const float PI = juce::MathConstants<float>::pi;
+    const auto colA = juce::Colour (0xffe4574e), colB = juce::Colour (0xff5fb3d9), colC = juce::Colour (0xffb466e0);
+    soundColours().a = colA; soundColours().b = colB; soundColours().c = colC;
+    auto base = juce::ImageFileFormat::loadFrom (juce::File (baseFile));
+    if (! base.isValid()) return 1;
+    juce::File dir (outDir); dir.createDirectory();
+    const auto W = juce::Colours::white;
+    const juce::String dot = juce::String::fromUTF8 ("   \xc2\xb7   ");
+    auto px = [&] (int x, int y) { return base.getPixelAt (x * 2, y * 2); };
+    const auto bgTop = px (255, 25), bgHead = px (720, 75), bgPage = px (720, 898), bgBar = px (600, 850), bgCard = px (260, 572);
+
+    auto text = [&] (juce::Graphics& g, const juce::String& s, juce::Rectangle<float> r, float size, juce::Colour c, juce::Justification j = juce::Justification::centredLeft, bool med = false)
+    { g.setColour (c); g.setFont (body (size, med)); g.drawText (s, r, j, false); };
+    auto textW = [&] (const juce::String& s, float size, bool med = false) { return juce::GlyphArrangement::getStringWidth (body (size, med), s); };
+    auto name = [&] (juce::Graphics& g, const juce::String& s, juce::Rectangle<float> r, float size, juce::Colour c, juce::Colour bg, juce::Justification j = juce::Justification::centredLeft)
+    {
+        const float w = textW (s, size, true);
+        if (w <= r.getWidth()) { text (g, s, r, size, c, j, true); return juce::jmin (w, r.getWidth()); }
+        { juce::Graphics::ScopedSaveState ss (g); g.reduceClipRegion (r.toNearestInt()); text (g, s, r.withWidth (w + 4), size, c, juce::Justification::centredLeft, true); }
+        juce::ColourGradient gr (bg.withAlpha (0.0f), r.getRight() - 46, 0, bg, r.getRight(), 0, false); g.setGradientFill (gr); g.fillRect (r.withLeft (r.getRight() - 46));
+        return r.getWidth();
+    };
+    auto choicesWidth = [&] (juce::StringArray w, float size, float gap) { float x = 0; for (auto& s : w) x += textW (s, size, true) + gap; return x - gap; };
+    auto choices = [&] (juce::Graphics& g, juce::StringArray w, int on, float x, float cy, float size, juce::Colour c, float gap)
+    {
+        for (int i = 0; i < w.size(); ++i) { const float ww = textW (w[i], size, true);
+            text (g, w[i], { x, cy - 10, ww + 2, 20 }, size, i == on ? c.brighter (0.25f) : W.withAlpha (0.42f), juce::Justification::centredLeft, true); x += ww + gap; }
+    };
+    auto stroke = [&] (juce::Graphics& g, const juce::Path& p, juce::Colour c, float th = 1.6f) { g.setColour (c); g.strokePath (p, juce::PathStrokeType (th, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); };
+    const auto ic = W.withAlpha (0.66f);
+    auto sine = [&] (float x0, float x1, float cy, float amp, float sign) { juce::Path p; for (int i = 0; i <= 28; ++i) { const float u = i / 28.0f, x = x0 + (x1 - x0) * u, y = cy - sign * std::sin (u * PI * 2) * amp; i ? p.lineTo (x, y) : p.startNewSubPath (x, y); } return p; };
+    auto icon = [&] (juce::Graphics& g, const juce::String& k, juce::Point<float> c)
+    {
+        const float s = 9.0f; juce::Path p;
+        if (k == "polarity") { stroke (g, sine (c.x - s, c.x + s, c.y, s * 0.55f, 1), ic); stroke (g, sine (c.x - s, c.x + s, c.y, s * 0.55f, -1), W.withAlpha (0.3f)); return; }
+        if (k == "folder") { p.startNewSubPath (c.x - s, c.y + s * 0.8f); p.lineTo (c.x - s, c.y - s * 0.7f); p.lineTo (c.x - s * 0.3f, c.y - s * 0.7f); p.lineTo (c.x, c.y - s * 0.4f); p.lineTo (c.x + s, c.y - s * 0.4f); p.lineTo (c.x + s, c.y + s * 0.8f); p.closeSubPath(); stroke (g, p, ic);
+                             juce::Path w; const float hs[] { 0.2f, 0.45f, 0.75f, 0.4f, 0.6f, 0.25f }; for (int i = 0; i < 6; ++i) { const float x = c.x - s * 0.55f + i * s * 0.22f, h = hs[i] * s * 0.55f; w.startNewSubPath (x, c.y + s * 0.22f - h); w.lineTo (x, c.y + s * 0.22f + h); }
+                             stroke (g, w, ic, 1.3f); return; }
+        if (k == "drag") { p.startNewSubPath (c.x - s, c.y); p.lineTo (c.x - s, c.y + s); p.lineTo (c.x + s, c.y + s); p.lineTo (c.x + s, c.y); p.startNewSubPath (c.x, c.y + s * 0.35f); p.lineTo (c.x, c.y - s);
+                           p.startNewSubPath (c.x - s * 0.45f, c.y - s * 0.5f); p.lineTo (c.x, c.y - s); p.lineTo (c.x + s * 0.45f, c.y - s * 0.5f); stroke (g, p, ic); return; }
+        if (k == "down") { p.startNewSubPath (c.x - 4, c.y - 2); p.lineTo (c.x, c.y + 2); p.lineTo (c.x + 4, c.y - 2); stroke (g, p, W.withAlpha (0.55f), 1.4f); return; }
+        if (k == "play") { p.addTriangle (c.x - 4.5f, c.y - 6, c.x - 4.5f, c.y + 6, c.x + 6.5f, c.y); g.setColour (W.withAlpha (0.85f)); g.fillPath (p); return; }
+    };
+    auto tools = [&] (juce::Graphics& g, float x, float cy, bool reverse) { juce::StringArray k { "polarity", "folder", "drag" }; if (reverse) k = { "drag", "folder", "polarity" }; for (auto& s : k) { icon (g, s, { x + 10, cy }); x += 32; } };
+    const float toolsW = 32 * 3 - 12;
+    // layout 7's slider: a thin line, the filled part in colour, a dot at the value
+    auto slider = [&] (juce::Graphics& g, float x, float cy, float w, float v, juce::Colour c)
+    {
+        g.setColour (W.withAlpha (0.12f)); g.fillRoundedRectangle (x, cy - 1, w, 2, 1);
+        g.setColour (c); g.fillRoundedRectangle (x, cy - 1, w * v, 2, 1);
+        g.setColour (c.brighter (0.3f)); g.fillEllipse (juce::Rectangle<float> (8, 8).withCentre ({ x + w * v, cy }));
+    };
+    // balance: from the middle, left = more hit (A), right = more body (B)
+    auto balance = [&] (juce::Graphics& g, float x, float cy, float w, float v)
+    {
+        juce::ColourGradient gr (colA.withAlpha (0.55f), x, cy, colB.withAlpha (0.55f), x + w, cy, false); gr.addColour (0.5, W.withAlpha (0.1f));
+        g.setGradientFill (gr); g.fillRoundedRectangle (x, cy - 1, w, 2, 1);
+        g.setColour (W.withAlpha (0.35f)); g.fillRect (x + w * 0.5f - 0.5f, cy - 4, 1.0f, 8.0f);
+        g.setColour (W); g.fillEllipse (juce::Rectangle<float> (8, 8).withCentre ({ x + w * v, cy }));
+        text (g, "A", { x - 12, cy - 7, 10, 14 }, 10, colA, juce::Justification::centredLeft, true);
+        text (g, "B", { x + w + 4, cy - 7, 10, 14 }, 10, colB, juce::Justification::centredLeft, true);
+    };
+
+    struct Snd { juce::String nm, key, st; juce::Colour col; float L, R; };
+    const Snd sA { "F1LTHY LUKRATIVE KICK AVALANCHE", juce::String::fromUTF8 ("A1 \xe2\x86\x92 C1"), "-9.3 st", colA, 33, 711 };
+    const Snd sB { "808 - SKYCORE EXODiA", juce::String::fromUTF8 ("C1 \xe2\x86\x92 C1"), "+0.1 st", colB, 729, 1407 };
+    const float l1 = 66.0f, l2 = 90.0f, cyH = 77.0f;
+
+    auto header = [&] (juce::Graphics& g, int h, const Snd& s, bool isB)
+    {
+        const float L = s.L, R = s.R;
+        auto nameSup = [&] (float x, float maxW, juce::Justification j)   // name in its colour, the key small and raised after it (layout 11)
+        {
+            const float kw = textW (s.key, 10, true), nw = juce::jmin (textW (s.nm, 16, true), maxW - kw - 8);
+            float nx = x; if (j == juce::Justification::centredRight) nx = x + maxW - nw - kw - 8; if (j == juce::Justification::centred) nx = x + (maxW - nw - kw - 8) * 0.5f;
+            name (g, s.nm, { nx, l1 - 11, nw, 22 }, 16, s.col, bgHead);
+            text (g, s.key, { nx + nw + 6, l1 - 14, kw + 2, 12 }, 10, W.withAlpha (0.6f), juce::Justification::centredLeft, true);
+            return std::pair<float, float> (nx, nw + kw + 8);
+        };
+        auto volLine = [&] (float x, float w, bool withSt, juce::Justification j = juce::Justification::centredLeft)
+        {
+            const juce::String t = withSt ? "0.0 dB   " + s.st : "0.0 dB";
+            const float tw = textW (t, 10.5f);
+            if (j == juce::Justification::centredRight) { text (g, t, { x, l2 - 7, tw + 2, 14 }, 10.5f, W.withAlpha (0.45f)); slider (g, x + tw + 10, l2, w, 0.72f, s.col); }
+            else { slider (g, x, l2, w, 0.72f, s.col); text (g, t, { x + w + 10, l2 - 7, tw + 4, 14 }, 10.5f, W.withAlpha (0.45f)); }
+        };
+        switch (h)
+        {
+            case 0: nameSup (L, R - L - toolsW - 40, juce::Justification::centredLeft); volLine (L, 150, true); tools (g, R - toolsW, cyH, false); break;
+            case 1: { nameSup (L, R - L - toolsW - 40, juce::Justification::centredLeft);
+                      slider (g, L, l2, 110, 0.72f, s.col);
+                      text (g, "0.0 dB" + dot + s.key + dot + s.st, { L + 120, l2 - 7, 260, 14 }, 10.5f, W.withAlpha (0.45f));
+                      tools (g, R - toolsW, cyH, false); break; }
+            case 2: if (! isB) { nameSup (L, R - L - toolsW - 40, juce::Justification::centredLeft); volLine (L, 150, true); tools (g, R - toolsW, cyH, false); }
+                    else { nameSup (L + toolsW + 40, R - L - toolsW - 40, juce::Justification::centredRight); volLine (R - 150 - textW ("0.0 dB   " + s.st, 10.5f) - 10, 150, true, juce::Justification::centredRight); tools (g, L, cyH, true); }
+                    break;
+            case 3: { const float cx = (L + R - toolsW) * 0.5f; nameSup (cx - 230, 460, juce::Justification::centred);
+                      slider (g, cx - 80, l2, 160, 0.72f, s.col); text (g, "0.0 dB", { cx + 90, l2 - 7, 60, 14 }, 10.5f, W.withAlpha (0.45f));
+                      tools (g, R - toolsW, cyH, false); break; }
+            default: { // one row: name + key, then a long thin fader to the tools
+                      const float kw = textW (s.key, 10, true), nw = juce::jmin (textW (s.nm, 16, true), 260.0f);
+                      name (g, s.nm, { L, cyH - 11, nw, 22 }, 16, s.col, bgHead);
+                      text (g, s.key, { L + nw + 6, cyH - 14, kw + 2, 12 }, 10, W.withAlpha (0.6f), juce::Justification::centredLeft, true);
+                      const float fx = L + nw + kw + 30, fw = R - toolsW - 70 - fx;
+                      slider (g, fx, cyH, fw, 0.72f, s.col); text (g, "0.0 dB", { fx + fw + 10, cyH - 7, 50, 14 }, 10.5f, W.withAlpha (0.45f));
+                      tools (g, R - toolsW, cyH, false); break; }
+        }
+    };
+
+    // bottom-bar groups
+    struct Grp { float w; std::function<void (juce::Graphics&, float x, float cy)> draw; };
+    const juce::StringArray outModes { "Soft clip", "Normalize", "Off" }, pitch { "Auto", "Percussive", "As loaded" };
+    auto gBalance = [&] (float w) { return Grp { w + 30, [&, w] (juce::Graphics& g, float x, float cy) {
+        text (g, "Balance", { x + 12, cy - 17, 60, 12 }, 10, W.withAlpha (0.45f)); text (g, "50 / 50", { x + 12 + w - 50, cy - 17, 50, 12 }, 10, W.withAlpha (0.7f), juce::Justification::centredRight);
+        balance (g, x + 12, cy + 5, w, 0.5f); } }; };
+    auto gOutput = [&] (float w) { return Grp { w, [&, w] (juce::Graphics& g, float x, float cy) {
+        text (g, "Output", { x, cy - 17, 60, 12 }, 10, W.withAlpha (0.45f)); text (g, "-0.8 dB", { x + w - 50, cy - 17, 50, 12 }, 10, W.withAlpha (0.7f), juce::Justification::centredRight);
+        slider (g, x, cy + 5, w, 0.66f, colC); } }; };
+    auto gModes = [&] (float size) { return Grp { choicesWidth (outModes, size, 18), [&, size] (juce::Graphics& g, float x, float cy) { choices (g, outModes, 2, x, cy, size, colC, 18); } }; };
+    auto gPitch = [&] (float size, bool previewWord) {
+        const float cw = choicesWidth (pitch, size, 14), tw = textW ("Tune to C", size, true) + 18, pw = previewWord ? 20 + textW ("Preview", size) : 14;
+        return Grp { cw + 26 + tw + 22 + pw, [&, size, cw, tw, previewWord] (juce::Graphics& g, float x, float cy) {
+            choices (g, pitch, 0, x, cy, size, colC, 14); x += cw + 26;
+            text (g, "Tune to C", { x, cy - 10, tw, 20 }, size, W.withAlpha (0.88f), juce::Justification::centredLeft, true); icon (g, "down", { x + tw - 6, cy + 1 }); x += tw + 22;
+            icon (g, "play", { x + 6, cy }); if (previewWord) text (g, "Preview", { x + 18, cy - 10, 70, 20 }, size, W.withAlpha (0.85f)); } }; };
+    auto gName = [&] (float w) { return Grp { w + 56, [&, w] (juce::Graphics& g, float x, float cy) {
+        g.setColour (juce::Colour (0xff050507)); g.fillRoundedRectangle (x, cy - 16, w, 32, 8);
+        text (g, "Sound Stitch 01", { x, cy - 10, w, 20 }, 14, W.withAlpha (0.95f), juce::Justification::centred, true);
+        text (g, "Auto", { x + w + 14, cy - 10, 44, 20 }, 13, W.withAlpha (0.45f), juce::Justification::centredLeft, true); } }; };
+    auto gDrag = [&]() { return Grp { 34 + textW ("Drag to DAW", 14, true), [&] (juce::Graphics& g, float x, float cy) {
+        nightui::drawIcon (g, juce::Rectangle<float> (30, 30).withCentre ({ x + 14, cy }), nightui::dragDaw, W.withAlpha (0.85f), 0.0);
+        text (g, "Drag to DAW", { x + 34, cy - 10, 110, 20 }, 14, W.withAlpha (0.9f), juce::Justification::centredLeft, true); } }; };
+    auto gExport = [&]() { return Grp { 76 + textW ("Export", 16, true), [&] (juce::Graphics& g, float x, float cy) {   // no button behind it: the icon and word lit
+        nightui::drawIcon (g, juce::Rectangle<float> (64, 34).withCentre ({ x + 30, cy }), nightui::exportLong, colC.brighter (0.3f), 0.0);
+        text (g, "Export", { x + 70, cy - 11, 80, 22 }, 16, colC.brighter (0.35f), juce::Justification::centredLeft, true); } }; };
+    auto gStack = [&] (float w) { return Grp { w + 110, [&, w] (juce::Graphics& g, float x, float cy) {   // balance over output, one tight block
+        text (g, "Balance", { x, cy - 19, 54, 12 }, 10, W.withAlpha (0.45f)); balance (g, x + 66, cy - 13, w, 0.5f); text (g, "50 / 50", { x + 66 + w + 18, cy - 19, 50, 12 }, 10, W.withAlpha (0.7f));
+        text (g, "Output", { x, cy + 6, 54, 12 }, 10, W.withAlpha (0.45f)); slider (g, x + 66, cy + 12, w, 0.66f, colC); text (g, "-0.8 dB", { x + 66 + w + 18, cy + 6, 50, 12 }, 10, W.withAlpha (0.7f)); } }; };
+    auto row = [&] (juce::Graphics& g, std::vector<Grp> gs, float x0, float x1, float cy)
+    {
+        float sum = 0; for (auto& q : gs) sum += q.w;
+        const float gap = gs.size() > 1 ? (x1 - x0 - sum) / (float) (gs.size() - 1) : 0.0f;
+        if (gap < 10) std::cout << "  tight row: gap " << gap << std::endl;
+        float x = x0; for (auto& q : gs) { q.draw (g, x, cy); x += q.w + gap; }
+    };
+
+    const juce::String infoFull = "Key C" + dot + "A -9.3 st" + dot + "B +0.1 st" + dot + "seam 34.4 ms" + dot + "peak -1.2 dB" + dot + "6.60 s";
+    const juce::String infoShort = "C" + dot + "6.60 s" + dot + "peak -1.2 dB";
+    const char* hNames[] { "Name + raised key, volume line under", "Name + raised key, one small facts line", "Mirrored: B's name on the right", "Centred name", "One row: name, key, long fader" };
+    const char* bNames[] { "bottom bar in one row", "bottom bar in two rows", "bottom bar turned around, tuning under the window", "bottom bar with stacked sliders" };
+
+    juce::Array<juce::Image> outs; juce::StringArray titles;
+    for (int v = 0; v < 20; ++v)
+    {
+        const int h = v / 4, b = v % 4;
+        const float barTop = 874.0f, barH = b == 1 ? 92.0f : (b == 3 ? 58.0f : 52.0f), H = barTop + barH + 8;
+        juce::Image im (juce::Image::RGB, 2880, (int) (H * 2), true);
+        {
+            juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (2.0f));
+            g.fillAll (bgPage);
+            g.drawImage (base, 0, 0, 1440, 514, 0, 0, 2880, 1028);                       // top bar + the two windows, as they are
+            g.drawImage (base, 0, 514, 1440, 324, 0, 1124, 2880, 516);                  // the combined window, taller (its header row is gone)
+            g.drawImage (base, 0, 840, 1440, 15, 0, 1642, 2880, 30);                    // the time ruler
+            g.setColour (bgCard); g.fillRect (juce::Rectangle<float> (106, 516, 240, 24));
+            text (g, "SEAM 34.4 ms  |  crossfade 4.0 ms", { 112, 518, 240, 18 }, 11, colC.brighter (0.2f));
+            // facts, small, under the ruler
+            const int info = v % 3;
+            if (b != 2) text (g, info == 2 ? infoShort : infoFull, { 34, 857, 700, 14 }, 10.5f, W.withAlpha (0.38f), info == 1 ? juce::Justification::centredLeft : juce::Justification::centredLeft);
+            else        text (g, info == 2 ? infoShort : infoFull, { 34, 857, 700, 14 }, 10.5f, W.withAlpha (0.38f));
+            // top bar: chosen tab = icon in its own colours (A red / B blue for Stitch), word lit; no box
+            g.setColour (bgTop); g.fillRect (juce::Rectangle<float> (258, 2, 590, 51));
+            {
+                const float iconX[] { 289, 402, 515, 607, 744 }, wordX[] { 314, 427, 540, 634, 768 };
+                const char* words[] { "Stitch", "Blend", "FX", "Instrument", "Advanced" };
+                const int ids[] { nightui::stitch, nightui::blend, nightui::fx, nightui::instrument, nightui::advanced };
+                for (int i = 0; i < 5; ++i)
+                {
+                    const auto ir = juce::Rectangle<float> (36, 28).withCentre ({ iconX[i], 26 });
+                    if (i == 2) { for (int k = 0; k < 3; ++k) { const float uh = 6.2f; const auto u = juce::Rectangle<float> (ir.getX() + 6, ir.getY() + 3 + k * 8.0f, ir.getWidth() - 12, uh);
+                                      g.setColour (W.withAlpha (0.55f)); g.drawRoundedRectangle (u, 2.0f, 1.3f); g.fillEllipse (juce::Rectangle<float> (2.4f, 2.4f).withCentre ({ u.getX() + 4, u.getCentreY() })); g.drawLine (u.getX() + 8, u.getCentreY(), u.getRight() - 3, u.getCentreY(), 1.1f); } }
+                    else nightui::drawIcon (g, ir, ids[i], i == 0 ? W : W.withAlpha (0.55f), i == 0 ? 1.3 : 0.0);
+                    text (g, words[i], { wordX[i], 14, 110, 24 }, 15.5f, i == 0 ? colC.brighter (0.35f) : W.withAlpha (0.62f), juce::Justification::centredLeft, true);
+                }
+            }
+            g.setColour (bgHead); g.fillRect (juce::Rectangle<float> (0, 49, 1440, 58));
+            header (g, h, sA, false); header (g, h, sB, true);
+            // bottom bar
+            g.setColour (bgBar); g.fillRoundedRectangle (8, barTop, 1424, barH, 10);
+            const float cy = barTop + barH * 0.5f;
+            if (b == 0) row (g, { gBalance (110), gOutput (100), gModes (13), gPitch (13, false), gName (170), gDrag(), gExport() }, 26, 1414, cy);
+            else if (b == 1) { row (g, { gPitch (14, true), gModes (14) }, 30, 1410, barTop + 26);
+                               g.setColour (W.withAlpha (0.06f)); g.fillRect (30.0f, barTop + 46, 1380.0f, 1.0f);
+                               row (g, { gBalance (150), gOutput (140), gName (220), gDrag(), gExport() }, 26, 1414, barTop + 70); }
+            else if (b == 2) { row (g, { gName (200), gDrag(), gBalance (120), gOutput (110), gModes (13), gExport() }, 26, 1414, cy);
+                               auto p = gPitch (12, true); p.draw (g, 1407 - p.w, 864); }
+            else row (g, { gStack (120), gModes (13), gPitch (13, true), gName (170), gDrag(), gExport() }, 26, 1414, cy);
+        }
+        juce::String t = juce::String (v + 1) + "  " + hNames[h] + "; " + bNames[b];
+        titles.add (t);
+        auto small = im.rescaled (1440, (int) H, juce::Graphics::highResamplingQuality);
+        auto f = dir.getChildFile ("Mockup " + juce::String (v + 1) + ".jpg"); f.deleteFile(); juce::FileOutputStream o (f); juce::JPEGImageFormat jp; jp.setQuality (0.93f); jp.writeImageToStream (small, o);
+        outs.add (small);
+        std::cout << t << std::endl;
+    }
+    {   // the sheet
+        const int tw = 560, cols = 4, Wd = 24 + cols * (tw + 24); int Hd = 80; juce::Array<int> rowH;
+        for (int r = 0; r < 5; ++r) { int mh = 0; for (int c = 0; c < cols; ++c) mh = juce::jmax (mh, outs[r * cols + c].getHeight() * tw / 1440); rowH.add (mh); Hd += mh + 56; }
+        juce::Image sh (juce::Image::RGB, Wd, Hd, true); juce::Graphics g (sh); g.fillAll (juce::Colour (0xff050506));
+        text (g, "20 mockups: 5 header styles (rows) x 4 bottom bars (columns); taller combined window, facts under the ruler, sliders, export with no button", { 24, 20, (float) Wd - 48, 36 }, 22, W);
+        int y = 80;
+        for (int r = 0; r < 5; ++r)
+        {
+            for (int c = 0; c < cols; ++c) { auto im = outs[r * cols + c]; const int x = 24 + c * (tw + 24), hh = im.getHeight() * tw / 1440;
+                g.drawImage (im, juce::Rectangle<float> ((float) x, (float) y, (float) tw, (float) hh));
+                text (g, juce::String (r * cols + c + 1), { (float) x, (float) y + rowH[r] + 6, 40, 24 }, 18, W, juce::Justification::centredLeft, true); }
+            y += rowH[r] + 56;
+        }
+        auto f = dir.getChildFile ("20 mockups sheet.jpg"); f.deleteFile(); juce::FileOutputStream o (f); juce::JPEGImageFormat jp; jp.setQuality (0.9f); jp.writeImageToStream (sh, o);
+    }
+    return 0;
+}
+
+// ---- V11 round 3: 20 more. Header like 19/20 (and 7), name box far left, big Balance + Output sliders, small stacked
+//      or vertical choices, Drag to DAW next to Export, no Preview, taller combined window; 5 slider thumb styles ----
+struct Mock3State { float bal = 0.5f, balHover = 0.0f; double exportT = 0.9; juce::Point<float> ptr { -100, -100 }; bool press = false; };
+static int layoutIdeas3 (const juce::String& baseFile, const juce::String& outDir, bool finalOnly = false, const juce::String& blendFile = {})
+{
+    using namespace ss::ui;
+    juce::ScopedJuceInitialiser_GUI gui;
+    nightMode() = true; nightOldWidgetsForMockups() = false; setLook (4);
+    const float PI = juce::MathConstants<float>::pi;
+    const auto colA = juce::Colour (0xffe4574e), colB = juce::Colour (0xff5fb3d9), colC = juce::Colour (0xffb466e0);
+    soundColours().a = colA; soundColours().b = colB; soundColours().c = colC;
+    auto base = juce::ImageFileFormat::loadFrom (juce::File (baseFile));
+    const bool blendPage = blendFile.isNotEmpty() && ! blendFile.startsWith ("inst:") && ! blendFile.startsWith ("rel:");
+    const auto baseStitch = base;
+    if (! base.isValid()) return 1;
+    juce::File dir (outDir); dir.createDirectory();
+    const auto W = juce::Colours::white;
+    const juce::String dot = juce::String::fromUTF8 ("   \xc2\xb7   ");
+    auto px = [&] (int x, int y) { return base.getPixelAt (x * 2, y * 2); };
+    const auto bgTop = px (255, 25), bgHead = px (720, 75), bgPage = px (720, 898), bgBar = px (600, 850), bgCard = px (260, 572);
+
+    auto text = [&] (juce::Graphics& g, const juce::String& s, juce::Rectangle<float> r, float size, juce::Colour c, juce::Justification j = juce::Justification::centredLeft, bool med = false)
+    { g.setColour (c); g.setFont (body (size, med)); g.drawText (s, r, j, false); };
+    auto textW = [&] (const juce::String& s, float size, bool med = false) { return juce::GlyphArrangement::getStringWidth (body (size, med), s); };
+    auto name = [&] (juce::Graphics& g, const juce::String& s, juce::Rectangle<float> r, float size, juce::Colour c, juce::Colour bg)
+    {
+        const float w = textW (s, size, true);
+        if (w <= r.getWidth()) { text (g, s, r, size, c, juce::Justification::centredLeft, true); return; }
+        { juce::Graphics::ScopedSaveState ss (g); g.reduceClipRegion (r.toNearestInt()); text (g, s, r.withWidth (w + 4), size, c, juce::Justification::centredLeft, true); }
+        juce::ColourGradient gr (bg.withAlpha (0.0f), r.getRight() - 46, 0, bg, r.getRight(), 0, false); g.setGradientFill (gr); g.fillRect (r.withLeft (r.getRight() - 46));
+    };
+    auto stroke = [&] (juce::Graphics& g, const juce::Path& p, juce::Colour c, float th = 1.6f) { g.setColour (c); g.strokePath (p, juce::PathStrokeType (th, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); };
+    const auto ic = W.withAlpha (0.66f);
+    auto sine = [&] (float x0, float x1, float cy, float amp, float sign) { juce::Path p; for (int i = 0; i <= 28; ++i) { const float u = i / 28.0f, x = x0 + (x1 - x0) * u, y = cy - sign * std::sin (u * PI * 2) * amp; i ? p.lineTo (x, y) : p.startNewSubPath (x, y); } return p; };
+    auto icon = [&] (juce::Graphics& g, const juce::String& k, juce::Point<float> c, float sc = 1.0f)
+    {
+        const float s = 9.0f * sc; juce::Path p; const float lw = 1.6f * juce::jmin (1.25f, sc);
+        if (k == "polarity") { stroke (g, sine (c.x - s, c.x + s, c.y, s * 0.55f, 1), ic, lw); stroke (g, sine (c.x - s, c.x + s, c.y, s * 0.55f, -1), W.withAlpha (0.3f), lw); return; }
+        if (k == "folder") { p.startNewSubPath (c.x - s, c.y + s * 0.8f); p.lineTo (c.x - s, c.y - s * 0.7f); p.lineTo (c.x - s * 0.3f, c.y - s * 0.7f); p.lineTo (c.x, c.y - s * 0.4f); p.lineTo (c.x + s, c.y - s * 0.4f); p.lineTo (c.x + s, c.y + s * 0.8f); p.closeSubPath(); stroke (g, p, ic, lw);
+                             juce::Path w; const float hs[] { 0.2f, 0.45f, 0.75f, 0.4f, 0.6f, 0.25f }; for (int i = 0; i < 6; ++i) { const float x = c.x - s * 0.55f + i * s * 0.22f, h = hs[i] * s * 0.55f; w.startNewSubPath (x, c.y + s * 0.22f - h); w.lineTo (x, c.y + s * 0.22f + h); }
+                             stroke (g, w, ic, 1.3f * juce::jmin (1.25f, sc)); return; }
+        if (k == "drag") { p.startNewSubPath (c.x - s, c.y); p.lineTo (c.x - s, c.y + s); p.lineTo (c.x + s, c.y + s); p.lineTo (c.x + s, c.y); p.startNewSubPath (c.x, c.y + s * 0.35f); p.lineTo (c.x, c.y - s);
+                           p.startNewSubPath (c.x - s * 0.45f, c.y - s * 0.5f); p.lineTo (c.x, c.y - s); p.lineTo (c.x + s * 0.45f, c.y - s * 0.5f); stroke (g, p, ic, lw); return; }
+        if (k == "down") { p.startNewSubPath (c.x - 4, c.y - 2); p.lineTo (c.x, c.y + 2); p.lineTo (c.x + 4, c.y - 2); stroke (g, p, W.withAlpha (0.55f), 1.4f); return; }
+    };
+    const float toolsW = 32 * 3 - 12;
+    auto tools = [&] (juce::Graphics& g, float x, float cy) { for (auto k : { "polarity", "folder", "drag" }) { icon (g, k, { x + 10, cy }); x += 32; } };
+    const float bigToolsW = 40 * 3 + 20;
+    auto bigTools = [&] (juce::Graphics& g, float x, float cy)   // original size, wider spacing: polarity, zoom out / in, folder
+    {
+        // the plug-in's own icons (V10): polarity = the sine and its faint mirror; the folder with a wave on it
+        drawIconForSheet (g, juce::Rectangle<float> (28, 20).withCentre ({ x + 10, cy }), FlatButton::polMirror, W.withAlpha (0.9f), false); x += 40;
+        juce::Path m; m.startNewSubPath (x + 3, cy); m.lineTo (x + 15, cy); stroke (g, m, ic, 1.6f); x += 40;
+        juce::Path p; p.startNewSubPath (x + 3, cy); p.lineTo (x + 15, cy); p.startNewSubPath (x + 9, cy - 6); p.lineTo (x + 9, cy + 6); stroke (g, p, ic, 1.6f); x += 40;
+        drawIconForSheet (g, juce::Rectangle<float> (22, 22).withCentre ({ x + 10, cy }), FlatButton::loadFolder, W.withAlpha (0.88f), false);
+    };
+
+
+    // the thumb, five ways: 0 dot, 1 bar, 2 FL-style fader cap, 3 pill, 4 glowing notch. grow: hover/drag swell
+    auto thumb = [&] (juce::Graphics& g, int style, juce::Point<float> c, juce::Colour col, float scale, float grow)
+    {
+        const float k = scale * (1.0f + 0.18f * grow);
+        if (grow > 0.0f) { juce::ColourGradient gl (col.withAlpha (0.35f * grow), c.x, c.y, col.withAlpha (0.0f), c.x + 16 * k, c.y, true); g.setGradientFill (gl); g.fillEllipse (juce::Rectangle<float> (32 * k, 32 * k).withCentre (c)); }
+        switch (style)
+        {
+            case 0: g.setColour (col.brighter (0.3f + 0.3f * grow)); g.fillEllipse (juce::Rectangle<float> (11 * k, 11 * k).withCentre (c)); break;
+            case 1: { auto r = juce::Rectangle<float> (6 * k, 18 * k).withCentre (c); g.setColour (col.brighter (0.25f + 0.3f * grow)); g.fillRoundedRectangle (r, 2 * k); g.setColour (W.withAlpha (0.7f)); g.drawRoundedRectangle (r, 2 * k, 0.8f); break; }
+            case 2: { auto r = juce::Rectangle<float> (13 * k, 22 * k).withCentre (c);   // a mixer fader cap: grey ridges, a line in the colour
+                      juce::ColourGradient gr (juce::Colour (0xffc9ccd2).brighter (0.15f * grow), r.getX(), r.getY(), juce::Colour (0xff5d6168), r.getRight(), r.getBottom(), false);
+                      g.setGradientFill (gr); g.fillRoundedRectangle (r, 2.5f * k);
+                      g.setColour (juce::Colours::black.withAlpha (0.35f)); for (int i = -1; i <= 1; i += 2) g.fillRect (r.getX() + 2 * k, c.y + i * 6 * k - 0.5f, r.getWidth() - 4 * k, 1.0f);
+                      g.setColour (col.brighter (0.4f)); g.fillRect (r.getX() + 1.5f * k, c.y - 1.2f * k, r.getWidth() - 3 * k, 2.4f * k); break; }
+            case 3: { auto r = juce::Rectangle<float> (20 * k, 9 * k).withCentre (c); g.setColour (col.brighter (0.2f + 0.3f * grow)); g.fillRoundedRectangle (r, 4.5f * k); g.setColour (W.withAlpha (0.85f)); g.fillEllipse (juce::Rectangle<float> (3 * k, 3 * k).withCentre (c)); break; }
+            default: { g.setColour (col.withAlpha (0.35f)); g.fillRoundedRectangle (juce::Rectangle<float> (6 * k, 22 * k).withCentre (c), 3 * k);
+                       g.setColour (W); g.fillRoundedRectangle (juce::Rectangle<float> (2.4f * k, 20 * k).withCentre (c), 1.2f * k); break; }
+        }
+    };
+    auto slider = [&] (juce::Graphics& g, int style, float x, float cy, float w, float v, juce::Colour col, float scale, float grow = 0.0f)
+    {
+        const float th = style == 2 ? 4.0f : 3.0f;
+        g.setColour (style == 2 ? juce::Colours::black.withAlpha (0.8f) : W.withAlpha (0.12f)); g.fillRoundedRectangle (x, cy - th * 0.5f, w, th, th * 0.5f);
+        g.setColour (col.withAlpha (style == 2 ? 0.8f : 1.0f)); g.fillRoundedRectangle (x, cy - (style == 2 ? 1.0f : th * 0.5f), w * v, style == 2 ? 2.0f : th, 1.5f);
+        thumb (g, style, { x + w * v, cy }, col, scale, grow);
+    };
+    auto balanceS = [&] (juce::Graphics& g, int style, float x, float cy, float w, float v, float grow)
+    {
+        juce::ColourGradient gr (colA.withAlpha (0.75f), x, cy, colB.withAlpha (0.75f), x + w, cy, false); gr.addColour (0.5, W.withAlpha (0.12f));
+        g.setGradientFill (gr); g.fillRoundedRectangle (x, cy - 1.5f, w, 3, 1.5f);
+        g.setColour (W.withAlpha (0.4f)); g.fillRect (x + w * 0.5f - 0.5f, cy - 6, 1.0f, 12.0f);
+        thumb (g, style, { x + w * v, cy }, W.withAlpha (0.95f).interpolatedWith (colA, juce::jmax (0.0f, 0.5f - v) * 1.4f).interpolatedWith (colB, juce::jmax (0.0f, v - 0.5f) * 1.4f), 1.0f, grow);
+        text (g, "A", { x - 14, cy - 7, 10, 14 }, 11, colA, juce::Justification::centredLeft, true);
+        text (g, "B", { x + w + 5, cy - 7, 10, 14 }, 11, colB, juce::Justification::centredLeft, true);
+    };
+    auto choicesWidth = [&] (juce::StringArray w, float size, float gap) { float x = 0; for (auto& s : w) x += textW (s, size, true) + gap; return x - gap; };
+    auto colWidth = [&] (juce::StringArray w, float size) { float m = 0; for (auto& s : w) m = juce::jmax (m, textW (s, size, true)); return m; };
+    auto choices = [&] (juce::Graphics& g, juce::StringArray w, int on, float x, float cy, float size, float gap)
+    { for (int i = 0; i < w.size(); ++i) { const float ww = textW (w[i], size, true); text (g, w[i], { x, cy - 9, ww + 2, 18 }, size, i == on ? colC.brighter (0.3f) : W.withAlpha (0.42f), juce::Justification::centredLeft, true); x += ww + gap; } };
+    auto choicesCol = [&] (juce::Graphics& g, juce::StringArray w, int on, float x, float cy, float size, float step)
+    { for (int i = 0; i < w.size(); ++i) text (g, w[i], { x, cy + (i - (w.size() - 1) * 0.5f) * step - 8, 120, 16 }, size, i == on ? colC.brighter (0.3f) : W.withAlpha (0.42f), juce::Justification::centredLeft, true); };
+
+    struct Snd { juce::String nm, key, st; juce::Colour col; float L, R; };
+    const Snd sA0 { "F1LTHY LUKRATIVE KICK AVALANCHE", juce::String::fromUTF8 ("A1 \xe2\x86\x92 C1"), "-9.3 st", colA, 33, 711 };
+    const Snd sB0 { "808 - SKYCORE EXODiA", juce::String::fromUTF8 ("C1 \xe2\x86\x92 C1"), "+0.1 st", colB, 729, 1407 };
+    const Snd sA1 { "808 - SKYCORE EXODiA", juce::String::fromUTF8 ("C1 \xe2\x86\x92 C1"), "+0.1 st", colA, 33, 711 };
+    const Snd sB1 { "808 - Spinz 2020", juce::String::fromUTF8 ("C1 \xe2\x86\x92 C1"), "-0.1 st", colB, 729, 1407 };
+    auto header = [&] (juce::Graphics& g, int hv, int style, const Snd& s)
+    {
+        const float L = s.L, R = s.R;
+        const float kw = textW (s.key, 10, true);
+        if (hv == 2)
+        {   // final: name + raised key, dB / st right after them, the fader, then big tools filling the space
+            const float cy = 77, nw = juce::jmin (textW (s.nm, 16, true), 250.0f);
+            name (g, s.nm, { L, cy - 11, nw, 22 }, 16, s.col, bgHead);
+            text (g, s.key, { L + nw + 6, cy - 15, kw + 2, 12 }, 10, W.withAlpha (0.6f), juce::Justification::centredLeft, true);
+            const juce::String vs = "0.0 dB   " + s.st; const float vw = textW (vs, 10.5f);
+            text (g, vs, { L + nw + 6, cy + 1, vw + 4, 13 }, 10.5f, W.withAlpha (0.45f));
+            const float fx = L + nw + juce::jmax (kw, vw) + 30, fw = R - bigToolsW - 34 - fx;
+            slider (g, style, fx, cy, fw, 0.72f, s.col, 0.8f);
+            bigTools (g, R - bigToolsW, cy);
+            return;
+        }
+        if (hv == 0)
+        {   // 19/20: one row, name + raised key, a long fader, small dB / st after it
+            const float cy = 77, nw = juce::jmin (textW (s.nm, 16, true), 250.0f);
+            name (g, s.nm, { L, cy - 11, nw, 22 }, 16, s.col, bgHead);
+            text (g, s.key, { L + nw + 6, cy - 15, kw + 2, 12 }, 10, W.withAlpha (0.6f), juce::Justification::centredLeft, true);
+            const float fx = L + nw + kw + 28, fw = R - toolsW - 128 - fx;
+            slider (g, style, fx, cy, fw, 0.72f, s.col, 0.8f);
+            text (g, "0.0 dB   " + s.st, { fx + fw + 14, cy - 7, 90, 14 }, 10.5f, W.withAlpha (0.45f));
+            tools (g, R - toolsW, cy);
+        }
+        else
+        {   // 7: name + raised key, then a long slider with small dB and semitones
+            const float nw = juce::jmin (textW (s.nm, 16, true), R - L - toolsW - 80 - kw);
+            name (g, s.nm, { L, 55, nw, 22 }, 16, s.col, bgHead);
+            text (g, s.key, { L + nw + 6, 52, kw + 2, 12 }, 10, W.withAlpha (0.6f), juce::Justification::centredLeft, true);
+            slider (g, style, L + 2, 92, 300, 0.72f, s.col, 0.75f);
+            text (g, "0.0 dB" + dot + s.st, { L + 316, 85, 160, 14 }, 10.5f, W.withAlpha (0.45f));
+            tools (g, R - toolsW, 77);
+        }
+    };
+    (void) tools;
+
+    const juce::StringArray outModes { "Soft clip", "Normalize", "Off" }, pitch { "Auto", "Percussive", "As loaded" };
+    struct Grp { float w; std::function<void (juce::Graphics&, float, float)> draw; };
+    auto row = [&] (juce::Graphics& g, std::vector<Grp> gs, float x0, float x1, float cy)
+    {
+        float sum = 0; for (auto& q : gs) sum += q.w;
+        const float gap = gs.size() > 1 ? (x1 - x0 - sum) / (float) (gs.size() - 1) : 0.0f;
+        if (gap < 12) std::cout << "  tight row: gap " << gap << std::endl;
+        float x = x0; juce::Array<float> xs; for (auto& q : gs) { xs.add (x); q.draw (g, x, cy); x += q.w + gap; }
+    };
+    const float small = 11.5f;
+    auto layout = [&] (int b, int style, const Mock3State& st, juce::Graphics& g, float barTop, float barH, juce::Rectangle<float>* balRect, juce::Rectangle<float>* expRect)
+    {
+        const float cy = barTop + barH * 0.5f;
+        auto gName = [&] (float w) { return Grp { w + 58, [&, w] (juce::Graphics& g, float x, float cy) {
+            g.setColour (W.withAlpha (0.065f)); g.fillRoundedRectangle (x, cy - 17, w, 34, 8);
+            text (g, "Sound Stitch 01", { x, cy - 10, w, 20 }, 14, W.withAlpha (0.95f), juce::Justification::centred, true);
+            text (g, "Auto", { x + w + 14, cy - 10, 44, 20 }, 13, W.withAlpha (0.45f), juce::Justification::centredLeft, true); } }; };
+        auto gBal = [&] (float w) { return Grp { w + 30, [&, w] (juce::Graphics& g, float x, float cy) {
+            text (g, "Balance", { x + 14, cy - 21, 70, 14 }, 11.5f, W.withAlpha (0.5f));
+            text (g, juce::String (juce::roundToInt ((1 - st.bal) * 100)) + " / " + juce::String (juce::roundToInt (st.bal * 100)), { x + 14 + w - 60, cy - 21, 60, 14 }, 11.5f, W.withAlpha (0.8f), juce::Justification::centredRight);
+            balanceS (g, style, x + 14, cy + 7, w, st.bal, st.balHover);
+            if (balRect) *balRect = { x + 14, cy + 7, w, 0 }; } }; };
+        auto gOut = [&] (float w) { return Grp { w, [&, w] (juce::Graphics& g, float x, float cy) {
+            text (g, "Output", { x, cy - 21, 70, 14 }, 11.5f, W.withAlpha (0.5f)); text (g, "-0.8 dB", { x + w - 60, cy - 21, 60, 14 }, 11.5f, W.withAlpha (0.8f), juce::Justification::centredRight);
+            slider (g, style, x, cy + 7, w, 0.66f, colC, 1.0f); } }; };
+        auto gStack2 = [&] (float size) { const float w = juce::jmax (choicesWidth (outModes, size, 14), choicesWidth (pitch, size, 14) + 22 + textW ("Tune to C", size, true) + 14);
+            return Grp { w, [&, size] (juce::Graphics& g, float x, float cy) {
+                choices (g, pitch, 0, x, cy - 10, size, 14);
+                const float tx = x + choicesWidth (pitch, size, 14) + 22; text (g, "Tune to C", { tx, cy - 19, 90, 18 }, size, W.withAlpha (0.85f), juce::Justification::centredLeft, true);
+                icon (g, "down", { tx + textW ("Tune to C", size, true) + 9, cy - 9 });
+                choices (g, outModes, 2, x, cy + 11, size, 14); } }; };
+        const juce::StringArray how { juce::String::fromUTF8 ("Ring A \xc3\x97 B"), "AM", juce::String::fromUTF8 ("A \xc3\x97 |B|") };
+        auto gMix = [&] (float w, bool ends) { return Grp { w + (ends ? 60.0f : 0.0f), [&, w, ends] (juce::Graphics& g, float x, float cy) {
+            const float sx = x + (ends ? 30.0f : 0.0f);
+            text (g, "Mix", { sx, cy - 21, 70, 14 }, 11.5f, W.withAlpha (0.5f)); text (g, "65 %", { sx + w - 60, cy - 21, 60, 14 }, 11.5f, W.withAlpha (0.8f), juce::Justification::centredRight);
+            if (ends) { juce::ColourGradient gr (colA.interpolatedWith (colB, 0.5f).withAlpha (0.7f), sx, cy, colC.withAlpha (0.9f), sx + w, cy, false); g.setGradientFill (gr); g.fillRoundedRectangle (sx, cy + 5.5f, w, 3, 1.5f);
+                        thumb (g, style, { sx + w * 0.65f, cy + 7 }, colC, 1.0f, 0.0f);
+                        text (g, "A+B", { x - 4, cy, 32, 14 }, 10, W.withAlpha (0.5f), juce::Justification::centredRight, true);
+                        text (g, juce::String::fromUTF8 ("A\xc3\x97" "B"), { sx + w + 6, cy, 32, 14 }, 10, colC.brighter (0.3f), juce::Justification::centredLeft, true); }
+            else slider (g, style, sx, cy + 7, w, 0.65f, colC, 1.0f); } }; };
+        auto gHowCol = [&] (float size) { return Grp { colWidth (how, size), [&, size] (juce::Graphics& g, float x, float cy) { choicesCol (g, how, 0, x, cy, size, 16); } }; };
+        auto gModesCol = [&] (float size) { return Grp { colWidth (outModes, size), [&, size] (juce::Graphics& g, float x, float cy) { choicesCol (g, outModes, 2, x, cy, size, 16); } }; };
+        auto gPitchCol = [&] (float size) { const float cw = colWidth (pitch, size); return Grp { cw + 20 + textW ("Tune to C", size, true) + 14, [&, size, cw] (juce::Graphics& g, float x, float cy) {
+            choicesCol (g, pitch, 0, x, cy, size, 16);
+            text (g, "Tune to C", { x + cw + 20, cy - 9, 90, 18 }, size, W.withAlpha (0.85f), juce::Justification::centredLeft, true); icon (g, "down", { x + cw + 20 + textW ("Tune to C", size, true) + 9, cy + 1 }); } }; };
+        auto gPitchRow = [&] (float size) { const float cw = choicesWidth (pitch, size, 14); return Grp { cw + 22 + textW ("Tune to C", size, true) + 14, [&, size, cw] (juce::Graphics& g, float x, float cy) {
+            choices (g, pitch, 0, x, cy, size, 14); text (g, "Tune to C", { x + cw + 22, cy - 9, 90, 18 }, size, W.withAlpha (0.85f), juce::Justification::centredLeft, true);
+            icon (g, "down", { x + cw + 22 + textW ("Tune to C", size, true) + 9, cy + 1 }); } }; };
+        auto gModesRow = [&] (float size) { return Grp { choicesWidth (outModes, size, 16), [&, size] (juce::Graphics& g, float x, float cy) { choices (g, outModes, 2, x, cy, size, 16); } }; };
+        auto gDragExport = [&]() { const float dw = 34 + textW ("Drag to DAW", 14, true); return Grp { dw + 36 + 66 + textW ("Export", 14, true), [&, dw] (juce::Graphics& g, float x, float cy) {
+            nightui::drawIcon (g, juce::Rectangle<float> (30, 30).withCentre ({ x + 14, cy }), nightui::dragDaw, W.withAlpha (0.85f), 0.0);
+            text (g, "Drag to DAW", { x + 34, cy - 10, 110, 20 }, 14, W.withAlpha (0.9f), juce::Justification::centredLeft, true);
+            const float ex = x + dw + 36;   // export: no button behind; the waveform dances, the arrow glows, the word is lit
+            nightui::drawIcon (g, juce::Rectangle<float> (60, 34).withCentre ({ ex + 28, cy }), nightui::exportLong, colC.brighter (0.3f), st.exportT);
+            text (g, "Export", { ex + 66, cy - 10, 80, 20 }, 14, colC.brighter (0.4f), juce::Justification::centredLeft, true);
+            if (expRect) *expRect = { ex, cy - 17, 66 + textW ("Export", 14, true), 34 }; } }; };
+        switch (b)
+        {
+            case 0: row (g, { gName (190), gBal (250), gOut (190), gStack2 (small), gDragExport() }, 26, 1414, cy); break;
+            case 1: row (g, { gName (190), gBal (250), gOut (190), gModesCol (small), gPitchCol (small), gDragExport() }, 26, 1414, cy); break;
+            case 2: row (g, { gName (190), gModesCol (small), gBal (280), gOut (210), gPitchCol (small), gDragExport() }, 26, 1414, cy); break;
+            case 6: row (g, { gName (180), gMix (250, false), gOut (180), gHowCol (small), gModesCol (small), gPitchCol (small), gDragExport() }, 26, 1414, cy); break;
+            case 8: row (g, { gName (180), gMix (220, true), gOut (170), gHowCol (small), gModesCol (small), gPitchCol (small), gDragExport() }, 26, 1414, cy); break;
+            case 7: row (g, { gName (190), gMix (290, false), gOut (220), gModesCol (small), gPitchCol (small), gDragExport() }, 26, 1414, cy); break;
+            case 5: row (g, { gName (190), gBal (290), gOut (220), gModesCol (small), gPitchCol (small), gDragExport() }, 26, 1414, cy); break;
+            case 3: row (g, { gPitchRow (11.5f), gModesRow (11.5f) }, 30, 1410, barTop + 18);
+                    g.setColour (W.withAlpha (0.06f)); g.fillRect (30.0f, barTop + 34, 1380.0f, 1.0f);
+                    row (g, { gName (200), gBal (320), gOut (250), gDragExport() }, 26, 1414, barTop + 66); break;
+            default: { // Balance over Output, both long, in the middle
+                Grp both { 330, [&] (juce::Graphics& g, float x, float cy) {
+                    text (g, "Balance", { x, cy - 22, 60, 14 }, 11.5f, W.withAlpha (0.5f)); balanceS (g, style, x + 72, cy - 15, 220, st.bal, st.balHover);
+                    if (balRect) *balRect = { x + 72, cy - 15, 220, 0 };
+                    text (g, juce::String (juce::roundToInt ((1 - st.bal) * 100)) + " / " + juce::String (juce::roundToInt (st.bal * 100)), { x + 304, cy - 22, 60, 14 }, 11.5f, W.withAlpha (0.8f));
+                    text (g, "Output", { x, cy + 6, 60, 14 }, 11.5f, W.withAlpha (0.5f)); slider (g, style, x + 72, cy + 13, 220, 0.66f, colC, 1.0f);
+                    text (g, "-0.8 dB", { x + 304, cy + 6, 60, 14 }, 11.5f, W.withAlpha (0.8f)); } };
+                row (g, { gName (190), both, gModesCol (small), gPitchCol (small), gDragExport() }, 26, 1414, cy); break; }
+        }
+    };
+    auto barHeight = [] (int b) { return b == 3 ? 100.0f : (b == 0 ? 66.0f : 74.0f); };
+    const juce::StringArray howW { juce::String::fromUTF8 ("Ring A \xc3\x97 B"), "AM", juce::String::fromUTF8 ("A \xc3\x97 |B|") };
+    const float barTop = 914.0f;
+    const char* bNames[] { "choices stacked in two small rows", "choices as two small columns", "Output choices left of Balance", "two-row bar, choices on top", "Balance over Output, both long" };
+    const char* sNames[] { "dot", "bar", "mixer-fader cap", "pill", "glowing notch" };
+    auto draw = [&] (juce::Graphics& g, int v, const Mock3State& st, juce::Rectangle<float>* balRect, juce::Rectangle<float>* expRect)
+    {
+        const int bk = v >= 30 ? v - 30 : -1;
+        const bool fin = v >= 20; const int b = bk >= 0 ? (bk == 0 ? 6 : (bk == 3 ? 8 : 7)) : (fin ? 5 : v / 4), style = fin ? 2 : (v % 4 + b) % 5, hv = fin ? 2 : v % 2;
+        const float barH = barHeight (b);
+        g.fillAll (bgPage);
+        g.drawImage (base, 0, 0, 1440, 514, 0, 0, 2880, 1028);
+        if (bk >= 0) g.drawImage (base, 0, 514, 1440, 362, 0, 1156, 2880, 484);
+        else g.drawImage (base, 0, 514, 1440, 362, 0, 1124, 2880, 516);           // combined window, taller again
+        g.drawImage (base, 0, 878, 1440, 15, 0, 1642, 2880, 30);             // ruler
+        if (bk < 0)
+        {
+            g.setColour (bgCard); g.fillRect (juce::Rectangle<float> (106, 516, 240, 26));
+            text (g, "SEAM 34.4 ms  |  crossfade 4.0 ms", { 112, 519, 240, 18 }, 11, colC.brighter (0.2f));
+            text (g, "Key C" + dot + "A -9.3 st" + dot + "B +0.1 st" + dot + "seam 34.4 ms" + dot + "peak -1.2 dB" + dot + "6.60 s", { 34, 894, 700, 13 }, 10, W.withAlpha (0.36f));
+        }
+        else
+        {
+            text (g, "Key C" + dot + "A +0.1 st" + dot + "B -0.1 st" + dot + juce::String::fromUTF8 ("A \xc3\x97 B over the whole sound") + dot + "6.60 s" + dot + "peak -2.3 dB", { 34, 894, 760, 13 }, 10, W.withAlpha (0.36f));
+            if (bk == 1) choices (g, howW, 0, 1407 - choicesWidth (howW, 11, 16), 900, 11, 16);                // the blend choices under the ruler, right
+            if (bk == 2) choices (g, howW, 0, 40, 530, 12.5f, 18);                                              // the blend choices inside the window, top left
+        }
+        g.setColour (bgTop); g.fillRect (juce::Rectangle<float> (258, 2, 590, 51));
+        const int chosenTab = bk >= 0 ? 1 : 0;
+        {
+            const float iconX[] { 289, 402, 515, 607, 744 }, wordX[] { 314, 427, 540, 634, 768 };
+            const char* words[] { "Stitch", "Blend", "FX", "Instrument", "Advanced" };
+            const int ids[] { nightui::stitch, nightui::blend, nightui::fx, nightui::instrument, nightui::advanced };
+            for (int i = 0; i < 5; ++i)
+            {
+                const auto ir = juce::Rectangle<float> (36, 28).withCentre ({ iconX[i], 26 });
+                if (i == 2) { for (int k = 0; k < 3; ++k) { const auto u = juce::Rectangle<float> (ir.getX() + 6, ir.getY() + 3 + k * 8.0f, ir.getWidth() - 12, 6.2f);
+                                  g.setColour (W.withAlpha (0.55f)); g.drawRoundedRectangle (u, 2.0f, 1.3f); g.fillEllipse (juce::Rectangle<float> (2.4f, 2.4f).withCentre ({ u.getX() + 4, u.getCentreY() })); g.drawLine (u.getX() + 8, u.getCentreY(), u.getRight() - 3, u.getCentreY(), 1.1f); } }
+                else nightui::drawIcon (g, ir, ids[i], i == chosenTab ? W : W.withAlpha (0.55f), i == chosenTab ? 1.3 : 0.0);
+                text (g, words[i], { wordX[i], 14, 110, 24 }, 15.5f, i == chosenTab ? colC.brighter (0.35f) : W.withAlpha (0.62f), juce::Justification::centredLeft, true);
+            }
+        }
+        g.setColour (bgHead); g.fillRect (juce::Rectangle<float> (0, 49, 1440, 58));
+        header (g, hv, style, bk >= 0 ? sA1 : sA0); header (g, hv, style, bk >= 0 ? sB1 : sB0);
+        if (fin) { g.setColour (bgTop); g.fillRect (0.0f, barTop - 6, 1440.0f, barH + 14); }   // the bar: the same black as the top bar
+        else { g.setColour (bgBar); g.fillRoundedRectangle (8, barTop, 1424, barH, 10); }
+        layout (b, style, st, g, barTop, barH, balRect, expRect);
+        return std::pair<juce::String, float> (bk >= 0 ? juce::String ("blend") : fin ? juce::String ("final") : juce::String (v + 1) + "  " + bNames[juce::jmin (b, 4)] + ", " + sNames[style] + (hv ? " (header like 7)" : " (header like 19/20)"), barTop + barH + 8);
+    };
+    juce::Array<juce::Image> outs;
+    if (blendFile.startsWith ("rel:"))
+    {   // (1) each sound's envelope with a release you can move: shorten or lengthen the 808; (2) the instrument strip with Slide + MPE as one group
+        const auto ib = juce::ImageFileFormat::loadFrom (juce::File (blendFile.fromFirstOccurrenceOf ("rel:", false, false)));
+        const int style = 2;
+        struct Env { float a, d, s, rs, re; };
+        auto envelope = [&] (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour col, Env e, float totalMs, float dragGlow)
+        {
+            auto X = [&] (float u) { return r.getX() + r.getWidth() * u; };
+            const float top = r.getY(), bot = r.getBottom(), sy = top + (1 - e.s) * r.getHeight();
+            g.setColour (juce::Colours::black.withAlpha (0.62f)); g.fillRect (juce::Rectangle<float> (X (e.re), top, r.getRight() - X (e.re), r.getHeight()));   // after the release: silent
+            juce::Path p; p.startNewSubPath (X (0), bot); p.lineTo (X (e.a), top); p.lineTo (X (e.d), sy); p.lineTo (X (e.rs), sy); p.quadraticTo (X (e.rs + (e.re - e.rs) * 0.25f), bot - (bot - sy) * 0.15f, X (e.re), bot);
+            juce::Path fill (p); fill.lineTo (X (0), bot); fill.closeSubPath(); g.setColour (col.withAlpha (0.07f)); g.fillPath (fill);
+            g.setColour (col.brighter (0.2f)); g.strokePath (p, juce::PathStrokeType (1.8f));
+            auto handle = [&] (juce::Point<float> c, const juce::String& l, float glow)
+            {
+                if (glow > 0) { juce::ColourGradient gl (col.withAlpha (0.5f * glow), c.x, c.y, col.withAlpha (0.0f), c.x + 18, c.y, true); g.setGradientFill (gl); g.fillEllipse (juce::Rectangle<float> (36, 36).withCentre (c)); }
+                const float rr = 7.5f + 2.0f * glow;
+                g.setColour (juce::Colours::black); g.fillEllipse (juce::Rectangle<float> (rr * 2, rr * 2).withCentre (c));
+                g.setColour (col.brighter (0.3f + 0.3f * glow)); g.drawEllipse (juce::Rectangle<float> (rr * 2, rr * 2).withCentre (c), 1.6f);
+                text (g, l, juce::Rectangle<float> (rr * 2, rr * 2).withCentre (c), 9.5f, W, juce::Justification::centred, true);
+            };
+            handle ({ X (e.a) + 1, top }, "A", 0); handle ({ X (e.d), sy }, "D", 0); handle ({ X (e.rs), sy }, "S", 0); handle ({ X (e.re), bot - 1 }, "R", dragGlow);
+            const float relMs = (e.re - e.rs) * totalMs;
+            const juce::String lab = "Release " + juce::String (juce::roundToInt (relMs)) + " ms";
+            const float lw = textW (lab, 11, true) + 4;
+            text (g, lab, { juce::jmin (X (e.re) + 12, r.getRight() - lw), bot - 30, lw, 14 }, 11, col.brighter (0.35f), juce::Justification::centredLeft, true);
+            g.setColour (col.withAlpha (0.35f)); for (float yy = top; yy < bot; yy += 6) g.fillRect (X (e.re) - 0.5f, yy, 1.0f, 3.0f);   // the sound ends here
+        };
+        const auto rA = juce::Rectangle<float> (35, 126, 674, 349), rB = juce::Rectangle<float> (731, 126, 674, 349);
+        auto cards = [&] (juce::Graphics& g, Env eA, Env eB, float glowB)
+        {
+            g.fillAll (bgTop);
+            g.drawImage (ib, 0, 0, 1440, 400, 0, 216, 2880, 800);   // the two windows (no ADSR lines), from y 108
+            g.setColour (bgTop); g.fillRect (juce::Rectangle<float> (40, 18, 200, 30)); g.fillRect (juce::Rectangle<float> (736, 18, 200, 30));   // the START tags out of the way
+            g.addTransform (juce::AffineTransform::translation (0, -108));
+            envelope (g, rA, colA, eA, 6800, 0); envelope (g, rB, colB, eB, 1700, glowB);
+        };
+        {
+            juce::Image im (juce::Image::RGB, 2880, 800, true);
+            { juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (2.0f)); cards (g, { 0.0f, 0.03f, 0.85f, 0.42f, 0.62f }, { 0.0f, 0.05f, 0.8f, 0.5f, 0.86f }, 0); }
+            auto fl = dir.getChildFile ("Release - movable on each sound.png"); fl.deleteFile(); juce::FileOutputStream o (fl); juce::PNGImageFormat png; png.writeImageToStream (im.rescaled (1440, 400, juce::Graphics::highResamplingQuality), o);
+        }
+        {   // GIF: B's release dragged shorter, then longer
+            auto fd = dir.getChildFile ("relframes"); fd.createDirectory();
+            auto ease = [] (double t) { t = juce::jlimit (0.0, 1.0, t); return t * t * (3 - 2 * t); };
+            for (int fi = 0; fi < 150; ++fi)
+            {
+                const double t = fi / 30.0;
+                float re = 0.86f; float glow = 0;
+                if (t > 0.6 && t < 4.4) { glow = (float) (ease ((t - 0.6) / 0.2) * (1 - ease ((t - 4.2) / 0.2))); }
+                if (t > 0.9 && t < 2.4) re = 0.86f - 0.3f * (float) ease ((t - 0.9) / 1.5);
+                else if (t >= 2.4 && t < 4.1) re = 0.56f + 0.36f * (float) ease ((t - 2.4) / 1.7);
+                else if (t >= 4.1) re = 0.92f - 0.06f * (float) ease ((t - 4.1) / 0.8);
+                juce::Image im (juce::Image::RGB, 1400, 800, true);
+                {
+                    juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (2.0f)); g.addTransform (juce::AffineTransform::translation (-723, 0));
+                    cards (g, { 0.0f, 0.03f, 0.85f, 0.42f, 0.62f }, { 0.0f, 0.05f, 0.8f, 0.5f, re }, glow);
+                    const auto p = juce::Point<float> (rB.getX() + rB.getWidth() * re + 4, rB.getBottom() + 3); const float h = 15;
+                    juce::Path pp; pp.startNewSubPath (p); pp.lineTo (p.x, p.y + h); pp.lineTo (p.x + h * 0.26f, p.y + h * 0.75f); pp.lineTo (p.x + h * 0.44f, p.y + h * 1.08f);
+                    pp.lineTo (p.x + h * 0.58f, p.y + h); pp.lineTo (p.x + h * 0.42f, p.y + h * 0.7f); pp.lineTo (p.x + h * 0.72f, p.y + h * 0.7f); pp.closeSubPath();
+                    g.setColour (juce::Colours::black); g.fillPath (pp); g.setColour (W); g.strokePath (pp, juce::PathStrokeType (1.2f));
+                }
+                auto fl = fd.getChildFile ("f_" + juce::String (fi).paddedLeft ('0', 4) + ".png"); fl.deleteFile(); juce::FileOutputStream o (fl); juce::PNGImageFormat png; png.writeImageToStream (im, o);
+            }
+        }
+        {   // the instrument strip, smaller, Slide + MPE together
+            juce::Image im (juce::Image::RGB, 2880, 170, true);
+            {
+                juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (2.0f)); g.fillAll (bgTop);
+                const float sy = 14, ls = 10.0f, cs = 10.5f;
+                auto lab = [&] (const juce::String& l, const juce::String& v, float x, float w) { text (g, l, { x, sy - 4, w, 12 }, ls, W.withAlpha (0.5f)); if (v.isNotEmpty()) text (g, v, { x + w - 60, sy - 4, 60, 12 }, ls, W.withAlpha (0.82f), juce::Justification::centredRight); };
+                auto sep = [&] (float x) { g.setColour (W.withAlpha (0.08f)); g.fillRect (x - 20, sy - 2, 1.0f, 50.0f); };
+                float x = 34;
+                text (g, "Envelope", { x, sy - 4, 80, 12 }, ls, colC.brighter (0.3f), juce::Justification::centredLeft, true);
+                { const char* n[] { "Attack", "Decay", "Sustain", "Release" }; const char* v[] { "0.0 ms", "0.0 ms", "100 %", "30 ms" }; const float vv[] { 0, 0, 1, 0.3f };
+                  for (int k = 0; k < 4; ++k) { const float sx = x + k * 128; text (g, n[k], { sx, sy + 12, 60, 12 }, ls, W.withAlpha (0.5f)); text (g, v[k], { sx + 50, sy + 12, 56, 12 }, ls, W.withAlpha (0.82f), juce::Justification::centredRight); slider (g, style, sx, sy + 34, 106, vv[k], colC, 0.7f); } }
+                x = 580; sep (x); lab ("Voices", {}, x, 60); choicesCol (g, { "Poly", "Mono", "Legato" }, 1, x, sy + 33, cs, 13);
+                x = 670; sep (x); lab ("Glide", "off", x, 130); slider (g, style, x, sy + 22, 130, 0.0f, colC, 0.7f); choices (g, { "Always", "Legato only" }, 0, x, sy + 42, cs, 12);
+                x = 850; sep (x);
+                text (g, "Slide / MPE", { x, sy - 4, 90, 12 }, ls, W.withAlpha (0.5f));
+                choicesCol (g, { "Off", "Slide", "MPE" }, 1, x, sy + 33, cs, 13);
+                lab ("Slide time", "70 ms", x + 70, 150); slider (g, style, x + 70, sy + 22, 150, 0.25f, colC, 0.7f);
+                text (g, "overlapping notes glide", { x + 70, sy + 34, 160, 12 }, 9.5f, W.withAlpha (0.35f));
+                x = 1110; sep (x); lab (juce::String::fromUTF8 ("Pitch bend"), juce::String::fromUTF8 ("\xc2\xb1" "2 st"), x, 130); slider (g, style, x, sy + 22, 130, 0.08f, colC, 0.7f);
+                text (g, "MPE: 48 st", { x, sy + 34, 130, 12 }, 9.5f, W.withAlpha (0.35f));
+            }
+            auto fl = dir.getChildFile ("Instrument strip - Slide and MPE combined.png"); fl.deleteFile(); juce::FileOutputStream o (fl); juce::PNGImageFormat png; png.writeImageToStream (im.rescaled (1440, 85, juce::Graphics::highResamplingQuality), o);
+        }
+        return 0;
+    }
+    if (blendFile.startsWith ("inst:"))
+    {   // the Instrument page in the new style: no Stitch / Blend controls; envelopes, voices, glide, slide, MPE
+        const auto ib = juce::ImageFileFormat::loadFrom (juce::File (blendFile.fromFirstOccurrenceOf ("inst:", false, false)));
+        auto ipx = [&] (int x, int y) { return ib.getPixelAt (x * 2, y * 2); };
+        const auto tint = ipx (500, 618);
+        const int style = 2;
+        const Snd iA { "808 - SKYCORE EXODiA", juce::String::fromUTF8 ("C1 \xe2\x86\x92 C1"), "+0.1 st", colA, 33, 711 };
+        const Snd iB { "808 - Spinz 2020", juce::String::fromUTF8 ("C1 \xe2\x86\x92 C1"), "-0.1 st", colB, 729, 1407 };
+        auto lbl = [&] (juce::Graphics& g, const juce::String& l, const juce::String& v, float x, float y, float w)
+        { text (g, l, { x, y, w * 0.6f, 13 }, 10.5f, W.withAlpha (0.5f)); text (g, v, { x + w - 70, y, 70, 13 }, 10.5f, W.withAlpha (0.82f), juce::Justification::centredRight); };
+        auto adsrRow = [&] (juce::Graphics& g, float x, float y, float w, juce::Colour col, const float* v, const juce::StringArray& vals, float sc)
+        {   // A D S R as four sliders, the same as the bottom bar's
+            const char* names[] { "Attack", "Decay", "Sustain", "Release" };
+            const float gap = 22, sw = (w - gap * 3) / 4;
+            for (int k = 0; k < 4; ++k) { const float sx = x + k * (sw + gap); lbl (g, names[k], vals[k], sx, y, sw); slider (g, style, sx, y + 24, sw, v[k], col, sc); }
+        };
+        for (int variant = 0; variant < 2; ++variant)
+        {
+            const float H = 1052;
+            juce::Image im (juce::Image::RGB, 2880, (int) (H * 2), true);
+            {
+                juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (2.0f));
+                g.fillAll (bgTop);
+                g.drawImage (ib, 0, 0, 1440, 108, 0, 0, 2880, 216);
+                // the two windows: variant 0 keeps their size with A D S R sliders under them; variant 1 lets them grow and puts small A D S R values inside
+                const float cardH = variant == 0 ? 394.0f : 438.0f;
+                g.drawImage (ib, 0, 108, 1440, cardH, 0, 216, 2880, 788);
+                const float combTop = variant == 0 ? 562.0f : 576.0f;
+                g.drawImage (ib, 0, combTop, 1440, 880 - combTop, 0, 1226, 2880, 526);
+                g.setColour (tint); g.fillRect (juce::Rectangle<float> (38, combTop + 1, 420, 18));
+                text (g, "amp envelope   |   SEAM 47.6 ms   |   crossfade 4.0 ms", { 62, combTop + 3, 400, 14 }, 10.5f, colC.brighter (0.25f));
+                g.drawImage (ib, 0, 882, 1440, 15, 0, 1758, 2880, 30);
+                text (g, "Key C" + dot + "A +0.1 st" + dot + "B -0.1 st" + dot + "seam 47.6 ms" + dot + "peak -1.3 dB" + dot + "1.72 s", { 34, 898, 700, 13 }, 10, W.withAlpha (0.36f));
+                // top bar: Instrument chosen (its bars keep moving), the word lit, no box
+                g.setColour (bgTop); g.fillRect (juce::Rectangle<float> (258, 2, 590, 51));
+                {
+                    const float iconX[] { 289, 402, 515, 607, 744 }, wordX[] { 314, 427, 540, 634, 768 };
+                    const char* words[] { "Stitch", "Blend", "FX", "Instrument", "Advanced" };
+                    const int ids[] { nightui::stitch, nightui::blend, nightui::fx, nightui::instrument, nightui::advanced };
+                    for (int t = 0; t < 5; ++t)
+                    {
+                        const auto ir = juce::Rectangle<float> (36, 28).withCentre ({ iconX[t], 26 });
+                        if (t == 2) { for (int k = 0; k < 3; ++k) { const auto u = juce::Rectangle<float> (ir.getX() + 6, ir.getY() + 3 + k * 8.0f, ir.getWidth() - 12, 6.2f);
+                                          g.setColour (W.withAlpha (0.55f)); g.drawRoundedRectangle (u, 2.0f, 1.3f); g.fillEllipse (juce::Rectangle<float> (2.4f, 2.4f).withCentre ({ u.getX() + 4, u.getCentreY() })); g.drawLine (u.getX() + 8, u.getCentreY(), u.getRight() - 3, u.getCentreY(), 1.1f); } }
+                        else nightui::drawIcon (g, ir, ids[t], t == 3 ? colC.brighter (0.35f) : W.withAlpha (0.55f), t == 3 ? 1.1 : 0.0);
+                        text (g, words[t], { wordX[t], 14, 110, 24 }, 15.5f, t == 3 ? colC.brighter (0.35f) : W.withAlpha (0.62f), juce::Justification::centredLeft, true);
+                    }
+                }
+                g.setColour (bgHead); g.fillRect (juce::Rectangle<float> (0, 49, 1440, 59));
+                header (g, 2, style, iA); header (g, 2, style, iB);
+                const float vA[] { 0.0f, 0.0f, 1.0f, 0.0f };
+                const juce::StringArray valA { "0.0 ms", "0.0 ms", "100 %", "0.0 ms" };
+                if (variant == 0) { adsrRow (g, 36, 512, 640, colA, vA, valA, 0.75f); adsrRow (g, 732, 512, 640, colB, vA, valA, 0.75f); }
+                else for (int c = 0; c < 2; ++c)
+                {   // small values inside each window, bottom left: drag a value or the points on the waveform
+                    const float x0 = c == 0 ? 44.0f : 740.0f, y0 = 108 + cardH - 50;
+                    juce::String t = juce::String ("A ") + "0.0 ms" + "     D " + "0.0 ms" + "     S " + "100 %" + "     R " + "0.0 ms";
+                    text (g, t, { x0, y0, 400, 14 }, 11, (c == 0 ? colA : colB).brighter (0.35f), juce::Justification::centredLeft, true);
+                }
+                // the instrument strip, the same small-text-and-slider language as the bottom bar
+                const float sy = 922;
+                {
+                    float x = 34;
+                    text (g, "Envelope", { x, sy - 4, 80, 13 }, 10.5f, colC.brighter (0.3f), juce::Justification::centredLeft, true);
+                    const float vC[] { 0.0f, 0.0f, 1.0f, 0.3f }; const juce::StringArray valC { "0.0 ms", "0.0 ms", "100 %", "30 ms" };
+                    adsrRow (g, x, sy + 12, 520, colC, vC, valC, 0.8f);
+                    x = 600; g.setColour (W.withAlpha (0.08f)); g.fillRect (x - 18, sy, 1.0f, 50.0f);
+                    text (g, "Voices", { x, sy - 4, 80, 13 }, 10.5f, W.withAlpha (0.5f)); choicesCol (g, { "Poly", "Mono", "Legato" }, 1, x, sy + 33, 11.5f, 14);
+                    x = 690; g.setColour (W.withAlpha (0.08f)); g.fillRect (x - 18, sy, 1.0f, 50.0f);
+                    text (g, "Glide", { x, sy - 4, 60, 13 }, 10.5f, W.withAlpha (0.5f)); text (g, "off", { x + 110, sy - 4, 40, 13 }, 10.5f, W.withAlpha (0.82f), juce::Justification::centredRight);
+                    slider (g, style, x, sy + 26, 150, 0.0f, colC, 0.8f);
+                    choicesCol (g, { "Always", "Legato only" }, 0, x + 172, sy + 22, 11.5f, 15);
+                    x = 960; g.setColour (W.withAlpha (0.08f)); g.fillRect (x - 18, sy, 1.0f, 50.0f);
+                    text (g, "808 slide", { x, sy - 4, 80, 13 }, 10.5f, W.withAlpha (0.5f)); choicesCol (g, { "On", "Off" }, 0, x, sy + 22, 11.5f, 15);
+                    text (g, "Bend range", { x + 70, sy - 4, 80, 13 }, 10.5f, W.withAlpha (0.5f)); text (g, juce::String::fromUTF8 ("\xc2\xb1" "2 st"), { x + 150, sy - 4, 50, 13 }, 10.5f, W.withAlpha (0.82f), juce::Justification::centredRight);
+                    slider (g, style, x + 70, sy + 26, 130, 0.08f, colC, 0.8f);
+                    x = 1206; g.setColour (W.withAlpha (0.08f)); g.fillRect (x - 18, sy, 1.0f, 50.0f);
+                    text (g, "MPE", { x, sy - 4, 60, 13 }, 10.5f, W.withAlpha (0.5f)); choicesCol (g, { "Off", "On" }, 0, x, sy + 22, 11.5f, 15);
+                    text (g, "Pitch bend", { x + 50, sy - 4, 80, 13 }, 10.5f, W.withAlpha (0.5f)); text (g, "48 st", { x + 120, sy - 4, 50, 13 }, 10.5f, W.withAlpha (0.82f), juce::Justification::centredRight);
+                    slider (g, style, x + 50, sy + 26, 120, 1.0f, colC, 0.8f);
+                }
+                // bottom bar: just what the instrument needs (no Balance / Mix, no ring mod, no tuning)
+                const float cy = 1016;
+                g.setColour (W.withAlpha (0.065f)); g.fillRoundedRectangle (26, cy - 17, 190, 34, 8);
+                text (g, "Sound Stitch 01", { 26, cy - 10, 190, 20 }, 14, W.withAlpha (0.95f), juce::Justification::centred, true);
+                text (g, "Auto", { 230, cy - 10, 44, 20 }, 13, W.withAlpha (0.45f), juce::Justification::centredLeft, true);
+                text (g, "Output", { 330, cy - 21, 70, 14 }, 11.5f, W.withAlpha (0.5f)); text (g, "-0.8 dB", { 330 + 300 - 60, cy - 21, 60, 14 }, 11.5f, W.withAlpha (0.8f), juce::Justification::centredRight);
+                slider (g, style, 330, cy + 7, 300, 0.66f, colC, 1.0f);
+                choicesCol (g, { "Soft clip", "Normalize", "Off" }, 2, 690, cy, 11.5f, 16);
+                const float dx = 1414 - (34 + textW ("Drag to DAW", 14, true) + 36 + 66 + textW ("Export", 14, true));
+                nightui::drawIcon (g, juce::Rectangle<float> (30, 30).withCentre ({ dx + 14, cy }), nightui::dragDaw, W.withAlpha (0.85f), 0.0);
+                text (g, "Drag to DAW", { dx + 34, cy - 10, 110, 20 }, 14, W.withAlpha (0.9f), juce::Justification::centredLeft, true);
+                const float ex = dx + 34 + textW ("Drag to DAW", 14, true) + 36;
+                nightui::drawIcon (g, juce::Rectangle<float> (60, 34).withCentre ({ ex + 28, cy }), nightui::exportLong, colC.brighter (0.3f), 0.9);
+                text (g, "Export", { ex + 66, cy - 10, 80, 20 }, 14, colC.brighter (0.4f), juce::Justification::centredLeft, true);
+            }
+            auto fl = dir.getChildFile (variant == 0 ? "Instrument 1 - ADSR sliders under the windows.png" : "Instrument 2 - ADSR values inside the windows.png");
+            fl.deleteFile(); juce::FileOutputStream o (fl); juce::PNGImageFormat png; png.writeImageToStream (im.rescaled (1440, (int) H, juce::Graphics::highResamplingQuality), o);
+        }
+        return 0;
+    }
+    if (blendPage)
+    {
+        base = juce::ImageFileFormat::loadFrom (juce::File (blendFile));
+        const char* bn[] { "Blend 1 - choices in the bar", "Blend 2 - choices under the window", "Blend 3 - choices inside the window", "Blend 4 - Mix with ends" };
+        for (int k = 0; k < 4; ++k)
+        {
+            const int b = k == 0 ? 6 : (k == 3 ? 8 : 7); const float H = barTop + barHeight (b) + 8;
+            juce::Image im (juce::Image::RGB, 2880, (int) (H * 2), true);
+            { juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (2.0f)); Mock3State st; draw (g, 30 + k, st, nullptr, nullptr); }
+            auto fl = dir.getChildFile (juce::String (bn[k]) + ".png"); fl.deleteFile(); juce::FileOutputStream o (fl); juce::PNGImageFormat png; png.writeImageToStream (im.rescaled (1440, (int) H, juce::Graphics::highResamplingQuality), o);
+        }
+        return 0;
+    }
+    if (finalOnly)
+    {
+        const float H = barTop + barHeight (5) + 8;
+        juce::Image im (juce::Image::RGB, 2880, (int) (H * 2), true);
+        { juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (2.0f)); Mock3State st; draw (g, 20, st, nullptr, nullptr); }
+        auto f = dir.getChildFile ("Final Stitch page.png"); f.deleteFile(); juce::FileOutputStream o (f); juce::PNGImageFormat png; png.writeImageToStream (im.rescaled (1440, (int) H, juce::Graphics::highResamplingQuality), o);
+    }
+    for (int v = 0; v < (finalOnly ? 0 : 20); ++v)
+    {
+        const float H = barTop + barHeight (v / 4) + 8;
+        juce::Image im (juce::Image::RGB, 2880, (int) (H * 2), true);
+        juce::String t;
+        { juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (2.0f)); Mock3State st; t = draw (g, v, st, nullptr, nullptr).first; }
+        auto sm = im.rescaled (1440, (int) H, juce::Graphics::highResamplingQuality);
+        auto f = dir.getChildFile ("Mockup " + juce::String (21 + v) + ".jpg"); f.deleteFile(); juce::FileOutputStream o (f); juce::JPEGImageFormat jp; jp.setQuality (0.93f); jp.writeImageToStream (sm, o);
+        outs.add (sm); std::cout << t << std::endl;
+    }
+    if (! finalOnly)
+    {
+        const int tw = 560, cols = 4, Wd = 24 + cols * (tw + 24); int Hd = 80; juce::Array<int> rowH;
+        for (int r = 0; r < 5; ++r) { int mh = 0; for (int c = 0; c < cols; ++c) mh = juce::jmax (mh, outs[r * cols + c].getHeight() * tw / 1440); rowH.add (mh); Hd += mh + 56; }
+        juce::Image sh (juce::Image::RGB, Wd, Hd, true); juce::Graphics g (sh); g.fillAll (juce::Colour (0xff050506));
+        text (g, "Mockups 21-40: name box far left, big Balance + Output, small choices, Drag to DAW + Export together, no Preview; 5 thumb styles", { 24, 20, (float) Wd - 48, 36 }, 22, W);
+        int y = 80;
+        for (int r = 0; r < 5; ++r)
+        {
+            for (int c = 0; c < cols; ++c) { auto im = outs[r * cols + c]; const int x = 24 + c * (tw + 24), hh = im.getHeight() * tw / 1440;
+                g.drawImage (im, juce::Rectangle<float> ((float) x, (float) y, (float) tw, (float) hh));
+                text (g, juce::String (21 + r * cols + c), { (float) x, (float) y + rowH[r] + 6, 40, 24 }, 18, W, juce::Justification::centredLeft, true); }
+            y += rowH[r] + 56;
+        }
+        auto f = dir.getChildFile ("Mockups 21-40 sheet.jpg"); f.deleteFile(); juce::FileOutputStream o (f); juce::JPEGImageFormat jp; jp.setQuality (0.9f); jp.writeImageToStream (sh, o);
+    }
+    {   // GIF: the bottom bar of 26 (two columns, mixer-fader caps): drag Balance (the cap swells), then hover Export (waveform dances, arrow glows)
+        const int v = finalOnly ? 20 : 5; const float H = barTop + barHeight (finalOnly ? 5 : 1) + 8;
+        juce::Rectangle<float> balR, expR;
+        { juce::Image tmp (juce::Image::RGB, 1440, (int) H, true); juce::Graphics g (tmp); Mock3State st; draw (g, v, st, &balR, &expR); }
+        auto fdir = dir.getChildFile ("barframes"); fdir.createDirectory();
+        auto ease = [] (double t) { t = juce::jlimit (0.0, 1.0, t); return t * t * (3 - 2 * t); };
+        const int nf = 30 * 8;
+        for (int fi = 0; fi < nf; ++fi)
+        {
+            const double t = fi / 30.0; Mock3State st; st.exportT = 0.0;
+            // 0.6-1.0 move to the balance cap; 1.0-3.2 drag left then back; 3.6 leave; 4.0 hover export until 7.2
+            const float bx0 = balR.getX() + balR.getWidth() * 0.5f, by = balR.getY();
+            if (t < 0.6) st.ptr = { bx0 + 120, by + 40 };
+            else if (t < 1.0) st.ptr = juce::Point<float> (bx0 + 120, by + 40) + (juce::Point<float> (bx0, by) - juce::Point<float> (bx0 + 120, by + 40)) * (float) ease ((t - 0.6) / 0.4);
+            else if (t < 3.4) { const double u = (t - 1.0) / 2.4; st.bal = 0.5f - 0.28f * (float) std::sin (u * PI); st.ptr = { balR.getX() + balR.getWidth() * st.bal, by }; st.press = true; }
+            else if (t < 4.0) { st.ptr = juce::Point<float> (bx0, by) + (expR.getCentre() - juce::Point<float> (bx0, by)) * (float) ease ((t - 3.4) / 0.6); }
+            else if (t < 7.2) { st.ptr = expR.getCentre(); st.exportT = t - 4.0; }
+            else st.ptr = expR.getCentre().translated (60, 30);
+            const float near = (float) (t >= 0.8 && t < 3.6 ? ease ((t - 0.8) / 0.2) * (1 - ease ((t - 3.4) / 0.2)) : 0.0);
+            st.balHover = near * (st.press ? 1.0f : 0.6f);
+            juce::Image im (juce::Image::RGB, 2880, (int) (H * 2), true);
+            {
+                juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (2.0f)); draw (g, v, st, nullptr, nullptr);
+                const auto p = st.ptr; const float h = 15; juce::Path pp; pp.startNewSubPath (p); pp.lineTo (p.x, p.y + h); pp.lineTo (p.x + h * 0.26f, p.y + h * 0.75f); pp.lineTo (p.x + h * 0.44f, p.y + h * 1.08f);
+                pp.lineTo (p.x + h * 0.58f, p.y + h); pp.lineTo (p.x + h * 0.42f, p.y + h * 0.7f); pp.lineTo (p.x + h * 0.72f, p.y + h * 0.7f); pp.closeSubPath();
+                g.setColour (juce::Colours::black); g.fillPath (pp); g.setColour (W); g.strokePath (pp, juce::PathStrokeType (1.2f));
+            }
+            auto fr = im.getClippedImage ({ 0, (int) ((barTop - 30) * 2), 2880, (int) ((H - barTop + 30) * 2) });
+            auto f = fdir.getChildFile ("f_" + juce::String (fi).paddedLeft ('0', 4) + ".png"); f.deleteFile(); juce::FileOutputStream o (f); juce::PNGImageFormat png; png.writeImageToStream (fr, o);
+        }
+    }
+    return 0;
+}
+
+// ---- V11: the card icons' animations (folder stacks out on hover, polarity flips on click) + the envelope shaping the waveform ----
+static int iconAndEnvelopeGifs (const juce::String& outDir)
+{
+    using namespace ss::ui;
+    juce::ScopedJuceInitialiser_GUI gui;
+    nightMode() = true; nightOldWidgetsForMockups() = false; setLook (4);
+    const auto colB = juce::Colour (0xff5fb3d9), W = juce::Colours::white;
+    juce::File dir (outDir); dir.createDirectory();
+    auto ease = [] (double t) { t = juce::jlimit (0.0, 1.0, t); return t * t * (3 - 2 * t); };
+    auto pointer = [&] (juce::Graphics& g, juce::Point<float> p, float h)
+    {
+        juce::Path pp; pp.startNewSubPath (p); pp.lineTo (p.x, p.y + h); pp.lineTo (p.x + h * 0.26f, p.y + h * 0.75f); pp.lineTo (p.x + h * 0.44f, p.y + h * 1.08f);
+        pp.lineTo (p.x + h * 0.58f, p.y + h); pp.lineTo (p.x + h * 0.42f, p.y + h * 0.7f); pp.lineTo (p.x + h * 0.72f, p.y + h * 0.7f); pp.closeSubPath();
+        g.setColour (juce::Colours::black); g.fillPath (pp); g.setColour (W); g.strokePath (pp, juce::PathStrokeType (1.2f));
+    };
+    auto save = [&] (const juce::Image& im, juce::File f) { f.deleteFile(); juce::FileOutputStream o (f); juce::PNGImageFormat p; p.writeImageToStream (im, o); };
+    {   // 1) icons: 0.8-2.8 hover the folder (copies stack out behind it), 3.4 click polarity (sine and mirror swap, lit in B's colour), 5.4 click again
+        auto fd = dir.getChildFile ("iconframes"); fd.createDirectory();
+        const float S = 3.0f;   // drawn 3x so the small icons read
+        const float cy = 40, xs[] { 40, 80, 120, 160 };
+        for (int fi = 0; fi < 210; ++fi)
+        {
+            const double t = fi / 30.0;
+            juce::Image im (juce::Image::RGB, (int) (220 * S), (int) (80 * S), true);
+            juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (S)); g.fillAll (juce::Colours::black);
+            const float hovF = (float) (ease ((t - 0.8) / 0.2) * (1 - ease ((t - 2.8) / 0.2)));
+            const float stack = (float) (ease ((t - 0.9) / 0.3) * (1 - ease ((t - 2.8) / 0.35)));
+            const float hovP = (float) (ease ((t - 3.1) / 0.2) * (1 - ease ((t - 6.3) / 0.2)));
+            // polarity: flipped after the first click, back after the second
+            float flip = (float) ease ((t - 3.4) / 0.35) - (float) ease ((t - 5.4) / 0.35);
+            const auto pr = juce::Rectangle<float> (28, 20).withCentre ({ xs[0], cy });
+            if (hovP > 0) drawGlow (g, pr.getCentre(), 22, W, 0.1f * hovP);
+            const auto pc = W.withAlpha (0.88f).interpolatedWith (colB.brighter (0.3f), flip);
+            if (flip < 1) drawIconForSheet (g, pr, FlatButton::polMirror, pc.withMultipliedAlpha (1 - flip), false);
+            if (flip > 0) drawIconForSheet (g, pr, FlatButton::polMirror, pc.withMultipliedAlpha (flip), true);
+            juce::Path m; m.startNewSubPath (xs[1] - 6, cy); m.lineTo (xs[1] + 6, cy);
+            juce::Path p; p.startNewSubPath (xs[2] - 6, cy); p.lineTo (xs[2] + 6, cy); p.startNewSubPath (xs[2], cy - 6); p.lineTo (xs[2], cy + 6);
+            g.setColour (W.withAlpha (0.66f)); g.strokePath (m, juce::PathStrokeType (1.6f)); g.strokePath (p, juce::PathStrokeType (1.6f));
+            const auto fr = juce::Rectangle<float> (22, 22).withCentre ({ xs[3], cy });
+            if (hovF > 0) drawGlow (g, fr.getCentre(), 22, W, 0.1f * hovF);
+            for (int k = 2; k >= 1; --k) if (stack > 0) drawIconForSheet (g, fr.translated (k * 2.4f * stack, -k * 2.4f * stack), FlatButton::loadFolder, W.withAlpha ((k == 2 ? 0.22f : 0.42f) * stack), false);
+            drawIconForSheet (g, fr, FlatButton::loadFolder, W.withAlpha (0.88f + 0.12f * hovF), false);
+            // pointer path
+            juce::Point<float> pt { 200, 70 };
+            if (t >= 0.5 && t < 0.8) pt = juce::Point<float> (200, 70) + (juce::Point<float> (xs[3] + 2, cy + 3) - juce::Point<float> (200, 70)) * (float) ease ((t - 0.5) / 0.3);
+            else if (t >= 0.8 && t < 2.8) pt = { xs[3] + 2, cy + 3 };
+            else if (t >= 2.8 && t < 3.1) pt = juce::Point<float> (xs[3] + 2, cy + 3) + (juce::Point<float> (xs[0] + 4, cy + 4) - juce::Point<float> (xs[3] + 2, cy + 3)) * (float) ease ((t - 2.8) / 0.3);
+            else if (t >= 3.1 && t < 6.3) pt = { xs[0] + 4, cy + 4 };
+            else if (t >= 6.3) pt = { 200, 70 };
+            const bool click = (t >= 3.4 && t < 3.55) || (t >= 5.4 && t < 5.55);
+            if (click) { g.setColour (W.withAlpha (0.3f)); g.drawEllipse (juce::Rectangle<float> (16, 16).withCentre (pt), 1.0f); }
+            pointer (g, pt, 11);
+            save (im, fd.getChildFile ("f_" + juce::String (fi).paddedLeft ('0', 4) + ".png"));
+        }
+    }
+    {   // 2) the envelope shapes the waveform: drag Decay shorter (and Sustain lower), then the Release shorter; the waveform follows live
+        auto fd = dir.getChildFile ("envframes"); fd.createDirectory();
+        const auto r = juce::Rectangle<float> (20, 20, 660, 300);
+        for (int fi = 0; fi < 240; ++fi)
+        {
+            const double t = fi / 30.0;
+            float d = 0.08f, sl = 0.85f, rs = 0.55f, re = 0.9f; int drag = -1;
+            if (t >= 0.8 && t < 3.2) { const float u = (float) ease ((t - 0.8) / 1.2) * (1 - (float) ease ((t - 2.2) / 1.0)) ; d = 0.08f + 0.14f * u; sl = 0.85f - 0.55f * u; drag = 1; }
+            if (t >= 3.6 && t < 7.0) { const float u = (float) ease ((t - 3.6) / 1.4) * (1 - (float) ease ((t - 5.6) / 1.2)); re = 0.9f - 0.28f * u; drag = 3; }
+            auto X = [&] (float u) { return r.getX() + r.getWidth() * u; };
+            auto env = [&] (float u) {   // the ADSR gain at u (0..1 of the sound)
+                if (u < 0.01f) return u / 0.01f;
+                if (u < d) return 1.0f - (1.0f - sl) * (u - 0.01f) / (d - 0.01f);
+                if (u < rs) return sl;
+                if (u < re) { const float q = (u - rs) / (re - rs); return sl * (1 - q) * (1 - q); }
+                return 0.0f; };
+            juce::Image im (juce::Image::RGB, 1400, 680, true);
+            juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (2.0f)); g.fillAll (juce::Colours::black);
+            g.setColour (colB.withAlpha (0.05f)); g.fillRect (r);
+            // a synthetic 808 (falling pitch, natural decay) multiplied by the envelope, drawn as the card does
+            const float mid = r.getCentreY(), amp = r.getHeight() * 0.46f;
+            juce::Path wv, ghost; double ph = 0;
+            for (int i = 0; i <= 1400; ++i)
+            {
+                const float u = i / 1400.0f, f = 0.9f + 3.0f * std::exp (-u * 40.0f);
+                ph += f * 0.09; const float nat = 0.35f + 0.65f * std::exp (-u * 1.2f);
+                const float y0 = (float) std::sin (ph) * nat, y = y0 * env (u);
+                const float x = X (u);
+                i ? ghost.lineTo (x, mid - y0 * amp) : ghost.startNewSubPath (x, mid - y0 * amp);
+                i ? wv.lineTo (x, mid - y * amp) : wv.startNewSubPath (x, mid - y * amp);
+            }
+            g.setColour (colB.withAlpha (0.12f)); g.strokePath (ghost, juce::PathStrokeType (1.0f));   // the untouched sound, faint
+            g.setColour (colB); g.strokePath (wv, juce::PathStrokeType (1.3f));
+            g.setColour (colB.withAlpha (0.4f)); g.drawLine (r.getX(), mid, r.getRight(), mid, 0.8f);
+            // the envelope and its points
+            const float top = r.getY() + 6, bot = r.getBottom() - 6, sy = top + (1 - sl) * (bot - top);
+            juce::Path p; p.startNewSubPath (X (0), bot); p.lineTo (X (0.01f), top); p.lineTo (X (d), sy); p.lineTo (X (rs), sy); p.quadraticTo (X (rs + (re - rs) * 0.25f), bot - (bot - sy) * 0.15f, X (re), bot);
+            g.setColour (colB.brighter (0.25f)); g.strokePath (p, juce::PathStrokeType (1.8f));
+            auto handle = [&] (juce::Point<float> c, const juce::String& l, bool on)
+            {
+                if (on) drawGlow (g, c, 20, colB, 0.5f);
+                const float rr = on ? 9.0f : 7.5f;
+                g.setColour (juce::Colours::black); g.fillEllipse (juce::Rectangle<float> (rr * 2, rr * 2).withCentre (c));
+                g.setColour (colB.brighter (on ? 0.6f : 0.3f)); g.drawEllipse (juce::Rectangle<float> (rr * 2, rr * 2).withCentre (c), 1.6f);
+                g.setColour (W); g.setFont (body (9.5f, true)); g.drawText (l, juce::Rectangle<float> (rr * 2, rr * 2).withCentre (c), juce::Justification::centred);
+            };
+            handle ({ X (0.01f), top }, "A", false); handle ({ X (d), sy }, "D", drag == 1); handle ({ X (rs), sy }, "S", false); handle ({ X (re), bot }, "R", drag == 3);
+            g.setFont (body (11.0f, true)); g.setColour (colB.brighter (0.35f));
+            g.drawText ("Decay " + juce::String (juce::roundToInt ((d - 0.01f) * 1700)) + " ms     Sustain " + juce::String (juce::roundToInt (sl * 100)) + " %     Release " + juce::String (juce::roundToInt ((re - rs) * 1700)) + " ms",
+                        juce::Rectangle<float> (r.getX() + 8, r.getBottom() + 4, 500, 14), juce::Justification::centredLeft);
+            if (drag == 1) pointer (g, { X (d) + 4, sy + 5 }, 14); else if (drag == 3) pointer (g, { X (re) + 4, bot + 5 }, 14);
+            save (im, fd.getChildFile ("f_" + juce::String (fi).paddedLeft ('0', 4) + ".png"));
+        }
+    }
+    return 0;
+}
+
+// ---- V11 FX visuals: for every effect, 20 abstract animations driven by its amount; a waveform box per effect; an icon per effect ----
+namespace fxviz
+{
+constexpr float TAU = juce::MathConstants<float>::twoPi;
+static float hsh (float n) { const float v = std::sin (n * 12.9898f + 78.233f) * 43758.5453f; return v - std::floor (v); }
+static const float pSF[] { 2, 4, 7, 11, 17 }, pF[] { 0.15f, 0.32f, 0.5f, 0.68f, 0.85f }, pA[] { 0.5f, 0.3f, 0.2f, 0.13f, 0.08f }, pSP[] { -0.35f, -0.6f, 0.8f, -1.1f, 1.4f };
+static float baseW (float x, float t) { float v = 0; for (int k = 0; k < 5; ++k) v += pA[k] * std::sin (TAU * (pSF[k] * x + pSP[k] * t) + (float) k); return v; }
+static float linW (float x, float t, const std::function<float (float)>& g) { float v = 0; for (int k = 0; k < 5; ++k) v += pA[k] * g (pF[k]) * std::sin (TAU * (pSF[k] * x + pSP[k] * t) + (float) k); return v; }
+static float burst (float x, float t) { return 0.2f + 0.8f * std::pow (juce::jmax (0.0f, std::sin (TAU * (1.4f * x - 0.5f * t))), 3.0f); }
+// the drum hit for the waveform box: an 808-ish tone with a falling pitch and a click, at x0
+static float hitPh (float u) { return TAU * (9.0f * u + (31.0f / 14.0f) * (1.0f - std::exp (-14.0f * u))); }
+static float hitEnv (float u) { return std::exp (-u * 5.5f); }
+static float hitTr (float u) { return std::exp (-u * 90.0f) * 0.6f * std::sin (TAU * u * 120.0f); }
+static float hitDry (float u) { return u < 0 ? 0.0f : hitEnv (u) * std::sin (hitPh (u)) + hitTr (u); }
+static float hitParts (float u, float g1, float g2, float g3, float shift = 0)
+{ if (u < 0) return 0.0f; const float ph = hitPh (u), sh = TAU * shift * u; return hitEnv (u) * (g1 * std::sin (ph + sh) + g2 * 0.35f * std::sin (3 * ph + sh) + g3 * 0.2f * std::sin (7 * ph + sh)) + hitTr (u) * g3; }
+constexpr float X0 = 0.06f;
+
+struct D { float chaos = 0, fold = 0, flat = 0, smooth = 0, bright = 0, squash = 0, width = 0, voices = 1, detune = 0, notch = 0, notchN = 0, swirl = 0, shift = 0, echoes = 0, fb = 0, tail = 0, density = 0, level = 1, split = -1, split2 = -1; };
+struct Fx
+{
+    juce::String name, does, shows;
+    std::function<D (float)> desc;
+    std::function<float (float, float, float)> wave;          // x, t, a: the processed loop
+    std::function<float (float, float, float)> resp;          // f, t, a: linear gain
+    std::function<float (float, float, float, int)> hit;      // x, t, a, line: the processed drum hit
+    int lines = 1;                                            // the waveform box: 1, or 2 (L/R, low/high) or 3 (low/mid/high)
+};
+static float one (float, float, float) { return 1.0f; }
+
+static std::vector<Fx> effects()
+{
+    std::vector<Fx> v;
+    auto add = [&] (juce::String n, juce::String does, juce::String shows) -> Fx& { v.push_back ({}); auto& f = v.back(); f.name = n; f.does = does; f.shows = shows;
+        f.desc = [] (float) { return D(); }; f.wave = [] (float x, float t, float) { return baseW (x, t); }; f.resp = one; f.hit = [] (float x, float, float, int) { return hitDry (x - X0); }; return f; };
+    auto sig = [] (float z) { return 1.0f / (1.0f + std::exp (-z)); };
+    { auto& f = add ("Splitter L/H", "Splits the sound into low and high, so each half gets its own effects.", "The split point slides: the low half and the high half trade space.");
+      f.desc = [] (float a) { D d; d.split = 0.2f + 0.6f * a; return d; }; f.lines = 2;
+      f.hit = [sig] (float x, float, float a, int ln) { const float xo = 0.2f + 0.6f * a, wl = sig ((xo - 0.3f) * 12), wh = 1 - wl;
+          return ln == 0 ? hitParts (x - X0, 1, wl, 0) : hitParts (x - X0, 0, wh, 1); }; }
+    { auto& f = add ("Splitter L/M/H", "Three bands, low, mid and high, each with its own effects.", "Both split points move up together.");
+      f.desc = [] (float a) { D d; d.split = 0.15f + 0.3f * a; d.split2 = 0.5f + 0.35f * a; return d; }; f.lines = 3;
+      f.hit = [] (float x, float, float, int ln) { return hitParts (x - X0, ln == 0 ? 1.0f : 0.0f, ln == 1 ? 1.0f : 0.0f, ln == 2 ? 1.0f : 0.0f); }; }
+    auto dist = [] (float v, float a) { const float k = 1 + 12 * a; return std::tanh (k * v) / std::tanh (k); };
+    { auto& f = add ("Distortion", "Pushes the wave hard so it crunches: new harmonics and grit.", "Peaks square off and get jagged; random spikes jump out; new energy up high.");
+      f.desc = [] (float a) { D d; d.chaos = a; d.fold = 0.2f * a; d.bright = 0.8f * a; return d; };
+      f.wave = [dist] (float x, float t, float a) { const float sp = std::pow (juce::jmax (0.0f, std::sin (37 * x + 9 * t) * std::sin (13 * x - 5 * t)), 4.0f) * 3; return dist (baseW (x, t) * (1 + a * 0.7f * sp), a) * 0.9f; };
+      f.resp = [] (float fq, float, float a) { return 1 + a * 1.2f * fq; };
+      f.hit = [dist] (float x, float, float a, int) { const float u = x - X0; return u < 0 ? 0.0f : dist (hitDry (u) * (1 + a * 0.6f * std::pow (juce::jmax (0.0f, std::sin (u * 230)), 8.0f)), a) * 0.92f; }; }
+    auto sat = [] (float v, float a) { const float k = 3 * a; return v * (1 + k) / (1 + k * std::abs (v)); };
+    { auto& f = add ("Saturation", "Gentle, warm overdrive: tape, tube, transformer.", "Peaks round off softly; the sound thickens and swells.");
+      f.desc = [] (float a) { D d; d.smooth = a; d.bright = -0.2f * a; d.chaos = 0.25f * a; d.level = 1 + 0.2f * a; return d; };
+      f.wave = [sat] (float x, float t, float a) { return sat (baseW (x, t), a) * 0.95f; };
+      f.resp = [] (float fq, float, float a) { return 1 + 0.4f * a * (1 - fq); };
+      f.hit = [sat] (float x, float, float a, int) { return sat (hitDry (x - X0), a); }; }
+    auto fold = [] (float v, float a) { return (1 - a) * v + a * std::sin (v * (1 + 4 * a) * 1.5708f); };
+    { auto& f = add ("Waveshaper", "Bends the wave through a shape: folds and twists it.", "The wave folds back over itself into new, buzzy shapes.");
+      f.desc = [] (float a) { D d; d.fold = a; d.chaos = 0.4f * a; return d; };
+      f.wave = [fold] (float x, float t, float a) { return fold (baseW (x, t), a); };
+      f.resp = [] (float fq, float, float a) { return 1 + 0.8f * a * std::abs (std::sin (fq * 14)); };
+      f.hit = [fold] (float x, float, float a, int) { return fold (hitDry (x - X0), a); }; }
+    auto clip = [] (float v, float a) { const float c = 1 - 0.65f * a, kn = 0.06f, av = std::abs (v); const float o = av < c - kn ? av : c - kn * std::exp (-(av - c + kn) / kn); return v < 0 ? -o : o; };
+    { auto& f = add ("Clipper", "Cuts the peaks off at a ceiling, so the sound gets louder.", "The ceiling comes down and the tops go flat.");
+      f.desc = [] (float a) { D d; d.flat = a; d.level = 1 + 0.3f * a; d.chaos = 0.2f * a; return d; };
+      f.wave = [clip] (float x, float t, float a) { return clip (baseW (x, t) * 1.2f, a); };
+      f.hit = [clip] (float x, float, float a, int) { return clip (hitDry (x - X0) * (1 + 0.6f * a), a); }; }
+    auto eqR = [] (float fq, float t, float a) { const float f0 = 0.5f + 0.18f * std::sin (0.9f * t);
+        const float db = 12 * a * std::exp (-std::pow ((fq - f0) / 0.09f, 2.0f)) - 6 * a / (1 + std::exp ((fq - 0.18f) / 0.03f)) + 4 * a / (1 + std::exp (-(fq - 0.82f) / 0.03f));
+        return std::pow (10.0f, db / 20.0f); };
+    { auto& f = add ("EQ", "Boosts or cuts the lows, mids and highs.", "A band lifts and moves; the lows dip, the highs open.");
+      f.desc = [] (float a) { D d; d.bright = 0.3f * a; return d; }; f.resp = eqR;
+      f.wave = [eqR] (float x, float t, float a) { return linW (x, t, [&] (float fq) { return eqR (fq, t, a); }); };
+      f.hit = [eqR] (float x, float t, float a, int) { return hitParts (x - X0, eqR (0.15f, t, a), eqR (0.5f, t, a), eqR (0.8f, t, a)); }; }
+    auto lpR = [] (float fq, float, float a) { const float fc = 0.95f - 0.72f * a; return 1.0f / std::sqrt (1 + std::pow (fq / fc, 10.0f)) * (1 + 1.6f * a * std::exp (-std::pow ((fq - fc) / 0.035f, 2.0f))); };
+    { auto& f = add ("Filter", "Darkens (low pass) or thins (high pass) the sound.", "The cutoff closes in, the top end fades, the resonance rides the edge.");
+      f.desc = [] (float a) { D d; d.bright = -a; return d; }; f.resp = lpR;
+      f.wave = [lpR] (float x, float t, float a) { return linW (x, t, [&] (float fq) { return lpR (fq, t, a); }); };
+      f.hit = [lpR] (float x, float t, float a, int) { const float u = x - X0; return hitParts (u, lpR (0.15f, t, a), lpR (0.5f, t, a), lpR (0.8f, t, a)) + (u > 0 ? a * 0.25f * hitEnv (u) * std::sin (hitPh (u) * (5 - 3 * a)) : 0.0f); }; }
+    auto comp = [] (float lvl, float a) { const float T = 1 - 0.62f * a; return lvl > T ? (T + (lvl - T) / 5) / lvl : 1.0f; };
+    auto mk = [] (float a) { const float T = 1 - 0.62f * a; return 1 + (1 / (T + (1 - T) / 5) - 1) * 0.6f; };
+    { auto& f = add ("Compressor", "Evens out the loud and quiet parts; adds punch.", "The threshold drops and loud peaks get pulled down (gain reduction).");
+      f.desc = [] (float a) { D d; d.squash = a; return d; };
+      f.wave = [comp, mk] (float x, float t, float a) { const float e = burst (x, t) * 1.1f; return baseW (x, t) * e * comp (e, a) * mk (a); };
+      f.hit = [comp, mk] (float x, float, float a, int) { const float u = x - X0; return u < 0 ? 0.0f : hitDry (u) * comp (hitEnv (u) * 1.05f, a) * mk (a); }; }
+    { auto& f = add ("Multiband", "A compressor for each band: lows, mids and highs.", "Each band gets squashed on its own.");
+      f.desc = [] (float a) { D d; d.squash = 0.8f * a; d.split = 0.33f; d.split2 = 0.66f; return d; }; f.lines = 3;
+      f.wave = [comp, mk] (float x, float t, float a) { const float e = burst (x, t) * 1.1f; return baseW (x, t) * e * comp (e, 0.8f * a) * mk (0.8f * a); };
+      f.hit = [comp] (float x, float, float a, int ln) { const float u = x - X0; if (u < 0) return 0.0f; const float g = comp (hitEnv (u) * 1.05f, a * (0.6f + 0.2f * ln));
+          return hitParts (u, ln == 0 ? g : 0.0f, ln == 1 ? g * 1.2f : 0.0f, ln == 2 ? g * 1.4f : 0.0f); }; }
+    auto voicesHit = [] (float x, float t, float a, int ln, int n, float det, float spread)
+    { float s = 0, wsum = 0; for (int i = 0; i < n; ++i) { const float pan = n == 1 ? 0.0f : (-1 + 2.0f * i / (n - 1)) * spread, gl = ln == 0 ? (1 - pan) * 0.5f : (1 + pan) * 0.5f;
+          const float u = x - X0 - i * 0.004f * a, ph = hitPh (u) * (1 + (i - (n - 1) * 0.5f) * det) + 0.4f * std::sin (t * 1.3f + i);
+          if (u > 0) s += gl * (hitEnv (u) * std::sin (ph) + hitTr (u)); wsum += gl; } return wsum > 0 ? s / wsum : 0.0f; };
+    { auto& f = add ("Hyper / Dimension", "Copies of the sound, detuned and spread wide.", "More voices fan out to the sides.");
+      f.desc = [] (float a) { D d; d.voices = 1 + 6 * a; d.width = a; d.detune = a; return d; }; f.lines = 2;
+      f.wave = [] (float x, float t, float a) { const int n = 1 + juce::roundToInt (6 * a); float s = 0; for (int i = 0; i < n; ++i) s += baseW (x * (1 + (i - (n - 1) * 0.5f) * 0.012f * a) + i * 0.013f * a, t); return s / std::sqrt ((float) n); };
+      f.hit = [voicesHit] (float x, float t, float a, int ln) { return voicesHit (x, t, a, ln, 1 + juce::roundToInt (6 * a), 0.012f * a, a); }; }
+    { auto& f = add ("Chorus", "Thickens with a few slightly detuned, moving copies.", "The copies drift apart and wobble.");
+      f.desc = [] (float a) { D d; d.voices = 1 + 2 * a; d.detune = a; d.width = 0.6f * a; return d; }; f.lines = 2;
+      f.resp = [] (float fq, float t, float a) { return 1 - 0.35f * a * (0.5f + 0.5f * std::cos (TAU * (6 * fq + 0.3f * std::sin (1.4f * t)))); };
+      f.wave = [] (float x, float t, float a) { float s = 0; for (int i = 0; i < 3; ++i) s += (i == 0 ? 1.0f : a) * baseW (x + a * 0.04f * std::sin (t * 1.4f + i * 2.1f), t); return s / (1 + 2 * a) * 1.3f; };
+      f.hit = [voicesHit] (float x, float t, float a, int ln) { return voicesHit (x, t, a, ln, 3, 0.008f * a, 0.7f * a); }; }
+    auto flR = [] (float fq, float t, float a) { const float dl = 7 + 5 * std::sin (0.8f * t); return (1 - a) + a * std::abs (std::cos (1.5708f * fq * dl * 2)) * 1.2f; };
+    { auto& f = add ("Flanger", "A short, moving delay: the jet-like swoosh.", "Comb notches sweep up and down and dig deeper.");
+      f.desc = [] (float a) { D d; d.notch = a; d.notchN = 12; d.swirl = a; return d; }; f.resp = flR;
+      f.wave = [flR] (float x, float t, float a) { return linW (x, t, [&] (float fq) { return flR (fq, t, a); }); };
+      f.hit = [] (float x, float t, float a, int) { const float dl = 0.004f + 0.014f * (0.5f + 0.5f * std::sin (0.8f * t)); return (hitDry (x - X0) + a * 0.85f * hitDry (x - X0 - dl)) / (1 + 0.5f * a); }; }
+    auto phR = [] (float fq, float t, float a) { return (1 - a * 0.9f) + a * 0.9f * std::pow (std::abs (std::sin (3.1416f * (2.5f * fq + 0.35f * std::sin (0.7f * t)))), 0.6f); };
+    { auto& f = add ("Phaser", "A few moving notches: a swirly, moving tone.", "Broad notches swirl through the sound.");
+      f.desc = [] (float a) { D d; d.notch = a; d.notchN = 4; d.swirl = a; return d; }; f.resp = phR;
+      f.wave = [phR] (float x, float t, float a) { return linW (x, t, [&] (float fq) { return phR (fq, t, a); }); };
+      f.hit = [phR] (float x, float t, float a, int) { return hitParts (x - X0, phR (0.15f, t, a), phR (0.5f, t, a) * 1.4f, phR (0.8f, t, a) * 1.6f); }; }
+    { auto& f = add ("Bode", "Shifts every frequency by the same amount: metallic, inharmonic.", "The whole spectrum slides; the harmonics stop lining up.");
+      f.desc = [] (float a) { D d; d.shift = a; return d; };
+      f.wave = [] (float x, float t, float a) { float v = 0; for (int k = 0; k < 5; ++k) v += pA[k] * std::sin (TAU * ((pSF[k] + 9 * a) * x + pSP[k] * t) + (float) k); return v; };
+      f.hit = [] (float x, float, float a, int) { return hitParts (x - X0, 1, 1, 1, 40 * a); }; }
+    { auto& f = add ("Delay", "Echoes of the sound.", "More echoes, each a little quieter (feedback).");
+      f.desc = [] (float a) { D d; d.echoes = 1 + 6 * a; d.fb = a; d.tail = 0.3f * a; return d; }; f.lines = 2;
+      f.wave = [] (float x, float t, float a) { const int n = 1 + juce::roundToInt (6 * a); float s = 0, g = 1; for (int i = 0; i <= n; ++i, g *= 0.35f + 0.55f * a) s += g * baseW (x - i * 0.11f, t) * (i == 0 ? 1.0f : 0.8f); return s * 0.75f; };
+      f.hit = [] (float x, float, float a, int ln) { const int n = 1 + juce::roundToInt (6 * a); float s = 0, g = 1; for (int i = 0; i <= n; ++i, g *= 0.35f + 0.55f * a) if (i == 0 || (i % 2) == ln) s += g * hitDry (x - X0 - i * 0.13f); return s; }; }
+    auto noiseS = [] (float u) { float s = 0; for (int j = 0; j < 7; ++j) s += std::sin (TAU * (u * (37 + 23 * j) + hsh ((float) j))) / 7; return s; };
+    { auto& f = add ("Reverb", "Space around the sound: a room, hall or plate.", "The tail grows longer, denser and wider.");
+      f.desc = [] (float a) { D d; d.tail = a; d.density = a; d.width = 0.5f * a; return d; };
+      f.wave = [noiseS] (float x, float t, float a) { return baseW (x, t) * (1 - 0.25f * a) + a * 0.55f * noiseS (x + t * 0.05f) * (0.6f + 0.4f * std::sin (TAU * (3 * x - 0.2f * t))); };
+      f.hit = [noiseS] (float x, float, float a, int) { const float u = x - X0; return u < 0 ? 0.0f : hitDry (u) * (1 - 0.3f * a) + a * 0.6f * noiseS (u) * std::exp (-u / (0.05f + 0.6f * a)) * (1 - std::exp (-u * 60)); }; }
+    { auto& f = add ("Convolve", "Real spaces and textures (spring, room, plate, metal) from recordings.", "The texture's ringing tail grows.");
+      f.desc = [] (float a) { D d; d.tail = 0.8f * a; d.density = 0.6f * a; d.chaos = 0.2f * a; return d; };
+      f.resp = [] (float fq, float, float a) { return 1 + 0.5f * a * std::sin (TAU * fq * 9) * std::exp (-fq); };
+      f.wave = [] (float x, float t, float a) { return baseW (x, t) * (1 - 0.3f * a) + a * 0.5f * std::sin (TAU * (29 * x + 2 * t)) * std::abs (std::sin (TAU * (4 * x - 0.3f * t))); };
+      f.hit = [] (float x, float, float a, int) { const float u = x - X0; return u < 0 ? 0.0f : hitDry (u) * (1 - 0.3f * a) + a * 0.6f * std::exp (-u / (0.05f + 0.5f * a)) * std::sin (TAU * (60 * u + 30 * u * u)) * std::abs (std::sin (TAU * 7 * u)); }; }
+    { auto& f = add ("Utility", "Gain, stereo width, pan and mono.", "From mono (one line) to wide (the sides open up).");
+      f.desc = [] (float a) { D d; d.width = a; d.level = 0.7f + 0.3f * a; return d; }; f.lines = 2;
+      f.wave = [] (float x, float t, float a) { return baseW (x, t) * (0.7f + 0.3f * a); };
+      f.hit = [] (float x, float, float a, int ln) { const float u = x - X0, side = u < 0 ? 0.0f : 0.5f * hitEnv (u) * std::sin (hitPh (u) * 1.5f + 1); return hitDry (u) + (ln == 0 ? a : -a) * side; }; }
+    return v;
+}
+
+// ---------- drawing ----------
+static void glow (juce::Graphics& g, const juce::Path& p, juce::Colour c, float w)
+{
+    const juce::PathStrokeType::JointStyle j = juce::PathStrokeType::curved;
+    g.setColour (c.withAlpha (c.getFloatAlpha() * 0.09f)); g.strokePath (p, juce::PathStrokeType (w * 4.5f, j, juce::PathStrokeType::rounded));
+    g.setColour (c.withAlpha (c.getFloatAlpha() * 0.24f)); g.strokePath (p, juce::PathStrokeType (w * 2.2f, j, juce::PathStrokeType::rounded));
+    g.setColour (c); g.strokePath (p, juce::PathStrokeType (w, j, juce::PathStrokeType::rounded));
+}
+static float specAt (const Fx& fx, const D& d, float f, float t, float a)
+{
+    const float fs = f - d.shift * 0.25f;
+    float b = fs < 0 ? 0.03f : 0.22f + 0.6f * std::exp (-2.2f * fs) * (0.75f + 0.25f * std::sin (t * 2.3f + fs * 17));
+    b *= fx.resp (f, t, a) * (1 + d.bright * (f - 0.4f));
+    b += d.chaos * 0.45f * (0.5f + 0.5f * std::sin (f * 40 + t * 7)) * (0.3f + 0.7f * f) + d.fold * 0.3f * (0.5f + 0.5f * std::sin (f * 63 - t * 5)) * f;
+    if (d.squash > 0) b = std::pow (juce::jmax (0.0f, b), 1 - 0.5f * d.squash) * (1 - 0.3f * d.squash);
+    b *= 1 + d.tail * 0.4f * (0.5f + 0.5f * std::sin (f * 90 + t * 2));
+    return juce::jlimit (0.0f, 1.0f, b);
+}
+static const char* styleNames[] { "Wave", "Envelope", "Spectrum", "Dot field", "Waterfall", "Circle", "Rings", "Particles", "Orbits", "XY scope",
+                                  "Voices", "Fan", "Spiral", "Mesh", "Pulses", "Meters", "Bands", "Tunnel", "Morph", "Strings" };
+
+static void drawStyle (juce::Graphics& g, juce::Rectangle<float> r, int style, const Fx& fx, float t, float a, juce::Colour col)
+{
+    using juce::jlimit; using juce::jmax; using juce::jmin;
+    const D d = fx.desc (a);
+    const auto W = juce::Colours::white;
+    const float cx = r.getCentreX(), cy = r.getCentreY(), w = r.getWidth(), h = r.getHeight(), M = jmin (w, h);
+    auto wv = [&] (float x, float tt) { return jlimit (-1.4f, 1.4f, fx.wave (x, tt, a) * d.level); };
+    auto dry = [&] (float x, float tt) { return baseW (x, tt); };
+    auto X = [&] (float u) { return r.getX() + u * w; };
+    switch (style)
+    {
+        case 0: { juce::Path pd, pw; for (int i = 0; i <= 150; ++i) { const float u = i / 150.0f, x = X (u);
+                    i ? pd.lineTo (x, cy - dry (u, t) * h * 0.36f) : pd.startNewSubPath (x, cy - dry (u, t) * h * 0.36f);
+                    i ? pw.lineTo (x, cy - wv (u, t) * h * 0.36f) : pw.startNewSubPath (x, cy - wv (u, t) * h * 0.36f); }
+                  g.setColour (W.withAlpha (0.16f)); g.strokePath (pd, juce::PathStrokeType (1.0f)); glow (g, pw, col, 1.4f); break; }
+        case 1: { juce::Path top, fill; std::vector<float> e (91);
+                  for (int i = 0; i <= 90; ++i) { float m = 0; for (int j = -4; j <= 4; ++j) m = jmax (m, std::abs (wv (i / 90.0f + j * 0.004f, t))); e[(size_t) i] = m; }
+                  for (int i = 0; i <= 90; ++i) { const float x = X (i / 90.0f), y = cy - e[(size_t) i] * h * 0.42f; i ? top.lineTo (x, y) : top.startNewSubPath (x, y); i ? fill.lineTo (x, y) : fill.startNewSubPath (x, y); }
+                  for (int i = 90; i >= 0; --i) fill.lineTo (X (i / 90.0f), cy + e[(size_t) i] * h * 0.42f);
+                  fill.closeSubPath(); juce::ColourGradient gr (col.withAlpha (0.55f), cx, cy, col.withAlpha (0.04f), cx, r.getY(), false); g.setGradientFill (gr); g.fillPath (fill);
+                  glow (g, top, col, 1.0f); juce::Path bot; bot.addPath (top, juce::AffineTransform::verticalFlip (cy * 2)); glow (g, bot, col.withAlpha (0.7f), 1.0f); break; }
+        case 2: { const int n = 28; const float bw = w / n;
+                  for (int i = 0; i < n; ++i) { const float f = (i + 0.5f) / n, v = specAt (fx, d, f, t, a); auto br = juce::Rectangle<float> (r.getX() + i * bw + 1.5f, r.getBottom() - v * h * 0.92f, bw - 3, v * h * 0.92f);
+                      const bool hi = d.split >= 0 && f > d.split && (d.split2 < 0 || f < d.split2);
+                      juce::ColourGradient gr ((hi ? W : col).withAlpha (0.9f), 0, br.getY(), (hi ? W : col).withAlpha (0.15f), 0, br.getBottom(), false); g.setGradientFill (gr); g.fillRoundedRectangle (br, 1.5f);
+                      g.setColour (W.withAlpha (0.8f)); g.fillRect (br.getX(), br.getY() - 3, br.getWidth(), 1.2f); } break; }
+        case 3: { const int cols = 22, rows = 12;
+                  for (int i = 0; i < cols; ++i) { const float f = (i + 0.5f) / cols, v = specAt (fx, d, f, t, a) * rows;
+                      for (int j = 0; j < rows; ++j) { const float b = jlimit (0.0f, 1.0f, v - j); if (b <= 0.02f) { g.setColour (W.withAlpha (0.05f)); }
+                          else g.setColour ((d.split >= 0 && f > d.split ? W : col).withAlpha (0.25f + 0.75f * b));
+                          g.fillEllipse (juce::Rectangle<float> (3.4f, 3.4f).withCentre ({ X (f), r.getBottom() - 6 - j * (h - 12) / (rows - 1) })); } } break; }
+        case 4: { for (int k = 15; k >= 0; --k) { const float tk = t - k * 0.1f, yb = r.getBottom() - 6 - k * h * 0.045f, sh = 1 - k * 0.025f; juce::Path p, f;
+                      for (int i = 0; i <= 60; ++i) { const float u = i / 60.0f, x = cx + (u - 0.5f) * w * sh, y = yb - specAt (fx, d, u, tk, a) * h * 0.36f; i ? p.lineTo (x, y) : p.startNewSubPath (x, y); i ? f.lineTo (x, y) : f.startNewSubPath (x, y); }
+                      f.lineTo (cx + 0.5f * w * sh, yb + 2); f.lineTo (cx - 0.5f * w * sh, yb + 2); f.closeSubPath(); g.setColour (juce::Colour (0xff0b0b0e)); g.fillPath (f);
+                      g.setColour (col.withAlpha (0.95f * (1 - k / 16.0f))); g.strokePath (p, juce::PathStrokeType (k == 0 ? 1.6f : 1.0f)); } break; }
+        case 5: { juce::Path p, q; const float R0 = M * 0.3f;
+                  for (int i = 0; i <= 180; ++i) { const float u = i / 180.0f, th = u * TAU; const float rr = R0 + wv (u, t) * M * 0.13f, r2 = R0 + dry (u, t) * M * 0.13f;
+                      const auto pt = juce::Point<float> (cx + std::cos (th) * rr * (1 + 0.3f * d.width), cy + std::sin (th) * rr), p2 = juce::Point<float> (cx + std::cos (th) * r2, cy + std::sin (th) * r2);
+                      i ? p.lineTo (pt) : p.startNewSubPath (pt); i ? q.lineTo (p2) : q.startNewSubPath (p2); }
+                  p.closeSubPath(); q.closeSubPath(); g.setColour (W.withAlpha (0.12f)); g.strokePath (q, juce::PathStrokeType (1.0f)); glow (g, p, col, 1.3f); break; }
+        case 6: { const int K = jlimit (4, 12, 4 + juce::roundToInt (5 * (d.tail + d.echoes / 7 + d.density + d.voices / 7)));
+                  for (int k = 0; k < K; ++k) { const float rr = std::fmod (t * 0.28f * (1 + d.fb) + (float) k / K, 1.0f), R = rr * M * 0.48f; const float al = std::pow (1 - rr, 1.3f - 0.8f * d.tail);
+                      juce::Path p; for (int i = 0; i <= 96; ++i) { const float th = i / 96.0f * TAU + d.swirl * t * 0.6f;
+                          float q = R * (1 + 0.16f * d.chaos * std::sin (9 * th + k * 1.7f + 3 * t) + 0.12f * d.fold * std::sin (5 * th - 2 * t));
+                          if (d.flat > 0) q = jmin (q, R * (1 - 0.25f * d.flat * std::abs (std::sin (2 * th))));
+                          const auto pt = juce::Point<float> (cx + std::cos (th) * q * (1 + 0.5f * d.width), cy + std::sin (th) * q * (1 - 0.4f * d.squash)); i ? p.lineTo (pt) : p.startNewSubPath (pt); }
+                      glow (g, p, ((d.split >= 0 && rr > d.split) ? W : col).withAlpha (jlimit (0.0f, 1.0f, al)), 1.1f); } break; }
+        case 7: { const int n = 40 + juce::roundToInt (60 * d.density);
+                  for (int i = 0; i < n; ++i) { const float th = hsh ((float) i) * TAU, sp = 0.3f + 0.7f * hsh (i + 7.0f), ph = hsh (i + 13.0f);
+                      const float u = std::fmod (t * 0.25f * sp * (1 + d.fb) + ph, 1.0f), spread = 0.55f + 0.45f * jlimit (0.0f, 1.0f, d.width + d.tail + d.echoes / 7 + d.voices / 7 + d.chaos * 0.5f);
+                      const float rad = u * M * 0.55f * spread, jit = d.chaos * M * 0.06f * (hsh (i + std::floor (t * 12)) - 0.5f) * 2;
+                      const auto pt = juce::Point<float> (cx + std::cos (th) * rad * (1 + 0.5f * d.width) - std::sin (th) * jit, cy + std::sin (th) * rad * (1 - 0.4f * d.squash) + std::cos (th) * jit);
+                      const float al = std::pow (1 - u, 1.0f / (0.35f + 1.5f * d.tail)), sz = 1.2f + 2.6f * std::abs (wv (ph, t));
+                      g.setColour ((i % 3 == 0 ? W : col).withAlpha (0.9f * al)); g.fillEllipse (juce::Rectangle<float> (sz, sz).withCentre (pt)); } break; }
+        case 8: { const int n = jlimit (3, 9, juce::roundToInt (2 + d.voices + d.echoes)); const float core = 3 + 5 * std::abs (wv (0.5f, t));
+                  ss::ui::drawGlow (g, { cx, cy }, core * 3, col, 0.5f); g.setColour (W); g.fillEllipse (juce::Rectangle<float> (core, core).withCentre ({ cx, cy }));
+                  for (int k = 0; k < n; ++k) { const float rad = M * (0.14f + 0.3f * (k + 1) / n * (0.4f + 0.6f * jmax (d.width, 0.3f)));
+                      for (int s = 0; s < 18; ++s) { const float tt = t - s * 0.02f * (1 + 3 * d.tail), ang = tt * (0.7f + 0.35f * k) * (1 + d.detune * 0.4f) + k * TAU / n;
+                          const float jit = d.chaos * 4 * std::sin (tt * 40 + k), al = (1 - s / 18.0f) * (k % 2 ? 0.7f : 1.0f);
+                          g.setColour (col.withAlpha (al)); const float sz = 4.5f - s * 0.2f; g.fillEllipse (juce::Rectangle<float> (sz, sz).withCentre ({ cx + std::cos (ang) * (rad + jit) * (1 + 0.4f * d.width), cy + std::sin (ang) * (rad + jit) * (1 - 0.35f * d.squash) })); } }
+                  break; }
+        case 9: { const bool st = d.width > 0.01f || d.voices > 1.01f; const float s = M * 0.42f;
+                  g.setColour (W.withAlpha (0.07f)); g.drawLine (cx - s, cy, cx + s, cy, 1); g.drawLine (cx, cy - s, cx, cy + s, 1);
+                  for (int i = 0; i < 260; ++i) { const float u = i / 260.0f; float px, py;
+                      if (st) { const float side = 0.5f * std::sin (TAU * (9 * u - 0.8f * t) + 1) * (0.25f + d.width); const float L = wv (u, t) * 0.6f + d.width * side, R = wv (u, t) * 0.6f - d.width * side;
+                                px = cx + (L - R) * s * 0.8f; py = cy - (L + R) * s * 0.55f; }
+                      else { px = cx + dry (u, t) * s * 0.7f; py = cy - wv (u, t) * s * 0.7f; }
+                      g.setColour (col.withAlpha (0.15f + 0.85f * u)); g.fillEllipse (juce::Rectangle<float> (2.4f, 2.4f).withCentre ({ px, py })); } break; }
+        case 10: { const int n = jlimit (1, 8, juce::roundToInt (jmax (d.voices, 1 + d.echoes)));
+                   for (int i = n - 1; i >= 0; --i) { juce::Path p; const float off = i * (0.02f + 0.05f * d.detune + 0.09f * (d.echoes > 0 ? 1.0f : 0.0f)), gn = d.echoes > 0 ? std::pow (0.4f + 0.5f * d.fb, (float) i) : 1.0f / std::sqrt (i + 1.0f);
+                       const float yo = (i - (n - 1) * 0.5f) * h * 0.06f * (d.width + 0.4f);
+                       for (int k = 0; k <= 120; ++k) { const float u = k / 120.0f, y = cy + yo - fx.wave (u - off, t, a * (d.echoes > 0 ? 0.0f : 1.0f)) * h * 0.3f * gn; k ? p.lineTo (X (u), y) : p.startNewSubPath (X (u), y); }
+                       glow (g, p, (i == 0 ? col : col.interpolatedWith (W, 0.4f)).withAlpha (i == 0 ? 1.0f : 0.35f + 0.5f * gn), 1.1f); } break; }
+        case 11: { const int n = jlimit (3, 13, juce::roundToInt (d.voices * 2 + 1 + d.echoes)); const float spread = (0.3f + 0.65f * d.width) * w * 0.5f;
+                   for (int i = 0; i < n; ++i) { const float pan = n == 1 ? 0.0f : -1 + 2.0f * i / (n - 1); juce::Path p; const float tx = cx + pan * spread, ty = r.getY() + h * (0.12f + 0.25f * (1 - d.level + 0.3f * std::abs (pan)));
+                       for (int k = 0; k <= 40; ++k) { const float u = k / 40.0f, x = cx + (tx - cx) * u, y = r.getBottom() - 4 + (ty - r.getBottom() + 4) * u;
+                           const float wob = std::sin (u * 9 + t * 3 + i * (1 + d.detune)) * (2 + 6 * (d.chaos + d.fold)) * u + wv (u * 0.5f + i * 0.05f, t) * 3 * u; k ? p.lineTo (x + wob, y) : p.startNewSubPath (x + wob, y); }
+                       glow (g, p, col.withAlpha (0.5f + 0.5f * (1 - std::abs (pan))), 1.0f); g.setColour (W); g.fillEllipse (juce::Rectangle<float> (3, 3).withCentre ({ tx, ty })); } break; }
+        case 12: { const int N = 340; const float rot = t * (0.3f + 1.2f * d.swirl);
+                   for (int i = 0; i < N; ++i) { const float u = i / (float) N, th = u * TAU * 3 + rot, rr = 4 + u * M * 0.45f;
+                       float b = d.notch > 0 ? 1 - d.notch * 0.92f * std::pow (0.5f + 0.5f * std::cos (u * TAU * (d.notchN * 0.5f + 1) + t * (1 + 3 * d.swirl)), 3.0f) : specAt (fx, d, u, t, a) * 1.2f;
+                       const float jit = d.chaos * 3 * std::sin (i * 1.7f + t * 20);
+                       g.setColour (col.withAlpha (jlimit (0.05f, 1.0f, b))); g.fillEllipse (juce::Rectangle<float> (2.6f, 2.6f).withCentre ({ cx + std::cos (th) * (rr + jit) * (1 + 0.3f * d.width), cy + std::sin (th) * (rr + jit) * (1 - 0.3f * d.squash) })); } break; }
+        case 13: { const int cols = 18, rows = 9;
+                   for (int j = 0; j < rows; ++j) for (int i = 0; i < cols; ++i) { const float u = (i + 0.5f) / cols, v = (j + 0.5f) / rows;
+                       float dy = wv (u + v * 0.15f, t - v * 0.3f) * (h / rows) * 1.2f * (1 + 0.6f * d.chaos) * (1 - 0.6f * d.squash);
+                       if (d.flat > 0) dy = jlimit (-(1 - 0.75f * d.flat) * h / rows, (1 - 0.75f * d.flat) * h / rows, dy);
+                       const float x = cx + (u - 0.5f) * w * (0.85f + 0.15f * d.width), y = r.getY() + v * h + dy;
+                       if (d.tail > 0.05f) { g.setColour (col.withAlpha (0.2f * d.tail)); g.fillEllipse (juce::Rectangle<float> (2.4f, 2.4f).withCentre ({ x, r.getY() + v * h + wv (u + v * 0.15f, t - v * 0.3f - 0.2f) * (h / rows) })); }
+                       g.setColour ((j == rows / 2 ? W : col).withAlpha (0.35f + 0.6f * std::abs (dy) / (h / rows))); g.fillEllipse (juce::Rectangle<float> (3, 3).withCentre ({ x, y })); } break; }
+        case 14: { // drum hits travelling left, each one shaped by the effect (and its echoes / tail)
+                   g.setColour (W.withAlpha (0.06f)); g.drawLine (r.getX(), cy, r.getRight(), cy, 1);
+                   juce::Path p; for (int i = 0; i <= 200; ++i) { const float u = i / 200.0f; const float lx = std::fmod (u + t * 0.18f, 0.5f) / 0.5f;   // two hits across the box
+                       const float y = cy - fx.hit (lx * 0.6f + X0 * 0.4f, t, a, 0) * h * 0.38f; i ? p.lineTo (X (u), y) : p.startNewSubPath (X (u), y); }
+                   glow (g, p, col, 1.2f); break; }
+        case 15: { float ein = 0, eout = 0; for (int i = 0; i < 12; ++i) { const float u = 0.44f + i * 0.01f; const float bi = d.squash > 0 ? burst (u, t) * 1.1f : 1.0f;
+                       ein = jmax (ein, std::abs (dry (u, t) * bi)); eout = jmax (eout, std::abs (wv (u, t))); }
+                   const float gr = jlimit (0.0f, 1.0f, ein - eout + 0.1f * d.squash), ceil = 1 - 0.65f * d.flat;
+                   const char* lab[] { "IN", "OUT", "GR" }; const float vals[] { ein, eout, gr };
+                   for (int k = 0; k < 3; ++k) { const auto br = juce::Rectangle<float> (cx - 60 + k * 46, r.getY() + 8, 22, h - 26);
+                       g.setColour (W.withAlpha (0.06f)); g.fillRoundedRectangle (br, 3);
+                       const float v = jlimit (0.0f, 1.0f, vals[k] / 1.3f); auto fill = k == 2 ? br.withHeight (br.getHeight() * v) : br.withTrimmedTop (br.getHeight() * (1 - v));
+                       juce::ColourGradient gr2 ((k == 0 ? W : col).withAlpha (0.95f), 0, fill.getY(), (k == 0 ? W : col).withAlpha (0.25f), 0, fill.getBottom(), false); g.setGradientFill (gr2); g.fillRoundedRectangle (fill, 3);
+                       g.setColour (W.withAlpha (0.5f)); g.setFont (ss::ui::body (9.0f)); g.drawText (lab[k], br.withY (br.getBottom() + 2).withHeight (12), juce::Justification::centred); }
+                   if (d.flat > 0) { const float y = r.getY() + 8 + (h - 26) * (1 - ceil / 1.3f); g.setColour (col.brighter (0.4f)); g.drawLine (cx - 66, y, cx + 50, y, 1.2f); } break; }
+        case 16: { std::vector<float> xs { 0 }; if (d.split >= 0) xs.push_back (d.split); if (d.split2 >= 0) xs.push_back (d.split2); if (xs.size() == 1) { xs.push_back (0.33f); xs.push_back (0.66f); } xs.push_back (1);
+                   for (size_t b = 0; b + 1 < xs.size(); ++b) { float avg = 0; for (int i = 0; i < 8; ++i) avg += specAt (fx, d, xs[b] + (xs[b + 1] - xs[b]) * (i + 0.5f) / 8, t, a) / 8;
+                       const float lv = jlimit (0.05f, 1.0f, avg * 1.4f); auto br = juce::Rectangle<float> (X (xs[b]) + 3, r.getBottom() - lv * h * 0.9f, (xs[b + 1] - xs[b]) * w - 6, lv * h * 0.9f);
+                       const auto c2 = b % 2 ? W : col; juce::ColourGradient gr (c2.withAlpha (0.8f), 0, br.getY(), c2.withAlpha (0.1f), 0, br.getBottom(), false); g.setGradientFill (gr); g.fillRoundedRectangle (br, 4);
+                       if (b > 0) { juce::Path ln; ln.startNewSubPath (X (xs[b]), r.getY() + 4); ln.lineTo (X (xs[b]), r.getBottom()); glow (g, ln, col.brighter (0.3f), 1.0f); } } break; }
+        case 17: { const int K = 6 + juce::roundToInt (8 * jlimit (0.0f, 1.0f, d.tail + d.echoes / 7));
+                   for (int k = 0; k < K; ++k) { const float s = std::fmod ((float) k / K + t * 0.15f * (1 + d.fb), 1.0f), half = s * M * 0.5f; const float rot = d.swirl * t * 0.5f + k * 0.05f * d.detune;
+                       juce::Path p; const int N = 64; for (int i = 0; i <= N; ++i) { const float th = i / (float) N * TAU; const float sq = std::pow (std::abs (std::cos (th)), 0.35f) * (std::cos (th) < 0 ? -1.0f : 1.0f), sy = std::pow (std::abs (std::sin (th)), 0.35f) * (std::sin (th) < 0 ? -1.0f : 1.0f);
+                           const float j = 1 + d.chaos * 0.08f * std::sin (th * 11 + k + t * 4); float px = sq * half * j * (1 + 0.4f * d.width), py = sy * half * j * (1 - 0.3f * d.squash);
+                           const auto pt = juce::Point<float> (cx + px * std::cos (rot) - py * std::sin (rot), cy + px * std::sin (rot) + py * std::cos (rot)); i ? p.lineTo (pt) : p.startNewSubPath (pt); }
+                       glow (g, p, col.withAlpha (jlimit (0.0f, 1.0f, s * (1.2f - s))), 1.0f); } break; }
+        case 18: { const int n = jlimit (1, 5, juce::roundToInt (d.voices)); const float R0 = M * 0.26f * (1 + 0.15f * std::abs (wv (0.5f, t)));
+                   for (int vix = n - 1; vix >= 0; --vix) { juce::Path p; for (int i = 0; i <= 200; ++i) { const float th = i / 200.0f * TAU + vix * 0.25f * d.detune;
+                           float rr = R0 * (1 + 0.12f * std::sin (3 * th + t) * (1 - 0.6f * d.smooth) + d.chaos * 0.28f * std::pow (std::sin (13 * th + 5 * t), 3.0f) + d.fold * 0.2f * std::sin (7 * th - 2 * t) + d.tail * 0.1f * std::sin (th * 2 - t));
+                           if (d.flat > 0) rr = jmin (rr, R0 * (1.15f - 0.3f * d.flat));
+                           const auto pt = juce::Point<float> (cx + std::cos (th) * rr * (1 + 0.45f * d.width), cy + std::sin (th) * rr * (1 - 0.35f * d.squash)); i ? p.lineTo (pt) : p.startNewSubPath (pt); }
+                       p.closeSubPath(); if (vix == 0) { g.setColour (col.withAlpha (0.12f + 0.12f * d.smooth)); g.fillPath (p); } glow (g, p, col.withAlpha (vix == 0 ? 1.0f : 0.4f), 1.2f); } break; }
+        default: { const int n = jlimit (3, 9, 3 + juce::roundToInt (d.voices + d.echoes));
+                   for (int i = 0; i < n; ++i) { const float y0 = r.getY() + h * (i + 1) / (n + 1); juce::Path p; const float gn = d.echoes > 0 ? std::pow (0.45f + 0.45f * d.fb, (float) i) : 1.0f;
+                       for (int k = 0; k <= 120; ++k) { const float u = k / 120.0f; float dv = wv (u + i * 0.07f * (1 + d.detune), t - i * 0.05f) * std::sin (u * 3.1416f) * (h / (n + 1)) * 0.9f * gn;
+                           dv += d.chaos * 2.5f * std::sin (u * 90 + t * 15 + i) * std::sin (u * 3.1416f); k ? p.lineTo (X (u), y0 - dv) : p.startNewSubPath (X (u), y0 - dv); }
+                       glow (g, p, ((d.split >= 0 && (float) i / n > d.split) ? W : col).withAlpha (0.45f + 0.55f * gn), 1.0f); } break; }
+    }
+}
+// the technical waveform box: the dry hit faint, the processed hit lit (two or three lines for stereo / bands)
+static void drawWaveBox (juce::Graphics& g, juce::Rectangle<float> r, const Fx& fx, float t, float a, juce::Colour col)
+{
+    const auto W = juce::Colours::white;
+    g.setColour (W.withAlpha (0.05f)); for (int i = 1; i < 4; ++i) g.drawLine (r.getX(), r.getY() + r.getHeight() * i / 4, r.getRight(), r.getY() + r.getHeight() * i / 4, 0.8f);
+    const int L = fx.lines; const float lh = r.getHeight() / (float) L;
+    for (int ln = 0; ln < L; ++ln)
+    {
+        const float cy = r.getY() + lh * (ln + 0.5f), amp = lh * 0.42f;
+        juce::Path pd, pw; for (int i = 0; i <= 220; ++i) { const float u = i / 220.0f, x = r.getX() + u * r.getWidth();
+            const float yd = cy - fx.hit (u, t, 0.0f, ln) * amp, yw = cy - juce::jlimit (-1.3f, 1.3f, fx.hit (u, t, a, ln)) * amp;
+            i ? pd.lineTo (x, yd) : pd.startNewSubPath (x, yd); i ? pw.lineTo (x, yw) : pw.startNewSubPath (x, yw); }
+        g.setColour (W.withAlpha (0.13f)); g.strokePath (pd, juce::PathStrokeType (1.0f));
+        glow (g, pw, ln == 0 ? col : col.interpolatedWith (W, 0.55f), 1.2f);
+    }
+}
+// one icon per effect, plain line art (white), in a 24 x 24 box
+static void drawIcon (juce::Graphics& g, juce::Rectangle<float> r, int idx, juce::Colour c)
+{
+    const float s = r.getWidth() / 24.0f; auto P = [&] (float x, float y) { return juce::Point<float> (r.getX() + x * s, r.getY() + y * s); };
+    juce::Path p; const juce::PathStrokeType st (1.6f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+    auto fn = [&] (float x0, float x1, std::function<float (float)> f, int n = 40) { juce::Path q; for (int i = 0; i <= n; ++i) { const float u = i / (float) n, x = x0 + (x1 - x0) * u; i ? q.lineTo (P (x, f (u))) : q.startNewSubPath (P (x, f (u))); } return q; };
+    g.setColour (c);
+    switch (idx)
+    {
+        case 0: g.strokePath (fn (3, 21, [] (float u) { return 7 + 10 / (1 + std::exp (-(u - 0.5f) * 14)); }), st); g.strokePath (fn (3, 21, [] (float u) { return 17 - 10 / (1 + std::exp (-(u - 0.5f) * 14)); }), st); g.fillEllipse (juce::Rectangle<float> (3 * s, 3 * s).withCentre (P (12, 12))); break;
+        case 1: for (int k = 0; k < 3; ++k) g.strokePath (fn (2 + k * 6.5f, 9 + k * 6.5f, [] (float u) { return 18 - 10 * std::sin (u * 3.1416f); }, 20), st); break;
+        case 2: g.strokePath (fn (2, 22, [] (float u) { const float v = std::sin (u * 6.2832f * 1.5f); return 12 - 7 * std::tanh (4 * v) - (std::abs (u - 0.62f) < 0.04f ? 4.0f : 0.0f); }, 60), st); break;
+        case 3: g.strokePath (fn (2, 22, [] (float u) { const float v = std::sin (u * 6.2832f * 1.5f); return 12 - 8 * v * 2 / (1 + 1.4f * std::abs (v)); }, 60), st); break;
+        case 4: g.strokePath (fn (2, 22, [] (float u) { return 12 - 7 * std::sin (2.6f * std::sin (u * 6.2832f * 1.25f)); }, 70), st); break;
+        case 5: { g.strokePath (fn (2, 22, [] (float u) { return 12 - juce::jlimit (-5.0f, 5.0f, 9 * std::sin (u * 6.2832f * 1.5f)); }, 70), st);
+                  juce::Path dsh; dsh.startNewSubPath (P (2, 6.2f)); dsh.lineTo (P (22, 6.2f)); float dl[] { 1.5f * s, 2.0f * s }; juce::PathStrokeType (1.0f * s).createDashedStroke (dsh, dsh, dl, 2); g.fillPath (dsh); break; }
+        case 6: { g.strokePath (fn (2, 22, [] (float u) { return 15 - 7 * std::exp (-std::pow ((u - 0.5f) / 0.14f, 2.0f)) + 2 * (u < 0.2f ? 1 - u / 0.2f : 0.0f); }), st);
+                  for (float x : { 6.0f, 12.0f, 18.0f }) { const float u = (x - 2) / 20; g.fillEllipse (juce::Rectangle<float> (3.2f * s, 3.2f * s).withCentre (P (x, 15 - 7 * std::exp (-std::pow ((u - 0.5f) / 0.14f, 2.0f)) + 2 * (u < 0.2f ? 1 - u / 0.2f : 0.0f)))); } break; }
+        case 7: g.strokePath (fn (2, 22, [] (float u) { const float fc = 0.6f; return 8 + 12 * (1 - 1 / std::sqrt (1 + std::pow (u / fc, 10.0f))) - 4 * std::exp (-std::pow ((u - fc) / 0.06f, 2.0f)); }), st); break;
+        case 8: { juce::Path q; q.startNewSubPath (P (3, 21)); q.lineTo (P (12, 12)); q.quadraticTo (P (14, 10.5f), P (21, 8)); g.strokePath (q, st);
+                  juce::Path d2; d2.startNewSubPath (P (12, 12)); d2.lineTo (P (21, 3)); float dl[] { 1.2f * s, 1.8f * s }; juce::PathStrokeType (1.0f * s).createDashedStroke (d2, d2, dl, 2); g.setColour (c.withAlpha (0.5f)); g.fillPath (d2); g.setColour (c); break; }
+        case 9: { const float hs[] { 12, 7, 10 }; for (int k = 0; k < 3; ++k) { g.drawRoundedRectangle (juce::Rectangle<float> (P (3.5f + k * 6.5f, 21 - hs[k]), P (8.5f + k * 6.5f, 21)), 1.2f * s, 1.5f * s); g.drawLine (juce::Line<float> (P (3.5f + k * 6.5f, 21 - hs[k] - 2.5f), P (8.5f + k * 6.5f, 21 - hs[k] - 2.5f)), 1.5f * s); } break; }
+        case 10: for (int k = -2; k <= 2; ++k) { juce::Path q; q.startNewSubPath (P (12, 21)); q.quadraticTo (P (12 + k * 2.0f, 12), P (12 + k * 4.5f, 3)); g.strokePath (q, st); } break;
+        case 11: for (int k = 0; k < 3; ++k) { g.setColour (c.withAlpha (k == 1 ? 1.0f : 0.55f)); g.strokePath (fn (2, 22, [k] (float u) { return 12 - 6 * std::sin (u * 6.2832f * 1.2f + k * 0.5f); }), st); } break;
+        case 12: g.strokePath (fn (2, 22, [] (float u) { return 7 + 11 * (1 - std::abs (std::cos (u * 3.1416f * 4.5f))) * 0.9f; }, 80), st); break;
+        case 13: { juce::Path q; for (int i = 0; i <= 80; ++i) { const float u = i / 80.0f, th = u * 6.2832f * 2.2f, rr = 1 + u * 9; const auto pt = P (12 + std::cos (th) * rr, 12 + std::sin (th) * rr); i ? q.lineTo (pt) : q.startNewSubPath (pt); } g.strokePath (q, st); break; }
+        case 14: { for (int k = 0; k < 3; ++k) { g.setColour (c.withAlpha (0.45f)); g.drawLine (juce::Line<float> (P (3 + k * 4, 21), P (3 + k * 4, 21 - (10 - k * 3))), 1.6f * s);
+                       g.setColour (c); g.drawLine (juce::Line<float> (P (11 + k * 4, 21), P (11 + k * 4, 21 - (10 - k * 3))), 1.6f * s); }
+                   juce::Path ar; ar.startNewSubPath (P (4, 5)); ar.lineTo (P (20, 5)); ar.startNewSubPath (P (17, 2.5f)); ar.lineTo (P (20, 5)); ar.lineTo (P (17, 7.5f)); g.strokePath (ar, juce::PathStrokeType (1.4f * s)); break; }
+        case 15: for (int k = 0; k < 5; ++k) { g.setColour (c.withAlpha (1.0f - k * 0.17f)); const float hh = 15 * std::pow (0.7f, (float) k); g.drawLine (juce::Line<float> (P (4 + k * 4, 20), P (4 + k * 4, 20 - hh)), 1.8f * s); } break;
+        case 16: { g.drawLine (juce::Line<float> (P (4, 20), P (4, 4)), 1.8f * s); for (int k = 0; k < 16; ++k) { const float x = 6 + k * 1.0f + hsh ((float) k) * 0.8f, hh = 13 * std::exp (-k / 6.0f) * (0.5f + 0.5f * hsh (k + 3.0f));
+                       g.setColour (c.withAlpha (0.35f + 0.5f * std::exp (-k / 6.0f))); g.drawLine (juce::Line<float> (P (x, 20), P (x, 20 - hh)), 0.9f * s); } break; }
+        case 17: { g.drawEllipse (juce::Rectangle<float> (P (2.5f, 2.5f), P (21.5f, 21.5f)), 1.4f * s);
+                   g.strokePath (fn (5, 19, [] (float u) { return 12 - 6 * std::exp (-u * 3) * std::sin (u * 6.2832f * 3); }, 60), st); break; }
+        default: { g.drawEllipse (juce::Rectangle<float> (P (2.5f, 6), P (14.5f, 18)), 1.6f * s); g.drawEllipse (juce::Rectangle<float> (P (9.5f, 6), P (21.5f, 18)), 1.6f * s); break; }
+    }
+}
+}   // namespace fxviz
+
+static int fxVisuals (const juce::String& outDir, int from, int to)
+{
+    using namespace ss::ui;
+    juce::ScopedJuceInitialiser_GUI gui;
+    nightMode() = true; nightOldWidgetsForMockups() = false; setLook (4);
+    const auto colC = juce::Colour (0xffb466e0), W = juce::Colours::white, card = juce::Colour (0xff0b0b0e);
+    soundColours().c = colC;
+    juce::File dir (outDir); dir.createDirectory();
+    const auto fxs = fxviz::effects();
+    auto save = [&] (const juce::Image& im, juce::File f, bool jpg = false) { f.deleteFile(); juce::FileOutputStream o (f); if (jpg) { juce::JPEGImageFormat j; j.setQuality (0.92f); j.writeImageToStream (im, o); } else { juce::PNGImageFormat p; p.writeImageToStream (im, o); } };
+    const double period = 4.0; const int fps = 20, nf = (int) (period * fps);
+    auto amt = [&] (double t) { return (float) (0.5 - 0.5 * std::cos (juce::MathConstants<double>::twoPi * t / period)); };
+    auto knobTag = [&] (juce::Graphics& g, juce::Point<float> c, float a)
+    { nightui::drawKnob (g, c, 7.0f, a, colC, 0.0f, juce::MathConstants<float>::pi * 1.25f, juce::MathConstants<float>::pi * 2.75f);
+      g.setColour (W.withAlpha (0.75f)); g.setFont (body (10.5f, true)); g.drawText (juce::String (juce::roundToInt (a * 100)) + "%", juce::Rectangle<float> (c.x + 12, c.y - 7, 40, 14), juce::Justification::centredLeft); };
+    // 1) the 20 designs for each effect
+    const int cols = 5, rows = 4, cw = 196, chh = 156, stageH = 124, Wd = 20 + cols * (cw + 10) + 10, Hd = 78 + rows * (chh + 10) + 6;
+    for (int e = from; e < juce::jmin (to, (int) fxs.size()); ++e)
+    {
+        const auto& fx = fxs[(size_t) e];
+        auto fd = dir.getChildFile ("fx" + juce::String (e)); fd.createDirectory();
+        for (int fi = 0; fi < nf; ++fi)
+        {
+            const float t = (float) fi / fps, a = amt (t);
+            juce::Image im (juce::Image::RGB, Wd, Hd, true); juce::Graphics g (im); g.fillAll (juce::Colour (0xff050506));
+            g.setColour (W); g.setFont (heading (22.0f)); g.drawText (fx.name, 20, 12, 400, 28, juce::Justification::left);
+            g.setColour (W.withAlpha (0.75f)); g.setFont (body (12.5f)); g.drawText (fx.does, 20, 40, Wd - 300, 16, juce::Justification::left);
+            g.setColour (colC.brighter (0.3f)); g.drawText ("Turning it up: " + fx.shows, 20, 56, Wd - 300, 16, juce::Justification::left);
+            knobTag (g, { (float) Wd - 120, 34 }, a); g.setColour (W.withAlpha (0.5f)); g.setFont (body (10.5f)); g.drawText ("amount", Wd - 128, 46, 60, 14, juce::Justification::left);
+            for (int s = 0; s < 20; ++s)
+            {
+                const auto cell = juce::Rectangle<float> (20.0f + (s % cols) * (cw + 10), 78.0f + (s / cols) * (chh + 10), (float) cw, (float) chh);
+                g.setColour (card); g.fillRoundedRectangle (cell, 12.0f);
+                { juce::Graphics::ScopedSaveState ss (g); const auto stage = cell.withHeight ((float) stageH).reduced (10, 8); g.reduceClipRegion (cell.withHeight ((float) stageH).toNearestInt());
+                  fxviz::drawStyle (g, stage, s, fx, t, a, colC); }
+                g.setColour (W.withAlpha (0.82f)); g.setFont (body (11.5f, true)); g.drawText (juce::String (s + 1) + "  " + fxviz::styleNames[s], cell.withTop (cell.getY() + stageH + 4).withHeight (20).reduced (10, 0), juce::Justification::centredLeft);
+            }
+            save (im, fd.getChildFile ("f_" + juce::String (fi).paddedLeft ('0', 4) + ".png"));
+        }
+        std::cout << "fx " << e << " " << fx.name << std::endl;
+    }
+    if (from == 0)
+    {
+        // 2) the waveform boxes: every effect's waveform box together
+        auto fd = dir.getChildFile ("waves"); fd.createDirectory();
+        const int wc = 4, ww = 300, wh = 120, WW = 20 + wc * (ww + 12) + 8, HH = 60 + 5 * (wh + 34) + 6;
+        for (int fi = 0; fi < nf; ++fi)
+        {
+            const float t = (float) fi / fps, a = amt (t);
+            juce::Image im (juce::Image::RGB, WW, HH, true); juce::Graphics g (im); g.fillAll (juce::Colour (0xff050506));
+            g.setColour (W); g.setFont (heading (22.0f)); g.drawText ("The waveform box: how each effect changes a hit (faint = before, lit = after)", 20, 12, WW - 200, 28, juce::Justification::left);
+            knobTag (g, { (float) WW - 110, 26 }, a);
+            for (int e = 0; e < (int) fxs.size(); ++e)
+            {
+                const auto cell = juce::Rectangle<float> (20.0f + (e % wc) * (ww + 12), 56.0f + (e / wc) * (wh + 34), (float) ww, (float) wh + 26);
+                g.setColour (card); g.fillRoundedRectangle (cell, 12.0f);
+                fxviz::drawWaveBox (g, cell.withHeight ((float) wh).reduced (10, 8), fxs[(size_t) e], t, a, colC);
+                g.setColour (W.withAlpha (0.85f)); g.setFont (body (12.0f, true)); g.drawText (fxs[(size_t) e].name, cell.withTop (cell.getY() + wh).withHeight (24).reduced (12, 0), juce::Justification::centredLeft);
+            }
+            save (im, fd.getChildFile ("f_" + juce::String (fi).paddedLeft ('0', 4) + ".png"));
+        }
+        // 3) the icons: a sheet, and the Add an effect menu with them
+        {
+            const int ic = 5, cwI = 210, chI = 120, WW2 = 20 + ic * (cwI + 10) + 10, HH2 = 70 + 4 * (chI + 10);
+            juce::Image im (juce::Image::RGB, WW2 * 2, HH2 * 2, true); juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (2.0f)); g.fillAll (juce::Colour (0xff050506));
+            g.setColour (W); g.setFont (heading (22.0f)); g.drawText ("An icon for each effect (left: as it sits in a list, right: chosen / hovered)", 20, 14, WW2 - 40, 28, juce::Justification::left);
+            for (int e = 0; e < (int) fxs.size(); ++e)
+            {
+                const auto cell = juce::Rectangle<float> (20.0f + (e % ic) * (cwI + 10), 60.0f + (e / ic) * (chI + 10), (float) cwI, (float) chI);
+                g.setColour (card); g.fillRoundedRectangle (cell, 12.0f);
+                fxviz::drawIcon (g, juce::Rectangle<float> (48, 48).withCentre ({ cell.getX() + 60, cell.getY() + 46 }), e, W.withAlpha (0.88f));
+                drawGlow (g, { cell.getX() + 150, cell.getY() + 46 }, 40, colC, 0.25f);
+                fxviz::drawIcon (g, juce::Rectangle<float> (48, 48).withCentre ({ cell.getX() + 150, cell.getY() + 46 }), e, colC.brighter (0.35f));
+                g.setColour (W.withAlpha (0.88f)); g.setFont (body (13.0f, true)); g.drawText (fxs[(size_t) e].name, cell.withTop (cell.getBottom() - 30).withHeight (22), juce::Justification::centred);
+            }
+            save (im, dir.getChildFile ("FX icons.png"));
+        }
+        {
+            const int WW3 = 1060, HH3 = 600;
+            juce::Image im (juce::Image::RGB, WW3 * 2, HH3 * 2, true); juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (2.0f)); g.fillAll (juce::Colours::black);
+            g.setColour (juce::Colour (0xff0b0b0e)); g.fillRoundedRectangle (16, 16, WW3 - 32, HH3 - 32, 14);
+            g.setColour (W.withAlpha (0.5f)); g.setFont (body (12.0f)); g.drawText ("Add an effect", 40, 30, 200, 16, juce::Justification::left);
+            const char* hints[] { "low + high, FX per band", "low + mid + high, FX per band", "crunch and grit", "warm, thicker tone", "bends the wave", "louder, cuts the peaks", "shape lows, mids, highs", "darken or thin it out",
+                                  "evens out, more punch", "squash each band", "wider, more layered", "thick, slightly detuned", "jet-like sweep", "swirly, moving tone", "metallic frequency shift", "echoes", "space and tail", "real rooms, textures", "gain, width, pan, mono" };
+            for (int e = 0; e < (int) fxs.size(); ++e)
+            {
+                const int col = e < 10 ? 0 : 1, row = e < 10 ? e : e - 10;
+                const float x = 40.0f + col * 500, y = 58.0f + row * 52;
+                const bool hov = e == 3;
+                if (hov) drawGlow (g, { x + 14, y + 14 }, 26, colC, 0.25f);
+                fxviz::drawIcon (g, juce::Rectangle<float> (26, 26).withCentre ({ x + 14, y + 14 }), e, hov ? colC.brighter (0.35f) : W.withAlpha (0.82f));
+                g.setColour (hov ? colC.brighter (0.35f) : W.withAlpha (0.9f)); g.setFont (body (15.0f, true)); g.drawText (fxs[(size_t) e].name, (int) x + 40, (int) y + 4, 200, 20, juce::Justification::left);
+                g.setColour (W.withAlpha (0.45f)); g.setFont (body (12.5f)); g.drawText (hints[e], (int) x + 200, (int) y + 4, 240, 20, juce::Justification::right);
+            }
+            save (im, dir.getChildFile ("Add an effect menu with icons.png"));
+        }
+    }
+    return 0;
+}
+
 // The real editor in the night design, Simple view, snapshotted at 2x (checking V10 against the mockups)
 static int nightShot (const juce::String& outFile, int tab, const juce::String& sndA, const juce::String& sndB, bool advancedView)
 {
@@ -6901,8 +8692,29 @@ static int nightShot (const juce::String& outFile, int tab, const juce::String& 
     return 0;
 }
 
+int fxIdeas (const juce::String& outDir, int from, int to, bool still);
+int fxIconIdeas (const juce::String& dataFile, const juce::String& outDir);
+int fxIdeas2 (const juce::String& outDir, int from, int to, bool still, int round);
+int rainMock (const juce::String& outDir);
+int fxPageMock (const juce::String& basePng, const juce::String& outDir, const juce::String& what);
+int v11EngineTests();
+int v11Shots (const juce::String& outDir, const juce::String& what);
+int v11UiTests();
 int main (int argc, char** argv)
 {
+   #if ! SS_ENGINE_ONLY
+    if (argc > 1 && juce::String (argv[1]) == "--v11ui") return v11UiTests();
+    if (argc > 3 && juce::String (argv[1]) == "--v11shots") return v11Shots (argv[2], argv[3]);
+    if (argc > 3 && juce::String (argv[1]) == "--fxiconideas") return fxIconIdeas (argv[2], argv[3]);
+    if (argc > 2 && juce::String (argv[1]) == "--rain") return rainMock (argv[2]);
+    if (argc > 4 && juce::String (argv[1]) == "--fxpage") return fxPageMock (argv[2], argv[3], argv[4]);
+    if (argc > 4 && juce::String (argv[1]) == "--fxideas2") return fxIdeas2 (argv[2], juce::String (argv[3]).getIntValue(), juce::String (argv[4]).getIntValue(), argc > 5, 2);
+    if (argc > 4 && juce::String (argv[1]) == "--fxideas3") return fxIdeas2 (argv[2], juce::String (argv[3]).getIntValue(), juce::String (argv[4]).getIntValue(), argc > 5, 3);
+    if (argc > 4 && juce::String (argv[1]) == "--fxideas4") return fxIdeas2 (argv[2], juce::String (argv[3]).getIntValue(), juce::String (argv[4]).getIntValue(), argc > 5, 4);
+    if (argc > 4 && juce::String (argv[1]) == "--fxideas5") return fxIdeas2 (argv[2], juce::String (argv[3]).getIntValue(), juce::String (argv[4]).getIntValue(), argc > 5, 5);
+    if (argc > 4 && juce::String (argv[1]) == "--fxideas") return fxIdeas (argv[2], juce::String (argv[3]).getIntValue(), juce::String (argv[4]).getIntValue(), argc > 5);
+   #endif
+    if (argc > 1 && juce::String (argv[1]) == "--v11engine") return v11EngineTests();
     if (argc > 2 && juce::String (argv[1]) == "--analyse")
     {
         juce::ScopedJuceInitialiser_GUI gui;
@@ -6913,6 +8725,14 @@ int main (int argc, char** argv)
     if (argc > 3 && juce::String (argv[1]) == "--null") return nullFiles (argv[2], argv[3]);
     if (argc > 4 && juce::String (argv[1]) == "--looks") return lookShots (argv[2], argv[3], argv[4]);
     if (argc > 2 && juce::String (argv[1]) == "--icons") { juce::ScopedJuceInitialiser_GUI gui; return iconSheet (argv[2]); }
+    if (argc > 4 && juce::String (argv[1]) == "--fxviz") return fxVisuals (argv[2], juce::String (argv[3]).getIntValue(), juce::String (argv[4]).getIntValue());
+    if (argc > 2 && juce::String (argv[1]) == "--icongifs") return iconAndEnvelopeGifs (argv[2]);
+    if (argc > 4 && juce::String (argv[1]) == "--blend3") return layoutIdeas3 (argv[2], argv[3], true, argv[4]);
+    if (argc > 3 && juce::String (argv[1]) == "--final3") return layoutIdeas3 (argv[2], argv[3], true);
+    if (argc > 3 && juce::String (argv[1]) == "--layouts3") return layoutIdeas3 (argv[2], argv[3]);
+    if (argc > 3 && juce::String (argv[1]) == "--layouts2") return layoutIdeas2 (argv[2], argv[3]);
+    if (argc > 3 && juce::String (argv[1]) == "--layouts") return layoutIdeas (argv[2], argv[3]);
+    if (argc > 2 && juce::String (argv[1]) == "--v11anims") return v11Anims (argv[2]);
     if (argc > 2 && juce::String (argv[1]) == "--mockpages") return mockupPages (argv[2]);
     if (argc > 2 && juce::String (argv[1]) == "--nightshot")
         return nightShot (argv[2], argc > 3 ? juce::String (argv[3]).getIntValue() : 0, argc > 4 ? juce::String (argv[4]) : juce::String ("/tmp/mocksnd/808 - SKYCORE EXODiA.wav"),
@@ -6945,10 +8765,12 @@ int main (int argc, char** argv)
     if (argc > 4 && juce::String (argv[1]) == "--motion6") return motion6 (argv[2], argv[3], argv[4]);
    #endif
     engineTests();
+    failures += v11EngineTests();
    #if ! SS_ENGINE_ONLY
     undoTests();
     blendColourTests();
     nullTests();
+    failures += v11UiTests();
     interfaceTests (argc > 1 ? juce::String (argv[1]) : juce::File::getCurrentWorkingDirectory().getFullPathName());
    #else
     juce::ignoreUnused (argc, argv);

@@ -79,6 +79,9 @@ struct TabBar final : public juce::Component
     }
 };
 
+// night (V11): the pages' heights. Stitch and Blend: 996 (the taller combined window); Instrument: 1052 (its faders and strip);
+// Advanced adds a row of knobs under each sound and a row under the combined sound
+static int nightPageHeight (int tab, bool simple) { return tab == 3 ? 1052 : (simple || tab == 2 ? 996 : 996 + 44 + 52); }
 static int advancedExtra (int tab) { return tab == 0 ? 52 + 64 : (tab == 1 ? 94 + 74 : (tab == 3 ? 52 + 96 : 0)); }   // tab 3: INSTRUMENT (cards' ADSR rows + its strip)
 
 struct SoundStitchEditor::Content final : public juce::Component
@@ -233,6 +236,7 @@ struct SoundStitchEditor::Content final : public juce::Component
         top.removeFromRight (16);
         advanced.setBounds (top.removeFromRight (92).withSizeKeepingCentre (92, 30));
         }
+        if (nt) { layoutNightPages(); return; }
         const bool tight = ss::ui::nightMode() && lookId() == 4;
         r.removeFromBottom (tight ? 4 : (lk ? 14 : 12));
         auto page_ = r;
@@ -267,15 +271,36 @@ struct SoundStitchEditor::Content final : public juce::Component
         if (overlay != nullptr) overlay->setBounds (getLocalBounds());
         if (themePanel != nullptr) themePanel->setBounds (getLocalBounds());
     }
+    void layoutNightPages()
+    {
+        const int W = getWidth(), t = tabs.selected;
+        const bool inst = t == 3, adv = ! ctx.simple && (t == 0 || t == 1);
+        auto r = juce::Rectangle<int> (18, 52, W - 36, getHeight() - 52);
+        effects.setBounds (r.withTrimmedBottom (4));
+        exportBar.setBounds (r.removeFromBottom (inst ? 72 : 90).withX (0).withWidth (W));
+        const int cards = 452 + (inst ? 42 : (adv ? 44 : 0));
+        auto row = r.removeFromTop (cards);
+        const int side = (row.getWidth() - 4) / 2;
+        hit.setBounds (row.removeFromLeft (side)); body.setBounds (row.removeFromRight (side));
+        blendA.setBounds (hit.getBounds()); blendB.setBounds (body.getBounds());
+        instA.setBounds (hit.getBounds()); instB.setBounds (body.getBounds());
+        swap.setBounds ({}); times.setBounds ({});
+        r.removeFromTop (8);
+        if (inst) { instStrip.setBounds (r.removeFromBottom (68).withX (18)); r.removeFromBottom (6); }
+        combined.setBounds (r); blendPanel.setBounds (r);
+        if (overlay != nullptr) overlay->setBounds (getLocalBounds());
+        if (themePanel != nullptr) themePanel->setBounds (getLocalBounds());
+    }
     void layoutNightBar()
     {
         const int barH = 52, W = getWidth();
         int x = 270;
-        for (auto* b : { &tabStitch, &tabBlend, &tabFx, &tabInst })
+        for (auto* b : { &tabStitch, &tabBlend, &tabFx, &tabInst, &advancedN })
         {
-            const int w = (int) b->idealWidth() + 22;
+            b->fontSize = 15.5f; b->iconW = 36.0f; b->iconH = 28.0f; b->gap = 7.0f;
+            const int w = (int) b->idealWidth();
             b->setBounds (x, 9, w, barH - 18);
-            x += w + 4;
+            x += w + 14;
         }
         // right to left: gear (a third smaller), floppy, the preset bar, redo, undo, Swap
         int rx = W - 22;
@@ -305,6 +330,8 @@ struct SoundStitchEditor::Content final : public juce::Component
         exportBar.setVisible (t != 2);
         effects.setVisible (t == 2);
         if (t == 2) effects.rebuild();
+        exportBar.refresh(); exportBar.resized();
+        if (t == 3) instStrip.refresh();
         repaint();
     }
     Context& ctx;
@@ -390,6 +417,8 @@ SoundStitchEditor::SoundStitchEditor (SoundStitchProcessor& p)
     });
     proc.addChangeListener (this);
     scale = (float) prefs().getDoubleValue ("scale", 0.85);
+    if (auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay(); d != nullptr && ss::ui::nightMode())   // V11's window is taller: on a small screen it opens a little smaller, so all of it fits
+        scale = juce::jmin (scale, juce::jmax (0.6f, (float) d->userArea.getHeight() / (float) nightPageHeight (3, true)));
     setSimple (ctx.simple);   // the view chosen in the settings (Advanced unless set to Simple)
     content->showTab (proc.getSettings().mode);
     refreshAll();
@@ -408,7 +437,7 @@ void SoundStitchEditor::setUiScale (float s)
 {
     scale = juce::jlimit (0.6f, 1.6f, s);
     const bool instTab = content != nullptr && content->tabs.selected == 3 && ss::ui::night();
-    const int h = instTab ? simpleHeight + advancedExtra (3) : (ctx.simple ? simpleHeight : advancedHeight());   // Advanced and the Instrument tab grow the window down
+    const int h = ss::ui::night() ? nightPageHeight (content != nullptr ? content->tabs.selected : 0, ctx.simple) : instTab ? simpleHeight + advancedExtra (3) : (ctx.simple ? simpleHeight : advancedHeight());   // Advanced and the Instrument tab grow the window down
     content->setBounds (0, 0, baseWidth, h);
     content->setTransform (juce::AffineTransform::scale (scale));
     setSize (juce::roundToInt (baseWidth * scale), juce::roundToInt (h * scale));
@@ -625,6 +654,7 @@ ss::ui::WaveView& SoundStitchEditor::soundWaveForTests (int index) { return inde
 juce::String SoundStitchEditor::autoNameForTests() { return content->exportBar.autoNameForTests(); }
 ss::ui::ArcKnob& SoundStitchEditor::mixKnobForTests() { return content->blendPanel.mixKnobForTests(); }
 ss::ui::SoundPanel& SoundStitchEditor::soundPanelForTests (int index) { return index == 0 ? content->hit : content->body; }
+void SoundStitchEditor::openSplitterForTests() { ctx.openSplitter (&proc.editSettings().chainC, 0, "SPLITTER  COMBINED SOUND", ss::ui::soundColours().c); }
 void SoundStitchEditor::openSettingsForTests() { content->settings.onClick(); }
 void SoundStitchEditor::blendEnvelopeForTests (bool on) { content->blendPanel.showEnvelopeForTests (on); }
 bool SoundStitchEditor::blendShowingPreviewForTests() const { return content->blendPanel.showingPreviewForTests(); }
