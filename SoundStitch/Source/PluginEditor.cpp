@@ -81,16 +81,16 @@ struct TabBar final : public juce::Component
 
 // night (V11): the pages' heights. Stitch and Blend: 996 (the taller combined window); Instrument: 1052 (its faders and strip);
 // Advanced adds a row of knobs under each sound and a row under the combined sound
-static int nightPageHeight (int tab, bool simple) { return tab == 3 ? 1052 : (simple || tab == 2 ? 996 : 996 + 44 + 52); }
+static int nightPageHeight (int tab, bool simple) { return tab == 3 ? 1052 : (simple || tab == 2 ? 996 : 996 + ss::ui::AdvancedStrip::height); }
 static int advancedExtra (int tab) { return tab == 0 ? 52 + 64 : (tab == 1 ? 94 + 74 : (tab == 3 ? 52 + 96 : 0)); }   // tab 3: INSTRUMENT (cards' ADSR rows + its strip)
 
 struct SoundStitchEditor::Content final : public juce::Component
 {
     explicit Content (Context& c) : ctx (c), hit (c, 0), combined (c), body (c, 1), blendA (c, 0, true), blendB (c, 1, true), blendPanel (c), exportBar (c), effects (c),
-                                    instA (c, 0, true), instB (c, 1, true), instStrip (c)
+                                    instA (c, 0, true), instB (c, 1, true), instStrip (c), advStitch (c, hit, body, &combined, nullptr), advBlend (c, blendA, blendB, nullptr, &blendPanel)
     {
         instA.instrument = instB.instrument = true;
-        for (auto* p : std::initializer_list<juce::Component*> { &instA, &instB, &instStrip }) addChildComponent (*p);
+        for (auto* p : std::initializer_list<juce::Component*> { &instA, &instB, &instStrip, &advStitch, &advBlend }) addChildComponent (*p);
         for (auto* p : std::initializer_list<juce::Component*> { &tabs, &hit, &combined, &body, &exportBar, &swap }) addAndMakeVisible (*p);
         for (auto* p : std::initializer_list<juce::Component*> { &blendA, &blendB, &blendPanel, &times, &effects }) addChildComponent (*p);
         times.bigText = true;
@@ -278,7 +278,7 @@ struct SoundStitchEditor::Content final : public juce::Component
         auto r = juce::Rectangle<int> (18, 52, W - 36, getHeight() - 52);
         effects.setBounds (r.withTrimmedBottom (4));
         exportBar.setBounds (r.removeFromBottom (inst ? 72 : 90).withX (0).withWidth (W));
-        const int cards = 452 + (inst ? 42 : (adv ? 44 : 0));
+        const int cards = 452 + (inst ? 42 : 0);
         auto row = r.removeFromTop (cards);
         const int side = (row.getWidth() - 4) / 2;
         hit.setBounds (row.removeFromLeft (side)); body.setBounds (row.removeFromRight (side));
@@ -287,6 +287,9 @@ struct SoundStitchEditor::Content final : public juce::Component
         swap.setBounds ({}); times.setBounds ({});
         r.removeFromTop (8);
         if (inst) { instStrip.setBounds (r.removeFromBottom (86).withX (18)); r.removeFromBottom (4); }
+        if (adv) for (auto* s : { &advStitch, &advBlend }) s->setBounds (r.withX (0).withWidth (W).withTop (r.getBottom() - AdvancedStrip::height));
+        if (adv) r.removeFromBottom (AdvancedStrip::height);
+        advStitch.setVisible (adv && t == 0); advBlend.setVisible (adv && t == 1);
         combined.setBounds (r); blendPanel.setBounds (r);
         if (overlay != nullptr) overlay->setBounds (getLocalBounds());
         if (themePanel != nullptr) themePanel->setBounds (getLocalBounds());
@@ -326,6 +329,7 @@ struct SoundStitchEditor::Content final : public juce::Component
         for (auto* p : std::initializer_list<juce::Component*> { &blendA, &blendB, &times }) p->setVisible (t == 1);
         blendPanel.setVisible (t == 1 || (t == 3 && mode == 1));
         for (auto* p : std::initializer_list<juce::Component*> { &instA, &instB, &instStrip }) p->setVisible (t == 3);
+        advStitch.setVisible (night() && ! ctx.simple && t == 0); advBlend.setVisible (night() && ! ctx.simple && t == 1); advStitch.refresh(); advBlend.refresh();
         tabInst.selected = t == 3; tabInst.repaint();
         exportBar.setVisible (t != 2);
         effects.setVisible (t == 2);
@@ -345,6 +349,7 @@ struct SoundStitchEditor::Content final : public juce::Component
     EffectsPage effects;
     SoundPanel instA, instB;        // the INSTRUMENT tab: Sound A and Sound B with their envelopes
     InstrumentStrip instStrip;
+    AdvancedStrip advStitch, advBlend;     // night, Advanced: under the combined sound
     FlatButton presetButton { "Preset  Init" }, savePreset { "Save preset" }, hq { "HQ  2x" }, settings { juce::String::fromUTF8 ("\xe2\x9a\x99") },
                undoButton { juce::String::fromUTF8 ("\xe2\x86\xb6 Undo") }, redoButton { juce::String::fromUTF8 ("\xe2\x86\xb7 Redo") },
                swap { juce::String::fromUTF8 ("\xe2\x87\x84") }, times { juce::String::fromUTF8 ("\xe2\x87\x84") }, advanced { "Advanced" };
@@ -371,7 +376,7 @@ SoundStitchEditor::SoundStitchEditor (SoundStitchProcessor& p)
     ctx.openTrim = [this] { openOverlay (std::make_unique<TrimOverlay> (ctx)); };
     ctx.openSettings = [this]
     {
-        openOverlay (std::make_unique<SettingsOverlay> (ctx, [this] (float s) { setUiScale (s); }, [this] { openThemeEditor(); }));
+        openOverlay (std::make_unique<SettingsOverlay> (ctx, [this] (float s) { setUiScale (s); }));
     };
     content = std::make_unique<Content> (ctx);
     addAndMakeVisible (*content);
@@ -480,8 +485,8 @@ void SoundStitchEditor::refreshAll()
     // undo / a preset can change the mode: the tab follows (unless FX is open)
     const int mode = proc.getSettings().mode;
     if (content->tabs.selected < 2 && content->tabs.selected != mode) content->showTab (mode);
-    if (content->tabs.selected == 0) { content->hit.refresh(); content->body.refresh(); content->combined.refresh(); }
-    if (content->tabs.selected == 1) { content->blendA.refresh(); content->blendB.refresh(); content->blendPanel.refresh(); }
+    if (content->tabs.selected == 0) { content->hit.refresh(); content->body.refresh(); content->combined.refresh(); content->advStitch.refresh(); }
+    if (content->tabs.selected == 1) { content->blendA.refresh(); content->blendB.refresh(); content->blendPanel.refresh(); content->advBlend.refresh(); }
     if (content->tabs.selected == 3)
     {
         content->showTab (3);   // (the mode may have changed: the combined or the blended sound)
@@ -540,7 +545,7 @@ void SoundStitchEditor::openThemeEditor()
 
 void SoundStitchEditor::showPresetMenu()
 {
-    juce::PopupMenu m; menuColour() = soundColours().c;
+    juce::PopupMenu m; menuColour() = accent();
     if (! ss::ui::night()) m.addSectionHeader ("PRESETS");
     m.addItem (1, "Init (start fresh)");
     auto files = SoundStitchProcessor::presetFolder().findChildFiles (juce::File::findFiles, false, "*.sspreset");

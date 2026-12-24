@@ -251,7 +251,17 @@ int v11UiTests()
     {
         auto side = [&] { const auto r = p.getRenderedResult(); double s = 0, m = 0; const int from = r->audio.getNumSamples() / 4; for (int i = from; i < r->audio.getNumSamples(); ++i) { const double l = r->audio.getSample (0, i), q = r->audio.getSample (1, i); s += (l - q) * (l - q); m += (l + q) * (l + q); } return std::sqrt (s / juce::jmax (1.0e-12, m)); };
         auto& pb = e.soundPanelForTests (1);
-        check (pb.widthKnobForTests().isShowing(), "Advanced has a width knob on each sound");
+        // V12: one strip under the combined sound, its sliders move the cards' own controls
+        std::vector<AdvancedStrip*> strips; findAll (e, strips); AdvancedStrip* strip = nullptr; for (auto* q : strips) if (q->isShowing()) strip = q; check (strips.size() == 2 && strip != nullptr, "Advanced: one strip under the combined sound");
+        if (strip != nullptr)
+        {
+            strip->choose (0); strip->settleForTests(); juce::StringArray a; for (auto* n : { "Start", "Keep", "Fade", "Pitch", "Hit rise", "Hit ends", "Sense", "Width" }) if (auto* f = dynamic_cast<Fader*> (strip->controlForTests (n)); f != nullptr && f->isShowing()) a.add (n); check (a.size() == 8, "Sound A: " + a.joinIntoString (", "));
+            auto* keep = dynamic_cast<Fader*> (strip->controlForTests ("Keep")); keep->setValue (60.0, juce::sendNotificationSync); sync(); { const double k = e.soundPanelForTests (0).keepKnobForTests().getValue(); check (std::abs (k - 60.0) < 8.0 && std::abs (keep->getValue() - k) < 0.05, "Keep moves the cut (asked for 60 ms, on the wave's nearest zero: " + juce::String (k, 1) + " ms)"); }
+            strip->choose (1); strip->settleForTests(); check (strip->controlForTests ("Length") != nullptr && strip->controlForTests ("Keep") == nullptr, "Sound B has Length, not Keep"); check (e.soundPanelForTests (1).widthKnobForTests().isVisible() == false && strip->controlForTests ("Width")->isShowing(), "and its width");
+            strip->choose (2); strip->settleForTests(); auto* low = dynamic_cast<Fader*> (strip->controlForTests ("Low end")); low->setValue (0.0, juce::sendNotificationSync); sync(); const int a0 = S().subFrom; low->setValue (1.0, juce::sendNotificationSync); sync(); const int b0 = S().subFrom; low->setValue (0.3, juce::sendNotificationSync); sync(); check (a0 == 0 && b0 == 1 && S().subFrom == 2 && std::abs (S().subMix - 0.3f) < 0.001f, "Low end: from A, from B, or both");
+            auto* al = dynamic_cast<juce::Button*> (strip->controlForTests ("Align phase")); const bool was = S().phaseAlign; al->onClick(); sync(); check (S().phaseAlign != was, "Align phase is a switch"); al->onClick(); sync();
+            const auto pr = [&] { juce::StringArray bad; auto* c = strip; for (int i = 0; i < c->getNumChildComponents(); ++i) for (int j = i + 1; j < c->getNumChildComponents(); ++j) { auto* x = c->getChildComponent (i); auto* y = c->getChildComponent (j); if (x->isVisible() && y->isVisible() && x->getBounds().intersects (y->getBounds())) bad.add (x->getName() + " / " + y->getName()); } return bad; }; check (pr().isEmpty(), "every control of the strip has its own place " + pr().joinIntoString (", ")); strip->choose (0); strip->settleForTests();
+        }
         const double wide = side(); pb.widthKnobForTests().setValue (0.0, juce::sendNotificationSync); sync(); const double mono = side();
         check (wide > 0.05 && mono < 1.0e-4, "width at zero makes the 808 mono (sides " + juce::String (wide, 3) + " -> " + juce::String (mono, 5) + ")");
         pb.widthKnobForTests().setValue (2.0, juce::sendNotificationSync); sync(); check (side() > wide * 1.7, "width at 200 % doubles the sides");
@@ -259,6 +269,21 @@ int v11UiTests()
         pb.widthKnobForTests().setValue (1.0, juce::sendNotificationSync); sync();
     }
     e.setSimple (true); sync();
+
+    // ---- the settings: a box in front, every word does what it says
+    {
+        const auto keepS = soundColours(); const auto keepN = nightColours(); const auto keepP = currentColourPreset(); e.openSettingsForTests(); sync(); std::vector<SettingsOverlay*> so; findAll (e, so); check (so.size() == 1, "the settings open"); auto& st = *so.front();
+        auto ev = [&] (juce::Point<float> at, juce::Point<float> down, bool pressed) { return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, pressed ? juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier) : juce::ModifierKeys(), 1, 0, 0, 0, 0, &st, &st, juce::Time(), down, juce::Time(), 1, at != down); };
+        auto click = [&] (const juce::String& id) { const auto c = st.spotForTests (id).toFloat().getCentre(); if (c.isOrigin()) { check (false, "no " + id); return; } st.mouseMove (ev (c, c, false)); st.mouseDown (ev (c, c, true)); st.mouseUp (ev (c, c, false)); sync(); };
+        click ("key:next"); const int k1 = S().keyNote; click ("key:back"); check (k1 == (S().keyNote + 1) % 12, "the key steps on and back"); click ("octave:2"); check (S().octave == 2, "Octave C2"); click ("octave:0"); click ("tuning:1"); check (S().wholeSemis, "whole semitones"); click ("tuning:0"); const bool z = S().snapZero; click (z ? "cuts:1" : "cuts:0"); check (S().snapZero != z, "cuts: snap or free"); click (z ? "cuts:0" : "cuts:1"); click ("note:1"); check (! p.gate.load(), "a note plays to the end"); click ("note:0"); check (p.gate.load(), "or while it is held");
+        click ("new:2"); check (newSounds() == 2, "new sounds: percussive"); click ("new:0"); check (newSounds() == 0, "new sounds: tuned to the key");
+        click ("colour:1"); { const auto r = st.spotForTests ("bar:0").toFloat(); const juce::Point<float> a (r.getX() + r.getWidth() * 0.2f, r.getCentreY()), b (r.getX() + r.getWidth() * 0.35f, r.getCentreY()); st.mouseDown (ev (a, a, true)); st.mouseDrag (ev (b, a, true)); st.mouseUp (ev (b, a, false)); sync(); } check (soundColours().b != keepS.b && soundColours().a == keepS.a, "the slider changes Sound B's colour only"); click ("undo"); check (soundColours().b == keepS.b, "and the arrow brings it back");
+        click ("random"); check (soundColours().a != keepS.a, "Randomize"); click ("tab:1"); check (st.spotsForTests().contains ("colour:6"), "Additional colours: seven of them"); click ("random"); check (! (nightColours() == keepN), "Randomize changes the page");
+        { auto n = nightColours(); n[NightColours::text] = n[NightColours::background].brighter (0.05f); applyNight (n, false); click ("legible"); check (contrastOf (nightColours()[NightColours::text], nightColours()[NightColours::background]) >= 6.9f, "Make legible: the words can be read again"); }
+        int bad = 0; juce::Random rr (3); for (int i = 0; i < 200; ++i) { const auto n = randomNight (rr); if (contrastOf (n[NightColours::text], n[NightColours::panels]) < 6.9f) ++bad; applyNight (n, false); const auto c = randomSounds (rr); for (auto q : { c.a, c.b, c.c }) if (contrastOf (q, n[NightColours::background]) < 3.9f) ++bad; } check (bad == 0, "200 random looks: all of them can be read (" + juce::String (bad) + " can't)");
+        click ("preset:Sound Blend"); check (nightColours() == standardNight(), "a preset brings everything back"); { juce::StringArray over; const auto ids = st.spotsForTests(); for (int i = 0; i < ids.size(); ++i) for (int j = i + 1; j < ids.size(); ++j) { const auto a = st.spotForTests (ids[i]).reduced (7, 1), b = st.spotForTests (ids[j]).reduced (7, 1); if (a.intersects (b)) over.add (ids[i] + " / " + ids[j]); if (! st.frame().toNearestInt().contains (a)) over.add (ids[i] + " is outside"); } check (over.isEmpty(), "everything has its own place " + over.joinIntoString (", ")); }
+        click ("done"); pump(); so.clear(); findAll (e, so); check (so.empty(), "Done closes them"); applyColours (keepS, keepP); applyNight (keepN); sync();
+    }
 
     // ---- Blend: Mix in the bar
     e.showTab (1); sync();

@@ -5,8 +5,9 @@ namespace ss::ui
 {
 namespace
 {
-using R = juce::Rectangle<float>; using P = juce::Point<float>; const juce::Colour boxC (0xff08080a);
-juce::Colour W (float a = 1.0f) { return juce::Colours::white.withAlpha (a); }
+using R = juce::Rectangle<float>; using P = juce::Point<float>; 
+#define boxC display()
+juce::Colour W (float a = 1.0f) { return (a < 0.2f ? gridInk() : paper()).withAlpha (a); }
 void word (juce::Graphics& g, const juce::String& t, R r, juce::Font f, juce::Colour c, juce::Justification j = juce::Justification::centredLeft) { g.setColour (c); g.setFont (f); g.drawText (t, r, j, false); }
 void box (juce::Graphics& g, R r, float rad = 14.0f) { g.setColour (boxC); g.fillRoundedRectangle (r, rad); juce::Path q; q.addRoundedRectangle (r, rad); g.reduceClipRegion (q); }
 void stroke (juce::Graphics& g, const juce::Path& p, float w) { g.strokePath (p, juce::PathStrokeType (w, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); }
@@ -276,7 +277,7 @@ void ShapePicker::paint (juce::Graphics& g)
     const auto names = WaveshaperEffect::startNames();
     for (int i = 0; i < 7; ++i)
     {
-        const auto b = cell (i); const bool on = i == over; g.setColour (juce::Colour (on ? 0xff131117 : 0xff0b0b0e)); g.fillRoundedRectangle (b, 8.0f); const auto v = WaveshaperEffect::startShape (i); juce::Path q; for (int k = 0; k <= 60; ++k) { const float x = -1 + (float) k / 30.0f; const P z (b.getCentreX() + x * 34.0f, b.getCentreY() - 7.0f - WaveshaperEffect::along (v, x) * 17.0f); if (k) q.lineTo (z); else q.startNewSubPath (z); }
+        const auto b = cell (i); const bool on = i == over; g.setColour (slab (on ? 0.5f : 0.0f)); g.fillRoundedRectangle (b, 8.0f); const auto v = WaveshaperEffect::startShape (i); juce::Path q; for (int k = 0; k <= 60; ++k) { const float x = -1 + (float) k / 30.0f; const P z (b.getCentreX() + x * 34.0f, b.getCentreY() - 7.0f - WaveshaperEffect::along (v, x) * 17.0f); if (k) q.lineTo (z); else q.startNewSubPath (z); }
         g.setColour (on ? colour.brighter (0.25f) : W (0.62f)); stroke (g, q, 1.6f); word (g, names[i], b.withTop (b.getBottom() - 18.0f), body (11.0f, on), on ? colour.brighter (0.25f) : W (0.6f), juce::Justification::centred);
     }
 }

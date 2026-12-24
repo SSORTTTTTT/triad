@@ -61,15 +61,14 @@ void flanger (const std::vector<d>& v, d T)
         const d al = (.16 + .84 * gl) * mix (.30, 1.0, m) * sc + .10 * m; G->setColour (i % 4 == 0 && gl > .5 ? col.interpolatedWith (juce::Colours::white, (float) (.85 * m + .1)).withAlpha ((float) cl (al)) : col.brighter ((float) (.35 * m * gl)).withAlpha ((float) cl (al))); G->fillPath (q);
     }
 }
-// ---- Convolve: SIZE the spots the sound starts from (and how far it reaches), TONE dulls the colour, MIX how much of it there is. Fine grain ----
-void convolve (const std::vector<d>& v, d T, d grain)
+// ---- Convolve: a plate ringing in several places, as he first picked it (28). SIZE how far the rings reach, TONE dulls the colour, MIX how much of them there is ----
+void convolve (const std::vector<d>& v, d T)
 {
-    const d sz = v[0], tone = v[1], m = v[2]; const auto keep = col; col = keep.withMultipliedSaturation ((float) mix (.10, 1.05, pow (tone, .8))).withMultipliedBrightness ((float) mix (.50, 1, tone)); static const d sx[] { -66, 40, 78, -8 }, sy[] { -24, 32, -36, 4 };
-    const int nx = (int) (123 / grain), ny = (int) (69 / grain); const d core = 3 + 27 * sz, reach = mix (16, 95, sz);
-    for (int i = -nx; i <= nx; ++i) for (int j = -ny; j <= ny; ++j)
+    const d sz = v[0], tone = v[1], m = v[2]; const auto keep = col; col = keep.withMultipliedSaturation ((float) mix (.15, 1.05, pow (tone, .8))).withMultipliedBrightness ((float) mix (.55, 1, tone)); static const d sx[] { -66, 40, 78, -8 }, sy[] { -24, 32, -36, 4 };
+    for (int i = -22; i <= 22; ++i) for (int j = -12; j <= 12; ++j)
     {
-        const d x = i * grain, y = j * grain; d c = 0, w = 0; for (int k = 0; k < 4; ++k) { const d r = hypot (x - sx[k], y - sy[k]); c = mx (c, 1 / (1 + exp ((r - core * (k == 3 ? .8 : 1)) / 1.6))); w += sin (r * .27 - TAU * T * .8 + k) * exp (-mx (0, r - core) / reach); }
-        const d h = cl (mx (c * (.35 + .65 * m), cl (abs (w) * .85) * m)); dt (x, y, grain * (.13 + .33 * h), .10 + .90 * h, h > .93 && tone > .3);
+        const d x = i * 5.5, y = j * 5.5; d w = 0; for (int k = 0; k < 4; ++k) { const d r = hypot (x - sx[k], y - sy[k]); w += (k ? m : mix (.15, .85, m)) * sin (r * .24 - TAU * T * .55 + k) * exp (-r * (.034 - .022 * sz)); }
+        const d h = cl (abs (w)); dt (x, y, .6 + 2 * h, .1 + .9 * h, h > .95 && tone > .3);
     }
     col = keep;
 }
@@ -163,7 +162,7 @@ d rough (d x, d t, d s) { return mix (Sm (x * .8, t, s) * .85, J (x * 1.1, t, s)
 d tongue (d x, d t, d s, int wrap = 0) { return mix (.5 + .5 * Sm (x, t, s, wrap), .78 * pow (abs (J (x * 2, t, s, wrap * 2)), .75) + .30 * abs (J (x * 5, t * 1.3, s + 2, wrap * 5)), .9 * D) * .75 + .25 * (.5 + .5 * sin (t * 1.4 + (wrap ? 0 : x))); }
 d spike (d x, d t, d s, int wrap = 0) { return mix (.35 + .35 * Sm (x * .5, t, s, wrap / 2), pow (.5 + .5 * J (x * 1.4, t, s, wrap ? (int) (wrap * 1.4) : 0), 4.5) * 2.1 + .05, D); }
 d hump (d u) { return pow (sin (PI * cl (u, .001, .999)), .55); } d sig (d v) { return 1 / (1 + exp (-cl (v, -40, 40))); }
-juce::Colour shade (d v) { return v < 1 ? juce::Colour (0xff08080a).interpolatedWith (col, (float) cl (v)) : col.interpolatedWith (juce::Colours::white, (float) cl (v - 1)); }
+juce::Colour shade (d v) { return v < 1 ? ss::ui::display().interpolatedWith (col, (float) cl (v)) : col.interpolatedWith (juce::Colours::white, (float) cl (v - 1)); }
 template <class Fn> void full (Fn f, d base, juce::Colour c, int n = 260) { juce::Path q; q.startNewSubPath (pt (-124, base)); for (int i = 0; i <= n; ++i) q.lineTo (pt (-124 + 248.0 * i / n, f ((d) i / n))); q.lineTo (pt (124, base)); q.closeSubPath(); G->setColour (c); G->fillPath (q); }
 // one layer: solid (what is behind it is hidden) or glass
 template <class Fn> void solid (Fn f, d base, d fill, d al, d w, bool wh, int n = 420) { full (f, base, juce::Colours::black, n); full (f, base, C (fill, 0), n); plt (-124, 124, f, al, w, wh, n, false); }
@@ -196,7 +195,7 @@ d folded (d v) { v = fr (v / 2) * 2; return v > 1 ? 2 - v : v; }                
 // a plane in perspective, from the back to the front: h (x -1..1, z 0..1) lifts it
 juce::Path poly (const std::vector<P>& v, bool closed = true) { juce::Path q; for (size_t i = 0; i < v.size(); ++i) i ? q.lineTo (v[i]) : q.startNewSubPath (v[i]); if (closed) q.closeSubPath(); return q; }
 void solidPath (const juce::Path& q, juce::Colour c) { G->setColour (c); G->fillPath (q); }
-const juce::Colour ink { 0xff08080a };
+#define ink ss::ui::display()
 inline const auto none = [] (d, d, d, d) {};
 template <class H, class B> void plane (H h, int nr, B between, d y0_ = -30, d dy = 86, d A0 = 20, d A1 = 18, bool net = false, d w0 = 86, d w1 = 46, int nc = 260)
 {
@@ -404,7 +403,7 @@ void drawLive (juce::Graphics& g, juce::Rectangle<float> box, const juce::String
     else if (type == "Flanger") flanger (v, T);
     else if (type == "Phaser") phaser (v, T);
     else if (type == "Bode") { if (l.mode == 2) bodeOpposite (v, T); else bode (l.mode == 1 ? 1 : 0, v, T); }
-    else if (type == "Convolve") convolve (v, T, 3.3);
+    else if (type == "Convolve") convolve (v, T);
     else if (type == "Delay") delayTiles (v[3] > 0.5, l.age[0], v[0], v[1], v[2]);
     else if (type == "Filter") diffuserLook (1, 20.0 * std::pow (1000.0, v[0]), v[1], v[2], T);
     else if (type == "Reverb")

@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <juce_gui_extra/juce_gui_extra.h>
 #include "Triad/UiCommon.h"
 #include "Triad/Look.h"
@@ -51,6 +52,7 @@ juce::Colour paintMix (juce::Colour a, juce::Colour b, float t);
 void backlight (juce::Graphics&, juce::Component& parent);   // the looks: soft light behind the parent's buttons and switches                 // after a look change: every component lays itself out and redraws
 
 // ---- Colours ----
+struct NightColours;
 struct SoundColours
 {
     juce::Colour a { 0xff9bd85c }, b { 0xff67c6b8 }, c { 0xffe8b15c };
@@ -59,6 +61,7 @@ struct SoundColours
 SoundColours& soundColours();
 juce::StringArray colourPresetNames();               // built-ins first ("Sound Blend", "Neon", "Ice", "Ember"), then saved ones
 SoundColours colourPreset (const juce::String& name);
+NightColours nightPreset (const juce::String& name);     // the additional colours saved with it (or how it comes)
 juce::String currentColourPreset();
 void applyColours (const SoundColours&, const juce::String& presetName);   // stored for every Sound Stitch
 bool saveColourPreset (const juce::String& name);
@@ -66,6 +69,29 @@ bool deleteColourPreset (const juce::String& name);
 juce::PropertiesFile& prefs();                       // ~/Library/Application Support/Sound Stitch/SoundStitch.settings
 
 // The interface colours, from the Triad theme of the moment.
+// ---- the settings' "Additional colours": everything on the page that is not one of the three sounds ----
+struct NightColours
+{
+    enum Role { background, panels, knobs, displays, gridLines, text, accent, count };
+    std::array<juce::Colour, count> c;
+    juce::Colour& operator[] (int i) { return c[(size_t) i]; } const juce::Colour& operator[] (int i) const { return c[(size_t) i]; }
+    bool operator== (const NightColours& o) const { return c == o.c; }
+};
+NightColours standardNight();                       // how it comes (a clear accent: Combined's colour)
+NightColours& nightColours();
+void applyNight (const NightColours&, bool save = true);
+const char* nightRoleName (int role);
+juce::Colour paper();       // the words (white unless chosen otherwise)
+juce::Colour gridInk();     // the fine lines and dots behind a wave or a curve
+juce::Colour accent();      // what lights up that belongs to no sound
+juce::Colour display();     // the box behind a picture or a wave
+juce::Colour slab (float up = 0);   // a row, a card (up: held or under the mouse)
+float contrastOf (juce::Colour, juce::Colour);
+// so everything can be read: the words, the lines and the sounds' colours move away from what is behind them, only as far as needed
+void makeLegible (SoundColours&, NightColours&, bool sounds, bool rest);
+SoundColours randomSounds (juce::Random&);
+NightColours randomNight (juce::Random&);
+
 juce::Colour page();        // the window behind the panels
 juce::Colour card();        // a panel
 juce::Colour control();     // a button, a row
@@ -123,7 +149,8 @@ public:
 // The colour that lights up in the next menu (a sound's own, else the combined sound's). Set it right before a menu opens.
 juce::Colour& menuColour();
 juce::Component*& menuHostForTests();                 // (no screen: the menus open inside this component)
-const juce::Colour menuBox { 0xff131318 };
+const juce::Colour menuBox { 0xff131318 };              // (as it comes; what is chosen in the settings: nightColours())
+juce::Colour menuBack();
 juce::Colour menuLit (juce::Colour);
 // A question or a message in a window of the menus' look.
 juce::AlertWindow* question (juce::Component& from, const juce::String& title, const juce::String& message);
@@ -304,7 +331,10 @@ private:
     std::unique_ptr<juce::TextEditor> typing;
     double downValue = 0.0;
 };
+struct FaderLook { float cap = 14.0f, line = 3.2f; };      // half the cap's length, how thick the light in the slot is
+FaderLook& faderLook();
 void drawFaderCap (juce::Graphics&, juce::Point<float> centre, juce::Colour, float scale, float grow);
+void drawFaderLine (juce::Graphics&, juce::Rectangle<float> track, float value, juce::Colour from, juce::Colour to, bool two, float hover, float scale);
 
 // Night: a name too long for its room: cut, its end fading. Hovered, it waits a moment, then slowly slides along to show
 // the rest (like a sign), holds, and slides back; let go, it eases home. Short names sit right-aligned and never move.
@@ -499,6 +529,7 @@ private:
     juce::String layerViewKey;
     void stepMarker (int direction);
 public:
+    std::function<void()> onZoomToSeam;              // the combined sound: in the right-click menu
     void showMenuForTests() { showMenu(); }
 private:
     void showMenu();

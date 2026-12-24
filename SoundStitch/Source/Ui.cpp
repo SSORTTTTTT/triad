@@ -108,8 +108,15 @@ const LookSpec& look()
     if (nightMode() && lookId() == 4)
     {
         // the black theme (mockups first): one deep black, cards barely lifted, no outlines; the sounds' light does the separating
-        static LookSpec night = [] { auto n = specs()[4]; n.name = "Night"; n.page = juce::Colour (0xff050506); n.card = juce::Colour (0xff070709); n.cardTop = juce::Colour (0xff0a0b0e);
-                                     n.field = juce::Colour (0xff040405); n.line = juce::Colours::transparentBlack; n.ink = n.page; return n; }();
+        static LookSpec night; static NightColours from; const auto& n = nightColours();
+        if (night.name.isEmpty() || ! (from == n))
+        {
+            const auto std_ = standardNight(); from = n; night = specs()[4]; night.name = "Night"; const auto was = [&] (int r) { return n[r] == std_[r]; };
+            night.page = n[NightColours::background]; night.card = was (NightColours::background) ? juce::Colour (0xff070709) : night.page.interpolatedWith (n[NightColours::text], 0.008f); night.cardTop = was (NightColours::background) ? juce::Colour (0xff0a0b0e) : night.page.interpolatedWith (n[NightColours::text], 0.02f);
+            night.field = was (NightColours::background) && was (NightColours::displays) ? juce::Colour (0xff040405) : n[NightColours::displays].interpolatedWith (night.page, 0.5f); night.line = juce::Colours::transparentBlack; night.ink = night.page;
+            if (! was (NightColours::knobs)) night.control = n[NightColours::knobs];
+            if (! was (NightColours::text)) { night.text = n[NightColours::text]; night.dim = n[NightColours::text].interpolatedWith (night.page, 0.46f); }
+        }
         return night;
     }
     return specs()[lookId()];
@@ -288,6 +295,8 @@ SoundColours colourPreset (const juce::String& name)
     for (const auto& b : builtIn()) if (b.first == name) return b.second;
     return coloursFromText (prefs().getValue ("colourPreset:" + name), soundColours());
 }
+namespace { NightColours nightFromText (const juce::String&); juce::String nightToText (const NightColours&); }
+NightColours nightPreset (const juce::String& name) { return nightFromText (prefs().getValue ("colourPresetNight:" + name)); }
 juce::String currentColourPreset() { return prefs().getValue ("colourPresetName", "Sound Blend"); }
 void applyColours (const SoundColours& c, const juce::String& name)
 {
@@ -307,6 +316,7 @@ bool saveColourPreset (const juce::String& rawName)
     saved.addIfNotAlreadyThere (name);
     prefs().setValue ("colourPresets", saved.joinIntoString ("\n"));
     prefs().setValue ("colourPreset:" + name, coloursToText (soundColours()));
+    if (nightColours() == standardNight()) prefs().removeValue ("colourPresetNight:" + name); else prefs().setValue ("colourPresetNight:" + name, nightToText (nightColours()));
     prefs().setValue ("colourPresetName", name);
     prefs().saveIfNeeded();
     return true;
@@ -318,9 +328,77 @@ bool deleteColourPreset (const juce::String& name)
     if (! saved.contains (name)) return false;
     saved.removeString (name);
     prefs().setValue ("colourPresets", saved.joinIntoString ("\n"));
-    prefs().removeValue ("colourPreset:" + name);
+    prefs().removeValue ("colourPreset:" + name); prefs().removeValue ("colourPresetNight:" + name);
     prefs().saveIfNeeded();
     return true;
+}
+
+// ---- everything that is not a sound ----
+const char* nightRoleName (int r) { static const char* n[] { "Background", "Panels and menus", "Knobs and sliders", "Displays", "Grid lines", "Text", "Accent" }; return n[juce::jlimit (0, (int) NightColours::count - 1, r)]; }
+NightColours standardNight() { return { { juce::Colour (0xff050506), juce::Colour (0xff131318), juce::Colour (0xff1a1e26), juce::Colour (0xff08080a), juce::Colours::white, juce::Colours::white, juce::Colours::transparentBlack } }; }
+namespace
+{
+juce::String nightToText (const NightColours& n) { juce::StringArray a; for (auto& c : n.c) a.add (c.isTransparent() ? "-" : c.toDisplayString (false)); return a.joinIntoString (","); }
+NightColours nightFromText (const juce::String& t) { auto n = standardNight(); juce::StringArray a; a.addTokens (t, ",", ""); if (a.size() == NightColours::count) for (int i = 0; i < a.size(); ++i) { const auto s = a[i].trim(); if (s == "-") { if (i == NightColours::accent) n[i] = juce::Colours::transparentBlack; } else if (s.length() == 6) n[i] = juce::Colour::fromString ("ff" + s); } return n; }
+}
+NightColours& nightColours() { static NightColours n = nightFromText (prefs().getValue ("nightColours")); return n; }
+void applyNight (const NightColours& n, bool save) { nightColours() = n; if (save) { if (n == standardNight()) prefs().removeValue ("nightColours"); else prefs().setValue ("nightColours", nightToText (n)); prefs().saveIfNeeded(); } }
+juce::Colour paper()   { return nightMode() ? nightColours()[NightColours::text] : juce::Colours::white; }
+juce::Colour gridInk() { return nightMode() ? nightColours()[NightColours::gridLines] : juce::Colours::white; }
+juce::Colour accent()  { const auto a = nightColours()[NightColours::accent]; return ! nightMode() || a.isTransparent() ? soundColours().c : a; }
+juce::Colour display() { return nightColours()[NightColours::displays]; }
+juce::Colour slab (float up) { const auto n = nightColours(); if (n[NightColours::panels] == standardNight()[NightColours::panels]) return juce::Colour (0xff0b0b0e).interpolatedWith (juce::Colour (0xff1a1a20), up); return n[NightColours::background].interpolatedWith (n[NightColours::panels], 0.55f).interpolatedWith (n[NightColours::panels].interpolatedWith (n[NightColours::text], 0.05f), up); }
+juce::Colour menuBack() { return nightColours()[NightColours::panels]; }
+float contrastOf (juce::Colour a, juce::Colour b)
+{
+    const auto lum = [] (juce::Colour c) { const auto f = [] (float v) { return v <= 0.04045f ? v / 12.92f : std::pow ((v + 0.055f) / 1.055f, 2.4f); }; return 0.2126f * f (c.getFloatRed()) + 0.7152f * f (c.getFloatGreen()) + 0.0722f * f (c.getFloatBlue()); };
+    const float x = lum (a), y = lum (b); return (juce::jmax (x, y) + 0.05f) / (juce::jmin (x, y) + 0.05f);
+}
+namespace
+{
+// the same colour, brighter (or, on a light page, darker) until it stands out enough from everything behind it
+juce::Colour standOut (juce::Colour c, std::initializer_list<juce::Colour> behind, float needed)
+{
+    const auto worst = [&] (juce::Colour x) { float w = 99.0f; for (auto b : behind) w = juce::jmin (w, contrastOf (x, b)); return w; };
+    if (worst (c) >= needed) return c; float h, s, v; c.getHSB (h, s, v); auto best = c;
+    const bool up = worst (juce::Colours::white) >= worst (juce::Colours::black);
+    for (int i = 0; i < 60 && worst (best) < needed; ++i) { if (up) { if (v < 1.0f) v = juce::jmin (1.0f, v + 0.04f); else s = juce::jmax (0.0f, s - 0.04f); } else v = juce::jmax (0.0f, v - 0.04f); best = juce::Colour::fromHSV (h, s, v, 1.0f); }
+    return best;
+}
+float hueGap (juce::Colour a, juce::Colour b) { const float d = std::abs (a.getHue() - b.getHue()); return juce::jmin (d, 1.0f - d); }
+float apart (juce::Colour a, juce::Colour b) { const float sat = juce::jmin (a.getSaturation(), b.getSaturation()); return hueGap (a, b) * 2.0f * sat + 0.5f * std::abs (a.getSaturation() - b.getSaturation()) + 0.4f * std::abs (a.getBrightness() - b.getBrightness()); }
+}
+void makeLegible (SoundColours& s, NightColours& n, bool sounds, bool rest)
+{
+    using N = NightColours; const auto std_ = standardNight();
+    if (rest)
+    {
+        n[N::text] = standOut (n[N::text], { n[N::background], n[N::panels], n[N::displays] }, 7.0f);
+        n[N::gridLines] = standOut (n[N::gridLines], { n[N::background], n[N::displays] }, 5.0f);          // (drawn faintly, so the full colour has to be far away)
+        if (! n[N::accent].isTransparent()) n[N::accent] = standOut (n[N::accent], { n[N::background], n[N::panels] }, 4.0f);
+        // a panel, a knob: just visible against the page, and the word on it still easy to read
+        for (int r : { (int) N::panels, (int) N::knobs }) { const float want = r == N::knobs ? 1.16f : 1.07f; const auto to = n[N::text]; for (int i = 0; i < 40 && contrastOf (n[r], n[N::background]) < want; ++i) n[r] = n[r].interpolatedWith (to, 0.02f); }
+        juce::ignoreUnused (std_);
+    }
+    if (sounds)
+    {
+        juce::Colour* c[] { &s.a, &s.b, &s.c }; for (auto* x : c) *x = standOut (*x, { n[N::background], n[N::displays], n[N::panels] }, 4.0f);
+        // and no two sounds alike: the second one's colour turns until they are told apart
+        for (int i = 1; i < 3; ++i) for (int t = 0; t < 24; ++t) { bool ok = true; for (int j = 0; j < i; ++j) ok = ok && apart (*c[i], *c[j]) > 0.22f; if (ok) break; float h, sa, v; c[i]->getHSB (h, sa, v); *c[i] = standOut (juce::Colour::fromHSV (h + 0.045f, juce::jmax (0.45f, sa), v, 1.0f), { n[N::background], n[N::displays], n[N::panels] }, 4.0f); }
+    }
+}
+SoundColours randomSounds (juce::Random& r)
+{
+    // three hues round the wheel: a third apart, a quarter apart, close together with one opposite
+    static const float turns[][2] { { 0.33f, 0.67f }, { 0.42f, 0.58f }, { 0.25f, 0.6f }, { 0.12f, 0.55f }, { 0.5f, 0.17f }, { 0.08f, 0.83f } }; const auto& t = turns[r.nextInt ((int) std::size (turns))]; const float h = r.nextFloat();
+    auto one = [&] (float turn) { float x = h + turn + 0.03f * (r.nextFloat() - 0.5f); x -= std::floor (x); return juce::Colour::fromHSV (x, 0.42f + 0.38f * r.nextFloat(), 0.80f + 0.18f * r.nextFloat(), 1.0f); };
+    SoundColours s { one (0), one (t[0]), one (t[1]) }; auto n = nightColours(); makeLegible (s, n, true, false); return s;
+}
+NightColours randomNight (juce::Random& r)
+{
+    using N = NightColours; const float h = r.nextFloat(), tint = 0.15f + 0.45f * r.nextFloat(), deep = 0.03f + 0.07f * r.nextFloat(); auto hsv = [] (float a, float b, float c) { a -= std::floor (a); return juce::Colour::fromHSV (a, juce::jlimit (0.0f, 1.0f, b), juce::jlimit (0.0f, 1.0f, c), 1.0f); };
+    NightColours n; n[N::background] = hsv (h, tint, deep); n[N::panels] = hsv (h, tint * 0.9f, deep * 1.7f + 0.03f); n[N::knobs] = hsv (h + 0.02f, tint * 0.8f, deep * 2.2f + 0.07f); n[N::displays] = hsv (h, tint * 1.05f, deep * 0.7f); n[N::gridLines] = hsv (h, 0.10f, 0.95f); n[N::text] = hsv (h, 0.03f + 0.06f * r.nextFloat(), 0.97f); n[N::accent] = hsv (h + (r.nextBool() ? 0.5f : 0.33f), 0.45f + 0.3f * r.nextFloat(), 0.92f);
+    auto s = soundColours(); makeLegible (s, n, false, true); return n;
 }
 
 juce::Colour page()    { return lookId() ? look().page : triad::ui::currentPalette.panel; }
@@ -476,7 +554,7 @@ void ArcKnob::paintLook (juce::Graphics& g)
     {
         const auto m = r.getCentre();
         const float rr = ring * (1.0f + 0.1f * hv);
-        const auto lit = colour.brighter (0.25f), W = juce::Colours::white;
+        const auto lit = colour.brighter (0.25f), W = paper();
         const float a0_ = getRotaryParameters().startAngleRadians, a1_ = getRotaryParameters().endAngleRadians;
         if (beside)
         {
@@ -558,7 +636,7 @@ void ArcKnob::paintLook (juce::Graphics& g)
         g.setColour (text().withAlpha (0.9f));
         g.drawLine (c.x + std::sin (ang) * cr * 0.25f, c.y - std::cos (ang) * cr * 0.25f, c.x + std::sin (ang) * cr * 0.78f, c.y - std::cos (ang) * cr * 0.78f, 1.6f);
     }
-    g.setColour (dim().interpolatedWith (juce::Colours::white, 0.85f * hv));
+    g.setColour (dim().interpolatedWith (paper(), 0.85f * hv));
     g.setFont (body (compact ? 10.5f : 11.0f));
     g.drawText (name, nameArea, compact ? juce::Justification::centredLeft : juce::Justification::centred, true);
     if (typing != nullptr) return;
@@ -875,7 +953,7 @@ void FlatButton::paintButton (juce::Graphics& g, bool over, bool down)
         }
         if (leftAlign)
         {
-            g.setColour (! isEnabled() ? dim().withMultipliedAlpha (0.6f) : (lit || tinted ? lookColour (litColour).brighter (0.3f) : juce::Colours::white.withAlpha (over || down ? 0.95f : 0.42f)));
+            g.setColour (! isEnabled() ? dim().withMultipliedAlpha (0.6f) : (lit || tinted ? lookColour (litColour).brighter (0.3f) : paper().withAlpha (over || down ? 0.95f : 0.42f)));
             g.setFont (body (textSize, true));
             g.drawText (lookText (getButtonText()), r, juce::Justification::centredLeft, false);
             return;
@@ -889,7 +967,7 @@ void FlatButton::paintButton (juce::Graphics& g, bool over, bool down)
         auto r = getLocalBounds().toFloat();
         if (night())
         {
-            const auto W = juce::Colours::white;
+            const auto W = paper();
             if (icon == load)   // the folder: hovered, two copies of it stack out behind
             {
                 hover.to (over && isEnabled() ? 1.0f : 0.0f);
@@ -986,7 +1064,7 @@ void PolarityButton::paintButton (juce::Graphics& g, bool over, bool down)
         flip.to (flipped ? 1.0f : 0.0f);
         const float k = flip.shaped(), h = juce::jmin (20.0f, r.getHeight());
         const auto box = juce::Rectangle<float> (h * 1.4f, h).withCentre (r.getCentre());
-        const auto c = juce::Colours::white.withAlpha (over || down ? 1.0f : 0.88f).interpolatedWith (lookColour (litColour).brighter (0.3f), k);
+        const auto c = paper().withAlpha (over || down ? 1.0f : 0.88f).interpolatedWith (lookColour (litColour).brighter (0.3f), k);
         if (k < 1.0f) drawOptionIcon (g, box, FlatButton::polMirror, c.withMultipliedAlpha (1.0f - k), false);
         if (k > 0.0f) drawOptionIcon (g, box, FlatButton::polMirror, c.withMultipliedAlpha (k), true);
         return;
@@ -1038,7 +1116,7 @@ void Segmented::paint (juce::Graphics& g)
         {
             for (int i = 0; i < options.size(); ++i)
             {
-                g.setColour (i == selected ? lookColour (colour).brighter (0.3f) : juce::Colours::white.withAlpha (i == hovered ? 0.95f : 0.42f));
+                g.setColour (i == selected ? lookColour (colour).brighter (0.3f) : paper().withAlpha (i == hovered ? 0.95f : 0.42f));
                 g.setFont (body (nightFont, true));
                 g.drawText (i < shown.size() ? shown[i] : lookText (options[i]), nightSegment (i), juce::Justification::centredLeft, false);
             }
@@ -1541,7 +1619,7 @@ void WaveView::drawLayer (juce::Graphics& g, float scale)
         for (double s : { 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0 })
             if (spanMs / s <= juce::jmax (4.0, getWidth() / 90.0)) { step = s; break; } else step = s;
         const double firstMs = std::ceil (viewStart / rate * 1000.0 / (step / 4.0)) * (step / 4.0);
-        const auto dotCol = look().light ? juce::Colours::black.withAlpha (0.13f) : juce::Colours::white.withAlpha (0.11f);
+        const auto dotCol = look().light ? juce::Colours::black.withAlpha (0.13f) : gridInk().withAlpha (0.11f);
         const float rowGap = 14.0f;
         juce::RectangleList<float> dots;
         for (double ms = firstMs; ms < viewEnd / rate * 1000.0; ms += step / 4.0)
@@ -1553,7 +1631,7 @@ void WaveView::drawLayer (juce::Graphics& g, float scale)
         }
         g.setColour (dotCol);
         g.fillRectList (dots);
-        g.setColour (look().light ? juce::Colours::black.withAlpha (0.12f) : juce::Colours::white.withAlpha (0.1f));
+        g.setColour (look().light ? juce::Colours::black.withAlpha (0.12f) : gridInk().withAlpha (0.1f));
         g.fillRect (r.getX(), std::round (mid * scale) / scale, r.getWidth(), px);
     }
     else
@@ -2254,12 +2332,13 @@ void WaveView::showMenu()
     m.addSeparator();
     m.addItem (selectAll, "Select all");
     m.addItem (zoomToSelection, "Zoom to the selection", sel);
+    if (onZoomToSeam) m.addItem (101, "Zoom to the seam");
     m.addItem (100, "Show all");
     juce::Component::SafePointer<WaveView> safe (this);
     m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [safe] (int r)
     {
         if (safe == nullptr || r == 0) return;
-        if (r == 100) safe->showAll(); else safe->editCommand (r);
+        if (r == 100) safe->showAll(); else if (r == 101) { if (safe->onZoomToSeam) safe->onZoomToSeam(); } else safe->editCommand (r);
     });
 }
 bool WaveView::keyPressed (const juce::KeyPress& k)
@@ -2664,14 +2743,14 @@ struct MenuFade final : public juce::ComponentListener
 void StepArrow::paint (juce::Graphics& g)
 {
     const auto c = getLocalBounds().toFloat().getCentre(); const float d = (float) dir; juce::Path p; p.startNewSubPath (c.x - 2.8f * d, c.y - 5.5f); p.lineTo (c.x + 2.8f * d, c.y); p.lineTo (c.x - 2.8f * d, c.y + 5.5f);
-    const bool on = isMouseOver(); g.setColour (on ? menuLit (colour) : juce::Colours::white.withAlpha (0.55f)); g.strokePath (p, juce::PathStrokeType (isMouseButtonDown() ? 2.1f : 1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    const bool on = isMouseOver(); g.setColour (on ? menuLit (colour) : paper().withAlpha (0.55f)); g.strokePath (p, juce::PathStrokeType (isMouseButtonDown() ? 2.1f : 1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
 void StitchLook::positionComboBoxText (juce::ComboBox& box, juce::Label& l)
 {
     if (nightMode() && box.getProperties().contains ("arrows")) { l.setBounds (box.getLocalBounds()); l.setFont (getComboBoxFont (box)); return; }
     TriadLook::positionComboBoxText (box, l);
 }
-juce::Colour& menuColour() { static juce::Colour c = soundColours().c; return c; }
+juce::Colour& menuColour() { static juce::Colour c = accent(); return c; }
 juce::Colour menuLit (juce::Colour c) { return c.brighter (0.25f); }
 juce::Component*& menuHostForTests() { static juce::Component* c = nullptr; return c; }
 juce::Component* StitchLook::getParentComponentForMenuOptions (const juce::PopupMenu::Options& o) { return menuHostForTests() != nullptr ? menuHostForTests() : TriadLook::getParentComponentForMenuOptions (o); }
@@ -2691,7 +2770,7 @@ void StitchLook::drawLabel (juce::Graphics& g, juce::Label& l)
 {
     auto* box = nightMode() ? dynamic_cast<juce::ComboBox*> (l.getParentComponent()) : nullptr; if (box == nullptr || l.isBeingEdited()) { TriadLook::drawLabel (g, l); return; }
     const auto& p = box->getProperties(); const auto c = p.contains ("menuColour") ? juce::Colour ((juce::uint32) (juce::int64) p["menuColour"]) : soundColours().c;   // over it: the word lights up, as in the menus
-    g.setColour (! box->isEnabled() ? juce::Colours::white.withAlpha (0.3f) : box->isMouseOver (true) || box->isPopupActive() ? menuLit (c) : l.findColour (juce::Label::textColourId)); g.setFont (getLabelFont (l));
+    g.setColour (! box->isEnabled() ? paper().withAlpha (0.3f) : box->isMouseOver (true) || box->isPopupActive() ? menuLit (c) : l.findColour (juce::Label::textColourId)); g.setFont (getLabelFont (l));
     const auto a = getLabelBorderSize (l).subtractedFrom (l.getLocalBounds()); g.drawFittedText (l.getText(), a, l.getJustificationType(), 1, l.getMinimumHorizontalScale());
 }
 // ---- questions and messages: the same box, their buttons are words
@@ -2702,7 +2781,7 @@ int StitchLook::getAlertWindowButtonHeight() { return nightMode() ? 32 : TriadLo
 void StitchLook::drawAlertBox (juce::Graphics& g, juce::AlertWindow& w, const juce::Rectangle<int>& area, juce::TextLayout& layout)
 {
     if (! nightMode()) { TriadLook::drawAlertBox (g, w, area, layout); return; }
-    g.setColour (menuBox); g.fillRoundedRectangle (w.getLocalBounds().toFloat(), 14.0f); layout.draw (g, area.toFloat());
+    g.setColour (menuBack()); g.fillRoundedRectangle (w.getLocalBounds().toFloat(), 14.0f); layout.draw (g, area.toFloat());
 }
 void StitchLook::drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour& c, bool over, bool down)
 {
@@ -2712,7 +2791,7 @@ void StitchLook::drawButtonBackground (juce::Graphics& g, juce::Button& b, const
 void StitchLook::drawButtonText (juce::Graphics& g, juce::TextButton& b, bool over, bool down)
 {
     if (! nightMode() || dynamic_cast<juce::AlertWindow*> (b.getParentComponent()) == nullptr) { TriadLook::drawButtonText (g, b, over, down); return; }
-    g.setColour (over || down ? menuLit (soundColours().c) : juce::Colours::white.withAlpha (0.9f)); g.setFont (body (15.0f, true)); g.drawText (b.getButtonText(), b.getLocalBounds(), juce::Justification::centred);
+    g.setColour (over || down ? menuLit (accent()) : paper().withAlpha (0.9f)); g.setFont (body (15.0f, true)); g.drawText (b.getButtonText(), b.getLocalBounds(), juce::Justification::centred);
 }
 juce::AlertWindow* question (juce::Component& from, const juce::String& title, const juce::String& message)
 {
@@ -2732,7 +2811,7 @@ void StitchLook::drawPopupMenuBackgroundWithOptions (juce::Graphics& g, int widt
 {
     if (lookId() == 0) { TriadLook::drawPopupMenuBackgroundWithOptions (g, width, height, o); return; }
     const auto& l = look();
-    if (nightMode()) { if (! juce::Desktop::canUseSemiTransparentWindows() && menuHostForTests() == nullptr) g.fillAll (menuBox); g.setColour (menuBox); g.fillRoundedRectangle (juce::Rectangle<float> ((float) width, (float) height), 11.0f); return; }
+    if (nightMode()) { if (! juce::Desktop::canUseSemiTransparentWindows() && menuHostForTests() == nullptr) g.fillAll (menuBack()); g.setColour (menuBack()); g.fillRoundedRectangle (juce::Rectangle<float> ((float) width, (float) height), 11.0f); return; }
     const auto r = juce::Rectangle<float> ((float) width, (float) height).reduced (0.5f);
     if (! juce::Desktop::canUseSemiTransparentWindows()) g.fillAll (l.card);
     juce::ColourGradient body (l.light ? juce::Colours::white : l.cardTop.brighter (0.05f).withAlpha (1.0f), 0.0f, 0.0f, l.card.withAlpha (1.0f), 0.0f, (float) height, false);
@@ -2755,7 +2834,7 @@ void StitchLook::drawPopupMenuItemWithOptions (juce::Graphics& g, const juce::Re
     if (nightMode())
     {
         if (item.isSeparator) return;      // a little room, no line
-        const auto W = juce::Colours::white; const auto lit = menuLit (item.colour.isTransparent() ? menuColour() : item.colour); const bool on = isHighlighted && item.isEnabled;
+        const auto W = paper(); const auto lit = menuLit (item.colour.isTransparent() ? menuColour() : item.colour); const bool on = isHighlighted && item.isEnabled;
         const auto ink = ! item.isEnabled ? W.withAlpha (0.28f) : on || item.isTicked ? lit : W.withAlpha (0.9f); auto t = area.toFloat().withTrimmedLeft (18.0f).withTrimmedRight (18.0f);
         if (item.subMenu != nullptr) { juce::Path p; const float ax = (float) area.getRight() - 20.0f, y = area.toFloat().getCentreY(); p.startNewSubPath (ax - 2.5f, y - 5.0f); p.lineTo (ax + 2.5f, y); p.lineTo (ax - 2.5f, y + 5.0f); g.setColour (on ? lit : W.withAlpha (0.6f)); g.strokePath (p, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); t.removeFromRight (14.0f); }
         if (item.shortcutKeyDescription.isNotEmpty()) { g.setColour (W.withAlpha (0.42f)); g.setFont (body (12.0f)); g.drawText (item.shortcutKeyDescription, t, juce::Justification::centredRight, true); }
@@ -2811,7 +2890,7 @@ void StitchLook::drawPopupMenuItemWithOptions (juce::Graphics& g, const juce::Re
 void StitchLook::drawPopupMenuSectionHeaderWithOptions (juce::Graphics& g, const juce::Rectangle<int>& area, const juce::String& t, const juce::PopupMenu::Options& o)
 {
     if (lookId() == 0) { TriadLook::drawPopupMenuSectionHeaderWithOptions (g, area, t, o); return; }
-    if (nightMode()) { g.setColour (juce::Colours::white.withAlpha (0.42f)); g.setFont (body (12.0f)); g.drawText (lookText (t), area.withTrimmedLeft (18), juce::Justification::centredLeft); return; }
+    if (nightMode()) { g.setColour (paper().withAlpha (0.42f)); g.setFont (body (12.0f)); g.drawText (lookText (t), area.withTrimmedLeft (18), juce::Justification::centredLeft); return; }
     g.setColour (dim());
     g.setFont (body (11.5f, true));
     g.drawText (lookText (t), area.reduced (18, 0).withTrimmedTop (6), juce::Justification::centredLeft);
@@ -2874,8 +2953,8 @@ void StitchLook::applyLook()
     setColour (juce::TextEditor::focusedOutlineColourId, lookColour (soundColours().c));
     setColour (juce::CaretComponent::caretColourId, l.text);
     setColour (juce::Label::textColourId, l.text);
-    setColour (juce::PopupMenu::backgroundColourId, nightMode() ? menuBox.withAlpha ((juce::uint8) 254) : l.card);     // not quite solid: a solid one gets white corners from JUCE
-    if (nightMode()) { setColour (juce::AlertWindow::textColourId, juce::Colours::white.withAlpha (0.9f)); setColour (juce::AlertWindow::backgroundColourId, menuBox); setColour (juce::AlertWindow::outlineColourId, juce::Colours::transparentBlack); }
+    setColour (juce::PopupMenu::backgroundColourId, nightMode() ? menuBack().withAlpha ((juce::uint8) 254) : l.card);     // not quite solid: a solid one gets white corners from JUCE
+    if (nightMode()) { setColour (juce::AlertWindow::textColourId, paper().withAlpha (0.9f)); setColour (juce::AlertWindow::backgroundColourId, menuBack()); setColour (juce::AlertWindow::outlineColourId, juce::Colours::transparentBlack); }
     setColour (juce::PopupMenu::textColourId, l.text);
     setColour (juce::PopupMenu::highlightedTextColourId, l.text);
     setColour (juce::TooltipWindow::textColourId, l.text);
@@ -2984,7 +3063,7 @@ void NightButton::timerCallback()
 void NightButton::paintButton (juce::Graphics& g, bool over, bool down)
 {
     auto r = getLocalBounds().toFloat();
-    const auto C = lookColour (soundColours().c), W = juce::Colours::white;
+    const auto C = accent(), W = paper();
     const bool enabled = isEnabled() && ! later;
     // nothing is lit from behind: hovered the word turns white, chosen it lights in its colour; a chosen tab's icon keeps moving
     if (selected && chosenAt < 0.0) { chosenAt = nowSeconds(); startTimerHz (30); }
@@ -3008,16 +3087,6 @@ void NightButton::paintButton (juce::Graphics& g, bool over, bool down)
 }
 
 // ---- Fader ----
-void drawFaderCap (juce::Graphics& g, juce::Point<float> c, juce::Colour col, float scale, float grow)
-{
-    const float k = scale * (1.0f + 0.18f * grow);
-    const auto r = juce::Rectangle<float> (13.0f * k, 22.0f * k).withCentre (c);
-    juce::ColourGradient gr (juce::Colour (0xffc9ccd2).brighter (0.2f * grow), r.getX(), r.getY(), juce::Colour (0xff5d6168), r.getRight(), r.getBottom(), false);
-    g.setGradientFill (gr); g.fillRoundedRectangle (r, 2.5f * k);
-    g.setColour (juce::Colours::black.withAlpha (0.35f));
-    for (int i = -1; i <= 1; i += 2) g.fillRect (r.getX() + 2.0f * k, c.y + (float) i * 6.0f * k - 0.5f, r.getWidth() - 4.0f * k, 1.0f);
-    g.setColour (col.brighter (0.4f)); g.fillRect (r.getX() + 1.5f * k, c.y - 1.2f * k, r.getWidth() - 3.0f * k, 2.4f * k);
-}
 Fader::Fader (const juce::String& n, std::function<juce::String (double)> f) : format (std::move (f))
 {
     setName (n);
@@ -3028,7 +3097,7 @@ Fader::Fader (const juce::String& n, std::function<juce::String (double)> f) : f
 }
 juce::Rectangle<float> Fader::track() const
 {
-    const float cap = 8.0f * capScale, l = juce::jmax (cap, leftEnd.isNotEmpty() ? juce::GlyphArrangement::getStringWidth (body (10.5f, true), leftEnd) + 7.0f : 0.0f),
+    const float cap = (faderLook().cap + 1.0f) * capScale, l = juce::jmax (cap, leftEnd.isNotEmpty() ? juce::GlyphArrangement::getStringWidth (body (10.5f, true), leftEnd) + 7.0f : 0.0f),
                 rr = juce::jmax (cap, rightEnd.isNotEmpty() ? juce::GlyphArrangement::getStringWidth (body (10.5f, true), rightEnd) + 7.0f : 0.0f);
     const float cy = showText ? (float) getHeight() - 13.0f * capScale - 1.0f : (float) getHeight() * 0.5f;
     return { l, cy - 2.0f, (float) getWidth() - l - rr, 4.0f };
@@ -3037,27 +3106,15 @@ void Fader::paint (juce::Graphics& g)
 {
     if (words)
     {
-        const float hv = hover.shaped(); const auto W = juce::Colours::white, c = isEnabled() ? colour : dim(); g.setFont (body (11.5f)); g.setColour (W.withAlpha (0.55f + 0.3f * hv)); g.drawText (getName(), 0, 0, getWidth(), 14, juce::Justification::centredLeft, false);
+        const float hv = hover.shaped(); const auto W = paper(), c = isEnabled() ? colour : dim(); g.setFont (body (11.5f)); g.setColour (W.withAlpha (0.55f + 0.3f * hv)); g.drawText (getName(), 0, 0, getWidth(), 14, juce::Justification::centredLeft, false);
         if (typing == nullptr) { g.setFont (body (12.5f, true)); g.setColour (W.withAlpha (0.92f).interpolatedWith (c.brighter (0.4f), hv)); g.drawText (format ? format (getValue()) : juce::String (getValue(), 2), 0, 13, getWidth(), 16, juce::Justification::centredLeft, false); } return;
     }
     const auto t = track();
     const float v = (float) valueToProportionOfLength (getValue()), cy = t.getCentreY(), hv = hover.shaped();
-    const auto W = juce::Colours::white, col = isEnabled() ? colour : dim();
-    if (! from.isTransparent())
-    {
-        juce::ColourGradient gr (from.withAlpha (0.78f), t.getX(), cy, to.withAlpha (0.85f), t.getRight(), cy, false);
-        if (middleMark) gr.addColour (0.5, W.withAlpha (0.14f));
-        g.setGradientFill (gr); g.fillRoundedRectangle (t.withSizeKeepingCentre (t.getWidth(), 3.0f), 1.5f);
-        if (middleMark) { g.setColour (W.withAlpha (0.4f)); g.fillRect (t.getCentreX() - 0.5f, cy - 6.0f, 1.0f, 12.0f); }
-    }
-    else
-    {
-        g.setColour (W.withAlpha (0.09f)); g.fillRoundedRectangle (t.withSizeKeepingCentre (t.getWidth(), 3.0f), 1.5f);
-        g.setColour (col.withAlpha (0.85f)); g.fillRoundedRectangle (t.getX(), cy - 1.0f, t.getWidth() * v, 2.0f, 1.0f);
-    }
-    auto capCol = col;
-    if (middleMark) capCol = W.withAlpha (0.95f).interpolatedWith (from, juce::jlimit (0.0f, 1.0f, (0.5f - v) * 1.4f)).interpolatedWith (to, juce::jlimit (0.0f, 1.0f, (v - 0.5f) * 1.4f));
-    drawFaderCap (g, { t.getX() + t.getWidth() * v, cy }, capCol, capScale, hv);
+    const auto W = paper(), col = isEnabled() ? colour : dim();
+    const bool two = ! from.isTransparent(); drawFaderLine (g, t, v, two ? from : col, two ? to : col, two, hv, capScale);
+    if (middleMark) { const float m = faderLook().cap * capScale * 0.55f; g.setColour (paper().withAlpha (0.35f)); g.fillRect (t.getCentreX() - 0.5f, cy + m, 1.0f, 3.5f); }
+    drawFaderCap (g, { t.getX() + t.getWidth() * v, cy }, col, capScale, hv);
     g.setFont (body (10.5f, true));
     if (leftEnd.isNotEmpty()) { g.setColour (leftColour); g.drawText (leftEnd, juce::Rectangle<float> (0.0f, cy - 7.0f, t.getX() - 7.0f + 3.0f, 14.0f), juce::Justification::centredLeft, false); }
     if (rightEnd.isNotEmpty()) { g.setColour (rightColour); g.drawText (rightEnd, juce::Rectangle<float> (t.getRight() + 7.0f, cy - 7.0f, (float) getWidth() - t.getRight() - 6.0f, 14.0f), juce::Justification::centredLeft, false); }
@@ -3081,7 +3138,7 @@ void Fader::mouseDown (const juce::MouseEvent& e)
     const float cap = t.getX() + t.getWidth() * (float) valueToProportionOfLength (getValue());
     startedDragging();
     if (onDragStart) onDragStart();
-    if (! words && std::abs (e.position.x - cap) > 9.0f * capScale) setValue (proportionOfLengthToValue (juce::jlimit (0.0, 1.0, (double) ((e.position.x - t.getX()) / t.getWidth()))), juce::sendNotificationSync);
+    if (! words && std::abs (e.position.x - cap) > (faderLook().cap + 1.0f) * capScale) setValue (proportionOfLengthToValue (juce::jlimit (0.0, 1.0, (double) ((e.position.x - t.getX()) / t.getWidth()))), juce::sendNotificationSync);
     downValue = valueToProportionOfLength (getValue());
 }
 void Fader::mouseDrag (const juce::MouseEvent& e)
@@ -3214,7 +3271,7 @@ void NightPresetBar::paint (juce::Graphics& g)
 {
     auto bar = getLocalBounds().toFloat();
     const double t = hoverSide != 0 ? juce::jmax (0.0001, nowSeconds() - hoverStart) : 0.0;
-    nightui::drawChevrons (g, bar, juce::Colours::white.withAlpha (0.75f), hovL, hovR, hoverSide == -1 ? t : 0.0, hoverSide == 1 ? t : 0.0);
+    nightui::drawChevrons (g, bar, paper().withAlpha (0.75f), hovL, hovR, hoverSide == -1 ? t : 0.0, hoverSide == 1 ? t : 0.0);
     g.setColour (text());
     g.setFont (body (17.0f, true));
     g.drawText (name, bar.reduced (bar.getWidth() * 0.2f, 0.0f).translated (0.0f, -5.0f), juce::Justification::centred, true);

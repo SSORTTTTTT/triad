@@ -83,7 +83,7 @@ void FxAnim::paint (juce::Graphics& g)
 {
     const double t0 = juce::Time::getMillisecondCounterHiRes();
     const auto r = getLocalBounds().toFloat();
-    g.setColour (juce::Colour (0xff08080a)); g.fillRoundedRectangle (r, 14.0f);
+    g.setColour (display()); g.fillRoundedRectangle (r, 14.0f);
     if (isLive) { fxart::drawLive (g, r, type, colour.brighter (0.12f), live); const double took = juce::Time::getMillisecondCounterHiRes() - t0; paintMs = paintMs <= 0.0 ? took : paintMs * 0.9 + took * 0.1; return; }
     auto s = state;
     s.amount = phaseForTests >= 0.0 ? state.amount : shownAmount;
@@ -91,7 +91,7 @@ void FxAnim::paint (juce::Graphics& g)
     fxart::drawAnimation (g, r, type, colour.brighter (0.12f), phaseForTests >= 0.0 ? phaseForTests : phase, s);
     if (type == "Waveshaper" && isMouseOver())
     {
-        g.setColour (juce::Colours::white.withAlpha (0.55f)); g.setFont (body (11.0f));
+        g.setColour (paper().withAlpha (0.55f)); g.setFont (body (11.0f));
         g.drawText ("Draw the curve", r.reduced (14.0f, 9.0f), juce::Justification::bottomRight, false);
     }
     const double ms = juce::Time::getMillisecondCounterHiRes() - t0;
@@ -252,14 +252,14 @@ void FxWave::drawShape (juce::Graphics& g, juce::Rectangle<float> r, const Shape
 void FxWave::paint (juce::Graphics& g)
 {
     const auto r = getLocalBounds().toFloat();
-    g.setColour (juce::Colour (0xff08080a)); g.fillRoundedRectangle (r, 14.0f);
+    g.setColour (display()); g.fillRoundedRectangle (r, 14.0f);
     const auto wr = r.reduced (14.0f, 16.0f);
-    g.setColour (juce::Colours::white.withAlpha (0.10f)); g.fillRect (wr.withHeight (1.0f).withY (wr.getCentreY()));
+    g.setColour (gridInk().withAlpha (0.10f)); g.fillRect (wr.withHeight (1.0f).withY (wr.getCentreY()));
     float pk = 1.0e-4f;
     for (auto* s : { &before, &target }) for (size_t i = 0; i < s->lo.size(); ++i) pk = juce::jmax (pk, std::abs (s->lo[i]), std::abs (s->hi[i]));
     if (before.lo.empty())
     {
-        g.setColour (juce::Colours::white.withAlpha (0.35f)); g.setFont (body (12.0f));
+        g.setColour (paper().withAlpha (0.35f)); g.setFont (body (12.0f));
         g.drawText ("Load a sound to see what this does to it", r, juce::Justification::centred);
         return;
     }
