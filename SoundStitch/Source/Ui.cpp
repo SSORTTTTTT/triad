@@ -23,8 +23,10 @@ const juce::Typeface::Ptr& iSemi()      { static auto f = face (BinaryData::Inte
 const juce::Typeface::Ptr& pLight()     { static auto f = face (BinaryData::PoppinsLight_ttf, BinaryData::PoppinsLight_ttfSize); return f; }
 const juce::Typeface::Ptr& pRegular()   { static auto f = face (BinaryData::PoppinsRegular_ttf, BinaryData::PoppinsRegular_ttfSize); return f; }
 const juce::Typeface::Ptr& pMedium()    { static auto f = face (BinaryData::PoppinsMedium_ttf, BinaryData::PoppinsMedium_ttfSize); return f; }
-juce::Font f (const juce::Typeface::Ptr& t, float h) { return juce::Font (juce::FontOptions (t).withHeight (h)); }
+std::array<juce::Typeface::Ptr, 3> tried; float triedSize = 1.0f;     // (tests: another font in place of Inter)
+juce::Font f (const juce::Typeface::Ptr& t, float h) { for (int i = 0; i < 3; ++i) if (tried[(size_t) i] != nullptr && t == (i == 0 ? iLight() : i == 1 ? iRegular() : iMedium())) return juce::Font (juce::FontOptions (tried[(size_t) i]).withHeight (h * triedSize)); return juce::Font (juce::FontOptions (t).withHeight (h)); }
 }
+void tryFontForTests (const juce::File& light, const juce::File& regular, const juce::File& medium, float size) { int i = 0; for (auto* q : { &light, &regular, &medium }) { juce::MemoryBlock m; tried[(size_t) i++] = q->existsAsFile() && q->loadFileAsData (m) ? juce::Typeface::createSystemTypefaceFor (m.getData(), m.getSize()) : nullptr; } triedSize = size; }
 // Classic: Fira Sans (headings narrowed) and Anonymous Pro. Graphite and Porcelain: Inter. Halo: Poppins.
 juce::Font heading (float h)
 {
@@ -553,7 +555,7 @@ void ArcKnob::paintLook (juce::Graphics& g)
     if (large && night())   // the effect page: name, ring, value
     {
         const auto m = r.getCentre();
-        const float rr = ring * (1.0f + 0.1f * hv);
+        const float rr = ring * (1.0f + knobGrow * hv);
         const auto lit = colour.brighter (0.25f), W = paper();
         const float a0_ = getRotaryParameters().startAngleRadians, a1_ = getRotaryParameters().endAngleRadians;
         if (beside)
@@ -567,8 +569,8 @@ void ArcKnob::paintLook (juce::Graphics& g)
         }
         nightui::drawKnob (g, m, rr, (float) valueToProportionOfLength (getValue()), colour, juce::jmax (hv, leading ? 0.6f : 0.0f), a0_, a1_);
         g.setColour (W.withAlpha (leading ? 0.95f : 0.6f + 0.35f * hv)); g.setFont (body (leading ? 13.5f : 12.5f, leading));
-        g.drawText (name, juce::Rectangle<float> (r.getWidth() + 20.0f, 18.0f).withCentre ({ m.x, m.y - ring - 23.0f }), juce::Justification::centred);
-        valueArea = juce::Rectangle<float> (r.getWidth(), 18.0f).withCentre ({ m.x, m.y + ring + 23.0f });
+        g.drawText (name, juce::Rectangle<float> (r.getWidth() + 20.0f, 18.0f).withCentre ({ m.x, m.y - ring - (ring < 15.0f ? 17.0f : 23.0f) }), juce::Justification::centred);
+        valueArea = juce::Rectangle<float> (r.getWidth(), 18.0f).withCentre ({ m.x, m.y + ring + (ring < 15.0f ? 17.0f : 23.0f) });
         if (typing != nullptr) return;
         g.setColour (W.withAlpha (0.92f).interpolatedWith (lit, leading ? 1.0f : hv)); g.setFont (body (13.0f + 0.8f * hv, true));
         g.drawText (value, valueArea, juce::Justification::centred);
@@ -608,7 +610,7 @@ void ArcKnob::paintLook (juce::Graphics& g)
     arc.addCentredArc (c.x, c.y, radius, radius, 0.0f, a0, ang, true);
     auto stroke = [&] (const juce::Path& p, float w, juce::Colour cc) { g.setColour (cc); g.strokePath (p, juce::PathStrokeType (w, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); };
     if (night())   // knob 5: two rows of dots swelling and glowing at the value, the pointer a glowing strip
-        nightui::drawKnob (g, c, (k.getWidth() * 0.5f - 3.2f) * (1.0f + 0.1f * hv), pos, col, hv, a0, a1);
+        nightui::drawKnob (g, c, (k.getWidth() * 0.5f - 3.2f) * (1.0f + knobGrow * hv), pos, col, hv, a0, a1);
     else if (id == 3)
     {
         // Porcelain: a raised white cap with a soft shadow, the arc around it

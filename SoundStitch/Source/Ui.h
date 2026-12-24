@@ -331,6 +331,7 @@ private:
     std::unique_ptr<juce::TextEditor> typing;
     double downValue = 0.0;
 };
+constexpr float knobGrow = 0.18f, capGrow = 0.22f;      // under the mouse: this much larger, and only a little brighter
 struct FaderLook { float cap = 14.0f, line = 3.2f; };      // half the cap's length, how thick the light in the slot is
 FaderLook& faderLook();
 void drawFaderCap (juce::Graphics&, juce::Point<float> centre, juce::Colour, float scale, float grow);

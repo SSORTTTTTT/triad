@@ -3579,11 +3579,11 @@ void ExportBar::refresh()
             fadL.rightEnd = bl ? juce::String::fromUTF8 ("A\xc3\x97" "B") : juce::String ("B");
             resized();
         }
-        const int hitIdx = s.swapped ? 1 : 0;   // (Balance runs from the hit to the body: swapped, that is from B to A)
+        const int hitIdx = ! bl && s.swapped ? 1 : 0;   // (Balance runs from the hit to the body: swapped, that is from B to A)
         if (! bl) { fadL.leftEnd = hitIdx == 0 ? "A" : "B"; fadL.rightEnd = hitIdx == 0 ? "B" : "A"; }
         fadL.colour = C.c;
-        fadL.from = bl ? C.a.interpolatedWith (C.b, 0.5f) : C[hitIdx]; fadL.to = bl ? C.c : C[1 - hitIdx];
-        fadL.leftColour = bl ? paper().withAlpha (0.5f) : C[hitIdx]; fadL.rightColour = bl ? C.c.brighter (0.3f) : C[1 - hitIdx];
+        fadL.from = C[hitIdx]; fadL.to = C[1 - hitIdx];      // (red on the left, blue on the right: Balance and Mix alike)
+        fadL.leftColour = C[hitIdx]; fadL.rightColour = C[1 - hitIdx];
         fadR.colour = C.c;
         auto put = [] (Fader& f, double v) { if (! f.isMouseButtonDown() && ! f.heldForTests) f.setValue (v, juce::dontSendNotification); f.repaint(); };
         put (fadL, bl ? s.ringMix : s.balance); put (fadR, s.outputDb);

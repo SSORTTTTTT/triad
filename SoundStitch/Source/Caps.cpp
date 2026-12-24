@@ -64,7 +64,7 @@ const Shot& capShot (float half, float px)
 }
 void drawFaderCap (juce::Graphics& g, juce::Point<float> c, juce::Colour, float scale, float grow)
 {
-    const float px = juce::jlimit (1.0f, 4.0f, g.getInternalContext().getPhysicalPixelScaleFactor()), half = faderLook().cap * scale; put (g, capShot (half, px), { c.x, c.y + half * 0.62f * std::sin (0.40f) * 0.32f }, 1.0f + 0.07f * grow);
+    const float px = juce::jlimit (1.0f, 4.0f, g.getInternalContext().getPhysicalPixelScaleFactor()), half = faderLook().cap * scale; put (g, capShot (half, px), { c.x, c.y + half * 0.62f * std::sin (0.40f) * 0.32f }, 1.0f + capGrow * grow);
 }
 // the slot, with a quiet light behind the cap (to: from A to B, the light on both sides)
 void drawFaderLine (juce::Graphics& g, juce::Rectangle<float> t, float v, juce::Colour from, juce::Colour to, bool two, float hover, float scale)
@@ -72,14 +72,14 @@ void drawFaderLine (juce::Graphics& g, juce::Rectangle<float> t, float v, juce::
     const float th = faderLook().line * scale, y = t.getCentreY(), slot = th * 2.0f; g.setColour (gridInk().withAlpha (0.15f)); g.fillRoundedRectangle (R (t.getX() - slot * 0.5f, y - slot * 0.5f + 0.5f, t.getWidth() + slot, slot), slot * 0.5f); g.setColour (page().darker (0.8f)); g.fillRoundedRectangle (R (t.getX() - slot * 0.5f, y - slot * 0.5f - 0.25f, t.getWidth() + slot, slot - 0.1f), slot * 0.5f);
     const float reach = juce::jmax (60.0f, faderLook().cap * scale * 2.75f); const auto glow = [&] (juce::Colour c, float l) { return l <= 1 ? c.withAlpha (juce::jlimit (0.0f, 1.0f, l)) : c.interpolatedWith (juce::Colours::white, l - 1); }; auto run = [&] (float x0, float x1, juce::Colour c, float lo, float hi)     // brightest at x1
     { if (std::abs (x1 - x0) < 0.5f) return; juce::ColourGradient gr (glow (c, lo + hi), x1, y, glow (c, lo + hi * std::exp (-std::abs (x1 - x0) / reach)), x0, y, false); for (int i = 1; i < 8; ++i) gr.addColour (i / 8.0, glow (c, lo + hi * std::exp (-std::abs (x1 - x0) * (float) i / 8.0f / reach))); g.setGradientFill (gr); g.fillRoundedRectangle (R (juce::jmin (x0, x1), y - th * 0.5f, std::abs (x1 - x0), th), th * 0.5f); };
-    const float X = t.getX() + t.getWidth() * v, up = 1.0f + 0.2f * hover; if (two) { run (t.getX(), X, from, 0.14f, 0.80f * up); run (t.getRight(), X, to, 0.14f, 0.80f * up); } else run (t.getX(), X, from, 0.14f, 0.86f * up);
+    const float X = t.getX() + t.getWidth() * v, up = 1.0f + 0.08f * hover; if (two) { run (t.getX(), X, from, 0.14f, 0.80f * up); run (t.getRight(), X, to, 0.14f, 0.80f * up); } else run (t.getX(), X, from, 0.14f, 0.86f * up);
 }
 }
 namespace ss::ui::nightui
 {
 void drawKnob (juce::Graphics& g, juce::Point<float> c, float rr, float v, juce::Colour col, float hv, float a0, float a1)
 {
-    using namespace ss::ui; auto ang = [&] (d f) { return a0 + (a1 - a0) * f; }; const d a = ang (v), u = rr / 23.0, upp = 1 + 0.25 * hv; auto bell = [] (d f, d m, d s) { const d q = (f - m) / s; return std::exp (-q * q); };
+    using namespace ss::ui; auto ang = [&] (d f) { return a0 + (a1 - a0) * f; }; const d a = ang (v), u = rr / 23.0, upp = 1 + 0.10 * hv; auto bell = [] (d f, d m, d s) { const d q = (f - m) / s; return std::exp (-q * q); };
     // a faint pool of light on the panel
     { const float r = rr * 1.75f; const auto top = page().interpolatedWith (paper(), 0.062f); juce::ColourGradient q (top, c.x - rr * 0.26f, c.y - rr * 0.35f, top.withAlpha (0.0f), c.x - rr * 0.26f + r, c.y - rr * 0.35f, true); g.setGradientFill (q); g.fillEllipse (R (2 * r, 2 * r).withCentre ({ c.x - rr * 0.26f, c.y - rr * 0.35f })); }
     // the light: a soft halo along the ring, and a line that swells at the value and is gone a little way to each side
@@ -89,8 +89,8 @@ void drawKnob (juce::Graphics& g, juce::Point<float> c, float rr, float v, juce:
         const d f0 = i / (d) n, f1 = juce::jmin (1.0, (i + 1.15) / n), m = (f0 + f1) / 2, l = 1.2 * upp * bell (m, v, 0.13); if (l < 0.012) continue; auto wd = [&] (d f) { return (1.0 + 1.5 * bell (f, v, 0.13)) * u / 2; }; const d wa = wd (f0), wb = wd (f1); juce::Path p; p.startNewSubPath (on (c, rr - wa, ang (f0))); p.lineTo (on (c, rr + wa, ang (f0))); p.lineTo (on (c, rr + wb, ang (f1))); p.lineTo (on (c, rr - wb, ang (f1))); p.closeSubPath();
         g.setColour (l <= 1 ? page().interpolatedWith (col, (float) l) : col.interpolatedWith (juce::Colours::white, (float) (l - 1))); g.fillPath (p);
     }
-    const float px = juce::jlimit (1.0f, 4.0f, g.getInternalContext().getPhysicalPixelScaleFactor()), still = (float) juce::roundToInt (rr / (1.0f + 0.07f * hv) * 4.0f) / 4.0f; const int phase = (int) (fract (a * ribs / TAU) * phases) % phases; put (g, knobShot (still, px, phase), c, rr / still);
+    const float px = juce::jlimit (1.0f, 4.0f, g.getInternalContext().getPhysicalPixelScaleFactor()), still = (float) juce::roundToInt (rr / (1.0f + knobGrow * hv) * 4.0f) / 4.0f; const int phase = (int) (fract (a * ribs / TAU) * phases) % phases; put (g, knobShot (still, px, phase), c, rr / still);
     // the slit, lying on the top
-    const P t (c.x, c.y - rr * 0.27f * 0.55f); juce::Graphics::ScopedSaveState z (g); g.addTransform (juce::AffineTransform::scale (1, (float) squash, t.x, t.y)); const juce::Line<float> l (on (t, rr * 0.62 * 0.2, a), on (t, rr * 0.62 * 0.9, a)); g.setColour (col.withAlpha (0.16f + 0.08f * hv)); g.drawLine (l, rr * 0.32f); g.setColour (col.withAlpha (0.34f + 0.1f * hv)); g.drawLine (l, rr * 0.17f); g.setColour (col.brighter (0.55f)); g.drawLine (l, rr * 0.075f);
+    const P t (c.x, c.y - rr * 0.27f * 0.55f); juce::Graphics::ScopedSaveState z (g); g.addTransform (juce::AffineTransform::scale (1, (float) squash, t.x, t.y)); const juce::Line<float> l (on (t, rr * 0.62 * 0.2, a), on (t, rr * 0.62 * 0.9, a)); g.setColour (col.withAlpha (0.16f + 0.03f * hv)); g.drawLine (l, rr * 0.32f); g.setColour (col.withAlpha (0.34f + 0.04f * hv)); g.drawLine (l, rr * 0.17f); g.setColour (col.brighter (0.55f)); g.drawLine (l, rr * 0.075f);
 }
 }

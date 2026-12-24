@@ -51,6 +51,7 @@ int advs (const juce::File& out, const juce::String& what);
 int knobs20 (const juce::File& out, const juce::String& what);
 int caps (const juce::File& out, const juce::String& what);
 int moves (const juce::File& out, const juce::String& what);
+int waters (const juce::File& out, const juce::String& what);
 int distModes2 (const juce::File& out, const juce::String& what, int no);
 int distModes3 (const juce::File& out, const juce::String& what, int no);
 int distModes4 (const juce::File& out, const juce::String& what, int no);
