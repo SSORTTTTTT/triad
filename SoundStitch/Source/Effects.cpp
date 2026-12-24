@@ -891,7 +891,7 @@ public:
 FilterEffect::FilterEffect() : Effect ("Filter")
 {
     for (const auto& t : filters::types()) modes.add (t.name);
-    addParam ("CUTOFF", 20, 20000, 3200, Unit::hz, true);
+    addParam ("CUTOFF", 8, 20000, 3200, Unit::hz, true);
     addParam ("RES", 0, 1, 0.2f, Unit::percent);
     addParam ("DRIVE", 0, 1, 0.1f, Unit::percent);
     addParam ("SHAPE", 0, 1, 0.0f, Unit::percent);
@@ -924,7 +924,7 @@ double FilterEffect::tailSeconds() const   // what rings on after the sound: com
     if (mode < 4) return 0.0;
     const auto name = modes[mode];
     if ((name.containsIgnoreCase ("comb") || name.startsWith ("Flange")) || name == "Small room") return juce::jmin (2.5, 0.1 + p (res) * 60.0 / juce::jmax (20.0f, p (cutoff)));
-    if (filters::isDiffuser (mode)) return juce::jmin (2.0, 0.02 + filters::diffuserStages (p (shape)) * (0.5 + p (res) * 5.0) / juce::jmax (20.0f, p (cutoff)));
+    if (filters::isDiffuser (mode)) return filters::diffuserTail (p (cutoff), p (res), p (shape));
     return juce::jmin (0.6, p (res) * 14.0 / juce::jmax (20.0f, p (cutoff)));
 }
 juce::String FilterEffect::knobName (int i) const { return i == shape ? filters::types()[(size_t) mode].shape : Effect::knobName (i); }

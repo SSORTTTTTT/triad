@@ -17,10 +17,10 @@ const std::vector<Type>& types();  // the first four are the ones every version 
 int groupStart (int index);        // the first type of this one's group
 
 void run (int type, juce::AudioBuffer<float>&, double sampleRate, float cutoff, float res, float drive, float shape);
-int diffuserStages (float shape);  // 1 .. 64
+int diffuserStages (float shape);  // 1 .. 63
 // how much of each frequency comes through, on `bands` points from 20 Hz to 20 kHz (1 = untouched); measured, so it is right for every type
 std::vector<float> response (int type, float cutoff, float res, float shape, float mix, int bands);
-// the diffuser changes no level, only when each frequency arrives: its turns of phase, wrapped 0..1
-std::vector<float> diffuserPhase (float cutoff, float res, float shape, int points);
+std::vector<float> diffuserHill (float cutoff, float res, float shape, float mix, int points);   // its picture
 bool isDiffuser (int type);
+double diffuserTail (float cutoff, float res, float shape);   // seconds until the lowest notes are through
 }

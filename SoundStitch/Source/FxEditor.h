@@ -19,8 +19,11 @@ public:
     std::function<void (float x0, float y0, float x1, float y1)> onDraw;   // a stroke on the curve, 0..1 in and out
     static fxart::State stateFor (const Effect&);
     double phaseForTests = -1.0;                 // (the tests: a still at this place in the loop)
+    bool steppedForTests = false;                // (the tests: time passes only through advance())
+    void advance (double seconds);
 private:
     void timerCallback() override;
+    std::vector<float> shownResponse;
     juce::Point<float> toField (juce::Point<float>) const;
     juce::String type;
     juce::Colour colour;

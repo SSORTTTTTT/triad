@@ -81,7 +81,7 @@ struct Ladder     // four one-pole stages in a loop; which stage is heard sets t
 };
 const char* polarity (int p) { return p > 0 ? "+" : "-"; }
 }
-int diffuserStages (float s) { return 1 + juce::roundToInt (juce::jlimit (0.0f, 1.0f, s) * 63.0f); }
+int diffuserStages (float s) { return juce::jmax (1, juce::roundToInt (juce::jlimit (0.0f, 1.0f, s) * 64.0f) - 1); }   // 15, 31, 47, 63 at the quarters
 
 const std::vector<Type>& types()
 {
@@ -132,12 +132,12 @@ const std::vector<Type>& types()
 }
 int groupStart (int i) { const auto& t = types(); i = juce::jlimit (0, (int) t.size() - 1, i); while (i > 0 && t[(size_t) i - 1].group == t[(size_t) i].group) --i; return i; }
 bool isDiffuser (int i) { return i >= 0 && i < (int) types().size() && types()[(size_t) i].kind == diffuser; }
-static d diffuserQ (d r) { return 0.5 * std::exp (r * 2.6); }        // 0.5 (a wide smear) .. 6.7 (all of it right at the cutoff)
+static d diffuserQ (d r) { return std::exp (5.26 * r * r) / 32; }      // very wide (measured on the reference sounds, 24 Dec: 1/32) .. 6: all of it right at the cutoff
 
 static void runType (int index, juce::AudioBuffer<float>& buf, double sr, float cutoff, float res, float drive, float shape, bool limit)
 {
     const auto& t = types()[(size_t) juce::jlimit (0, (int) types().size() - 1, index)];
-    const d f = cl (cutoff, 20, juce::jmin (20000.0, sr * 0.45)), r = cl (res, 0, 1), v = cl (shape, 0, 1), period = sr / f;
+    const d f = cl (cutoff, 8, juce::jmin (20000.0, sr * 0.45)), r = cl (res, 0, 1), v = cl (shape, 0, 1), period = sr / f;
     const int n = buf.getNumSamples();
     const float inPeak = buf.getMagnitude (0, n);
     if (inPeak <= 0.0f) return;
@@ -242,10 +242,28 @@ static void runType (int index, juce::AudioBuffer<float>& buf, double sr, float 
     const float most = inPeak * (t.kind == shelf ? 9.0f : 2.0f);        // a shelf or a bell is asked to boost
     if (limit && peak > most) buf.applyGain (most / peak);
 }
+double diffuserTail (float cutoff, float res, float shape)
+{
+    const d f = cutoff, q = diffuserQ (res), low = 28, x = low / f;   // how late 28 Hz comes, and the sharpest place, the cutoff itself
+    const d group = 1 / (pi * f * q) * (1 + x * x) / ((1 - x * x) * (1 - x * x) + x * x / (q * q)), peak = 2 * q / (pi * f);
+    return juce::jmin (2.5, 0.05 + diffuserStages (shape) * juce::jmax (group, peak) * 2.2);
+}
 void run (int index, juce::AudioBuffer<float>& buf, double sr, float cutoff, float res, float drive, float shape) { runType (index, buf, sr, cutoff, res, drive, shape, true); }
 
 std::vector<float> response (int type, float cutoff, float res, float shape, float wet, int bands)
 {
+    if (type < 4)   // the plain four, straight from their formula
+    {
+        std::vector<float> out;
+        for (int k = 0; k < bands; ++k)
+        {
+            const std::complex<d> s (0, 20 * std::pow (1000.0, (d) k / (bands - 1)) / cl (cutoff, 5, 21600)); const d q = 0.6 + res * res * 14.0;
+            const auto bottom = s * s + s / q + 1.0; const auto top = type == 0 ? std::complex<d> (1) : type == 1 ? s * s : type == 2 ? s / q : s * s + 1.0;
+            auto h = top / bottom; if (type < 2) h *= top / (s * s + s / 0.6 + 1.0);
+            out.push_back ((float) std::abs (1.0 + (h - 1.0) * (d) wet));
+        }
+        return out;
+    }
     constexpr int order = 14, n = 1 << order; constexpr d sr = 48000;
     static const auto noise = [] { std::vector<float> v ((size_t) n); juce::Random r (3); for (auto& x : v) x = 0.02f * (r.nextFloat() * 2 - 1); return v; }();
     static juce::dsp::FFT fft (order);
@@ -255,13 +273,16 @@ std::vector<float> response (int type, float cutoff, float res, float shape, flo
     runType (type, b, sr, cutoff, res, 0.0f, shape, false);
     std::vector<float> a ((size_t) n * 2, 0.0f); for (int i = 0; i < n; ++i) a[(size_t) i] = noise[(size_t) i] + (b.getSample (0, n + i) - noise[(size_t) i]) * wet;
     fft.performFrequencyOnlyForwardTransform (a.data());
+    // per point: the average of what its stretch of frequencies gets, with fractions of the bins at both ends, so the line is smooth
+    static const auto usable = [] { d m = 0; for (int i = 1; i < n / 2; ++i) m = juce::jmax (m, (d) inBins[(size_t) i]); return m * 1.0e-3; }();
+    std::vector<d> sum ((size_t) n / 2 + 1, 0.0); d last = 0;
+    for (int i = 0; i < n / 2; ++i) { if (inBins[(size_t) i] > usable) last = juce::square ((d) a[(size_t) i] / inBins[(size_t) i]); sum[(size_t) i + 1] = sum[(size_t) i] + last; }
+    auto upTo = [&] (d x) { x = cl (x, 0, n / 2 - 1); const auto i = (size_t) x; return sum[i] + (sum[i + 1] - sum[i]) * (x - (d) i); };
     std::vector<float> out;
     for (int k = 0; k < bands; ++k)
     {
-        const d f0 = 20 * std::pow (1000.0, (k - 0.5) / (bands - 1)), f1 = 20 * std::pow (1000.0, (k + 0.5) / (bands - 1));
-        const int i0 = juce::jlimit (1, n / 2 - 1, (int) (f0 / sr * n)), i1 = juce::jlimit (i0 + 1, n / 2, (int) (f1 / sr * n) + 1);
-        d x = 0, y = 0; for (int i = i0; i < i1; ++i) { x += (d) inBins[(size_t) i] * inBins[(size_t) i]; y += (d) a[(size_t) i] * a[(size_t) i]; }
-        out.push_back ((float) std::sqrt (y / juce::jmax (1.0e-12, x)));
+        const d mid = 20 * std::pow (1000.0, (d) k / (bands - 1)) / sr * n + 0.5, half = juce::jmax (0.75, mid * 0.5 * (std::pow (1000.0, 1.6 / (bands - 1)) - 1));
+        out.push_back ((float) std::sqrt ((upTo (mid + half) - upTo (mid - half)) / (juce::jmin (mid + half, n / 2 - 1.0) - juce::jmax (mid - half, 0.0))));
     }
     if (const int k = types()[(size_t) type].kind; k == ring || k == hold)   // these move sounds to other places: only the broad shape means something
         for (int pass = 0; pass < 3; ++pass)
@@ -271,17 +292,11 @@ std::vector<float> response (int type, float cutoff, float res, float shape, flo
         }
     return out;
 }
-std::vector<float> diffuserPhase (float cutoff, float res, float shape, int points)
+// the diffuser takes nothing away, so its picture is a hill instead: where on the keyboard the sound is smeared, how wide and how much
+std::vector<float> diffuserHill (float cutoff, float res, float shape, float wet, int points)
 {
-    constexpr d sr = 48000; const d q = diffuserQ (res), w0 = 2 * pi * cl (cutoff, 20, 20000) / sr, al = std::sin (w0) / (2 * q); const int stages = diffuserStages (shape);
-    std::vector<float> out;
-    for (int k = 0; k < points; ++k)
-    {
-        const d f = 20 * std::pow (1000.0, (d) k / (points - 1)), w = 2 * pi * f / sr; const auto z = std::polar (1.0, -w);
-        const auto h = ((1 - al) - 2 * std::cos (w0) * z + (1 + al) * z * z) / ((1 + al) - 2 * std::cos (w0) * z + (1 - al) * z * z);
-        d ph = std::arg (h); if (ph > 1.0e-9) ph -= 2 * pi;              // one stage turns once around, from 0 to -360 degrees
-        d turns = -ph * stages / (2 * pi); turns -= std::floor (turns); out.push_back ((float) (1 - turns));
-    }
+    std::vector<float> out; const d at = std::log (cl (cutoff, 20, 20000) / 20) / std::log (1000.0), width = 0.20 - 0.14 * res, high = (0.12 + 0.88 * std::sqrt (cl (shape, 0, 1))) * wet;
+    for (int k = 0; k < points; ++k) { const d f = (d) k / (points - 1); out.push_back ((float) (0.42 + 0.72 * high * std::exp (-std::pow ((f - at) / width, 2)))); }
     return out;
 }
 }

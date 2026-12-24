@@ -49,50 +49,26 @@ template <class Fn> void scr (int n, int loops, Fn f, d x0 = -102, d x1 = 102)  
 inline d lvl (int k) { const d v[] { 1, .5, .82, .36 }; return v[((k % 4) + 4) % 4]; }
 inline d hitI (int id, int n, d dec = 4.5) { const d x = 4.0 * id / n; return lvl ((int) x) * exp (-dec * fr (x)); }   // four hits of different loudness across n columns
 
-// ---- Filter: the frequencies stay behind as a grey shadow where they are filtered out; the curve is the filter's own ----
-struct FilterView { d fc = 1, res = 0; int mode = 0; std::vector<float> resp, turns; } flt;
-inline d at_ (const std::vector<float>& v, d f) { const d x = cl (f) * (d) (v.size() - 1); const size_t i = (size_t) x, j = i + 1 < v.size() ? i + 1 : i; return mix (v[i], v[j], x - (d) i); }
-d lo_ (d f, d fc, d r) { return 1 / sqrt (1 + pow (f / mx (fc, .01), 7)) + .45 * r * exp (-pow ((f - fc) / .055, 2)); }
-d hi_ (d f, d fc, d r) { return 1 / sqrt (1 + pow (mx (fc, .01) / mx (f, .001), 7)) + .45 * r * exp (-pow ((f - fc) / .055, 2)); }
-d gain (d f)
+// ---- Filter: its line, and one solid colour under it that dips wherever the line dips (24 Dec). A soft light passes through the colour ----
+struct FilterView { d from = -1; std::vector<float> resp; } flt;
+d gain (d f)   // a boost rises too, but stays in the picture
 {
-    if (! flt.resp.empty()) { const d v = at_ (flt.resp, f); return v <= 1 ? v : 1 + .42 * (1 - exp (-.45 * (v - 1))); }   // (a boost rises, but stays in the picture)
-    const d w = .085 - .05 * flt.res;
-    switch (flt.mode)
-    {
-        case 1: return hi_ (f, flt.fc, flt.res);
-        case 2: return (.95 + .25 * flt.res) * exp (-pow ((f - flt.fc) / (w * 1.5), 2)) + .02;
-        case 3: return 1 - .97 * exp (-pow ((f - flt.fc) / w, 2));
-        default: return lo_ (f, flt.fc, flt.res);
-    }
-}
-d spe (int i, d f) { return (1 - .5 * f) * (.5 + .22 * S (2, hs (i)) + .28 * exp (-3.4 * F (4, hs (i + 40) * .12))); }
-// the diffuser: nothing is taken away, so every bar keeps its height, but around the cutoff each hit arrives later than next to it:
-// it runs through the bars like a ripple. The white line is the phase, once down for every stage
-void diffuserA()
-{
-    const int N = 46; const d width = .05 + .16 * (1 - flt.res);
-    for (int i = 0; i < N; ++i)
-    {
-        const d f = (i + .5) / N, near = exp (-pow ((f - flt.fc) / width, 2)), late = near * a * .9;
-        const d e = exp (-3.0 * fr (2 * p - late + 1)), H = 92 * (1 - .5 * f) * (.34 + .12 * S (2, hs (i)) + .54 * e);
-        ln (-101 + 202 * f, 52, -101 + 202 * f, 52 - H, .5 + .45 * e, 3);
-    }
-    juce::Path q; bool down = false; const int n = (int) flt.turns.size();
-    for (int i = 0; i < n; ++i)
-    {
-        const d x = -102 + 204.0 * i / (n - 1), y = 44 - 92 * flt.turns[(size_t) i];
-        if (down && i && abs (flt.turns[(size_t) i] - flt.turns[(size_t) i - 1]) > .5) down = false;
-        down ? q.lineTo (pt (x, y)) : q.startNewSubPath (pt (x, y)); down = true;
-    }
-    int lines = 0; for (int i = 1; i < n; ++i) lines += abs (flt.turns[(size_t) i] - flt.turns[(size_t) i - 1]) > .5;
-    const d many = cl (lines / 64.0); stk (q, .92 - .4 * many, 1.3 - .5 * many, 1, false);   // (many stages: finer lines)
+    if (flt.resp.empty()) return 1;
+    const d x = cl (f) * (d) (flt.resp.size() - 1); const size_t i = (size_t) x, j = i + 1 < flt.resp.size() ? i + 1 : i; const d v = mix (flt.resp[i], flt.resp[j], x - (d) i);
+    return 1.0628 * v / pow (1 + pow (v / 1.38, 4), .25);   // (1 stays 1, everything ends under 1.47)
 }
 void filterA()
 {
-    if (! flt.turns.empty()) { diffuserA(); return; }
-    for (int i = 0; i < 46; ++i) { const d f = (i + .5) / 46, H = 92 * spe (i, f); ln (-101 + 202 * f, 52, -101 + 202 * f, 52 - H, .23, 3, 1); ln (-101 + 202 * f, 52, -101 + 202 * f, 52 - H * mn (1.15, gain (f)), .92, 3); }
-    plt (-102, 102, [] (d u) { return 50 - 78 * gain (u); }, 1, 1.7, 1, flt.resp.empty() ? 200 : 300);
+    const int n = 480; const auto y = [] (d f) { return 68 - 90 * gain (f); };
+    juce::Path under; under.startNewSubPath (pt (-124, 71)); for (int i = 0; i <= n; ++i) under.lineTo (pt (-124 + 248.0 * i / n, y ((d) i / n))); under.lineTo (pt (124, 71)); under.closeSubPath();
+    G->setColour (C (.35 + .37 * a, 0)); G->fillPath (under);
+    {
+        juce::Graphics::ScopedSaveState keep (*G); G->reduceClipRegion (under);
+        auto light = [] (d at, d al) { const d w = 62; juce::ColourGradient g (C (0, 1), pt (at - w, 0), C (0, 1), pt (at + w, 0), false); g.addColour (.5, C (al, 1)); G->setGradientFill (g); G->fillRect (juce::Rectangle<float> ((float) (at - w), -70, (float) (2 * w), 142)); };
+        if (flt.from < 0) light (-190 + 380 * p, .12 * a);
+        else for (int k = 0; k < 2; ++k) for (int side = -1; side <= 1; side += 2) { const d t = F (1, k * .5); light (-124 + 248 * flt.from + side * 170 * t, .12 * a * sin (PI * t)); }   // the diffuser: outwards from its cutoff
+    }
+    plt (-124, 124, [&] (d u) { return y (u); }, 1, 1.7, 1, n);
 }
 // ---- Compressor, and Multiband (three of it, each band by its own knob) ----
 void compressorA() { const d T = 46 * (1 - .62 * a); scr (110, 1, [T] (d x, int id) { const d e = 46 * hitI (id, 110, 3.2 - 1.6 * a) * (.7 + .3 * hs (id)); const d o = mn (e * (1 + 1.4 * a), T); ln (x, -o, x, o, .4 + .6 * a, 1.2 + .5 * a); if (a > .1 && o > T * .98) for (int q = -1; q <= 1; q += 2) ln (x, q * (T - 7 * a), x, q * T, a, 1.7, 1); }); for (int s = -1; s <= 1; s += 2) { ln (-104, s * T, 104, s * T, 1, 1.5, 1); hal (0, s * T, 30, .3 * a); } }
@@ -286,7 +262,7 @@ void drawAnimation (juce::Graphics& g, juce::Rectangle<float> box, const juce::S
     juce::Path clip; clip.addRoundedRectangle (box, 14.0f); g.reduceClipRegion (clip);
     g.addTransform (juce::AffineTransform::scale (juce::jmin (box.getHeight() / 138.0f, box.getWidth() / 246.0f)).translated (box.getCentreX(), box.getCentreY()));
     G = &g; col = colour; p = phase - floor (phase); a = cl (s.amount);
-    flt = { s.cutoff, s.res, s.mode, s.response, s.turns }; for (int i = 0; i < 3; ++i) bandAmt[i] = cl (s.band[i]);
+    flt = { s.from, s.response }; for (int i = 0; i < 3; ++i) bandAmt[i] = cl (s.band[i]);
     curve = s.curve; curveMine = s.curveMine;
     it->second.draw();
     G = nullptr;

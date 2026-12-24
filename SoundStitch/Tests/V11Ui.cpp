@@ -88,6 +88,26 @@ int v11Shots (const juce::String& outDir, const juce::String& what)
         for (juce::PopupMenu::MenuItemIterator it (root, false); it.next();) if (it.getItem().text == "Normal" && it.getItem().subMenu) savePng (menuPicture (page->getLookAndFeel(), *it.getItem().subMenu, 230, 1.5f, 6), "Filter menu - Normal");
         savePng (menuPicture (page->getLookAndFeel(), root, 230, 1.5f, 5), "Filter menu");
     }
+    if (what == "filtergif")
+    {   // the filter's editor in use: 25 frames a second
+        Win w (sA, sB); w.e->showTab (2); auto* page = find<EffectsPage> (*w.e); const auto& ts = ss::filters::types();
+        auto type = [&] (const char* n) { for (int k = 0; k < (int) ts.size(); ++k) if (ts[(size_t) k].name == n) return k; return 0; };
+        w.p.edit ([&] (ss::Settings& s) { s.chainC.effects.clear(); s.chainC.effects.push_back (ss::createEffect ("Filter")); s.chainC.effects[0]->params[0].value = 9000.0f; s.chainC.effects[0]->params[1].value = 0.4f; });
+        w.e->syncForTests(); page->select (2, 0); pump (60);
+        auto& c = page->cardForTests(); auto& an = c.animForTests(); an.steppedForTests = true;
+        auto fdir = dir.getChildFile ("frames"); fdir.deleteRecursively(); fdir.createDirectory(); int fr = 0;
+        auto run = [&] (int frames, std::function<void (float)> at) { for (int i = 0; i < frames; ++i) { at ((float) i / (float) frames); an.advance (0.04); c.waveForTests().waitForTests(); juce::File f = fdir.getChildFile (juce::String (fr++).paddedLeft ('0', 4) + ".png"); juce::FileOutputStream o (f); juce::PNGImageFormat().writeImageToStream (page->createComponentSnapshot (page->getLocalBounds().removeFromBottom (330), true, 1.0f).convertedToFormat (juce::Image::RGB), o); } };
+        auto knob = [&] (const char* n, float v) { if (auto* k = c.knobForTests (n)) k->setValue (v, juce::sendNotificationSync); };
+        auto hz = [] (float f) { return std::log (f / 8.0f) / std::log (2500.0f); }; auto ease = [] (float t) { return t * t * (3 - 2 * t); };
+        auto choose = [&] (const char* n) { c.modeForTests().setSelectedId (type (n) + 1, juce::sendNotificationSync); an.steppedForTests = true; };
+        run (50, [&] (float t) { knob ("CUTOFF", hz (9000.0f * std::pow (350.0f / 9000.0f, ease (t)))); });
+        run (10, [] (float) {});
+        choose ("Band 12"); run (40, [&] (float t) { knob ("CUTOFF", hz (350.0f * std::pow (6.0f, ease (t)))); });
+        choose ("Band reject"); run (45, [&] (float t) { if (t > 0.25f) knob ("WIDTH", 0.4f + 0.45f * std::sin ((t - 0.25f) / 0.75f * 3.1416f)); });
+        choose ("Phaser 48 +"); run (40, [&] (float t) { if (t > 0.2f) knob ("RES", 0.4f + 0.4f * ease ((t - 0.2f) / 0.8f)); });
+        choose ("Diffuser"); knob ("RES", 0.3f); knob ("CUTOFF", hz (150.0f)); knob ("STAGES", 0.0f); run (60, [&] (float t) { if (t > 0.2f) knob ("STAGES", ease (juce::jmin (1.0f, (t - 0.2f) / 0.6f))); });
+        choose ("Low pass"); run (25, [&] (float t) { knob ("CUTOFF", hz (150.0f * std::pow (60.0f, ease (t)))); });
+    }
     if (on ("fx") || on ("fxall"))
     {
         Win w (sA, sB);
@@ -336,7 +356,7 @@ const float len1 = S().stEnvB.len;
         c.modeForTests().setSelectedId (diff + 1, juce::sendNotificationSync); sync();
         auto* stages = c.knobForTests ("STAGES");
         check (S().chainC.effects[0]->mode == diff && stages != nullptr && stages->isVisible() && c.modeForTests().getText() == "Diffuser", "choosing Diffuser: STAGES appears");
-        if (stages != nullptr) { stages->setValue (1.0, juce::sendNotificationSync); sync(); check (stages->format (1.0) == "64" && S().chainC.effects[0]->p (3) > 0.99f, "STAGES goes to 64"); }
+        if (stages != nullptr) { stages->setValue (1.0, juce::sendNotificationSync); sync(); check (stages->format (1.0) == "63" && S().chainC.effects[0]->p (3) > 0.99f, "STAGES goes to 63"); }
         c.animForTests().phaseForTests = 0.4; const auto many = shot (c.animForTests()); stages = c.knobForTests ("STAGES"); if (stages) stages->setValue (0.1, juce::sendNotificationSync); sync();
         check (difference (many, shot (c.animForTests())) > 0.002, "its picture follows STAGES");
         c.modeForTests().setSelectedId (bell + 1, juce::sendNotificationSync); sync();

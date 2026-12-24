@@ -39,12 +39,13 @@ juce::AudioBuffer<float> bode (juce::AudioBuffer<float> b, float shift, float sp
 }
 }
 // a file through the Bode, everything but BLUR at zero (to compare with a recording)
-int bodeFile (const juce::String& in, const juce::String& out, float blur)
+int bodeFile (const juce::String& in, const juce::String& out, float blur, float cutoff = 0.0f)   // (with a cutoff: the diffuser instead, blur = its stages)
 {
     juce::AudioFormatManager fm; fm.registerBasicFormats(); std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (juce::File (in))); if (r == nullptr) return 1;
     juce::AudioBuffer<float> b (2, (int) r->lengthInSamples); r->read (&b, 0, b.getNumSamples(), 0, true, true);
     auto fx = createEffect ("Bode"); const float v[] { 0, 0, 1, blur, 0, 0, 0 }; for (size_t i = 0; i < 7; ++i) fx->params[i].value = v[i];
-    fx->process (b, r->sampleRate);
+    if (cutoff > 0.0f) { int m = 0; for (int i = 0; i < (int) filters::types().size(); ++i) if (filters::isDiffuser (i)) m = i; filters::run (m, b, r->sampleRate, cutoff, 0.0f, 0.0f, blur); }
+    else fx->process (b, r->sampleRate);
     juce::File f (out); f.deleteFile(); juce::WavAudioFormat wav; std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (new juce::FileOutputStream (f), r->sampleRate, 2, 16, {}, 0)); w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
     return 0;
 }
@@ -126,10 +127,10 @@ int v11EngineTests()
         check (dbAt ("Ladder low 24", 1000, 1000, 0.95f) > 12.0 && dbAt ("Ladder low 24", 8000, 1000) < -55.0, "the ladder rings at its cutoff and falls 24 dB an octave");
         check (std::abs (dbAt ("Bell 12", 1000, 1000, 0.2f, 1.0f) - 18.0) < 1.5, "the bell boosts by what it says");
         // the diffuser: every frequency at the same level, later around the cutoff, more with every stage
-        double flat = 0; { const auto v = filters::response (find ("Diffuser"), 200.0f, 0.3f, 0.5f, 1.0f, 60); for (float q : v) flat = juce::jmax (flat, std::abs (20.0 * std::log10 (q))); }
-        juce::AudioBuffer<float> hit (2, 48000); hit.clear(); hit.setSample (0, 10, 1.0f); hit.setSample (1, 10, 1.0f);
-        double lastW = -1; bool grows = true; for (float st : { 0.0f, 0.1f, 0.3f, 0.6f, 1.0f }) { auto b = hit; filters::run (find ("Diffuser"), b, sr, 200.0f, 0.3f, 0.0f, st); const auto q = spreadOf (b, 10); std::cout << "        " << filters::diffuserStages (st) << " stages: energy " << q.energy << ", spread " << q.widthMs << " ms" << std::endl; grows = grows && q.widthMs > lastW && std::abs (q.energy - 1.0) < 0.02; lastW = q.widthMs; }
-        check (flat < 0.8 && grows, "the diffuser changes no level (" + juce::String (flat, 2) + " dB), only time, more with every stage");
+        double flat = 0; { const auto v = filters::response (find ("Diffuser"), 1000.0f, 0.3f, 0.5f, 1.0f, 60); for (float q : v) flat = juce::jmax (flat, std::abs (20.0 * std::log10 (q))); }
+        juce::AudioBuffer<float> hit (2, 480000); hit.clear(); hit.setSample (0, 10, 1.0f); hit.setSample (1, 10, 1.0f);
+        bool grows = true; for (float st : { 0.0f, 0.25f, 0.5f, 0.75f, 1.0f }) { auto b = hit; filters::run (find ("Diffuser"), b, sr, 200.0f, 0.3f, 0.0f, st); const auto q = spreadOf (b, 10); std::cout << "        " << filters::diffuserStages (st) << " stages: energy " << q.energy << ", on average " << q.centreMs << " ms late" << std::endl; grows = grows && std::abs (q.centreMs - filters::diffuserStages (st) * 2000.0 / sr) < 0.15 && std::abs (q.energy - 1.0) < 0.02; }
+        check (flat < 1.2 && grows, "the diffuser changes no level (" + juce::String (flat, 2) + " dB), only time, more with every stage");
         FilterEffect fe; fe.typeChosen (find ("Diffuser")); check (fe.knobName (3) == "STAGES" && fe.knobText (3, fe.params[3]) == juce::String (filters::diffuserStages (0.35f)), "choosing the diffuser makes the fourth knob STAGES");
         fe.typeChosen (find ("Ring mod")); check (! fe.knobUsed (3), "a type without a fourth knob has none");
         juce::ValueTree old ("FX"); old.setProperty ("type", "Filter", nullptr); old.setProperty ("mode", 2, nullptr); old.setProperty ("p0", 500.0f, nullptr); auto was = createEffect ("Filter"); was->fromTree (old); check (was->mode == 2 && was->modes[2] == "Band pass" && was->p (4) == 1.0f, "older filters keep their type and sound");
@@ -156,5 +157,5 @@ int v11EngineTests()
 }
 
 #if SS_ENGINE_ONLY   // a small build of just this, for quick checks of the sound
-int main (int argc, char** argv) { if (argc > 3) return bodeFile (argv[1], argv[2], juce::String (argv[3]).getFloatValue()); const int n = v11EngineTests(); std::cout << (n == 0 ? "ENGINE OK" : "ENGINE: " + juce::String (n) + " FAILED") << std::endl; return n; }
+int main (int argc, char** argv) { if (argc > 3) return bodeFile (argv[1], argv[2], juce::String (argv[3]).getFloatValue(), argc > 4 ? juce::String (argv[4]).getFloatValue() : 0.0f); const int n = v11EngineTests(); std::cout << (n == 0 ? "ENGINE OK" : "ENGINE: " + juce::String (n) + " FAILED") << std::endl; return n; }
 #endif

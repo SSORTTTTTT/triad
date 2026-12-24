@@ -11,8 +11,8 @@ struct State
     int mode = 0;
     double band[3] { 0.5, 0.5, 0.5 };          // multiband: low, mid, high
     std::vector<float> curve;                  // waveshaper: the curve, 0..1 in, -1..1 out
-    std::vector<float> response;               // filter: how much of each frequency comes through (empty: the four plain ones, drawn from cutoff and res)
-    std::vector<float> turns;                  // the diffuser: each frequency's turn of phase, 0..1
+    std::vector<float> response;               // filter: how much of each frequency comes through (1 = all of it)
+    double from = -1.0;                        // ...the diffuser: the light runs outwards from here
     bool curveMine = false;                    // it is the drawn one: the field shows 0..1 out (the built-in curves fold below zero)
 };
 bool hasAnimation (const juce::String& type);

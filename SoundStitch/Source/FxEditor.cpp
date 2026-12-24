@@ -12,12 +12,13 @@ fxart::State FxAnim::stateFor (const Effect& e)
     auto n = [&] (int i) { return i < (int) e.params.size() ? (double) e.params[(size_t) i].normalised() : 0.0; };
     s.amount = n (e.mainKnob);
     s.mode = e.mode;
-    if (t == "Filter")
+    if (t == "Filter")   // measured: a few milliseconds for the longer ones
     {
-        s.cutoff = n (0); s.res = n (1); s.amount = 1.0;
         const float shape = e.p (FilterEffect::shape), wet = e.p (FilterEffect::wet);
-        if (filters::isDiffuser (e.mode)) { s.turns = filters::diffuserPhase (e.p (0), e.p (1), shape, 1200); s.amount = wet * juce::jlimit (0.15f, 1.0f, std::sqrt (shape) * 1.1f); }
-        else if (e.mode > 3 || wet < 0.999f) s.response = filters::response (e.mode, e.p (0), e.p (1), shape, wet, 181);   // measured, a few milliseconds
+        const bool hill = filters::isDiffuser (e.mode);
+        s.amount = 1.0;
+        s.response = hill ? filters::diffuserHill (e.p (0), e.p (1), shape, wet, 301) : filters::response (e.mode, e.p (0), e.p (1), shape, wet, 301);
+        if (hill) s.from = juce::jlimit (0.0, 1.0, std::log (e.p (0) / 20.0) / std::log (1000.0));
     }
     else if (t == "Compressor") s.amount = juce::jlimit (0.0, 1.0, (1.0 - n (0)) * (0.35 + 0.65 * std::pow (n (1), 0.45)) * 1.35);   // the lower the threshold and the harder the ratio, the tighter
     else if (t == "Multiband") for (int i = 0; i < 3; ++i) s.band[i] = n (i);
@@ -43,13 +44,20 @@ void FxAnim::show (const Effect* e, juce::Colour c)
     setMouseCursor (type == "Waveshaper" ? juce::MouseCursor::CrosshairCursor : juce::MouseCursor::NormalCursor);
     repaint();
 }
+void FxAnim::advance (double dt)
+{
+    phase += dt / fxart::loopSeconds (type);
+    const double k = 1.0 - std::exp (-dt * 9.0);
+    shownAmount += (state.amount - shownAmount) * k;
+    if (shownResponse.size() != state.response.size()) shownResponse = state.response;   // the filter's line glides to where it goes, also from one type to another
+    else for (size_t i = 0; i < shownResponse.size(); ++i) shownResponse[i] += (state.response[i] - shownResponse[i]) * (float) (1.0 - std::exp (-dt * 16.0));
+}
 void FxAnim::timerCallback()
 {
     const double now = juce::Time::getMillisecondCounterHiRes(), dt = juce::jlimit (0.0, 0.25, (now - last) * 0.001);
     last = now;
-    if (! isShowing()) return;
-    phase += dt / fxart::loopSeconds (type);
-    shownAmount += (state.amount - shownAmount) * (1.0 - std::exp (-dt * 9.0));
+    if (! isShowing() || steppedForTests) return;
+    advance (dt);
     // smooth where drawing is cheap, lighter where it isn't
     const int hz = paintMs < 5.0 ? 60 : (paintMs < 16.0 ? 30 : 20);
     if (std::abs (getTimerInterval() - 1000 / hz) > 2) startTimerHz (hz);
@@ -62,6 +70,7 @@ void FxAnim::paint (juce::Graphics& g)
     g.setColour (juce::Colour (0xff08080a)); g.fillRoundedRectangle (r, 14.0f);
     auto s = state;
     s.amount = phaseForTests >= 0.0 ? state.amount : shownAmount;
+    if (phaseForTests < 0.0 && shownResponse.size() == state.response.size()) s.response = shownResponse;
     fxart::drawAnimation (g, r, type, colour.brighter (0.12f), phaseForTests >= 0.0 ? phaseForTests : phase, s);
     if (type == "Waveshaper" && isMouseOver())
     {
