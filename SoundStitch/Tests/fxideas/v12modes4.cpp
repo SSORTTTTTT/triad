@@ -102,6 +102,6 @@ const int numModes = (int) (sizeof (modes) / sizeof (modes[0]));
 void modeFilm (const juce::File& out, const juce::String& what, const char* name, const char* say, const std::function<const char* (int, bool)>& pic, d& Dr, d& Tr);
 int distModes4 (const juce::File& out, const juce::String& what, int no)
 {
-    if (no >= numModes) return 1; const auto& m = modes[no]; modeFilm (out, what, m.n, m.say, [&] (int q, bool draw) { if (draw) m.i[q].f(); return m.i[q].n; }, D, T); return 0;
+    if (no >= numModes) return distModes5 (out, what, no - numModes); const auto& m = modes[no]; modeFilm (out, what, m.n, m.say, [&] (int q, bool draw) { if (draw) m.i[q].f(); return m.i[q].n; }, D, T); return 0;
 }
 }

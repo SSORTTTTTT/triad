@@ -68,6 +68,7 @@ const Mode modes[] {
 const int numModes = (int) (sizeof (modes) / sizeof (modes[0]));
 }
 // more of them live in v12modes2.cpp
+d mixNow = .3;      // the Mix knob of the film, for the pictures that follow it
 void modeFilm (const juce::File& out, const juce::String& what, const char* name, const char* say, const std::function<const char* (int, bool)>& pic, d& Dr, d& Tr);
 int distModes (const juce::File& out, const juce::String& what)
 {
@@ -80,14 +81,14 @@ void modeFilm (const juce::File& out, const juce::String& what, const char* name
     for (int i = 0; i < nf; ++i)
     {
         d dr = .6, to = 1, mi = .3; int ph = 0;
-        if (still) { dr = i * .2; travel += .3; }
+        if (still) { dr = i * .2; mi = .2 + .16 * i; travel += .3; }
         else
         {
             ph = i < 110 ? 0 : i < 165 ? 1 : 2; const d u = ph == 0 ? i / 110.0 : ph == 1 ? (i - 110) / 55.0 : (i - 165) / 95.0; auto ud = [] (d x) { return x < .42 ? sm (x / .42) : x < .6 ? 1.0 : 1 - sm ((x - .6) / .4); };
             dr = ph == 0 ? mix (ud (u), .6, sm ((u - .86) / .14)) : ph == 2 ? .6 * (1 - sm ((u - .84) / .16)) : .6; to = ph == 1 ? 1 - ud (u) : 1; mi = ph == 2 ? .2 + .8 * ud (u) : .2; travel += (.22 + 1.25 * mi * mi) / 25; if (i & 1) continue;
         }
         auto im = canvas (w, h, 1); juce::Graphics g (im); g.fillAll (juce::Colours::black);
-        for (int q = 0; q < 5; ++q) { const float x = 10 + (q % 3) * 397.0f, y = 12 + (q / 3) * 276.0f; inBox (g, R (x, y, 386, 216), cC, [&] { const auto keep = col; col = keep.withMultipliedSaturation ((float) mix (.08, 1, pow (to, .8))).withMultipliedBrightness ((float) mix (.55, 1, to)); Dr = dr; Tr = travel + 3; pic (q, true); col = keep; }); word (g, juce::CharacterFunctions::isDigit (pic (q, false)[0]) ? juce::String (pic (q, false)) : juce::String (q + 1) + "   " + pic (q, false), R (x + 6, y + 223, 380, 26), bf (16, true), W (.94)); }
+        for (int q = 0; q < 5; ++q) { const float x = 10 + (q % 3) * 397.0f, y = 12 + (q / 3) * 276.0f; inBox (g, R (x, y, 386, 216), cC, [&] { const auto keep = col; col = keep.withMultipliedSaturation ((float) mix (.08, 1, pow (to, .8))).withMultipliedBrightness ((float) mix (.55, 1, to)); Dr = dr; Tr = travel + 3; mixNow = mi; pic (q, true); col = keep; }); word (g, juce::CharacterFunctions::isDigit (pic (q, false)[0]) ? juce::String (pic (q, false)) : juce::String (q + 1) + "   " + pic (q, false), R (x + 6, y + 223, 380, 26), bf (16, true), W (.94)); }
         const float kx = 872, ky = 424; word (g, name, R (806, 284, 390, 40), hf (30), lit (cC)); word (g, say, R (806, 324, 390, 24), bf (13.5), W (.80));
         knob (g, kx, ky, 22, "Drive", juce::String (juce::roundToInt (dr * 100)) + "%", dr, cC, ph == 0); knob (g, kx + 122, ky, 22, "Tone", juce::String (juce::roundToInt (to * 100)) + "%", to, cC, ph == 1); knob (g, kx + 244, ky, 22, "Mix", juce::String (juce::roundToInt (mi * 100)) + "%", mi, cC, ph == 2); f.add (im);
     }
