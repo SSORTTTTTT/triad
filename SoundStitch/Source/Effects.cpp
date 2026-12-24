@@ -218,32 +218,68 @@ float dbToGain (float db) { return juce::Decibels::decibelsToGain (db, -120.0f);
 class Distortion final : public Effect
 {
 public:
+    enum { tube = 0, softClip, hardClip, diode1, diode2, linearFold, sineFold, zeroSquare, downsample, asym, rectify, morph, morphAsym, sineShaper, stompBox, tape, overdrive, softSat };
     Distortion() : Effect ("Distortion")
     {
-        modes = { "Tube", "Hard", "Diode", "Fold", "Rectify" };
+        modes = { "Tube", "Soft Clip", "Hard Clip", "Diode 1", "Diode 2", "Linear Fold", "Sin Fold", "Zero-Square", "Downsample", "Asym", "Rectify", "Morph", "Morph (Asym)", "Sine Shaper", "Stomp Box", "Tape Sat.", "Overdrive", "Soft Sat." };
         addParam ("DRIVE", 0, 1, 0.4f, Unit::percent);
         addParam ("TONE", 500, 18000, 2400, Unit::hz, true);
         addParam ("MIX", 0, 1, 1, Unit::percent);
     }
+    // V12 has 18 modes. Up to V11 there were five: Tube, Hard, Diode, Fold, Rectify. What was saved with those opens with the same sound
+    juce::ValueTree toTree() const override { auto t = Effect::toTree(); t.setProperty ("modes", modes.size(), nullptr); return t; }
+    void fromTree (const juce::ValueTree& t) override
+    {
+        Effect::fromTree (t); static const int was[] { tube, hardClip, diode1, sineFold, rectify };
+        if (! t.hasProperty ("modes")) mode = was[juce::jlimit (0, 4, (int) t.getProperty ("mode", 0))];
+    }
+    static float folded (float v) { v = std::fmod (v + 1.0f, 4.0f); if (v < 0) v += 4.0f; return v < 2.0f ? v - 1.0f : 3.0f - v; }         // over the top it comes back in a straight line
+    static float over (float v, float edge) { const float a = std::abs (v); return a <= edge ? 0.0f : std::copysign (a - edge, v); }
     void process (juce::AudioBuffer<float>& b, double sr) override
     {
-        const float gain = dbToGain (p (0) * 36.0f);
-        const int m = mode;
-        shape (b, p (2), 0.85f, [gain, m] (float x, int)
+        const float drive = p (0), gain = dbToGain (drive * 36.0f), mix = p (2), level = 0.85f; const int m = mode;
+        auto filter = [&] (Biquad::Kind t, double hz, double q, double db) { runFilter (Biquad::make (t, hz, q, db, sr), b); };
+        auto noOffset = [&] { filter (Biquad::hp, 9.0, 0.707, 0); };
+        juce::AudioBuffer<float> dry; const bool own = m == stompBox || m == tape || m == overdrive || m == downsample || m == asym || m == morphAsym; if (own) dry.makeCopyOf (b); const float before = own ? rms (b) : 0.0f;
+        const float wet = own ? 1.0f : mix, lv = own ? 0.0f : level;
+        if (m == stompBox) { filter (Biquad::hp, 130, 0.707, 0); filter (Biquad::peak, 760, 0.7, 7.0); }                                      // the pedal: less bottom, more middle, then hard
+        if (m == tape) { filter (Biquad::highShelf, 3200, 0.7, 7.0); filter (Biquad::lowShelf, 90, 0.8, 2.5); }                                // tape: the highs hit it first
+        juce::AudioBuffer<float> low; if (m == overdrive) { low.makeCopyOf (b); runFilter (Biquad::make (Biquad::lp, 190, 0.707, 0, sr), low); filter (Biquad::hp, 190, 0.707, 0); }   // the bottom goes past the amp clean
+        if (m == downsample)
+        {   // one value is held until the next one is taken; DRIVE takes them less and less often
+            const double each = juce::jmax (1.0, sr / 44100.0) * std::pow (2.0, (double) drive * 6.2);
+            for (int ch = 0; ch < b.getNumChannels(); ++ch) { auto* x = b.getWritePointer (ch); double next = 0; float held = 0; for (int i = 0; i < b.getNumSamples(); ++i) { if (i >= next) { held = x[i]; next += each; } x[i] = held; } }
+        }
+        else shape (b, wet, lv, [gain, m, drive] (float x, int)
         {
-            const float v = x * gain;
+            const float v = x * gain, a = std::abs (v);
             switch (m)
             {
-                case 0: return std::tanh (v + 0.25f) - std::tanh (0.25f);
-                case 1: return juce::jlimit (-1.0f, 1.0f, v);
-                case 2: return v > 0 ? 1.0f - std::exp (-v) : -(1.0f - std::exp (v)) * 0.6f;
-                case 3: return std::sin (v * 1.2f);
-                default: return std::abs (std::tanh (v)) * 2.0f - 0.5f;
+                case tube:       return std::tanh (v + 0.25f) - std::tanh (0.25f);
+                case softClip:   return a >= 1.5f ? std::copysign (1.0f, v) : v - v * v * v * (4.0f / 27.0f);
+                case hardClip:   return juce::jlimit (-1.0f, 1.0f, v);
+                case diode1:     return v > 0 ? 1.0f - std::exp (-v) : -(1.0f - std::exp (v)) * 0.6f;
+                case diode2:     { const float o = over (v, 0.10f); return std::copysign (1.0f - std::exp (-1.9f * std::abs (o)), o) * (o > 0 ? 1.0f : 0.82f); }
+                case linearFold: return folded (v);
+                case sineFold:   return std::sin (v * 1.2f);
+                case zeroSquare: { const float t = juce::jlimit (0.0f, 1.0f, (a - 0.16f) / juce::jmax (0.03f, 0.55f - 0.5f * drive)); return std::copysign (t * t * (3.0f - 2.0f * t), v); }
+                case asym:       return v > 0 ? std::tanh (2.4f * v) * 0.72f : v / (1.0f + 0.42f * a);
+                case rectify:    return std::abs (std::tanh (v)) * 2.0f - 0.5f;
+                case morph:      { const float u = std::tanh (x * 2.2f); return (1.0f - drive) * u + drive * std::sin (u * 7.6f); }
+                case morphAsym:  { const float u = std::tanh (x * (2.2f + 3.0f * drive)); return u > 0 ? (1.0f - drive) * u + drive * std::pow (u, 0.18f) * (0.62f + 0.38f * std::cos (u * 9.4f)) : (1.0f - drive) * u + drive * std::round (u * 4.0f) * 0.25f; }
+                case sineShaper: { const float u = std::tanh (v * 0.9f); return std::sin (u * juce::MathConstants<float>::halfPi * (1.0f + 1.7f * drive)); }
+                case stompBox:   { const float h = juce::jlimit (-1.0f, 0.86f, v * 1.6f); return h + 0.06f * std::sin (h * 9.0f); }
+                case tape:       return (2.0f / juce::MathConstants<float>::pi) * std::atan (v * 0.85f * (1.0f + 0.05f * v / (1.0f + a)));
+                case overdrive:  return v > 0 ? v / std::pow (1.0f + std::pow (a, 2.5f), 0.4f) : -0.78f * std::tanh (a * 1.2f);
+                default:         return v * 0.5f / std::sqrt (1.0f + 0.25f * v * v);
             }
         });
-        juce::AudioBuffer<float> tmp (b);
-        runFilter (Biquad::make (Biquad::lp, p (1), 0.707, 0, sr), b);
-        juce::ignoreUnused (tmp);
+        if (m == asym || m == morphAsym) noOffset();
+        if (m == stompBox) { filter (Biquad::lp, 6500, 0.707, 0); noOffset(); }
+        if (m == tape) { filter (Biquad::highShelf, 3200, 0.7, -8.5); noOffset(); }
+        if (m == overdrive) { noOffset(); filter (Biquad::lp, 7800, 0.6, 0); const float r0 = rms (b), hi = before > 1.0e-6f && r0 > 1.0e-6f ? before / r0 : 1.0f; b.applyGain (juce::jlimit (0.05f, 4.0f, hi * 0.8f)); for (int ch = 0; ch < b.getNumChannels(); ++ch) b.addFrom (ch, 0, low, ch, 0, b.getNumSamples()); }
+        if (own) { const float after = rms (b); if (after > 1.0e-6f && before > 1.0e-6f) b.applyGain (1.0f + (before / after - 1.0f) * (m == downsample ? 1.0f : level)); mixDryWet (b, dry, mix); }
+        filter (Biquad::lp, p (1), 0.707, 0);
     }
 };
 

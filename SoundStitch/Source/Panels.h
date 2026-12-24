@@ -43,10 +43,21 @@ public:
     juce::String splitterTitle;
     juce::Colour colour;
     void resized() override;
+    void paintOverChildren (juce::Graphics&) override;
     void showAddMenu();
     Chain* chain() const { return getChain(); }
+    // V12: a row that is dragged lifts, the others make room for it. The right-click menu: Replace, Duplicate, Move up, Move down, Remove
+    void dragTo (int row, float y);                 // y: where its top is now
+    void drop();
+    bool stepRows();                                // one frame of the movement; false: everything is at rest
+    juce::PopupMenu menuFor (int row);
+    void menuPicked (int row, int result);          // result: 1 to 5, or 100 + the effect to replace it with
+    int landing() const { return landAt; }
+    juce::Rectangle<int> rowBounds (int row) const;
 private:
-    struct Row;
+    struct Row; struct Mover;
+    std::unique_ptr<Mover> mover; int dragRow = -1, landAt = -1, freshRow = -1; float dragY = 0, lift = 0, fresh = 0; bool dropping = false;
+    juce::PopupMenu effectsMenu (int firstId) const;
     Context& ctx;
     std::function<Chain*()> getChain;
     std::vector<std::unique_ptr<Row>> rows;
@@ -74,6 +85,7 @@ public:
     void refreshPictures();                         // night: the animation and the waveform follow the effect as it is now
     FxAnim& animForTests() { return anim; }
     FxWave& waveForTests() { return wave; }
+    juce::Component* flipForTests (int k);
     juce::ComboBox& modeForTests() { return modeBox; }
     FlatButton* toggleForTests (const juce::String& name) { for (auto& t : toggles) if (t.second->getButtonText() == name) return t.second.get(); return nullptr; }
     ArcKnob* knobForTests (const juce::String& name) { for (auto& k : knobs) if (k->getName() == name) return k.get(); return nullptr; }
@@ -328,12 +340,20 @@ private:
     FlatButton slide { "808 slide" };
     std::vector<std::pair<juce::String, juce::Rectangle<int>>> groups;
     // V11, night: faders, and one Off / Slide / MPE choice
-    Fader fA, fD, fS, fR, fGlide, fSlide, fBend, fMpe;
-    Segmented slideSel { { "OFF", "SLIDE", "MPE" }, juce::Colour (0xffe8b15c) };
-    std::vector<int> rules;   // where the thin lines between the groups stand
+    Fader fA, fD, fS, fR, fGlide, fBend, fMpe;
+    // V12 (his pick 3): Poly / Mono / Legato with their drawings, Glide, the envelope as one small drawing, its four values, MPE, the bend, Cut / Play out, the tuning
+    struct VoicePick; struct EnvDraw; struct MpeButton;
+    std::unique_ptr<VoicePick> voicePick; std::unique_ptr<EnvDraw> envDraw; std::unique_ptr<MpeButton> mpeButton;
+    Segmented after { { "CUT", "PLAY OUT" }, juce::Colour (0xffe8b15c) }, pitch { { "AUTO", "PERCUSSIVE", "AS LOADED" }, juce::Colour (0xffe8b15c) }; juce::ComboBox keyBox;
 public:
+    ~InstrumentStrip() override;
     Segmented& voicesForTests() { return voices; }
-    Segmented& slideSelForTests() { return slideSel; }
+    Segmented& afterForTests() { return after; }
+    Segmented& pitchForTests() { return pitch; }
+    juce::ComboBox& keyBoxForTests() { return keyBox; }
+    juce::Component& voicePickForTests(); juce::Component& envelopeForTests(); juce::Button& mpeForTests();
+    juce::Point<float> envelopePointForTests (int k) const;
+    Fader& valueForTests (int k) { return *std::array<Fader*, 6> { &fA, &fD, &fS, &fR, &fGlide, &fBend }[(size_t) k]; }
 };
 
 // ---- The Effects tab: the combined sound to listen to, the three chains side by side, the selected effect big below ----
@@ -348,6 +368,7 @@ public:
     void select (int column, int effectIndex);   // tests
     int effectCount() const;
     EffectCard& cardForTests() { return card; }
+    ChainView& chainForTests (int c) { return *chains[(size_t) c]; }
 private:
     void showCard();
     Context& ctx;

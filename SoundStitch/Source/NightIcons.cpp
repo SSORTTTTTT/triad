@@ -120,22 +120,15 @@ void fxIcon (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, double
     }
 }
 
-// ---- Instrument: four rounded bars (the stages); moving, they slide up and down, back and forth ----
+// ---- Instrument (V12, his pick 3): four bars that keep moving, and three echoes of them that light up behind, one after the other ----
 void instrumentIcon (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, double t)
 {
-    const float h0[] { 1.0f, 0.62f, 0.62f, 0.28f }, h1[] { 0.42f, 1.0f, 0.34f, 0.74f }, wd[] { 0.13f, 0.17f, 0.3f, 0.2f };
-    const auto b = r.reduced (r.getWidth() * 0.12f, r.getHeight() * 0.18f);
-    const float hv = (float) ease (t / 0.4);
-    float x = b.getX();
-    for (int i = 0; i < 4; ++i)
-    {
-        const float bw = b.getWidth() * wd[i] / 0.8f, go = hv * (0.5f - 0.5f * std::cos ((float) t * PI2 / 2.4f - (float) i * 0.35f) * 1.0f);
-        const float h = h0[i] + (h1[i] - h0[i]) * juce::jlimit (0.0f, 1.0f, go);
-        const auto bar = juce::Rectangle<float> (x, b.getBottom() - b.getHeight() * h, bw - 2.5f, b.getHeight() * h);
-        g.setColour (c.withMultipliedAlpha (0.5f + 0.17f * (float) (3 - i)));
-        g.fillRoundedRectangle (bar, bar.getWidth() * 0.45f);
-        x += bw;
-    }
+    const float s = r.getHeight() * 0.98f, x0 = r.getCentreX() - s * 0.56f, y0 = r.getY() + r.getHeight() * 0.02f, hv = (float) ease (t / 0.4); const double T = t / 4.0;
+    auto high = [] (int b, double tt) { return 0.34f + 0.30f * (0.5f + 0.5f * (float) std::sin (juce::MathConstants<double>::twoPi * (2.0 * tt + b * 0.23))) + 0.26f * hash01 (b + 3, 1); };
+    auto bar = [&] (float x, float h, float up, float al) { g.setColour (c.withMultipliedAlpha (juce::jlimit (0.0f, 1.0f, al))); g.fillRoundedRectangle (x0 + x * s, y0 + (0.98f - h - up) * s, 0.18f * s, h * s, 0.045f * s); };
+    auto fade = [&] (int k) { double u = 2.0 * T - k * 0.16; u -= std::floor (u); return (float) (ease (u / 0.18) * (1.0 - ease ((u - 0.55) / 0.3))); };
+    for (int k = 3; k >= 1; --k) for (int b = 0; b < 4; ++b) bar (0.02f + (float) b * 0.26f + (float) k * 0.045f, high (b, T - k * 0.035), (float) k * 0.07f, (0.34f * fade (3 - k) * hv + 0.13f * (1.0f - hv)) * (1.1f - 0.25f * (float) k));
+    for (int b = 0; b < 4; ++b) bar (0.02f + (float) b * 0.26f, high (b, T), 0.0f, 1.0f);
 }
 
 // ---- Advanced: a 5 x 5 grid; hovered, it fills in random order over about 3.4 s, twinkling, then breathes ----

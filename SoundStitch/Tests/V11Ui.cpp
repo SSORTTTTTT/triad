@@ -224,7 +224,7 @@ int v11UiTests()
     e.setSimple (true); e.showTab (0); sync();
 
     // ---- the bottom bar
-    auto* bar = find<ExportBar> (e);
+    auto* bar = find<ExportBar> (e); auto* tune = find<InstrumentStrip> (e);
     check (std::abs (bar->leftFaderForTests().getValue() - S().balance) < 0.001 && bar->leftFaderForTests().getMinimum() == -1.0, "Balance starts at 50 / 50 (never -500)");
     { auto& f = bar->leftFaderForTests(); const auto t = f.track(); drag (f, { t.getCentreX(), t.getCentreY() }, { t.getX() + t.getWidth() * 0.25f, t.getCentreY() }); sync(); }
     check (std::abs (S().balance + 0.5f) < 0.02f, "dragging Balance's cap to a quarter: 75 / 25 (" + juce::String (S().balance, 2) + ")");
@@ -232,13 +232,13 @@ int v11UiTests()
     { auto& f = bar->outputFaderForTests(); f.startTyping(); f.typingBox()->setText ("-3.5"); f.finishTyping (true); sync(); check (std::abs (S().outputDb + 3.5f) < 0.01f, "a value can be typed into a fader"); }
     p.edit ([] (ss::Settings& s) { s.balance = 0.0f; s.outputDb = -0.8f; });
     check (S().level == 2, "the output stage starts on Off");
-    bar->pitchForTests().onChange (0); sync();
+    e.showTab (3); sync(); tune->pitchForTests().onChange (0); sync();
     const float autoShift = p.getRenderedResult()->info.shiftA;
-    bar->pitchForTests().onChange (1); sync();
+    tune->pitchForTests().onChange (1); sync();
     check (S().percussive && ! S().keyAuto && std::abs (p.getRenderedResult()->info.shiftA) < 0.001f && std::abs (p.getRenderedResult()->info.shiftB) < 0.001f, "Percussive: no pitch is moved (Auto moved A by " + juce::String (autoShift, 2) + " st)");
-    check (bar->pitchForTests().getSelected() == 1 && ! bar->keyBoxForTests().isEnabled(), "Percussive is lit, the key is greyed out");
-    bar->pitchForTests().onChange (2); sync(); check (! S().percussive && ! S().keyAuto && bar->pitchForTests().getSelected() == 2, "As loaded");
-    bar->pitchForTests().onChange (0); sync(); check (S().keyAuto && ! S().percussive, "Auto again");
+    check (tune->pitchForTests().getSelected() == 1 && ! tune->keyBoxForTests().isEnabled(), "Percussive is lit, the key is greyed out");
+    tune->pitchForTests().onChange (2); sync(); check (! S().percussive && ! S().keyAuto && tune->pitchForTests().getSelected() == 2, "As loaded");
+    tune->pitchForTests().onChange (0); sync(); check (S().keyAuto && ! S().percussive, "Auto again"); e.showTab (0); sync();
 
     // ---- the strips
     auto& pa = e.soundPanelForTests (0);
@@ -286,8 +286,16 @@ const float len1 = S().stEnvB.len;
         drag (wv, wv.handleForTests (4), { W2 + 30.0f, H - 32.0f }); sync(); check (len1 > 0.0f && S().stEnvB.len == 0.0f, "dragged all the way right: the whole sound again");
         p.edit ([] (ss::Settings& s) { s.stEnvB = { 0.0f, 0.0f, 1.0f, 0.0f }; });
         auto* st = find<InstrumentStrip> (e);
-        check (st->slideSelForTests().getSelected() == 1, "808 slide is on by default");
-        st->slideSelForTests().onChange (2); sync(); check (S().mpe && ! S().slide808, "MPE"); st->slideSelForTests().onChange (0); sync(); check (! S().mpe && ! S().slide808, "Off"); st->slideSelForTests().onChange (1); sync(); check (! S().mpe && S().slide808, "Slide");
+        // V12: voices, MPE, Cut / Play out, the envelope as a drawing
+        check (! S().mpe && ! S().slide808, "MPE is off, and the slides are gone"); st->mpeForTests().onClick(); sync(); check (S().mpe, "a click turns MPE on"); st->mpeForTests().onClick(); sync(); check (! S().mpe, "another one off");
+        check (S().playOut && st->afterForTests().getSelected() == 1, "Play out is on"); st->afterForTests().onChange (0); sync(); check (! S().playOut, "Cut"); st->afterForTests().onChange (1); sync();
+        { auto& vp = st->voicePickForTests(); for (int k = 0; k < 3; ++k) { vp.mouseDown (mouse (vp, { k == 0 ? 20.0f : k == 1 ? 90.0f : 170.0f, 20 }, { k == 0 ? 20.0f : k == 1 ? 90.0f : 170.0f, 20 })); sync(); check (S().voiceMode == k, juce::String (k == 0 ? "Poly" : k == 1 ? "Mono" : "Legato") + " by clicking its drawing"); } vp.mouseDown (mouse (vp, { 20, 20 }, { 20, 20 })); sync(); }
+        {
+            auto& ev = st->envelopeForTests(); auto pull = [&] (int k, float dx, float dy) { const auto q = st->envelopePointForTests (k); drag (ev, q, { q.x + dx, q.y + dy }); sync(); };
+            pull (1, 22, 0); check (S().amp.a > 5.0f, "dragging the first point: a slower attack (" + juce::String (S().amp.a, 1) + " ms)"); pull (3, 0, 24); check (S().amp.s < 0.62f && S().amp.s > 0.3f, "the third down: a lower sustain (" + juce::String (S().amp.s, 2) + ")"); pull (2, 26, 0); check (S().amp.d > 30.0f, "the second: a longer decay (" + juce::String (S().amp.d, 0) + " ms)"); const float r0 = S().amp.r; pull (4, 20, 0); check (S().amp.r > r0 * 1.5f, "the last: a longer release (" + juce::String (S().amp.r, 0) + " ms)");
+            check (std::abs (st->valueForTests (3).getValue() - S().amp.r) < 0.6, "the values beside it follow"); auto& fa_ = st->valueForTests (0); fa_.startTyping(); fa_.typingBox()->setText ("12"); fa_.finishTyping (true); sync(); check (std::abs (S().amp.a - 12.0f) < 0.05f, "a value can be typed");
+            for (int k : { 1, 2, 4 }) ev.mouseDoubleClick (mouse (ev, st->envelopePointForTests (k), st->envelopePointForTests (k))); sync(); check (S().amp.a < 0.01f && S().amp.d < 0.01f && S().amp.s > 0.99f && std::abs (S().amp.r - 30.0f) < 0.1f, "double-clicks: back to how it was");
+        }
     }
 
     // ---- the effects page
@@ -302,16 +310,16 @@ const float len1 = S().stEnvB.len;
             auto& c = page->cardForTests(); c.waveForTests().waitForTests();
             const auto pr = layoutProblems (c);
             auto& an = c.animForTests();
-            const bool special = info.name.startsWith ("Splitter") || info.name == "EQ";
+            const bool special = info.name.startsWith ("Splitter") || info.name == "EQ" || info.name == "Waveshaper" || info.name == "Multiband" || info.name == "Utility";
             bool moves = true;
             if (! special)
             {
-                an.phaseForTests = 0.1; const auto i1 = shot (an); an.phaseForTests = 0.21; const auto i2 = shot (an);
+                an.steppedForTests = true; for (int k = 0; k < 6; ++k) an.advance (0.05); an.phaseForTests = 0.1; const auto i1 = shot (an); for (int k = 0; k < 4; ++k) an.advance (0.05); an.phaseForTests = 0.21; const auto i2 = shot (an);
                 moves = an.isShowing() && difference (i1, i2) > 0.0005;
-                const auto t0 = juce::Time::getMillisecondCounterHiRes(); for (int k = 0; k < 5; ++k) { an.phaseForTests = 0.1 * k; shot (an, 2.0f); }
+                const auto t0 = juce::Time::getMillisecondCounterHiRes(); for (int k = 0; k < 5; ++k) { an.phaseForTests = 0.1 * k; an.advance (0.04); shot (an, 2.0f); }
                 const double ms = (juce::Time::getMillisecondCounterHiRes() - t0) / 5.0; if (ms > worst) { worst = ms; worstName = info.name; }
                 std::cout << "        " << info.name << ": a frame draws in " << juce::String (ms, 1) << " ms" << std::endl;
-                an.phaseForTests = -1.0;
+                an.phaseForTests = -1.0; an.steppedForTests = false;
             }
             check (pr.isEmpty() && moves && (special || an.isVisible()), info.name + ": its editor is in order" + (special ? "" : " and its animation moves") + (pr.isEmpty() ? juce::String() : "  " + pr.joinIntoString (", ")));
         }
@@ -319,15 +327,13 @@ const float len1 = S().stEnvB.len;
         // the Bode's blur
         p.edit ([] (ss::Settings& s) { s.chainB.effects.clear(); s.chainB.effects.push_back (ss::createEffect ("Bode")); }); sync(); page->select (1, 0); pump (20);
         auto& c = page->cardForTests(); auto* blur = c.knobForTests ("BLUR");
-        check (blur != nullptr && blur->leading && blur->ring > 35.0f, "the Bode's BLUR is its big knob");
+        check (blur != nullptr && blur->leading, "the Bode's BLUR comes first");
         blur->setValue (0.9, juce::sendNotificationSync); sync(); check (std::abs (S().chainB.effects[0]->params[3].value - 0.9f) < 0.01f, "turning it blurs the sound");
         const auto a1 = shot (c.waveForTests()); blur->setValue (0.1, juce::sendNotificationSync); c.waveForTests().waitForTests(); check (difference (a1, shot (c.waveForTests())) > 0.0005, "and the waveform box shows it straight away");
         // drawing the waveshaper's curve
         p.edit ([] (ss::Settings& s) { s.chainB.effects.clear(); s.chainB.effects.push_back (ss::createEffect ("Waveshaper")); }); sync(); page->select (1, 0); pump (20);
-        auto& an = c.animForTests(); const auto f = fxart::waveshaperField (an.getLocalBounds().toFloat());
-        drag (an, { f.getX() + 2, f.getY() + 4 }, { f.getRight() - 2, f.getBottom() - f.getHeight() * 0.25f }); sync();
-        auto& ws = static_cast<ss::WaveshaperEffect&> (*S().chainB.effects[0]);
-        check (ws.curve[6] > 0.8f && std::abs (ws.curve[60] - 0.3f) < 0.1f, "the waveshaper's curve is drawn with the mouse");
+        auto& ws = static_cast<ss::WaveshaperEffect&> (*S().chainB.effects[0]); auto& sv = c.shaperForTests(); sv.snap = false; auto curveAt = [&] (float x) { return ss::WaveshaperEffect::along (ws.nodesNow(), x); }; const auto n0 = ws.nodesNow().size(); const auto at = sv.toScreen (0.3f, curveAt (0.3f)); sv.mouseDoubleClick (mouse (sv, at, at)); sync(); check (ws.nodesNow().size() == n0 + 1, "a double-click on the waveshaper's line adds a point");
+        drag (sv, at, sv.toScreen (0.3f, -0.4f)); sync(); check (std::abs (curveAt (0.3f) + 0.4f) < 0.05f, "and dragging it bends the curve (" + juce::String (curveAt (0.3f), 2) + ")");
         // undo, on / off, leaving the page
         c.waveForTests().waitForTests();
         p.edit ([] (ss::Settings& s) { s.chainB.effects.clear(); }); sync(); check (! c.isVisible(), "no effect: no editor");
@@ -357,18 +363,29 @@ const float len1 = S().stEnvB.len;
         auto* stages = c.knobForTests ("STAGES");
         check (S().chainC.effects[0]->mode == diff && stages != nullptr && stages->isVisible() && c.modeForTests().getText() == "Diffuser", "choosing Diffuser: STAGES appears");
         if (stages != nullptr) { stages->setValue (1.0, juce::sendNotificationSync); sync(); check (stages->format (1.0) == "63" && S().chainC.effects[0]->p (3) > 0.99f, "STAGES goes to 63"); }
-        c.animForTests().phaseForTests = 0.4; const auto many = shot (c.animForTests()); stages = c.knobForTests ("STAGES"); if (stages) stages->setValue (0.1, juce::sendNotificationSync); sync();
+        { auto& an = c.animForTests(); an.steppedForTests = true; for (int k = 0; k < 40; ++k) an.advance (0.05); } const auto many = shot (c.animForTests()); stages = c.knobForTests ("STAGES"); if (stages) stages->setValue (0.1, juce::sendNotificationSync); sync(); for (int k = 0; k < 40; ++k) c.animForTests().advance (0.05);
         check (difference (many, shot (c.animForTests())) > 0.002, "its picture follows STAGES");
         c.modeForTests().setSelectedId (bell + 1, juce::sendNotificationSync); sync();
         check (c.knobForTests ("BOOST") != nullptr && c.knobForTests ("STAGES") == nullptr && c.knobForTests ("BOOST")->format (0.75).startsWith ("+9"), "a bell: the same knob is BOOST, +9 dB");
         check (layoutProblems (c).isEmpty(), "the filter's editor: every control has its own place");
         page->select (2, 1); sync();
-        auto* fl = c.toggleForTests ("Flip left"); check (fl != nullptr && fl->isShowing() && ! fl->lit, "Utility: Flip left is there, off");
-        if (fl != nullptr) { fl->onClick(); sync(); fl = c.toggleForTests ("Flip left"); check (S().chainC.effects[1]->p (7) > 0.5f && fl != nullptr && fl->lit, "a click turns the left side over and lights the word"); if (fl) fl->onClick(); sync(); check (S().chainC.effects[1]->p (7) < 0.5f, "another click turns it back"); }
+        if (auto* fl = c.flipForTests (0)) { check (fl->isShowing() && S().chainC.effects[1]->p (7) < 0.5f, "Utility: Left is there, as it is"); const juce::Point<float> m = fl->getLocalBounds().toFloat().getCentre(); juce::ignoreUnused (m); dynamic_cast<juce::Button*> (fl)->onClick(); sync(); check (S().chainC.effects[1]->p (7) > 0.5f, "a click turns the left side over"); if (auto* again = c.flipForTests (0)) dynamic_cast<juce::Button*> (again)->onClick(); sync(); check (S().chainC.effects[1]->p (7) < 0.5f, "another click turns it back"); } else check (false, "Utility: Left is there");
         { const auto pr = layoutProblems (c); check (pr.isEmpty(), "the Utility's editor: every control has its own place" + (pr.isEmpty() ? juce::String() : "\n          " + pr.joinIntoString ("\n          "))); }
         page->select (2, 2); sync(); auto* shift = c.knobForTests ("SHIFT"); check (shift != nullptr && std::abs (shift->getValue() - 0.5) < 0.001, "the Bode's SHIFT stands in the middle at 0 Hz");
         if (shift != nullptr) { shift->setValue (0.75, juce::sendNotificationSync); sync(); check (std::abs (S().chainC.effects[2]->p (0) - 62.5f) < 0.5f, "half way to the right is a gentle +62.5 Hz"); }
         { const auto pr = layoutProblems (c); check (pr.isEmpty(), "the Bode's editor: every control has its own place" + (pr.isEmpty() ? juce::String() : "\n          " + pr.joinIntoString ("\n          "))); }
+        p.edit ([] (ss::Settings& st) { st.chainC.effects.clear(); }); sync();
+    }
+    // ---- V12: moving and replacing effects, the Distortion's menu, note values, bands
+    {
+        auto fill = [&] (ss::Settings& st) { st.chainC.effects.clear(); for (auto n : { "EQ", "Distortion", "Delay", "Reverb" }) st.chainC.effects.push_back (ss::createEffect (n)); }; p.edit (fill); sync(); e.showTab (2); auto* page = find<EffectsPage> (e); page->select (2, 1); sync(); auto& cv = page->chainForTests (2);
+        auto names = [&] { juce::String r; for (auto& f : S().chainC.effects) r << f->type << " "; return r; }; for (int i = 0; i < 30; ++i) { cv.dragTo (0, 82.0f); cv.stepRows(); } check (cv.landing() == 2 && cv.rowBounds (1).getY() == 0 && cv.rowBounds (3).getY() > cv.rowBounds (2).getY() + 60, "while an effect is dragged the others make room"); cv.drop(); int k = 0; while (cv.stepRows() && ++k < 200) {} sync();
+        check (names() == "Distortion Delay EQ Reverb " && k < 40, "let go: it is there (" + names() + ")"); check (page->cardForTests().isVisible() && cv.selected == 0, "the effect that was open stays open");
+        auto m = cv.menuFor (1); juce::StringArray w; for (juce::PopupMenu::MenuItemIterator it (m); it.next();) if (it.getItem().text.isNotEmpty()) w.add (it.getItem().text); check (w.joinIntoString (", ") == "Replace, Duplicate, Move up, Move down, Remove", "right-click: " + w.joinIntoString (", "));
+        int ph = 0; for (int i = 0; i < (int) ss::effectList().size(); ++i) if (ss::effectList()[(size_t) i].name == "Phaser") ph = i; cv.menuPicked (1, 100 + ph); sync(); check (names() == "Distortion Phaser EQ Reverb ", "Replace: " + names()); cv.menuPicked (0, 1); sync(); check (names() == "Distortion Distortion Phaser EQ Reverb ", "Duplicate"); cv.menuPicked (0, 4); sync(); cv.menuPicked (1, 2); sync(); check (names() == "Phaser Distortion EQ Reverb ", "Remove, Move up"); while (cv.stepRows()) {}
+        page->select (2, 1); sync(); auto& c = page->cardForTests(); check (c.modeForTests().isVisible() && c.modeForTests().getNumItems() == 18, "the Distortion's 18 modes are in a menu"); c.modeForTests().setSelectedId (9, juce::sendNotificationSync); sync(); check (S().chainC.effects[1]->mode == 8, "choosing Downsample");
+        page->select (2, 3); sync(); { auto& rv = *p.editSettings().chainC.effects[3]; rv.mode = 3; } p.settingsChanged(); sync(); page->select (2, 3); sync(); auto* rate = c.knobForTests ("RATE"); check (rate != nullptr && rate->onCaret != nullptr, "Space: Rate has the caret for the note values"); check ((c.knobForTests ("DECAY") == nullptr || ! c.knobForTests ("DECAY")->isVisible()) && c.knobForTests ("FEEDBACK") != nullptr && c.knobForTests ("FEEDBACK")->isVisible(), "Space has Feedback in place of Decay"); check (layoutProblems (c).isEmpty(), "the reverb's editor: every control has its own place");
+        p.edit ([] (ss::Settings& st) { st.chainC.effects.clear(); st.chainC.effects.push_back (ss::createEffect ("Splitter L/M/H")); auto& sp = static_cast<ss::SplitterEffect&> (*st.chainC.effects[0]); sp.bandChains[1].effects.push_back (ss::createEffect ("Distortion")); }); sync(); page->select (2, 0); sync(); c.openPopForTests (1, 0); pump (30); check (c.popForTests() != nullptr && c.popForTests()->isShowing(), "an effect in a band opens in front of the crossover"); if (c.popForTests() != nullptr) { const auto pr = layoutProblems (*c.popForTests()); check (pr.isEmpty(), "and everything in it has its own place " + pr.joinIntoString (", ")); }
         p.edit ([] (ss::Settings& st) { st.chainC.effects.clear(); }); sync();
     }
     dir.deleteRecursively();

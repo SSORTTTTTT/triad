@@ -286,7 +286,7 @@ struct SoundStitchEditor::Content final : public juce::Component
         instA.setBounds (hit.getBounds()); instB.setBounds (body.getBounds());
         swap.setBounds ({}); times.setBounds ({});
         r.removeFromTop (8);
-        if (inst) { instStrip.setBounds (r.removeFromBottom (68).withX (18)); r.removeFromBottom (6); }
+        if (inst) { instStrip.setBounds (r.removeFromBottom (86).withX (18)); r.removeFromBottom (4); }
         combined.setBounds (r); blendPanel.setBounds (r);
         if (overlay != nullptr) overlay->setBounds (getLocalBounds());
         if (themePanel != nullptr) themePanel->setBounds (getLocalBounds());

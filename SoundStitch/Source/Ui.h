@@ -209,6 +209,7 @@ public:
     float nightFont = 14.5f;
     bool column = false;              // night: the words under each other, left-aligned, no padding
     float columnStep = 16.0f;
+    float tight = 0.0f;              // V12: over 0: side by side with this much room between the words, starting at the very left
     float idealNightWidth() const;    // night: each choice as wide as its word, side by side
     juce::Rectangle<float> nightSegment (int index) const;
 private:
@@ -252,6 +253,7 @@ public:
     juce::String leftEnd, rightEnd;                 // small words at the ends ("A" ... "B")
     juce::Colour leftColour, rightColour;
     bool showText = true, middleMark = false;
+    bool words = false;                             // V12: no track: the name, the value under it (drag it up and down or sideways, right-click to type)
     float capScale = 1.0f, textSize = 11.5f;
     bool heldForTests = false;
     void paint (juce::Graphics&) override;

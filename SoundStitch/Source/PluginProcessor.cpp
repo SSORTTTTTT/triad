@@ -289,6 +289,11 @@ std::shared_ptr<SoundStitchProcessor::Rendered> SoundStitchProcessor::doRender (
     r->audio = renderPass (*in, sampleRate, {}, &r->info);
     // V12: what of it rings on after a note: all of it less the same without the reverbs and delays
     const bool rings = s.playOut && (s.chainA.ringsOn() || s.chainB.ringsOn() || s.chainC.ringsOn());
+    if (s.chainA.ringsOn() || s.chainB.ringsOn() || s.chainC.ringsOn())   // (the end of a tail that nobody can hear isn't kept: the view, the export and the voices are shorter)
+    {
+        const int n0 = r->audio.getNumSamples(); int n = n0; while (n > 1024 && r->audio.getMagnitude (juce::jmax (0, n - 512), juce::jmin (512, n)) < 5.0e-5f) n -= 512;
+        if (n < n0) { r->audio.setSize (r->audio.getNumChannels(), n, true, false, false); const int f = juce::jmin (n / 2, (int) (0.02 * sampleRate)); r->audio.applyGainRamp (n - f, f, 1.0f, 0.0f); r->info.lengthS = n / sampleRate; }
+    }
     juce::AudioBuffer<float> plain;
     if (rings) { ss::RenderPass pass; pass.noTails = true; pass.as = &r->info.measured; plain = renderPass (*in, sampleRate, pass, nullptr); }
     // the last stage: what plays, previews, drags and saves all come from here, so they are the same sound

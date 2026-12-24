@@ -2855,6 +2855,7 @@ float Segmented::idealNightWidth() const
         return w + 4.0f;
     }
     float w = 0.0f;
+    if (tight > 0.0f) { for (int i = 0; i < options.size(); ++i) w += juce::GlyphArrangement::getStringWidth (body (nightFont, true), i < shown.size() ? shown[i] : lookText (options[i])) + (i > 0 ? tight : 0.0f); return w + 2.0f; }
     for (int i = 0; i < options.size(); ++i) w += nightui::choiceWidth (i < shown.size() ? shown[i] : lookText (options[i]), nightFont) + (i > 0 ? 6.0f : 0.0f);
     return w;
 }
@@ -2864,6 +2865,10 @@ juce::Rectangle<float> Segmented::nightSegment (int index) const
     {
         const float y0 = ((float) getHeight() - columnStep * (float) options.size()) * 0.5f;
         return index < 0 || index >= options.size() ? juce::Rectangle<float>() : juce::Rectangle<float> (0.0f, y0 + columnStep * (float) index, (float) getWidth(), columnStep);
+    }
+    if (tight > 0.0f)
+    {
+        float x = 0.0f; for (int i = 0; i < options.size(); ++i) { const float w = juce::GlyphArrangement::getStringWidth (body (nightFont, true), i < shown.size() ? shown[i] : lookText (options[i])) + 2.0f; if (i == index) return { x, 0.0f, w, (float) getHeight() }; x += w - 2.0f + tight; } return {};
     }
     const float ideal = idealNightWidth(), k = ideal > (float) getWidth() ? (float) getWidth() / ideal : 1.0f;
     float x = 0.0f;
@@ -2955,6 +2960,11 @@ juce::Rectangle<float> Fader::track() const
 }
 void Fader::paint (juce::Graphics& g)
 {
+    if (words)
+    {
+        const float hv = hover.shaped(); const auto W = juce::Colours::white, c = isEnabled() ? colour : dim(); g.setFont (body (11.5f)); g.setColour (W.withAlpha (0.55f + 0.3f * hv)); g.drawText (getName(), 0, 0, getWidth(), 14, juce::Justification::centredLeft, false);
+        if (typing == nullptr) { g.setFont (body (12.5f, true)); g.setColour (W.withAlpha (0.92f).interpolatedWith (c.brighter (0.4f), hv)); g.drawText (format ? format (getValue()) : juce::String (getValue(), 2), 0, 13, getWidth(), 16, juce::Justification::centredLeft, false); } return;
+    }
     const auto t = track();
     const float v = (float) valueToProportionOfLength (getValue()), cy = t.getCentreY(), hv = hover.shaped();
     const auto W = juce::Colours::white, col = isEnabled() ? colour : dim();
@@ -2996,14 +3006,14 @@ void Fader::mouseDown (const juce::MouseEvent& e)
     const float cap = t.getX() + t.getWidth() * (float) valueToProportionOfLength (getValue());
     startedDragging();
     if (onDragStart) onDragStart();
-    if (std::abs (e.position.x - cap) > 9.0f * capScale) setValue (proportionOfLengthToValue (juce::jlimit (0.0, 1.0, (double) ((e.position.x - t.getX()) / t.getWidth()))), juce::sendNotificationSync);
+    if (! words && std::abs (e.position.x - cap) > 9.0f * capScale) setValue (proportionOfLengthToValue (juce::jlimit (0.0, 1.0, (double) ((e.position.x - t.getX()) / t.getWidth()))), juce::sendNotificationSync);
     downValue = valueToProportionOfLength (getValue());
 }
 void Fader::mouseDrag (const juce::MouseEvent& e)
 {
     if (e.mods.isPopupMenu() || ! isEnabled()) return;
     const float fine = e.mods.isShiftDown() || e.mods.isCommandDown() ? 0.15f : 1.0f;
-    setValue (proportionOfLengthToValue (juce::jlimit (0.0, 1.0, downValue + (double) ((float) e.getDistanceFromDragStartX() * fine / track().getWidth()))), juce::sendNotificationSync);
+    setValue (proportionOfLengthToValue (juce::jlimit (0.0, 1.0, downValue + (double) ((words ? (float) (e.getDistanceFromDragStartX() - e.getDistanceFromDragStartY()) : (float) e.getDistanceFromDragStartX()) * fine / (words ? 190.0f : track().getWidth())))), juce::sendNotificationSync);
 }
 void Fader::mouseUp (const juce::MouseEvent& e)
 {
@@ -3024,6 +3034,7 @@ void Fader::startTyping()
     addAndMakeVisible (*typing);
     const auto t = track();
     typing->setBounds (juce::Rectangle<int> (64, 20).withCentre ({ juce::roundToInt (showText ? juce::jmin (t.getRight(), (float) getWidth()) - 32.0f : t.getCentreX()), showText ? 10 : getHeight() / 2 }));
+    if (words) { typing->setJustification (juce::Justification::centredLeft); typing->setBounds (0, 11, juce::jmin (getWidth(), 66), 19); }
     typing->selectAll();
     typing->grabKeyboardFocus();
     repaint();
