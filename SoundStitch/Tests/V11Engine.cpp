@@ -159,5 +159,16 @@ int v11EngineTests()
 }
 
 #if SS_ENGINE_ONLY   // a small build of just this, for quick checks of the sound
-int main (int argc, char** argv) { if (argc > 3) return bodeFile (argv[1], argv[2], juce::String (argv[3]).getFloatValue(), argc > 4 ? juce::String (argv[4]).getFloatValue() : 0.0f); const int n = v11EngineTests(); std::cout << (n == 0 ? "ENGINE OK" : "ENGINE: " + juce::String (n) + " FAILED") << std::endl; return n; }
+// any effect on a file: --fx Name in.wav out.wav mode v0 v1 ... (measuring)
+int fxFile (int argc, char** argv)
+{
+    juce::AudioFormatManager fm; fm.registerBasicFormats(); std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (juce::File (argv[3]))); if (r == nullptr) return 1;
+    juce::AudioBuffer<float> b (2, (int) r->lengthInSamples); r->read (&b, 0, b.getNumSamples(), 0, true, true);
+    Chain c; c.effects.push_back (createEffect (argv[2])); auto& fx = *c.effects.back(); fx.mode = juce::String (argv[5]).getIntValue();
+    for (int i = 6; i < argc && i - 6 < (int) fx.params.size(); ++i) fx.params[(size_t) i - 6].value = juce::String (argv[i]).getFloatValue();
+    c.process (b, r->sampleRate);
+    juce::File f (argv[4]); f.deleteFile(); juce::WavAudioFormat wav; std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (new juce::FileOutputStream (f), r->sampleRate, 2, 32, {}, 0)); w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+    return 0;
+}
+int main (int argc, char** argv) { if (argc > 5 && juce::String (argv[1]) == "--fx") return fxFile (argc, argv); if (argc > 3) return bodeFile (argv[1], argv[2], juce::String (argv[3]).getFloatValue(), argc > 4 ? juce::String (argv[4]).getFloatValue() : 0.0f); const int n = v11EngineTests(); std::cout << (n == 0 ? "ENGINE OK" : "ENGINE: " + juce::String (n) + " FAILED") << std::endl; return n; }
 #endif
