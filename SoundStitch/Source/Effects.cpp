@@ -1336,7 +1336,7 @@ void WaveshaperEffect::draw (float x0, float y0, float x1, float y1)
     {
         std::vector<float> now;
         for (int i = 0; i < points; ++i) now.push_back (juce::jlimit (0.0f, 1.0f, transfer ((float) i / (float) (points - 1))));
-        std::copy (now.begin(), now.end(), curve.begin());
+        std::copy (now.begin(), now.end(), curve.begin()); nodes.clear();
         mode = drawn;
         params[0].value = 1.0f;
     }

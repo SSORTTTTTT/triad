@@ -620,7 +620,7 @@ void EffectCard::build()
                     refreshPictures();
                 };
                 addAndMakeVisible (*t);
-                toggles.emplace_back (i, std::move (t));
+                t->setVisible (e->knobUsed (i)); toggles.emplace_back (i, std::move (t));
                 continue;
             }
             auto k = std::make_unique<ArcKnob> (e->knobName (i), [this, i, prm] (double v) mutable { const auto* fx = effect(); if (fx != nullptr && i < (int) fx->params.size()) prm.note = fx->params[(size_t) i].note; prm.setNormalised ((float) v); return fx != nullptr && i < (int) fx->params.size() ? fx->knobText (i, prm) : prm.text(); });
