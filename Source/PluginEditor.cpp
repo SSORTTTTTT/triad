@@ -292,8 +292,10 @@ void TriadEditor::layoutContent()
     bandsPage.setBounds (page);
     lfoPage.setBounds (page);
     matrixPage.setBounds (page);
-    frequencyDisplay.setBounds (0, 0, page.getWidth(), displayHeight);
-    viewport.setBounds (0, displayHeight + 8, page.getWidth(), page.getHeight() - displayHeight - 8);
+    // (Mock-up, Thomas 25 Dec: "raise the sizing of the frequency area and just bring it straight to the top"): taller.
+    const int pictureHeight = CrossoverDisplay::splitterStyle ? 352 : displayHeight;
+    frequencyDisplay.setBounds (0, CrossoverDisplay::splitterStyle ? -6 : 0, page.getWidth(), pictureHeight);
+    viewport.setBounds (0, frequencyDisplay.getBottom() + 8, page.getWidth(), page.getHeight() - frequencyDisplay.getBottom() - 8);
     status.setBounds (margin, logicalHeight - 28, logicalWidth - 2 * margin, 24);
     prompt.setBounds (0, 0, logicalWidth, logicalHeight);
     themePanel.setBounds (0, 0, logicalWidth, logicalHeight);

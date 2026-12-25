@@ -655,7 +655,25 @@ int main (int argc, char** argv)
         else if (routing != nullptr)
         {
             Film f (w, dir, "9 LFO - routing drawer");
-            f.frame (10);                                                                         // BAND NOW: the band's sound, larger
+            f.frame (10);
+            // The band and the LFO: two drop-downs.
+            auto* bandWord = findIn<juce::Button> (*w.e, [] (juce::Button& b) { return b.getTooltip().startsWith ("The band (or PRE"); });
+            auto* lfoWord = findIn<juce::Button> (*w.e, [] (juce::Button& b) { return b.getTooltip().startsWith ("This band's LFOs"); });
+            if (bandWord != nullptr && lfoWord != nullptr)
+            {
+                f.glide (w.centre (*bandWord), 14); f.frame (3);
+                f.click(); f.frame (5);
+                if (auto* menu = openMenu (*w.e))
+                    for (int i = 0; i < 4; ++i) { f.glide (w.at (*menu, { 70.0f, 6.0f + 16.0f + 32.0f * (float) i }), 6); f.frame (3); }
+                f.still ("9b LFO - the band menu.png");
+                f.glide ({ 40.0f, 30.0f }, 10); f.click(); f.frame (4);
+                f.glide (w.centre (*lfoWord), 14); f.frame (3);
+                f.click(); f.frame (5);
+                if (auto* menu = openMenu (*w.e))
+                    for (int i = 0; i < 4; ++i) { f.glide (w.at (*menu, { 90.0f, 6.0f + 16.0f + 32.0f * (float) i }), 6); f.frame (3); }
+                f.still ("9c LFO - the LFO menu.png");
+                f.glide ({ 40.0f, 30.0f }, 10); f.click(); f.frame (6);
+            }
             f.glide (w.centre (routing->getButton()), 18); f.frame (4);
             f.click(); f.frame (16);                                                              // TRIGGER and ROUTING slide in
             f.glide (w.at (*routing, { 150.0f, 130.0f }), 12); f.frame (8);

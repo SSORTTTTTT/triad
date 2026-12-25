@@ -164,6 +164,18 @@ private:
     };
     Holder routingHolder;
     GenerateDrawer routingDrawer;
+    // (mock-up) the band and the LFO as two drop-downs in one quiet row, in place of the chips and the cards.
+    struct Chooser final : public juce::Button
+    {
+        Chooser() : juce::Button ({}) {}
+        juce::String name, detail;
+        juce::Colour colour;
+        bool light = false, showLight = false;
+        void paintButton (juce::Graphics&, bool over, bool down) override;
+    };
+    Chooser bandChooser, lfoChooser;
+    void showBandChooserMenu();
+    void showLfoChooserMenu();
     bool drawers() const noexcept { return GenerateDrawer::enabled; }
     void paintRouting (juce::Graphics&, juce::Rectangle<int> area);
     std::vector<std::unique_ptr<triad::ui::RouteRow>> routeRows;

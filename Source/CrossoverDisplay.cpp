@@ -66,9 +66,10 @@ juce::Component* CrossoverDisplay::getHandle (int index) const
 juce::Rectangle<float> CrossoverDisplay::plotBounds() const
 {
     // Design: a lane under the spectrum for how far LFOs move the dividers (laneHeight), then the frequencies.
-    const bool wide = splitterStyle && triad::stitch::enabled();   // (meters under the picture: it takes the whole width)
-    return { 20.0f, 38.0f, juce::jmax (1.0f, (float) getWidth() - 40.0f - (wide ? 0.0f : meterWidth)),
-             juce::jmax (1.0f, (float) getHeight() - 70.0f - laneHeight() - (wide ? 30.0f : 0.0f)) };
+    // (Mock-up) the picture the whole width and from the top: the words inside it, the meters under it.
+    const bool wide = splitterStyle && triad::stitch::enabled();
+    if (wide) return { 20.0f, 12.0f, juce::jmax (1.0f, (float) getWidth() - 40.0f), juce::jmax (1.0f, (float) getHeight() - 74.0f - laneHeight()) };
+    return { 20.0f, 38.0f, juce::jmax (1.0f, (float) getWidth() - 40.0f - meterWidth), juce::jmax (1.0f, (float) getHeight() - 70.0f - laneHeight()) };
 }
 float CrossoverDisplay::xForFrequency (float frequency) const
 {
@@ -988,12 +989,13 @@ void CrossoverDisplay::resized()
     }
     if (triad::stitch::enabled() && splitterStyle)
     {
-        // The picture the whole width; Live with the words over it, the meters in a row under it on the right.
+        // The picture the whole width; the words inside it, top right under the bands' names; the meters in a row under it.
         const auto plot = plotBounds();
-        liveButton.setBounds ((int) plot.getRight() - 44, 4, 44, 26);
-        addButton.setBounds (liveButton.getX() - 76, 4, 64, 26);
-        postButton.setBounds (addButton.getX() - 52, 4, 50, 26);
-        preButton.setBounds (postButton.getX() - 46, 4, 44, 26);
+        const int y = (int) plot.getY() + 28;
+        liveButton.setBounds ((int) plot.getRight() - 50, y, 44, 26);
+        addButton.setBounds (liveButton.getX() - 72, y, 64, 26);
+        postButton.setBounds (addButton.getX() - 52, y, 50, 26);
+        preButton.setBounds (postButton.getX() - 46, y, 44, 26);
         meterTip.setBounds (wideMeterRow().toNearestInt());
     }
     cuts = host.effectiveCrossovers();

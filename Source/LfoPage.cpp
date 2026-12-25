@@ -257,13 +257,14 @@ private:
         const auto colour = whole ? accent : bandColour (band);
         const float nyquist = processor.nyquistFrequency();
         const float lo = whole || band == 0 ? 0.0f : cuts[(size_t) band - 1], hi = whole || band == count - 1 ? nyquist : cuts[(size_t) band];
-        auto head = r.removeFromTop (20.0f);
+        const bool labelled = getHeight() >= 100;   // (small: no frequencies under it)
+        auto head = r.removeFromTop (labelled ? 20.0f : 16.0f);
         g.setColour (triad::stitch::quiet (0.6f)); g.setFont (stitch::body (12.5f));
         g.drawText (whole ? TriadProcessor::chainName (band).substring (0, 1) + TriadProcessor::chainName (band).substring (1).toLowerCase() + ": every band"
                           : "Band " + juce::String (band + 1) + " now", head, juce::Justification::centredLeft, false);
         g.setColour (colour); g.setFont (stitch::body (14.0f, true));
         g.drawText (formatHz (lo) + juce::String::fromUTF8 (" \xe2\x80\x93 ") + formatHz (hi), head, juce::Justification::centredRight, false);
-        auto labels = r.removeFromBottom (14.0f);
+        auto labels = labelled ? r.removeFromBottom (14.0f) : juce::Rectangle<float>();
         const auto plot = r.withTrimmedTop (6.0f).withTrimmedBottom (2.0f);
         const auto xOf = [&] (float hz) { return plot.getX() + plot.getWidth() * uOf (hz); };
         g.setColour (currentPalette.gridLines.withAlpha (0.05f));
@@ -313,8 +314,9 @@ private:
                 g.fillPath (dashed);
             }
         g.setColour (triad::stitch::quiet (0.4f)); g.setFont (stitch::body (10.5f));
-        for (auto [f, t] : std::initializer_list<std::pair<float, const char*>> { { 50.0f, "50" }, { 100.0f, "100" }, { 500.0f, "500" }, { 1000.0f, "1 kHz" }, { 5000.0f, "5 kHz" }, { 10000.0f, "10 kHz" } })
-            g.drawText (t, juce::Rectangle<float> (50.0f, 14.0f).withCentre ({ xOf (f), labels.getCentreY() }), juce::Justification::centred, false);
+        if (labelled)
+            for (auto [f, t] : std::initializer_list<std::pair<float, const char*>> { { 50.0f, "50" }, { 100.0f, "100" }, { 500.0f, "500" }, { 1000.0f, "1 kHz" }, { 5000.0f, "5 kHz" }, { 10000.0f, "10 kHz" } })
+                g.drawText (t, juce::Rectangle<float> (50.0f, 14.0f).withCentre ({ xOf (f), labels.getCentreY() }), juce::Justification::centred, false);
     }
     // The crossovers with this band's moving edges at the two ends of their sweeps (which ends go together depends on
     // how the LFO moves the band).
@@ -807,6 +809,12 @@ LfoPage::LfoPage (TriadProcessor& p) : processor (p)
         routingDrawer.setContent (routingHolder);
         addChildComponent (routingDrawer);
         addAndMakeVisible (routingDrawer.getButton());
+        bandChooser.setTooltip ("The band (or PRE / POST) whose LFOs these are");
+        bandChooser.onClick = [this] { showBandChooserMenu(); };
+        addAndMakeVisible (bandChooser);
+        lfoChooser.setTooltip ("This band's LFOs: pick one (the light: on / off)");
+        lfoChooser.onClick = [this] { showLfoChooserMenu(); };
+        addAndMakeVisible (lfoChooser);
     }
     select (0, processor.getBandLfo (0));
 }
@@ -1109,28 +1117,31 @@ void LfoPage::resized()
         // The mock-up: TRIGGER and ROUTING in a drawer from an icon at the top right; BAND NOW large beside it; the grid
         // the whole width; the presets 7 across with GENERATE in its own drawer.
         auto r = getLocalBounds();
-        auto top = r.removeFromTop (124);
-        routingDrawer.getButton().setBounds (top.getRight() - 44, top.getY() + 2, 44, 34);
-        auto nowArea = top.withTrimmedRight (54).removeFromRight (juce::jlimit (360, 640, getWidth() * 2 / 5));
-        edgeNow->setBounds (nowArea.withTrimmedBottom (6));
+        auto top = r.removeFromTop (86);
+        routingDrawer.getButton().setBounds (top.getRight() - 44, top.getY() + 4, 44, 34);
+        auto nowArea = top.withTrimmedRight (60).removeFromRight (juce::jlimit (300, 470, getWidth() * 2 / 5));
+        edgeNow->setBounds (nowArea.reduced (0, 2));
         edgeNow->setVisible (true);
-        top.setRight (nowArea.getX() - 16);
-        auto bandRow = top.removeFromTop (32);
-        top.removeFromTop (10);
-        auto tabRow = top.removeFromTop (44);
-        const int chip = juce::jlimit (48, 84, bandRow.getWidth() / juce::jmax (1, (int) bandButtons.size()));
-        for (auto& b : bandButtons) b->setBounds (bandRow.removeFromLeft (chip).withTrimmedRight (4));
+        for (auto& b : bandButtons) b->setVisible (false);
+        tabView.setVisible (false);
         hintArea = {};
-        tabView.setBounds (tabRow.withTrimmedRight (40));
-        const int tabWidth = 112, tabStep = tabWidth + 4;
-        addLfoButton.setBounds (juce::Rectangle<int> (tabRow.getX() + juce::jmin (tabRow.getWidth() - 34, (int) tabs.size() * tabStep), tabRow.getY(), 30, tabRow.getHeight())
-                                    .withSizeKeepingCentre (28, 28));
-        int x = 0;
-        for (auto& t : tabs) { t->setBounds (x, 0, tabWidth, 38); x += tabStep; }
-        tabHolder.setSize (juce::jmax (x, tabView.getWidth()), 38);
-        for (auto& t : tabs)   // the chosen card in view
-            if (t->getToggleState() && (t->getRight() > tabView.getViewPositionX() + tabView.getWidth() || t->getX() < tabView.getViewPositionX()))
-                tabView.setViewPosition (juce::jmax (0, t->getRight() - tabView.getWidth()), 0);
+        // The band and the LFO, words with a chevron; + to add an LFO.
+        const auto info = processor.getLfoInfo (band, lfo);
+        bandChooser.name = TriadProcessor::isExtraChain (band) ? TriadProcessor::chainName (band).substring (0, 1) + TriadProcessor::chainName (band).substring (1).toLowerCase()
+                                                               : "Band " + juce::String (band + 1);
+        bandChooser.colour = TriadProcessor::isExtraChain (band) ? accent : bandColour (band);
+        lfoChooser.name = info.name;
+        lfoChooser.detail = info.target;
+        lfoChooser.colour = bandChooser.colour;
+        lfoChooser.light = info.active;
+        lfoChooser.showLight = true;
+        auto row = top.withTrimmedLeft (4).removeFromTop (44);
+        bandChooser.setBounds (row.removeFromLeft (130));
+        row.removeFromLeft (18);
+        lfoChooser.setBounds (row.removeFromLeft (260));
+        row.removeFromLeft (6);
+        addLfoButton.setBounds (row.removeFromLeft (34).withSizeKeepingCentre (28, 28));
+        bandChooser.repaint(); lfoChooser.repaint();
         r.removeFromTop (4);
         generatorArea = r.removeFromBottom (GeneratorPanel::preferredHeight);
         r.removeFromBottom (12);
@@ -1345,4 +1356,80 @@ void LfoPage::paint (juce::Graphics& g)
         g.drawText (first, tips.removeFromTop (tips.getHeight() / 2), juce::Justification::bottomRight);
         g.drawText (second, tips, juce::Justification::topRight);
     }
+}
+
+// ---- (mock-up) the band and LFO drop-downs ------------------------------------------------------------------------------
+void LfoPage::Chooser::paintButton (juce::Graphics& g, bool over, bool down)
+{
+    auto r = getLocalBounds().toFloat();
+    if (showLight)
+    {
+        const auto dot = r.removeFromLeft (22.0f).withSizeKeepingCentre (9.0f, 9.0f);
+        g.setColour (light ? colour : triad::stitch::quiet (0.3f));
+        g.fillEllipse (dot);
+        r.removeFromLeft (6.0f);
+    }
+    const auto nameFont = stitch::light (20.0f), detailFont = stitch::body (13.0f);
+    const float nameWidth = juce::GlyphArrangement::getStringWidth (nameFont, name);
+    g.setColour (over || down ? colour.brighter (0.25f) : colour);
+    g.setFont (nameFont);
+    g.drawText (name, r.removeFromLeft (nameWidth + 2.0f), juce::Justification::centredLeft, false);
+    if (detail.isNotEmpty())
+    {
+        const auto text = juce::String::fromUTF8 ("  \xc2\xb7  ") + detail;
+        const float w = juce::GlyphArrangement::getStringWidth (detailFont, text);
+        g.setColour (triad::stitch::quiet (over ? 0.8f : 0.5f));
+        g.setFont (detailFont);
+        g.drawText (text, r.removeFromLeft (w + 2.0f), juce::Justification::centredLeft, false);
+    }
+    const float cx = r.getX() + 10.0f, cy = r.getCentreY() + 1.0f;
+    juce::Path chevron;
+    chevron.startNewSubPath (cx - 4.0f, cy - 2.0f); chevron.lineTo (cx, cy + 2.0f); chevron.lineTo (cx + 4.0f, cy - 2.0f);
+    g.setColour (triad::stitch::quiet (over ? 0.9f : 0.5f));
+    g.strokePath (chevron, juce::PathStrokeType (1.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+}
+void LfoPage::showBandChooserMenu()
+{
+    juce::PopupMenu menu;
+    const int count = processor.getBandCount();
+    std::vector<int> indices;
+    for (int b = -1; b <= count; ++b)
+    {
+        const int index = b < 0 ? TriadProcessor::preBand : b == count ? TriadProcessor::postBand : b;
+        const auto name = TriadProcessor::isExtraChain (index) ? TriadProcessor::chainName (index).substring (0, 1) + TriadProcessor::chainName (index).substring (1).toLowerCase()
+                                                               : "Band " + juce::String (b + 1);
+        juce::PopupMenu::Item item (name);
+        item.itemID = (int) indices.size() + 1;
+        item.colour = TriadProcessor::isExtraChain (index) ? juce::Colour() : bandColour (index);
+        item.isTicked = index == band;
+        menu.addItem (item);
+        indices.push_back (index);
+    }
+    juce::Component::SafePointer<LfoPage> safe (this);
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&bandChooser), [safe, indices] (int choice)
+    {
+        if (safe == nullptr || choice < 1 || choice > (int) indices.size()) return;
+        const int index = indices[(size_t) choice - 1];
+        safe->select (index, juce::jmax (0, safe->processor.getBandLfo (index)));
+        safe->resized();
+    });
+}
+void LfoPage::showLfoChooserMenu()
+{
+    juce::PopupMenu menu;
+    for (int i = 0; i < processor.getLfoCount (band); ++i)
+    {
+        const auto info = processor.getLfoInfo (band, i);
+        triad::ui::addItemWithRight (menu, i + 1, info.name, info.target, true, i == lfo);
+    }
+    menu.addSeparator();
+    menu.addItem (1000, "Add an LFO");
+    juce::Component::SafePointer<LfoPage> safe (this);
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&lfoChooser), [safe] (int choice)
+    {
+        if (safe == nullptr || choice < 1) return;
+        if (choice == 1000) { if (safe->addLfoButton.onClick) safe->addLfoButton.onClick(); return; }
+        safe->select (safe->band, choice - 1);
+        safe->resized();
+    });
 }
