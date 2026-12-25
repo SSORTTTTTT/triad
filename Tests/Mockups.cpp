@@ -513,6 +513,7 @@ int main (int argc, char** argv)
         triad::ui::menusInsideWindow = true;
         CrossoverDisplay::splitterStyle = true;
         BandStrip::stitchVariant = 1;
+        BandStrip::streamlined = true;
         Window w;
         w.fakeNames = true;
         for (int i = 0; i < 20; ++i) { w.advance (0.05); w.e->refreshNow(); pump (30); }

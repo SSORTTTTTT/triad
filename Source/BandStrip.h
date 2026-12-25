@@ -98,6 +98,7 @@ public:
     void paintOverChildren (juce::Graphics&) override;
     void lookAndFeelChanged() override;          // the theme changed: re-colour the frequency labels
     void resized() override;
+    void placeRange();   // (streamlined) the range under the name
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
@@ -118,6 +119,7 @@ public:
     bool isPost() const noexcept { return band == TriadProcessor::postBand; }   // the POST chain's strip
     bool isExtra() const noexcept { return isPre() || isPost(); }
     static constexpr int preferredHeight = 352;   // header, six slot rows before scrolling, volume and band mix
+    static inline bool streamlined = false;        // (mock-up, 25 Dec) the range compact under the name, no x (remove: the ... menu)
     static inline int stitchVariant = 1;           // the footer: 1 = B, compact (chosen 25 Dec); 0 = A, the band mix a large knob
     static constexpr int headerHeight = 58;
 private:

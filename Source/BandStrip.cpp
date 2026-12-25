@@ -417,7 +417,7 @@ bool BandStrip::slotDrag (int slot, const juce::MouseEvent& e, int phase)
 void BandStrip::update (const std::vector<float>& crossovers, int bandCount, float nyquist)
 {
     updateEdges (crossovers, bandCount, nyquist);
-    removeButton.setVisible (bandCount > 1 && ! isExtra());
+    removeButton.setVisible (bandCount > 1 && ! isExtra() && ! streamlined);   // (streamlined: in the ... menu)
     if (slotDragState.active) return;   // the rows stay as they are until the dragged slot is dropped
     const int count = processor.getSlotCount (band);
     if (count != (int) rows.size())
@@ -450,8 +450,10 @@ void BandStrip::updateEdges (const std::vector<float>& crossovers, int bandCount
     // Only band edges that are real crossovers can be typed in (0 Hz and Nyquist are fixed).
     startLabel.setEditable (band > 0, band > 0, false);
     endLabel.setEditable (band < bandCount - 1, band < bandCount - 1, false);
+    const bool changed = formatHz (startHz) != startLabel.getText() || formatHz (endHz) != endLabel.getText();
     if (! startLabel.isBeingEdited()) startLabel.setText (formatHz (startHz), juce::dontSendNotification);
     if (! endLabel.isBeingEdited()) endLabel.setText (formatHz (endHz), juce::dontSendNotification);
+    if (streamlined && changed) placeRange();
     startLabel.setTooltip (band > 0 ? "Click to type the band's lower edge (e.g. 250 or 2.5k)" : "The lowest band starts at 0 Hz");
     endLabel.setTooltip (band < bandCount - 1 ? "Click to type the band's upper edge" : "The highest band ends at Nyquist (half the sample rate)");
 }
@@ -485,6 +487,7 @@ void BandStrip::resized()
     menuButton.setBounds (w - 58, 8, 28, 24);
     startLabel.setBounds (8, 32, w / 2 - 12, 20);
     endLabel.setBounds (w / 2 + 4, 32, w / 2 - 12, 20);
+    if (streamlined) { removeButton.setVisible (false); menuButton.setBounds (w - 34, 8, 28, 24); placeRange(); }
     slotView.setBounds (4, headerHeight, w - 8, getHeight() - headerHeight - footerHeight());
     layoutRows();
     layoutRows();   // again, now that the viewport knows whether it needs a scroll bar
@@ -508,6 +511,16 @@ void BandStrip::resized()
         soloButton.setBounds (muteButton.getRight() + 4, footerTop + 50, 38, 24);
     }
 }
+void BandStrip::placeRange()
+{
+    // (streamlined) "250 Hz - 2.5 kHz" together under the name, each end still typed into with a click.
+    auto widthOf = [] (juce::Label& l) { return juce::roundToInt (juce::GlyphArrangement::getStringWidth (l.getFont(), l.getText())) + 8; };
+    endLabel.setJustificationType (juce::Justification::centredLeft);
+    for (auto* l : { &startLabel, &endLabel }) l->setBorderSize ({ 1, 0, 1, 0 });
+    startLabel.setBounds (12, 32, widthOf (startLabel), 20);
+    endLabel.setBounds (startLabel.getRight() + 16, 32, widthOf (endLabel), 20);
+    repaint (0, 30, getWidth(), 24);
+}
 void BandStrip::lookAndFeelChanged()
 {
     for (auto* label : { &startLabel, &endLabel })
@@ -525,7 +538,12 @@ void BandStrip::paint (juce::Graphics& g)
     g.setFont (stitch::light (18.0f));
     g.drawText (isPre() ? juce::String ("Pre") : isPost() ? juce::String ("Post") : "Band " + juce::String (band + 1), 12, 6, getWidth() - 140, 26,
                 juce::Justification::centredLeft, false);
-    if (! isExtra())
+    if (! isExtra() && streamlined)
+    {
+        g.setColour (quiet (0.4f)); g.setFont (stitch::body (12.0f));
+        g.drawText (juce::String::fromUTF8 ("\xe2\x80\x93"), startLabel.getRight() - 4, 32, 16, 20, juce::Justification::centred, false);
+    }
+    else if (! isExtra())
     {
         g.setColour (quiet (0.32f)); g.setFont (stitch::body (12.0f));
         g.drawText (juce::String::fromUTF8 ("\xe2\x86\x92"), getWidth() / 2 - 10, 32, 20, 20, juce::Justification::centred, false);

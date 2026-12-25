@@ -801,48 +801,31 @@ void CrossoverDisplay::paintStitchMeters (juce::Graphics& g)
 juce::Rectangle<float> CrossoverDisplay::wideMeterRow() const
 {
     // Under the picture on the right (Thomas: "put it somewhere underneath on the right ... visually a little bit larger").
-    return { (float) getWidth() - 20.0f - 700.0f, (float) getHeight() - 28.0f, 700.0f, 24.0f };
+    return { (float) getWidth() - 20.0f - 380.0f, (float) getHeight() - 29.0f, 380.0f, 24.0f };
 }
 void CrossoverDisplay::paintWideMeters (juce::Graphics& g)
 {
-    auto row = wideMeterRow();
+    // Numbers only (Thomas: "we can just say in is -2 and then out is this number"): In, Out (the peak held), Lat, CPU.
     const auto red = juce::Colour (0xffe8705c), amber = juce::Colour (0xffe8b35c);
-    auto word = [&] (juce::Rectangle<float> r, const juce::String& t, juce::Colour c, float size, juce::Justification j)
-    {
-        g.setColour (c); g.setFont (stitch::body (size)); g.drawText (t, r, j, false);
-    };
-    const char* names[] { "In", "Out" };
-    const Meter* meters[] { &inputMeter, &outputMeter };
-    for (int i = 0; i < 2; ++i)
-    {
-        const auto& m = *meters[i];
-        word (row.removeFromLeft (30.0f), names[i], triad::stitch::quiet (0.5f), 12.0f, juce::Justification::centredLeft);
-        auto barArea = row.removeFromLeft (160.0f);
-        const auto bar = barArea.withSizeKeepingCentre (barArea.getWidth(), 6.0f);
-        auto xFor = [&] (float gain)
-        {
-            const float db = juce::jlimit (-60.0f, 6.0f, juce::Decibels::gainToDecibels (gain, -60.0f));
-            return bar.getX() + bar.getWidth() * (db + 60.0f) / 66.0f;
-        };
-        g.setColour (stitch::gridInk().withAlpha (0.10f)); g.fillRoundedRectangle (bar, 3.0f);
-        if (m.level > 0.001f)
-        {
-            g.setGradientFill (juce::ColourGradient (triad::stitch::quiet (0.35f), bar.getX(), 0.0f, triad::stitch::quiet (0.95f), xFor (1.0f), 0.0f, false));
-            g.fillRoundedRectangle (bar.withRight (xFor (juce::jmin (m.level, 1.0f))), 3.0f);
-            if (m.level > 1.0f) { g.setColour (red); g.fillRoundedRectangle (bar.withLeft (xFor (1.0f)).withRight (xFor (m.level)), 3.0f); }
-        }
-        if (m.hold > 0.001f) { g.setColour (m.hold > 1.0f ? red : triad::stitch::quiet (0.95f)); g.fillRect (xFor (m.hold) - 1.0f, bar.getY() - 3.0f, 2.0f, bar.getHeight() + 6.0f); }
-        word (row.removeFromLeft (52.0f), m.hold < 1.0e-4f ? juce::String ("-inf") : juce::String (juce::Decibels::gainToDecibels (m.hold), 1),
-              triad::stitch::quiet (0.6f), 12.0f, juce::Justification::centred);
-        row.removeFromLeft (12.0f);
-    }
+    struct Item { juce::String name, value; juce::Colour colour; };
+    auto peak = [] (const Meter& m) { return m.hold < 1.0e-4f ? juce::String ("-inf") : juce::String (juce::Decibels::gainToDecibels (m.hold), 1); };
     const double ms = 1000.0 * latencySamples / latencyRate;
-    word (row.removeFromLeft (30.0f), "Lat", triad::stitch::quiet (0.5f), 12.0f, juce::Justification::centredLeft);
-    word (row.removeFromLeft (62.0f), latencySamples == 0 ? juce::String ("0 ms") : triad::ui::formatMs (ms),
-          latencySamples == 0 ? triad::stitch::quiet (0.8f) : ms > 10.0 ? red : amber, 12.5f, juce::Justification::centredLeft);
-    word (row.removeFromLeft (36.0f), "CPU", triad::stitch::quiet (0.5f), 12.0f, juce::Justification::centredLeft);
-    word (row, juce::String (juce::roundToInt (cpuShown * 100.0f)) + "%", cpuShown < 0.5f ? triad::stitch::quiet (0.8f) : cpuShown < 0.8f ? amber : red,
-          12.5f, juce::Justification::centredLeft);
+    const Item items[] {
+        { "In", peak (inputMeter), inputMeter.hold > 1.0f ? red : triad::stitch::quiet (0.85f) },
+        { "Out", peak (outputMeter), outputMeter.hold > 1.0f ? red : triad::stitch::quiet (0.85f) },
+        { "Lat", latencySamples == 0 ? juce::String ("0 ms") : triad::ui::formatMs (ms), latencySamples == 0 ? triad::stitch::quiet (0.85f) : ms > 10.0 ? red : amber },
+        { "CPU", juce::String (juce::roundToInt (cpuShown * 100.0f)) + "%", cpuShown < 0.5f ? triad::stitch::quiet (0.85f) : cpuShown < 0.8f ? amber : red } };
+    auto row = wideMeterRow();
+    const auto nameFont = stitch::body (12.5f), valueFont = stitch::body (13.5f, true);
+    for (const auto& item : items)
+    {
+        auto cell = row.removeFromLeft (row.getWidth() / (float) (&items[3] - &item + 1));
+        const float nameWidth = juce::GlyphArrangement::getStringWidth (nameFont, item.name) + 8.0f;
+        g.setColour (triad::stitch::quiet (0.45f)); g.setFont (nameFont);
+        g.drawText (item.name, cell.removeFromLeft (nameWidth), juce::Justification::centredLeft, false);
+        g.setColour (item.colour); g.setFont (valueFont);
+        g.drawText (item.value, cell, juce::Justification::centredLeft, false);
+    }
 }
 void CrossoverDisplay::paintMeters (juce::Graphics& g)
 {
@@ -990,12 +973,12 @@ void CrossoverDisplay::resized()
     if (triad::stitch::enabled() && splitterStyle)
     {
         // The picture the whole width; the words inside it, top right under the bands' names; the meters in a row under it.
-        const auto plot = plotBounds();
-        const int y = (int) plot.getY() + 28;
-        liveButton.setBounds ((int) plot.getRight() - 50, y, 44, 26);
-        addButton.setBounds (liveButton.getX() - 72, y, 64, 26);
-        postButton.setBounds (addButton.getX() - 52, y, 50, 26);
-        preButton.setBounds (postButton.getX() - 46, y, 44, 26);
+        // (Thomas, 25 Dec: Pre / Post / + Band / Live under the picture on the left; In, Out, Lat and CPU as numbers on the right.)
+        const int y = getHeight() - 30;
+        preButton.setBounds (14, y, 44, 26);
+        postButton.setBounds (preButton.getRight() + 6, y, 50, 26);
+        addButton.setBounds (postButton.getRight() + 8, y, 64, 26);
+        liveButton.setBounds (addButton.getRight() + 10, y, 44, 26);
         meterTip.setBounds (wideMeterRow().toNearestInt());
     }
     cuts = host.effectiveCrossovers();
