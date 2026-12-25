@@ -8777,7 +8777,7 @@ int main (int argc, char** argv)
     if (argc > 4 && juce::String (argv[1]) == "--motion6") return motion6 (argv[2], argv[3], argv[4]);
    #endif
     engineTests();
-    failures += v11EngineTests();
+    failures += v11EngineTests(); failures += v12EngineTests(); failures += v13EngineTests();
    #if ! SS_ENGINE_ONLY
     undoTests();
     blendColourTests();
