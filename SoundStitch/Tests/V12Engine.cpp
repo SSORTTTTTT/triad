@@ -43,7 +43,7 @@ int v12EngineTests()
         Param q; q.timed = true; q.min = 10; q.max = 1000; q.unit = Unit::ms; q.note = Param::noteFrom (3, 0); q.followTempo (140); check (q.text() == "1/8" && std::abs (q.value - 214.2857f) < 0.01f, "1/8 at 140 is 214.3 ms");
         q.note = Param::noteFrom (2, 1); q.followTempo (120); check (q.text() == "1/4 dotted" && std::abs (q.value - 750.0f) < 0.01f, "1/4 dotted at 120 is 750 ms"); q.note = Param::noteFrom (4, 2); q.followTempo (120); check (q.text() == "1/16 triplet" && std::abs (q.value - 83.333f) < 0.01f, "1/16 triplet at 120 is 83.3 ms");
         q.setNormalised (0); check (q.note == 1, "the knob steps through them, shortest first"); q.setNormalised (1); check (q.note == 18 && q.text() == "1/1 dotted", "to 1/1 dotted"); q.note = 0; q.value = 260; check (Param::noteName (q.nearestNote (120)) == "1/8", "260 ms at 120 is nearest to 1/8");
-        int n = 0; for (auto& e : effectList()) for (auto& p : createEffect (e.name)->params) n += p.timed; check (n == 8, "every time and speed knob has them: Delay, Bode, Reverb (two), Chorus, Flanger, Phaser, Convolve (" + juce::String (n) + ")");
+        int n = 0; for (auto& e : effectList()) { const auto fx = createEffect (e.name); for (auto& p : fx->params) n += p.timed; } check (n == 8, "every time and speed knob has them: Delay, Bode, Reverb (two), Chorus, Flanger, Phaser, Convolve (" + juce::String (n) + ")");
         auto d = createEffect ("Delay"); d->params[0].note = Param::noteFrom (3, 0); d->followTempo (100); auto d2 = d->clone(); check (d2->params[0].note == Param::noteFrom (3, 0) && std::abs (d2->p (0) - 300.0f) < 0.01f, "saved with the effect");
     }
     std::cout << "V12 engine: Convolve and Multiband" << std::endl;

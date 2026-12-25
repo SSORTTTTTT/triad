@@ -35,6 +35,7 @@ struct Param
 };
 
 class Chain;
+void convolveForTests (juce::AudioBuffer<float>&, const juce::AudioBuffer<float>& with);
 
 // V12: how a chain is run. As it is; or for a note that was let go (what goes into the first effect that rings on stops there, the
 // ringing goes on); or without what rings on (so the part that rings can be told from the rest)

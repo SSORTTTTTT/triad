@@ -1,5 +1,6 @@
 // V13: the Saturation's three kinds and its new knobs; the Convolve's spaces, its knobs, a file of one's own; songs from before keep their sound.
 #include "../Source/PluginProcessor.h"
+#include "../Source/BigFft.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <iostream>
 using namespace ss;
@@ -32,6 +33,10 @@ int v13EngineTests()
         auto n = createEffect ("Saturation"); n->params[3].value = -0.4f; n->params[4].value = 0.3f; n->params[5].value = -7; auto c = n->clone(); check (c->p (3) == -0.4f && c->p (4) == 0.3f && c->p (5) == -7 && n->knobText (5, n->params[5]) == "7.0 ms L" && n->knobText (3, n->params[3]) == "Lows 40", "Color, Fuzz and Stereo are saved, and say what they are");
     }
     std::cout << "V13 engine: Convolve" << std::endl;
+    {   // the large transform against a small sum worked out the long way, and there and back
+        juce::Random r (8); for (int o : { 9, 14, 15, 18 }) { const int n = 1 << o; BigFft f (o); std::vector<BigFft::C> x ((size_t) n), y ((size_t) n), z ((size_t) n); for (auto& v : x) v = { r.nextFloat() - 0.5f, r.nextFloat() - 0.5f }; f.perform (x.data(), y.data(), false); double off = 0; for (int k : { 0, 1, 77, n / 3, n - 5 }) { std::complex<double> s; for (int i = 0; i < n; ++i) s += std::complex<double> (x[(size_t) i]) * std::polar (1.0, -tau * (double) (((juce::int64) i * k) % n) / n); off = juce::jmax (off, std::abs (s - std::complex<double> (y[(size_t) k])) / std::sqrt ((double) n)); } const auto t0 = juce::Time::getMillisecondCounterHiRes(); f.perform (y.data(), z.data(), true); const double ms = juce::Time::getMillisecondCounterHiRes() - t0; double back = 0; for (int i = 0; i < n; ++i) back = juce::jmax (back, (double) std::abs (z[(size_t) i] - x[(size_t) i])); check (off < 2.0e-4 && back < 2.0e-5, "a transform of " + juce::String (n) + " points is right (" + f1 (ms, 2) + " ms)"); }
+        Buf a (2, 300), b (2, 200); for (int c = 0; c < 2; ++c) { for (int i = 0; i < 300; ++i) a.setSample (c, i, r.nextFloat() - 0.5f); for (int i = 0; i < 200; ++i) b.setSample (c, i, r.nextFloat() - 0.5f); } Buf o (a); convolveForTests (o, b); double e = 0; for (int c = 0; c < 2; ++c) for (int i = 0; i < 499; ++i) { double s = 0; for (int k = 0; k < 200; ++k) if (i - k >= 0 && i - k < 300) s += (double) b.getSample (c, k) * a.getSample (c, i - k); e = juce::jmax (e, std::abs (s - o.getSample (c, i))); } check (o.getNumSamples() == 499 && e < 1.0e-4, "and each side is folded with its own");
+    }
     {
         auto proto = createEffect ("Convolve"); auto& cv = static_cast<ConvolveEffect&> (*proto); check (cv.modes.size() == 6 && cv.modes[cv.mode] == "Room" && cv.soundName() == "Quiet Pool", "six types, it opens on Room: " + cv.soundName());
         int count = 0; bool ok = true; double lo = 1e9, hi = -1e9, pk = 0, slow = 0; juce::String quiet, slowest; juce::StringArray names; const auto in = hit(); for (int m = 0; m < 6; ++m) for (int i = 0; i < (int) impulse::list (m).size(); ++i)
