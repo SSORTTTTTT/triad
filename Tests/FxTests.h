@@ -19,7 +19,7 @@ inline std::vector<float> music (size_t n)
     }
     return v;
 }
-inline float rms (const std::vector<float>& v, size_t from = 0) { double s = 0; for (size_t i = from; i < v.size(); ++i) s += v[i] * v[i]; return (float) std::sqrt (s / juce::jmax<size_t> (1, v.size() - from)); }
+inline float rms (const std::vector<float>& v, size_t from = 0) { double s = 0; for (size_t i = from; i < v.size(); ++i) s += v[i] * v[i]; return (float) std::sqrt (s / juce::jmax (1.0, (double) v.size() - (double) from)); }
 inline float apart (const std::vector<float>& a, const std::vector<float>& b, size_t from = 0) { float d = 0; for (size_t i = from; i < juce::jmin (a.size(), b.size()); ++i) d = juce::jmax (d, std::abs (a[i] - b[i])); return d; }
 template <typename Kind> void findAll (juce::Component& c, std::vector<Kind*>& list) { for (auto* child : c.getChildren()) { if (auto* k = dynamic_cast<Kind*> (child)) list.push_back (k); findAll (*child, list); } }
 
