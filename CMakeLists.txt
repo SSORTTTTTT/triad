@@ -1,11 +1,11 @@
 cmake_minimum_required(VERSION 3.22)
 # Windows: the C++ runtime is built into each plug-in, so it loads on PCs without the Visual C++ Redistributable.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-project(Triad VERSION 0.23.0 LANGUAGES C CXX)
-# Installed as "Triad v23.vst3" / "Triad v23.component"; the plug-in IDs are unchanged from Triad 0.1,
-# so projects made with the earlier "Triad", "Triad v2" ... "Triad v22" open with Triad v23.
+project(Triad VERSION 0.24.0 LANGUAGES C CXX)
+# Installed as "Triad v24.vst3" / "Triad v24.component"; the plug-in IDs are unchanged from Triad 0.1,
+# so projects made with the earlier "Triad", "Triad v2" ... "Triad v23" open with Triad v24.
 # Each new release gets the next name (v9, v10, ...) and replaces the earlier ones when installed.
-set(TRIAD_PRODUCT_NAME "Triad v23")
+set(TRIAD_PRODUCT_NAME "Triad v24")
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 option(TRIAD_BUILD_TESTS "Build integration tests and a test effect" ON)
@@ -71,6 +71,12 @@ function(triad_add_stitch target)
     target_link_libraries(${target} PRIVATE TriadStitchFonts juce::juce_gui_extra juce::juce_audio_formats juce::juce_dsp)
 endfunction()
 triad_add_stitch(Triad)
+# Sound Stitch's effects, built in (0.24.0): LiveFx plays them, StitchFace has their knobs and pictures (Sound Stitch's own
+# files, unchanged), StitchFx is the plug-in Triad loads.
+set(TRIAD_FX_FACES "${TRIAD_SS}/Source/FxArt.cpp" "${TRIAD_SS}/Source/FxLive.cpp" "${TRIAD_SS}/Source/FxEditor.cpp" "${TRIAD_SS}/Source/FxViews.cpp"
+    "${TRIAD_SS}/Source/FxSpaces.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/StitchFace.cpp")
+set_source_files_properties(${TRIAD_FX_FACES} PROPERTIES INCLUDE_DIRECTORIES "${TRIAD_SS}/Source;${TRIAD_SS}/Source/Triad")
+target_sources(Triad PRIVATE ${TRIAD_FX_FACES} Source/Stitch/StitchFx.cpp)
 if(TRIAD_BUILD_STANDALONE)
     target_link_libraries(Triad PRIVATE juce::juce_audio_utils)
 endif()
@@ -142,7 +148,8 @@ foreach(target IN ITEMS Triad TriadTime TriadSplit TriadScanner)
     endif()
 endforeach()
 if(TRIAD_SIZE_OPTIMISED AND NOT MSVC)
-    set_source_files_properties(Source/PluginProcessor.cpp PROPERTIES COMPILE_OPTIONS "$<$<CONFIG:Release>:-O3>")
+    set_source_files_properties(Source/PluginProcessor.cpp "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/LiveFx.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/LiveVerb.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/LiveFilter.cpp" PROPERTIES COMPILE_OPTIONS "$<$<CONFIG:Release>:-O3>")
 endif()
 if(APPLE)
     # Drop unreferenced code at link time.

@@ -1,5 +1,6 @@
 #include "PluginEditor.h"
 #include "TriadTime.h"
+#include "Stitch/StitchFx.h"
 
 using namespace triad::ui;
 
@@ -680,8 +681,18 @@ void TriadEditor::chooseEffect (int band, int slot, juce::Component& target)
         menu.addSeparator();
     }
     menu.addSectionHeader ("BUILT IN");
-    for (int i = 0; i < builtIns; ++i)
-        triad::ui::addItemWithRight (menu, i + 1, (*list)[(size_t) i].name, tagFor ((*list)[(size_t) i]));
+    // Triad Time, and the effects (0.24.0) in one list to the side, by what they do.
+    triad::ui::addItemWithRight (menu, 1, (*list)[0].name, tagFor ((*list)[0]));
+    {
+        juce::PopupMenu effects;
+        for (const auto& [heading, names] : StitchFx::groups())
+        {
+            effects.addSectionHeader (heading);
+            for (int i = 1; i < builtIns; ++i)
+                if (names.contains ((*list)[(size_t) i].name)) effects.addItem (i + 1, (*list)[(size_t) i].name);
+        }
+        triad::ui::addSubMenu (menu, "Effects", std::move (effects), juce::String (builtIns - 1));
+    }
     menu.addSeparator();
     menu.addSectionHeader ("ALL PLUG-INS");
     for (const juce::String format : { "VST3", "AU" })

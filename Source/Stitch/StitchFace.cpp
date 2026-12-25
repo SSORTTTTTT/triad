@@ -3,6 +3,7 @@
 #include "FxViews.h"
 #include "FxArt.h"
 #include "Effects.h"
+#include "Impulse.h"
 #include "StitchFace.h"
 
 namespace triad::live
@@ -79,7 +80,7 @@ public:
         if (eq != nullptr) { if (eqView == nullptr) { eqView = std::make_unique<ss::ui::EqView>(); wire (*eqView); eqView->onSelect = [this] { if (onEdit) onEdit(); }; } refreshPicture(); return eqView.get(); }
         if (shaper != nullptr) { if (shaperView == nullptr) { shaperView = std::make_unique<ss::ui::ShaperView>(); wire (*shaperView); } refreshPicture(); return shaperView.get(); }
         if (fx->type == "Utility") return nullptr;
-        if (anim == nullptr) anim = std::make_unique<ss::ui::FxAnim>();
+        if (anim == nullptr) { anim = std::make_unique<ss::ui::FxAnim>(); anim->notesPlayed = [this] { return notesHeard ? notesHeard() : 0; }; }
         refreshPicture();
         return anim.get();
     }
@@ -111,7 +112,9 @@ public:
         if (shaper != nullptr) shaper->setShape (false, ss::WaveshaperEffect::startShape (k));
         refreshPicture(); if (onEdit) onEdit();
     }
-    juce::StringArray spaces() const override;
+    juce::Colour extraColour (juce::Colour otherwise) const override { return eq != nullptr ? ss::ui::EqView::bandColourFor (eq->selected) : otherwise; }
+    int option (int i) const override { if (eq == nullptr || i < 0 || i >= 8) return -1; const auto& b = eq->bands[(size_t) i]; return (b.on ? 1 : 0) | (b.type << 1); }
+    juce::StringArray spaces() const override { juce::StringArray n; if (conv != nullptr) for (const auto& s : ss::impulse::list (conv->mode)) n.add (s.name); return n; }
     int space() const override { return conv != nullptr && ! conv->hasOwn() ? conv->preset() : -1; }
     juce::String spaceName() const override { return conv != nullptr ? conv->soundName() : juce::String(); }
     void chooseSpace (int k) override { if (conv != nullptr) { conv->choose (k); refreshPicture(); if (onEdit) onEdit(); } }

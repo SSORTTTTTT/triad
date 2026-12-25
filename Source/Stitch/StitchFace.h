@@ -44,12 +44,16 @@ public:
     virtual juce::Component* picture (juce::Colour) = 0;
     virtual void refreshPicture() = 0;
     virtual void hear (const juce::AudioBuffer<float>& latest, double sampleRate) = 0;   // the last moment of sound, for pictures that show it
+    std::function<int()> notesHeard;                                   // how many so far: the pictures with hits in them flash with each
     std::function<void()> onEdit;
     // Words under the picture (EQ: the band's type; Waveshaper: shapes to start from).
     virtual juce::StringArray extraWords() const { return {}; }
     virtual int extraLit() const { return -1; }
     virtual void extraChosen (int) {}
     virtual juce::String extraTitle() const { return {}; }
+    virtual juce::Colour extraColour (juce::Colour otherwise) const { return otherwise; }
+    // What is set with a click and no knob, for live::Effect::setOption (the EQ: is a band on, and its type). -1: no such option.
+    virtual int option (int) const { return -1; }
     // The Convolve: which space, and a file of one's own.
     virtual juce::StringArray spaces() const { return {}; }
     virtual int space() const { return -1; }

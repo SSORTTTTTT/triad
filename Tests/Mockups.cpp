@@ -2,6 +2,7 @@
 // TriadMockups <outDir> <what>: the real window in a chosen state, saved as PNG at twice the size (Retina).
 // Needs a display (on Linux: Xvfb). No DAW, no plug-ins: the slots show names as a mock-up would.
 #include "../Source/PluginEditor.h"
+#include "../Source/Stitch/StitchFx.h"
 #include "../Source/TriadTime.h"
 #include "../Source/ShapePanel.h"
 #include "../Source/Stitch/StitchBridge.h"
@@ -313,6 +314,35 @@ int main (int argc, char** argv)
     stitch::setSoundColoursForTests (juce::Colour (0xffe4574e), juce::Colour (0xff5fb3d9), juce::Colour (0xffb466e0));
     const juce::File dir { juce::String (argv[1]) };
     const juce::String what (argv[2]);
+    if (what.startsWith ("fx"))   // the windows of the built-in effects (fx: all; fx:Name or fx:Name:type)
+    {
+        const auto one = what.fromFirstOccurrenceOf (":", false, false).upToFirstOccurrenceOf (":", false, false), kind = what.fromFirstOccurrenceOf (":", false, false).fromFirstOccurrenceOf (":", false, false);
+        int number = 0;
+        for (const auto& group : StitchFx::groups())
+            for (const auto& name : group.second)
+            {
+                ++number;
+                if (one.isNotEmpty() && one != name) continue;
+                StitchFx fx (name);
+                if (kind.isNotEmpty()) fx.chooseMode (fx.face().modes().indexOf (kind));
+                fx.setRateAndBufferSizeDetails (48000.0, 512); fx.prepareToPlay (48000.0, 512);
+                std::unique_ptr<juce::AudioProcessorEditor> window (fx.createEditorIfNeeded());
+                window->setTopLeftPosition (20, 20); window->addToDesktop (0); window->setVisible (true);
+                juce::Random r (3); juce::MidiBuffer none; float z = 0;
+                for (int k = 0; k < 75; ++k)
+                {
+                    for (int b = 0; b < 2; ++b)
+                    {
+                        juce::AudioBuffer<float> x (2, 512);
+                        for (int i = 0; i < 512; ++i) { const int t = (k * 1024 + b * 512 + i) % 24000; z = 0.97f * z + 0.06f * (r.nextFloat() * 2 - 1); const float v = (z + 0.12f * std::sin ((float) (k * 1024 + b * 512 + i) * 0.0144f)) * std::exp (-(float) t / 9000.0f) * 1.6f; x.setSample (0, i, v); x.setSample (1, i, v); }
+                        fx.processBlock (x, none);
+                    }
+                    juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+                }
+                savePng (window->createComponentSnapshot (window->getLocalBounds(), true, 2.0f), dir.getChildFile (juce::String (number).paddedLeft ('0', 2) + " " + name.replace (" / ", " ") + (kind.isEmpty() ? juce::String() : " - " + kind) + ".png"));
+                window.reset();
+            }
+    }
     for (int variant : { 0, 1 })
         if (what == "bands" || what == "all" || what == (variant == 0 ? "bandsA" : "bandsB"))
         {

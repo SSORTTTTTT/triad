@@ -3,6 +3,9 @@
 #include "ShapePanel.h"
 #include "Theme.h"
 #include "TriadIdentity.h"
+#if ! TRIAD_TIME_PLUGIN
+ #include "Stitch/StitchFx.h"
+#endif
 
 namespace mod = triad::mod;
 using namespace triad::ui;
@@ -1113,7 +1116,15 @@ private:
 juce::AudioProcessorEditor* TriadTime::createEditor() { return new TriadTimeEditor (*this); }
 
 // ---- Triad's built-in format ---------------------------------------------------------------------------------------
-std::vector<juce::PluginDescription> TriadBuiltInFormat::effects() { return { TriadTime::makeDescription() }; }
+std::vector<juce::PluginDescription> TriadBuiltInFormat::effects()
+{
+    std::vector<juce::PluginDescription> all { TriadTime::makeDescription() };
+   #if ! TRIAD_TIME_PLUGIN
+    for (const auto& group : StitchFx::groups())
+        for (const auto& name : group.second) all.push_back (StitchFx::makeDescription (name));
+   #endif
+    return all;
+}
 void TriadBuiltInFormat::findAllTypesForFile (juce::OwnedArray<juce::PluginDescription>& results, const juce::String& id)
 {
     for (const auto& d : effects())
@@ -1127,6 +1138,15 @@ juce::String TriadBuiltInFormat::getNameOfPluginFromIdentifier (const juce::Stri
 }
 void TriadBuiltInFormat::createPluginInstance (const juce::PluginDescription& d, double rate, int block, PluginCreationCallback callback)
 {
+   #if ! TRIAD_TIME_PLUGIN
+    if (const auto type = StitchFx::typeOf (d.fileOrIdentifier); type.isNotEmpty())
+    {
+        auto fx = std::make_unique<StitchFx> (type);
+        fx->setRateAndBufferSizeDetails (rate, block);
+        callback (std::move (fx), {});
+        return;
+    }
+   #endif
     if (d.fileOrIdentifier != TriadTime::identifier) { callback (nullptr, "Unknown built-in effect: " + d.name); return; }
     auto instance = std::make_unique<TriadTime>();
     instance->setRateAndBufferSizeDetails (rate, block);
