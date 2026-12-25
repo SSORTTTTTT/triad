@@ -404,7 +404,7 @@ void lava (const live::LavaBlob* b, int n, d D, d floorAt, d roofAt)
     }, 330, 1);
 }
 // ---- Space's star dust (his pick, 24 Dec 22:05): SIZE zooms out: what is there draws together and gets smaller, more and more comes in from the edges. MIX more of them, FEEDBACK they leave copies behind,
-// DIFFUSION soft instead of sharp, DEPTH and RATE sway them with the light. Every hit runs through them from the middle outwards ----
+// DIFFUSION soft instead of sharp, DEPTH and RATE sway them with the light. A quarter smaller since 25 Dec 14:21, his wish. Every hit runs through them from the middle outwards ----
 // (thousands of small lights: all worked into one picture, because asking the computer to draw each on its own is what made Space slow on a Mac)
 struct Dust
 {
@@ -441,7 +441,7 @@ struct Dust
 void stars (const RV& v)
 {
     struct Star { d x, y, z, r, twRate, twAt; }; static const auto sky = [] { std::vector<Star> q; for (int i = 0; i < 5200; ++i) q.push_back ({ (d) hs (i), (d) hs (i + 50), (d) hs (i * 1.3 + 7), (d) hs (i + 9), (d) (1.1 + 2.2 * hs (i + 21)), (d) (6.283185 * hs (i + 22)) }); return q; }();
-    const d m = much (v), T = v.T, wob = v.move * v.move * 30 + 1.5, zoom = 1.45 * pow (.215, v.size), soft = v.diff, X1 = 126 * v.wide, sz = pow (zoom, .45), W0 = 860 * v.wide, dust = mix (1, .82, v.size), reach = .18 + .55 * v.fb; const int n = juce::jmin ((int) sky.size(), (int) (3000 * v.wide * (.12 + .88 * v.mix)));
+    const d m = much (v), T = v.T, wob = v.move * v.move * 30 + 1.5, zoom = 1.45 * pow (.215, v.size), soft = v.diff, X1 = 126 * v.wide, sz = .76f * pow (zoom, .45), W0 = 860 * v.wide, dust = mix (1, .82, v.size), reach = .18 + .55 * v.fb; const int n = juce::jmin ((int) sky.size(), (int) (2600 * v.wide * (.12 + .88 * v.mix)));
     Dust lights (v.wide);
     for (int i = 0; i < n; ++i)
     {
@@ -450,7 +450,7 @@ void stars (const RV& v)
         d lit = .40; if (v.freeze) lit = 1.2; else for (d a0 : v.age) { const d t = a0 - far_ * .28; if (t > 0 && t < reach * 6) lit += 1.1 * exp (-t / reach); }
         d al = near_ * dust * (.55 + .45 * sin (T * st.twRate + st.twAt)) * mn (lit, 1.5) * (.35 + .75 * m); if (al < .02) continue;
         x += wob * .55 * sin (y / 34 + T * .9 + st.z * 2); y += wob * .40 * sin (x / 41 - T * .8 + st.z * 3); al = cuts (v, x, y, cl (al)); if (al < .02) continue; const int white = i % 5 != 0 ? 1 : 0;
-        for (int c = 0; c < 3; ++c) { const d ga = c ? pow (v.fb * .8, c) * .55 : 1; if (ga < .05 || (c && r0 < .42)) break; const d k = 1 + .055 * c * (1 + v.pre), X = x * k, Y = y * k; if (r0 > .40) lights.glow (X, Y, r0 * (2.6 + 3.4 * soft) + .6, al * ga * mix (.16, .34, soft), white); lights.dot (X, Y, r0 * (.78 + .5 * soft), al * ga * (1 - .62 * soft), white); }
+        for (int c = 0; c < 3; ++c) { const d ga = c ? pow (v.fb * .8, c) * .55 : 1; if (ga < .05 || (c && r0 < .36)) break; const d k = 1 + .055 * c * (1 + v.pre), X = x * k, Y = y * k; if (r0 > .34) lights.glow (X, Y, r0 * (2.3 + 3.0 * soft) + .5, al * ga * mix (.15, .32, soft), white); lights.dot (X, Y, r0 * (.78 + .5 * soft), al * ga * (1 - .62 * soft), white); }
         if (st.z > .93 && al > .3 && soft < .7) { const d L0 = r0 * 4.5 * al * (1 - soft); lights.bar (x, y, L0, .225f, al * .5, white); lights.bar (x, y, .225f, L0, al * .5, white); }
     }
     lights.draw();
