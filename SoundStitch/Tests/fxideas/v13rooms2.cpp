@@ -177,6 +177,7 @@ void m179()   // lamps along the top, their light runs down the walls
 void m181() { pipe ({}, [] (d th, d z, d, d, d) { const d w = walls (th, z); return (.07 + .34 * w) * depth (z) + .62 * mn (1.1, net (th / PI + .5, z * .34 + .5, t * .45)) * mix (.35, 1.1, cl (z / 5)) * depth (z) * lit (.3) / mx (.2, bright()) + .30 * runs (z) * (.35 + .65 * w); }, 1, true); }
 void m180() { Tun T; T.breathe = .16; pipe (T, [] (d th, d z, d, d, d) { const d w = walls (th + .12 * amp() * sin (z * 2 - t * 1.4), z), s = .5 + .5 * cos (z * 2.0 - t * 1.4); return (.07 + .55 * w * (.45 + .75 * s) + .14 * s) * depth (z) + .40 * runs (z) * (.35 + .65 * w); }); }
 
+#ifndef ROOMS13_LIB
 struct Look { int no; const char* name; void (*f)(); };
 const Look plates[] { { 140, "Your pick: its reflection on the wall", a140 }, { 131, "Your pick: a sheet of steel, hanging", a131 }, { 151, "The plate lies in the light", a151 }, { 152, "Two plates", a152 }, { 153, "The reflection runs up the wall in rings", a153 }, { 154, "A patch of light on the wall", a154 }, { 155, "The sheet over water", a155 }, { 156, "It turns slowly over the water", a156 }, { 157, "Rings in the water under it", a157 }, { 158, "The water shines back onto the sheet", a158 }, { 159, "Flat over the water, seen from below", a159 }, { 160, "It dips into the water", a160 } };
 const Look springs[] { { 161, "A drop falls in, the water springs up", w161 }, { 162, "The skin of the water, let go", w162 }, { 163, "Rings that come back", w163 }, { 164, "A column of water, wobbling", w164 }, { 165, "Threads of water, plucked", w165 }, { 166, "Drops that dance", w166 }, { 167, "Fine waves first, wide ones after", w167 }, { 168, "A ball of water", w168 }, { 169, "A crown", w169 }, { 170, "Its light on the wall, plucked", w170 } };
@@ -217,3 +218,4 @@ int rooms13b (const juce::File& out, const juce::String& what)
     return 0;
 }
 }
+#endif
