@@ -74,25 +74,16 @@ void phaser (const std::vector<d>& v, d T)
     }
     hal (ox, oy, 15, .5 + .5 * m, 1); dt (ox, oy, 4.6, 1, 1);
 }
-// ---- Filter: under its line hang curtains of light, behind what comes through. Every light swells and sinks on its own, slowly and at random places; nothing here follows the sound ----
-d lamps (d u, d t) { d v = 0; for (int k = 0; k < 11; ++k) { const d per = 6.5 + 5.5 * hs (k * 5 + 1), q = t / per + hs (k * 7 + 2); const int n = (int) floor (q); const d f = q - n, x = (k + .1 + .8 * hs (n * 13 + k * 3)) / 11, w = .050 + .100 * hs (n * 7 + k * 11), a = (u - x - .03 * sin (t * .32 + k * 2.1)) / w; if (a * a < 9) v += (.35 + .65 * hs (n * 3 + k)) * pow (sin (PI * f), 1.7) * exp (-a * a); } return v / (1 + .40 * v); }
-void curtains (const std::vector<float>& resp, d t, d wide)
+// ---- Filter (his pick, 64): under its line an even, dark tint with slow clouds in it, only there to tell what comes through from what doesn't. Nothing here follows the sound ----
+d cloud (d x, d y) { auto one = [] (d x1, d y1) { const d ix = floor (x1), iy = floor (y1), u = sm (x1 - ix), v = sm (y1 - iy); auto h = [] (d m, d n) { return hs (m * 1.17 + n * 57.31); }; return mix (mix (h (ix, iy), h (ix + 1, iy), u), mix (h (ix, iy + 1), h (ix + 1, iy + 1), u), v); }; return .50 * one (x, y) + .28 * one (x * 2.03 + 7, y * 2.03 + 3) + .14 * one (x * 4.1 + 1, y * 4.1 + 9) + .08 * one (x * 8.2 + 4, y * 8.2 + 2); }
+void tinted (const std::vector<float>& resp, d t, d wide)
 {
     if (resp.size() < 2) return;
-    const d X = 124 * wide, dim = .64; auto at = [&] (d u) { const d x = cl (u) * (d) (resp.size() - 1); const size_t i = (size_t) mn (x, (d) resp.size() - 2); return (d) mix (resp[i], resp[i + 1], x - (d) i); };
+    const d X = 124 * wide; auto at = [&] (d u) { const d x = cl (u) * (d) (resp.size() - 1); const size_t i = (size_t) mn (x, (d) resp.size() - 2); return (d) mix (resp[i], resp[i + 1], x - (d) i); };
     auto top = [&] (d u) { const d y = mn (76, -6 - 20 * std::log10 (at (u) + 1e-5) * 2.15); return y > -38 ? y : -38 - 22 * tanh ((-38 - y) / 22); };   // what is let through stands a little above the middle
     const int steps = juce::roundToInt (480 * wide); juce::Path line, area; area.startNewSubPath (pt (-X - 1, 80)); for (int i = 0; i <= steps; ++i) { const d u = i / (d) steps; const P z = pt (-X + 2 * X * u, top (u)); i ? line.lineTo (z) : line.startNewSubPath (z); area.lineTo (z); } area.lineTo (pt (X + 1, 80)); area.closeSubPath();
     {
-        // worked out into a small picture and drawn large: soft all over, without seams between the strips
-        const int nx = juce::roundToInt (150 * wide), ny = 72; juce::Image im (juce::Image::ARGB, nx, ny, true); { juce::Image::BitmapData b (im, juce::Image::BitmapData::writeOnly); const float cr = col.getFloatRed(), cg = col.getFloatGreen(), cb = col.getFloatBlue(); for (int i = 0; i < nx; ++i)
-        {
-            const d u = (i + .5) / nx, y0 = top (u); if (y0 > 74) continue; const d let = pow (cl (at (u) * .95, 0, 1.12), .5), e = dim * cl (1.25 * lamps (u, t) * let * (.93 + .07 * sin (u * 21 + t * .4))), amb = dim * (.13 + .06 * sin (u * 7 + t * .22) * sin (u * 4 - t * .16)) * (.45 + .55 * cl (let)), span = mx (6, 69 - y0);
-            for (int j = 0; j < ny; ++j)
-            {
-                const d y = -69 + 138 * (j + .5) / ny, h = cl ((69 - y) / span), v = cl (amb * (1 - .55 * h) + e * (.10 + .90 * pow (1 - h, 1.25))), w = 0;   // brightest at the bottom, it loses itself on the way up to the line
-                const float al = (float) (w + v * (1 - w)); if (al <= 0) continue; const float f = (float) (v * (1 - w)) / al, wf = (float) w / al; b.setPixelColour (i, j, juce::Colour::fromFloatRGBA (cr * f + wf, cg * f + wf, cb * f + wf, al));
-            }
-        } }
+        const int nx = juce::roundToInt (164 * wide), ny = 92; juce::Image im (juce::Image::ARGB, nx, ny, true); { juce::Image::BitmapData b (im, juce::Image::BitmapData::writeOnly); for (int j = 0; j < ny; ++j) for (int i = 0; i < nx; ++i) b.setPixelColour (i, j, col.withAlpha ((float) (.13 + .13 * cloud ((i + .5) / nx * 4 * wide + t * .05, (-69 + 138 * (j + .5) / ny) / 60 + t * .03)))); }
         juce::Graphics::ScopedSaveState keep (*G); G->reduceClipRegion (area); G->setImageResamplingQuality (juce::Graphics::highResamplingQuality); G->setOpacity (1); G->drawImage (im, R ((float) -X, -69, (float) (2 * X), 138));
     }
     for (int i = 9; i > 0; --i) { G->setColour (juce::Colours::white.withAlpha (.014f + .003f * (float) (9 - i))); G->strokePath (line, juce::PathStrokeType (1.5f + .62f * (float) i, juce::PathStrokeType::curved)); }
@@ -445,7 +436,7 @@ void drawLive (juce::Graphics& g, juce::Rectangle<float> box, const juce::String
     else if (type == "Bode") { if (l.mode == 2) bodeOpposite (v, T); else bode (l.mode == 1 ? 1 : 0, v, T); }
     else if (type == "Convolve") soft::pool (v, T + 6, juce::jlimit (110, 300, juce::roundToInt (box.getWidth() / 1.9f)), wide);
     else if (type == "Delay") delayTiles (v[3] > 0.5, l.age[0], v[0], v[1], v[2]);
-    else if (type == "Filter" && ! l.resp.empty()) curtains (l.resp, T, wide);
+    else if (type == "Filter" && ! l.resp.empty()) tinted (l.resp, T, wide);
     else if (type == "Filter") diffuserLook (1, 20.0 * std::pow (1000.0, v[0]), v[1], v[2], T);
     else if (type == "Reverb")
     {

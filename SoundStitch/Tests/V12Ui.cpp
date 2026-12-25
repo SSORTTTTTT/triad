@@ -107,6 +107,12 @@ int v12Shots (const juce::String& outDir, const juce::String& what)
             { juce::Image im (juce::Image::RGB, 1400, 90, true); juce::Graphics g (im); g.fillAll (page()); g.setColour (soundColours().c.brighter (0.25f)); g.setFont (light (44.0f)); g.drawText (juce::String (no) + "   " + t.name, 60, 10, 1300, 70, juce::Justification::centredLeft); savePng (im, dir.getChildFile ("font " + juce::String (no) + " name.png")); } ++no; }
         tryFontForTests ({}, {}, {}, 1); return 0;
     }
+    if (what == "oneicon")   // the Convolve's icon as it is in the plugin: large, in the list, next to the name
+    {
+        const auto cc = juce::Colour (0xffb466e0).brighter (0.25f); juce::Image im (juce::Image::RGB, 1500, 700, true); juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (2.0f)); g.fillAll (juce::Colour (0xff050506)); const auto W = juce::Colours::white.withAlpha (0.92f);
+        fxart::drawIcon (g, { 50, 55, 240, 240 }, "Convolve", W); fxart::drawIcon (g, { 390, 70, 24, 24 }, "Convolve", W); g.setColour (W); g.setFont (body (15.0f)); g.drawText ("Convolve", 428, 72, 200, 20, juce::Justification::centredLeft); fxart::drawIcon (g, { 384, 125, 36, 36 }, "Convolve", cc); g.setColour (cc); g.setFont (light (26.0f)); g.drawText ("Convolve", 432, 128, 260, 32, juce::Justification::centredLeft); fxart::drawIcon (g, { 380, 195, 92, 92 }, "Convolve", cc);
+        savePng (im, dir.getChildFile ("Convolve icon.png")); return 0;
+    }
     if (what == "times")   // what a frame of each live picture costs, in the size it has on a 2x screen
     {
         for (const char* n : { "Convolve", "Filter", "Reverb", "Distortion", "Phaser", "Saturation" })
@@ -121,10 +127,11 @@ int v12Shots (const juce::String& outDir, const juce::String& what)
         struct Art { const char* name; const char* art; }; static const Art arts[] {
 #include "fxideas/v12reverbicons.inc"
 #include "fxideas/v12convolveicons.inc"
+#include "fxideas/v12convolveicons2.inc"
         };
-        const char* types[] { "Room", "Hall", "Plate", "Space", "Convolve" }; const auto cc = juce::Colour (0xffb466e0); for (int t = 0; t < 5; ++t)
+        const char* types[] { "Room", "Hall", "Plate", "Space", "Convolve", "Convolve" }; const auto cc = juce::Colour (0xffb466e0); for (int t = 0; t < 6; ++t)
         {
-            const juce::String word = t < 4 ? "Reverb" : "Convolve"; const int no0 = t < 4 ? t * 10 : 80; const int tw = 252, th = 196, gp = 14, W = 5 * tw + 6 * gp, H = 196 + 2 * (th + gp) + gp; juce::Image im (juce::Image::RGB, W * 2, H * 2, true); juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (2.0f)); g.fillAll (juce::Colour (0xff050506));
+            const juce::String word = t < 4 ? "Reverb" : "Convolve"; const int no0 = t < 4 ? t * 10 : 40 + t * 10; const int tw = 252, th = 196, gp = 14, W = 5 * tw + 6 * gp, H = 196 + 2 * (th + gp) + gp; juce::Image im (juce::Image::RGB, W * 2, H * 2, true); juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (2.0f)); g.fillAll (juce::Colour (0xff050506));
             auto fx = ss::createEffect (word); if (t < 4) { fx->mode = t; fx->params[0].value = 0.8f; } fx->params[2].value = 0.6f; fxart::Live l; l.v = fxart::liveValues (*fx); l.mode = t & 3; l.T = 9; l.age[0] = 0.25; const juce::Rectangle<float> pic (gp, gp, 302, 170); g.setColour (juce::Colour (0xff08080a)); g.fillRoundedRectangle (pic, 14); fxart::drawLive (g, pic, word, cc, l);
             g.setColour (cc.brighter (0.25f)); g.setFont (light (40.0f)); g.drawText (types[t], 344, 54, 400, 50, juce::Justification::centredLeft); g.setColour (juce::Colours::white.withAlpha (0.55f)); g.setFont (body (15.0f)); g.drawText ("Ten icons for this picture. Large, in the list, and next to the name.", 346, 106, 700, 24, juce::Justification::centredLeft);
             for (int i = 0; i < 10; ++i)

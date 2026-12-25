@@ -339,7 +339,8 @@ const float len1 = S().stEnvB.len;
             bool moves = true;
             if (! special)
             {
-                an.steppedForTests = true; for (int k = 0; k < 6; ++k) an.advance (0.05); an.phaseForTests = 0.1; const auto i1 = shot (an); for (int k = 0; k < 4; ++k) an.advance (0.05); an.phaseForTests = 0.21; const auto i2 = shot (an);
+                an.steppedForTests = true; for (int k = 0; k < 6; ++k) an.advance (0.05); an.phaseForTests = 0.1; const auto i1 = shot (an); for (int k = 0; k < (info.name == "Filter" ? 60 : 4); ++k) an.advance (0.05);   // (the Filter's clouds drift slowly, as he chose them: 3 s)
+                an.phaseForTests = 0.21; const auto i2 = shot (an);
                 moves = an.isShowing() && difference (i1, i2) > 0.0005;
                 const auto t0 = juce::Time::getMillisecondCounterHiRes(); for (int k = 0; k < 5; ++k) { an.phaseForTests = 0.1 * k; an.advance (0.04); shot (an, 2.0f); }
                 const double ms = (juce::Time::getMillisecondCounterHiRes() - t0) / 5.0; if (ms > worst) { worst = ms; worstName = info.name; }
