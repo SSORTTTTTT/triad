@@ -32,7 +32,7 @@ void SpaceBox::ask()
     const int mine = ++*jobs; auto j = jobs; std::shared_ptr<Effect> copy (e->clone().release()); juce::Component::SafePointer<SpaceBox> me (this);
     worker().addJob ([mine, j, copy, me] { if (*j != mine) return; auto v = static_cast<ConvolveEffect*> (copy.get())->outline (150); juce::MessageManager::callAsync ([me, mine, j, v] { if (me == nullptr || *j != mine) return; me->from = me->now.empty() ? std::vector<float> (v.size(), 0.0f) : me->now; me->to = v; me->glide = 0; me->startTimerHz (60); }); });
 }
-void SpaceBox::settleForTests() { for (int i = 0; i < 400 && (worker().getNumJobs() > 0 || isTimerRunning() || to.empty()); ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (10); }
+bool SpaceBox::busyForTests() const { return worker().getNumJobs() > 0 || isTimerRunning() || to.empty(); }
 void SpaceBox::timerCallback() { glide = juce::jmin (1.0f, glide + 0.09f); const float k = glide * glide * (3.0f - 2.0f * glide); now.resize (to.size()); for (size_t i = 0; i < to.size(); ++i) now[i] = from[i] + (to[i] - from[i]) * k; if (glide >= 1.0f) stopTimer(); repaint(); }
 void SpaceBox::paint (juce::Graphics& g)
 {
