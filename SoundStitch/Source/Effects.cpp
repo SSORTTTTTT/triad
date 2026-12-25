@@ -325,25 +325,134 @@ public:
     }
 };
 
+// V13: three real kinds of saturation. Tape rounds every peak a little and the highs give way first. A tube bends one half of the wave more than the other, which
+// adds the octave above. A transformer's iron core only fills up in the lows (what it carries is the wave's integral): an 808 gets teeth, the highs pass by clean
+namespace satur
+{
+// y = x / (1 + |x|^n)^(1/n): straight when quiet, 1 at most. The higher n, the later and harder it gives way
+inline float round2 (float x) { return x / std::sqrt (1.0f + x * x); }
+inline float round3 (float x) { return x / std::cbrt (1.0f + std::abs (x * x * x)); }
+// the same as drive::clean, but every channel has its own memory: fn (channel, samples, how many)
+template <typename Fn> void upFour (juce::AudioBuffer<float>& b, Fn fn)
+{
+    constexpr int block = 2048; const int ch = b.getNumChannels(), n = b.getNumSamples(); juce::dsp::Oversampling<float> os ((size_t) ch, 2, juce::dsp::Oversampling<float>::filterHalfBandFIREquiripple, true, true); os.initProcessing ((size_t) block);
+    const int late = juce::roundToInt (os.getLatencyInSamples()); juce::AudioBuffer<float> in (ch, n + late); in.clear(); for (int c = 0; c < ch; ++c) in.copyFrom (c, 0, b, c, 0, n);
+    for (int at = 0; at < n + late; at += block)
+    {
+        const int m = juce::jmin (block, n + late - at); juce::dsp::AudioBlock<float> part = juce::dsp::AudioBlock<float> (in).getSubBlock ((size_t) at, (size_t) m); auto up = os.processSamplesUp (part);
+        for (size_t c = 0; c < up.getNumChannels(); ++c) fn ((int) c, up.getChannelPointer (c), (int) up.getNumSamples());
+        os.processSamplesDown (part);
+    }
+    for (int c = 0; c < ch; ++c) b.copyFrom (c, 0, in, c, late, n);
+}
+void tape (juce::AudioBuffer<float>& b, float d, double sr)
+{
+    const double lift = 5.0 + 5.0 * d; const float g = dbToGain (1.0f + 25.0f * d);
+    runFilter (Biquad::make (Biquad::highShelf, 3200, 0.6, lift, sr), b);                       // written louder on top, so the highs meet the limit first ...
+    const float up = 1.0f - std::exp (-1.0f / (0.004f * (float) sr * 4)), down = 1.0f - std::exp (-1.0f / (0.090f * (float) sr * 4)); float env[2] {};
+    upFour (b, [&] (int ch, float* x, int n) { float e = env[ch & 1]; for (int i = 0; i < n; ++i) { const float v = x[i] * g, a = std::abs (v); e += (a - e) * (a > e ? up : down); x[i] = round2 (v / (1.0f + 0.16f * e)); } env[ch & 1] = e; });   // ... and it gives a little under a loud stretch: that is the glue
+    runFilter (Biquad::make (Biquad::highShelf, 3200, 0.6, -lift, sr), b);
+    runFilter (Biquad::make (Biquad::peak, 75, 0.9, 1.0 + 1.4 * d, sr), b); runFilter (Biquad::make (Biquad::lp, 19000 - 6500 * d, 0.6, 0, sr), b);   // the small bump below, the soft end above
+}
+void tube (juce::AudioBuffer<float>& b, float d, double sr)
+{
+    const float g = dbToGain (0.5f + 25.0f * d), rest = 0.30f + 0.30f * d; const float follow = 1.0f - std::exp (-1.0f / (0.030f * (float) sr * 4)); float env[2] {};
+    upFour (b, [&] (int ch, float* x, int n)
+    {
+        float e = env[ch & 1];
+        for (int i = 0; i < n; ++i) { const float v = x[i] * g; e += (std::abs (v) - e) * follow; const float bias = rest + 0.22f * round2 (e), t0 = std::tanh (bias); x[i] = (std::tanh (v + bias) - t0) / (1.0f - t0 * t0) * (1.0f - 0.35f * bias); }   // it stands off the middle, and further off the louder it gets
+        env[ch & 1] = e;
+    });
+    runFilter (Biquad::make (Biquad::hp, 9.0, 0.6, 0, sr), b);
+}
+void transformer (juce::AudioBuffer<float>& b, float d, double sr)
+{
+    const float g = dbToGain (1.0f + 20.0f * d), a = (float) std::exp (-twoPi * 38.0 / sr); const int ch = b.getNumChannels(), n = b.getNumSamples();
+    juce::AudioBuffer<float> low (b); runFilter (Biquad::make (Biquad::lp, 800, 0.5, 0, sr), low); for (int c = 0; c < ch; ++c) b.addFrom (c, 0, low, c, 0, n, -1.0f);   // what passes by: the highs
+    const int more = n + 512; low.setSize (ch, more, true, true);                              // (the core still holds something when the sound is over: letting go at once would click)
+    for (int c = 0; c < ch; ++c) { auto* x = low.getWritePointer (c); float z = 0; for (int i = 0; i < more; ++i) x[i] = z += (x[i] - z) * (1.0f - a); }                       // what the core holds
+    const auto core = [] (float v) { return 0.80f * round3 (v) + 0.20f * v / (1.0f + 0.05f * std::abs (v)); }; const float g1 = g * 1.5f, still = core (0.06f);
+    upFour (low, [&] (int, float* x, int m) { for (int i = 0; i < m; ++i) x[i] = (core (x[i] * g1 + 0.06f) - still) / g1; });
+    for (int c = 0; c < ch; ++c) { auto* x = low.getWritePointer (c); float z = 0; for (int i = 0; i < more; ++i) { const float v = x[i]; x[i] = (v - a * z) / (1.0f - a); z = v; } }
+    for (int c = 0; c < ch; ++c) b.addFrom (c, 0, low, c, 0, n);
+    runFilter (Biquad::make (Biquad::hp, 9.0, 0.6, 0, sr), b);
+}
+// FUZZ: the wave squared off hard, only what is new in the highs, as loud as the sound itself is at that moment
+void fuzz (juce::AudioBuffer<float>& b, float amount, double sr)
+{
+    juce::AudioBuffer<float> f (b); const float up = 1.0f - std::exp (-1.0f / (0.0015f * (float) sr * 4)), down = 1.0f - std::exp (-1.0f / (0.035f * (float) sr * 4)); float env[2] {};
+    upFour (f, [&] (int ch, float* x, int n) { float e = env[ch & 1]; for (int i = 0; i < n; ++i) { const float a = std::abs (x[i]); e += (a - e) * (a > e ? up : down); const float v = x[i] / (e + 1.0e-4f); x[i] = (round3 (v * 9.0f) + 0.45f * round3 ((v - 0.45f) * 14.0f)) * e; } env[ch & 1] = e; });
+    runFilter (Biquad::make (Biquad::hp, 1900, 0.7, 0, sr), f); runFilter (Biquad::make (Biquad::hp, 1500, 0.6, 0, sr), f); runFilter (Biquad::make (Biquad::lp, 13500, 0.7, 0, sr), f);
+    const float level = 1.9f * amount * amount + 0.5f * amount; for (int c = 0; c < b.getNumChannels(); ++c) b.addFrom (c, 0, f, c, 0, b.getNumSamples(), level);
+}
+// STEREO: one side a little later than the other. What is below 120 Hz stays in the middle, so a club's mono bass keeps its weight
+void spread (juce::AudioBuffer<float>& b, float ms, double sr)
+{
+    const int by = juce::roundToInt (std::abs (ms) * 0.001 * sr); if (by < 1) return; ensureStereo (b); const int n = b.getNumSamples(), late = ms < 0 ? 0 : 1; b.setSize (2, n + by, true, true);
+    juce::AudioBuffer<float> low (b); for (int r = 0; r < 2; ++r) { runFilter (Biquad::make (Biquad::lp, 120.0, 0.7071, 0, sr), low); low.reverse (0, low.getNumSamples()); }   // (there and back: nothing shifts in time)
+    for (int c = 0; c < 2; ++c) b.addFrom (c, 0, low, c, 0, n + by, -1.0f);
+    auto* x = b.getWritePointer (late); std::memmove (x + by, x, (size_t) n * sizeof (float)); juce::FloatVectorOperations::clear (x, by); for (int c = 0; c < 2; ++c) b.addFrom (c, 0, low, c, 0, n + by);
+}
+}
 class Saturation final : public Effect
 {
 public:
+    enum { driveKnob = 0, warmth, mixKnob, color, fuzz, stereo };
     Saturation() : Effect ("Saturation")
     {
         modes = { "Tape", "Tube", "Transformer" };
-        addParam ("DRIVE", 0, 1, 0.3f, Unit::percent);
+        addParam ("DRIVE", 0, 1, 0.4f, Unit::percent);
         addParam ("WARMTH", 0, 1, 0.55f, Unit::percent);
         addParam ("MIX", 0, 1, 0.8f, Unit::percent);
+        addParam ("COLOR", -1, 1, 0, Unit::percent);                              // V13: what is louder before the saturation: left the lows, right the highs
+        addParam ("FUZZ", 0, 1, 0, Unit::percent);
+        addParam ("STEREO", -15, 15, 0, Unit::ms);
+        knobOrder = { driveKnob, color, warmth, fuzz, stereo, mixKnob };
     }
+    juce::String knobText (int i, const Param& at) const override
+    {
+        if (i == color) { const int v = juce::roundToInt (at.value * 100); return v == 0 ? juce::String ("Even") : (v < 0 ? "Lows " : "Highs ") + juce::String (std::abs (v)); }
+        if (i == fuzz && at.value < 0.005f) return "Off";
+        if (i == stereo) return std::abs (at.value) < 0.05f ? juce::String ("Off") : juce::String (std::abs (at.value), 1) + (at.value < 0 ? " ms L" : " ms R");
+        return Effect::knobText (i, at);
+    }
+    // Up to V12 the three were nearly the same. A song made with those keeps that sound, until its type is chosen again
+    bool asBefore = false;
+    juce::ValueTree toTree() const override { auto t = Effect::toTree(); if (! asBefore) t.setProperty ("made", 13, nullptr); return t; }
+    void fromTree (const juce::ValueTree& t) override { Effect::fromTree (t); asBefore = (int) t.getProperty ("made", 0) < 13; }
+    void typeChosen (int m) override { asBefore = false; Effect::typeChosen (m); }
+    double tailSeconds() const override { return std::abs (p (stereo)) * 0.001; }
     void process (juce::AudioBuffer<float>& b, double sr) override
+    {
+        const float d = p (driveKnob), w = p (warmth), c = p (color);
+        if (asBefore) before (b, sr);
+        else if (rms (b) > 1.0e-7f)
+        {
+            const juce::AudioBuffer<float> dry (b); const float was = rms (b); const double tilt = c * 10.0;
+            if (std::abs (c) > 0.004f) { runFilter (Biquad::make (Biquad::lowShelf, 260, 0.6, -tilt * 0.6, sr), b); runFilter (Biquad::make (Biquad::highShelf, 1500, 0.6, tilt, sr), b); }
+            if (w > 0.01f) runFilter (Biquad::make (Biquad::lowShelf, 180, 0.7, w * 4.0, sr), b);
+            if (mode == 0) satur::tape (b, d, sr); else if (mode == 1) satur::tube (b, d, sr); else satur::transformer (b, d, sr);
+            if (std::abs (c) > 0.004f) { runFilter (Biquad::make (Biquad::lowShelf, 260, 0.6, tilt * 0.6 * 0.7, sr), b); runFilter (Biquad::make (Biquad::highShelf, 1500, 0.6, -tilt * 0.7, sr), b); }   // the sound itself stays nearly as it was: only what gets bent moves
+            if (w > 0.01f) runFilter (Biquad::make (Biquad::highShelf, 7000, 0.7, -w * 6.0, sr), b);
+            const float top = 1.08f * dry.getMagnitude (0, dry.getNumSamples());
+            for (int turn = 0; turn < 2; ++turn)   // turning DRIVE up doesn't just make it louder, and it never gets spikier than it came in: what sticks out is rounded off
+            {
+                if (const float now = rms (b); now > 1.0e-6f) b.applyGain (1.0f + (was / now - 1.0f) * 0.92f);
+                if (b.getMagnitude (0, b.getNumSamples()) > top) satur::upFour (b, [top] (int, float* x, int n) { const float from = 0.6f * top, room = 0.4f * top; for (int k = 0; k < n; ++k) if (const float a = std::abs (x[k]); a > from) x[k] = std::copysign (from + room * std::tanh ((a - from) / room), x[k]); });
+            }
+            if (p (fuzz) > 0.004f) satur::fuzz (b, p (fuzz), sr);
+            mixDryWet (b, dry, p (mixKnob));
+        }
+        if (asBefore && p (fuzz) > 0.004f) satur::fuzz (b, p (fuzz) * p (mixKnob), sr);
+        satur::spread (b, p (stereo), sr);
+    }
+private:
+    void before (juce::AudioBuffer<float>& b, double sr) const
     {
         const float k = 1.0f + p (0) * 12.0f;
         const float bias = mode == 1 ? 0.18f : (mode == 2 ? 0.05f : 0.0f);
         if (p (1) > 0.01f) runFilter (Biquad::make (Biquad::lowShelf, 180, 0.7, p (1) * 4.0, sr), b);
-        shape (b, p (2), 0.9f, [k, bias] (float x, int)
-        {
-            return (std::tanh (k * x + bias) - std::tanh (bias)) / std::tanh (k);
-        });
+        shape (b, p (2), 0.9f, [k, bias] (float x, int) { return (std::tanh (k * x + bias) - std::tanh (bias)) / std::tanh (k); });
         if (p (1) > 0.01f) runFilter (Biquad::make (Biquad::highShelf, 7000, 0.7, -p (1) * 6.0, sr), b);
     }
 };

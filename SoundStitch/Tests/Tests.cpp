@@ -8702,9 +8702,11 @@ int fxPageMock (const juce::String& basePng, const juce::String& outDir, const j
 int v11EngineTests(); int v12EngineTests(); int v12Shots (const juce::String&, const juce::String&);
 int v11Shots (const juce::String& outDir, const juce::String& what);
 int v11UiTests();
+int sounds13 (const juce::File&, const juce::String&, const juce::File&);
 int main (int argc, char** argv)
 {
    #if ! SS_ENGINE_ONLY
+    if (argc > 4 && juce::String (argv[1]) == "--sounds13") return sounds13 (juce::File (argv[2]), argv[3], juce::File (argv[4]));
     if (argc > 1 && juce::String (argv[1]) == "--v11ui") return v11UiTests();
     if (argc > 3 && juce::String (argv[1]) == "--v11shots") return v11Shots (argv[2], argv[3]);
     if (argc > 3 && juce::String (argv[1]) == "--v12shots") return v12Shots (argv[2], argv[3]);

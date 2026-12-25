@@ -68,7 +68,13 @@ void tile (juce::Graphics& g, R b, const Look& k) { inBox (g, b, cC, [&] { k.f()
 }
 int satur (const juce::File& out, const juce::String& what)
 {
-    const Kn start; for (auto& s : sets)
+    const Kn start;
+    if (what.contains ("live"))   // lines on stdin: folder|picture|drive|color|warmth|fuzz|stereo|mix|from (frame)|frames, 12 a second
+    {
+        std::string line; while (std::getline (std::cin, line)) { const auto q = juce::StringArray::fromTokens (juce::String (line), "|", ""); if (q.size() < 10) continue; const int no = q[1].getIntValue(); const Look* k = tubes; for (auto& s : sets) for (int i = 0; i < 10; ++i) if (s.l[i].no == no) k = &s.l[i]; auto v = [&] (int i) { return (d) q[i].getDoubleValue(); }; K = { v (2), v (3), v (4), v (5), v (6), v (7) }; Frames f { out.getChildFile (q[0]) }; f.dir.deleteRecursively(); for (int n = 0; n < q[9].getIntValue(); ++n) { auto im = canvas (960, 540, 1); juce::Graphics g (im); g.fillAll (juce::Colour (0xff050506)); t = 4 + (n + q[8].getIntValue()) / 12.0; inBox (g, R (0, 0, 960, 540), cC, [&] { k->f(); }, 14); f.add (im); } }
+        return 0;
+    }
+    for (auto& s : sets)
     {
         K = start;
         if (what.contains ("still")) { const int bw = 500, bh = 280; auto im = canvas (2 * bw + 48, 5 * (bh + 38) + 74, 2); juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (2.0f)); g.fillAll (juce::Colour (0xff050506)); word (g, juce::String ("Saturation: ") + s.name, R (18, 10, 600, 44), hf (32), lit (cC)); t = 6.4; for (int i = 0; i < 10; ++i) tile (g, R ((float) (16 + (i % 2) * (bw + 16)), (float) (64 + (i / 2) * (bh + 38)), (float) bw, (float) bh), s.l[i]); savePng (im, out.getChildFile (juce::String ("Saturation ") + s.name + ".png")); }
