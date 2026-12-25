@@ -2,6 +2,7 @@
 #include "v12.h"
 #include "../../Source/Ui.h"
 #include "../../Source/NightIcons.h"
+#include "../../Source/FxLive.h"
 #include <thread>
 namespace v12
 {
@@ -83,6 +84,7 @@ void q5() { glowField ([] (d, d x, d y, d h) { const d a1 = x / 26 + 1.4 * sin (
 void q6() { q1(); under ([] { for (int i = 0; i < 260; ++i) { const d u = hs (i), sp = .03 + .05 * hs (i + 3), h = fr (hs (i + 7) + TT * sp), x = -124 + 248 * u + 7 * sin (TT * .8 + i), y = mix (72, yR (u), h), tw = pow (.5 + .5 * sin (TT * (2 + 3 * hs (i + 1)) + i), 6) * sin (PI * h); dt (x, y, .5 + 1.1 * tw, tw * (.3 + .7 * thru (u)), tw > .45); } }); theLine(); }
 // his pick (02:29): number 8, but the lights go on and off at random, and slower. 02:53: lower, less bright, slower still, more ambient: every light swells and sinks, none snaps on
 d lamps (d u, d t) { d v = 0; for (int k = 0; k < 15; ++k) { const d per = 4.2 + 3.6 * hs (k * 5 + 1), q = t / per + hs (k * 7 + 2); const int n = (int) floor (q); const d f = q - n, on = pow (sin (PI * sm (f / .92)), 1.6) * (f < .92), x = (k + .1 + .8 * hs (n * 13 + k * 3)) / 15, w = .030 + .075 * hs (n * 7 + k * 11); v += (.30 + .70 * hs (n * 3 + k)) * on * exp (-pow ((u - x - .014 * sin (t * .7 + k)) / w, 2)); } return v / (1 + .45 * v); }
+void real (juce::Graphics& g, R b) { ss::ui::fxart::Live l; l.v = { 1.0 }; l.T = TT; l.resp = resp; g.setColour (ink); g.fillRoundedRectangle (b, 14); ss::ui::fxart::drawLive (g, b, "Filter", juce::Colour (0xffb466e0).brighter (0.12f), l); }   // as the plugin draws it
 const d DIM = .80;
 void blink (d slow = 1)
 {
@@ -106,11 +108,11 @@ int waters (const juce::File& out, const juce::String& what)
     if (what.contains ("shapes"))
     {   // curtains of light under nine kinds of filter
         const int bw = 380, bh = 214; render ("shapes", 3 * bw + 64, 122 + 3 * (bh + 36), 125, [=] (juce::Graphics& g, d t) { d v[3]; const d a0[] { .55, .45, 1 }; const int hot_ = turn (mn (t, 6.75), v, a0); const d f = 20 * pow (1000, mix (.16, .92, v[0])); const char* n[] { "Cutoff", "Res", "Mix" }; juce::String s[] { f > 999 ? juce::String (f / 1000, 2) + " kHz" : juce::String (juce::roundToInt (f)) + " Hz", juce::String (juce::roundToInt (v[1] * 100)) + "%", juce::String (juce::roundToInt (v[2] * 100)) + "%" }; knobs (g, (3 * bw + 64) / 2.0, n, s, v, hot_); TT = 6 + t;
-            for (int i = 0; i < 9; ++i) { const int ty = typeNo (shapes[i]); resp = ss::filters::response (ty, (float) f, (float) v[1], ss::filters::types()[(size_t) ty].shapeDefault, 1.0f, 301); const R b ((float) (16 + (i % 3) * (bw + 16)), (float) (122 + (i / 3) * (bh + 36)), (float) bw, (float) bh); inBox (g, b, cC, [] { blink(); }, 14); word (g, shapes[i], R (b.getX() + 4, b.getBottom() + 5, 360, 22), bf (13, true), W (.75)); } }, 0);
+            for (int i = 0; i < 9; ++i) { const int ty = typeNo (shapes[i]); resp = ss::filters::response (ty, (float) f, (float) v[1], ss::filters::types()[(size_t) ty].shapeDefault, 1.0f, 301); const R b ((float) (16 + (i % 3) * (bw + 16)), (float) (122 + (i / 3) * (bh + 36)), (float) bw, (float) bh); real (g, b); word (g, shapes[i], R (b.getX() + 4, b.getBottom() + 5, 360, 22), bf (13, true), W (.75)); } }, 0);
     }
     if (what.contains ("types"))
     {   // one large picture: the types one after the other
-        static const char* seq[] { "Low pass", "High pass", "Band 24", "Notch 24", "Comb +", "Phaser 48 +", "Formant 1", "Low pass" }; const int bw = 720, bh = 405; render ("types", bw + 40, bh + 96, 200, [=] (juce::Graphics& g, d t) { const d q = t / 2.0; const int k = mn (7, floor (q)); const d into = sm (cl ((t - 2.0 * k) / .5)), cut = mix (.34, .78, .5 - .5 * cos (t * .7)); auto rs = [&] (int z) { const int ty = typeNo (seq[z]); return ss::filters::response (ty, (float) (20 * pow (1000, cut)), .45f, ss::filters::types()[(size_t) ty].shapeDefault, 1.0f, 301); }; resp = rs (k); if (k > 0 && into < 1) { const auto o = rs (k - 1); for (size_t i = 0; i < resp.size(); ++i) resp[i] = (float) mix (o[i], resp[i], into); } TT = 6 + t; word (g, "Filter", R (22, 18, 200, 40), hf (28), lit (cC)); word (g, seq[k], R ((float) bw - 180, 20, 196, 36), bf (16, true), lit (cC), Rt); lineW = 1.05; inBox (g, R (20, 72, (float) bw, (float) bh), cC, [] { blink(); }, 14); lineW = 1.8; }, 5.0);
+        static const char* seq[] { "Low pass", "High pass", "Band 24", "Notch 24", "Comb +", "Phaser 48 +", "Formant 1", "Low pass" }; const int bw = 720, bh = 405; render ("types", bw + 40, bh + 96, 200, [=] (juce::Graphics& g, d t) { const d q = t / 2.0; const int k = mn (7, floor (q)); const d into = sm (cl ((t - 2.0 * k) / .5)), cut = mix (.34, .78, .5 - .5 * cos (t * .7)); auto rs = [&] (int z) { const int ty = typeNo (seq[z]); return ss::filters::response (ty, (float) (20 * pow (1000, cut)), .45f, ss::filters::types()[(size_t) ty].shapeDefault, 1.0f, 301); }; resp = rs (k); if (k > 0 && into < 1) { const auto o = rs (k - 1); for (size_t i = 0; i < resp.size(); ++i) resp[i] = (float) mix (o[i], resp[i], into); } TT = 6 + t; word (g, "Filter", R (22, 18, 200, 40), hf (28), lit (cC)); word (g, seq[k], R ((float) bw - 180, 20, 196, 36), bf (16, true), lit (cC), Rt); real (g, R (20, 72, (float) bw, (float) bh)); }, 5.0);
     }
     if (what.contains ("light")) for (int part = 0; part < 2; ++part)
     {   // six kinds of light; the filter's shape changes while it moves
