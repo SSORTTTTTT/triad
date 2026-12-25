@@ -942,7 +942,7 @@ SoundPanel::SoundPanel (Context& c, int r, bool bl)
     : ctx (c), role (r), blend (bl),
       k1 (r == 0 && ! bl ? "KEEP" : "START", [] (double v) { return msText (v); }),
       k2 (r == 0 && ! bl ? "FADE" : "LENGTH", r == 0 && ! bl ? std::function<juce::String (double)> ([] (double v) { return v < 0.05 ? juce::String ("off") : msText (v); })
-                                             : std::function<juce::String (double)> ([] (double v) { return v >= 3.99 ? juce::String ("all") : juce::String (v, 2) + " s"; })),
+                                             : std::function<juce::String (double)> ([this] (double v) { return v >= lengthAll - 0.006 ? juce::String ("all") : juce::String (v, 2) + " s"; })),
       k3 ("SEMITONES", [] (double v) { return semisText (v); }),
       startKnob ("START", [] (double v) { return msText (v); }),
       volume ("VOLUME", [] (double v) { return (v > 0.05 ? "+" : "") + juce::String (v, 1) + " dB"; }),
@@ -997,13 +997,13 @@ SoundPanel::SoundPanel (Context& c, int r, bool bl)
         const auto& mk = wave.markers[(size_t) m];
         if (blend)
         {
-            const float ms = (float) juce::jlimit (0.0, 2000.0, (pos - snd.analysis.onset) / snd.sampleRate * 1000.0);
-            if (mk.label.startsWith ("START")) ctx.edit ([this, ms] (Settings& st) { (role == 0 ? st.blStartMsA : st.blStartMsB) = ms; });
+            const double whole = juce::jmax (0.0, (snd.audio.getNumSamples() - snd.analysis.onset) / snd.sampleRate * 1000.0); const float ms = (float) juce::jlimit (0.0, whole, (pos - snd.analysis.onset) / snd.sampleRate * 1000.0);
+            if (mk.label.startsWith ("START")) ctx.edit ([this, ms, whole] (Settings& st) { (role == 0 ? st.blStartMsA : st.blStartMsB) = juce::jmin (ms, (float) juce::jmax (0.0, whole - 20.0)); });
             else if (mk.label.startsWith ("END"))
             {
                 const float startMs = role == 0 ? s.blStartMsA : s.blStartMsB;
-                const float lenS = juce::jmax (0.02f, (ms - startMs) / 1000.0f);
-                ctx.edit ([this, lenS] (Settings& st) { (role == 0 ? st.blLenA : st.blLenB) = lenS; });
+                const double speed = std::pow (2.0, (role == 0 ? info.shiftA : info.shiftB) / 12.0); const float lenS = (float) juce::jmax (0.02, (ms - startMs) / 1000.0 / speed);
+                const bool all = ms >= whole - 1.0; ctx.edit ([this, lenS, all] (Settings& st) { (role == 0 ? st.blLenA : st.blLenB) = all ? 0.0f : lenS; });
             }
             return;
         }
@@ -1093,7 +1093,7 @@ SoundPanel::SoundPanel (Context& c, int r, bool bl)
         k1.onReset = [this] { ctx.edit ([] (Settings& s) { s.bodyStartMs = -1.0f; }); };
         k2.setRange (0.1, 4.0, 0.01);
         k2.defaultValue = 4.0;
-        k2.onValueChange = [this] { const float v = (float) k2.getValue(); ctx.edit ([v] (Settings& s) { s.bodyLengthS = v >= 3.99f ? 0.0f : v; }); };
+        k2.onValueChange = [this] { const float v = (float) k2.getValue(); const bool all = v >= lengthAll - 0.006; ctx.edit ([v, all] (Settings& s) { s.bodyLengthS = all ? 0.0f : v; }); };
     }
     k3.setRange (-24.0, 24.0, 0.1);
     k3.onValueChange = [this]
@@ -1135,7 +1135,7 @@ SoundPanel::SoundPanel (Context& c, int r, bool bl)
         k2.setRange (0.05, 4.0, 0.01);
         k2.defaultValue = 4.0;
         k2.note = {};
-        k2.onValueChange = [this] { const float v = (float) k2.getValue(); ctx.edit ([this, v] (Settings& s) { (role == 0 ? s.blLenA : s.blLenB) = v >= 3.99f ? 0.0f : v; }); };
+        k2.onValueChange = [this] { const float v = (float) k2.getValue(); const bool all = v >= lengthAll - 0.006; ctx.edit ([this, v, all] (Settings& s) { (role == 0 ? s.blLenA : s.blLenB) = all ? 0.0f : v; }); };
         attack.setRange (0.0, 1.0, 0.01);
         attack.setSkewFactor (1.0);
         attack.defaultValue = 0.5;
@@ -1216,6 +1216,19 @@ ss::Adsr& SoundPanel::envFor (Settings& s) const
     return role == 0 ? s.adsrA : s.adsrB;
 }
 const ss::Adsr& SoundPanel::envFor (const Settings& s) const { return envFor (const_cast<Settings&> (s)); }
+// START and LENGTH go as far as the sound does (they stopped at 1 second and 4 seconds, whatever was loaded)
+void SoundPanel::fitRanges()
+{
+    if (role == 0 && ! blend) return;                 // Stitch's first sound: KEEP and FADE
+    if (k1.isMouseButtonDown() || k2.isMouseButtonDown() || k1.heldForTests || k2.heldForTests) return;
+    const auto& snd = ctx.proc.getSound (soundIndex()); const auto& s = ctx.proc.getSettings(); const auto& info = ctx.rendered != nullptr ? ctx.rendered->info : RenderInfo();
+    const double sr = juce::jmax (1.0, snd.sampleRate), whole = snd.loaded() ? juce::jmax (0.05, (snd.audio.getNumSamples() - snd.analysis.onset) / sr) : 4.0;
+    const double startMax = std::floor (juce::jmax (30.0, whole * 1000.0 - 20.0) * 10.0) / 10.0;
+    if (! juce::approximatelyEqual (k1.getMaximum(), startMax)) { k1.setRange (0.0, startMax, 0.1); k1.setSkewFactorFromMidPoint (juce::jlimit (startMax * 0.08, startMax * 0.3, 60.0 + startMax * 0.1)); }     // short times stay easy to set
+    const double from = blend ? (role == 0 ? s.blStartMsA : s.blStartMsB) : info.bodyStartMs, shift = blend ? (role == 0 ? info.shiftA : info.shiftB) : info.bodyShift;
+    const double all = std::ceil (juce::jmax (0.12, (whole - from * 0.001) / std::pow (2.0, shift / 12.0)) * 100.0) / 100.0;
+    if (! juce::approximatelyEqual (lengthAll, all)) { lengthAll = all; k2.setRange (blend ? 0.05 : 0.1, all, 0.01); k2.defaultValue = all; }
+}
 void SoundPanel::refresh()
 {
     const int idx = soundIndex();
@@ -1241,6 +1254,7 @@ void SoundPanel::refresh()
     if (! wave.isInteracting()) updateMarkers();   // while a line is dragged it stays under the mouse
     for (auto* k : { &k1, &k2, &k3, &startKnob, &volume, &attack, &release, &sensitivity, &width }) k->colour = col;
     for (auto* f : { &volF, &fadA, &fadD, &fadS, &fadR }) f->colour = col;
+    fitRanges();
     auto setFader = [] (Fader& f, double v) { if (! f.isMouseButtonDown() && ! f.heldForTests) { f.setValue (v, juce::dontSendNotification); f.repaint(); } };
     setFader (volF, idx == 0 ? s.volDbA : s.volDbB);
     setKnob (width, idx == 0 ? s.widthA : s.widthB);
@@ -1249,7 +1263,7 @@ void SoundPanel::refresh()
     {
         setKnob (k1, role == 0 ? s.blStartMsA : s.blStartMsB);
         const float len = role == 0 ? s.blLenA : s.blLenB;
-        setKnob (k2, len <= 0.01f ? 4.0 : len);
+        setKnob (k2, len <= 0.01f ? lengthAll : juce::jmin (lengthAll, (double) len));
         setKnob (k3, s.keyAuto ? (role == 0 ? info.shiftA : info.shiftB) : (idx == 0 ? s.semisA : s.semisB));
         k1.note = {};
     }
@@ -1264,7 +1278,7 @@ void SoundPanel::refresh()
     else
     {
         setKnob (k1, info.bodyStartMs);   // where the body really starts: the same point its marker shows
-        setKnob (k2, s.bodyLengthS <= 0.01f ? 4.0 : s.bodyLengthS);
+        setKnob (k2, s.bodyLengthS <= 0.01f ? lengthAll : juce::jmin (lengthAll, (double) s.bodyLengthS));
         setKnob (k3, s.keyAuto ? info.bodyShift : (idx == 0 ? s.semisA : s.semisB));
         k1.note = s.bodyStartMs >= 0 ? juce::String ("set by hand") : juce::String ("auto");
     }
@@ -3161,7 +3175,7 @@ void AdvancedStrip::refresh()
     for (auto& m : sliders)
     {
         auto& f = *m.fader; f.colour = m.page < 2 ? C[cards[m.page]->soundIndex()] : C.c; f.setEnabled (m.page == 2 || ctx.proc.getSound (cards[m.page]->soundIndex()).loaded());
-        if (! f.isMouseButtonDown() && ! f.heldForTests) { if (f.getNormalisableRange().end != m.knob->getNormalisableRange().end) f.setNormalisableRange (m.knob->getNormalisableRange()); f.setValue (m.knob->getValue(), juce::dontSendNotification); } f.repaint();
+        if (! f.isMouseButtonDown() && ! f.heldForTests) { if (f.getNormalisableRange().end != m.knob->getNormalisableRange().end) { f.setNormalisableRange (m.knob->getNormalisableRange()); f.defaultValue = m.knob->defaultValue; } f.setValue (m.knob->getValue(), juce::dontSendNotification); } f.repaint();
     }
     auto share = [&] (Fader& f, int from, float part) { f.from = f.leftColour = C.a; f.to = f.rightColour = C.b; f.colour = C.c; if (! f.isMouseButtonDown() && ! f.heldForTests) f.setValue (from == 0 ? 0.0 : from == 1 ? 1.0 : (double) part, juce::dontSendNotification); f.repaint(); }; if (blend == nullptr) { share (low, s.subFrom, s.subMix); share (mids, s.midFrom, s.midMix); }
     for (auto& d : dots) { d->colour = C.c; d->repaint(); } if (shape != nullptr) shape->repaint(); repaint();

@@ -175,6 +175,8 @@ class SoundPanel final : public juce::Component, public juce::FileDragAndDropTar
     friend class AdvancedStrip;     // (its sliders move these controls)
 public:
     ArcKnob& keepKnobForTests() { return k1; }
+    ArcKnob& lengthKnobForTests() { return k2; }
+    WaveView& waveForTests() { return wave; }
     ArcKnob& startKnobForTests() { return startKnob; }
     SoundPanel (Context&, int role, bool blend = false);   // 0 = the hit / A (left), 1 = the body / B (right); blend: the BLEND tab's cards
     void refresh();
@@ -241,6 +243,8 @@ private:
     ss::Analysis hitCache;
     float autoRelCache = 0.0f;
     float envLengthMs = 1000.0f;
+    double lengthAll = 4.0;                           // the LENGTH slider's right end, "all": as long as this sound is from its start on
+    void fitRanges();                                 // START and LENGTH reach as far as the sound does
     double envStart = 0.0, envSpeed = 1.0;   // where the drawn envelope starts (samples of the file) and the sound's pitch factor
     const ss::Analysis& hitFor (const ss::Sound&, const ss::Detect&);
     bool usesHitStart() const { return role == 0 && ! blend; }

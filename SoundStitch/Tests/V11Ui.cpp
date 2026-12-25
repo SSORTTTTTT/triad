@@ -270,6 +270,20 @@ int v11UiTests()
     }
     e.setSimple (true); sync();
 
+    // ---- START and LENGTH go as far as the loaded sound does (04:52: they stopped at one second)
+    {
+        const ss::Sound had = p.getSound (1); const int modeWas = S().mode; const bool autoWas = S().keyAuto; const float semisWas = S().semisB; ss::Sound longer; longer.sampleRate = 44100; const int n = (int) (44100 * 7.5); longer.audio.setSize (2, n); for (int i = 0; i < n; ++i) { const double t = i / 44100.0; const float v = (float) (0.6 * std::sin (6.2831853 * 110 * t) * std::exp (-t * 0.25)); longer.audio.setSample (0, i, v); longer.audio.setSample (1, i, v); } longer.name = "Seven and a half seconds"; longer.analysis = ss::analyse (longer.audio, longer.sampleRate);
+        p.setSoundForTests (1, longer); p.edit ([] (ss::Settings& q) { q.mode = 1; q.blStartMsB = 0; q.blLenB = 0; q.keyAuto = false; q.semisB = 0; }); e.setSimple (false); e.showTab (1); sync(); sync(); std::vector<AdvancedStrip*> v; findAll (e, v); AdvancedStrip* strip = nullptr; for (auto* q : v) if (q->isShowing()) strip = q; check (strip != nullptr, "Blend, Advanced: the strip");
+        if (strip != nullptr)
+        {
+            strip->choose (1); strip->settleForTests(); sync(); auto* start = dynamic_cast<Fader*> (strip->controlForTests ("Start")); auto* len = dynamic_cast<Fader*> (strip->controlForTests ("Length")); const double whole = (n - longer.analysis.onset) / 44100.0;
+            check (std::abs (start->getMaximum() - (whole * 1000 - 20)) < 2, "Start reaches the end of the sound (" + juce::String (start->getMaximum(), 0) + " ms)"); check (std::abs (len->getMaximum() - whole) < 0.03 && std::abs (len->getValue() - len->getMaximum()) < 0.001, "Length too, and stands at all (" + juce::String (len->getMaximum(), 2) + " s)");
+            auto total = [&] { const auto r = p.getRenderedResult(); return r->audio.getNumSamples() / r->sampleRate; }; const double all = total();
+            start->setValue (4200.0, juce::sendNotificationSync); sync(); sync(); check (std::abs (S().blStartMsB - 4200.0f) < 1 && std::abs (len->getMaximum() - (whole - 4.2)) < 0.03, "Start at 4200 ms: what is left is " + juce::String (len->getMaximum(), 2) + " s"); check (S().blLenB == 0.0f, "and Length still means all of it");
+            check (total() < all - 3.0, "the blend is shorter now (" + juce::String (all, 2) + " -> " + juce::String (total(), 2) + " s)"); start->setValue (0.0, juce::sendNotificationSync); sync(); sync(); len->setValue (5.5, juce::sendNotificationSync); sync(); check (std::abs (S().blLenB - 5.5f) < 0.011f, "Length can be 5.5 seconds"); len->setValue (len->getMaximum(), juce::sendNotificationSync); sync(); check (S().blLenB == 0.0f, "all the way right: all");
+        }
+        p.setSoundForTests (1, had); p.edit ([=] (ss::Settings& q) { q.mode = modeWas; q.blStartMsB = 0; q.blLenB = 0; q.keyAuto = autoWas; q.semisB = semisWas; }); e.showTab (0); e.setSimple (true); sync();
+    }
     // ---- the settings: a box in front, every word does what it says
     {
         const auto keepS = soundColours(); const auto keepN = nightColours(); const auto keepP = currentColourPreset(); e.openSettingsForTests(); sync(); std::vector<SettingsOverlay*> so; findAll (e, so); check (so.size() == 1, "the settings open"); auto& st = *so.front();
