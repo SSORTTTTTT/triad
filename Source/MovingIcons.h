@@ -26,15 +26,20 @@ private:
     float axis[3] { 0.0f, 1.0f, 0.0f }, angle = 0.0f;
     double started = -100.0;
 };
-void drawDice (juce::Graphics&, juce::Rectangle<float>, const DiceRoll&, double now, juce::Colour accent, float lit);
+void drawDice (juce::Graphics&, juce::Rectangle<float>, const DiceRoll&, double now, float lit);   // black metal, white lines; lit: its lines and dots light up pink
 
 // ---- The check (its echoes rise: leave three quarters of its height free above it) and the X ------------------------------
 void drawCheck (juce::Graphics&, juce::Rectangle<float>, double t, juce::Colour, float lit);
 void drawCross (juce::Graphics&, juce::Rectangle<float>, double t, juce::Colour, float lit);
 
 // ---- Trigger and routing (the LFO page's side menu) --------------------------------------------------------------------------
-constexpr double routingPeriod = 1.1;
-void drawRouting (juce::Graphics&, juce::Rectangle<float>, double t, juce::Colour ink, juce::Colour accent);
+constexpr double routingPeriod = 0.85;
+struct RoutingIcon
+{
+    double hovered = -1.0, clicked = -1.0;   // seconds since the mouse came over it, since it opened or closed (below 0: not)
+    float open = 0.0f, lit = 0.0f;           // 0: a wave into three knobs; 1: they have become three sliders (a little past 1 while it springs)
+};
+void drawRouting (juce::Graphics&, juce::Rectangle<float>, const RoutingIcon&, juce::Colour ink, juce::Colour accent);
 
 // ---- Two colours mixing (Triad Time: Time and Volume) ----------------------------------------------------------------------
 constexpr double lensPeriod = 1.7;   // (they look as at rest at every multiple of it)
@@ -58,20 +63,22 @@ public:
     }
     void mouseEnter (const juce::MouseEvent& e) override { juce::Button::mouseEnter (e); if (isEnabled()) play(); }
     void mouseExit (const juce::MouseEvent& e) override { juce::Button::mouseExit (e); }
-    void clicked() override { play(); juce::Button::clicked(); }
+    void clicked() override { if (seconds() < 0.0 || restarts()) play(); juce::Button::clicked(); }
     void play() { if (seconds() < 0.0 || seconds() > 0.12) begun = now; started(); repaint(); }
     void frame (double time);            // (called with every frame of the screen)
+    juce::TooltipWindow* hoverText() const;   // the one its plug-in's window holds
 protected:
     virtual void started() {}
     virtual bool busy() const { return false; }
+    virtual bool restarts() const { return true; }  // a click begins its movement again (or: it just goes on)
+    virtual void step() {}                          // (at the start of every frame)
     virtual double period() const { return 1.0; }   // it can come to rest at whole multiples of this
     double seconds() const noexcept { return begun >= 0.0 ? now - begun : -1.0; }
     double now = 1.0;
     float lit = 0.0f;                    // 0..1, a tenth of a second behind the mouse
 private:
-    juce::TooltipWindow* hoverText() const;
     double begun = -1.0, overFor = 0.0;
-    bool told = false;
+    bool told = false, wasMoving = false;
     juce::VBlankAttachment frames { this, [this] (double t) { if (! filming) frame (t); } };
 };
 

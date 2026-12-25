@@ -43,21 +43,24 @@ inline void icons()
     }
     check (seen.size() == 6, "Every number comes up");
     {
-        const auto a = picture (60, 60, [&] (juce::Graphics& g) { drawDice (g, { 10, 10, 40, 40 }, roll, now, juce::Colour (0xff8b63e8), 0.0f); });
+        const auto a = picture (60, 60, [&] (juce::Graphics& g) { drawDice (g, { 10, 10, 40, 40 }, roll, now, 0.0f); });
+        const auto lit = picture (60, 60, [&] (juce::Graphics& g) { drawDice (g, { 10, 10, 40, 40 }, roll, now, 1.0f); });
+        double pinkBefore = 0, pinkLit = 0; for (int y = 0; y < 60; ++y) for (int x = 0; x < 60; ++x) { const auto p = a.getPixelAt (x, y), q = lit.getPixelAt (x, y); pinkBefore += (p.getFloatRed() - p.getFloatGreen()) * p.getFloatAlpha(); pinkLit += (q.getFloatRed() - q.getFloatGreen()) * q.getFloatAlpha(); }
+        check (pinkBefore < 1.0 && pinkLit > 60.0, "Black and white at rest, pink when lit (" + juce::String (pinkBefore, 1) + ", " + juce::String (pinkLit, 1) + ")");
         check (light (a) > 40.0, "The dice is drawn");
         for (int k = 0; k < 40; ++k)   // and stays in its room while it rolls
         {
             if (k % 20 == 0) roll.roll (now + k / 40.0);
-            const auto b = picture (60, 60, [&] (juce::Graphics& g) { drawDice (g, { 10, 10, 40, 40 }, roll, now + k / 40.0, juce::Colour (0xff8b63e8), 1.0f); });
+            const auto b = picture (60, 60, [&] (juce::Graphics& g) { drawDice (g, { 10, 10, 40, 40 }, roll, now + k / 40.0, 1.0f); });
             for (int i = 0; i < 60; ++i) check (b.getPixelAt (i, 0).getAlpha() == 0 && b.getPixelAt (i, 59).getAlpha() == 0 && b.getPixelAt (0, i).getAlpha() == 0 && b.getPixelAt (59, i).getAlpha() == 0, "...inside its room");
         }
         now += 3.0;
     }
-    for (int n = 1; n <= 6; ++n)   // the number that shows: count the white dots on the front (its lines are drawn in blue here)
+    for (int n = 1; n <= 6; ++n)   // the number that shows: count the grey dots on the front (its lines are white, its faces black)
     {
-        DiceRoll still (n, 3); const auto a = picture (240, 240, [&] (juce::Graphics& g) { drawDice (g, { 40, 40, 160, 160 }, still, 100.0, juce::Colour (0xff0000ff), 0.0f); });
+        DiceRoll still (n, 3); const auto a = picture (240, 240, [&] (juce::Graphics& g) { drawDice (g, { 40, 40, 160, 160 }, still, 100.0, 0.0f); });
         std::vector<char> done (240 * 240, 0); int dots = 0;
-        const auto white = [&] (int x, int y) { return x >= 0 && y >= 0 && x < 240 && y < 240 && ! done[(size_t) (y * 240 + x)] && a.getPixelAt (x, y).getFloatRed() * a.getPixelAt (x, y).getFloatAlpha() > 0.5f; };
+        const auto white = [&] (int x, int y) { return x >= 0 && y >= 0 && x < 240 && y < 240 && ! done[(size_t) (y * 240 + x)] && a.getPixelAt (x, y).getFloatRed() * a.getPixelAt (x, y).getFloatAlpha() > 0.21f && a.getPixelAt (x, y).getFloatRed() < 0.62f; };
         for (int y = 84; y < 215; ++y) for (int x = 40; x < 150; ++x)
         {
             if (! white (x, y)) continue;
@@ -71,7 +74,15 @@ inline void icons()
     struct Icon { const char* name; std::function<void (juce::Graphics&, double)> draw; double stops; };
     const Icon list[] { { "The check", [] (juce::Graphics& g, double t) { drawCheck (g, { 12, 40, 40, 40 }, t, juce::Colours::limegreen, 0.0f); }, 2.2 },
                         { "The X", [] (juce::Graphics& g, double t) { drawCross (g, { 12, 40, 40, 40 }, t, juce::Colours::red, 0.0f); }, 2.2 },
-                        { "The two lenses", [] (juce::Graphics& g, double t) { drawLenses (g, { 4, 42, 56, 36 }, t, juce::Colour (0xff8b63e8), juce::Colour (0xffe9794f), 0.0f); }, lensPeriod } };
+                        { "The two lenses", [] (juce::Graphics& g, double t) { drawLenses (g, { 4, 42, 56, 36 }, t, juce::Colour (0xff8b63e8), juce::Colour (0xffe9794f), 0.0f); }, lensPeriod },
+                        { "Trigger and routing", [] (juce::Graphics& g, double t) { drawRouting (g, { 8, 40, 48, 32 }, { t, -1.0, 0.0f, 0.0f }, juce::Colours::white, juce::Colours::violet); }, routingPeriod },
+                        { "Trigger and routing, open", [] (juce::Graphics& g, double t) { drawRouting (g, { 8, 40, 48, 32 }, { t, -1.0, 1.0f, 0.0f }, juce::Colours::white, juce::Colours::violet); }, routingPeriod } };
+    {
+        // Its knobs become sliders: another picture when open, all the way there without leaving its room.
+        const auto shot = [] (float open, double since) { return picture (64, 90, [&] (juce::Graphics& g) { drawRouting (g, { 8, 40, 48, 32 }, { 0.4, since, open, 1.0f }, juce::Colours::white, juce::Colours::violet); }); };
+        check (apart (shot (0.0f, -1.0), shot (1.0f, -1.0)) > 0.3 * light (shot (0.0f, -1.0)), "Open, the side menu's icon looks open");
+        for (float open = 0.0f; open <= 1.09f; open += 0.03f) { const auto im = shot (open, open * 0.4); for (int i = 0; i < 90; ++i) check (im.getPixelAt (2, i).getAlpha() == 0 && im.getPixelAt (61, i).getAlpha() == 0, "...and stays in its room on the way"); }
+    }
     for (const auto& icon : list)
     {
         const auto shot = [&] (double t) { return picture (64, 90, [&] (juce::Graphics& g) { icon.draw (g, t); }); };
@@ -86,7 +97,7 @@ inline void icons()
     }
     // What a frame costs, while one rolls (only then is it drawn again).
     const auto t0 = juce::Time::getMillisecondCounterHiRes(); roll.roll (now);
-    for (int k = 0; k < 60; ++k) picture (142, 142, [&] (juce::Graphics& g) { g.addTransform (juce::AffineTransform::scale (2.0f)); drawDice (g, { 8, 8, 56, 56 }, roll, now + k / 120.0, juce::Colours::violet, 1.0f); });
+    for (int k = 0; k < 60; ++k) picture (142, 142, [&] (juce::Graphics& g) { g.addTransform (juce::AffineTransform::scale (2.0f)); drawDice (g, { 8, 8, 56, 56 }, roll, now + k / 120.0, 1.0f); });
     const double each = (juce::Time::getMillisecondCounterHiRes() - t0) / 60.0; std::cout << "  the large dice, rolling, at twice the size: " << juce::String (each, 2) << " ms a picture" << std::endl;
     check (each < 40.0, "A rolling dice is quick to draw");
 }
@@ -191,6 +202,18 @@ inline void triadWindow()
         std::vector<GenerateDrawer*> drawers; findAll (e, drawers); GenerateDrawer* dice = nullptr; GenerateDrawer* routing = nullptr; for (auto* x : drawers) (x->getIcon() == GenerateDrawer::Icon::dice ? dice : routing) = x;
         check (dice != nullptr && routing != nullptr && dynamic_cast<triad::moving::DiceButton*> (&dice->getButton()) != nullptr, "The same dice in the LFO page");
         dice->setOpen (true, false); routing->setOpen (true, false); check (routing->isOpen() && ! dice->isOpen(), "One drawer at a time");
+        // The side menu's icon stays in sight and shows that it is open; one click opens it, the next closes it.
+        {
+            auto& icon = routing->getButton(); routing->setOpen (false, false); pump (700);
+            const auto shot = [&] { return icon.createComponentSnapshot (icon.getLocalBounds(), true, 2.0f); };
+            const auto closed = shot(); icon.onClick(); pump (900); const auto opened = shot();
+            check (routing->isOpen() && routing->isVisible() && inside (e, *routing) && icon.isVisible(), "A click opens Trigger and routing; its icon stays in sight");
+            check (! e.getLocalArea (&icon, icon.getLocalBounds()).intersects (e.getLocalArea (routing, routing->getLocalBounds())), "...beside the menu, not under it");
+            icon.onClick(); pump (900); const auto again = shot(); check (! routing->isOpen() && ! routing->isVisible() && icon.isVisible(), "The next click closes it");
+            check (apart (closed, opened) > 0.15 * light (closed) && apart (closed, again) < 0.02 * light (closed), "The icon shows whether it is open (" + juce::String (apart (closed, opened) / light (closed), 2) + ", " + juce::String (apart (closed, again) / light (closed), 3) + ")");
+            // Its hover text finds its window, also when that lies in another one, as in a DAW.
+            juce::Component host; host.setSize (1200, 900); host.addAndMakeVisible (e); check (dynamic_cast<triad::moving::MovingButton*> (&icon)->hoverText() != nullptr, "The hover text is found inside a DAW's window"); host.removeChildComponent (&e); e.addToDesktop (0);
+        }
         check (page.getEditor().gridDivision == 16 && ! page.getEditor().triplet && p.getLfoInfo (0, 0).length == 11, "As made: 1 bar and 1/16");
     }
     // ---- What a new Triad's LFOs start with; a song keeps its own ----

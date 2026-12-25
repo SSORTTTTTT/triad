@@ -52,9 +52,7 @@ public:
             g.setFont (stitch::body (14.0f, on));
             g.drawFittedText (line2, area, juce::Justification::centredLeft, 1, 0.8f);
             const auto dot = juce::Point<float> ((float) getWidth() - 12.0f, 11.0f);
-            if (active) stitch::drawGlow (g, dot, 8.0f, colour, 0.35f);
-            g.setColour (active ? colour : triad::stitch::quiet (0.22f));
-            g.fillEllipse (juce::Rectangle<float> (7.0f, 7.0f).withCentre (dot));
+            triad::ui::drawOnLight (g, dot, colour, active, false, 0.75f);
             return;
         }
         g.setColour (getToggleState() ? colour.withAlpha (0.22f) : over ? slotRowHover : slotRow);

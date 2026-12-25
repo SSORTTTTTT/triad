@@ -419,8 +419,14 @@ private:
         void paintButton (juce::Graphics&, bool over, bool down) override;
     protected:
         double period() const override;
+        bool restarts() const override { return drawer.icon != Icon::routing; }
+        void step() override;                   // Trigger and routing: the icon opens and closes with its drawer
+        bool busy() const override { return DiceButton::busy() || now - turned < 0.5; }
     private:
         GenerateDrawer& drawer;
+        bool wasOpen = false;
+        double turned = -10.0;
+        float openFrom = 0.0f, opened = 0.0f;
     };
     juce::Component* content = nullptr;
     Icon icon = Icon::dice;

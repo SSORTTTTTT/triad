@@ -471,7 +471,7 @@ int main (int argc, char** argv)
             };
             put (mouse); wait (0.4);
             glide (on (side->getButton(), 4), 0.7); wait (1.9);                                         // what the side menu does
-            click(); wait (1.1); glide (e.getLocalPoint (side, juce::Point<float> (19.0f, (float) side->getHeight() * 0.5f)), 0.5); wait (0.15); click(); wait (0.35);
+            click(); wait (1.9); click(); wait (0.7);   // its knobs become sliders, and back
             glide (on (dice->getButton(), 6), 0.8); wait (1.6);                                         // the dice rolls and says what it does
             click(); wait (0.45);
             glide (on (panel->getGenerateButton()), 0.5); wait (0.75); click(); wait (1.15); click(); wait (1.15);

@@ -169,15 +169,28 @@ Led::Led (const juce::String& tip) : Button (tip)
     setClickingTogglesState (true);
     setMouseCursor (juce::MouseCursor::PointingHandCursor);
 }
+void drawOnLight (juce::Graphics& g, juce::Point<float> centre, juce::Colour colour, bool on, bool over, float size)
+{
+    // A soft point of light (Thomas, 25 Dec: "a softer lighting look for these dots"): brightest in the middle, no rim; off, a
+    // faint grey one, smaller.
+    const float spread = (on ? 3.1f : 2.2f) * size, radius = 12.0f * size, most = on ? 0.96f : over ? 0.55f : 0.38f;
+    const auto ink = on ? colour : quiet (0.55f);
+    juce::ColourGradient light (ink.withAlpha (most), centre, ink.withAlpha (0.0f), centre.translated (radius, 0.0f), true);
+    for (int k = 1; k < 14; ++k)
+    {
+        const float u = (float) k / 14.0f, d = u * radius, end = juce::jlimit (0.0f, 1.0f, (1.0f - u) / 0.35f);
+        light.addColour (u, ink.withAlpha (most * std::exp (-d * d / (2.0f * spread * spread)) * end * end * (3.0f - 2.0f * end)));
+    }
+    g.setGradientFill (light);
+    g.fillEllipse (juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (centre));
+}
 void Led::paintButton (juce::Graphics& g, bool over, bool)
 {
     const auto light = getLocalBounds().toFloat().withSizeKeepingCentre (9.0f, 9.0f);
     if (stitchLook())   // Sound Stitch's on / off dot, with its soft light when on
     {
         const auto c = findColour (juce::TextButton::buttonOnColourId).getSaturation() > 0.25f ? findColour (juce::TextButton::buttonOnColourId) : ledColour;
-        if (getToggleState()) stitch::drawGlow (g, light.getCentre(), 10.0f, c, 0.4f);
-        g.setColour (getToggleState() ? c : quiet (over ? 0.35f : 0.22f));
-        g.fillEllipse (light.withSizeKeepingCentre (10.0f, 10.0f));
+        drawOnLight (g, light.getCentre(), c, getToggleState(), over, juce::jmin (1.0f, (float) juce::jmin (getWidth(), getHeight()) / 19.0f));
         return;
     }
     if (getToggleState())

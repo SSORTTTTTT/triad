@@ -88,9 +88,7 @@ void SlotRow::paint (juce::Graphics& g)
     const bool on = info.enabled && ! info.liveBypassed;
     const float dim = info.hasContent && on ? 1.0f : 0.5f;
     const auto dot = juce::Point<float> (17.0f, y);
-    if (info.hasContent && info.enabled) stitch::drawGlow (g, dot, 10.0f, colour, 0.4f);
-    g.setColour (info.hasContent && info.enabled ? colour : quiet (0.22f));
-    g.fillEllipse (juce::Rectangle<float> (10.0f, 10.0f).withCentre (dot));
+    triad::ui::drawOnLight (g, dot, colour, info.hasContent && info.enabled);
     // Right side, from the knob leftwards.
     const auto valueArea = juce::Rectangle<float> ((float) knob.getX() - 38.0f, 0.0f, 36.0f, h);
     g.setColour (quiet (hover ? 0.75f : 0.5f).withMultipliedAlpha (dim));

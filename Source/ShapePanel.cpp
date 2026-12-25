@@ -2357,7 +2357,7 @@ void GenerateDrawer::setOpenArea (juce::Rectangle<int> area) { openArea = area; 
 void GenerateDrawer::setOpen (bool open, bool animate)
 {
     target = open ? 1.0f : 0.0f;
-    button.setVisible (! open);   // open, the panel's own caret closes it
+    button.setVisible (! open || icon == Icon::routing);   // open, the panel's own caret closes it (the routing's icon stays in sight: it shows it is open)
     button.repaint();
     if (open) { toFront (false); if (onOpen) onOpen(); }   // (over the icons and the line it covers)
     if (! animate) { amount = target; place(); return; }
@@ -2408,6 +2408,13 @@ void GenerateDrawer::mouseMove (const juce::MouseEvent& e)
 void GenerateDrawer::mouseExit (const juce::MouseEvent&) { if (overHandle) { overHandle = false; repaint(); } }
 void GenerateDrawer::mouseUp (const juce::MouseEvent& e) { if (e.x < 8 + (int) handleWidth) setOpen (false); }
 double GenerateDrawer::Toggle::period() const { return drawer.icon == Icon::mix ? triad::moving::lensPeriod : triad::moving::routingPeriod; }
+void GenerateDrawer::Toggle::step()
+{
+    const bool open = drawer.isOpen();
+    if (open != wasOpen) { wasOpen = open; openFrom = opened; turned = now; }
+    const float t = (float) juce::jlimit (0.0, 1.0, now - turned), u = juce::jmin (1.0f, t / 0.42f) - 1.0f, v = juce::jmin (1.0f, t / 0.26f);
+    opened = open ? openFrom + (1.0f - openFrom) * (1.0f + u * u * (2.3f * u + 1.3f)) : openFrom * (1.0f - v * v * (3.0f - 2.0f * v));   // out with a little spring, straight back
+}
 void GenerateDrawer::Toggle::paintButton (juce::Graphics& g, bool over, bool down)
 {
     // The dice and a caret: pointing left (it opens that way), right while open (it closes that way).
@@ -2432,6 +2439,7 @@ void GenerateDrawer::Toggle::paintButton (juce::Graphics& g, bool over, bool dow
         triad::moving::drawLenses (g, r.withSizeKeepingCentre (juce::jmin (r.getWidth(), size * 1.6f), size), seconds(), currentPalette.timeLine, currentPalette.volumeLine, lit);
         return;
     }
-    // Trigger and routing (0.25.0): the LFO's wave running into lines that end at the knobs it moves.
-    triad::moving::drawRouting (g, r.withSizeKeepingCentre (juce::jmin (r.getWidth(), size * 1.5f), size), seconds(), triad::stitch::quiet (0.66f + 0.30f * lit), stitch::accent().brighter (0.2f * lit));
+    // Trigger and routing (0.25.0): the LFO's wave runs into three knobs, which become sliders when the drawer opens.
+    const float tall = juce::jmin (r.getWidth() / 1.5f, r.getHeight() - 2.0f);
+    triad::moving::drawRouting (g, r.withSizeKeepingCentre (tall * 1.5f, tall), { seconds(), now - turned < 1.0 ? now - turned : -1.0, opened, lit }, triad::stitch::quiet (0.72f + 0.25f * lit), stitch::accent().brighter (0.15f + 0.2f * lit));
 }

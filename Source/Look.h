@@ -16,7 +16,8 @@ private:
     Icon icon;
 };
 
-// FL-style green on/off light.
+// The light that says something is on: a soft point in its colour; off, a faint grey one. (size 1: about 10 points across.)
+void drawOnLight (juce::Graphics&, juce::Point<float> centre, juce::Colour, bool on, bool over = false, float size = 1.0f);
 class Led final : public juce::Button
 {
 public:

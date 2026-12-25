@@ -31,9 +31,7 @@ void RouteItem::paint (juce::Graphics& g)
     const float h = (float) getHeight(), y = h * 0.5f, w = (float) getWidth();
     const bool on = ! info.muted, chosen = page.getSelectedBand() == band && page.getSelectedRoute() == route, over = isMouseOver (true);
     const float dim = on ? 1.0f : 0.45f;
-    if (on) stitch::drawGlow (g, { 17.0f, y }, 10.0f, colour, 0.4f);
-    g.setColour (on ? colour : quiet (0.22f));
-    g.fillEllipse (juce::Rectangle<float> (10.0f, 10.0f).withCentre ({ 17.0f, y }));
+    triad::ui::drawOnLight (g, { 17.0f, y }, colour, on);
     const auto ink = (chosen ? colour.brighter (0.35f) : quiet (over ? 1.0f : 0.9f)).withMultipliedAlpha (dim);
     IconButton::drawIcon (g, IconButton::Icon::lfo, { 32.0f, y - 4.5f, 16.0f, 9.0f }, ink);
     g.setColour (ink);
