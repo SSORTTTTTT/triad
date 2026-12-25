@@ -463,7 +463,8 @@ int main (int argc, char** argv)
             const auto glide = [&] (juce::Point<float> to, double seconds) { const auto from = mouse; const int n = juce::jmax (1, juce::roundToInt (seconds * 60)); for (int i = 1; i <= n; ++i) { const float u = (float) i / (float) n, k = u * u * (3 - 2 * u); put (from + (to - from) * k); frame (1); } };
             const auto on = [&] (juce::Component& c, float dx = 0, float dy = 0) { return e.getLocalPoint (&c, c.getLocalBounds().toFloat().getCentre()) + juce::Point<float> (dx, dy); };
             const auto wait = [&] (double seconds) { frame (juce::roundToInt (seconds * 60)); };
-            const auto click = [&] { mockpointer::button (true); frame (5); mockpointer::button (false); frame (2); };
+            const auto nudge = [&] { const auto at = mouse; put (at + juce::Point<float> (1.0f, 0.0f)); frame (1); put (at); frame (1); };   // (Linux may keep the last mouse event until another comes)
+            const auto click = [&] { mockpointer::button (true); nudge(); frame (3); mockpointer::button (false); nudge(); };
             const auto slide = [&] (juce::Slider& f, double value, double seconds)   // take the cap and move it there
             {
                 const auto place = [&] (double v) { return e.getLocalPoint (&f, juce::Point<float> ((float) f.getPositionOfValue (v), (float) f.getHeight() * 0.5f)); };
