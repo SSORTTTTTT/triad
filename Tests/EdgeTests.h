@@ -494,7 +494,7 @@ inline void v19Tests (const juce::File& screenshots)
             require (strip != nullptr, "A band strip");
             juce::TextButton* solo = nullptr;
             for (auto* c : strip->getChildren())
-                if (auto* b = dynamic_cast<juce::TextButton*> (c); b != nullptr && (b->getButtonText() == "SOLO" || b->getButtonText() == "S")) solo = b;
+                if (auto* b = dynamic_cast<juce::TextButton*> (c); b != nullptr && (b->getButtonText() == "SOLO" || b->getButtonText() == "Solo" || b->getButtonText() == "S")) solo = b;
             require (solo != nullptr, "A SOLO button");
             solo->triggerClick();
             juce::MessageManager::getInstance()->runDispatchLoopUntil (50);

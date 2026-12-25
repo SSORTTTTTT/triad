@@ -1,4 +1,5 @@
 #include "ShapePanel.h"
+#include <map>
 #include "TimePresets.h"
 #include "Stitch/StitchWidgets.h"
 
@@ -1275,6 +1276,18 @@ bool ShapePanel::isPaletteFavourite (int index) const
     return b != nullptr && b->favourite;
 }
 ShapePanel::~ShapePanel() = default;
+namespace
+{
+// The page each folder was left on (0.23.0, Thomas: "it doesn't save what page I'm on"): kept while the DAW runs, for
+// every window (TIME's folders apart from the others), so a folder opens where it was left: after another tab, after
+// picking a pattern, after closing and opening the window.
+std::map<std::pair<bool, int>, int>& leftPages() { static std::map<std::pair<bool, int>, int> pages; return pages; }
+int pageLeftOn (bool time, int category)
+{
+    const auto it = leftPages().find ({ time, category });
+    return it == leftPages().end() ? 0 : it->second;
+}
+}
 void ShapePanel::setHost (ShapeHost* h)
 {
     const bool wasTime = timeHost();
@@ -1285,7 +1298,7 @@ void ShapePanel::setHost (ShapeHost* h)
     {
         const int wanted = timeHost() ? settings->getTimePaletteCategory (timeFolder) : settings->getPaletteCategory();
         const int category = validCategory (wanted);
-        if (category != paletteCategory) { paletteCategory = category; palettePage = 0; rebuildPalette(); }
+        if (category != paletteCategory) { paletteCategory = category; palettePage = pageLeftOn (timeHost(), category); rebuildPalette(); }
         else if (layout == Layout::browser) rebuildPalette();
     }
     else if (layout == Layout::browser)
@@ -1451,7 +1464,7 @@ void ShapePanel::setPaletteCategory (int category)
     }
     if (category == paletteCategory && ! presetButtons.empty()) return;
     paletteCategory = category;
-    palettePage = 0;
+    palettePage = search.isEmpty() ? pageLeftOn (timeHost(), category) : 0;
     if (timeHost()) settings->setTimePaletteCategory (category);
     else settings->setPaletteCategory (category);
     rebuildPalette();
@@ -1459,6 +1472,7 @@ void ShapePanel::setPaletteCategory (int category)
 void ShapePanel::setPalettePage (int page)
 {
     page = juce::jlimit (0, getNumPalettePages() - 1, page);
+    if (search.isEmpty()) leftPages()[{ timeHost(), paletteCategory }] = page;
     if (page == palettePage) return;
     palettePage = page;
     rebuildPalette();
@@ -1921,7 +1935,7 @@ void ShapePanel::setLayout (Layout l)
         pageLabel.setEditable (false, false, false);
         pageLabel.setFont (juce::FontOptions (11.0f, juce::Font::bold));
     }
-    palettePage = 0;
+    palettePage = pageLeftOn (timeHost(), paletteCategory);
     rebuildPalette();
 }
 void ShapePanel::setToolbarExtra (juce::Component* c, int width)
@@ -2075,13 +2089,16 @@ void GeneratorPanel::setSources (const std::vector<mod::Source>& list)
     sourceButtons.clear();
     for (const auto s : sources)
     {
-        auto b = std::make_unique<juce::TextButton> (mod::sourceName (s));
+        // 0.23.0 (Thomas: "for legal reasons ... let's just put set A and set B"): the sets by their place, no names.
+        const bool first = sourceButtons.empty();
+        auto b = std::make_unique<juce::TextButton> (first ? "Set A" : "Set B");
         b->setClickingTogglesState (false);
-        b->setTooltip (s == mod::Source::infiltrator ? "From your Infiltrator presets: hard gates, steps, stairs and angles (the dice as it was)"
-                       : s == mod::Source::shaperBox ? "From your ShaperBox presets: their motifs and how they repeat them (AAAB, ABAB ...)"
-                       : s == mod::Source::grossBeatTime ? "From your Gross Beat banks' time patterns: octave and reverse lines, tape stops and chops"
-                       : s == mod::Source::timePresets ? "From Triad Time's 10,000 TIME patterns; Chaos splices in parts of others"
-                                                       : "From your Gross Beat banks' volume patterns: their gates and how they repeat them");
+        b->setTooltip (juce::String (first ? "Set A: " : "Set B: ")
+                       + (s == mod::Source::infiltrator ? "hard gates, steps, stairs and angles"
+                          : s == mod::Source::shaperBox ? "motifs and how they repeat (AAAB, ABAB ...)"
+                          : s == mod::Source::grossBeatTime ? "octave and reverse lines, tape stops and chops"
+                          : s == mod::Source::timePresets ? "Triad Time's 10,000 TIME patterns; Chaos splices in parts of others"
+                                                          : "gates and how they repeat"));
         b->onClick = [this, s] { setSource (s); };
         addAndMakeVisible (*b);
         sourceButtons.push_back (std::move (b));

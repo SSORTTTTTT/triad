@@ -230,6 +230,8 @@ int TriadTime::historyNeeded() const
 }
 void TriadTime::growHistory()
 {
+    const juce::ScopedTryLock lock (historyLock);
+    if (! lock.isLocked()) return;   // being prepared or released this moment: the next tick
     if (incomingState.load (std::memory_order_acquire) == 2) { incoming.setSize (2, 0); incomingState.store (0, std::memory_order_release); }
     if (! prepared || incomingState.load (std::memory_order_acquire) != 0) return;
     const int needed = historyNeeded();
@@ -241,6 +243,7 @@ void TriadTime::growHistory()
 void TriadTime::prepareToPlay (double sampleRate, int)
 {
     historyWatch.stopTimer();
+    const juce::ScopedLock lock (historyLock);
     rate = sampleRate > 0.0 ? sampleRate : 48000.0;
     incoming.setSize (2, 0);
     incomingState.store (0);
@@ -265,6 +268,7 @@ void TriadTime::prepareToPlay (double sampleRate, int)
 void TriadTime::releaseResources()
 {
     historyWatch.stopTimer();
+    const juce::ScopedLock lock (historyLock);
     prepared = false;
     history.setSize (2, 0);   // the buffer is the big part (12 s or more): give it back while not playing
     historySize = 0;
@@ -818,7 +822,7 @@ public:
             tab->setColour (juce::TextButton::textColourOnId, inkColour);
             tab->setColour (juce::TextButton::textColourOffId, tab->getToggleState() ? inkColour : c);
         }
-        shapes.lengthTooltip = e == TriadTime::timeEnvelope ? "TIME length: one cycle of the pattern (up to 32 bars; the grid reaches one cycle back, as in ShaperBox)"
+        shapes.lengthTooltip = e == TriadTime::timeEnvelope ? "TIME length: one cycle of the pattern (up to 32 bars; the grid reaches one cycle back)"
                                                             : "VOLUME length: one cycle of the gate";
         shapes.setHost (&hostFor (e));
         refreshSlots();
@@ -901,8 +905,8 @@ private:
         const auto backdropNow = settings->getTimeBackdrop();
         menu.addItem (10, "Nothing", true, backdropNow == TriadSettings::Backdrop::off);
         menu.addItem (11, "The waveform (the sound coming in, across the pattern)", true, backdropNow == TriadSettings::Backdrop::waveform);
-        menu.addItem (12, "The spectrum (as Triad's, Pro-Q style)", true, backdropNow == TriadSettings::Backdrop::spectrum);
-        triad::ui::addThemeItems (menu, themeBase);
+        menu.addItem (12, "The spectrum (as Triad's)", true, backdropNow == TriadSettings::Backdrop::spectrum);
+        if (! triad::stitch::enabled()) triad::ui::addThemeItems (menu, themeBase);   // (Sound Stitch's look: its own colours)
         juce::Component::SafePointer<TriadTimeEditor> safe (this);
         menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&gearButton), [safe] (int choice)
         {

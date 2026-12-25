@@ -253,7 +253,7 @@ void TriadEditor::paint (juce::Graphics& g) { g.fillAll (background); }
 void TriadEditor::themeChanged()
 {
     // A new theme (chosen here, in another Triad, Triad Time or Triad Split): re-colour and redraw everything.
-    triad::stitch::applyPalette();   // (Sound Stitch's look: its colours)
+    if (triad::stitch::enabled()) triad::stitch::applyPalette();   // (Sound Stitch's look: its colours)
     look.applyTheme();
     sendLookAndFeelChange();
     repaint();
@@ -1019,9 +1019,10 @@ void TriadEditor::showGearMenu()
         for (int i = 0; i < 5; ++i) if (juce::roundToInt (scale * 100.0) == percents[i]) now = i;
         menu.addCustomItem (windowSize, std::make_unique<triad::ui::MenuChips> (sizes, now, pickedSize), nullptr, "Window size");
     }
-    menu.addSeparator();
-    menu.addSectionHeader ("COLOURS");
+    if (! triad::stitch::enabled())   // (Sound Stitch's look has its own colours: no themes)
     {
+        menu.addSeparator();
+        menu.addSectionHeader ("COLOURS");
         juce::PopupMenu themes;
         triad::ui::addThemeItems (themes, themeBase, false);
         triad::ui::addSubMenu (menu, "Theme", std::move (themes), triad::ui::themeDisplayName (triad::ui::currentTheme()));
@@ -1059,7 +1060,7 @@ void TriadEditor::showGearMenu()
         sound.addSectionHeader ("BEHIND THE GRID");
         sound.addItem (timeBackdropBase + 0, "Nothing", true, now == TriadSettings::Backdrop::off);
         sound.addItem (timeBackdropBase + 1, "The waveform (the sound coming in, across the pattern)", true, now == TriadSettings::Backdrop::waveform);
-        sound.addItem (timeBackdropBase + 2, "The spectrum (as Triad's, Pro-Q style)", true, now == TriadSettings::Backdrop::spectrum);
+        sound.addItem (timeBackdropBase + 2, "The spectrum (as Triad's)", true, now == TriadSettings::Backdrop::spectrum);
         triad::ui::addSubMenu (menu, "Behind the grid", std::move (sound), backdropName (now));
     }
     {

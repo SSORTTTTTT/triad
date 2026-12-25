@@ -126,6 +126,7 @@ private:
     std::atomic<int> incomingState { 0 };     // 0 free, 1 ready for the audio thread, 2 taken (it holds the old buffer)
     std::atomic<int> historyCapacity { 0 };
     std::atomic<double> songBpm { 120.0 }, songBeatsPerBar { 4.0 };
+    juce::CriticalSection historyLock;        // the message thread's grow against prepare / release (never the audio thread)
     int historyNeeded() const;                // samples the TIME pattern needs now (message thread)
     void growHistory();                       // message thread
     struct HistoryWatch final : public juce::Timer

@@ -1,4 +1,5 @@
 #pragma once
+#include "../Source/Stitch/StitchWidgets.h"
 #include "../Source/PluginEditor.h"
 #include "../Source/PluginCatalog.h"
 #include "../Source/Look.h"
@@ -41,8 +42,10 @@ inline void run (const juce::File& screenshots)
     require (settings->getFavouriteType (key).isEmpty(), "...and can go back to the plug-in's own type");
     settings->setFavouritesByType (byTypeBefore);
 
-    // ---- The look of menus and knobs ---------------------------------------------------------------------------------
+    // ---- The look of menus and knobs (the earlier look, which Triad Split keeps) ---------------------------------------
     {
+        const bool stitchWas = triad::stitch::enabled();
+        triad::stitch::enabled() = false;
         ui::TriadLook look;
         require (&juce::LookAndFeel::getDefaultLookAndFeel() == &look,
                  "While a Triad window is open, its look draws the menus and tooltips (no grey system menus)");
@@ -83,6 +86,29 @@ inline void run (const juce::File& screenshots)
                      && shot.getPixelAt ((int) (meter.getX() + meter.getWidth() * 0.95f), y).getRed() < 150,
                  "A knob is a box whose line meter is filled to its value (75%)");
         knob.setLookAndFeel (nullptr);
+        triad::stitch::enabled() = stitchWas;
+    }
+    // ---- Sound Stitch's menus (0.23.0): taller rows, nothing filled behind the chosen word (only the word is lit) ------
+    {
+        const bool stitchWas = triad::stitch::enabled();
+        triad::stitch::enabled() = true;
+        ui::TriadLook look;
+        const juce::PopupMenu::Options options;
+        int w = 0, h = 0, plainW = 0, plainH = 0;
+        const juce::String name ("A theme with quite a long name for this test");
+        look.getIdealPopupMenuItemSizeWithOptions (name + "   " + ui::menuSwatches ({ juce::Colours::red, juce::Colours::green, juce::Colours::blue, juce::Colours::white }),
+                                                   false, 0, w, h, options);
+        look.getIdealPopupMenuItemSizeWithOptions (name, false, 0, plainW, plainH, options);
+        require (h == 32 && w > plainW, "Sound Stitch's menus: rows 32 high, with room for a theme's colour dots");
+        juce::Image row (juce::Image::ARGB, 300, 32, true);
+        {
+            juce::Graphics g (row);
+            juce::PopupMenu::Item item ("Plum");
+            item.isTicked = true;
+            look.drawPopupMenuItemWithOptions (g, { 0, 0, 300, 32 }, false, item, options);
+        }
+        require (row.getPixelAt (200, 16).getAlpha() == 0, "...the chosen item has nothing behind it: only its word is lit");
+        triad::stitch::enabled() = stitchWas;
     }
 
     // ---- Real menus, opened inside the window (so the screenshots show them) -----------------------------------------
