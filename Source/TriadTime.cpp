@@ -922,7 +922,7 @@ private:
         juce::PopupMenu menu;
         menu.addItem (viewId, "Colours and clarity...");
         menu.addSeparator();
-        menu.addSectionHeader ("A NEW TRIAD TIME OPENS WITH");
+        menu.addSectionHeader ("WHEN YOU ADD A NEW ONE, IT OPENS WITH");
         {
             const auto start = settings->getTimeStart();
             juce::PopupMenu lengths, grids;

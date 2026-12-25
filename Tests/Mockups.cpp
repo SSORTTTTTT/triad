@@ -381,6 +381,14 @@ int main (int argc, char** argv)
         look (TriadSettings::Backdrop::spectrum, "time spectrum", false, false);
         look (TriadSettings::Backdrop::waveform, "time panel", true, false);
         look (TriadSettings::Backdrop::waveform, "slide", false, true);
+        // The gear's menu, open in the window.
+        triad::ui::menusInsideWindow = true;
+        settings->setTimeStart ({});
+        TriadTime t; std::unique_ptr<juce::AudioProcessorEditor> w (t.createEditorIfNeeded()); w->setTopLeftPosition (0, 0); w->addToDesktop (0); w->setVisible (true); w->toFront (true);
+        juce::Button* gear = nullptr; std::function<void (juce::Component&)> find = [&] (juce::Component& c) { for (auto* k : c.getChildren()) { if (auto* b = dynamic_cast<juce::Button*> (k); b != nullptr && b->getTooltip().startsWith ("Settings")) gear = b; find (*k); } }; find (*w);
+        if (gear != nullptr) { juce::MessageManager::getInstance()->runDispatchLoopUntil (300); gear->onClick(); juce::MessageManager::getInstance()->runDispatchLoopUntil (120); }
+        savePng (w->createComponentSnapshot (w->getLocalBounds(), true, 2.0f), dir.getChildFile ("time menu.png"));
+        juce::PopupMenu::dismissAllActiveMenus(); triad::ui::menusInsideWindow = false;
     }
     if (what == "knobs")   // LFOs turning the knobs of the bands (0.25.0): the real window, playing
     {
