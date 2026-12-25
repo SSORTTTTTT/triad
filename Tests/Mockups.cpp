@@ -348,6 +348,66 @@ int main (int argc, char** argv)
                 window.reset();
             }
     }
+    if (what == "hq")   // large, sharp pictures (3x) of the windows playing a full mix, and the frames of a film (2x)
+    {
+        struct Mix   // drums, a bass, wide saw chords and a lead: 120 BPM
+        {
+            double t = 0; juce::Random r { 4 }; float low = 0, soft[2] {}, phases[16] {};
+            void fill (juce::AudioBuffer<float>& x)
+            {
+                static const float roots[] { 55.0f, 43.65f, 65.41f, 49.0f };
+                for (int i = 0; i < x.getNumSamples(); ++i)
+                {
+                    t += 1.0 / 48000.0;
+                    const double beat = std::fmod (t, 0.5), eighth = std::fmod (t, 0.25), sixteenth = std::fmod (t, 0.125), back = std::fmod (t + 0.5, 1.0); const float root = roots[(int) (t / 2.0) % 4], n = r.nextFloat() * 2 - 1;
+                    low += (n - low) * 0.25f; const float duck = 1.0f - 0.65f * (float) std::exp (-beat * 9);
+                    float v = 0.8f * (float) (std::exp (-beat * 8) * std::sin (6.2832 * (46 * beat + 6 * (1 - std::exp (-beat * 35)))));
+                    v += back < 0.45 ? 0.36f * (float) std::exp (-back * 14) * (n * 0.8f + (float) std::sin (t * 1240)) : 0.0f;
+                    v += 0.12f * (n - low) * (float) std::exp (-sixteenth * (std::fmod (t, 0.25) > 0.125 ? 26 : 55));
+                    const auto saw = [&] (int k, float hz) { phases[k] += hz / 48000.0f; if (phases[k] >= 1.0f) phases[k] -= 1.0f; return phases[k] * 2 - 1; };
+                    v += 0.2f * duck * ((float) std::sin (6.2832 * phases[0]) + 0.35f * saw (0, root));
+                    float chord[2] {}; int k = 1; for (float m : { 4.0f, 4.757f, 5.993f, 8.0f }) { chord[0] += saw (k++, root * m * 1.004f); chord[1] += saw (k++, root * m * 0.996f); }
+                    const float lead = saw (10, root * (std::fmod (t, 1.0) < 0.5 ? 16.0f : 17.96f)) * (float) std::exp (-eighth * 7);
+                    for (int c = 0; c < 2; ++c) { soft[c] += (chord[c] * 0.055f * duck + lead * 0.07f - soft[c]) * 0.42f; x.setSample (c, i, juce::jlimit (-1.0f, 1.0f, 0.82f * (v + soft[c]))); }
+                }
+            }
+        };
+        juce::SharedResourcePointer<TriadSettings> settings; const auto was = triad::ui::currentTheme();
+        settings->setPitchLabels (TriadSettings::PitchLabels::always); settings->setTimeStart ({ 11, 64, false });
+        const triad::mod::Shape up { { 0.0f, 0.5f, 0.0f }, { 0.25f, 0.75f, 0.0f }, { 0.25f, 1.0f, 0.0f }, { 0.75f, 1.0f, 0.0f }, { 0.75f, 0.9375f, 0.0f }, { 1.0f, 0.9375f, 0.0f } };
+        const auto playing = [&] (TriadSettings::Backdrop b, const juce::String& name, bool film)
+        {
+            settings->setTimeBackdrop (b);
+            TriadTime t; t.setRateAndBufferSizeDetails (48000.0, 800); t.prepareToPlay (48000.0, 800); t.setShape (0, 0, up, false);
+            std::unique_ptr<juce::AudioProcessorEditor> w (t.createEditorIfNeeded()); w->setTopLeftPosition (0, 0); w->addToDesktop (0); w->setVisible (true);
+            ShapeEditor* grid = nullptr; ViewPanel* view = nullptr; std::function<void (juce::Component&)> find = [&] (juce::Component& c) { for (auto* k : c.getChildren()) { if (auto* e = dynamic_cast<ShapeEditor*> (k)) grid = e; if (auto* v = dynamic_cast<ViewPanel*> (k)) view = v; find (*k); } }; find (*w);
+            view->choose (0, 0); view->choose (1, 3);   // the violet and coral of Thomas's own
+            timeTestsHead head; t.setPlayHead (&head); juce::MidiBuffer midi; juce::AudioBuffer<float> x (2, 800); Mix mix; int shot = 0;
+            for (int k = 0; k < (film ? 600 : 214); ++k)
+            {
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (film ? 3 : 15);
+                mix.fill (x); t.processBlock (x, midi); head.at += 800;
+                if (film && k >= 240 && k < 420 && k % 10 == 0) grid->moveWave (1, false);
+                if (film && k >= 450 && k < 540 && k % 5 == 0) grid->moveWave (-1, false);
+                if (film) grid->frame (juce::Time::getMillisecondCounterHiRes() * 0.001 + k + 1.0);   // the playhead where the sound is, however slow the filming
+                if (film && k >= 120) { juce::FileOutputStream out (dir.getChildFile (name + juce::String (shot++).paddedLeft ('0', 4) + ".jpg")); juce::JPEGImageFormat jpeg; jpeg.setQuality (0.97f); jpeg.writeImageToStream (w->createComponentSnapshot (w->getLocalBounds(), true, 2.0f), out); }
+            }
+            if (! film) savePng (w->createComponentSnapshot (w->getLocalBounds(), true, 3.0f), dir.getChildFile (name + ".png"));
+            t.setPlayHead (nullptr);
+        };
+        playing (TriadSettings::Backdrop::waveform, "HQ Triad Time waveform", false);
+        playing (TriadSettings::Backdrop::spectrum, "HQ Triad Time spectrum", false);
+        playing (TriadSettings::Backdrop::waveform, "hqfilm", true);
+        {
+            TriadProcessor p; p.prepareToPlay (48000.0, 800); TriadEditor e (p); e.setTopLeftPosition (0, 0); e.addToDesktop (0); e.setVisible (true);
+            const std::vector<std::vector<juce::String>> names { { "Saturation", "Compressor" }, { "Distortion", "Reverb", "Filter" }, { "Chorus", "Delay" } };
+            for (int b = 0; b < 3; ++b) for (int k = 0; k < (int) names[(size_t) b].size(); ++k) { if (k > 0) p.addSlot (b); p.loadEffect (b, k, StitchFx::makeDescription (names[(size_t) b][(size_t) k]), false); p.setSlotMix (b, k, 60.0f); }
+            timeTestsHead head; p.setPlayHead (&head); juce::MidiBuffer midi; juce::AudioBuffer<float> x (2, 800); Mix mix;
+            for (int k = 0; k < 214; ++k) { mix.fill (x); p.processBlock (x, midi); head.at += 800; juce::MessageManager::getInstance()->runDispatchLoopUntil (14); }
+            savePng (e.createComponentSnapshot (e.getLocalBounds(), true, 3.0f), dir.getChildFile ("HQ Triad bands.png")); p.setPlayHead (nullptr);
+        }
+        triad::ui::applyTheme (was, true);
+    }
     if (what == "time25")   // Triad Time 0.25.0: the larger grid with sound behind it, the arrows, the clarity panel
     {
         juce::SharedResourcePointer<TriadSettings> settings;
