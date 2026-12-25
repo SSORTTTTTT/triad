@@ -765,6 +765,12 @@ public:
         addAndMakeVisible (shapes.getBrowser());
         generator.setTarget (&shapes.getEditor());
         addAndMakeVisible (generator);
+        if (GenerateDrawer::enabled)   // (0.23.0 mock-up: Generate in a drawer, the presets 7 across)
+        {
+            drawer.setContent (generator);
+            addChildComponent (drawer);
+            addAndMakeVisible (drawer.getButton());
+        }
         struct KnobSetup { juce::Slider* knob; juce::RangedAudioParameter* parameter; juce::Colour colour; bool ms; const char* tip; };
         for (const auto& k : { KnobSetup { &timeMixKnob, processor.timeMix, timeColour, false, "Time mix: 0% = the dry sound, 100% = what the TIME envelope plays" },
                                KnobSetup { &volumeMixKnob, processor.volumeMix, volumeColour, false, "Volume mix: how much of the VOLUME gate is applied" },
@@ -969,6 +975,17 @@ private:
         shapes.setBounds (r.removeFromTop (shapesHeightFor (r.getWidth())));
         r.removeFromTop (12);
         auto bottom = r.removeFromTop (bottomRowHeight);
+        if (GenerateDrawer::enabled)
+        {
+            // The presets across the whole width, 7 to a row; Generate slides in over their right end.
+            shapes.getBrowser().setBounds (bottom);
+            shapes.setBrowserColumns (7, 46);
+            drawer.getButton().setBounds (bottom.getRight() - 14 - 40, bottom.getY() + 12, 40, 34);
+            drawer.setOpenArea (bottom.removeFromRight (300));
+            drawer.toFront (false);
+            drawer.getButton().toFront (false);
+            return;
+        }
         generator.setBounds (bottom.removeFromRight (270));
         bottom.removeFromRight (12);
         shapes.getBrowser().setBounds (bottom);
@@ -1068,6 +1085,7 @@ private:
     // Sound Stitch's look, on before any part is made (the shape panel's search field reads it as it is built).
     const bool stitchLook = [] { triad::stitch::enabled() = true; triad::stitch::applyPalette(); return true; }();
     triad::ui::TriadLook look;
+    GenerateDrawer drawer;
     int envelope = TriadTime::timeEnvelope;
     int shown[2] { -1, -1 };
     EnvelopeHost timeHost { processor, TriadTime::timeEnvelope }, volumeHost { processor, TriadTime::volumeEnvelope };

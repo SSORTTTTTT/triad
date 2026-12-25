@@ -1956,6 +1956,7 @@ void ShapePanel::layoutBrowser()
     if (browser == nullptr || layout != Layout::browser) return;
     auto r = browser->getLocalBounds().reduced (14, 12);
     auto top = r.removeFromTop (34);
+    top.removeFromRight (browserTopInset);
     categoryButton.setBounds (top.removeFromLeft (juce::jmin (220, top.getWidth() / 4)));
     top.removeFromLeft (10);
     favouritesButton.setBounds (top.removeFromLeft (140));
@@ -1969,10 +1970,19 @@ void ShapePanel::layoutBrowser()
     searchBox.setBounds (top.withWidth (juce::jmin (340, top.getWidth())));
     r.removeFromTop (12);
     paletteArea = r;
-    constexpr int columns = 5, gap = 12;
+    const int columns = juce::jmax (1, browserColumns), gap = 12;
     const int w = (r.getWidth() - gap * (columns - 1)) / columns, h = (r.getHeight() - gap) / 2;
     for (int i = 0; i < (int) presetButtons.size(); ++i)
         presetButtons[(size_t) i]->setBounds (r.getX() + (i % columns) * (w + gap), r.getY() + (i / columns) * (h + gap), w, h);
+}
+void ShapePanel::setBrowserColumns (int columns, int topRightInset)
+{
+    columns = juce::jlimit (3, 9, columns);
+    if (columns == browserColumns && topRightInset == browserTopInset) return;
+    const bool rebuild = columns != browserColumns;
+    browserColumns = columns;
+    browserTopInset = topRightInset;
+    if (rebuild) rebuildPalette(); else layoutBrowser();
 }
 void ShapePanel::setSearch (const juce::String& text)
 {
@@ -2235,11 +2245,14 @@ void GeneratorPanel::resized()
 }
 void GeneratorPanel::paint (juce::Graphics& g)
 {
-    g.setColour (panel);
-    g.fillRoundedRectangle (getLocalBounds().toFloat(), 7.0f);
+    const bool stitchLook = triad::stitch::enabled();
+    if (! stitchLook)   // (Sound Stitch's look: no box behind controls)
+    {
+        g.setColour (panel);
+        g.fillRoundedRectangle (getLocalBounds().toFloat(), 7.0f);
+    }
     auto gen = getLocalBounds().reduced (12, 10);
     auto top = gen.removeFromTop (18);
-    const bool stitchLook = triad::stitch::enabled();
     g.setColour (stitchLook ? triad::stitch::quiet (0.85f) : accent);
     g.setFont (stitchLook ? stitch::light (16.0f) : juce::Font (juce::FontOptions (12.0f, juce::Font::bold)));
     g.drawText (stitchLook ? "Generate" : "GENERATE", top.expanded (0, 2), juce::Justification::centredLeft, false);
@@ -2257,4 +2270,84 @@ void GeneratorPanel::paint (juce::Graphics& g)
         g.setColour (textColour);
         g.drawText (juce::String (juce::roundToInt (row.second->getValue())) + "%", line.removeFromRight (36), juce::Justification::centredRight);
     }
+}
+
+// ---- Generate in a drawer (0.23.0 mock-up) ---------------------------------------------------------------------------
+GenerateDrawer::GenerateDrawer()
+{
+    setInterceptsMouseClicks (true, true);
+    button.onClick = [this] { setOpen (! isOpen()); };
+    setVisible (false);
+}
+void GenerateDrawer::setContent (juce::Component& c)
+{
+    content = &c;
+    addAndMakeVisible (c);
+    resized();
+}
+void GenerateDrawer::setOpenArea (juce::Rectangle<int> area) { openArea = area; place(); }
+void GenerateDrawer::setOpen (bool open, bool animate)
+{
+    target = open ? 1.0f : 0.0f;
+    button.setVisible (! open);   // open, the panel's own caret closes it
+    button.repaint();
+    if (! animate) { amount = target; place(); return; }
+    startTimerHz (60);
+}
+void GenerateDrawer::timerCallback()
+{
+    const float step = 1.0f / 13.0f;   // about a fifth of a second
+    amount = target > amount ? juce::jmin (target, amount + step) : juce::jmax (target, amount - step);
+    place();
+    if (std::abs (amount - target) < 1.0e-4f) stopTimer();
+}
+void GenerateDrawer::place()
+{
+    // In from the right, eased; out of sight (and clicks) when closed.
+    const float t = amount * amount * (3.0f - 2.0f * amount);
+    const int hidden = openArea.getWidth() + 24;
+    setBounds (openArea.translated (juce::roundToInt ((1.0f - t) * (float) hidden), 0));
+    setVisible (amount > 0.001f);
+}
+void GenerateDrawer::paint (juce::Graphics& g)
+{
+    // Sound Stitch's menu card: dark, round, no edge; a soft shadow to the left over the presets; down its left side a
+    // caret pointing back the way it came (a click there slides it away).
+    const auto r = getLocalBounds().toFloat();
+    g.setGradientFill (juce::ColourGradient (juce::Colours::black.withAlpha (0.0f), 0.0f, 0.0f, juce::Colours::black.withAlpha (0.6f), 10.0f, 0.0f, false));
+    g.fillRect (r.withWidth (10.0f));
+    g.setColour (stitch::menuBack());
+    g.fillRoundedRectangle (r.withTrimmedLeft (8.0f), stitch::displayCorner);
+    const float cx = 8.0f + handleWidth * 0.5f, cy = r.getCentreY();
+    juce::Path caret;
+    caret.startNewSubPath (cx - 3.0f, cy - 6.0f); caret.lineTo (cx + 3.0f, cy); caret.lineTo (cx - 3.0f, cy + 6.0f);
+    g.setColour (triad::stitch::quiet (overHandle ? 0.97f : 0.5f));
+    g.strokePath (caret, juce::PathStrokeType (1.7f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+}
+void GenerateDrawer::resized()
+{
+    if (content != nullptr) content->setBounds (getLocalBounds().withTrimmedLeft (8 + (int) handleWidth).reduced (4, 6));
+}
+void GenerateDrawer::mouseMove (const juce::MouseEvent& e)
+{
+    const bool over = e.x < 8 + (int) handleWidth;
+    if (over != overHandle) { overHandle = over; repaint(); }
+}
+void GenerateDrawer::mouseExit (const juce::MouseEvent&) { if (overHandle) { overHandle = false; repaint(); } }
+void GenerateDrawer::mouseUp (const juce::MouseEvent& e) { if (e.x < 8 + (int) handleWidth) setOpen (false); }
+void GenerateDrawer::Toggle::paintButton (juce::Graphics& g, bool over, bool down)
+{
+    // The dice and a caret: pointing left (it opens that way), right while open (it closes that way).
+    const bool open = drawer.isOpen();
+    const auto ink = open ? stitch::accent() : over || down ? triad::stitch::quiet (0.97f) : triad::stitch::quiet (0.62f);
+    auto r = getLocalBounds().toFloat().reduced (2.0f);
+    const auto caretArea = r.removeFromLeft (10.0f);
+    const float cx = caretArea.getCentreX(), cy = caretArea.getCentreY();
+    juce::Path caret;
+    if (open) { caret.startNewSubPath (cx - 2.5f, cy - 5.0f); caret.lineTo (cx + 2.5f, cy); caret.lineTo (cx - 2.5f, cy + 5.0f); }
+    else      { caret.startNewSubPath (cx + 2.5f, cy - 5.0f); caret.lineTo (cx - 2.5f, cy); caret.lineTo (cx + 2.5f, cy + 5.0f); }
+    g.setColour (ink);
+    g.strokePath (caret, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    const float size = juce::jmin (r.getWidth(), r.getHeight()) - 6.0f;
+    triad::ui::IconButton::drawIcon (g, triad::ui::IconButton::Icon::dice, r.withSizeKeepingCentre (size, size), ink);
 }

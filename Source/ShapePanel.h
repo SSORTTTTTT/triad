@@ -210,7 +210,10 @@ public:
     Layout getLayout() const noexcept { return layout; }
     juce::Component& getBrowser();
     static constexpr int browserPageSize = 10, browserToolbarHeight = 52;
-    int pageSize() const noexcept { return layout == Layout::browser ? browserPageSize : paletteSize; }
+    int pageSize() const noexcept { return layout == Layout::browser ? browserColumns * 2 : paletteSize; }
+    // 0.23.0 mock-up (Generate in a drawer): the browser's tiles across (5; 7 with the whole width) and room at the right
+    // of its top row for the drawer's button.
+    void setBrowserColumns (int columns, int topRightInset);
     void setToolbarExtra (juce::Component*, int width);   // the window's own controls in the toolbar, right of SAVE
     void setGridInsetRight (int width);                    // room beside the grid for the window's own panel (LFO: ROUTING)
     // The browser's search: the shapes whose names have every word typed (from every folder and USER); "" = the folder.
@@ -278,6 +281,7 @@ private:
     triad::ui::IconButton prevPage { triad::ui::IconButton::Icon::left, "Previous page" },
                           nextPage { triad::ui::IconButton::Icon::right, "Next page" };
     juce::Label pageLabel;
+    int browserColumns = 5, browserTopInset = 0;
     juce::Rectangle<int> paletteArea;
     juce::SharedResourcePointer<TriadSettings> settings;
     // 0.16.1: the browser layout
@@ -349,4 +353,41 @@ private:
     juce::Random random;
     juce::StringArray recentShapes;
     juce::SharedResourcePointer<TriadSettings> settings;
+};
+
+// Generate out of the way (0.23.0 mock-up, Thomas: "it doesn't need to be there the whole time ... you press like a caret
+// ... it slides over top ... and you can just slide it back"): a small dice with a caret beside the presets' pages; a
+// click slides the generator in over the presets' right end, another (or the caret on the panel) slides it back.
+class GenerateDrawer final : public juce::Component, private juce::Timer
+{
+public:
+    static inline bool enabled = false;   // the mock-up; on once Thomas says OK
+    GenerateDrawer();
+    void setContent (juce::Component&);
+    juce::Button& getButton() noexcept { return button; }
+    void setOpenArea (juce::Rectangle<int>);   // where it sits when open, in its parent
+    void setOpen (bool open, bool animate = true);
+    bool isOpen() const noexcept { return target > 0.5f; }
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+private:
+    static constexpr float handleWidth = 22.0f;
+    bool overHandle = false;
+    void timerCallback() override;
+    void place();
+    class Toggle final : public juce::Button
+    {
+    public:
+        explicit Toggle (GenerateDrawer& d) : Button ("Generate"), drawer (d) { setTooltip ("Generate: a new shape in a style you choose"); }
+        void paintButton (juce::Graphics&, bool over, bool down) override;
+    private:
+        GenerateDrawer& drawer;
+    };
+    juce::Component* content = nullptr;
+    Toggle button { *this };
+    juce::Rectangle<int> openArea;
+    float amount = 0.0f, target = 0.0f;
 };

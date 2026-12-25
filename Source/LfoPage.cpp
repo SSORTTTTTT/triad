@@ -628,6 +628,12 @@ LfoPage::LfoPage (TriadProcessor& p) : processor (p)
     generator.setTarget (&shapes.getEditor());
     generator.setSources ({ triad::mod::Source::infiltrator, triad::mod::Source::shaperBox });   // each trained on its own set
     addAndMakeVisible (generator);
+    if (GenerateDrawer::enabled)   // (0.23.0 mock-up: Generate in a drawer, the presets 7 across)
+    {
+        drawer.setContent (generator);
+        addChildComponent (drawer);
+        addAndMakeVisible (drawer.getButton());
+    }
     addRouteButton.setTooltip ("Send this LFO to another knob in this band: a mix, the band's volume, or a knob inside one of its effects "
                                "(from the list, or LEARN: move the knob in the effect's window)");
     addRouteButton.onClick = [this]
@@ -1042,9 +1048,22 @@ void LfoPage::resized()
     r.removeFromTop (8);
     generatorArea = r.removeFromBottom (GeneratorPanel::preferredHeight);
     r.removeFromBottom (12);
-    generator.setBounds (generatorArea.removeFromRight (270));
-    generatorArea.removeFromRight (12);
-    shapes.getBrowser().setBounds (generatorArea);
+    if (GenerateDrawer::enabled)
+    {
+        auto bottom = generatorArea;
+        shapes.getBrowser().setBounds (bottom);
+        shapes.setBrowserColumns (7, 46);
+        drawer.getButton().setBounds (bottom.getRight() - 14 - 40, bottom.getY() + 12, 40, 34);
+        drawer.setOpenArea (bottom.removeFromRight (300));
+        drawer.toFront (false);
+        drawer.getButton().toFront (false);
+    }
+    else
+    {
+        generator.setBounds (generatorArea.removeFromRight (270));
+        generatorArea.removeFromRight (12);
+        shapes.getBrowser().setBounds (generatorArea);
+    }
     shapes.setGridInsetRight (routingWidth);
     shapes.setBounds (r);
     // ROUTING from just under TRIGGER (0.22.0, Thomas's option A), down to the toolbar.

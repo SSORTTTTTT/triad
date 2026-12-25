@@ -97,6 +97,10 @@ public:
     // is right now shows behind them, smaller, see-through, its slopes dotted, and the spectrum is lit in its colour
     // where it is now (the rest dimmed, as with SOLO), with a dot on the range lane. Set by the editor (TriadSettings).
     static inline bool ghostMovement = true;
+    // Sound Stitch's splitter picture (0.23.0 mock-up, Thomas: "the splitter area looks better in the new one ... maybe
+    // just the peaks aren't tall enough"): each band's share of the sound in its colour, taller, the bands' curves
+    // outlined, dashed dividers with a white dot below and the frequency on a dark tag. Off until he says OK.
+    static inline bool splitterStyle = false;
     float xForFrequency (float) const;
     float frequencyForX (float) const;
     juce::Rectangle<float> plotBounds() const;
@@ -223,6 +227,7 @@ private:
     uint32_t lastWriteIndex = 0;
     bool spectrumVisible = false;
     juce::Path spectrumLine, spectrumFill;
+    std::vector<float> spectrumXs, spectrumLevels;   // (splitter style) where, and how loud from 0 to 1, along the plot
     std::vector<juce::Path> curveFills, curveLines;
     std::vector<float> curveKey;
     friend class Handle;

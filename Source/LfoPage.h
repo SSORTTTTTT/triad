@@ -154,6 +154,7 @@ private:
     juce::SharedResourcePointer<TriadSettings> settings;
     ShapePanel shapes;
     GeneratorPanel generator;
+    GenerateDrawer drawer;   // (0.23.0 mock-up)
     std::vector<std::unique_ptr<triad::ui::RouteRow>> routeRows;
     juce::TextButton addRouteButton { "+ ROUTE TO..." }, removeLfoButton { "REMOVE LFO" }, learnButton { "LEARN" };
     juce::Viewport routeView;      // the ROUTING cards, scrolling (0.16.1)

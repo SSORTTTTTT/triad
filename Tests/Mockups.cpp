@@ -484,6 +484,114 @@ int main (int argc, char** argv)
             if (auto* row = band3->getRow (0)) { f.glide (w.at (*row, { 80.0f, (float) row->getHeight() * 0.5f }), 16); f.frame (3); f.click(); f.frame (14); }
         f.save();
     }
+    if (what == "splitter" || what == "filmsplitter")
+    {
+        // Triad's bands with Sound Stitch's splitter picture (Thomas, 25 Dec: "I would like a PNG mockup of the way the
+        // splitter looks in SoundStitch ... maybe just the peaks aren't tall enough").
+        triad::ui::menusInsideWindow = true;
+        CrossoverDisplay::splitterStyle = true;
+        BandStrip::stitchVariant = 1;
+        Window w;
+        w.fakeNames = true;
+        for (int i = 0; i < 20; ++i) { w.advance (0.05); w.e->refreshNow(); pump (30); }
+        if (what == "splitter") savePng (w.shot(), dir.getChildFile ("6 Bands - Sound Stitch splitter.png"));
+        else
+        {
+            Film f (w, dir, "6 Bands - Sound Stitch splitter");
+            auto& display = w.e->getDisplay();
+            auto floorDot = [&] (int j)
+            {
+                auto* h = display.getHandle (j);
+                return w.at (*h, { (float) h->getWidth() * 0.5f, display.plotBounds().getBottom() - 1.0f - (float) h->getY() });
+            };
+            auto slopeDot = [&] (int j)
+            {
+                auto* h = display.getHandle (j);
+                return w.at (*h, { (float) h->getWidth() * 0.5f, display.slopeY (w.p.getCrossoverSlope (j)) - (float) h->getY() });
+            };
+            f.frame (14);                                                                        // the sound moves through the bands
+            f.glide (floorDot (0), 16); f.frame (4);                                             // the dot grows under the mouse
+            f.drag (floorDot (0) + juce::Point<float> (-70.0f, 0.0f), 22); f.frame (8);          // band 1 narrower: its share of the sound follows
+            f.drag (floorDot (0) + juce::Point<float> (50.0f, 0.0f), 18); f.frame (8);
+            f.glide (slopeDot (1), 16); f.frame (4);
+            f.drag (slopeDot (1) + juce::Point<float> (0.0f, 70.0f), 20); f.frame (10);          // the slope ring down: a harder cut, the curves steeper
+            f.still ("6a Bands - Sound Stitch splitter, a hard cut.png");
+            f.drag (slopeDot (1) + juce::Point<float> (0.0f, -60.0f), 18); f.frame (10);         // up: softer, the bands overlap
+            f.glide (floorDot (1), 14); f.frame (3);
+            f.drag (floorDot (1) + juce::Point<float> (-80.0f, 0.0f), 20); f.frame (12);
+            f.glide ({ 500.0f, 420.0f }, 14); f.frame (10);
+            f.save();
+        }
+        CrossoverDisplay::splitterStyle = false;
+    }
+    if (what == "drawer" || what == "filmdrawer")
+    {
+        // Generate in a drawer (Thomas, 25 Dec: "a little generate button ... it slides over top ... and you can just slide
+        // it back"), the presets 7 across: Triad Time, then Triad's LFO page.
+        triad::ui::menusInsideWindow = true;
+        GenerateDrawer::enabled = true;
+        {
+            TimeWindow w;
+            for (int i = 0; i < 6; ++i) pump (40);
+            auto* drawer = findIn<GenerateDrawer> (*w.e, [] (GenerateDrawer&) { return true; });
+            if (what == "drawer")
+            {
+                savePng (w.shot(), dir.getChildFile ("7 Triad Time - Generate closed.png"));
+                if (drawer != nullptr) { drawer->setOpen (true, false); pump (60); }
+                savePng (w.shot(), dir.getChildFile ("7a Triad Time - Generate open.png"));
+            }
+            else if (drawer != nullptr)
+            {
+                Film f (w, dir, "7 Triad Time - Generate drawer");
+                auto& toggle = drawer->getButton();
+                f.frame (8);
+                f.glide (w.centre (toggle), 16); f.frame (4);
+                f.click(); f.frame (16);                                                  // slides in over the presets
+                if (auto* dice = findIn<juce::Button> (*w.e, [] (juce::Button& b) { return b.getName() == "New shape" && b.isShowing(); }))
+                {
+                    f.glide (w.centre (*dice), 14); f.frame (3);
+                    f.click(); f.frame (10);                                              // a new pattern on the grid
+                    f.click(); f.frame (10);
+                }
+                f.glide (w.at (*drawer, { 19.0f, (float) drawer->getHeight() * 0.5f }), 14); f.frame (4);   // the caret on its left side
+                f.click(); f.frame (16);                                                  // and back out of the way
+                f.glide ({ 700.0f, 560.0f }, 14); f.frame (8);
+                f.save();
+            }
+        }
+        {
+            Window w;
+            w.fakeNames = true;
+            w.e->setTab (TriadEditor::Tab::lfo);
+            w.e->getLfoPage().select (0, w.p.getSlotLfo (0, 2));
+            for (int i = 0; i < 6; ++i) { w.e->refreshNow(); pump (40); }
+            auto* drawer = findIn<GenerateDrawer> (*w.e, [] (GenerateDrawer&) { return true; });
+            if (what == "drawer")
+            {
+                savePng (w.shot(), dir.getChildFile ("8 LFO - Generate closed.png"));
+                if (drawer != nullptr) { drawer->setOpen (true, false); pump (60); }
+                savePng (w.shot(), dir.getChildFile ("8a LFO - Generate open.png"));
+            }
+            else if (drawer != nullptr)
+            {
+                Film f (w, dir, "8 LFO - Generate drawer");
+                auto& toggle = drawer->getButton();
+                f.frame (8);
+                f.glide (w.centre (toggle), 16); f.frame (4);
+                f.click(); f.frame (16);
+                if (auto* dice = findIn<juce::Button> (*w.e, [] (juce::Button& b) { return b.getName() == "New shape" && b.isShowing(); }))
+                {
+                    f.glide (w.centre (*dice), 14); f.frame (3);
+                    f.click(); f.frame (12);
+                }
+                f.glide (w.at (*drawer, { 19.0f, (float) drawer->getHeight() * 0.5f }), 14); f.frame (4);   // the caret on its left side
+                f.click(); f.frame (16);
+                f.glide ({ 700.0f, 560.0f }, 14); f.frame (8);
+                f.save();
+            }
+        }
+        GenerateDrawer::enabled = false;
+    }
     if (what == "lfo" || what == "all")
     {
         Window w;
