@@ -2,7 +2,7 @@
 #define ROOMS13_LIB
 #include "v13rooms2.cpp"
 // (everything above stands in the open namespaces of v13rooms2.cpp)
-d tri3(d v) { return 2 * abs (fr (v) - .5); }
+[[maybe_unused]] d tri3(d v) { return 2 * abs (fr (v) - .5); }
 // ============ PLATE, his pick: flat over the water, close; SIZE pulls the eye back and the sheet swings down until it hangs there ============
 void p190()
 {
@@ -91,6 +91,7 @@ void x218() { const d st = big (17, 40); pix ([=] (d x, d y) { const d gx = x / 
 void x219() { pix ([] (d x, d y) { return room (x, y, .55 * bright()); }); struct Sg { P a, b; d z, g, w; }; std::vector<Sg> v; const d s0 = big (.62, 1.18), a1 = t * .16 + .35 * boing (3.8), a2 = .9 + .25 * sin (t * .21); P last; d lz = 0; const int n = 900; for (int i = 0; i <= n; ++i) { const d u = TAU * i / n, r = 34 + (13 + 7 * boing (5.4)) * cos (3 * u); d X = r * cos (2 * u), Y = r * sin (2 * u), Z = 15 * sin (3 * u); const d X1 = X * cos (a1) - Z * sin (a1), Z1 = X * sin (a1) + Z * cos (a1), Y1 = Y * cos (a2) - Z1 * sin (a2), Z2 = Y * sin (a2) + Z1 * cos (a2), k = s0 * 1.05 / (1 - Z2 / 210); const P z = pt (X1 * k * 1.15, Y1 * k - 4); if (i) { const d run = gau (abs (fr (i / (d) n - t * .09) - .5) - .5, mix (.03, .12, K.decay)) + .7 * gau (abs (fr (i / (d) n + t * .06 + .4) - .5) - .5, .03); v.push_back ({ last, z, (Z2 + lz) / 2, lit() * (.22 + .30 * cl (.5 + Z2 / 70) + .9 * run), 3.4 * k }); } last = z; lz = Z2; } std::sort (v.begin(), v.end(), [] (const Sg& p1, const Sg& p2) { return p1.z < p2.z; }); for (auto& q : v) { auto one = [&] (d w, d up, juce::Colour c) { juce::Path l; const d ex = q.b.x - q.a.x, ey = q.b.y - q.a.y; l.startNewSubPath (pt (q.a.x - ex * .4, q.a.y - ey * .4 - up)); l.lineTo (pt (q.b.x + ex * .4, q.b.y + ey * .4 - up)); G->setColour (c); G->strokePath (l, juce::PathStrokeType ((float) w, juce::PathStrokeType::mitered, juce::PathStrokeType::butt)); }; one (q.w + 1.3, 0, ink.withAlpha (.8f)); one (q.w, 0, shade (cl (q.g * .6, .04, .8))); one (q.w * .5, q.w * .14, shade (cl (q.g, .04, 1.1))); one (q.w * .2, q.w * .22, shade (cl (q.g * 1.5, 0, 1.7) * mix (1, .55, K.damp))); } }
 void x220() { const d s0 = big (.6, 1.25); pix ([=] (d x, d y) { d v = .02 + .05 * bright() * gau (hypot (x * .6, y), 60); for (int k = 0; k < 9; ++k) { const d tl = t - .30 * k * mix (.35, 1.7, K.decay), cx = 62 * sin (tl * .42) * mn (1.3, .5 + .5 * amp()), cy = -4 + 18 * sin (tl * .61 + 1), a1 = tl * .35, X = (x - cx) / s0, Y = (y - cy) / s0, Xx = X * cos (a1) - Y * sin (a1), Yy = X * sin (a1) + Y * cos (a1), e = mn (24 - abs (Xx + 5 * sin (Yy * .12 + tl)), 17 - abs (Yy)); const d w = exp (-k * mix (.75, .22, K.decay)); if (k == 0) v += inner (Xx, Yy) * sm ((e + soft() * .5) / soft()); else v += w * lit (.08 * k) * (.75 * gau (e, mix (1.0, 3.5, K.damp)) + .09 * sm (e / 6)); } return v; }); }
 
+#ifndef ROOMS13_LIB3
 struct Look3 { int no; const char* name; void (*f)(); };
 const Look3 springs3[] { { 191, "A blob", g191 }, { 192, "A splash", g192 }, { 193, "A window, bent", g193 }, { 194, "Twisted", g194 }, { 195, "In slices, each swings on its own", g195 }, { 196, "Two, pulled apart", g196 }, { 197, "A strange plate in the light", g197 }, { 198, "A splash on the floor, and its light on the wall", g198 }, { 199, "Pieces of a mirror", g199 }, { 200, "A ring", g200 } };
 const Look3 cabs3[] { { 201, "One speaker, close", c201 }, { 202, "Four speakers in a cabinet", c202 }, { 203, "Behind the cloth", c203 }, { 204, "A small cabinet in the light", c204 }, { 205, "An old radio", c205 }, { 206, "Looking into a horn", c206 }, { 207, "Glowing tubes", c207 }, { 208, "From the side, pushing air", c208 }, { 209, "A telephone's holes", c209 }, { 210, "A wall of speakers", c210 } };
@@ -126,3 +127,4 @@ int rooms13c (const juce::File& out, const juce::String& what)
     return 0;
 }
 }
+#endif
