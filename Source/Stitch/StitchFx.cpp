@@ -350,7 +350,7 @@ public:
         columns = knobCount <= 4 ? 2 : 3; if (picture == nullptr) columns = juce::jmax (1, knobCount);
         if (knobCount == 0) columns = 0;
         const int rows = columns > 0 ? (knobCount + columns - 1) / columns : 0;
-        setSize (picture == nullptr ? 2 * margin + columns * cell + 130 : 820, juce::jmax (picture == nullptr ? 0 : 400, top + rows * row - 16 + (toggles > 0 ? 34 : 0) + margin));
+        setSize (picture == nullptr ? 2 * margin + columns * cell - 20 : 820, juce::jmax (picture == nullptr ? 0 : 400, top + rows * row - 16 + (toggles > 0 ? 34 : 0) + margin));
         refresh();
         startTimerHz (30);
     }

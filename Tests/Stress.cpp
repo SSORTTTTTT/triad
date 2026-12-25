@@ -464,7 +464,7 @@ Pool buildRealPool (const juce::File& scanner)
     }
     for (const auto& r : rejected) say ("  NOT LOADED  " + r);
     // Triad's built-in effect too (the installed Triad Time plug-in, when there is one, is listed above as any other).
-    pool.effects.push_back (TriadTime::makeDescription());
+    for (const auto& d : TriadBuiltInFormat::effects()) pool.effects.push_back (d);
     pool.names.add ("Triad Time (built in)");
     require (! pool.effects.empty(), "At least one effect installed");
     say ("Effect pool: " + juce::String ((int) pool.effects.size()) + " effects from this computer");
@@ -508,7 +508,7 @@ Pool buildPool (const juce::File& effectFile, const juce::File& scanner)
    #else
     juce::ignoreUnused (scanner);
    #endif
-    pool.effects.push_back (TriadTime::makeDescription());   // Triad's built-in effect
+    for (const auto& d : TriadBuiltInFormat::effects()) pool.effects.push_back (d);   // Triad's built-in effect
     pool.names.add ("Triad Time (built in)");
     say ("Effect pool: " + juce::String ((int) pool.effects.size()) + " different effects: " + pool.names.joinIntoString (", "));
     return pool;

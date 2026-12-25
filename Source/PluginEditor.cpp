@@ -687,6 +687,7 @@ void TriadEditor::chooseEffect (int band, int slot, juce::Component& target)
         juce::PopupMenu effects;
         for (const auto& [heading, names] : StitchFx::groups())
         {
+            if (heading == "MODULATION") effects.addColumnBreak();
             effects.addSectionHeader (heading);
             for (int i = 1; i < builtIns; ++i)
                 if (names.contains ((*list)[(size_t) i].name)) effects.addItem (i + 1, (*list)[(size_t) i].name);

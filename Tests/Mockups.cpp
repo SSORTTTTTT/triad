@@ -343,6 +343,22 @@ int main (int argc, char** argv)
                 window.reset();
             }
     }
+    if (what == "menusfx")   // the effect menu with the built-in effects, and menus in their windows
+    {
+        triad::ui::menusInsideWindow = true;
+        Window w;
+        Film f (w, dir, "Effects menu");
+        auto& row = w.e->getStrip (0)->getRow (0);
+        f.glide (w.centre (row) + juce::Point<float> (-40.0f, 0.0f), 4); f.click(); f.frame (6);
+        if (openMenu (*w.e) == nullptr) for (auto* c : w.e->getChildren()) std::cout << c->getName() << " " << c->isVisible() << std::endl;
+        if (auto* menu = openMenu (*w.e))
+        {
+            juce::Component* item = nullptr;
+            for (int y = 10; y < menu->getHeight(); y += 8) { f.put (w.at (*menu, { 90.0f, (float) y })); pump (60); if (menu != nullptr && w.e->getNumChildComponents() > 0) { int menus = 0; for (auto* c : w.e->getChildren()) menus += c->getName() == "menu" && c->isVisible() ? 1 : 0; if (menus > 1) { item = menu; break; } } pump (40); }
+            juce::ignoreUnused (item); pump (600);
+            f.still ("0 Effects menu.png");
+        }
+    }
     for (int variant : { 0, 1 })
         if (what == "bands" || what == "all" || what == (variant == 0 ? "bandsA" : "bandsB"))
         {
