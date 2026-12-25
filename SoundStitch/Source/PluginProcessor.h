@@ -85,7 +85,10 @@ public:
     static juce::File exportFolder();
     bool savePreset (const juce::String& name);
     bool loadPreset (const juce::File&);
-    void initPreset();
+    void initPreset();                        // V13: no effects
+    // V13: presets hold effects only: the three lists. The ones that come with it, then one's own files; -1: none of them (Init)
+    bool loadFactory (int index);
+    void resetAll();                          // every setting as it comes
     juce::String currentPreset;
     juce::String exportName = "Sound Stitch 01";
     int exportBits = 24;

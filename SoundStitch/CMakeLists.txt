@@ -32,7 +32,7 @@ juce_add_binary_data(SoundStitchFonts SOURCES
     Resources/Fonts/Inter-Light.otf Resources/Fonts/Inter-Regular.otf Resources/Fonts/Inter-Medium.otf Resources/Fonts/Inter-SemiBold.otf)
 set_target_properties(SoundStitchFonts PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-set(SS_ENGINE_SOURCES Source/Effects.cpp Source/Impulse.cpp Source/Verb.cpp Source/Filters.cpp Source/Engine.cpp)
+set(SS_ENGINE_SOURCES Source/Effects.cpp Source/Impulse.cpp Source/Verb.cpp Source/Filters.cpp Source/Engine.cpp Source/Presets.cpp)
 set(SS_UI_SOURCES Source/Triad/Look.cpp Source/Triad/Theme.cpp Source/Triad/Settings.cpp
     Source/Ui.cpp Source/NightIcons.cpp Source/Signs.cpp Source/FxArt.cpp Source/FxEditor.cpp Source/FxLive.cpp Source/FxSpaces.cpp Source/FxViews.cpp Source/Panels.cpp Source/SpaceBox.cpp Source/FxShelf.cpp Source/OpeningLight.cpp Source/Settings.cpp Source/Caps.cpp Source/PluginEditor.cpp Source/PluginProcessor.cpp Source/MacKeysOther.cpp)
 if(APPLE)

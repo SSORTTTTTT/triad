@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include "Presets.h"
 #if ! SS_ENGINE_ONLY
  #include "PluginEditor.h"
 #endif
@@ -786,7 +787,9 @@ bool SoundStitchProcessor::savePreset (const juce::String& name)
     const auto clean = juce::File::createLegalFileName (name.trim());
     if (clean.isEmpty()) return false;
     presetFolder().createDirectory();
-    auto xml = stateTree (false).createXml();
+    juce::ValueTree t ("SOUNDSTITCH"), only ("SETTINGS"); t.setProperty ("version", SS_VERSION, nullptr); t.setProperty ("effectsOnly", 1, nullptr);
+    only.appendChild (settings.chainA.toTree ("CHAIN_A"), nullptr); only.appendChild (settings.chainB.toTree ("CHAIN_B"), nullptr); only.appendChild (settings.chainC.toTree ("CHAIN_C"), nullptr); t.appendChild (only, nullptr);
+    auto xml = t.createXml();
     if (xml == nullptr || ! xml->writeTo (presetFolder().getChildFile (clean + ".sspreset"))) return false;
     currentPreset = clean;
     sendChangeMessage();
@@ -796,11 +799,23 @@ bool SoundStitchProcessor::loadPreset (const juce::File& f)
 {
     auto xml = juce::XmlDocument::parse (f);
     if (xml == nullptr) return false;
-    applyStateTree (juce::ValueTree::fromXml (*xml), false);
-    currentPreset = f.getFileNameWithoutExtension();
+    const auto t = juce::ValueTree::fromXml (*xml); if (! t.hasType ("SOUNDSTITCH")) return false;
+    ss::Settings from; from.fromTree (t.getChildWithName ("SETTINGS")); checkpoint (true);   // (a preset from before V13 holds more: only its effects are taken)
+    { const juce::ScopedLock sl (modelLock); settings.chainA = from.chainA; settings.chainB = from.chainB; settings.chainC = from.chainC; }
+    currentPreset = f.getFileNameWithoutExtension(); settingsChanged();
     return true;
 }
+bool SoundStitchProcessor::loadFactory (int i)
+{
+    if (! juce::isPositiveAndBelow (i, (int) ss::presets::all().size())) return false; checkpoint (true);
+    { const juce::ScopedLock sl (modelLock); ss::presets::load (i, settings); settings.chainA.followTempo (getBpm()); settings.chainB.followTempo (getBpm()); settings.chainC.followTempo (getBpm()); }
+    currentPreset = ss::presets::all()[(size_t) i].name; settingsChanged(); return true;
+}
 void SoundStitchProcessor::initPreset()
+{
+    checkpoint (true); { const juce::ScopedLock sl (modelLock); for (auto* c : { &settings.chainA, &settings.chainB, &settings.chainC }) c->effects.clear(); } currentPreset = {}; settingsChanged();
+}
+void SoundStitchProcessor::resetAll()
 {
     checkpoint (true);
     {

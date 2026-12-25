@@ -37,6 +37,8 @@ public:
     bool isSimpleForTests() const { return ctx.simple; }
     void openSettingsForTests();
     void openPresetMenuForTests() { showPresetMenu(); }
+    juce::PopupMenu presetMenuForTests() { juce::Array<juce::File> f; return presetMenu (f); }
+    void pickPresetForTests (int r) { juce::Array<juce::File> f; presetMenu (f); presetPicked (r, f); }
     void openSaveForTests();
     void openSplitterForTests();   // the combined sound's first effect
     void refreshAllForTests() { refreshAll(); }
@@ -55,7 +57,7 @@ private:
     void openOverlay (std::unique_ptr<ss::ui::Overlay>);
     void closeOverlay();
     void openThemeEditor();
-    void showPresetMenu();
+    void showPresetMenu(); juce::PopupMenu presetMenu (juce::Array<juce::File>& files); void presetPicked (int result, const juce::Array<juce::File>& files); int presetPlace (const juce::Array<juce::File>& files) const;
 
     SoundStitchProcessor& proc;
     ss::ui::StitchLook look;
