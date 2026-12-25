@@ -95,6 +95,15 @@ inline void icons()
         check (light (rest) > 40.0 && most > 0.05 * light (rest), juce::String (icon.name) + " is there at rest and moves");
         check (apart (rest, shot (icon.stops)) < 0.02 * light (rest) && apart (rest, shot (2.0 * icon.stops)) < 0.02 * light (rest), juce::String (icon.name) + " can stop without a jump");
     }
+    // ---- The on light: a warm centre, its colour round it, gone before its edge; off, faint and grey ----
+    {
+        const juce::Colour green (0xffa3d96c);
+        const auto shot = [&] (bool on) { return picture (30, 30, [&] (juce::Graphics& g) { g.fillAll (juce::Colours::black); triad::ui::drawOnLight (g, { 15.0f, 15.0f }, green, on); }); };
+        const auto lit = shot (true), out = shot (false); const auto middle = lit.getPixelAt (15, 15), beside = lit.getPixelAt (19, 15);
+        check (middle.getSaturation() < 0.6f * beside.getSaturation() && middle.getBrightness() > beside.getBrightness() && beside.getHue() - green.getHue() < 0.03f, "The on light is nearly white in the middle, in its colour round it");
+        check (out.getPixelAt (15, 15).getSaturation() < 0.12f && light (out) < 0.35 * light (lit) && out.getPixelAt (15, 15).getBrightness() > 0.08f, "Off, it is a faint grey one");
+        for (int k = 0; k < 30; ++k) check (lit.getPixelAt (k, 1).getBrightness() < 0.01f && lit.getPixelAt (1, k).getBrightness() < 0.01f, "...with no edge");
+    }
     // What a frame costs, while one rolls (only then is it drawn again).
     const auto t0 = juce::Time::getMillisecondCounterHiRes(); roll.roll (now);
     for (int k = 0; k < 60; ++k) picture (142, 142, [&] (juce::Graphics& g) { g.addTransform (juce::AffineTransform::scale (2.0f)); drawDice (g, { 8, 8, 56, 56 }, roll, now + k / 120.0, 1.0f); });

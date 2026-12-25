@@ -171,16 +171,19 @@ Led::Led (const juce::String& tip) : Button (tip)
 }
 void drawOnLight (juce::Graphics& g, juce::Point<float> centre, juce::Colour colour, bool on, bool over, float size)
 {
-    // A soft point of light (Thomas, 25 Dec: "a softer lighting look for these dots"): brightest in the middle, no rim; off, a
-    // faint grey one, smaller.
-    const float spread = (on ? 3.1f : 2.2f) * size, radius = 12.0f * size, most = on ? 0.96f : over ? 0.55f : 0.38f;
-    const auto ink = on ? colour : quiet (0.55f);
-    juce::ColourGradient light (ink.withAlpha (most), centre, ink.withAlpha (0.0f), centre.translated (radius, 0.0f), true);
-    for (int k = 1; k < 14; ++k)
+    // A soft point of light with a warm centre (Thomas, 25 Dec: number 2 of twenty): nearly white in the middle, its colour round
+    // it, no rim; off, a faint grey one, smaller.
+    const float radius = 12.0f * size;
+    const auto at = [&] (float u)
     {
-        const float u = (float) k / 14.0f, d = u * radius, end = juce::jlimit (0.0f, 1.0f, (1.0f - u) / 0.35f);
-        light.addColour (u, ink.withAlpha (most * std::exp (-d * d / (2.0f * spread * spread)) * end * end * (3.0f - 2.0f * end)));
-    }
+        const float d = u * 12.0f, end = juce::jlimit (0.0f, 1.0f, (1.0f - u) / 0.35f), fade = end * end * (3.0f - 2.0f * end);
+        const auto bell = [d] (float width) { return std::exp (-d * d / (2.0f * width * width)); };
+        if (! on) return quiet (0.55f).withAlpha ((over ? 0.48f : 0.31f) * bell (2.26f) * fade);
+        const float glow = 0.85f * bell (3.2f) * fade, white = 0.62f * bell (1.35f) * fade, both = 1.0f - (1.0f - glow) * (1.0f - white);
+        return colour.interpolatedWith (juce::Colours::white, both > 0.0f ? white / both : 0.0f).withAlpha (both);
+    };
+    juce::ColourGradient light (at (0.0f), centre, at (1.0f), centre.translated (radius, 0.0f), true);
+    for (int k = 1; k < 20; ++k) light.addColour (k / 20.0, at ((float) k / 20.0f));
     g.setGradientFill (light);
     g.fillEllipse (juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (centre));
 }
