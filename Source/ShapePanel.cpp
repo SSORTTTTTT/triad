@@ -1494,9 +1494,9 @@ void ShapePanel::showPageMenu()
         const auto addFolder = [&] (const juce::String& name, int count)
         {
             if (count <= 0) return;
-            const int page = start / paletteSize;
+            const int page = start / pageSize();
             addItemWithRight (menu, page + 1, name, "p. " + juce::String (page + 1), true,
-                              palettePage >= page && palettePage <= (start + count - 1) / paletteSize);
+                              palettePage >= page && palettePage <= (start + count - 1) / pageSize());
             start += count;
         };
         for (int c = 0; c < mod::numPresetCategories(); ++c) addFolder (mod::presetCategoryName (c), (int) mod::presetsIn (c).size());
@@ -1541,7 +1541,7 @@ juce::File ShapePanel::saveShapeToUser (const juce::String& name)
     else settings->setPaletteCategory (userFolder);
     const auto list = paletteShapes();
     for (int k = 0; k < (int) list.size(); ++k)
-        if (list[(size_t) k].file == file) palettePage = k / paletteSize;
+        if (list[(size_t) k].file == file) palettePage = k / pageSize();
     rebuildPalette();
     return file;
 }

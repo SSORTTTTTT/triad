@@ -1,4 +1,5 @@
 #pragma once
+#include "Stitch/StitchWidgets.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "AudioEngine.h"
 #include "UiCommon.h"
@@ -99,8 +100,10 @@ public:
     static inline bool ghostMovement = true;
     // Sound Stitch's splitter picture (0.23.0 mock-up, Thomas: "the splitter area looks better in the new one ... maybe
     // just the peaks aren't tall enough"): each band's share of the sound in its colour, taller, the bands' curves
-    // outlined, dashed dividers with a white dot below and the frequency on a dark tag. Off until he says OK.
-    static inline bool splitterStyle = false;
+    // outlined, dashed dividers with a white dot below and the frequency on a dark tag. On (0.23.0, his OK) wherever
+    // Sound Stitch's look is (Triad); Triad Split keeps the earlier picture.
+    static inline bool splitterStyle = true;
+    static bool splitterLook() noexcept { return splitterStyle && triad::stitch::enabled(); }
     static inline int splitterColours = 0;   // (mock-up) 0: Triad's band colours; 1: Sound Stitch's (the accent, turned)
     float xForFrequency (float) const;
     float frequencyForX (float) const;
@@ -233,7 +236,7 @@ private:
     static constexpr int feedPoints = 260;
     std::vector<float> feedTarget = std::vector<float> ((size_t) feedPoints, 0.0f), feedNow = std::vector<float> ((size_t) feedPoints, 0.0f);
     juce::Colour pictureColour (int band) const;
-    float meterRoom() const noexcept { return splitterStyle ? 0.0f : meterWidth; }
+    double feedSilence = 0.0;
     juce::Rectangle<float> wideMeterRow() const;
     void paintWideMeters (juce::Graphics&);
     std::vector<juce::Path> curveFills, curveLines;

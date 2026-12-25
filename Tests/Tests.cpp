@@ -413,6 +413,7 @@ int main (int argc, char** argv)
         testStage = "SOLO and LFOs on the band edges";
         edgeTests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File());
         testStage = "running the tests";
+    GenerateDrawer::enabled = CrossoverDisplay::splitterStyle = BandStrip::streamlined = true;   // EXPERIMENT (not to commit)
 
         // ---- Built-in Linkwitz-Riley filter equals JUCE's -----------------------------------
         for (double sr : { 44100.0, 48000.0, 96000.0 })

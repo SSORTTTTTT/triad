@@ -58,7 +58,7 @@ public:
     juce::Button& getGenerateButton() noexcept { return generator.getGenerateButton(); }
     juce::Slider& getChaosSlider() noexcept { return generator.getChaosSlider(); }
     // The preset palette (see ShapePanel).
-    static constexpr int paletteSize = ShapePanel::browserPageSize;   // 0.16.1: the browser under the grid, 10 a page
+    static constexpr int paletteSize = 14;   // 0.23.0: the browser under the grid, 7 across, 14 a page
     static constexpr int userFolder = ShapePanel::userFolder;
     void setPaletteCategory (int category) { shapes.setPaletteCategory (category); }
     int getPaletteCategory() const noexcept { return shapes.getPaletteCategory(); }
@@ -124,6 +124,7 @@ public:
     bool isEdgeNowShowing() const;
     juce::Rectangle<int> getEdgeNowBounds() const;
     juce::Rectangle<int> getRoutingArea() const noexcept { return routingArea; }
+    GenerateDrawer& getRoutingDrawer() noexcept { return routingDrawer; }
 
 private:
     void updateSlopeButton();
@@ -171,7 +172,18 @@ private:
         juce::String name, detail;
         juce::Colour colour;
         bool light = false, showLight = false;
+        std::function<void()> onLight, onMenu;   // a click on the light: on / off; a right-click: the LFO's menu
         void paintButton (juce::Graphics&, bool over, bool down) override;
+        void mouseDown (const juce::MouseEvent& e) override
+        {
+            handled = (e.mods.isPopupMenu() && onMenu) || (showLight && onLight && e.x < 26);
+            if (! handled) { juce::Button::mouseDown (e); return; }
+            auto call = e.mods.isPopupMenu() ? onMenu : onLight;
+            juce::MessageManager::callAsync ([call] { if (call) call(); });
+        }
+        void mouseDrag (const juce::MouseEvent& e) override { if (! handled) juce::Button::mouseDrag (e); }
+        void mouseUp (const juce::MouseEvent& e) override { if (! handled) juce::Button::mouseUp (e); }
+        bool handled = false;
     };
     Chooser bandChooser, lfoChooser;
     void showBandChooserMenu();

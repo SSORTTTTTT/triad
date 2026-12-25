@@ -361,7 +361,7 @@ private:
 class GenerateDrawer final : public juce::Component, private juce::Timer
 {
 public:
-    static inline bool enabled = false;   // the mock-up; on once Thomas says OK
+    static inline bool enabled = true;    // 0.23.0 (Thomas's OK, 25 Dec); off: the earlier layout (the mock-up tool compares)
     GenerateDrawer();
     void setContent (juce::Component&);
     juce::Button& getButton() noexcept { return button; }

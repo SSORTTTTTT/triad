@@ -856,11 +856,15 @@ inline void v22Tests()
         for (int band : { 0, 1, TriadProcessor::postBand })
         {
             page.select (band, 0);
-            const auto now = page.getEdgeNowBounds(), trigger = page.getTriggerButton().getBounds(), routing = page.getRoutingArea();
+            const auto now = page.getEdgeNowBounds();
             require (page.isEdgeNowShowing() && now.getHeight() >= 60 && now.getY() < 10, "BAND NOW at the top, for an LFO on a knob and for POST too");
-            require (trigger.getY() == now.getY() && trigger.getHeight() <= 40 && trigger.getX() > now.getRight(), "TRIGGER small, beside it, their tops level");
-            require (routing.getWidth() == trigger.getWidth() && routing.getWidth() < 160 && routing.getY() == trigger.getBottom() + 8 && routing.getX() == trigger.getX(),
-                     "ROUTING a third thinner, from just under TRIGGER");
+            // 0.23.0: TRIGGER and ROUTING in a drawer, out of the way until its button is pressed.
+            auto& drawer = page.getRoutingDrawer();
+            drawer.setOpen (false, false);
+            require (! drawer.isVisible() && drawer.getButton().isVisible() && drawer.isParentOf (&page.getTriggerButton()), "TRIGGER and ROUTING wait in their drawer");
+            drawer.setOpen (true, false);
+            require (drawer.isVisible() && page.getLocalBounds().contains (drawer.getBounds()) && page.getTriggerButton().getHeight() == 36, "...and slide in over the grid");
+            drawer.setOpen (false, false);
         }
         juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
     }

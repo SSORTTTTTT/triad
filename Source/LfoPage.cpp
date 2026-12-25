@@ -812,7 +812,10 @@ LfoPage::LfoPage (TriadProcessor& p) : processor (p)
         bandChooser.setTooltip ("The band (or PRE / POST) whose LFOs these are");
         bandChooser.onClick = [this] { showBandChooserMenu(); };
         addAndMakeVisible (bandChooser);
-        lfoChooser.setTooltip ("This band's LFOs: pick one (the light: on / off)");
+        lfoChooser.setTooltip ("This band's LFOs: pick one. Click the light: on / off. Right-click: more.");
+        juce::Component::SafePointer<LfoPage> safe (this);
+        lfoChooser.onLight = [safe] { if (safe != nullptr) { safe->processor.setLfoOn (safe->band, safe->lfo, ! safe->processor.isLfoOn (safe->band, safe->lfo)); safe->refresh(); } };
+        lfoChooser.onMenu = [safe] { if (safe != nullptr) safe->showLfoMenu (safe->lfo); };
         lfoChooser.onClick = [this] { showLfoChooserMenu(); };
         addAndMakeVisible (lfoChooser);
     }
@@ -1143,12 +1146,14 @@ void LfoPage::resized()
         addLfoButton.setBounds (row.removeFromLeft (34).withSizeKeepingCentre (28, 28));
         bandChooser.repaint(); lfoChooser.repaint();
         r.removeFromTop (4);
-        generatorArea = r.removeFromBottom (GeneratorPanel::preferredHeight);
-        r.removeFromBottom (12);
+        // Thomas (25 Dec): the grid 10% taller, the presets under it 10% shorter.
+        generatorArea = r.removeFromBottom (GeneratorPanel::preferredHeight * 9 / 10);
+        r.removeFromBottom (8);
         shapes.getBrowser().setBounds (generatorArea);
         shapes.setBrowserColumns (7, 46);
         drawer.getButton().setBounds (generatorArea.getRight() - 14 - 40, generatorArea.getY() + 12, 40, 34);
-        drawer.setOpenArea (generatorArea.withLeft (generatorArea.getRight() - 300));
+        // GENERATE needs its own height: open, it reaches up over the toolbar's end.
+        drawer.setOpenArea (juce::Rectangle<int> (generatorArea.getRight() - 300, generatorArea.getBottom() - GeneratorPanel::preferredHeight - 12, 300, GeneratorPanel::preferredHeight + 12));
         shapes.setGridInsetRight (0);
         shapes.setBounds (r);
         // The drawer over the grid's right end, down to the toolbar.

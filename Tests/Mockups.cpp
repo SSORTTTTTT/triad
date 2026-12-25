@@ -559,7 +559,7 @@ int main (int argc, char** argv)
             g2.save();
             CrossoverDisplay::splitterColours = 0;
         }
-        CrossoverDisplay::splitterStyle = false;
+        CrossoverDisplay::splitterStyle = true;
     }
     if (what == "drawer" || what == "filmdrawer")
     {
@@ -627,7 +627,7 @@ int main (int argc, char** argv)
                 f.save();
             }
         }
-        GenerateDrawer::enabled = false;
+        GenerateDrawer::enabled = true;
     }
     if (what == "lfodrawers" || what == "filmlfodrawers")
     {
@@ -683,7 +683,7 @@ int main (int argc, char** argv)
             f.glide ({ 700.0f, 380.0f }, 14); f.frame (8);
             f.save();
         }
-        GenerateDrawer::enabled = false;
+        GenerateDrawer::enabled = true;
     }
     if (what == "lfo" || what == "all")
     {
