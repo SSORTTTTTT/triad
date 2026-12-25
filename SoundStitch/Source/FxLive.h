@@ -12,6 +12,7 @@ struct Live
     double age[4] { 9, 9, 9, 9 };                // seconds since the last hits
     int hits = 0;                                // V13: how many there have been
     double alpha = 1.0;
+    int way = 0; double level = 0.0, rush = 0.0; // the Distortion: how a hit moves it (0: not at all; 1 to 10 are mockups), how loud the sound is now (0..1), what the hits have added to T
     std::vector<float> resp;                     // the filter: how much of each frequency comes through (1 = all of it), 20 Hz to 20 kHz
 };
 bool isLive (const Effect&);

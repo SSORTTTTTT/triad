@@ -62,7 +62,7 @@ int v11Shots (const juce::String& outDir, const juce::String& what)
         w.e->openSplitterForTests(); pump(); w.save (dir.getChildFile ("Splitter bands.png"));
     }
     if (on ("menu")) { auto im = addEffectMenuForTests (juce::Colour (0xffb466e0), 10); auto f = dir.getChildFile ("Add an effect.png"); f.deleteFile(); juce::FileOutputStream o (f); juce::PNGImageFormat().writeImageToStream (im, o); }
-    if (on ("empty")) { Win w ({}, {}); w.save (dir.getChildFile ("Empty.png")); }
+    if (on ("empty")) { Win w ({}, {}); w.save (dir.getChildFile ("Empty.png")); for (int t = 1; t < 4; ++t) { w.e->showTab (t); pump(); w.save (dir.getChildFile ("Empty " + juce::String (t) + ".png")); } }
     if (on ("settings")) { Win w (sA, sB); w.e->openSettingsForTests(); pump(); w.save (dir.getChildFile ("Settings.png")); }
     if (on ("filters"))
     {   // the Bode, the Utility and a few of the filter types, and the menu of types
