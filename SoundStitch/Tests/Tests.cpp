@@ -8702,9 +8702,12 @@ int fxPageMock (const juce::String& basePng, const juce::String& outDir, const j
 int v11EngineTests(); int v12EngineTests(); int v12Shots (const juce::String&, const juce::String&);
 int v11Shots (const juce::String& outDir, const juce::String& what);
 int v11UiTests();
+int v13EngineTests(); int v13UiTests(); int v13Shots (const juce::String&, const juce::String&);
+int sounds13 (const juce::File&, const juce::String&, const juce::File&);
 int main (int argc, char** argv)
 {
    #if ! SS_ENGINE_ONLY
+    if (argc > 4 && juce::String (argv[1]) == "--sounds13") return sounds13 (juce::File (argv[2]), argv[3], juce::File (argv[4]));
     if (argc > 1 && juce::String (argv[1]) == "--v11ui") return v11UiTests();
     if (argc > 3 && juce::String (argv[1]) == "--v11shots") return v11Shots (argv[2], argv[3]);
     if (argc > 3 && juce::String (argv[1]) == "--v12shots") return v12Shots (argv[2], argv[3]);
@@ -8720,6 +8723,9 @@ int main (int argc, char** argv)
     if (argc > 4 && juce::String (argv[1]) == "--fxideas") return fxIdeas (argv[2], juce::String (argv[3]).getIntValue(), juce::String (argv[4]).getIntValue(), argc > 5);
    #endif
     if (argc > 1 && juce::String (argv[1]) == "--v11engine") return v11EngineTests();
+    if (argc > 1 && juce::String (argv[1]) == "--v13ui") return v13UiTests();
+    if (argc > 3 && juce::String (argv[1]) == "--v13shots") return v13Shots (argv[2], argv[3]);
+    if (argc > 1 && juce::String (argv[1]) == "--v13engine") { juce::ScopedJuceInitialiser_GUI gui13; return v13EngineTests(); }
     if (argc > 1 && juce::String (argv[1]) == "--v12engine") { juce::ScopedJuceInitialiser_GUI gui12; return v12EngineTests(); }
     if (argc > 2 && juce::String (argv[1]) == "--analyse")
     {

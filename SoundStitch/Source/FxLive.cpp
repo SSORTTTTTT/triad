@@ -1,6 +1,7 @@
 #include "FxLive.h"
 #include "FxKit.h"
 #include "Filters.h"
+#include "FxSpaces.h"
 #include <complex>
 // The effects' pictures as Thomas chose them (24 Dec, V12): every knob does its own thing to them. See FxLive.h
 namespace ss::ui::live
@@ -8,20 +9,43 @@ namespace ss::ui::live
 namespace
 {
 using R = juce::Rectangle<float>;
-// ---- Saturation: MIX brings the spots in, one for every 20 %. WARMTH makes them larger and brighter, so they melt together. DRIVE bends them out of round: from circles to lumpy, stretched blobs ----
-void saturation (const std::vector<d>& v, d T, int way)
+// ---- Saturation, in a field of dots: how bright and how large each of them is says h (x, y). V13: every type has its own picture (his picks, 25 Dec). Tube: spots, MIX brings in one for every 20 %. Tape (235): a long
+// tape folded to and fro. Transformer (241): the field between two coils. WARMTH makes all of it larger and brighter, DRIVE bends it out of shape, COLOR lifts one side (left the lows, right the highs), FUZZ makes the
+// dots crackle where it is bright, STEREO pulls it into a left and a right one ----
+struct Satur { d drive, warm, m, color, fuzz, stereo, T; };
+d wobble (const Satur& q, d x, d y, d ph = 0) { return q.drive * (.55 * sin (x * .055 + y * .031 + q.T * .9 + ph) + .45 * sin (y * .083 - x * .024 - q.T * .7 + ph * 1.7)); }
+d onEdge (d e, d s = 2.2) { return sm ((e + s * .5) / s); } d bump (d x, d w) { return exp (-(x * x) / (w * w)); }
+struct Spots { d X[5], Y[5], on[5]; };
+d spots (const Satur& q, const Spots& s, d x, d y)
 {
-    const d drive = v[0], warm = v[1], m = v[2]; static const d X[] { -68, 6, 64, -22, 86 }, Y[] { -16, 24, -24, -34, 30 };
+    d h = 0; for (int k = 0; k < 5; ++k)
+    {
+        if (s.on[k] <= 0) continue; const d r0 = 13 + 17 * q.warm, dx = x - s.X[k], dy = y - s.Y[k]; if (dx * dx + dy * dy > r0 * r0 * 22) continue; const d th = atan2 (dy, dx), c = k * 2.1;
+        const d shape = 1 + q.drive * (.42 * sin (2 * th + c + TAU * q.T * .10) + .30 * sin (3 * th - c * 1.7 - TAU * q.T * .15) + .20 * sin (5 * th + c * .6 + TAU * q.T * .21)), r = r0 * mx (.22, shape); h += s.on[k] * exp (-(dx * dx + dy * dy) / (r * r));
+    }
+    return h * mix (.50, 1.30, q.warm);
+}
+d foldedTape (const Satur& q, d x, d y)
+{
+    const d swing = sin (TAU * q.T * .2) + .25 * sin (TAU * q.T * .46 + 1), u0 = q.T * .16 + .10 * swing, s = mix (.82, 1.14, q.warm), Y = y + 12 * wobble (q, x, y), row = (Y + 62) / 15.5, k = floor (row), f = (row - k) - .5, dir = (int) (k + 40) % 2 ? 1 : -1, X = x + 5 * wobble (q, y, x, 1); d h = 0;
+    if (k >= 0 && k < 8) h = bump (f, .30 * s) * onEdge (92 + 5 * sin (q.T + k) - abs (X), 5) * (.38 + .62 * pow (.5 + .5 * sin (dir * X * .042 + k * 2.6 - u0 * 12), 2));
+    for (int e = 0; e < 7; ++e) { const d yc = -62 + 15.5 * (e + 1); if (abs (Y - yc) > 18) continue; const int sd = e % 2 ? -1 : 1; const d xs = sd * (92 + 5 * sin (q.T + k)); if ((X - xs) * sd > 0) h = mx (h, .75 * bump (hypot (X - xs, Y - yc) - 7.7, 3.4 * s)); }
+    return h;
+}
+d coilField (const Satur& q, d x, d y)
+{
+    const d away = mn (1, hypot (x, y) / 40), s = mix (.82, 1.14, q.warm), X = x + 17 * away * wobble (q, x, y), Y = y + 17 * away * wobble (q, y, x, 1); d h = 0; for (int k = -1; k <= 1; k += 2) h = mx (h, .95 * onEdge (9 * s - hypot (X - k * 24, Y * .55)));
+    const d r1 = hypot (X - 24, Y), r2 = hypot (X + 24, Y), u = (atan2 (Y, X - 24) - atan2 (Y, X + 24)) / TAU * 14 - q.T * .5; return mx (h, mix (.70, 1.05, q.drive) * pow (.5 + .5 * cos (TAU * u), mix (3.6, 2.2, q.drive)) * exp (-mn (r1, r2) / mix (55, 100, q.warm)));
+}
+void saturation (const std::vector<d>& v, d T, int mode)
+{
+    const Satur q { v[0], v[1], v[2], v[3], v[4], v[5], std::fmod (T, 6283.18530718) }; static const d X0[] { -68, 6, 64, -22, 86 }, Y0[] { -16, 24, -24, -34, 30 }; Spots s; for (int k = 0; k < 5; ++k) { s.on[k] = sm (cl ((q.m - .20 * k) / .10)); s.X[k] = X0[k] + 8 * sin (TAU * (q.T * .14 + hs (k))); s.Y[k] = Y0[k] + 7 * sin (TAU * (q.T * .14 + hs (k + 7))); }
+    const d much = mode == 1 ? 1 : mix (.60, 1.32, q.warm) * pow (q.m, .55), off = 26 * (q.stereo - .5), wide = abs (q.stereo - .5) * 2; auto at = [&] (d x, d y) { return mode == 0 ? foldedTape (q, x, y) : mode == 1 ? spots (q, s, x, y) : coilField (q, x, y); };
     for (int i = -30; i <= 30; ++i) for (int j = -17; j <= 17; ++j)
     {
-        const d x = i * 4.1, y = j * 4.1; d h = 0; for (int k = 0; k < 5; ++k)
-        {
-            const d on = sm (cl ((m - .20 * k) / .10)); if (on <= 0) continue; const d r0 = 13 + 17 * warm, px = X[k] + 8 * sin (TAU * (T * .14 + hs (k))), py = Y[k] + 7 * sin (TAU * (T * .14 + hs (k + 7))); d dx = x - px, dy = y - py;
-            if (way == 1) { const d q = drive * r0 * .85; dx += q * sin (dy / (r0 * .62) + TAU * (T * .22 + hs (k + 2))); dy += q * .8 * sin (dx / (r0 * .75) - TAU * (T * .17 + hs (k + 4))); }   // pulled into waves
-            const d th = atan2 (dy, dx), c = k * 2.1; d shape = 1; if (way == 0) shape += drive * (.42 * sin (2 * th + c + TAU * T * .10) + .30 * sin (3 * th - c * 1.7 - TAU * T * .15) + .20 * sin (5 * th + c * .6 + TAU * T * .21)); if (way == 2) { const d p1 = pow (.5 + .5 * sin (7 * th + c + TAU * T * .12), 2.5); shape += drive * (1.05 * p1 - .30); }   // lumps; spikes
-            const d r = r0 * mx (.22, shape); h += on * exp (-(dx * dx + dy * dy) / (r * r));
-        }
-        h = cl (h * mix (.50, 1.30, warm)); if (h > .5) hal (x, y, 5, .40 * (h - .35)); const d R0 = 1.5 * (.5 + .65 * h); dt (x, y, R0, .13 + .87 * h); if (h > .74) dt (x, y, R0, (h - .74) / .26, 1);
+        const d x = i * 4.1, y = j * 4.1; d h = at (x + off, y); if (wide > .01) h = mx (h * mix (1, .92, wide), .72 * at (x - off, y) * cl (wide * 5)); h *= much * (1 + 1.5 * (q.color - .5) * mx (-1, mn (1, x / 95)));
+        if (q.fuzz > .005) { const d r1 = hs (floor (x * 3.1) * 1.7 + floor (y * 3.1) * 91.3 + floor (q.T * 11) * 7.7), r2 = hs (floor (x * 2.7) * 3.3 + floor (y * 2.9) * 37.1 + floor (q.T * 13) * 5.1); h = h * (1 + 1.5 * q.fuzz * (r1 - .5)) + q.fuzz * .85 * pow (r2, 9) * (.25 + 1.2 * cl (h * 1.6)); }
+        h = cl (h); if (h > .5) hal (x, y, 5, .40 * (h - .35)); const d R0 = 1.5 * (.5 + .65 * h); dt (x, y, R0, .13 + .87 * h); if (h > .74) dt (x, y, R0, (h - .74) / .26, 1);
     }
 }
 // ---- Compressor: at 0 dB the two lines stand at the very top and bottom. THRESHOLD brings them in, RATIO how hard what is over them is pulled back, GAIN makes what comes out larger ----
@@ -258,31 +282,31 @@ inline float cl (float x, float lo = 0, float hi = 1) { return x < lo ? lo : x >
 struct RV { d mix = .7, decay = .45, size = .45, pre = 0, diff = .4, move = .35, lo = 0, hi = 1, fb = .45, rate = .35, wide = 1; bool freeze = false; d T = 0; d age[4] { 9, 9, 9, 9 }; };
 template <class Fn> void field (Fn f, int nx, float wide)
 {
-    const int ny = juce::roundToInt ((float) nx * 138.0f / (246.0f * wide)); juce::Image im (juce::Image::ARGB, nx, ny, true); { juce::Image::BitmapData b (im, juce::Image::BitmapData::writeOnly); const float cr = col.getFloatRed(), cg = col.getFloatGreen(), cb = col.getFloatBlue(); for (int j = 0; j < ny; ++j) { auto* px = (juce::PixelARGB*) b.getLinePointer (j); for (int i = 0; i < nx; ++i) { const d v = cl (f ((d) ((-123 + 246.0 * i / (nx - 1)) * wide), (d) (-69 + 138.0 * j / (ny - 1))), 0, 2); const float al = (float) cl (v), w = (float) cl (v - 1), k = al * 255; px[i].setARGB ((juce::uint8) k, (juce::uint8) (k * (cr + (1 - cr) * w)), (juce::uint8) (k * (cg + (1 - cg) * w)), (juce::uint8) (k * (cb + (1 - cb) * w))); } } }
+    const int ny = juce::roundToInt ((float) nx * 138.0f / (246.0f * wide)); juce::Image im (juce::Image::ARGB, nx, ny, true); { juce::Image::BitmapData b (im, juce::Image::BitmapData::writeOnly); const float cr = col.getFloatRed(), cg = col.getFloatGreen(), cb = col.getFloatBlue(); together ([&] (int o, int of) { for (int j = o; j < ny; j += of) { auto* px = (juce::PixelARGB*) b.getLinePointer (j); for (int i = 0; i < nx; ++i) { const d v = cl (f ((d) ((-123 + 246.0 * i / (nx - 1)) * wide), (d) (-69 + 138.0 * j / (ny - 1))), 0, 2); const float al = (float) cl (v), w = (float) cl (v - 1), k = al * 255; px[i].setARGB ((juce::uint8) k, (juce::uint8) (k * (cr + (1 - cr) * w)), (juce::uint8) (k * (cg + (1 - cg) * w)), (juce::uint8) (k * (cb + (1 - cb) * w))); } } }); }
     juce::Graphics::ScopedSaveState k (*G); G->setImageResamplingQuality (juce::Graphics::highResamplingQuality); G->drawImage (im, R (-123 * wide, -69, 246 * wide, 138));
 }
 d netc (d x, d y, d t, int n = 5) { const d px = fr (x) * TAU - 250, py = fr (y) * TAU - 250; d i = px, j = py, c = 1; static const d ph[] { 0, 1.9, 4.1, 2.6, 5.3 }; for (int k = 0; k < n; ++k) { const d q = t * (k % 2 ? 1 : -1) + ph[k]; const d ni = px + cos (q - i) + sin (q + j), nj = py + sin (q - j) + cos (q + i); i = ni; j = nj; c += 1 / hypot (px / (sin (i + q) / .005), py / (cos (j + q) / .005)); } return cl (abs (1.17 - pow (c / n, 1.4)), 0, 1.2); }
 // ---- Convolve (his pick, 54): a pool on the floor of a dark room. Light falls on it through a hole in the ceiling and dances on the back wall. SIZE opens the hole and shows more of the
-// water, TONE dulls the colour, MIX makes it brighter until it sparkles. The water always moves a little; now and then a ring bubbles up somewhere ----
-void pool (const std::vector<double>& v, double time, int nx, float wide)
+// water, TONE dulls the colour, MIX makes it brighter until it sparkles. The water always moves a little; now and then a ring bubbles up somewhere. V13: DECAY how far light and waves get, DAMP sharp to matt, GAIN how much the water moves; ATTACK and PRE-DELAY how the light comes up after a note ----
+void pool (const std::vector<double>& v, double time, int nx, float wide, const double* ages)
 {
-    const d T = (d) std::fmod (time, 900.0), sz = (d) v[0], tone = (d) v[1], m = (d) v[2], HY = -42, K = 111, Z0 = 1.72, WALL = 3.3, yb = HY + K / WALL, y0 = HY + K / Z0, R = mix (.13, 1.12, pow (sz, .85)), br = mix (.16, 1.25, pow (m, .75)); const auto keep = col; col = keep.withMultipliedSaturation ((float) mix (.15, 1.05, pow (tone, .8))).withMultipliedBrightness ((float) mix (.55, 1, tone));
-    struct Bub { d x, z, age, a; } bs[6]; int nb = 0; { const d every = .85; const int now = (int) floor (T / every); for (int q = 0; q < 6; ++q) { const int k = now - q; const d age = T - k * every - .4 * hs (k + 9); if (age < 0) continue; const d th = TAU * hs (k * 3 + 1), r = sqrt (hs (k * 5 + 2)) * R * .8; auto& nw = bs[nb++]; nw.x = r * cos (th); nw.z = Z0 + r * sin (th); nw.age = age; nw.a = (d) (exp (-age * .62) * (.6 + .4 * hs (k))); } }
+    const d T = (d) std::fmod (time, 900.0), sz = (d) v[0], tone = (d) v[1], m = (d) v[2], HY = -42, K = 111, Z0 = 1.72, WALL = 3.3, yb = HY + K / WALL, y0 = HY + K / Z0, R = mix (.13, 1.12, pow (sz, .85)), dec = (d) v[4], damp = (d) v[6], mv = mix (.30, 1.70, (d) v[7]); d come = 0; for (int i = 0; i < 4; ++i) { const d q = (d) ages[i] - .55f * (d) v[5]; if (q > 0 && q < 8) come += (1 - exp (-q / (.03f + 1.1f * (d) v[3]))) * exp (-q / (.35f + 1.5f * dec)); } const d br = mix (.16, 1.25, pow (m, .75)) * (.86f + .36f * mn (come, 1.3f)), keeps = mix (1.10f, .14f, dec), spill = mix (4.4f, .8f, dec), sharp = mix (7.0f, 2.6f, damp), matt = mix (1, .62f, damp); const auto keep = col; col = keep.withMultipliedSaturation ((float) mix (.15, 1.05, pow (tone, .8))).withMultipliedBrightness ((float) mix (.55, 1, tone));
+    struct Bub { d x, z, age, a; } bs[6]; int nb = 0; { const d every = .85; const int now = (int) floor (T / every); for (int q = 0; q < 6; ++q) { const int k = now - q; const d age = T - k * every - .4 * hs (k + 9); if (age < 0) continue; const d th = TAU * hs (k * 3 + 1), r = sqrt (hs (k * 5 + 2)) * R * .8; auto& nw = bs[nb++]; nw.x = r * cos (th); nw.z = Z0 + r * sin (th); nw.age = age; nw.a = (d) (exp (-age * keeps) * (.6 + .4 * hs (k))) * mv; } }
     auto rings = [&] (d X, d Z) { d w = 0; for (int i = 0; i < nb; ++i) { const auto& b = bs[i]; const d f = hypot (X - b.x, Z - b.z) - .34 * b.age, s = .012 + .010 * b.age; if (f > .2 || f * f > 5 * s) continue; w += b.a * sin (f * 34) * exp (-f * f / s); } return w; };
-    auto swell = [&] (d X, d Z) { return .5 * sin (X * 2.1 + T * .7) * cos (Z * 1.7 - T * .5) + .32 * sin (X * 4.3 - T * .9 + 1.7 * sin (Z * 1.9 + T * .3)) + .24 * sin (Z * 5.2 + T * 1.1 + X * 1.3); };
+    auto swell = [&] (d X, d Z) { return mv * .5 * sin (X * 2.1 + T * .7) * cos (Z * 1.7 - T * .5) + mv * .32 * sin (X * 4.3 - T * .9 + 1.7 * sin (Z * 1.9 + T * .3)) + mv * .24 * sin (Z * 5.2 + T * 1.1 + X * 1.3); };
     auto beam = [&] (d x, d y) { const d h = 1 - (y - HY) * Z0 / K; if (h < 0) return 0.0; const d w = R * (1 - .16 * h) + .02, q = (x * Z0 / 124) / w; if (abs (q) > 3.2) return 0.0; const d edge = sqrt (mx (0, 1 - q * q)); return ((edge > 0 ? edge * (.62 + .38 * sin (q * 9 + 1.6 * sin (T * .35) + 2 * nz (q * 5 + T * .1, 3))) * (.30 + .24 * cl (h)) : 0) + .16 * exp (-q * q * .711)) * sm (h / .22); };
-    auto net = [] (d x, d y, d t, int n) { const d c = netc (x, y, t, n), c2 = c * c, c4 = c2 * c2; return c4 * c2 * c; };
+    auto net = [=] (d x, d y, d t, int n) { const d c = netc (x, y, t, n); if (damp > .004f) return pow (c, sharp) * matt; const d c2 = c * c, c4 = c2 * c2; return c4 * c2 * c; };
     field ([&] (d x, d y)
     {
         d l = .018 + br * beam (x, y); if (y > yb)
         {
             const d z = K / (y - HY), X = x * z / 124, r = hypot (X, z - Z0), L = sig ((R - r) / (.03 + .05 * R)); const bool wet = L > .006; const d g = wet ? rings (X, z) : 0, w = swell (X * 1.7, z * 1.7) + 1.4 * g; if (wet) { const d c = net (X * .62 + .5 + .05 * g, z * .651 + .05 * g, T * .62, 5) + .55 * mx (0, g); l += L * br * (.16 + 1.05 * c + .10 * w); }
-            l += .10 * br * exp (-mx (0, r - R) * 2.6) * (.6 + .5 * w); if (z < Z0) l += .62 * sm ((Z0 - z) / .30) * br * beam (x + 7 * w, 2 * y0 - y - 3 * w) * exp (-(Z0 - z) * 1.3) * (1 - .7 * L);
+            l += .10 * br * exp (-mx (0, r - R) * spill) * (.6 + .5 * w); if (z < Z0) l += .62 * sm ((Z0 - z) / .30) * br * beam (x + 7 * w, 2 * y0 - y - 3 * w) * exp (-(Z0 - z) * 1.3) * (1 - .7 * L);
         }
-        else { const d g = exp (-abs (x) / mix (30, 95, sz)); l += .05 * br * g; if (g > .02) l += br * .55 * (.25 + .75 * sz) * net (x / 90 + .5 + .05 * sin (T), y / 60 + .3, -T * .5, 4) * g * cl ((y + 69) / 60); }
+        else { const d g = exp (-abs (x) / (mix (30, 95, sz) * mix (.5f, 1.5f, dec))); l += .05 * br * g; if (g > .02) l += br * .55 * (.25 + .75 * sz) * net (x / 90 + .5 + .05 * sin (T), y / 60 + .3, -T * .5, 4) * g * cl ((y + 69) / 60); }
         return l;
     }, nx, wide);
-    if (m > .15) for (int i = 0; i < 200; ++i)   // MIX up: glints on the water, where the light is
+    if (m > .15) for (int i = 0; i < (int) (200 * (1 - .85f * damp)); ++i)   // MIX up: glints on the water, where the light is
     {
         const d per = (d) (.7 + 1.1 * hs (i + 5)), q = (d) (T / per + hs (i * 3)); const int n = (int) floor (q); const d on = pow (sin (PI * (q - n)), 3), th = (d) (TAU * hs (n * 7 + i * 13)), r = (d) sqrt (hs (n * 11 + i * 5)) * R * .96f, X = r * cos (th), z = Z0 + r * sin (th); if (z < .97f || on < .05f) continue;
         const d c = net (X * .62f + .5f, z * .651f, T * .62f, 5), v = 1.5f * m * m * on * cl (.22f + 1.6f * c), x = X * 124 / z, y = HY + K / z, sz2 = (d) (.55 + .75 * hs (i + 40)) / z; if (v < .04f || y > 70) continue; live::dt (x, y, sz2 * 2.6f, .16f * v); live::dt (x, y, sz2, cl (v * 1.5f), 1);
@@ -394,6 +418,7 @@ std::vector<double> liveValues (const Effect& e)
     if (t == "Bode") return { nrm (e, 0), nrm (e, 1) * (e.mode == 0 ? 0.4 : 1.0), nrm (e, 3), nrm (e, 5), nrm (e, 2), nrm (e, 4), nrm (e, 6), e.mode == 2 ? 1.0 : 0.0 };
     if (t == "Delay") return { juce::jlimit (0.03, 4.0, e.p (0) * 0.001), e.p (1), e.p (2), e.mode == 1 ? 1.0 : 0.0 };
     if (t == "Reverb") return { nrm (e, 2), nrm (e, 1), nrm (e, 0), juce::jlimit (0.0, 1.5, e.p (3) / 500.0), nrm (e, 4), nrm (e, 5), nrm (e, 6), nrm (e, 7), nrm (e, 8), nrm (e, 9), e.mode < 3 ? e.p (10) : 0.0 };
+    if (t == "Convolve") { const bool old = static_cast<const ConvolveEffect&> (e).asBefore; return { nrm (e, 0), nrm (e, 1), nrm (e, 2), old ? 0.0 : std::sqrt (juce::jlimit (0.0, 1.0, e.p (3) / 1000.0)), old ? 0.5 : (double) e.p (4), old ? 0.0 : e.p (5) / 500.0, old ? 0.0 : (double) e.p (6), old ? 0.5 : nrm (e, 7) }; }
     if (diffuses (e)) return { nrm (e, 0), e.p (1), e.p (3) };
     std::vector<double> v; for (int i = 0; i < (int) e.params.size(); ++i) v.push_back (nrm (e, i)); return v;
 }
@@ -411,7 +436,7 @@ double liveSpeed (const Effect& e)
 double liveEvery (const Effect& e)
 {
     if (e.type == "Delay") { const double fb = juce::jmax (0.05, (double) e.p (1)), n = juce::jlimit (1.0, 12.0, std::log (0.06) / std::log (fb)); return juce::jlimit (1.4, 6.0, e.p (0) * 0.001 * (n + 1.5) + 0.7); }
-    return e.type == "Reverb" ? 2.2 : 0.0;
+    return e.type == "Reverb" ? 2.2 : e.type == "Convolve" ? 3.4 : 0.0;
 }
 bool liveGlides (const juce::String& type, size_t i) { return ! (type == "Delay" && i == 0); }
 void drawLive (juce::Graphics& g, juce::Rectangle<float> box, const juce::String& type, juce::Colour colour, const Live& l)
@@ -426,7 +451,7 @@ void drawLive (juce::Graphics& g, juce::Rectangle<float> box, const juce::String
     const float wide = widens ? sx / sy : 1.0f; wideX = wide; const float k0 = widens ? sy : juce::jmax (sx, sy);
     g.addTransform (juce::AffineTransform::scale (stretches ? sx : k0, stretches ? sy : k0).translated (box.getCentreX(), box.getCentreY()));
     G = &g; col = colour; const auto& v = l.v; const double T = l.T;
-    if (type == "Saturation") saturation (v, T, 0);
+    if (type == "Saturation") saturation (v, T, l.mode);
     else if (type == "Distortion") distortion (v, T + 3, l.mode);
     else if (type == "Compressor") compressor (v, T);
     else if (type == "Hyper / Dimension") hyper (v, T);
@@ -434,7 +459,11 @@ void drawLive (juce::Graphics& g, juce::Rectangle<float> box, const juce::String
     else if (type == "Flanger") flanger (v, T);
     else if (type == "Phaser") phaser (v, T);
     else if (type == "Bode") { if (l.mode == 2) bodeOpposite (v, T); else bode (l.mode == 1 ? 1 : 0, v, T); }
-    else if (type == "Convolve") soft::pool (v, T + 6, juce::jlimit (110, 300, juce::roundToInt (box.getWidth() / 1.9f)), wide);
+    else if (type == "Convolve")
+    {
+        const int nx = juce::jlimit (110, 300, juce::roundToInt (box.getWidth() / 1.9f)); if (l.mode == 1) soft::pool (v, T + 6, juce::roundToInt ((float) nx * finer()), wide, l.age);
+        else { spaces::Values q { (float) v[0], (float) v[1], (float) v[2], (float) v[3], (float) v[4], (float) v[5], (float) v[6], (float) v[7] }; static const spaces::Look looks[] { spaces::Look::spring, spaces::Look::spring, spaces::Look::plate, spaces::Look::metal, spaces::Look::cabs, spaces::Look::weird }; static const float sharp[] { 1.40f, 1, 1.25f, 1, 1.45f, 1 }; const int m = juce::jlimit (0, 5, l.mode); spaces::draw (looks[m], q, T + 6, l.age, l.hits, juce::roundToInt ((float) juce::jmin (nx, 236) * sharp[m] * finer()), wide); }
+    }
     else if (type == "Delay") delayTiles (v[3] > 0.5, l.age[0], v[0], v[1], v[2]);
     else if (type == "Filter" && ! l.resp.empty()) tinted (l.resp, T, wide);
     else if (type == "Filter") diffuserLook (1, 20.0 * std::pow (1000.0, v[0]), v[1], v[2], T);

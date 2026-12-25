@@ -10,6 +10,7 @@ struct Live
     int mode = 0;
     double T = 0.0;                              // how far time has come for this picture
     double age[4] { 9, 9, 9, 9 };                // seconds since the last hits
+    int hits = 0;                                // V13: how many there have been
     double alpha = 1.0;
     std::vector<float> resp;                     // the filter: how much of each frequency comes through (1 = all of it), 20 Hz to 20 kHz
 };

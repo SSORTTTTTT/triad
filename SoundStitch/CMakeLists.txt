@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 # Every new build for Thomas is the next generation: Sound Stitch V2, V3, ... Each is its own plug-in (own name and codes),
 # so a DAW always shows the new one next to the old ones and never mixes them up. Raise SS_GEN for the next version.
-set(SS_GEN 12)
+set(SS_GEN 13)
 project(SoundStitch VERSION ${SS_GEN}.0.0 LANGUAGES C CXX)
 # Sound Stitch v1: the hit from one sound and the body from another, stitched in the middle.
 # Built like Triad (JUCE 8.0.12, AU + VST3, Apple Silicon .pkg from Build-Mac.command).
@@ -32,9 +32,9 @@ juce_add_binary_data(SoundStitchFonts SOURCES
     Resources/Fonts/Inter-Light.otf Resources/Fonts/Inter-Regular.otf Resources/Fonts/Inter-Medium.otf Resources/Fonts/Inter-SemiBold.otf)
 set_target_properties(SoundStitchFonts PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-set(SS_ENGINE_SOURCES Source/Effects.cpp Source/Verb.cpp Source/Filters.cpp Source/Engine.cpp)
+set(SS_ENGINE_SOURCES Source/Effects.cpp Source/Impulse.cpp Source/Verb.cpp Source/Filters.cpp Source/Engine.cpp)
 set(SS_UI_SOURCES Source/Triad/Look.cpp Source/Triad/Theme.cpp Source/Triad/Settings.cpp
-    Source/Ui.cpp Source/NightIcons.cpp Source/FxArt.cpp Source/FxEditor.cpp Source/FxLive.cpp Source/FxViews.cpp Source/Panels.cpp Source/Settings.cpp Source/Caps.cpp Source/PluginEditor.cpp Source/PluginProcessor.cpp Source/MacKeysOther.cpp)
+    Source/Ui.cpp Source/NightIcons.cpp Source/FxArt.cpp Source/FxEditor.cpp Source/FxLive.cpp Source/FxSpaces.cpp Source/FxViews.cpp Source/Panels.cpp Source/SpaceBox.cpp Source/Settings.cpp Source/Caps.cpp Source/PluginEditor.cpp Source/PluginProcessor.cpp Source/MacKeysOther.cpp)
 if(APPLE)
     list(APPEND SS_UI_SOURCES Source/MacKeys.mm)
     set_source_files_properties(Source/MacKeys.mm PROPERTIES LANGUAGE CXX COMPILE_OPTIONS "-xobjective-c++")
@@ -68,7 +68,7 @@ if(SS_BUILD_TESTS)
         target_sources(SoundStitchTests PRIVATE Tests/V11Engine.cpp Tests/V12Engine.cpp Source/PluginProcessor.cpp ${SS_ENGINE_SOURCES})
         target_compile_definitions(SoundStitchTests PUBLIC SS_ENGINE_ONLY=1)
     else()
-        target_sources(SoundStitchTests PRIVATE Tests/Tests.cpp Tests/V11Engine.cpp Tests/V12Engine.cpp Tests/V11Ui.cpp Tests/V12Ui.cpp Tests/fxideas/a1.cpp Tests/fxideas/a2.cpp Tests/fxideas/a3.cpp Tests/fxideas/a4.cpp Tests/fxideas/b1.cpp Tests/fxideas/b2.cpp Tests/fxideas/b3.cpp Tests/fxideas/c1.cpp Tests/fxideas/d1.cpp Tests/fxideas/page.cpp Tests/fxideas/rain.cpp Tests/fxideas/verb12.cpp Tests/fxideas/v12common.cpp Tests/fxideas/v12anim.cpp Tests/fxideas/v12verb.cpp Tests/fxideas/v12page.cpp Tests/fxideas/v12dist.cpp Tests/fxideas/v12light.cpp Tests/fxideas/v12react.cpp Tests/fxideas/v12multi.cpp Tests/fxideas/v12rooms.cpp Tests/fxideas/v12fire.cpp Tests/fxideas/v12modes.cpp Tests/fxideas/v12modes2.cpp Tests/fxideas/v12modes3.cpp Tests/fxideas/v12modes4.cpp Tests/fxideas/v12modes5.cpp Tests/fxideas/v12modes6.cpp Tests/fxideas/v12adv.cpp Tests/fxideas/v12adv2.cpp Tests/fxideas/v12knobs.cpp Tests/fxideas/v12caps.cpp Tests/fxideas/v12moves.cpp Tests/fxideas/v12water.cpp Tests/fxideas/v12ambient.cpp Tests/fxideas/main.cpp ${SS_ENGINE_SOURCES} ${SS_UI_SOURCES})
+        target_sources(SoundStitchTests PRIVATE Tests/Tests.cpp Tests/V11Engine.cpp Tests/V12Engine.cpp Tests/V11Ui.cpp Tests/V12Ui.cpp Tests/fxideas/a1.cpp Tests/fxideas/a2.cpp Tests/fxideas/a3.cpp Tests/fxideas/a4.cpp Tests/fxideas/b1.cpp Tests/fxideas/b2.cpp Tests/fxideas/b3.cpp Tests/fxideas/c1.cpp Tests/fxideas/d1.cpp Tests/fxideas/page.cpp Tests/fxideas/rain.cpp Tests/fxideas/verb12.cpp Tests/fxideas/v12common.cpp Tests/fxideas/v12anim.cpp Tests/fxideas/v12verb.cpp Tests/fxideas/v12page.cpp Tests/fxideas/v12dist.cpp Tests/fxideas/v12light.cpp Tests/fxideas/v12react.cpp Tests/fxideas/v12multi.cpp Tests/fxideas/v12rooms.cpp Tests/fxideas/v12fire.cpp Tests/fxideas/v12modes.cpp Tests/fxideas/v12modes2.cpp Tests/fxideas/v12modes3.cpp Tests/fxideas/v12modes4.cpp Tests/fxideas/v12modes5.cpp Tests/fxideas/v12modes6.cpp Tests/fxideas/v12adv.cpp Tests/fxideas/v12adv2.cpp Tests/fxideas/v12knobs.cpp Tests/fxideas/v12caps.cpp Tests/fxideas/v12moves.cpp Tests/fxideas/v12water.cpp Tests/fxideas/v12ambient.cpp Tests/fxideas/v13rooms.cpp Tests/fxideas/v13rooms2.cpp Tests/fxideas/v13rooms3.cpp Tests/fxideas/v13rooms4.cpp Tests/fxideas/v13satur.cpp Tests/Sounds13.cpp Tests/V13Engine.cpp Tests/V13Ui.cpp Tests/fxideas/main.cpp ${SS_ENGINE_SOURCES} ${SS_UI_SOURCES})
     endif()
     target_include_directories(SoundStitchTests PRIVATE Source Source/Triad)
     target_compile_definitions(SoundStitchTests PUBLIC ${SS_DEFS} SS_TESTS=1 JUCE_MODAL_LOOPS_PERMITTED=1 JucePlugin_Name="Sound Stitch"
