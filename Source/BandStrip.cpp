@@ -8,7 +8,7 @@ using namespace triad::ui;
 namespace
 {
 constexpr int rowHeight = 32, rowGap = 0, addHeight = 28;   // Sound Stitch's look: rows apart by space alone
-int footerHeight() { return BandStrip::stitchVariant == 1 ? 50 : 82; }   // A: the band mix as a large knob; B: compact
+int footerHeight() { return BandStrip::stitchVariant == 1 ? 44 : 82; }   // A: the band mix as a large knob; B: compact
 using triad::stitch::quiet;
 }
 
@@ -303,7 +303,7 @@ BandStrip::BandStrip (TriadProcessor& p, StripHost& h, int b)
         stitch::KnobStyle k;
         k.colour = colour; k.defaultValue = 100.0;
         k.large = true;
-        if (stitchVariant == 1) { k.beside = true; k.ring = 12.0f; }   // B: name and value beside it
+        if (stitchVariant == 1) { k.beside = true; k.ring = 11.0f; }   // B: name and value beside it
         else k.ring = 14.0f;                                           // A: name over it, value under it
         stitch::styleKnob (mix, k); stitch::styleKnob (*mixShown, k);
     }
@@ -518,7 +518,7 @@ void BandStrip::resized()
     startLabel.setBounds (8, 32, w / 2 - 12, 20);
     endLabel.setBounds (w / 2 + 4, 32, w / 2 - 12, 20);
     if (streamlined) { removeButton.setVisible (false); menuButton.setBounds (w - 34, 8, 28, 24); placeRange(); }
-    slotView.setBounds (4, headerHeight, w - 8, getHeight() - headerHeight - footerHeight());
+    slotView.setBounds (4, headerHeight(), w - 8, getHeight() - headerHeight() - footerHeight());
     layoutRows();
     layoutRows();   // again, now that the viewport knows whether it needs a scroll bar
     const int footerTop = getHeight() - footerHeight();
@@ -530,7 +530,7 @@ void BandStrip::resized()
         soloButton.setBounds (menuButton.getX() - 40, 8, 38, 24);
         muteButton.setBounds (soloButton.getX() - 42, 8, 40, 24);
         mix.setBounds (w - 96, footerTop - 2, 92, footerHeight() + 2);
-        volume.setBounds (6, footerTop + 6, juce::jmax (40, mix.getX() - 10), 36);
+        volume.setBounds (6, footerTop + 2, juce::jmax (40, mix.getX() - 10), 34);
     }
     else
     {
@@ -541,15 +541,23 @@ void BandStrip::resized()
         soloButton.setBounds (muteButton.getRight() + 4, footerTop + 50, 38, 24);
     }
 }
+juce::String BandStrip::title() const { return isPre() ? juce::String ("Pre") : isPost() ? juce::String ("Post") : "Band " + juce::String (band + 1); }
+juce::Point<int> BandStrip::rangeAt() const
+{
+    if (! wideHeader()) return { 12, 32 };
+    return { 12 + juce::roundToInt (juce::GlyphArrangement::getStringWidth (stitch::light (18.0f), title())) + 14, 10 };
+}
 void BandStrip::placeRange()
 {
     // (streamlined) "250 Hz - 2.5 kHz" together under the name, each end still typed into with a click.
     auto widthOf = [] (juce::Label& l) { return juce::roundToInt (juce::GlyphArrangement::getStringWidth (l.getFont(), l.getText())) + 8; };
     endLabel.setJustificationType (juce::Justification::centredLeft);
     for (auto* l : { &startLabel, &endLabel }) l->setBorderSize ({ 1, 0, 1, 0 });
-    startLabel.setBounds (12, 32, widthOf (startLabel), 20);
-    endLabel.setBounds (startLabel.getRight() + 16, 32, widthOf (endLabel), 20);
-    repaint (0, 30, getWidth(), 24);
+    // 0.25.0 (Thomas): beside the name, on its line, when there is room (else under it).
+    const auto at = rangeAt();
+    startLabel.setBounds (at.x, at.y, widthOf (startLabel), 20);
+    endLabel.setBounds (startLabel.getRight() + 16, at.y, widthOf (endLabel), 20);
+    repaint (0, 0, getWidth(), headerHeight());
 }
 void BandStrip::lookAndFeelChanged()
 {
@@ -566,12 +574,12 @@ void BandStrip::paint (juce::Graphics& g)
     // Sound Stitch's look: no panel, no lines. The band's name in its colour, its range in quiet words under it.
     g.setColour (colour);
     g.setFont (stitch::light (18.0f));
-    g.drawText (isPre() ? juce::String ("Pre") : isPost() ? juce::String ("Post") : "Band " + juce::String (band + 1), 12, 6, getWidth() - 140, 26,
+    g.drawText (title(), 12, 6, getWidth() - 140, 26,
                 juce::Justification::centredLeft, false);
     if (! isExtra() && streamlined)
     {
         g.setColour (quiet (0.4f)); g.setFont (stitch::body (12.0f));
-        g.drawText (juce::String::fromUTF8 ("\xe2\x80\x93"), startLabel.getRight() - 4, 32, 16, 20, juce::Justification::centred, false);
+        g.drawText (juce::String::fromUTF8 ("\xe2\x80\x93"), startLabel.getRight() - 4, startLabel.getY(), 16, 20, juce::Justification::centred, false);
     }
     else if (! isExtra())
     {
@@ -581,7 +589,7 @@ void BandStrip::paint (juce::Graphics& g)
     else
     {
         g.setColour (quiet (0.4f)); g.setFont (stitch::body (12.0f));
-        g.drawText (isPre() ? "Before the bands" : "After the bands", 12, 32, getWidth() - 24, 20, juce::Justification::centredLeft, false);
+        g.drawText (isPre() ? "Before the bands" : "After the bands", rangeAt().x, rangeAt().y, getWidth() - rangeAt().x - 60, 20, juce::Justification::centredLeft, false);
     }
     const int footerTop = getHeight() - footerHeight();
     auto latencyWords = [&] (juce::Rectangle<float> area, juce::Justification just)
@@ -631,13 +639,13 @@ void BandStrip::setLifted (bool on)
 void BandStrip::mouseDown (const juce::MouseEvent& e)
 {
     if (e.mods.isPopupMenu()) { host.showBandMenu (band, *this, true); return; }
-    if (! isExtra() && e.eventComponent == this && e.y < headerHeight && e.mods.isLeftButtonDown()) host.bandDrag (band, e, 0);
+    if (! isExtra() && e.eventComponent == this && e.y < headerHeight() && e.mods.isLeftButtonDown()) host.bandDrag (band, e, 0);
 }
 void BandStrip::mouseDrag (const juce::MouseEvent& e)
 {
-    if (! isExtra() && e.eventComponent == this && e.mouseDownPosition.y < headerHeight && ! e.mods.isPopupMenu()) host.bandDrag (band, e, 1);
+    if (! isExtra() && e.eventComponent == this && e.mouseDownPosition.y < headerHeight() && ! e.mods.isPopupMenu()) host.bandDrag (band, e, 1);
 }
 void BandStrip::mouseUp (const juce::MouseEvent& e)
 {
-    if (! isExtra() && e.eventComponent == this && e.mouseDownPosition.y < headerHeight && ! e.mods.isPopupMenu()) host.bandDrag (band, e, 2);
+    if (! isExtra() && e.eventComponent == this && e.mouseDownPosition.y < headerHeight() && ! e.mods.isPopupMenu()) host.bandDrag (band, e, 2);
 }

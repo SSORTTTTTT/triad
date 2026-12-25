@@ -12,6 +12,7 @@ struct LfoShapeHost final : ShapeHost
     LfoPage& page;
     int band = 0, lfo = 0;
     bool hasBackdrop() const override;
+    bool backdropFollowsPlayhead() const override;
     void paintBackdrop (juce::Graphics&, juce::Rectangle<float> plot) override;
     triad::mod::Shape getShape() const override { return processor.getLfoInfo (band, lfo).shape; }
     void setShape (const triad::mod::Shape& s, bool undoable) override { processor.setLfoShape (band, lfo, s, undoable); }
@@ -93,6 +94,7 @@ public:
     // LFO's cycle (a new trace at each restart with TRIGGER: AUDIO), or the live spectrum with the band's range lit.
     TriadSettings::Backdrop getBackdrop() const;
     bool hasBackdrop() const;
+    bool showsWave() const;   // the waveform (not the spectrum, not a band's edges) behind the grid
     void paintBackdrop (juce::Graphics&, juce::Rectangle<float> plot);
     // Design: a band-edge LFO's grid shows what passes and what is cut (as Ableton's Auto Filter), and the spectrum
     // behind it can be switched on and off (SPECTRUM), lit where the band is.

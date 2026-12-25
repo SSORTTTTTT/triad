@@ -68,7 +68,8 @@ juce::Rectangle<float> CrossoverDisplay::plotBounds() const
     // Design: a lane under the spectrum for how far LFOs move the dividers (laneHeight), then the frequencies.
     // (Mock-up) the picture the whole width and from the top: the words inside it, the meters under it.
     const bool wide = splitterLook();
-    if (wide) return { 20.0f, 12.0f, juce::jmax (1.0f, (float) getWidth() - 40.0f), juce::jmax (1.0f, (float) getHeight() - 74.0f - laneHeight()) };
+    // (0.25.0, Thomas: "extend the waveform window" down to the row of words; the frequencies are inside it.)
+    if (wide) return { 20.0f, 12.0f, juce::jmax (1.0f, (float) getWidth() - 40.0f), juce::jmax (1.0f, (float) getHeight() - 56.0f - laneHeight()) };
     return { 20.0f, 38.0f, juce::jmax (1.0f, (float) getWidth() - 40.0f - meterWidth), juce::jmax (1.0f, (float) getHeight() - 70.0f - laneHeight()) };
 }
 float CrossoverDisplay::xForFrequency (float frequency) const
@@ -950,7 +951,7 @@ void CrossoverDisplay::layoutPills()
 float CrossoverDisplay::pillTop (int index) const
 {
     const auto row = index >= 0 && index < (int) pillRows.size() ? pillRows[(size_t) index] : 0;
-    return plotBounds().getBottom() - 37.0f - (float) row * 28.0f;
+    return plotBounds().getBottom() - (splitterLook() ? 47.0f : 37.0f) - (float) row * 28.0f;   // (Triad's picture: over the frequencies)
 }
 void CrossoverDisplay::resized()
 {
@@ -1008,7 +1009,16 @@ void CrossoverDisplay::frame (double time)
     const FramePacer::Timed timed (*pacer);
     if (onFrame) onFrame (dt);
     updateSpectrum (dt);
-    repaint (plotBounds().withHeight (plotBounds().getHeight() + laneHeight()).toNearestInt().expanded (2));   // the lane's dots move too
+    auto moving = plotBounds().withHeight (plotBounds().getHeight() + laneHeight());   // the lane's dots move too
+    if (splitterLook() && ! dividersMove())
+    {
+        // Only as high as the sound reaches (0.25.0): nothing moves above it.
+        const float top = moving.getBottom() - soundTop * (moving.getHeight() - 34.0f) - 4.0f;
+        const float higher = juce::jmin (top, paintedTop);
+        paintedTop = top;
+        moving = moving.withTop (juce::jmax (moving.getY(), higher));
+    }
+    repaint (moving.toNearestInt().expanded (2));
     if (splitterLook()) repaint (wideMeterRow().toNearestInt().expanded (4)); else repaint (getWidth() - (int) meterWidth - 24, 0, (int) meterWidth + 24, getHeight());
 }
 void CrossoverDisplay::updateSpectrum (double dt)
@@ -1025,29 +1035,7 @@ void CrossoverDisplay::updateSpectrum (double dt)
         triad::fft (bins);
         if (splitterLook())
         {
-            // Sound Stitch's feed (FxViews.cpp, SpectrumFeed::at): each point the loudest bin in its stretch, in dB with
-            // a 2.7 dB/octave tilt, over 66 dB; then smoothed across twice.
-            for (int i = 0; i < feedPoints; ++i)
-            {
-                const double f0 = 20.0 * std::pow (1000.0, (i - 0.5) / (feedPoints - 1)), f1 = 20.0 * std::pow (1000.0, (i + 0.5) / (feedPoints - 1));
-                const double x0 = f0 / binHz, x1 = f1 / binHz;
-                float v = 0.0f;
-                if (x1 - x0 < 1.5)
-                {
-                    const double x = juce::jlimit (1.0, (double) levels.size() - 2.0, (x0 + x1) * 0.5);
-                    const int k = (int) x;
-                    const float a0 = std::abs (bins[(size_t) k]), a1 = std::abs (bins[(size_t) k + 1]);
-                    v = a0 + (a1 - a0) * (float) (x - k);
-                }
-                else for (int k = juce::jmax (1, (int) x0); k <= (int) x1 && k < (int) levels.size(); ++k) v = juce::jmax (v, std::abs (bins[(size_t) k]));
-                const double amplitude = v * 2.0 / windowSum;
-                feedTarget[(size_t) i] = (float) juce::jlimit (0.0, 1.0, (20.0 * std::log10 (amplitude + 1.0e-6) + 2.7 * std::log2 ((f0 + 1.0) / 1000.0) + 66.0) / 66.0);
-            }
-            for (int pass = 0; pass < 2; ++pass)
-            {
-                const auto w = feedTarget;
-                for (size_t i = 1; i + 1 < feedTarget.size(); ++i) feedTarget[i] = (w[i - 1] + 2.0f * w[i] + w[i + 1]) * 0.25f;
-            }
+            feed.take (bins, windowSum, binHz, 20.0, 20000.0);
         }
         for (size_t k = 1; k < levels.size(); ++k)
         {
@@ -1061,6 +1049,16 @@ void CrossoverDisplay::updateSpectrum (double dt)
     {
         for (auto& l : levels) l -= decayPerFrame;
     }
+    if (splitterLook())
+    {
+        // No new sound for a fifth of a second (the DAW has stopped): the picture sinks to the floor.
+        feedSilence = fresh ? 0.0 : feedSilence + dt;
+        if (feedSilence > 0.2) feed.silence();
+        const float loudest = feed.move (dt);
+        soundTop = loudest;
+        spectrumVisible = loudest > 0.02f;
+        return;
+    }
     const auto plot = plotBounds();
     constexpr float floorDb = -84.0f, topDb = 6.0f;
     auto yFor = [&] (float db) { return juce::jmap (juce::jlimit (floorDb, topDb, db), floorDb, topDb, plot.getBottom(), plot.getY() + 26.0f); };
@@ -1072,8 +1070,6 @@ void CrossoverDisplay::updateSpectrum (double dt)
     };
     spectrumLine.clear();
     spectrumFill.clear();
-    spectrumXs.clear();
-    spectrumLevels.clear();
     spectrumVisible = false;
     spectrumFill.startNewSubPath (plot.getX(), plot.getBottom());
     for (float x = plot.getX(); x <= plot.getRight() + 0.5f; x += 2.0f)
@@ -1087,30 +1083,12 @@ void CrossoverDisplay::updateSpectrum (double dt)
             for (auto k = (size_t) juce::jmax (1.0f, k0); k <= (size_t) k1 && k < levels.size(); ++k) db = juce::jmax (db, levels[k]);
         }
         spectrumVisible |= db > floorDb + 3.0f;
-        spectrumXs.push_back (x);
-        spectrumLevels.push_back (juce::jlimit (0.0f, 1.0f, (db + 70.0f) / 62.0f));   // (splitter style: -70 to -8 dB, taller)
         const auto y = yFor (db);
         if (spectrumLine.isEmpty()) spectrumLine.startNewSubPath (x, y); else spectrumLine.lineTo (x, y);
         spectrumFill.lineTo (x, y);
     }
     spectrumFill.lineTo (plot.getRight(), plot.getBottom());
     spectrumFill.closeSubPath();
-    if (splitterLook())
-    {
-        // As Sound Stitch moves it: quick up, slow down.
-        const float up = (float) (1.0 - std::exp (-dt * 60.0)), down = (float) (1.0 - std::exp (-dt * 9.0));
-        float loudest = 0.0f;
-        // No new sound for a fifth of a second (the DAW has stopped): the picture sinks to the floor.
-        feedSilence = fresh ? 0.0 : feedSilence + dt;
-        if (feedSilence > 0.2) std::fill (feedTarget.begin(), feedTarget.end(), 0.0f);
-        for (size_t i = 0; i < feedNow.size(); ++i)
-        {
-            const float d = feedTarget[i] - feedNow[i];
-            feedNow[i] += d * (d > 0.0f ? up : down);
-            loudest = juce::jmax (loudest, feedNow[i]);
-        }
-        spectrumVisible = loudest > 0.02f;
-    }
 }
 juce::Colour CrossoverDisplay::pictureColour (int band) const
 {
@@ -1237,12 +1215,7 @@ void CrossoverDisplay::paintStaticLayer (juce::Graphics& g)
         g.drawHorizontalLine (juce::roundToInt (plot.getY() + plot.getHeight() * (float) row / 4.0f), plot.getX(), plot.getRight());
     if (splitter)
     {
-        // Sound Stitch's splitter: the frequencies under the picture, quiet.
-        clip.reset();
-        g.setFont (stitch::body (11.0f)); g.setColour (triad::stitch::quiet (0.42f));
-        for (auto [f, t] : std::initializer_list<std::pair<float, const char*>> { { 50.0f, "50" }, { 100.0f, "100" }, { 500.0f, "500" }, { 1000.0f, "1 kHz" }, { 5000.0f, "5 kHz" }, { 10000.0f, "10 kHz" } })
-            if (f < host.nyquistFrequency() * 0.8f)
-                g.drawText (t, juce::Rectangle<float> (60.0f, 16.0f).withCentre ({ xForFrequency (f), plot.getBottom() + laneHeight() + 20.0f }), juce::Justification::centred, false);
+        clip.reset();   // (the frequencies: paintFrequencies, over the sound)
         return;
     }
     g.setFont (juce::FontOptions (10.0f)); g.setColour (currentPalette.faintText);
@@ -1252,6 +1225,48 @@ void CrossoverDisplay::paintStaticLayer (juce::Graphics& g)
             g.drawText (formatHz (f), juce::Rectangle<float> (xForFrequency (f) - 35, plot.getBottom() + laneHeight() + 12.0f, 70, 16), juce::Justification::centred);
     g.drawText ("20 Hz", juce::Rectangle<float> (plot.getX(), plot.getBottom() + laneHeight() + 12.0f, 65, 16), juce::Justification::centredLeft);
     g.drawText (formatHz (host.nyquistFrequency()), juce::Rectangle<float> (plot.getRight() - 90, plot.getBottom() + laneHeight() + 12.0f, 90, 16), juce::Justification::centredRight);
+}
+void CrossoverDisplay::updateShares()
+{
+    const auto plot = plotBounds();
+    const int count = host.getBandCount();
+    const double sr = host.getSampleRateForDisplay();
+    std::vector<float> key { (float) count, plot.getX(), plot.getWidth(), (float) sr };
+    key.insert (key.end(), cuts.begin(), cuts.end());
+    for (int j = 0; j + 1 < count; ++j) key.push_back ((float) host.getCrossoverSlope (j));
+    if (key == shareKey) return;
+    shareKey = key;
+    bandShares.assign ((size_t) count, {});
+    feedX.clear();
+    for (int i = 0; i < feedPoints; ++i)
+    {
+        const float f = (float) (20.0 * std::pow (1000.0, (double) i / (feedPoints - 1)));
+        if (f > host.nyquistFrequency()) break;
+        feedX.push_back (xForFrequency (f));
+        for (int b = 0; b < count; ++b)
+        {
+            float share = 1.0f;
+            if (b > 0 && b - 1 < (int) cuts.size()) share *= triad::CrossoverFilter::highMagnitude (host.getCrossoverSlope (b - 1), f, cuts[(size_t) b - 1], sr);
+            if (b < (int) cuts.size()) share *= triad::CrossoverFilter::lowMagnitude (host.getCrossoverSlope (b), f, cuts[(size_t) b], sr);
+            bandShares[(size_t) b].push_back (std::pow (juce::jlimit (0.0f, 1.0f, share), 0.35f));
+        }
+    }
+}
+void CrossoverDisplay::paintFrequencies (juce::Graphics& g)
+{
+    // Inside the bands, along the floor (0.25.0, Thomas); not where a divider stands (its tag says where it is).
+    const auto plot = plotBounds();
+    g.setFont (stitch::body (11.0f));
+    for (auto [f, t] : std::initializer_list<std::pair<float, const char*>> { { 50.0f, "50" }, { 100.0f, "100" }, { 200.0f, "200" }, { 500.0f, "500" }, { 1000.0f, "1 kHz" }, { 2000.0f, "2 kHz" }, { 5000.0f, "5 kHz" }, { 10000.0f, "10 kHz" } })
+    {
+        if (f >= host.nyquistFrequency() * 0.8f) continue;
+        const float x = xForFrequency (f);
+        float nearest = 1000.0f;
+        for (auto c : cuts) nearest = juce::jmin (nearest, std::abs (xForFrequency (c) - x));
+        if (nearest < 30.0f) continue;
+        g.setColour (triad::stitch::quiet (0.72f));
+        g.drawText (t, juce::Rectangle<float> (60.0f, 16.0f).withCentre ({ x, plot.getBottom() - 13.0f }), juce::Justification::centred, false);
+    }
 }
 void CrossoverDisplay::paint (juce::Graphics& g)
 {
@@ -1281,7 +1296,7 @@ void CrossoverDisplay::paint (juce::Graphics& g)
         // Sound Stitch's splitter (FxViews.cpp, SplitView::paint): each band's share of the sound in the band's colour
         // (as loud as its filters let it through), a fill fading down and a bright line where the band has the sound.
         const int count = host.getBandCount();
-        const double sr = host.getSampleRateForDisplay();
+        updateShares();
         const float bottom = plot.getBottom() - 1.0f, height = bottom - (plot.getY() + 34.0f);
         for (int b = 0; b < count; ++b)
         {
@@ -1290,17 +1305,14 @@ void CrossoverDisplay::paint (juce::Graphics& g)
             juce::Path fill, line;
             fill.startNewSubPath (plot.getX(), bottom);
             bool down = false;
-            for (int i = 0; i < feedPoints; ++i)
+            const auto& shares = bandShares[(size_t) b];
+            const auto& sound = feed.line();
+            for (int i = 0; i < (int) shares.size(); ++i)
             {
-                const float f = (float) (20.0 * std::pow (1000.0, (double) i / (feedPoints - 1)));
-                if (f > host.nyquistFrequency()) break;
-                float share = 1.0f;
-                if (b > 0 && b - 1 < (int) cuts.size()) share *= triad::CrossoverFilter::highMagnitude (host.getCrossoverSlope (b - 1), f, cuts[(size_t) b - 1], sr);
-                if (b < (int) cuts.size()) share *= triad::CrossoverFilter::lowMagnitude (host.getCrossoverSlope (b), f, cuts[(size_t) b], sr);
-                share = juce::jlimit (0.0f, 1.0f, share);
-                const juce::Point<float> at (xForFrequency (f), bottom - feedNow[(size_t) i] * std::pow (share, 0.35f) * height * 0.93f);
+                const float share = shares[(size_t) i];
+                const juce::Point<float> at (feedX[(size_t) i], bottom - sound[(size_t) i] * share * height * 0.96f);
                 fill.lineTo (at);
-                if (share > 0.06f) { if (down) line.lineTo (at); else line.startNewSubPath (at); down = true; }
+                if (share > 0.374f) { if (down) line.lineTo (at); else line.startNewSubPath (at); down = true; }   // (0.06 of the sound)
                 else down = false;
                 if (i == feedPoints - 1 && at.x < plot.getRight())   // (20 kHz to the end of the picture: level)
                 {
@@ -1314,9 +1326,10 @@ void CrossoverDisplay::paint (juce::Graphics& g)
                                                      colour.withMultipliedAlpha (heard ? 0.16f : 0.06f), 0.0f, bottom, false));
             g.fillPath (fill);
             g.setColour (colour.withMultipliedAlpha (heard ? 0.95f : 0.4f));
-            g.strokePath (line, juce::PathStrokeType (1.3f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            g.strokePath (line, juce::PathStrokeType (1.3f, juce::PathStrokeType::beveled, juce::PathStrokeType::butt));
         }
     }
+    if (splitter) paintFrequencies (g);
     if (spectrumVisible && ! splitter)
     {
         // While a band is muted or another soloed, each band's stretch of the spectrum is drawn in its own colour when

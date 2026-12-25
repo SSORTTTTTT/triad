@@ -38,7 +38,7 @@ juce_add_plugin(Triad
     MICROPHONE_PERMISSION_TEXT "Triad uses audio input to process your sound.")
 target_sources(Triad PRIVATE Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/CrossoverDisplay.cpp
     Source/BandStrip.cpp Source/PluginCatalog.cpp Source/AudioUnitList.cpp Source/Modulation.cpp Source/Settings.cpp
-    Source/Widgets.cpp Source/Look.cpp Source/ShapePanel.cpp Source/LfoPage.cpp Source/MatrixPage.cpp Source/PlatformWindows.cpp
+    Source/Widgets.cpp Source/Look.cpp Source/MovingIcons.cpp Source/ShapePanel.cpp Source/LfoPage.cpp Source/MatrixPage.cpp Source/PlatformWindows.cpp
     Source/Generator.cpp Source/ShapeLibrary.cpp Source/TriadTime.cpp Source/Theme.cpp Source/PluginSearch.cpp)
 if(APPLE)
     target_sources(Triad PRIVATE Source/PlatformWindowsMac.mm)
@@ -76,6 +76,9 @@ triad_add_stitch(Triad)
 set(TRIAD_FX_FACES "${TRIAD_SS}/Source/FxArt.cpp" "${TRIAD_SS}/Source/FxLive.cpp" "${TRIAD_SS}/Source/FxEditor.cpp" "${TRIAD_SS}/Source/FxViews.cpp"
     "${TRIAD_SS}/Source/FxSpaces.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/StitchFace.cpp")
 set_source_files_properties(${TRIAD_FX_FACES} PROPERTIES INCLUDE_DIRECTORIES "${TRIAD_SS}/Source;${TRIAD_SS}/Source/Triad")
+if(NOT MSVC)   # (as SoundStitch/CMakeLists.txt) the pictures' square roots: several points at once; at full speed also in the small build
+    set_source_files_properties("${TRIAD_SS}/Source/FxLive.cpp" "${TRIAD_SS}/Source/FxSpaces.cpp" PROPERTIES COMPILE_OPTIONS "-fno-math-errno;$<$<CONFIG:Release>:-O3>")
+endif()
 target_sources(Triad PRIVATE ${TRIAD_FX_FACES} Source/Stitch/StitchFx.cpp)
 if(TRIAD_BUILD_STANDALONE)
     target_link_libraries(Triad PRIVATE juce::juce_audio_utils)
@@ -97,7 +100,7 @@ juce_add_plugin(TriadTime
     IS_SYNTH FALSE NEEDS_MIDI_INPUT FALSE NEEDS_MIDI_OUTPUT FALSE
     IS_MIDI_EFFECT FALSE EDITOR_WANTS_KEYBOARD_FOCUS FALSE
     COPY_PLUGIN_AFTER_BUILD FALSE VST3_CATEGORIES Fx)
-target_sources(TriadTime PRIVATE Source/TriadTime.cpp Source/ShapePanel.cpp Source/Look.cpp Source/Modulation.cpp
+target_sources(TriadTime PRIVATE Source/TriadTime.cpp Source/ShapePanel.cpp Source/Look.cpp Source/MovingIcons.cpp Source/Modulation.cpp
     Source/Generator.cpp Source/ShapeLibrary.cpp Source/Settings.cpp Source/Theme.cpp)
 triad_add_stitch(TriadTime)   # Sound Stitch's look (Triad Time's window has it)
 target_compile_definitions(TriadTime PUBLIC

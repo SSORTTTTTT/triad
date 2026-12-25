@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "AudioEngine.h"
 #include "UiCommon.h"
+#include "SoundPicture.h"
 #include <complex>
 
 // What the frequency panel shows and edits: Triad's bands, or Triad Split's. (No Triad code here, so Triad
@@ -147,7 +148,9 @@ public:
     int getStaticLayerRenders() const noexcept { return staticRenders; }
     bool isSpectrumVisible() const noexcept { return spectrumVisible; }
     // The range lane under the spectrum (0.18.0; 0.21.0: taller, its ends draggable): where LFOs take each divider.
-    float laneHeight() const { return host.canLinkToLfo() ? 30.0f : 22.0f; }   // Triad Split (no LFOs) as before
+    // In Triad's picture (0.25.0) it is there only while an LFO moves a divider: else the bands reach down to the row of words.
+    float laneHeight() const { return ! host.canLinkToLfo() ? 22.0f : splitterLook() && ! dividersMove() ? 0.0f : 30.0f; }   // Triad Split (no LFOs) as before
+    bool dividersMove() const { return std::any_of (sweeps.begin(), sweeps.end(), [] (const auto& s) { return s.second > 0.0f; }); }
     struct LaneRange { int divider = -1; float x1 = 0.0f, x2 = 0.0f, y = 0.0f; juce::String label; float labelWidth = 0.0f; };
     std::vector<LaneRange> laneRanges() const;
     struct LaneEnd { int divider = -1; bool high = false; };
@@ -231,10 +234,15 @@ private:
     uint32_t lastWriteIndex = 0;
     bool spectrumVisible = false;
     juce::Path spectrumLine, spectrumFill;
-    std::vector<float> spectrumXs, spectrumLevels;   // (splitter style) where, and how loud from 0 to 1, along the plot
-    // (splitter style) Sound Stitch's spectrum: 260 points from 20 Hz to 20 kHz, smoothed across, quick up, slow down.
-    static constexpr int feedPoints = 260;
-    std::vector<float> feedTarget = std::vector<float> ((size_t) feedPoints, 0.0f), feedNow = std::vector<float> ((size_t) feedPoints, 0.0f);
+    // (splitter style) the sound from 20 Hz to 20 kHz (SoundPicture.h), and how much of it each band lets through at each
+    // point (worked out again only when the bands change).
+    static constexpr int feedPoints = triad::ui::SoundFeed::points;
+    triad::ui::SoundFeed feed;
+    std::vector<std::vector<float>> bandShares;
+    std::vector<float> shareKey, feedX;
+    float soundTop = 1.0f, paintedTop = 0.0f;   // how high the sound reaches, and where it was drawn last
+    void updateShares();
+    void paintFrequencies (juce::Graphics&);
     juce::Colour pictureColour (int band) const;
     double feedSilence = 0.0;
     juce::Rectangle<float> wideMeterRow() const;

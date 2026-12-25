@@ -156,7 +156,9 @@ class LfoPage::EdgeNow final : public juce::Component, private juce::Timer
 public:
     explicit EdgeNow (TriadProcessor& p) : processor (p) { setInterceptsMouseClicks (false, false); }
     void show (int b, int l) { band = b; lfo = l; key.clear(); repaint(); }
+    // (0.25.0: with every frame of the screen; the timer only looks for changes where no frames come.)
     void visibilityChanged() override { if (isVisible()) startTimerHz (30); else stopTimer(); }
+    void frame (double time) { if (large && isShowing() && pacer->due (lastFrame, time)) repaint(); }
     static inline bool large = false;   // (0.23.0 mock-up: larger, with the sound, in the room ROUTING leaves)
     void paint (juce::Graphics& g) override
     {
@@ -257,15 +259,16 @@ private:
         const auto colour = whole ? accent : bandColour (band);
         const float nyquist = processor.nyquistFrequency();
         const float lo = whole || band == 0 ? 0.0f : cuts[(size_t) band - 1], hi = whole || band == count - 1 ? nyquist : cuts[(size_t) band];
-        const bool labelled = getHeight() >= 100;   // (small: no frequencies under it)
-        auto head = r.removeFromTop (labelled ? 20.0f : 16.0f);
+        const bool labelled = getHeight() >= 100, slim = getHeight() < 60;   // (small: no frequencies under it; slim: one line, the range beside the picture)
+        if (slim) r = getLocalBounds().toFloat().reduced (12.0f, 5.0f);
+        auto head = slim ? r.removeFromLeft (124.0f) : r.removeFromTop (labelled ? 20.0f : 16.0f);
         g.setColour (triad::stitch::quiet (0.6f)); g.setFont (stitch::body (12.5f));
-        g.drawText (whole ? TriadProcessor::chainName (band).substring (0, 1) + TriadProcessor::chainName (band).substring (1).toLowerCase() + ": every band"
+        if (! slim) g.drawText (whole ? TriadProcessor::chainName (band).substring (0, 1) + TriadProcessor::chainName (band).substring (1).toLowerCase() + ": every band"
                           : "Band " + juce::String (band + 1) + " now", head, juce::Justification::centredLeft, false);
-        g.setColour (colour); g.setFont (stitch::body (14.0f, true));
-        g.drawText (formatHz (lo) + juce::String::fromUTF8 (" \xe2\x80\x93 ") + formatHz (hi), head, juce::Justification::centredRight, false);
+        g.setColour (colour); g.setFont (stitch::body (slim ? 13.0f : 14.0f, true));
+        g.drawText (formatHz (lo) + juce::String::fromUTF8 (" \xe2\x80\x93 ") + formatHz (hi), head, slim ? juce::Justification::centredLeft : juce::Justification::centredRight, false);
         auto labels = labelled ? r.removeFromBottom (14.0f) : juce::Rectangle<float>();
-        const auto plot = r.withTrimmedTop (6.0f).withTrimmedBottom (2.0f);
+        const auto plot = slim ? r : r.withTrimmedTop (6.0f).withTrimmedBottom (2.0f);
         const auto xOf = [&] (float hz) { return plot.getX() + plot.getWidth() * uOf (hz); };
         g.setColour (currentPalette.gridLines.withAlpha (0.05f));
         for (float hz : { 50.0f, 100.0f, 200.0f, 500.0f, 1000.0f, 2000.0f, 5000.0f, 10000.0f }) g.drawVerticalLine (juce::roundToInt (xOf (hz)), plot.getY(), plot.getBottom());
@@ -348,7 +351,7 @@ private:
     }
     void timerCallback() override
     {
-        if (large) { repaint(); return; }   // (the sound moves)
+        if (large) return;   // (the sound moves: frame)
         // Redrawn only when something it shows has changed.
         auto k = processor.heardCrossovers();
         k.push_back ((float) processor.getBandCount());
@@ -359,6 +362,9 @@ private:
     TriadProcessor& processor;
     int band = 0, lfo = 0;
     std::vector<float> key;
+    double lastFrame = 0.0;
+    juce::SharedResourcePointer<triad::ui::FramePacer> pacer;
+    juce::VBlankAttachment frames { this, [this] (double t) { frame (t); } };
 };
 bool LfoPage::isEdgeNowShowing() const { return edgeNow != nullptr && edgeNow->isVisible(); }
 juce::Rectangle<int> LfoPage::getEdgeNowBounds() const { return edgeNow != nullptr ? edgeNow->getBounds() : juce::Rectangle<int>(); }
@@ -422,6 +428,8 @@ std::vector<std::pair<float, juce::String>> LfoShapeHost::valueMarks() const
 }
 // ---- Behind the grid: the sound coming in --------------------------------------------------------------------------
 bool LfoShapeHost::hasBackdrop() const { return page.hasBackdrop(); }
+bool LfoShapeHost::backdropFollowsPlayhead() const { return page.showsWave(); }
+bool LfoPage::showsWave() const { return ! showsEdges() && getBackdrop() == TriadSettings::Backdrop::waveform; }
 bool LfoPage::showsEdges() const { return edgeMap (processor, band, lfo).edge >= 0; }
 bool LfoPage::hasBackdrop() const { return showsEdges() || getBackdrop() != TriadSettings::Backdrop::off; }
 void LfoShapeHost::paintBackdrop (juce::Graphics& g, juce::Rectangle<float> plot) { page.paintBackdrop (g, plot); }
@@ -611,7 +619,7 @@ public:
     {
         setTooltip ("TRIGGER: SONG (the LFOs follow the song) or AUDIO (they start from their start when sound comes in, at the "
                     "song's tempo, for their length)");
-        startTimerHz (30);
+        startTimerHz (60);
     }
     void paintButton (juce::Graphics& g, bool over, bool) override
     {
@@ -666,7 +674,7 @@ private:
     {
         if (! isShowing()) return;
         const auto status = page.processor.getTriggerStatus (page.band);
-        shownLevel = juce::jmax (status.levelDb, shownLevel - 2.0f);   // falls back smoothly
+        shownLevel = juce::jmax (status.levelDb, shownLevel - 1.0f);   // falls back smoothly
         if (status.count != lastCount) { lastCount = status.count; lastHit = juce::Time::getMillisecondCounterHiRes(); }
         waiting = status.waiting;
         if (page.processor.getTrigger (page.band).audio) repaint();
@@ -787,6 +795,7 @@ LfoPage::LfoPage (TriadProcessor& p) : processor (p)
     fullSpectrumButton.setColour (juce::TextButton::textColourOnId, inkColour);
     addAndMakeVisible (fullSpectrumButton);
     fullSpectrum = settings->getLfoFullSpectrum();
+    { const auto start = settings->getLfoStart(); shapes.getEditor().gridDivision = start.grid; shapes.getEditor().triplet = start.triplet; }   // (0.25.0: the grid it opens with)
     slopeButton.setTooltip ("How soft the edges this LFO moves are: 6 dB/oct blends the bands, 96 dB/oct is a hard wall (the slope of those dividers, as on the BANDS tab)");
     slopeButton.onClick = [this] { showSlopeMenu(); };
     addChildComponent (slopeButton);
@@ -805,6 +814,8 @@ LfoPage::LfoPage (TriadProcessor& p) : processor (p)
         for (auto* c : std::initializer_list<juce::Component*> { triggerButton.get(), &routeView, &addRouteButton, &learnButton })
             routingHolder.addAndMakeVisible (*c);
         routingHolder.addChildComponent (removeLfoButton);
+        routingDrawer.onOpen = [this] { drawer.setOpen (false); };
+        drawer.onOpen = [this] { routingDrawer.setOpen (false); };
         routingDrawer.setIcon (GenerateDrawer::Icon::routing, "Trigger and routing: what starts this LFO, and where it goes");
         routingDrawer.setContent (routingHolder);
         addChildComponent (routingDrawer);
@@ -1120,10 +1131,11 @@ void LfoPage::resized()
         // The mock-up: TRIGGER and ROUTING in a drawer from an icon at the top right; BAND NOW large beside it; the grid
         // the whole width; the presets 7 across with GENERATE in its own drawer.
         auto r = getLocalBounds();
-        auto top = r.removeFromTop (86);
-        routingDrawer.getButton().setBounds (top.getRight() - 44, top.getY() + 4, 44, 34);
-        auto nowArea = top.withTrimmedRight (60).removeFromRight (juce::jlimit (300, 470, getWidth() * 2 / 5));
-        edgeNow->setBounds (nowArea.reduced (0, 2));
+        // 0.25.0 (Thomas): the small picture of the bands as tall as the words beside it, so the grid starts right under them.
+        auto top = r.removeFromTop (44);
+        routingDrawer.getButton().setBounds (top.getRight() - 44, top.getY() + 5, 44, 34);
+        auto nowArea = top.withTrimmedRight (56).removeFromRight (juce::jlimit (300, 420, getWidth() * 2 / 5));
+        edgeNow->setBounds (nowArea.reduced (0, 1));
         edgeNow->setVisible (true);
         for (auto& b : bandButtons) b->setVisible (false);
         tabView.setVisible (false);
@@ -1145,19 +1157,17 @@ void LfoPage::resized()
         row.removeFromLeft (6);
         addLfoButton.setBounds (row.removeFromLeft (34).withSizeKeepingCentre (28, 28));
         bandChooser.repaint(); lfoChooser.repaint();
-        r.removeFromTop (4);
-        // Thomas (25 Dec): the grid 10% taller, the presets under it 10% shorter.
-        generatorArea = r.removeFromBottom (GeneratorPanel::preferredHeight * 9 / 10);
-        r.removeFromBottom (8);
+        r.removeFromTop (2);
+        generatorArea = r.removeFromBottom (176);
         shapes.getBrowser().setBounds (generatorArea);
-        shapes.setBrowserColumns (7, 46);
-        drawer.getButton().setBounds (generatorArea.getRight() - 14 - 40, generatorArea.getY() + 12, 40, 34);
+        shapes.setBrowserColumns (7, 52);
+        drawer.getButton().setBounds (generatorArea.getRight() - 12 - 48, generatorArea.getY() + 1, 48, 40);
         // GENERATE needs its own height: open, it reaches up over the toolbar's end.
         drawer.setOpenArea (juce::Rectangle<int> (generatorArea.getRight() - 300, generatorArea.getBottom() - GeneratorPanel::preferredHeight - 12, 300, GeneratorPanel::preferredHeight + 12));
         shapes.setGridInsetRight (0);
         shapes.setBounds (r);
         // The drawer over the grid's right end, down to the toolbar.
-        const auto gridArea = r.withTrimmedBottom (ShapePanel::browserToolbarHeight + 6);
+        const auto gridArea = r.withTrimmedBottom (ShapePanel::browserToolbarHeight + ShapePanel::browserToolbarGap);
         routingDrawer.setOpenArea (gridArea.withLeft (gridArea.getRight() - 290));
         // Inside it: TRIGGER on top, then ROUTING.
         const int w = 290 - 8 - 22 - 8;
@@ -1176,7 +1186,7 @@ void LfoPage::resized()
         routeHolder.setSize (panel.getWidth(), juce::jmax (y, 1));
         removeLfoButton.setButtonText ("Remove LFO");
         removeLfoButton.setBounds (w - 90, 50, 90, 22);
-        const int by = shapes.getBottom() - ShapePanel::browserToolbarHeight + 13;
+        const int by = shapes.getBottom() - ShapePanel::browserToolbarHeight + (ShapePanel::browserToolbarHeight - 26) / 2;
         auto widthOf = [] (juce::Button& b) { return juce::roundToInt (juce::GlyphArrangement::getStringWidth (stitch::body (13.0f, true), b.getButtonText())) + 6; };
         int bx = shapes.getX() + 402;
         if (slopeButton.isVisible()) { slopeButton.setBounds (bx, by, widthOf (slopeButton), 26); bx = slopeButton.getRight() + 8; }
@@ -1219,13 +1229,13 @@ void LfoPage::resized()
         if (t->getToggleState() && (t->getRight() > tabView.getViewPositionX() + tabView.getWidth() || t->getX() < tabView.getViewPositionX()))
             tabView.setViewPosition (juce::jmax (0, t->getRight() - tabView.getWidth()), 0);
     r.removeFromTop (8);
-    generatorArea = r.removeFromBottom (GeneratorPanel::preferredHeight);
+    generatorArea = r.removeFromBottom (juce::jmax (216, GeneratorPanel::preferredHeight));
     r.removeFromBottom (12);
     if (GenerateDrawer::enabled)
     {
         auto bottom = generatorArea;
         shapes.getBrowser().setBounds (bottom);
-        shapes.setBrowserColumns (7, 46);
+        shapes.setBrowserColumns (7, 52);
         drawer.getButton().setBounds (bottom.getRight() - 14 - 40, bottom.getY() + 12, 40, 34);
         drawer.setOpenArea (bottom.removeFromRight (300));
         drawer.toFront (false);
@@ -1278,7 +1288,7 @@ void LfoPage::resized()
         if (triad::stitch::enabled())
         {
             // Sound Stitch's look: words, in the toolbar's empty middle (over the grid they ran into the bar numbers).
-            const int y = shapes.getBottom() - ShapePanel::browserToolbarHeight + 13;
+            const int y = shapes.getBottom() - ShapePanel::browserToolbarHeight + (ShapePanel::browserToolbarHeight - 26) / 2;
             auto widthOf = [] (juce::Button& b) { return juce::roundToInt (juce::GlyphArrangement::getStringWidth (stitch::body (13.0f, true), b.getButtonText())) + 6; };
             int x = shapes.getX() + 402;
             if (slopeButton.isVisible()) { slopeButton.setBounds (x, y, widthOf (slopeButton), 26); x = slopeButton.getRight() + 8; }

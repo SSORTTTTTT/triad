@@ -279,13 +279,18 @@ inline float cos (float x) { return sin (x + 1.57079633f); }
 inline float exp (float x) { return std::exp (x); }  inline float pow (float x, float y) { return std::pow (x, y); }  inline float atan2 (float y, float x) { return std::atan2 (y, x); }
 inline float mix (float x, float y, float t) { return x + (y - x) * t; }  inline float mx (float x, float y) { return x > y ? x : y; }  inline float mn (float x, float y) { return x < y ? x : y; }
 inline float cl (float x, float lo = 0, float hi = 1) { return x < lo ? lo : x > hi ? hi : x; }  inline float fr (float x) { return x - floor (x); }  inline float sm (float x) { x = cl (x); return x * x * (3 - 2 * x); }
-struct RV { d mix = .7, decay = .45, size = .45, pre = 0, diff = .4, move = .35, lo = 0, hi = 1, fb = .45, rate = .35, wide = 1; bool freeze = false; d T = 0; d age[4] { 9, 9, 9, 9 }; };
-template <class Fn> void field (Fn f, int nx, float wide)
+struct RV { d mix = .7, decay = .45, size = .45, pre = 0, diff = .4, move = .35, lo = 0, hi = 1, fb = .45, rate = .35, wide = 1; bool freeze = false; d T = 0; d age[4] { 9, 9, 9, 9 };
+    // what stays the same for a whole picture, worked out once (ready())
+    static constexpr int steps = 1024; static constexpr float latest = 1.6f; float light[steps + 2] {}; d hit = 0, amount = 0; struct Column { d px, on, w, e, lit, to; }; Column columns[24]; int numColumns = 0; };
+// row (y, x, v): a whole line of points at once
+template <class Fn> void fieldRows (Fn row, int nx, float wide)
 {
-    const int ny = juce::roundToInt ((float) nx * 138.0f / (246.0f * wide)); juce::Image im (juce::Image::ARGB, nx, ny, true); { juce::Image::BitmapData b (im, juce::Image::BitmapData::writeOnly); const float cr = col.getFloatRed(), cg = col.getFloatGreen(), cb = col.getFloatBlue(); together ([&] (int o, int of) { for (int j = o; j < ny; j += of) { auto* px = (juce::PixelARGB*) b.getLinePointer (j); for (int i = 0; i < nx; ++i) { const d v = cl (f ((d) ((-123 + 246.0 * i / (nx - 1)) * wide), (d) (-69 + 138.0 * j / (ny - 1))), 0, 2); const float al = (float) cl (v), w = (float) cl (v - 1), k = al * 255; px[i].setARGB ((juce::uint8) k, (juce::uint8) (k * (cr + (1 - cr) * w)), (juce::uint8) (k * (cg + (1 - cg) * w)), (juce::uint8) (k * (cb + (1 - cb) * w))); } } }); }
+    const int ny = juce::roundToInt ((float) nx * 138.0f / (246.0f * wide)); juce::Image im (juce::Image::ARGB, nx, ny, true); std::vector<float> xs ((size_t) nx); for (int i = 0; i < nx; ++i) xs[(size_t) i] = (d) ((-123 + 246.0 * i / (nx - 1)) * wide);
+    { juce::Image::BitmapData b (im, juce::Image::BitmapData::writeOnly); const float cr = col.getFloatRed(), cg = col.getFloatGreen(), cb = col.getFloatBlue(); together ([&] (int o, int of) { std::vector<float> line ((size_t) nx); for (int j = o; j < ny; j += of) { auto* px = (juce::PixelARGB*) b.getLinePointer (j); row ((d) (-69 + 138.0 * j / (ny - 1)), xs.data(), line.data()); for (int i = 0; i < nx; ++i) { const d v = cl (line[(size_t) i], 0, 2); const float al = cl (v), w = cl (v - 1), k = al * 255; px[i].setARGB ((juce::uint8) k, (juce::uint8) (k * (cr + (1 - cr) * w)), (juce::uint8) (k * (cg + (1 - cg) * w)), (juce::uint8) (k * (cb + (1 - cb) * w))); } } }); }
     juce::Graphics::ScopedSaveState k (*G); G->setImageResamplingQuality (juce::Graphics::highResamplingQuality); G->drawImage (im, R (-123 * wide, -69, 246 * wide, 138));
 }
-d netc (d x, d y, d t, int n = 5) { const d px = fr (x) * TAU - 250, py = fr (y) * TAU - 250; d i = px, j = py, c = 1; static const d ph[] { 0, 1.9, 4.1, 2.6, 5.3 }; for (int k = 0; k < n; ++k) { const d q = t * (k % 2 ? 1 : -1) + ph[k]; const d ni = px + cos (q - i) + sin (q + j), nj = py + sin (q - j) + cos (q + i); i = ni; j = nj; c += 1 / hypot (px / (sin (i + q) / .005), py / (cos (j + q) / .005)); } return cl (abs (1.17 - pow (c / n, 1.4)), 0, 1.2); }
+template <class Fn> void field (Fn f, int nx, float wide) { fieldRows ([&] (d y, const float* xs, float* v) { for (int i = 0; i < nx; ++i) v[i] = f (xs[i], y); }, nx, wide); }
+d netc (d x, d y, d t, int n = 5) { const d px = fr (x) * TAU - 250, py = fr (y) * TAU - 250; d i = px, j = py, c = 1; static const d ph[] { 0, 1.9, 4.1, 2.6, 5.3 }; for (int k = 0; k < n; ++k) { const d q = t * (k % 2 ? 1 : -1) + ph[k]; const d ni = px + cos (q - i) + sin (q + j), nj = py + sin (q - j) + cos (q + i); i = ni; j = nj; const d s = sin (i + q), o = cos (j + q); c += 200 * abs (s * o) / std::sqrt (px * px * o * o + py * py * s * s + 1e-9f); } return cl (abs (1.17 - pow (c / n, 1.4)), 0, 1.2); }
 // ---- Convolve (his pick, 54): a pool on the floor of a dark room. Light falls on it through a hole in the ceiling and dances on the back wall. SIZE opens the hole and shows more of the
 // water, TONE dulls the colour, MIX makes it brighter until it sparkles. The water always moves a little; now and then a ring bubbles up somewhere. V13: DECAY how far light and waves get, DAMP sharp to matt, GAIN how much the water moves; ATTACK and PRE-DELAY how the light comes up after a note ----
 void pool (const std::vector<double>& v, double time, int nx, float wide, const double* ages)
@@ -315,10 +320,18 @@ void pool (const std::vector<double>& v, double time, int nx, float wide, const 
 }
 d sig (d v) { return 1 / (1 + exp (-cl (v, -40, 40))); } d gau (d x, d w) { return exp (-(x * x) / (w * w)); }
 // the light in the room after every hit; late: how much later it gets here
-d after (const RV& v, d late = 0) { if (v.freeze) return 1.25; d s = 0; for (d a0 : v.age) { const d t = a0 - v.pre * .42 - late; if (t > 0) s += (1 - exp (-t / (.012 + .16 * v.diff * v.diff))) * exp (-t / (.10 + 1.9 * v.decay * v.decay)); } return .54 + mn (s, 1.3) * .78; }
-d flash (const RV& v) { return v.freeze ? .4 : exp (-v.age[0] / .11); }
+d after (const RV& v, d late = 0) { const d q = mn (late * (RV::steps / RV::latest), (d) RV::steps); const int i = (int) q; return v.light[i] + (v.light[i + 1] - v.light[i]) * (q - (d) i); }
+d flash (const RV& v) { return v.hit; }
+d cutOf (const RV& v, d y) { d q = 1; if (v.lo > .005f) q *= sig (-(y - (92 - 98 * v.lo)) / 11); if (v.hi < .995f) q *= sig ((y + (92 - 98 * (1 - v.hi))) / 11); return q; }
 d cuts (const RV& v, d x, d y, d q) { juce::ignoreUnused (x); if (v.lo > .005) q *= sig (-(y - (92 - 98 * v.lo)) / 11); if (v.hi < .995) { q *= sig ((y + (92 - 98 * (1 - v.hi))) / 11); q = mn (q, mix (.62, 2, v.hi * v.hi)); } return q; }
-d much (const RV& v) { return mix (.0, 1.18, pow (v.mix, .8)); }
+d much (const RV& v) { return v.amount; }
+void ready (RV& v)
+{
+    for (int i = 0; i < RV::steps + 2; ++i) { if (v.freeze) { v.light[i] = 1.25f; continue; } const d late = (d) i * (RV::latest / RV::steps); d s = 0; for (d a0 : v.age) { const d t = a0 - v.pre * .42f - late; if (t > 0) s += (1 - exp (-t / (.012f + .16f * v.diff * v.diff))) * exp (-t / (.10f + 1.9f * v.decay * v.decay)); } v.light[i] = .54f + mn (s, 1.3f) * .78f; }
+    v.hit = v.freeze ? .4f : exp (-v.age[0] / .11f); v.amount = mix (.0f, 1.18f, pow (v.mix, .8f));
+    // the Hall's columns, from the far ones to the near ones
+    v.numColumns = 0; const d rr = mix (.50f, .855f, v.size), e = mix (.5f, 5.5f, v.diff * v.diff); for (int k = 13; k >= -9; --k) { const d px0 = 112 * pow (rr, (d) k); if (px0 < 13) continue; if (px0 > 123 * v.wide + 26) break; const d w = 1.0f + .088f * px0; v.columns[v.numColumns++] = { px0, cl ((px0 - 13) / 9), w, mn (e, w * .42f), v.amount * after (v, px0 / 123 * .42f * (.3f + v.size)) * exp (-px0 / (mix (34, 190, v.decay) * v.wide)) * 1.25f, w + 6 * e }; }
+}
 // ---- Room: SIZE pushes the far wall away, DECAY lets the light run further along the walls, DIFFUSION turns the rays into one soft light, MOVEMENT the ripples on the floor ----
 d room (const RV& v, d x, d y)
 {
@@ -333,11 +346,11 @@ d room (const RV& v, d x, d y)
 d hall (const RV& v, d x, d y)
 {
     const d T = v.T, m = much (v), sway = v.move * (7 * sin (T * 1.3) + 3 * sin (T * 3.1)), fk = 1 + v.move * (.16 * sin (T * 5.3) + .10 * sin (T * 9.1 + 1)), fs = mix (9.5, 4.2, v.size), r = hypot (x - sway * .3, (y - 8) * 1.1), core = 1.95 * exp (-pow (r / fs, 2)) * (.75 + .55 * flash (v));
-    d q = fk * m * after (v) * exp (-r / mix (17, 82, v.decay)) * .95; const d rr = mix (.50, .855, v.size), e = mix (.5, 5.5, v.diff * v.diff);
-    for (int s = -1; s <= 1; s += 2) for (int k = 13; k >= -9; --k)
+    d q = fk * m * after (v) * exp (-r / mix (17, 82, v.decay)) * .95;
+    for (int s = -1; s <= 1; s += 2) for (int k = 0; k < v.numColumns; ++k)
     {
-        const d px0 = 112 * pow (rr, k); if (px0 < 13) continue; if (px0 > 123 * v.wide + 26) break; const d on = cl ((px0 - 13) / 9), px = s * px0, w = 1.0 + .088 * px0, dx = x - px; if (abs (dx) > w + 6 * e) continue; const d ee = mn (e, w * .42), cover = sig ((w - abs (dx)) / ee) * on, face = .16 + .84 * pow (cl (.5 - s * (dx - sway * .05) / w * .5), 1.4);
-        const d lit = fk * m * after (v, px0 / 123 * .42 * (.3 + v.size)) * exp (-px0 / (mix (34, 190, v.decay) * v.wide)) * face * 1.25; q = mix (q, q * .10 + lit, cover);
+        const auto& c = v.columns[k]; const d dx = x - s * c.px; if (abs (dx) > c.to) continue; const d cover = sig ((c.w - abs (dx)) / c.e) * c.on, face = .16 + .84 * pow (cl (.5 - s * (dx - sway * .05) / c.w * .5), 1.4);
+        q = mix (q, q * .10 + fk * c.lit * face, cover);
     }
     if (y > 30) { const d fy = y - 36; q += fk * m * after (v) * .60 * sig (fy / 2.5) * gau (x - sway * .3, (fs * .75 + mx (0, fy) * .24) * (1 + .35 * sin (y * 1.55 - T * 1.7) * (.3 + v.move))) * (.70 + .30 * sin (y * 1.55 - T * 1.7)) * exp (-mx (0, fy) / mix (12, 48, v.decay)); }
     q = cuts (v, x, y, q); return mx (core, q) + .25 * mn (core, q);
@@ -350,14 +363,34 @@ d plate (const RV& v, d x, d y)
     return src + cuts (v, x, y, in * wetIn + (1 - in) * mix (ray, .42, sm (v.diff)) * m * after (v, mx (0, r - R0) / 120 * .34) * .92 * exp (-mx (0, r - R0) / (mix (7, 85, v.decay) * pow (v.wide, .7))));
 }
 // ---- Space: the loop. Every repeat is another net of light behind the last one: later (PRE-DELAY), weaker (FEEDBACK), larger and softer ----
-d space (const RV& v, d x, d y)
+// (worked out a whole line at a time: how bright each net is right now and what its light makes of it are the same for every point)
+struct Net { d tile, at, on, t; static constexpr int steps = 512; float curve[steps + 2]; };
+inline d down (d x) { const int i = (int) x; return (d) (i - (int) (x < (d) i)); }   inline d wave (d x) { x *= .159154943f; x -= down (x + .5f); const d y = 8 * x - 16 * x * abs (x); return .225f * (y * abs (y) - y) + y; }
+void netLine (const float* X, const float* Y, d t, float* c, int n)
 {
-    const d m = much (v), T = v.T, base = mix (46, 215, v.size); d s = 0, w = 1; for (int k = 0; k < 4; ++k)
+    constexpr int most = 256; constexpr d quarter = 1.57079633f; float px[most], py[most], ii[most], jj[most]; static const d ph[] { 0, 1.9f, 4.1f, 2.6f, 5.3f }; n = juce::jmin (n, most);
+    for (int i = 0; i < n; ++i) { px[i] = ii[i] = (X[i] - down (X[i])) * TAU - 250; py[i] = jj[i] = (Y[i] - down (Y[i])) * TAU - 250; c[i] = 1; }
+    for (int k = 0; k < 5; ++k) { const d q = t * (k % 2 ? 1 : -1) + ph[k]; for (int i = 0; i < n; ++i) { const d a = ii[i], b = jj[i], ni = px[i] + wave (q - a + quarter) + wave (q + b), nj = py[i] + wave (q - b) + wave (q + a + quarter), s = wave (ni + q), o = wave (nj + q + quarter); ii[i] = ni; jj[i] = nj; c[i] += 200 * abs (s * o) / std::sqrt (px[i] * px[i] * o * o + py[i] * py[i] * s * s + 1e-9f); } }
+}
+void space (const RV& v, int nx, float wide)
+{
+    const d m = much (v), T = v.T, base = mix (46, 215, v.size), wob = v.move * v.move * 30, dim = m * .04f * after (v) + .10f * flash (v) * m; Net nets[4]; int num = 0; d w = 1;
+    for (int k = 0; k < 4; ++k)
     {
-        const d tile = base * (1 + .62 * k), wob = v.move * v.move * 30, X = x + wob * sin (y / 34 + T * .9 + k * 1.7) + wob * .5 * sin (y / 13 - T * 1.3), Y = y + wob * .7 * sin (x / 41 - T * .8 + k * 2.3); const d soft = mix (8, 2.5, cl (v.diff * .7 + .22 * k)); const d on = .50 + .85 * [&] { if (v.freeze) return 1.0f; d e = 0; for (d a0 : v.age) { const d t = a0 - (.02 + v.pre * .42) * k; if (t > 0) e += (1 - exp (-t / (.012 + .10 * v.diff))) * exp (-t / (.16 + .55 * v.fb)); } return mn (e, 1.3f); }();
-        s += w * on * pow (netc ((X + 123) / tile + .23 * k, (Y + 69) / tile + .41 * k, (k % 2 ? -1 : 1) * T * .8, 5), soft); w *= mix (.10, .86, v.fb); if (w < .03) break;
+        auto& q = nets[num++]; q.tile = 1 / (base * (1 + .62f * k)); q.t = (k % 2 ? -1 : 1) * T * .8f; const d soft = mix (8, 2.5f, cl (v.diff * .7f + .22f * k)); d e = 0; for (d a0 : v.age) { const d t = a0 - (.02f + v.pre * .42f) * k; if (t > 0) e += (1 - exp (-t / (.012f + .10f * v.diff))) * exp (-t / (.16f + .55f * v.fb)); }
+        q.on = .88f * m * w * (.50f + .85f * (v.freeze ? 1.0f : mn (e, 1.3f))); for (int i = 0; i < Net::steps + 2; ++i) q.curve[i] = q.on * pow (cl (abs (1.17f - pow (i * (2.0f / Net::steps), 1.4f)), 0, 1.2f), soft); w *= mix (.10f, .86f, v.fb); if (w < .03f) break;
     }
-    return cuts (v, x, y, m * (s * .88 + .04 * after (v)) + .10 * flash (v) * m);
+    nx = juce::jmin (nx, 256); float across[4][256]; for (int k = 0; k < num; ++k) for (int i = 0; i < nx; ++i) across[k][i] = wob * .7f * sin ((d) ((-123 + 246.0 * i / (nx - 1)) * wide) / 41 - T * .8f + k * 2.3f);
+    fieldRows ([&] (d y, const float* xs, float* out)
+    {
+        float X[256], Y[256], c[256]; for (int i = 0; i < nx; ++i) out[i] = 0;
+        for (int k = 0; k < num; ++k)
+        {
+            const auto& q = nets[k]; const d dx = 123 + wob * sin (y / 34 + T * .9f + k * 1.7f) + wob * .5f * sin (y / 13 - T * 1.3f); for (int i = 0; i < nx; ++i) { X[i] = (xs[i] + dx) * q.tile + .23f * k; Y[i] = (y + 69 + across[k][i]) * q.tile + .41f * k; }
+            netLine (X, Y, q.t, c, nx); for (int i = 0; i < nx; ++i) { const d at = mn (c[i] * (.2f * Net::steps / 2.0f), (d) Net::steps); const int n = (int) at; out[i] += q.curve[n] + (q.curve[n + 1] - q.curve[n]) * (at - (d) n); }
+        }
+        const d cut = cutOf (v, y), most = v.hi < .995f ? mix (.62f, 2, v.hi * v.hi) : 9.0f; for (int i = 0; i < nx; ++i) out[i] = mn ((out[i] + dim) * cut, most);
+    }, nx, wide);
 }
 // ---- the Distortion's Tube (his pick, 24 Dec 23:42): blobs rising and sinking, lit by the heat below. DRIVE makes them fatter and the heat brighter ----
 void lava (const live::LavaBlob* b, int n, d D, d floorAt, d roofAt)
@@ -371,11 +404,45 @@ void lava (const live::LavaBlob* b, int n, d D, d floorAt, d roofAt)
     }, 330, 1);
 }
 // ---- Space's star dust (his pick, 24 Dec 22:05): SIZE zooms out: what is there draws together and gets smaller, more and more comes in from the edges. MIX more of them, FEEDBACK they leave copies behind,
-// DIFFUSION soft instead of sharp, DEPTH and RATE sway them with the light. Every hit runs through them from the middle outwards ----
+// DIFFUSION soft instead of sharp, DEPTH and RATE sway them with the light. A quarter smaller since 25 Dec 14:21, his wish. Every hit runs through them from the middle outwards ----
+// (thousands of small lights: all worked into one picture, because asking the computer to draw each on its own is what made Space slow on a Mac)
+struct Dust
+{
+    struct Light { float x, y, a, b, al; int white, kind; }; std::vector<Light> all; float k, wide; int W, H;
+    explicit Dust (float w) : wide (w) { k = juce::jlimit (1.0f, 1800.0f / (246.0f * wide), G->getInternalContext().getPhysicalPixelScaleFactor()); W = juce::roundToInt (246.0f * wide * k); H = juce::roundToInt (138.0f * k); all.reserve (4096); }
+    void add (d x, d y, d a, d b, d al, int white, int kind) { all.push_back ({ (x + 123 * wide) * k, (y + 69) * k, a * k, b * k, cl (al), white, kind }); }
+    void glow (d x, d y, d r, d al, int white) { add (x, y, r, r, al, white, 0); }   void dot (d x, d y, d r, d al, int white) { if (al > .01f && r > 0) add (x, y, r, r, al, white, 1); }   void bar (d x, d y, d halfW, d halfH, d al, int white) { add (x, y, halfW, halfH, al, white, 2); }
+    void draw()
+    {
+        if (all.empty()) return; juce::Image im (juce::Image::ARGB, W, H, true); { juce::Image::BitmapData b (im, juce::Image::BitmapData::writeOnly); const float cr = col.getFloatRed() * 255, cg = col.getFloatGreen() * 255, cb = col.getFloatBlue() * 255;
+        together ([&] (int o, int of)
+        {
+            // how much light there is and how much of it is white, for every point of this helper's lines (o, o + of, ...)
+            const int rows = (H - o + of - 1) / of; std::vector<float> al ((size_t) (rows * W)), wh ((size_t) (rows * W));
+            for (const auto& q : all)
+            {
+                const float up = q.b + .5f; int j0 = juce::jmax (0, (int) floor (q.y - up)), j1 = juce::jmin (H - 1, (int) floor (q.y + up)); j0 += ((o - j0) % of + of) % of;
+                for (int j = j0; j <= j1; j += of)
+                {
+                    float *A = al.data() + (size_t) (j / of * W), *B = wh.data() + (size_t) (j / of * W); const float dy = (float) j + .5f - q.y; float reach = q.a + .5f; if (q.kind == 0) { const float s = q.a * q.a - dy * dy; if (s <= 0) continue; reach = std::sqrt (s); }
+                    const int i0 = juce::jmax (0, (int) floor (q.x - reach)), i1 = juce::jmin (W - 1, (int) floor (q.x + reach)); const float w = q.white ? 1.0f : 0.0f, inv = 1 / q.a;
+                    auto put = [&] (int i, float c) { A[i] += c * (1 - A[i]); B[i] += c * (w - B[i]); };
+                    if (q.kind == 0) for (int i = i0; i <= i1; ++i) { const float dx = (float) i + .5f - q.x, c = q.al * mx (0, 1 - std::sqrt (dx * dx + dy * dy) * inv); A[i] += c * (1 - A[i]); B[i] += c * (w - B[i]); }
+                    else if (q.kind == 1 && q.a < .6f) { const float all_ = q.al * PI * q.a * q.a * mx (0, 1 - abs (dy)); for (int i = i0; i <= i1; ++i) put (i, all_ * mx (0, 1 - abs ((float) i + .5f - q.x))); }
+                    else if (q.kind == 1) for (int i = i0; i <= i1; ++i) { const float dx = (float) i + .5f - q.x; put (i, q.al * cl (q.a + .5f - std::sqrt (dx * dx + dy * dy))); }
+                    else { const float tall = mn (q.b + .5f - abs (dy), mn (1, 2 * q.b)); if (tall > 0) for (int i = i0; i <= i1; ++i) put (i, q.al * tall * cl (q.a + .5f - abs ((float) i + .5f - q.x), 0, mn (1, 2 * q.a))); }
+                }
+            }
+            for (int r = 0; r < rows; ++r) { const float *A = al.data() + (size_t) (r * W), *B = wh.data() + (size_t) (r * W); auto* px = (juce::PixelARGB*) b.getLinePointer (o + r * of); for (int i = 0; i < W; ++i) if (A[i] > .002f) { const float c = A[i] - B[i], w = B[i] * 255; px[i].setARGB ((juce::uint8) (A[i] * 255 + .5f), (juce::uint8) (c * cr + w + .5f), (juce::uint8) (c * cg + w + .5f), (juce::uint8) (c * cb + w + .5f)); } }
+        }); }
+        juce::Graphics::ScopedSaveState keep (*G); G->setImageResamplingQuality (juce::Graphics::mediumResamplingQuality); G->drawImage (im, R (-123 * wide, -69, 246 * wide, 138));
+    }
+};
 void stars (const RV& v)
 {
     struct Star { d x, y, z, r, twRate, twAt; }; static const auto sky = [] { std::vector<Star> q; for (int i = 0; i < 5200; ++i) q.push_back ({ (d) hs (i), (d) hs (i + 50), (d) hs (i * 1.3 + 7), (d) hs (i + 9), (d) (1.1 + 2.2 * hs (i + 21)), (d) (6.283185 * hs (i + 22)) }); return q; }();
-    const d m = much (v), T = v.T, wob = v.move * v.move * 30 + 1.5, zoom = 1.45 * pow (.215, v.size), soft = v.diff, X1 = 126 * v.wide, sz = pow (zoom, .45), W0 = 860 * v.wide, dust = mix (1, .82, v.size), reach = .18 + .55 * v.fb; const int n = juce::jmin ((int) sky.size(), (int) (3000 * v.wide * (.12 + .88 * v.mix)));
+    const d m = much (v), T = v.T, wob = v.move * v.move * 30 + 1.5, zoom = 1.45 * pow (.215, v.size), soft = v.diff, X1 = 126 * v.wide, sz = .76f * pow (zoom, .45), W0 = 860 * v.wide, dust = mix (1, .82, v.size), reach = .18 + .55 * v.fb; const int n = juce::jmin ((int) sky.size(), (int) (2600 * v.wide * (.12 + .88 * v.mix)));
+    Dust lights (v.wide);
     for (int i = 0; i < n; ++i)
     {
         const auto& st = sky[(size_t) i]; const d near_ = .35 + .65 * st.z * st.z, zz = zoom * (.94 + .12 * st.z); d x = (fr (st.x + T * .0012 * near_) - .5) * W0 * zz, y = (fr (st.y - T * .0008 * near_) - .5) * 482 * zz; if (abs (x) > X1 || abs (y) > 72) continue;
@@ -383,9 +450,10 @@ void stars (const RV& v)
         d lit = .40; if (v.freeze) lit = 1.2; else for (d a0 : v.age) { const d t = a0 - far_ * .28; if (t > 0 && t < reach * 6) lit += 1.1 * exp (-t / reach); }
         d al = near_ * dust * (.55 + .45 * sin (T * st.twRate + st.twAt)) * mn (lit, 1.5) * (.35 + .75 * m); if (al < .02) continue;
         x += wob * .55 * sin (y / 34 + T * .9 + st.z * 2); y += wob * .40 * sin (x / 41 - T * .8 + st.z * 3); al = cuts (v, x, y, cl (al)); if (al < .02) continue; const int white = i % 5 != 0 ? 1 : 0;
-        for (int c = 0; c < 3; ++c) { const d ga = c ? pow (v.fb * .8, c) * .55 : 1; if (ga < .05 || (c && r0 < .42)) break; const d k = 1 + .055 * c * (1 + v.pre), X = x * k, Y = y * k; if (r0 > .40) hal (X, Y, r0 * (2.6 + 3.4 * soft) + .6, al * ga * mix (.16, .34, soft), white); dt (X, Y, r0 * (.78 + .5 * soft), al * ga * (1 - .62 * soft), white); }
-        if (st.z > .93 && al > .3 && soft < .7) { const d L0 = r0 * 4.5 * al * (1 - soft); ln (x - L0, y, x + L0, y, al * .5, .45, white); ln (x, y - L0, x, y + L0, al * .5, .45, white); }
+        for (int c = 0; c < 3; ++c) { const d ga = c ? pow (v.fb * .8, c) * .55 : 1; if (ga < .05 || (c && r0 < .36)) break; const d k = 1 + .055 * c * (1 + v.pre), X = x * k, Y = y * k; if (r0 > .34) lights.glow (X, Y, r0 * (2.3 + 3.0 * soft) + .5, al * ga * mix (.15, .32, soft), white); lights.dot (X, Y, r0 * (.78 + .5 * soft), al * ga * (1 - .62 * soft), white); }
+        if (st.z > .93 && al > .3 && soft < .7) { const d L0 = r0 * 4.5 * al * (1 - soft); lights.bar (x, y, L0, .225f, al * .5, white); lights.bar (x, y, .225f, L0, al * .5, white); }
     }
+    lights.draw();
 }
 
 }
@@ -472,9 +540,9 @@ void drawLive (juce::Graphics& g, juce::Rectangle<float> box, const juce::String
         soft::RV r; r.mix = (float) v[0]; r.decay = (float) v[1]; r.size = (float) v[2]; r.pre = (float) v[3]; r.diff = (float) v[4]; r.move = (float) v[5]; r.lo = (float) (v[6] * 0.85); r.hi = (float) (0.1 + 0.9 * v[7]); r.fb = (float) v[8]; r.rate = (float) v[9]; r.freeze = v[10] > 0.5; r.wide = wide; r.T = (float) std::fmod (T, 6283.18530718);
         for (int i = 0; i < 4; ++i) r.age[i] = (float) l.age[i];
         const bool sky = l.mode == 3; const float allOf = r.mix; if (sky) r.mix *= 0.8f;   // (the net a little darker, so the stars stand out)
-        const auto look = l.mode == 0 ? soft::room : l.mode == 1 ? soft::hall : l.mode == 2 ? soft::plate : soft::space;
-        soft::field ([&] (float x, float y) { return look (r, x, y); }, juce::jlimit (110, 246, juce::roundToInt (box.getWidth() / (l.mode < 2 ? 2.6f : 3.4f))), wide);
-        if (sky) { r.mix = allOf; soft::stars (r); }
+        soft::ready (r); const int nx = juce::jlimit (110, 246, juce::roundToInt (box.getWidth() / (l.mode < 2 ? 2.6f : 3.4f)));
+        if (sky) { soft::space (r, nx, wide); r.mix = allOf; soft::ready (r); soft::stars (r); }
+        else { const auto look = l.mode == 0 ? soft::room : l.mode == 1 ? soft::hall : soft::plate; soft::field ([&] (float x, float y) { return look (r, x, y); }, nx, wide); }
     }
     G = nullptr;
     if (l.alpha < 0.99) g.endTransparencyLayer();

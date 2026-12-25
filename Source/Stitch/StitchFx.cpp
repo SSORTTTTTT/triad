@@ -422,14 +422,23 @@ private:
             if (i.knob != nullptr) { if (i.index != held) i.knob->setValue (face.plain (i.index, face.get (i.index), 0, 120.0), juce::dontSendNotification); i.knob->repaint(); }
             else i.word->setToggleState (fx.knob (i.index).getValue() > 0.5f, juce::dontSendNotification);
     }
-    void timerCallback() override
+    // The knobs that LFOs turn move with every frame of the screen (0.25.0); the picture is told 30 times a second, it moves
+    // at its own pace. The timer: where no frames come.
+    void timerCallback() override { step (true); }
+    void step (bool picture_)
     {
         auto& face = fx.face();
-        if (fx.type() == "EQ" || fx.type() == "Waveshaper") face.hear (fx.heard(), fx.heardRate());
-        const bool moved = fx.follow();
-        if (face.mode() != shownMode) refresh();
-        else if (moved) { showKnobs(); face.refreshPicture(); }
+        if (picture_ && (fx.type() == "EQ" || fx.type() == "Waveshaper")) face.hear (fx.heard(), fx.heardRate());
+        moved = fx.follow() || moved;
+        if (face.mode() != shownMode) { refresh(); moved = false; return; }
+        if (! moved) return;
+        showKnobs();
+        if (picture_) { face.refreshPicture(); moved = false; }
     }
+    bool moved = false;
+    double lastFrame = 0.0;
+    juce::SharedResourcePointer<triad::ui::FramePacer> pacer;
+    juce::VBlankAttachment frames { this, [this] (double t) { if (isShowing() && pacer->due (lastFrame, t)) step (false); } };
     void open (juce::PopupMenu& m, juce::Component& under, std::function<void (int)> chosen)
     {
         look::menuColour() = colour;

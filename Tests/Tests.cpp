@@ -23,6 +23,7 @@ void require (bool b, const char* message) { if (! b) throw std::runtime_error (
 #include "FxTests.h"
 #include "KnobTests.h"
 #include "EditTests.h"
+#include "LookTests.h"
 #include "SplitTests.h"
 #include "FrameTests.h"
 #include "ThemeTests.h"
@@ -393,7 +394,7 @@ int main (int argc, char** argv)
         const juce::File triadVst3 = argc >= 7 ? juce::File (juce::String::fromUTF8 (argv[6])) : juce::File();
         const juce::File splitVst3 = argc >= 8 ? juce::File (juce::String::fromUTF8 (argv[7])) : juce::File();
         require (crashFixture.exists() && scannerHelper.existsAsFile(), "Crash fixture and scanner helper are built");
-        if (juce::SystemStats::getEnvironmentVariable ("TRIAD_TESTS_ONLY", {}) == "effects") { testStage = "built-in effects"; editTests::run(); knobTests::run(); fxTests::run(); return 0; }   // (while working on them)
+        if (juce::SystemStats::getEnvironmentVariable ("TRIAD_TESTS_ONLY", {}) == "effects") { testStage = "built-in effects"; lookTests::run(); editTests::run(); knobTests::run(); fxTests::run(); return 0; }   // (while working on them)
         runCrossoverTests();
         generatorTests::run();
         testStage = "Triad Time and band mute";
@@ -404,6 +405,8 @@ int main (int argc, char** argv)
         knobTests::run();
         testStage = "Triad Time's editing";
         editTests::run();
+        testStage = "the look of 0.25.0";
+        lookTests::run();
         testStage = "Triad Split";
         splitTests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File());
         if (splitVst3.exists()) splitTests::runHosted (splitVst3);
@@ -2285,7 +2288,7 @@ int main (int argc, char** argv)
                     };
                     auto& strip = *editor->getStrip (0);
                     closeUp (strip, strip.getLocalBounds().removeFromBottom (96), "strip-footer");
-                    closeUp (strip, strip.getLocalBounds().withTrimmedTop (BandStrip::headerHeight).withHeight (110), "slots");
+                    closeUp (strip, strip.getLocalBounds().withTrimmedTop (strip.headerHeight()).withHeight (110), "slots");
                     closeUp (display, display.getLocalBounds().withTrimmedLeft (display.getWidth() / 3).withWidth (display.getWidth() / 3), "crossovers");
                     editor->showLfo (0, 1);
                     editor->refreshNow();

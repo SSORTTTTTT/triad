@@ -65,7 +65,12 @@ public:
     void resized() override;
     juce::Slider& getAmountKnob() noexcept { return amount; }
 private:
-    void timerCallback() override { repaint (pictureArea (0).getUnion (pictureArea (1)).expanded (4).toNearestInt()); }
+    // The playheads in its two pictures: with every frame of the screen (0.25.0); the timer where no frames come.
+    void timerCallback() override { if (juce::Time::getMillisecondCounterHiRes() - drawnAt > 60.0) drawPictures(); }
+    void drawPictures() { drawnAt = juce::Time::getMillisecondCounterHiRes(); repaint (pictureArea (0).getUnion (pictureArea (1)).expanded (4).toNearestInt()); }
+    double drawnAt = 0.0, lastFrame = 0.0;
+    juce::SharedResourcePointer<triad::ui::FramePacer> pacer;
+    juce::VBlankAttachment frames { this, [this] (double t) { if (isShowing() && pacer->due (lastFrame, t)) drawPictures(); } };
     juce::Rectangle<float> pictureArea (int which) const;
     void paintLine (juce::Graphics&, juce::Rectangle<float>, bool destination) const;
     MatrixPage& page;

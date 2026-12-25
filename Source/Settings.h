@@ -56,6 +56,9 @@ public:
     struct TimeStart { int length = 12, grid = 16; bool triplet = false; };   // to start with: 2 bars, 1/16
     TimeStart getTimeStart() const;
     void setTimeStart (TimeStart);
+    // The same for Triad (0.25.0): the length of every new LFO, and the grid the LFO page opens with (to start with: 1 bar, 1/16).
+    TimeStart getLfoStart() const;
+    void setLfoStart (TimeStart);
 
     // The colour theme (Theme.h), shared by Triad, Triad Time and Triad Split: its name ("Triad", "Midnight" ...,
     // "Custom", or "My: <name>" for one saved in themeFolder()) and the Custom theme's colours (as text).
@@ -92,6 +95,8 @@ public:
     static juce::File themeFolder();         // ~/Music/Triad/Themes (saved colour themes, .triadtheme)
 
 private:
+    TimeStart startOf (const juce::String& name, TimeStart made) const;
+    void setStart (const juce::String& name, TimeStart);
     void reload() const;
     juce::PropertiesFile::Options options() const;
     mutable std::unique_ptr<juce::PropertiesFile> file;

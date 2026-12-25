@@ -184,6 +184,7 @@ private:
     NamePrompt prompt;
     triad::ui::ThemePanel themePanel;
     ViewPanel view { false };   // gear > Grid and sound: how strong they are drawn
+    StartMenu startMenu { 700100, "WHEN YOU ADD A NEW TRIAD, ITS LFOS START WITH", "Length", [] (int) { return true; }, [] { return triad::stitch::accent(); } };
     triad::search::Panel pluginSearch;
     std::unique_ptr<juce::FileChooser> chooser;
     juce::TooltipWindow tooltips { this, 700 };

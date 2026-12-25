@@ -327,6 +327,9 @@ TriadProcessor::Lfo& TriadProcessor::Band::appendLfo (int slotId, bool isBandLfo
     l.id = nextLfoId++;
     l.slotId = slotId;
     l.bandLfo = isBandLfo;
+    // As long as the settings say a new one is (0.25.0); one from a song or a preset gets its own length right after.
+    const juce::SharedResourcePointer<TriadSettings> settings;
+    if (const int length = settings->getLfoStart().length; juce::isPositiveAndBelow (length, (int) triad::mod::lengths().size())) l.length.store (length);
     return l;
 }
 void TriadProcessor::Band::ensureModulation()

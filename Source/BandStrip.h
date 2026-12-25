@@ -127,8 +127,13 @@ public:
     static constexpr int preferredHeight = 352;   // header, six slot rows before scrolling, volume and band mix
     static inline bool streamlined = true;         // 0.23.0 (25 Dec): the range compact under the name, no x (remove: the ... menu)
     static inline int stitchVariant = 1;           // the footer: 1 = B, compact (chosen 25 Dec); 0 = A, the band mix a large knob
-    static constexpr int headerHeight = 58;
+    // 0.25.0 (Thomas: "put the hertz ... near where it says band ... save some of that vertical space"): one line where the
+    // strip is wide enough for the name, the range, Mute, Solo and the menu; two in a narrow one (four bands and more).
+    bool wideHeader() const noexcept { return getWidth() >= 305; }
+    int headerHeight() const noexcept { return wideHeader() ? 38 : 58; }
 private:
+    juce::String title() const;
+    juce::Point<int> rangeAt() const;   // where the range's words start
     void rebuildRows (int count);
     void layoutRows();
     void refreshRows();

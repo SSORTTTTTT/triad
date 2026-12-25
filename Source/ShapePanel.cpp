@@ -53,7 +53,7 @@ public:
         if (triad::stitch::enabled()) fill = stitch::display();   // Sound Stitch's look: a picture's dark box
         g.setColour (fill);
         g.fillRoundedRectangle (r, showName ? 8.0f : 4.0f);
-        const auto area = showName ? r.reduced (12.0f, 10.0f).withTrimmedBottom (18.0f) : r.reduced (6.0f, 5.0f);
+        const auto area = showName ? r.reduced (12.0f, 8.0f).withTrimmedBottom (17.0f) : r.reduced (6.0f, 5.0f);
         // Drawn from the shape's own points (steps exactly, curves finely), so dense shapes stay crisp.
         juce::Path p;
         auto at = [&area] (float x, float y) { return juce::Point<float> (area.getX() + area.getWidth() * x, area.getBottom() - area.getHeight() * y); };
@@ -100,101 +100,38 @@ private:
     bool overHeart = false;
 };
 
-// The generator's big button: a dice and NEW SHAPE.
-class GenerateButton final : public juce::Button
+// The generator's big button: the dice (0.25.0). It rolls to a new number under the mouse and with every new shape.
+class GenerateButton final : public triad::moving::DiceButton
 {
 public:
-    GenerateButton() : Button ("New shape")
+    GenerateButton() : DiceButton ("New shape")
     {
-        setTooltip ("Draw a new shape in this style, on the grid (Undo brings the old one back)");
+        setTooltip ("New shape: draws one in this style, on the grid (Undo brings the old one back)");
     }
-    void paintButton (juce::Graphics& g, bool over, bool down) override
-    {
-        const auto r = getLocalBounds().toFloat().reduced (0.5f);
-        if (triad::stitch::enabled())
-        {
-            // The main action, as Sound Stitch's Export: the dice and the word in the accent colour, no box.
-            const auto ink = over || down ? accent.brighter (0.3f) : accent;
-            const auto label = juce::String ("New shape");
-            const auto font = stitch::body (15.0f, true);
-            const float textWidth = juce::GlyphArrangement::getStringWidth (font, label), iconSize = juce::jmin (22.0f, r.getHeight() - 8.0f);
-            auto content = r.withSizeKeepingCentre (iconSize + 10.0f + textWidth, iconSize);
-            triad::ui::IconButton::drawIcon (g, triad::ui::IconButton::Icon::dice, content.removeFromLeft (iconSize), ink);
-            content.removeFromLeft (10.0f);
-            g.setColour (ink); g.setFont (font);
-            g.drawText (label, content.expanded (0.0f, 4.0f), juce::Justification::centredLeft, false);
-            return;
-        }
-        g.setColour (accent.withAlpha (down ? 0.55f : over ? 0.42f : 0.3f));
-        g.fillRoundedRectangle (r, 5.0f);
-        g.setColour (accent.withAlpha (0.8f));
-        g.drawRoundedRectangle (r.reduced (0.5f), 5.0f, 1.0f);
-        auto area = r.reduced (10.0f, 6.0f);
-        const auto label = juce::String ("NEW SHAPE");
-        const juce::Font font (juce::FontOptions (13.0f, juce::Font::bold));
-        const float textWidth = juce::GlyphArrangement::getStringWidth (font, label);
-        const float iconSize = area.getHeight();
-        auto content = area.withSizeKeepingCentre (iconSize + 8.0f + textWidth, area.getHeight());
-        triad::ui::IconButton::drawIcon (g, triad::ui::IconButton::Icon::dice, content.removeFromLeft (iconSize), textColour);
-        content.removeFromLeft (8.0f);
-        g.setColour (textColour);
-        g.setFont (font);
-        g.drawText (label, content, juce::Justification::centredLeft, false);
-    }
+    void paintButton (juce::Graphics& g, bool, bool) override { paintDice (g, getLocalBounds().toFloat().withSizeKeepingCentre (56.0f, 56.0f).translated (0.0f, 2.0f)); }
 };
 }
 
 namespace
 {
-// The green check (like) and the red X (dislike) under the dice, with how many shapes you rated so.
-class RateButton final : public juce::Button
+// The green check (like) and the red X (dislike) beside the dice; they move under the mouse and when pressed (0.25.0).
+class RateButton final : public triad::moving::MovingButton
 {
 public:
-    explicit RateButton (bool likeIt) : Button (likeIt ? "Like" : "Dislike"), like (likeIt) {}
-    void setCount (int n) { if (n != count) { count = n; repaint(); } }
-    void flash() { lit = juce::Time::getMillisecondCounterHiRes(); repaint(); juce::Timer::callAfterDelay (600, [safe = juce::Component::SafePointer<RateButton> (this)] { if (safe != nullptr) safe->repaint(); }); }
-    void paintButton (juce::Graphics& g, bool over, bool down) override
+    explicit RateButton (bool likeIt) : MovingButton (likeIt ? "Like" : "Dislike"), like (likeIt) {}
+    void setCount (int n) { count = n; }
+    int getCount() const noexcept { return count; }
+    void flash() { play(); }
+    double period() const override { return 2.2; }
+    void paintButton (juce::Graphics& g, bool, bool) override
     {
-        const auto colour = like ? juce::Colour (0xff5fd068) : juce::Colour (0xffe8594f);
-        const bool glowing = juce::Time::getMillisecondCounterHiRes() - lit < 550.0;
-        const auto r = getLocalBounds().toFloat().reduced (0.5f);
-        if (! triad::stitch::enabled())
-        {
-            g.setColour (colour.withAlpha (! isEnabled() ? 0.06f : down || glowing ? 0.5f : over ? 0.28f : 0.16f));
-            g.fillRoundedRectangle (r, 5.0f);
-            g.setColour (colour.withAlpha (isEnabled() ? 0.85f : 0.3f));
-            g.drawRoundedRectangle (r.reduced (0.5f), 5.0f, 1.0f);
-        }
-        else if (glowing || over || down) stitch::drawGlow (g, r.getCentre(), r.getHeight() * 0.6f, colour, glowing ? 0.5f : 0.25f);   // only the mark lights up
-        // The mark, drawn (no font needed), then the count.
-        const float size = r.getHeight() * 0.46f;
-        auto content = r.withSizeKeepingCentre (size + (count > 0 ? 30.0f : 0.0f), size);
-        const auto mark = content.removeFromLeft (size);
-        juce::Path p;
-        if (like)
-        {
-            p.startNewSubPath (mark.getX(), mark.getCentreY());
-            p.lineTo (mark.getX() + size * 0.38f, mark.getBottom());
-            p.lineTo (mark.getRight(), mark.getY());
-        }
-        else
-        {
-            p.startNewSubPath (mark.getTopLeft()); p.lineTo (mark.getBottomRight());
-            p.startNewSubPath (mark.getTopRight()); p.lineTo (mark.getBottomLeft());
-        }
-        g.setColour (isEnabled() ? colour : colour.withAlpha (0.35f));
-        g.strokePath (p, juce::PathStrokeType (2.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        if (count > 0)
-        {
-            g.setColour (textColour.withAlpha (isEnabled() ? 0.9f : 0.4f));
-            g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
-            g.drawText (juce::String (count), content.withTrimmedLeft (6.0f).expanded (0.0f, 4.0f), juce::Justification::centredLeft);
-        }
+        const auto colour = like ? juce::Colour (0xff62cf72) : juce::Colour (0xffe8594f);
+        triad::moving::drawMark (g, getLocalBounds().toFloat(), like, like ? triad::moving::chosenYes : triad::moving::chosenNo, seconds(),
+                                 isEnabled() ? colour : colour.interpolatedWith (juce::Colour (0xff141414), 0.7f), lit, juce::Colour (0xff141414));   // (the drawer's grey)
     }
 private:
     const bool like;
     int count = 0;
-    double lit = 0.0;
 };
 }
 
@@ -314,14 +251,30 @@ void ShapeEditor::frame (double time)
 {
     // Every frame of the screen, up to 120 a second (ProMotion): the playing position, carried on smoothly between
     // the audio's updates.
+    const double before = lastFrame;
     if (! pacer->due (lastFrame, time)) return;
     const auto next = host != nullptr ? host->getPhaseNow() : -1.0f;
     if (host != nullptr && (host->hasBackdrop() || hadBackdrop))
     {
-        // The sound behind the grid moves: the whole grid, at up to 60 frames a second.
+        // The sound behind the grid moves, as often as the screen shows it (0.25.0: up to 120 a second). The spectrum is
+        // drawn whole. The waveform only grows where the playhead passes: from a little behind it (the audio's blocks come
+        // later than the line, which is carried on between them), and whole when a cycle ends and twice a second.
+        const bool had = hadBackdrop;
         hadBackdrop = host->hasBackdrop();
+        const float was = phase, step = next - was;
         phase = next;
-        if (time - lastBackdrop >= 1.0 / 61.0) { lastBackdrop = time; repaint(); }
+        const bool playing = was >= 0.0f && next >= 0.0f, stopped = was < 0.0f && next < 0.0f;
+        if (! had || ! hadBackdrop || ! host->backdropFollowsPlayhead() || time - lastWhole > 0.5 || ! (stopped || (playing && step >= 0.0f && step < 0.1f)))
+        {
+            lastWhole = time;
+            repaint();
+        }
+        else if (playing && step > 0.0f)
+        {
+            const float behind = step * (float) (0.15 / juce::jlimit (1.0 / 240.0, 0.1, time - before)), width = plot().getWidth();
+            const int from = juce::roundToInt (toScreen ({ was, 0.0f, 0.0f }).x - behind * width) - 9, to = juce::roundToInt (toScreen ({ next, 0.0f, 0.0f }).x) + 9;
+            repaint (juce::jmax (0, from), 0, to - juce::jmax (0, from), getHeight());
+        }
         return;
     }
     if (std::abs (next - phase) <= 1.0e-4f) return;
@@ -985,8 +938,9 @@ namespace triad::ui
 {
 float waveHeight (float level)
 {
-    // As a clip in the playlist (its amplitude), lifted a little so tails and quiet sounds still show.
-    return juce::jlimit (0.0f, 1.0f, std::pow (juce::jmax (0.0f, level), 0.6f));
+    // As a clip in the playlist (its amplitude), lifted so tails and quiet sounds still show; 0.25.0 taller (Thomas), easing
+    // in towards the edges of the grid so the loudest parts are not cut flat.
+    return juce::jlimit (0.0f, 1.0f, eased (1.18f * std::pow (juce::jmax (0.0f, level), 0.62f)));
 }
 void drawWaveTrace (juce::Graphics& g, juce::Rectangle<float> plot, const std::array<float, triad::WaveTrace::bins>& level,
                     const std::array<int, triad::WaveTrace::bins>& age, juce::Colour colour, float thresholdDb)
@@ -996,15 +950,18 @@ void drawWaveTrace (juce::Graphics& g, juce::Rectangle<float> plot, const std::a
     constexpr int bins = triad::WaveTrace::bins;
     const float mid = plot.getCentreY(), half = plot.getHeight() * 0.5f - 2.0f, step = plot.getWidth() / (float) bins;
     const float strength = ShapeEditor::soundStrength;
+    // Only the steps that are to be drawn again (and a few more, so nothing shows where the part ends).
+    const auto part = g.getClipBounds().toFloat();
+    const int first = juce::jlimit (0, bins, (int) std::floor ((part.getX() - plot.getX()) / step) - 4), end = juce::jlimit (first, bins, (int) std::ceil ((part.getRight() - plot.getX()) / step) + 4);
     // The loudest of each step and its neighbours, softened a little: hits stay sharp, the line does not fray.
     std::array<float, bins> peaks, tops;
-    for (int i = 0; i < bins; ++i)
+    for (int i = juce::jmax (0, first - 1); i < juce::jmin (bins, end + 1); ++i)
     {
         float v = level[(size_t) i];
         for (int k : { i - 1, i + 1 }) if (k >= 0 && k < bins && age[(size_t) k] == age[(size_t) i]) v = juce::jmax (v, level[(size_t) k]);
         peaks[(size_t) i] = v;
     }
-    for (int i = 0; i < bins; ++i)
+    for (int i = first; i < end; ++i)
     {
         const auto at = [&] (int k) { k = juce::jlimit (0, bins - 1, k); return age[(size_t) k] == age[(size_t) i] ? peaks[(size_t) k] : peaks[(size_t) i]; };
         tops[(size_t) i] = waveHeight (0.25f * at (i - 1) + 0.5f * at (i) + 0.25f * at (i + 1)) * half;
@@ -1012,11 +969,11 @@ void drawWaveTrace (juce::Graphics& g, juce::Rectangle<float> plot, const std::a
     for (int pass = 1; pass >= 0; --pass)
     {
         juce::Path fill, line;
-        for (int i = 0; i < bins;)
+        for (int i = first; i < end;)
         {
             if (age[(size_t) i] != pass || tops[(size_t) i] < 0.5f) { ++i; continue; }
             int j = i;
-            while (j + 1 < bins && age[(size_t) j + 1] == pass && tops[(size_t) j + 1] >= 0.5f) ++j;
+            while (j + 1 < end && age[(size_t) j + 1] == pass && tops[(size_t) j + 1] >= 0.5f) ++j;
             const auto x = [&] (int k) { return plot.getX() + step * ((float) k + 0.5f); };
             fill.startNewSubPath (x (i) - step * 0.5f, mid);
             for (int k = i; k <= j; ++k) fill.lineTo (x (k), mid - tops[(size_t) k]);
@@ -1054,7 +1011,7 @@ void drawWaveTrace (juce::Graphics& g, juce::Rectangle<float> plot, const std::a
 namespace triad::ui
 {
 SpectrumBackdrop::SpectrumBackdrop()
-    : samples ((size_t) fftSize), window ((size_t) fftSize), target ((size_t) points, 0.0f), now ((size_t) points, 0.0f), bins ((size_t) fftSize)
+    : samples ((size_t) fftSize), window ((size_t) fftSize), bins ((size_t) fftSize)
 {
     for (int i = 0; i < fftSize; ++i)
     {
@@ -1065,10 +1022,10 @@ SpectrumBackdrop::SpectrumBackdrop()
 void SpectrumBackdrop::paint (juce::Graphics& g, juce::Rectangle<float> plot, triad::SpectrumTap& tap, double sampleRate, float low, float high,
                               juce::Colour colour, int lowOrder, int highOrder, float viewLow, float viewHigh)
 {
+    // The BANDS picture's own line of sound (SoundPicture.h) and its light.
     viewLow = juce::jmax (1.0f, viewLow);
     viewHigh = juce::jmax (viewLow * 1.01f, viewHigh);
-    const double rate = juce::jmax (8000.0, sampleRate), binHz = rate / (double) fftSize, span = std::log ((double) viewHigh / viewLow);
-    const auto hzAt = [&] (double i) { return viewLow * std::exp (span * i / (points - 1)); };
+    const double rate = juce::jmax (8000.0, sampleRate), binHz = rate / (double) fftSize;
     tap.active.store (true);
     const double time = juce::Time::getMillisecondCounterHiRes() * 0.001, dt = juce::jlimit (0.0, 0.1, time - lastTime);
     lastTime = time;
@@ -1079,51 +1036,42 @@ void SpectrumBackdrop::paint (juce::Graphics& g, juce::Rectangle<float> plot, tr
         silence = 0.0;
         for (size_t i = 0; i < (size_t) fftSize; ++i) bins[i] = { samples[i] * window[i], 0.0f };
         triad::fft (bins);
-        // The BANDS tab's feed (CrossoverDisplay): each point the loudest bin in its stretch, 66 dB with a 2.7 dB/octave
-        // tilt, then smoothed across twice.
-        for (int i = 0; i < points; ++i)
-        {
-            const double f0 = hzAt (i - 0.5), x0 = f0 / binHz, x1 = hzAt (i + 0.5) / binHz;
-            float v = 0.0f;
-            if (x1 - x0 < 1.5)
-            {
-                const double x = juce::jlimit (1.0, (double) fftSize / 2 - 2.0, (x0 + x1) * 0.5);
-                const int k = (int) x;
-                const float a0 = std::abs (bins[(size_t) k]), a1 = std::abs (bins[(size_t) k + 1]);
-                v = a0 + (a1 - a0) * (float) (x - k);
-            }
-            else for (int k = juce::jmax (1, (int) x0); k <= (int) x1 && k < fftSize / 2; ++k) v = juce::jmax (v, std::abs (bins[(size_t) k]));
-            target[(size_t) i] = (float) juce::jlimit (0.0, 1.0, (20.0 * std::log10 (v * 2.0 / windowSum + 1.0e-6) + 2.7 * std::log2 ((f0 + 1.0) / 1000.0) + 66.0) / 66.0);
-        }
-        for (int pass = 0; pass < 2; ++pass)
-        {
-            const auto was = target;
-            for (size_t i = 1; i + 1 < target.size(); ++i) target[i] = (was[i - 1] + 2.0f * was[i] + was[i + 1]) * 0.25f;
-        }
+        feed.take (bins, windowSum, binHz, viewLow, viewHigh);
     }
     else silence += dt;
-    if (silence > 0.2) std::fill (target.begin(), target.end(), 0.0f);
-    const float up = (float) (1.0 - std::exp (-dt * 60.0)), down = (float) (1.0 - std::exp (-dt * 9.0));
-    for (size_t i = 0; i < now.size(); ++i) { const float d = target[i] - now[i]; now[i] += d * (d > 0.0f ? up : down); }
-    const float bottom = plot.getBottom() - 1.0f, height = (bottom - plot.getY()) * 0.93f, strength = ShapeEditor::soundStrength;
+    if (silence > 0.2) feed.silence();
+    feed.move (dt);
+    constexpr int points = SoundFeed::points;
+    // How much of the sound the band lets through at each point: worked out again only when it changes.
+    const std::array<float, 7> key { viewLow, viewHigh, low, high, (float) lowOrder, (float) highOrder, (float) rate };
+    if (key != shareKey)
+    {
+        shareKey = key;
+        shares.resize ((size_t) points);
+        const double span = std::log ((double) viewHigh / viewLow);
+        for (int i = 0; i < points; ++i)
+        {
+            const float f = (float) (viewLow * std::exp (span * i / (points - 1)));
+            float share = 1.0f;
+            if (lowOrder > 0) share *= triad::CrossoverFilter::highMagnitude (lowOrder, f, low, rate); else if (f < low) share = 0.0f;
+            if (highOrder > 0) share *= triad::CrossoverFilter::lowMagnitude (highOrder, f, high, rate); else if (f > high * 1.0001f) share = 0.0f;
+            shares[(size_t) i] = std::pow (juce::jlimit (0.0f, 1.0f, share), 0.35f);
+        }
+    }
+    const auto& sound = feed.line();
+    const float bottom = plot.getBottom() - 1.0f, height = (bottom - plot.getY()) * 0.96f, strength = ShapeEditor::soundStrength;
     const auto draw = [&] (bool band)
     {
         juce::Path fill, line;
+        fill.preallocateSpace (3 * points + 12); line.preallocateSpace (3 * points + 12);
         fill.startNewSubPath (plot.getX(), bottom);
         bool drawing = false;
         for (int i = 0; i < points; ++i)
         {
-            const float f = (float) hzAt (i);
-            float share = 1.0f;
-            if (band)
-            {
-                if (lowOrder > 0) share *= triad::CrossoverFilter::highMagnitude (lowOrder, f, low, rate); else if (f < low) share = 0.0f;
-                if (highOrder > 0) share *= triad::CrossoverFilter::lowMagnitude (highOrder, f, high, rate); else if (f > high * 1.0001f) share = 0.0f;
-                share = juce::jlimit (0.0f, 1.0f, share);
-            }
-            const juce::Point<float> at (plot.getX() + plot.getWidth() * (float) i / (float) (points - 1), bottom - now[(size_t) i] * std::pow (share, 0.35f) * height);
+            const float share = band ? shares[(size_t) i] : 1.0f;
+            const juce::Point<float> at (plot.getX() + plot.getWidth() * (float) i / (float) (points - 1), bottom - sound[(size_t) i] * share * height);
             fill.lineTo (at);
-            if (share > 0.06f) { if (drawing) line.lineTo (at); else line.startNewSubPath (at); drawing = true; }
+            if (share > 0.374f) { if (drawing) line.lineTo (at); else line.startNewSubPath (at); drawing = true; }   // (0.06 of the sound)
             else drawing = false;
         }
         fill.lineTo (plot.getRight(), bottom);
@@ -1132,7 +1080,7 @@ void SpectrumBackdrop::paint (juce::Graphics& g, juce::Rectangle<float> plot, tr
         g.setGradientFill (juce::ColourGradient (lit (band ? 0.62f : 0.16f), 0.0f, plot.getY(), lit (band ? 0.16f : 0.05f), 0.0f, bottom, false));
         g.fillPath (fill);
         g.setColour (lit (band ? 0.95f : 0.22f));
-        g.strokePath (line, juce::PathStrokeType (band ? 1.3f : 1.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.strokePath (line, juce::PathStrokeType (band ? 1.3f : 1.0f, juce::PathStrokeType::beveled, juce::PathStrokeType::butt));
     };
     const bool whole = lowOrder <= 0 && highOrder <= 0 && low <= viewLow * 1.001f && high >= viewHigh * 0.999f;
     if (! whole) draw (false);
@@ -1247,13 +1195,7 @@ struct ShapePanel::Browser final : public juce::Component
     }
     void paintOverChildren (juce::Graphics& g) override
     {
-        // The search box's magnifying glass.
-        const auto box = owner.searchBox.getBounds().toFloat();
-        if (box.isEmpty()) return;
-        const auto glass = juce::Rectangle<float> (box.getX() + 12.0f, box.getCentreY() - 7.0f, 10.0f, 10.0f);
-        g.setColour (triad::stitch::enabled() ? triad::stitch::quiet (0.6f) : accent);
-        g.drawEllipse (glass, 2.0f);
-        g.drawLine (glass.getRight() - 1.5f, glass.getBottom() - 1.5f, glass.getRight() + 4.0f, glass.getBottom() + 4.0f, 2.2f);
+        if (! owner.oneRow) owner.paintGlass (g);
     }
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& wheel) override
     {
@@ -1924,10 +1866,28 @@ void ShapePanel::resized()
         // Triad Time's layout: the grid, then one toolbar (as ShaperBox's): length, grid, snap, SAVE, the window's own
         // boxes, and on the right delete, 2x, 1/2, the move buttons, the flips, undo and redo.
         auto toolbar = r.removeFromBottom (browserToolbarHeight);
-        r.removeFromBottom (8);
+        r.removeFromBottom (browserToolbarGap);
         editor.setBounds (gridInsetRight > 0 ? r.withTrimmedRight (gridInsetRight + 12) : r);
         auto row = toolbar.withSizeKeepingCentre (toolbar.getWidth(), 34);
         const auto left = [&row] (juce::Component& c, int w, int gap) { c.setBounds (row.removeFromLeft (w)); row.removeFromLeft (gap); };
+        if (oneRow)
+        {
+            // Everything on one line (0.25.0), in groups with the room left shared between them.
+            row.removeFromLeft (10);
+            row.removeFromRight (toolbarEnd);
+            struct Item { juce::Component* c; int w, gap; };
+            const int folder = juce::jlimit (70, 150, juce::roundToInt (juce::GlyphArrangement::getStringWidth (stitch::body (13.0f, true), categoryButton.getButtonText())) + 14);
+            const std::vector<std::vector<Item>> groups {
+                { { &categoryButton, folder, 6 }, { &favouritesButton, 88, 2 }, { &searchBox, 104, 0 } },
+                { { &lengthButton, 62, 0 }, { &prevLength, 26, 0 }, { &nextLength, 26, 4 }, { &gridButton, 82, 2 }, { &snapButton, 48, 2 }, { &saveButton, 46, 0 } },
+                { { &clearButton, 30, 2 }, { &doubleButton, 32, 0 }, { &halfButton, 34, 4 }, { &moveLeftButton, 30, 0 }, { &moveRightButton, 30, 4 }, { &reverseButton, 30, 0 }, { &flipButton, 30, 4 }, { &undoButton, 30, 0 }, { &redoButton, 30, 0 } },
+                { { &prevPage, 26, 0 }, { &pageLabel, 66, 0 }, { &nextPage, 26, 0 } } };
+            int used = 0;
+            for (const auto& group : groups) for (const auto& i : group) used += i.w + i.gap;
+            const int between = juce::jmax (4, (row.getWidth() - used) / (int) groups.size());
+            for (const auto& group : groups) { for (const auto& i : group) left (*i.c, i.w, i.gap); row.removeFromLeft (between); }
+            return;
+        }
         const auto right = [&row] (juce::Component& c, int w, int gap) { c.setBounds (row.removeFromRight (w)); row.removeFromRight (gap); };
         left (lengthButton, 84, 4);
         left (prevLength, 30, 3);
@@ -1944,8 +1904,6 @@ void ShapePanel::resized()
         right (halfButton, 44, 4);
         right (doubleButton, 44, 4);
         right (clearButton, 32, 12);
-        if (toolbarExtra != nullptr)
-            toolbarExtra->setBounds (row.getX(), toolbar.getY(), juce::jmin (toolbarExtraWidth, row.getWidth()), toolbar.getHeight());
         return;
     }
     auto palette = r.removeFromBottom (30);
@@ -2036,13 +1994,27 @@ void ShapePanel::setLayout (Layout l)
     palettePage = pageLeftOn (timeHost(), paletteCategory);
     rebuildPalette();
 }
-void ShapePanel::setToolbarExtra (juce::Component* c, int width)
+void ShapePanel::setOneRow (bool on, int end)
 {
-    if (toolbarExtra != nullptr && toolbarExtra != c) removeChildComponent (toolbarExtra);
-    toolbarExtra = c;
-    toolbarExtraWidth = width;
-    if (c != nullptr) addAndMakeVisible (*c);
+    toolbarEnd = end;
+    if (on == oneRow) { resized(); return; }
+    oneRow = on;
+    auto& parent = on ? (juce::Component&) *this : paletteParent();
+    for (auto* c : std::initializer_list<juce::Component*> { &categoryButton, &prevPage, &nextPage, &pageLabel, &favouritesButton, &searchBox }) parent.addAndMakeVisible (*c);
     resized();
+    layoutBrowser();
+}
+juce::Rectangle<int> ShapePanel::getToolbarEnd() const { return getLocalBounds().removeFromBottom (browserToolbarHeight).removeFromRight (toolbarEnd); }
+void ShapePanel::paintOverChildren (juce::Graphics& g) { if (oneRow) paintGlass (g); }
+void ShapePanel::paintGlass (juce::Graphics& g) const
+{
+    // The search box's magnifying glass.
+    const auto box = searchBox.getBounds().toFloat();
+    if (box.isEmpty()) return;
+    const auto glass = juce::Rectangle<float> (box.getX() + 12.0f, box.getCentreY() - 7.0f, 10.0f, 10.0f);
+    g.setColour (triad::stitch::enabled() ? triad::stitch::quiet (0.6f) : accent);
+    g.drawEllipse (glass, 2.0f);
+    g.drawLine (glass.getRight() - 1.5f, glass.getBottom() - 1.5f, glass.getRight() + 4.0f, glass.getBottom() + 4.0f, 2.2f);
 }
 void ShapePanel::setGridInsetRight (int width)
 {
@@ -2052,7 +2024,13 @@ void ShapePanel::setGridInsetRight (int width)
 void ShapePanel::layoutBrowser()
 {
     if (browser == nullptr || layout != Layout::browser) return;
-    auto r = browser->getLocalBounds().reduced (14, 12);
+    if (oneRow)
+    {
+        paletteArea = browser->getLocalBounds().reduced (14, 0).withTrimmedTop (4).withTrimmedBottom (4);
+        layoutTiles();
+        return;
+    }
+    auto r = browser->getLocalBounds().reduced (14, 0).withTrimmedTop (4).withTrimmedBottom (6);
     auto top = r.removeFromTop (34);
     top.removeFromRight (browserTopInset);
     categoryButton.setBounds (top.removeFromLeft (juce::jmin (220, top.getWidth() / 4)));
@@ -2066,8 +2044,13 @@ void ShapePanel::layoutBrowser()
     prevPage.setBounds (top.removeFromRight (34));
     top.removeFromRight (14);
     searchBox.setBounds (top.withWidth (juce::jmin (340, top.getWidth())));
-    r.removeFromTop (12);
+    r.removeFromTop (8);
     paletteArea = r;
+    layoutTiles();
+}
+void ShapePanel::layoutTiles()
+{
+    const auto r = paletteArea;
     const int columns = juce::jmax (1, browserColumns), gap = 12;
     const int w = (r.getWidth() - gap * (columns - 1)) / columns, h = (r.getHeight() - gap) / 2;
     for (int i = 0; i < (int) presetButtons.size(); ++i)
@@ -2316,57 +2299,32 @@ void GeneratorPanel::generate()
 }
 void GeneratorPanel::resized()
 {
-    // Header with style chips, three sliders, the dice.
-    auto gen = getLocalBounds().reduced (12, 10);
-    auto header = gen.removeFromTop (18);
-    for (auto* b : { &softStyleButton, &mixStyleButton, &hardStyleButton })
-    {
-        b->setBounds (header.removeFromRight (40));
-        header.removeFromRight (4);
-    }
-    gen.removeFromTop (6);
-    {
-        auto row = gen.removeFromTop (20).withTrimmedLeft (64);
-        const int width = sourceButtons.empty() ? 0 : (row.getWidth() - 4 * ((int) sourceButtons.size() - 1)) / (int) sourceButtons.size();
-        for (auto& b : sourceButtons) { b->setBounds (row.removeFromLeft (width)); row.removeFromLeft (4); }
-        gen.removeFromTop (4);
-    }
+    // 0.25.0 (Thomas: "a lot cleaner"): the dice between the check and the X, the three faders, then the few words.
+    auto gen = getLocalBounds().reduced (10, 8);
+    auto top = gen.removeFromTop (62);
+    const auto middle = top.getCentre();
+    if (generateButton != nullptr) generateButton->setBounds (juce::Rectangle<int> (84, 78).withCentre (middle));
+    if (likeButton != nullptr) likeButton->setBounds (juce::Rectangle<int> (36, 36).withCentre ({ middle.x - 78, middle.y }));
+    if (dislikeButton != nullptr) dislikeButton->setBounds (juce::Rectangle<int> (36, 36).withCentre ({ middle.x + 78, middle.y }));
+    gen.removeFromTop (10);
     for (auto* slider : { &angularSlider, &softSlider, &chaosSlider })
-        slider->setBounds (gen.removeFromTop (24).withTrimmedLeft (64).withTrimmedRight (40));
+        slider->setBounds (gen.removeFromTop (26).withTrimmedLeft (58).withTrimmedRight (42));
     gen.removeFromTop (8);
-    if (generateButton != nullptr) generateButton->setBounds (gen.removeFromTop (32));
-    gen.removeFromTop (6);
-    auto rating = gen.removeFromTop (26);
-    const int half = (rating.getWidth() - 6) / 2;
-    if (likeButton != nullptr) likeButton->setBounds (rating.removeFromLeft (half));
-    if (dislikeButton != nullptr) dislikeButton->setBounds (rating.removeFromRight (half));
+    auto words = gen.removeFromTop (22);
+    for (auto* b : { &hardStyleButton, &mixStyleButton, &softStyleButton }) b->setBounds (words.removeFromLeft (38));
+    for (size_t i = sourceButtons.size(); i-- > 0;) sourceButtons[i]->setBounds (words.removeFromRight (46));
 }
 void GeneratorPanel::paint (juce::Graphics& g)
 {
-    const bool stitchLook = triad::stitch::enabled();
-    if (! stitchLook)   // (Sound Stitch's look: no box behind controls)
+    auto gen = getLocalBounds().reduced (10, 8).withTrimmedTop (62 + 10);
+    g.setFont (stitch::body (12.0f));
+    for (const auto& [name, slider] : { std::pair { "Angular", &angularSlider }, std::pair { "Soft", &softSlider }, std::pair { "Chaos", &chaosSlider } })
     {
-        g.setColour (panel);
-        g.fillRoundedRectangle (getLocalBounds().toFloat(), 7.0f);
-    }
-    auto gen = getLocalBounds().reduced (12, 10);
-    auto top = gen.removeFromTop (18);
-    g.setColour (stitchLook ? triad::stitch::quiet (0.85f) : accent);
-    g.setFont (stitchLook ? stitch::light (16.0f) : juce::Font (juce::FontOptions (12.0f, juce::Font::bold)));
-    g.drawText (stitchLook ? "Generate" : "GENERATE", top.expanded (0, 2), juce::Justification::centredLeft, false);
-    gen.removeFromTop (6);
-    g.setFont (stitchLook ? stitch::body (11.5f) : juce::Font (juce::FontOptions (10.5f, juce::Font::bold)));
-    g.setColour (stitchLook ? triad::stitch::quiet (0.5f) : dimTextColour);
-    g.drawText (stitchLook ? "From" : "FROM", gen.removeFromTop (20).removeFromLeft (64), juce::Justification::centredLeft);
-    gen.removeFromTop (4);
-    const std::pair<const char*, const juce::Slider*> rows[] { { stitchLook ? "Angular" : "ANGULAR", &angularSlider }, { stitchLook ? "Soft" : "SOFT", &softSlider }, { stitchLook ? "Chaos" : "CHAOS", &chaosSlider } };
-    for (const auto& row : rows)
-    {
-        auto line = gen.removeFromTop (24);
-        g.setColour (stitchLook ? triad::stitch::quiet (0.5f) : dimTextColour);
-        g.drawText (row.first, line.removeFromLeft (64), juce::Justification::centredLeft);
-        g.setColour (textColour);
-        g.drawText (juce::String (juce::roundToInt (row.second->getValue())) + "%", line.removeFromRight (36), juce::Justification::centredRight);
+        auto line = gen.removeFromTop (26);
+        g.setColour (triad::stitch::quiet (0.5f));
+        g.drawText (name, line.removeFromLeft (56), juce::Justification::centredLeft, false);
+        g.setColour (triad::stitch::quiet (0.95f));
+        g.drawText (juce::String (juce::roundToInt (slider->getValue())) + "%", line.removeFromRight (40), juce::Justification::centredRight, false);
     }
 }
 
@@ -2389,16 +2347,20 @@ void GenerateDrawer::setOpen (bool open, bool animate)
     target = open ? 1.0f : 0.0f;
     button.setVisible (! open);   // open, the panel's own caret closes it
     button.repaint();
+    if (open) { toFront (false); if (onOpen) onOpen(); }   // (over the icons and the line it covers)
     if (! animate) { amount = target; place(); return; }
-    startTimerHz (60);
+    startTimerHz (30);            // (only in case the screen's frames do not come)
 }
-void GenerateDrawer::timerCallback()
+void GenerateDrawer::frame (double time)
 {
-    const float step = 1.0f / 13.0f;   // about a fifth of a second
+    // With every frame of the screen (0.25.0), in a fifth of a second.
+    const float step = (float) juce::jlimit (0.0, 0.05, time - lastFrame) / 0.20f;
+    lastFrame = time;
+    if (std::abs (amount - target) < 1.0e-4f) { stopTimer(); return; }
     amount = target > amount ? juce::jmin (target, amount + step) : juce::jmax (target, amount - step);
     place();
-    if (std::abs (amount - target) < 1.0e-4f) stopTimer();
 }
+void GenerateDrawer::timerCallback() { if (juce::Time::getMillisecondCounterHiRes() * 0.001 - lastFrame > 0.1 && ! juce::approximatelyEqual (amount, target)) frame (juce::jmax (lastFrame, juce::Time::getMillisecondCounterHiRes() * 0.001)); }
 void GenerateDrawer::place()
 {
     // In from the right, eased; out of sight (and clicks) when closed.
@@ -2433,6 +2395,7 @@ void GenerateDrawer::mouseMove (const juce::MouseEvent& e)
 }
 void GenerateDrawer::mouseExit (const juce::MouseEvent&) { if (overHandle) { overHandle = false; repaint(); } }
 void GenerateDrawer::mouseUp (const juce::MouseEvent& e) { if (e.x < 8 + (int) handleWidth) setOpen (false); }
+double GenerateDrawer::Toggle::period() const { return drawer.icon == Icon::mix ? 1.6 : 1.0; }
 void GenerateDrawer::Toggle::paintButton (juce::Graphics& g, bool over, bool down)
 {
     // The dice and a caret: pointing left (it opens that way), right while open (it closes that way).
@@ -2446,10 +2409,15 @@ void GenerateDrawer::Toggle::paintButton (juce::Graphics& g, bool over, bool dow
     else      { caret.startNewSubPath (cx + 2.5f, cy - 5.0f); caret.lineTo (cx - 2.5f, cy); caret.lineTo (cx + 2.5f, cy + 5.0f); }
     g.setColour (ink);
     g.strokePath (caret, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    const float size = juce::jmin (r.getWidth(), r.getHeight()) - 6.0f;
+    const float size = juce::jmin (r.getWidth(), r.getHeight()) - (drawer.icon == Icon::dice ? 9.0f : 6.0f);   // (room for the dice to turn in)
     if (drawer.icon == Icon::dice)
     {
-        triad::ui::IconButton::drawIcon (g, triad::ui::IconButton::Icon::dice, r.withSizeKeepingCentre (size, size), ink);
+        paintDice (g, r.withSizeKeepingCentre (size, size));   // (0.25.0: it rolls under the mouse)
+        return;
+    }
+    if (drawer.icon == Icon::mix)
+    {
+        triad::moving::drawMix (g, r.withSizeKeepingCentre (juce::jmin (r.getWidth(), size * 1.6f), size), triad::moving::chosenMix, seconds(), currentPalette.timeLine, currentPalette.volumeLine, lit);
         return;
     }
     // Routing: the LFO's wave with an arrow out of it.

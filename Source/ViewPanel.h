@@ -110,3 +110,60 @@ private:
     juce::SharedResourcePointer<TriadSettings> settings;
     std::unique_ptr<juce::Slider> grid, sound;
 };
+
+// Gear > what a new one opens with (0.25.0, Thomas: "choose in the settings what it loads up as ... what bar and grid"): the
+// length and the grid of a new Triad Time, and of the LFOs of a new Triad (one copy for both).
+class StartMenu
+{
+public:
+    StartMenu (int firstId, juce::String title, juce::String lengthName, std::function<bool (int)> allowed, std::function<juce::Colour()> colour)
+        : base (firstId), heading (std::move (title)), word (std::move (lengthName)) { host.allowed = std::move (allowed); host.colour = std::move (colour); }
+    void add (juce::PopupMenu& menu, TriadSettings::TimeStart start)
+    {
+        menu.addSectionHeader (heading);
+        juce::PopupMenu lengths, grids;
+        picked = std::make_shared<int> (-1);
+        host.length = start.length;
+        lengths.addCustomItem (base, ShapePanel::makeLengthChooser (host, picked), nullptr, word);
+        triad::ui::addSubMenu (menu, word, std::move (lengths), triad::mod::lengths()[(size_t) juce::jlimit (0, (int) triad::mod::lengths().size() - 1, start.length)].label);
+        for (int t = 0; t < 2; ++t)
+        {
+            if (t == 1) grids.addSeparator();
+            for (int d : { 4, 8, 16, 32, 64 }) grids.addItem (base + 100 + d + t * 100, "1/" + juce::String (d) + (t == 1 ? " triplet" : ""), true, start.grid == d && start.triplet == (t == 1));
+        }
+        triad::ui::addSubMenu (menu, "Grid", std::move (grids), "1/" + juce::String (start.grid) + (start.triplet ? " triplet" : ""));
+        menu.addItem (base + 1, "The length and grid on screen now");
+    }
+    // Was it one of these? Then `start` is what was chosen (lengthNow and the grid: what is on the screen).
+    bool chosen (int id, TriadSettings::TimeStart& start, int lengthNow, const ShapeEditor& grid) const
+    {
+        if (id < base || id >= base + 300) return false;
+        if (id == base) { if (picked != nullptr && *picked >= 0) start.length = *picked; }
+        else if (id == base + 1) { start.length = lengthNow; start.grid = grid.gridDivision; start.triplet = grid.triplet; }
+        else { const int d = id - base - 100; start.triplet = d > 100; start.grid = d % 100; }
+        return true;
+    }
+private:
+    // Only for the length chooser: which one is ticked, and which there are.
+    struct Host final : ShapeHost
+    {
+        int length = 12;
+        std::function<bool (int)> allowed;
+        std::function<juce::Colour()> colour;
+        triad::mod::Shape getShape() const override { return triad::mod::flat(); }
+        void setShape (const triad::mod::Shape&, bool) override {}
+        void beginEdit() override {}
+        bool canUndo() const override { return false; }
+        bool canRedo() const override { return false; }
+        bool undo() override { return false; }
+        bool redo() override { return false; }
+        int getLength() const override { return length; }
+        void setLength (int l) override { length = l; }
+        bool allowsLength (int i) const override { return allowed (i); }
+        float getPhase() const override { return -1.0f; }
+        juce::Colour getColour() const override { return colour(); }
+    } host;
+    int base;
+    juce::String heading, word;
+    std::shared_ptr<int> picked;
+};

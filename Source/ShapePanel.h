@@ -3,6 +3,8 @@
 #include "Generator.h"
 #include "Settings.h"
 #include "AudioEngine.h"
+#include "SoundPicture.h"
+#include "MovingIcons.h"
 
 // Triad's shape editing, shared by the LFO tab and Triad Time: the grid editor, its toolbar (length, grid,
 // snap, 2x, 1/2, flip, undo...), the preset palette (every folder, the USER folder) and the shape generator.
@@ -40,7 +42,7 @@ struct ShapeHost
     // Triad Time's TIME: its own preset folders (pitch and chops, TimePresets.h) in the palette, first in the folder menu.
     virtual bool offersTimePresets() const { return false; }
     // The proportions ShaperBox draws its grid with (width / height of the plot, 1 bar across and 1 bar down).
-    static constexpr float shaperBoxAspect = 3.48f;
+    static constexpr float shaperBoxAspect = 3.48f;   // (Triad Time's grid had these proportions until 0.25.0; it is taller now)
     // A label on a straight line (Triad Time's TIME: what it plays, "FWD -12 st", "REV 0 st", "FREEZE"), and when the
     // labels show: 0 never, 1 on the lines either side of a point being dragged, 2 on every line (that has room).
     virtual juce::String segmentLabel (const triad::mod::Point& from, const triad::mod::Point& to) const { juce::ignoreUnused (from, to); return {}; }
@@ -54,6 +56,7 @@ struct ShapeHost
     // Behind the grid, drawn every frame (0.15.0): the sound coming in, as a waveform across the cycle or as a spectrum.
     // hasBackdrop: whether there is one now; paintBackdrop draws it in the grid's area (under the grid lines and the line).
     virtual bool hasBackdrop() const { return false; }
+    virtual bool backdropFollowsPlayhead() const { return false; }   // (0.25.0) only the part the playhead passes changes: only that is drawn again
     virtual void paintBackdrop (juce::Graphics&, juce::Rectangle<float> plot) { juce::ignoreUnused (plot); }
 };
 
@@ -81,8 +84,9 @@ public:
                 int lowOrder = 0, int highOrder = 0, float viewLow = 20.0f, float viewHigh = 20000.0f);
 private:
     static constexpr int fftSize = 8192;   // 0.20.0: twice the detail (5.9 Hz steps at 48 kHz)
-    static constexpr int points = 260;
-    std::vector<float> samples, window, target, now;
+    SoundFeed feed;
+    std::vector<float> samples, window, shares;
+    std::array<float, 7> shareKey {};
     double silence = 1.0;
     std::vector<std::complex<float>> bins;
     float windowSum = 0.0f;
@@ -171,7 +175,7 @@ private:
     juce::Image layer;
     juce::int64 layerKey = 0;
     int layerRenders = 0;
-    double lastFrame = 0.0, lastBackdrop = 0.0;
+    double lastFrame = 0.0, lastWhole = 0.0;
     bool hadBackdrop = false;
     juce::SharedResourcePointer<triad::ui::FramePacer> pacer;
     juce::VBlankAttachment frames { this, [this] (double t) { frame (t); } };
@@ -222,12 +226,15 @@ public:
     void setLayout (Layout);
     Layout getLayout() const noexcept { return layout; }
     juce::Component& getBrowser();
-    static constexpr int browserPageSize = 10, browserToolbarHeight = 52;
+    static constexpr int browserPageSize = 10, browserToolbarHeight = 40, browserToolbarGap = 2;
     int pageSize() const noexcept { return layout == Layout::browser ? browserColumns * 2 : paletteSize; }
     // 0.23.0 mock-up (Generate in a drawer): the browser's tiles across (5; 7 with the whole width) and room at the right
     // of its top row for the drawer's button.
     void setBrowserColumns (int columns, int topRightInset);
-    void setToolbarExtra (juce::Component*, int width);   // the window's own controls in the toolbar, right of SAVE
+    // 0.25.0 (Thomas, Triad Time): the folder, FAVORITES, the search and the pages in the toolbar too, so the browser is
+    // only its tiles; `end`: room at the toolbar's right end for the window's own buttons.
+    void setOneRow (bool, int end);
+    juce::Rectangle<int> getToolbarEnd() const;            // (in this panel) that room
     void setGridInsetRight (int width);                    // room beside the grid for the window's own panel (LFO: ROUTING)
     // The browser's search: the shapes whose names have every word typed (from every folder and USER); "" = the folder.
     void setSearch (const juce::String&);
@@ -262,7 +269,9 @@ public:
     void showPageMenu();
     void resized() override;
     void paint (juce::Graphics&) override;
+    void paintOverChildren (juce::Graphics&) override;   // the search's magnifying glass (one row)
 private:
+    void paintGlass (juce::Graphics&) const;
     void timerCallback() override;              // hearts marked in another window (or plug-in) show here too
     juce::int64 favouritesSeen = 0;
     void showLengthMenu();
@@ -304,13 +313,14 @@ private:
     struct Browser;
     friend struct Browser;
     void layoutBrowser();
+    void layoutTiles();
     void refreshCurrent();
     juce::Component& paletteParent();
     int searchCount() const;
     Layout layout = Layout::strip;
     std::unique_ptr<Browser> browser;
-    juce::Component* toolbarExtra = nullptr;
-    int toolbarExtraWidth = 0, gridInsetRight = 0;
+    bool oneRow = false;
+    int toolbarEnd = 0, gridInsetRight = 0;
     juce::String search;
     int folderBeforeFavourites = 0;
     juce::Colour builtColour;
@@ -327,7 +337,7 @@ class GeneratorPanel final : public juce::Component
 {
 public:
     GeneratorPanel();
-    static constexpr int preferredHeight = 216;
+    static constexpr int preferredHeight = 198;
     // The presets the dice draws from (FROM: chips): Triad's LFOs INFILTRATOR or SHAPERBOX; Triad Time's TIME GROSS BEAT or
     // TIME PRESETS; its VOLUME GROSS BEAT or INFILTRATOR. The first is the default; each dice (taste key) remembers its own.
     void setSources (const std::vector<triad::mod::Source>&);
@@ -381,7 +391,8 @@ public:
     GenerateDrawer();
     void setContent (juce::Component&);
     juce::Button& getButton() noexcept { return button; }
-    enum class Icon { dice, routing };
+    enum class Icon { dice, routing, mix };   // mix (0.25.0): Triad Time's Time, Volume, Smooth, Attack and Release
+    std::function<void()> onOpen;           // (one drawer at a time: the window closes the other)
     void setIcon (Icon i, const juce::String& tooltip) { icon = i; button.setTooltip (tooltip); button.repaint(); }
     Icon getIcon() const noexcept { return icon; }
     void setOpenArea (juce::Rectangle<int>);   // where it sits when open, in its parent
@@ -397,11 +408,16 @@ private:
     bool overHandle = false;
     void timerCallback() override;
     void place();
-    class Toggle final : public juce::Button
+    void frame (double time);
+    double lastFrame = 0.0;
+    juce::VBlankAttachment frames { this, [this] (double t) { frame (t); } };
+    class Toggle final : public triad::moving::DiceButton
     {
     public:
-        explicit Toggle (GenerateDrawer& d) : Button ("Generate"), drawer (d) { setTooltip ("Generate: a new shape in a style you choose"); }
+        explicit Toggle (GenerateDrawer& d) : DiceButton ("Generate"), drawer (d) { setTooltip ("Generate: a new shape in a style you choose"); }
         void paintButton (juce::Graphics&, bool over, bool down) override;
+    protected:
+        double period() const override;
     private:
         GenerateDrawer& drawer;
     };

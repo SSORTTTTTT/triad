@@ -296,8 +296,8 @@ void TriadEditor::layoutContent()
     bandsPage.setBounds (page);
     lfoPage.setBounds (page);
     matrixPage.setBounds (page);
-    // (Mock-up, Thomas 25 Dec: "raise the sizing of the frequency area and just bring it straight to the top"): taller.
-    const int pictureHeight = CrossoverDisplay::splitterStyle ? 366 : displayHeight;
+    // 0.25.0 (Thomas): the picture further down, the bands' effects lower and their volume and mix a little smaller.
+    const int pictureHeight = CrossoverDisplay::splitterStyle ? 392 : displayHeight;
     frequencyDisplay.setBounds (0, CrossoverDisplay::splitterStyle ? -6 : 0, page.getWidth(), pictureHeight);
     viewport.setBounds (0, frequencyDisplay.getBottom() + 8, page.getWidth(), page.getHeight() - frequencyDisplay.getBottom() - 8);
     status.setBounds (margin, logicalHeight - 28, logicalWidth - 2 * margin, 24);
@@ -1002,7 +1002,7 @@ void TriadEditor::showGearMenu()
     enum { sortCompany = 1, sortAZ, autoCheck, refreshList, rescanAll, addFolder, presetsFolder, chainsFolder,
            startupUseCurrent, startupInit, startupCurrentSettings, favouritesByType, windowSize, scaleBase = 100, removeFolderBase = 200,
            startupBase = 1000, pitchLabelsBase = 900000, themeBase = 800000, backdropSongBase = 700000, backdropAudioBase = 700010,
-           timeBackdropBase = 700020, ghostMovementId = 700030, viewId = 700040 };
+           timeBackdropBase = 700020, ghostMovementId = 700030, viewId = 700040 };   // (700100 to 700399: startMenu)
     const auto folders = settings->getFolders();
     // 0.16.0: grouped as in Thomas's picture, each group's details opening to the side.
     juce::PopupMenu menu;
@@ -1071,6 +1071,7 @@ void TriadEditor::showGearMenu()
         triad::ui::addSubMenu (menu, "Bands on TRIGGER: AUDIO", std::move (audio), backdropName (settings->getLfoBackdrop (true)));
     }
     menu.addItem (viewId, "Grid and sound: how clear...");
+    startMenu.add (menu, settings->getLfoStart());
     menu.addSeparator();
     menu.addSectionHeader ("TRIAD TIME");
     {
@@ -1142,6 +1143,12 @@ void TriadEditor::showGearMenu()
         if (triad::ui::handleThemeChoice (choice, themeBase, [&self] { self.openThemePanel(); })) return;
         if (choice >= pitchLabelsBase && choice <= pitchLabelsBase + 2) { s.setPitchLabels ((TriadSettings::PitchLabels) (choice - pitchLabelsBase)); return; }
         if (choice == viewId) { self.view.open(); return; }
+        if (auto start = s.getLfoStart(); self.startMenu.chosen (choice, start, self.processor.getLfoInfo (self.lfoPage.getBand(), self.lfoPage.getLfo()).length, self.lfoPage.getEditor()))
+        {
+            s.setLfoStart (start);
+            auto& grid = self.lfoPage.getEditor(); grid.gridDivision = start.grid; grid.triplet = start.triplet; grid.repaint();   // (seen at once)
+            return;
+        }
         if (choice >= backdropSongBase && choice <= backdropSongBase + 2) { s.setLfoBackdrop (false, (TriadSettings::Backdrop) (choice - backdropSongBase)); return; }
         if (choice >= backdropAudioBase && choice <= backdropAudioBase + 2) { s.setLfoBackdrop (true, (TriadSettings::Backdrop) (choice - backdropAudioBase)); return; }
         if (choice >= timeBackdropBase && choice <= timeBackdropBase + 2) { s.setTimeBackdrop ((TriadSettings::Backdrop) (choice - timeBackdropBase)); return; }

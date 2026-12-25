@@ -185,18 +185,22 @@ void TriadSettings::setSoundStrength (float v)
     file->saveIfNeeded();
     loadedModification = options().getDefaultFile().getLastModificationTime();
 }
-TriadSettings::TimeStart TriadSettings::getTimeStart() const
+TriadSettings::TimeStart TriadSettings::getTimeStart() const { return startOf ("timeStart", {}); }
+void TriadSettings::setTimeStart (TimeStart s) { setStart ("timeStart", s); }
+TriadSettings::TimeStart TriadSettings::getLfoStart() const { return startOf ("lfoStart", { 11, 16, false }); }
+void TriadSettings::setLfoStart (TimeStart s) { setStart ("lfoStart", s); }
+TriadSettings::TimeStart TriadSettings::startOf (const juce::String& name, TimeStart made) const
 {
     reload();
-    const TimeStart made;
-    return { file->getIntValue ("timeStartLength", made.length), file->getIntValue ("timeStartGrid", made.grid), file->getBoolValue ("timeStartTriplet", made.triplet) };
+    const int grid = file->getIntValue (name + "Grid", made.grid);
+    return { file->getIntValue (name + "Length", made.length), grid == 4 || grid == 8 || grid == 32 || grid == 64 ? grid : 16, file->getBoolValue (name + "Triplet", made.triplet) };
 }
-void TriadSettings::setTimeStart (TimeStart s)
+void TriadSettings::setStart (const juce::String& name, TimeStart s)
 {
     reload();
-    file->setValue ("timeStartLength", s.length);
-    file->setValue ("timeStartGrid", s.grid);
-    file->setValue ("timeStartTriplet", s.triplet);
+    file->setValue (name + "Length", s.length);
+    file->setValue (name + "Grid", s.grid);
+    file->setValue (name + "Triplet", s.triplet);
     file->saveIfNeeded();
     loadedModification = options().getDefaultFile().getLastModificationTime();
 }
