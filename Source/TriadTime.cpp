@@ -807,7 +807,7 @@ public:
             attachments.push_back (std::make_unique<juce::SliderParameterAttachment> (*k.parameter, *k.knob));
         }
         mixPanel.setFaders ({ { "Time", &timeMixKnob }, { "Volume", &volumeMixKnob }, { "Smooth", &smoothingKnob }, { "Attack", &attackKnob }, { "Release", &releaseKnob } });
-        mixDrawer.setIcon (GenerateDrawer::Icon::mix, "Time and Volume: how much of each, Smooth, Attack and Release");
+        mixDrawer.setIcon (GenerateDrawer::Icon::mix, "Time and Volume\nHow much of each you hear, with Smooth, Attack and Release.");
         mixDrawer.setContent (mixPanel);
         addChildComponent (mixDrawer);
         addAndMakeVisible (mixDrawer.getButton());

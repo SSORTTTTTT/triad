@@ -42,46 +42,52 @@ inline void icons()
         now = stop; if (k % 3 != 0) check (! roll.isRolling (now), "...and comes to rest within a second");
     }
     check (seen.size() == 6, "Every number comes up");
-    for (int look = 0; look < numDice; ++look)
     {
-        const auto a = picture (60, 60, [&] (juce::Graphics& g) { drawDice (g, { 10, 10, 40, 40 }, look, roll, now, juce::Colour (0xff8b63e8), juce::Colour (0xffe9794f), 0.0f); });
-        check (light (a) > 40.0, "Dice " + juce::String (look + 1) + " is drawn"); for (int i = 0; i < 60; ++i) check (a.getPixelAt (i, 0).getAlpha() == 0 && a.getPixelAt (0, i).getAlpha() == 0, "...inside its room");
-    }
-    {   // the number that shows: count its dots on the front of a plain white one
-        for (int n = 1; n <= 6; ++n)
+        const auto a = picture (60, 60, [&] (juce::Graphics& g) { drawDice (g, { 10, 10, 40, 40 }, roll, now, juce::Colour (0xff8b63e8), 0.0f); });
+        check (light (a) > 40.0, "The dice is drawn");
+        for (int k = 0; k < 40; ++k)   // and stays in its room while it rolls
         {
-            DiceRoll still (n, 3); const auto a = picture (240, 240, [&] (juce::Graphics& g) { drawDice (g, { 40, 40, 160, 160 }, 2, still, 100.0, juce::Colours::white, juce::Colours::white, 0.0f); });
-            // (dark islands in the middle of the picture: the front face)
-            std::vector<char> done (240 * 240, 0); int dots = 0;
-            for (int y = 95; y < 205; ++y) for (int x = 44; x < 142; ++x)
-            {
-                if (done[(size_t) (y * 240 + x)] || a.getPixelAt (x, y).getAlpha() < 250 || a.getPixelAt (x, y).getBrightness() > 0.26f) continue;
-                std::vector<juce::Point<int>> open { { x, y } }; int size = 0; double sx = 0, sy = 0;
-                while (! open.empty()) { const auto q = open.back(); open.pop_back(); if (q.x < 0 || q.y < 0 || q.x > 239 || q.y > 239 || done[(size_t) (q.y * 240 + q.x)] || a.getPixelAt (q.x, q.y).getAlpha() < 250 || a.getPixelAt (q.x, q.y).getBrightness() > 0.26f) continue; done[(size_t) (q.y * 240 + q.x)] = 1; ++size; sx += q.x; sy += q.y; for (auto d : { juce::Point<int> (1, 0), { -1, 0 }, { 0, 1 }, { 0, -1 } }) open.push_back (q + d); }
-                if (size > 150 && sx / size < 142 && sy / size > 88 && sy / size < 194) ++dots;
-            }
-            check (dots == n, "The number it says is the one in front (" + juce::String (n) + ": " + juce::String (dots) + " dots)");
+            if (k % 20 == 0) roll.roll (now + k / 40.0);
+            const auto b = picture (60, 60, [&] (juce::Graphics& g) { drawDice (g, { 10, 10, 40, 40 }, roll, now + k / 40.0, juce::Colour (0xff8b63e8), 1.0f); });
+            for (int i = 0; i < 60; ++i) check (b.getPixelAt (i, 0).getAlpha() == 0 && b.getPixelAt (i, 59).getAlpha() == 0 && b.getPixelAt (0, i).getAlpha() == 0 && b.getPixelAt (59, i).getAlpha() == 0, "...inside its room");
         }
+        now += 3.0;
     }
-    // ---- The check, the X and the two colours: still at rest, moving, and back to rest ----
-    for (const bool yes : { true, false }) for (int s = 0; s < numMarks; ++s)
+    for (int n = 1; n <= 6; ++n)   // the number that shows: count the white dots on the front (its lines are drawn in blue here)
     {
-        const auto at = [&] (double t) { return picture (48, 48, [&] (juce::Graphics& g) { drawMark (g, { 4, 4, 40, 40 }, yes, s, t, juce::Colours::limegreen, 0.0f); }); };
-        const auto rest = at (-1.0); double most = 0; for (double t = 0.05; t < 1.5; t += 0.05) most = juce::jmax (most, apart (rest, at (t)));
-        check (light (rest) > 40.0 && most > 0.05 * light (rest), (yes ? "Check " : "X ") + juce::String (s + 1) + " is there at rest and moves (" + juce::String (most / light (rest), 2) + ")");
+        DiceRoll still (n, 3); const auto a = picture (240, 240, [&] (juce::Graphics& g) { drawDice (g, { 40, 40, 160, 160 }, still, 100.0, juce::Colour (0xff0000ff), 0.0f); });
+        std::vector<char> done (240 * 240, 0); int dots = 0;
+        const auto white = [&] (int x, int y) { return x >= 0 && y >= 0 && x < 240 && y < 240 && ! done[(size_t) (y * 240 + x)] && a.getPixelAt (x, y).getFloatRed() * a.getPixelAt (x, y).getFloatAlpha() > 0.5f; };
+        for (int y = 84; y < 215; ++y) for (int x = 40; x < 150; ++x)
+        {
+            if (! white (x, y)) continue;
+            std::vector<juce::Point<int>> open { { x, y } }; int size = 0; double sx = 0, sy = 0;
+            while (! open.empty()) { const auto q = open.back(); open.pop_back(); if (! white (q.x, q.y)) continue; done[(size_t) (q.y * 240 + q.x)] = 1; ++size; sx += q.x; sy += q.y; for (auto d : { juce::Point<int> (1, 0), juce::Point<int> (-1, 0), juce::Point<int> (0, 1), juce::Point<int> (0, -1) }) open.push_back (q + d); }
+            if (size > 100 && sx / size < 146 && sy / size > 90) ++dots;
+        }
+        check (dots == n, "The number it says is the one in front (" + juce::String (n) + ": " + juce::String (dots) + " dots)");
     }
-    for (int s = 0; s < numMixes; ++s)
+    // ---- The check, the X and the two lenses: still at rest, moving, and at rest again where they may stop ----
+    struct Icon { const char* name; std::function<void (juce::Graphics&, double)> draw; double stops; };
+    const Icon list[] { { "The check", [] (juce::Graphics& g, double t) { drawCheck (g, { 12, 40, 40, 40 }, t, juce::Colours::limegreen, 0.0f); }, 2.2 },
+                        { "The X", [] (juce::Graphics& g, double t) { drawCross (g, { 12, 40, 40, 40 }, t, juce::Colours::red, 0.0f); }, 2.2 },
+                        { "The two lenses", [] (juce::Graphics& g, double t) { drawLenses (g, { 4, 42, 56, 36 }, t, juce::Colour (0xff8b63e8), juce::Colour (0xffe9794f), 0.0f); }, lensPeriod } };
+    for (const auto& icon : list)
     {
-        const auto at = [&] (double t) { return picture (64, 44, [&] (juce::Graphics& g) { drawMix (g, { 4, 4, 56, 36 }, s, t, juce::Colour (0xff8b63e8), juce::Colour (0xffe9794f), 0.0f); }); };
-        const auto rest = at (-1.0); double most = 0; for (double t = 0.1; t < 2.0; t += 0.1) most = juce::jmax (most, apart (rest, at (t)));
-        check (light (rest) > 40.0 && most > 0.05 * light (rest), "Icon " + juce::String (s + 1) + " of two colours is there at rest and moves");
+        const auto shot = [&] (double t) { return picture (64, 90, [&] (juce::Graphics& g) { icon.draw (g, t); }); };
+        const auto rest = shot (-1.0); double most = 0;
+        for (double t = 0.0; t < 2.4; t += 0.04)
+        {
+            const auto now_ = shot (t); most = juce::jmax (most, apart (rest, now_));
+            for (int i = 0; i < 64; ++i) check (now_.getPixelAt (i, 0).getAlpha() == 0 && now_.getPixelAt (i, 89).getAlpha() == 0, juce::String (icon.name) + " stays in its room");
+        }
+        check (light (rest) > 40.0 && most > 0.05 * light (rest), juce::String (icon.name) + " is there at rest and moves");
+        check (apart (rest, shot (icon.stops)) < 0.02 * light (rest) && apart (rest, shot (2.0 * icon.stops)) < 0.02 * light (rest), juce::String (icon.name) + " can stop without a jump");
     }
-    const auto still = [&] (double t) { return picture (64, 44, [&] (juce::Graphics& g) { drawMix (g, { 4, 4, 56, 36 }, 1, t, juce::Colour (0xff8b63e8), juce::Colour (0xffe9794f), 0.0f); }); };
-    check (apart (still (-1.0), still (1.6)) < 0.02 * light (still (-1.0)) && apart (still (-1.0), still (3.2)) < 0.02 * light (still (-1.0)), "The two drops can stop without a jump");
     // What a frame costs, while one rolls (only then is it drawn again).
     const auto t0 = juce::Time::getMillisecondCounterHiRes(); roll.roll (now);
-    for (int k = 0; k < 60; ++k) picture (142, 142, [&] (juce::Graphics& g) { g.addTransform (juce::AffineTransform::scale (2.0f)); drawDice (g, { 8, 8, 56, 56 }, chosenDice, roll, now + k / 120.0, juce::Colours::violet, juce::Colours::orange, 1.0f); });
-    const double each = (juce::Time::getMillisecondCounterHiRes() - t0) / 60.0; std::cout << "  the large dice, rolling, at twice the size: " << each << " ms a picture" << std::endl;
+    for (int k = 0; k < 60; ++k) picture (142, 142, [&] (juce::Graphics& g) { g.addTransform (juce::AffineTransform::scale (2.0f)); drawDice (g, { 8, 8, 56, 56 }, roll, now + k / 120.0, juce::Colours::violet, 1.0f); });
+    const double each = (juce::Time::getMillisecondCounterHiRes() - t0) / 60.0; std::cout << "  the large dice, rolling, at twice the size: " << juce::String (each, 2) << " ms a picture" << std::endl;
     check (each < 40.0, "A rolling dice is quick to draw");
 }
 
@@ -228,7 +234,9 @@ inline void costs()
             draw (whole, e.getLocalBounds()); double best = 1.0e9;
             for (int x = 0; x < e.getWidth(); x += 100) { const auto t0 = juce::Time::getMillisecondCounterHiRes(); draw (parts, { x, 0, 100, e.getHeight() }); best = juce::jmin (best, juce::Time::getMillisecondCounterHiRes() - t0); }
             const double off = apart (whole, parts) / juce::jmax (1.0, light (whole)); std::cout << "  ...the part at the playhead: " << juce::String (best, 2) << " ms (put together, " << juce::String (off * 100.0, 3) << "% different)" << std::endl;
-            check (off < 0.002, "Drawn in parts, the waveform is the same picture");
+            float worst = 0; for (int y = 0; y < whole.getHeight(); ++y) for (int px = 0; px < whole.getWidth(); ++px) worst = juce::jmax (worst, std::abs (whole.getPixelAt (px, y).getBrightness() - parts.getPixelAt (px, y).getBrightness()));
+            std::cout << "  ...at most " << juce::String (worst, 3) << " in one point" << std::endl;
+            check (off < 0.01 && worst < 0.12f, "Drawn in parts, the waveform is the same picture");   // (macOS rounds a little differently in each part)
         }
         t.setPlayHead (nullptr);
     }

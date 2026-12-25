@@ -104,6 +104,7 @@ class ShapeEditor final : public juce::Component
 {
 public:
     ShapeEditor() { setWantsKeyboardFocus (true); setTitle ("Shape"); }
+    static inline const juce::Component* drawing = nullptr;   // the grid being painted (what is behind it is drawn on its pixels)
     void setHost (ShapeHost*);
     ShapeHost* getHost() const noexcept { return host; }
     void reload();                                   // re-read the shape from the host
@@ -397,6 +398,7 @@ public:
     Icon getIcon() const noexcept { return icon; }
     void setOpenArea (juce::Rectangle<int>);   // where it sits when open, in its parent
     void setOpen (bool open, bool animate = true);
+    void frame (double time);                  // (called with every frame of the screen)
     bool isOpen() const noexcept { return target > 0.5f; }
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -408,13 +410,12 @@ private:
     bool overHandle = false;
     void timerCallback() override;
     void place();
-    void frame (double time);
     double lastFrame = 0.0;
-    juce::VBlankAttachment frames { this, [this] (double t) { frame (t); } };
+    juce::VBlankAttachment frames { this, [this] (double t) { if (! triad::moving::filming) frame (t); } };
     class Toggle final : public triad::moving::DiceButton
     {
     public:
-        explicit Toggle (GenerateDrawer& d) : DiceButton ("Generate"), drawer (d) { setTooltip ("Generate: a new shape in a style you choose"); }
+        explicit Toggle (GenerateDrawer& d) : DiceButton ("Generate"), drawer (d) { setTooltip ("Generate\nDraws a new shape for you, in the style you set."); }
         void paintButton (juce::Graphics&, bool over, bool down) override;
     protected:
         double period() const override;

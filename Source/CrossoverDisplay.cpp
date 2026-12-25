@@ -1302,31 +1302,19 @@ void CrossoverDisplay::paint (juce::Graphics& g)
         {
             const bool heard = host.isBandHeard (b);
             const auto colour = heard ? pictureColour (b).brighter (0.15f) : currentPalette.faintText.withAlpha (0.4f);
-            juce::Path fill, line;
-            fill.startNewSubPath (plot.getX(), bottom);
-            bool down = false;
             const auto& shares = bandShares[(size_t) b];
             const auto& sound = feed.line();
+            std::vector<juce::Point<float>> line; std::vector<char> inked; line.reserve (shares.size() + 1); inked.reserve (shares.size() + 1);
             for (int i = 0; i < (int) shares.size(); ++i)
             {
                 const float share = shares[(size_t) i];
-                const juce::Point<float> at (feedX[(size_t) i], bottom - sound[(size_t) i] * share * height * 0.96f);
-                fill.lineTo (at);
-                if (share > 0.374f) { if (down) line.lineTo (at); else line.startNewSubPath (at); down = true; }   // (0.06 of the sound)
-                else down = false;
-                if (i == feedPoints - 1 && at.x < plot.getRight())   // (20 kHz to the end of the picture: level)
-                {
-                    fill.lineTo (plot.getRight(), at.y);
-                    if (down) line.lineTo (plot.getRight(), at.y);
-                }
+                line.push_back ({ feedX[(size_t) i], bottom - sound[(size_t) i] * share * height * 0.96f });
+                inked.push_back (share > 0.374f ? 1 : 0);   // (0.06 of the sound)
             }
-            fill.lineTo (plot.getRight(), bottom);
-            fill.closeSubPath();
-            g.setGradientFill (juce::ColourGradient (colour.withMultipliedAlpha (heard ? 0.62f : 0.3f), 0.0f, bottom - height,
-                                                     colour.withMultipliedAlpha (heard ? 0.16f : 0.06f), 0.0f, bottom, false));
-            g.fillPath (fill);
-            g.setColour (colour.withMultipliedAlpha (heard ? 0.95f : 0.4f));
-            g.strokePath (line, juce::PathStrokeType (1.3f, juce::PathStrokeType::beveled, juce::PathStrokeType::butt));
+            if (! line.empty() && line.back().x < plot.getRight()) { line.push_back ({ plot.getRight(), line.back().y }); inked.push_back (inked.back()); }   // (20 kHz to the end of the picture: level)
+            drawSoundLine (g, this, line, inked, bottom, juce::ColourGradient (colour.withMultipliedAlpha (heard ? 0.62f : 0.3f), 0.0f, bottom - height,
+                                                                              colour.withMultipliedAlpha (heard ? 0.16f : 0.06f), 0.0f, bottom, false),
+                           colour.withMultipliedAlpha (heard ? 0.95f : 0.4f), 1.3f);
         }
     }
     if (splitter) paintFrequencies (g);

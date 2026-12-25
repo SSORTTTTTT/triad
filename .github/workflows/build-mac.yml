@@ -9,13 +9,35 @@ on:
         description: "Apple Silicon runner (macos-15 normally; macos-26 when GitHub has no macos-15 free)"
         required: false
         default: macos-15
+      quick:
+        description: "yes: only the drawing tests (how long a frame takes on a Mac), no installers"
+        required: false
+        default: "no"
 
 permissions:
   contents: write   # lets the last step publish logs and the .pkg to the ci-results branch
 
 jobs:
+  drawing:
+    name: Drawing tests only (Apple Silicon)
+    if: ${{ inputs.quick == 'yes' }}
+    runs-on: ${{ inputs.runner || 'macos-15' }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Drawing tests
+        run: |
+          set -euo pipefail
+          git clone -q --depth 1 --branch 8.0.12 https://github.com/juce-framework/JUCE.git "$RUNNER_TEMP/JUCE"
+          cmake -S . -B build-tests -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 -DTRIAD_BUILD_TESTS=ON -DJUCE_SOURCE_DIR="$RUNNER_TEMP/JUCE"
+          cmake --build build-tests --config Release --target TriadTests --parallel "$(sysctl -n hw.ncpu)" > build.log 2>&1 || { tail -40 build.log; exit 1; }
+          exe="$(find build-tests/TriadTests_artefacts -type f -perm -u+x -name 'Triad*Tests' | head -n 1)"
+          TRIAD_TESTS_ONLY=looks "$exe" none none none none "$PWD/ci-ui/preview.png"
+
   build:
     name: Build, package and validate (Apple Silicon)
+    if: ${{ inputs.quick != 'yes' }}
     runs-on: ${{ inputs.runner || 'macos-15' }}   # Apple Silicon (macos-14 is being retired by GitHub: 2026-11-02)
     timeout-minutes: 130
     steps:

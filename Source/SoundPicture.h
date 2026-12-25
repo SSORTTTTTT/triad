@@ -1,5 +1,5 @@
 #pragma once
-#include <juce_core/juce_core.h>
+#include <juce_gui_basics/juce_gui_basics.h>
 #include <complex>
 #include <vector>
 
@@ -61,4 +61,65 @@ private:
     std::vector<float> now = std::vector<float> ((size_t) points, 0.0f), target = std::vector<float> ((size_t) points, 0.0f);
     double low = 20.0, span = std::log (1000.0);
 };
+
+// ---- Drawing it ------------------------------------------------------------------------------------------------------------
+// On the Mac one long line with hundreds of peaks takes many times as long to draw as the same line in short pieces (every
+// row of the picture crosses all of it), so it is drawn in pieces. They meet on whole pixels of the screen: nothing shows.
+struct PixelColumns
+{
+    float origin = 0.0f, scale = 1.0f;   // where x = 0 is on the screen, and how many pixels one unit has
+    PixelColumns (juce::Graphics& g, const juce::Component* c)
+    {
+        scale = juce::jmax (0.1f, g.getInternalContext().getPhysicalPixelScaleFactor());
+        if (c == nullptr || c->getWidth() <= 0) return;
+        const auto* top = c->getTopLevelComponent();
+        const auto area = top->getLocalArea (c, c->getLocalBounds().toFloat());
+        const float zoom = area.getWidth() / (float) c->getWidth();   // (the window's size setting)
+        if (zoom > 0.01f) origin = area.getX() * scale / zoom;
+    }
+    float nearest (float x) const noexcept { return (std::round (origin + x * scale) - origin) / scale; }
+};
+// The sound between `points` and the floor, and the line along them where `inked` (one per point) says so.
+inline void drawSoundLine (juce::Graphics& g, const juce::Component* on, const std::vector<juce::Point<float>>& points, const std::vector<char>& inked,
+                           float floorY, const juce::ColourGradient& light, juce::Colour ink, float width)
+{
+    const int n = (int) points.size();
+    if (n < 2) return;
+    constexpr int every = 26;
+    const PixelColumns columns (g, on);
+    const auto part = g.getClipBounds().toFloat().expanded (3.0f, 0.0f);
+    // Where one piece ends and the next begins: between two points, on a whole pixel.
+    const auto border = [&] (int k)
+    {
+        const auto a = points[(size_t) k - 1], b = points[(size_t) k];
+        const float x = juce::jlimit (a.x, juce::jmax (a.x, b.x), columns.nearest (0.5f * (a.x + b.x))), t = b.x > a.x ? (x - a.x) / (b.x - a.x) : 0.5f;
+        return juce::Point<float> (x, a.y + (b.y - a.y) * t);
+    };
+    for (int pass = 0; pass < 2; ++pass)
+        for (int from = 0; from < n; from += every)
+        {
+            const int to = juce::jmin (n, from + every);   // points from .. to - 1
+            const auto left = from == 0 ? points.front() : border (from), right = to == n ? points.back() : border (to);
+            if (right.x < part.getX() || left.x > part.getRight()) continue;
+            juce::Path p;
+            if (pass == 0)
+            {
+                p.startNewSubPath (left.x, floorY); p.lineTo (left);
+                for (int i = from; i < to; ++i) p.lineTo (points[(size_t) i]);
+                p.lineTo (right); p.lineTo (right.x, floorY); p.closeSubPath();
+                g.setGradientFill (light); g.fillPath (p);
+                continue;
+            }
+            bool down = from > 0 && inked[(size_t) from - 1] != 0 && inked[(size_t) from] != 0;
+            if (down) p.startNewSubPath (left);
+            for (int i = from; i < to; ++i)
+            {
+                if (inked[(size_t) i] == 0) { down = false; continue; }
+                if (down) p.lineTo (points[(size_t) i]); else p.startNewSubPath (points[(size_t) i]);
+                down = true;
+            }
+            if (down && to < n && inked[(size_t) to] != 0) p.lineTo (right);
+            if (! p.isEmpty()) { g.setColour (ink); g.strokePath (p, juce::PathStrokeType (width, juce::PathStrokeType::beveled, juce::PathStrokeType::butt)); }
+        }
+}
 }

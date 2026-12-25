@@ -106,7 +106,7 @@ class GenerateButton final : public triad::moving::DiceButton
 public:
     GenerateButton() : DiceButton ("New shape")
     {
-        setTooltip ("New shape: draws one in this style, on the grid (Undo brings the old one back)");
+        setTooltip ("New shape\nDraws one in the style below. Undo brings the old one back.");
     }
     void paintButton (juce::Graphics& g, bool, bool) override { paintDice (g, getLocalBounds().toFloat().withSizeKeepingCentre (56.0f, 56.0f).translated (0.0f, 2.0f)); }
 };
@@ -125,10 +125,13 @@ public:
     double period() const override { return 2.2; }
     void paintButton (juce::Graphics& g, bool, bool) override
     {
-        const auto colour = like ? juce::Colour (0xff62cf72) : juce::Colour (0xffe8594f);
-        triad::moving::drawMark (g, getLocalBounds().toFloat(), like, like ? triad::moving::chosenYes : triad::moving::chosenNo, seconds(),
-                                 isEnabled() ? colour : colour.interpolatedWith (juce::Colour (0xff141414), 0.7f), lit, juce::Colour (0xff141414));   // (the drawer's grey)
+        auto colour = like ? juce::Colour (0xff62cf72) : juce::Colour (0xffe8594f);
+        if (! isEnabled()) colour = colour.interpolatedWith (juce::Colour (0xff141414), 0.7f);   // (the drawer's grey)
+        // At the foot of the button: the check's echoes rise above it.
+        const auto area = juce::Rectangle<float> (markSize, markSize).withCentre ({ (float) getWidth() * 0.5f, (float) getHeight() - markSize * 0.5f - 4.0f });
+        if (like) triad::moving::drawCheck (g, area, seconds(), colour, lit); else triad::moving::drawCross (g, area, seconds(), colour, lit);
     }
+    static constexpr float markSize = 36.0f;
 private:
     const bool like;
     int count = 0;
@@ -258,13 +261,13 @@ void ShapeEditor::frame (double time)
     {
         // The sound behind the grid moves, as often as the screen shows it (0.25.0: up to 120 a second). The spectrum is
         // drawn whole. The waveform only grows where the playhead passes: from a little behind it (the audio's blocks come
-        // later than the line, which is carried on between them), and whole when a cycle ends and twice a second.
+        // later than the line, which is carried on between them), and whole when a cycle ends (and every other second).
         const bool had = hadBackdrop;
         hadBackdrop = host->hasBackdrop();
         const float was = phase, step = next - was;
         phase = next;
         const bool playing = was >= 0.0f && next >= 0.0f, stopped = was < 0.0f && next < 0.0f;
-        if (! had || ! hadBackdrop || ! host->backdropFollowsPlayhead() || time - lastWhole > 0.5 || ! (stopped || (playing && step >= 0.0f && step < 0.1f)))
+        if (! had || ! hadBackdrop || ! host->backdropFollowsPlayhead() || time - lastWhole > 2.0 || ! (stopped || (playing && step >= 0.0f && step < 0.1f)))
         {
             lastWhole = time;
             repaint();
@@ -329,7 +332,9 @@ void ShapeEditor::paint (juce::Graphics& g)
         g.fillRoundedRectangle (getLocalBounds().toFloat(), 6.0f);
         juce::Graphics::ScopedSaveState state (g);
         g.reduceClipRegion (plot().toNearestInt());
+        drawing = this;
         host->paintBackdrop (g, plot());
+        drawing = nullptr;
     }
     triad::ui::drawPixelExact (g, layer, scale);
     const auto colour = shapeColour();
@@ -952,7 +957,9 @@ void drawWaveTrace (juce::Graphics& g, juce::Rectangle<float> plot, const std::a
     const float strength = ShapeEditor::soundStrength;
     // Only the steps that are to be drawn again (and a few more, so nothing shows where the part ends).
     const auto part = g.getClipBounds().toFloat();
-    const int first = juce::jlimit (0, bins, (int) std::floor ((part.getX() - plot.getX()) / step) - 4), end = juce::jlimit (first, bins, (int) std::ceil ((part.getRight() - plot.getX()) / step) + 4);
+    constexpr int every = 40;   // (drawn in pieces: SoundPicture.h)
+    const int first = juce::jlimit (0, bins, ((int) std::floor ((part.getX() - plot.getX()) / step) - 4) / every * every), end = juce::jlimit (first, bins, ((int) std::ceil ((part.getRight() - plot.getX()) / step) + 4 + every - 1) / every * every);
+    const PixelColumns columns (g, ShapeEditor::drawing);
     // The loudest of each step and its neighbours, softened a little: hits stay sharp, the line does not fray.
     std::array<float, bins> peaks, tops;
     for (int i = juce::jmax (0, first - 1); i < juce::jmin (bins, end + 1); ++i)
@@ -966,36 +973,50 @@ void drawWaveTrace (juce::Graphics& g, juce::Rectangle<float> plot, const std::a
         const auto at = [&] (int k) { k = juce::jlimit (0, bins - 1, k); return age[(size_t) k] == age[(size_t) i] ? peaks[(size_t) k] : peaks[(size_t) i]; };
         tops[(size_t) i] = waveHeight (0.25f * at (i - 1) + 0.5f * at (i) + 0.25f * at (i + 1)) * half;
     }
+    const auto x = [&] (int k) { return plot.getX() + step * ((float) k + 0.5f); };
+    // Where one piece ends and the next begins (before step k): on a whole pixel, and how tall the wave is there.
+    const auto border = [&] (int k)
+    {
+        const float at = juce::jlimit (x (k - 1), x (k), columns.nearest (0.5f * (x (k - 1) + x (k)))), t = (at - x (k - 1)) / step;
+        return juce::Point<float> (at, tops[(size_t) k - 1] + (tops[(size_t) k] - tops[(size_t) k - 1]) * t);
+    };
+    const auto shown = [&] (int k, int pass) { return k >= 0 && k < bins && age[(size_t) k] == pass && tops[(size_t) k] >= 0.5f; };
     for (int pass = 1; pass >= 0; --pass)
     {
-        juce::Path fill, line;
-        for (int i = first; i < end;)
-        {
-            if (age[(size_t) i] != pass || tops[(size_t) i] < 0.5f) { ++i; continue; }
-            int j = i;
-            while (j + 1 < end && age[(size_t) j + 1] == pass && tops[(size_t) j + 1] >= 0.5f) ++j;
-            const auto x = [&] (int k) { return plot.getX() + step * ((float) k + 0.5f); };
-            fill.startNewSubPath (x (i) - step * 0.5f, mid);
-            for (int k = i; k <= j; ++k) fill.lineTo (x (k), mid - tops[(size_t) k]);
-            fill.lineTo (x (j) + step * 0.5f, mid);
-            for (int k = j; k >= i; --k) fill.lineTo (x (k), mid + tops[(size_t) k]);
-            fill.closeSubPath();
-            for (float side : { -1.0f, 1.0f })
-            {
-                line.startNewSubPath (x (i), mid + side * tops[(size_t) i]);
-                for (int k = i + 1; k <= j; ++k) line.lineTo (x (k), mid + side * tops[(size_t) k]);
-            }
-            i = j + 1;
-        }
-        if (fill.isEmpty()) continue;
         const float share = strength * (pass == 0 ? 1.0f : 0.3f);
         const auto lit = [&] (float a) { return colour.withAlpha (juce::jlimit (0.0f, 1.0f, a * share)); };
         juce::ColourGradient light (lit (0.56f), 0.0f, plot.getY(), lit (0.56f), 0.0f, plot.getBottom(), false);
         light.addColour (0.5, lit (0.14f));
+        std::vector<juce::Path> lines;
         g.setGradientFill (light);
-        g.fillPath (fill);
+        for (int from = first; from < end; from += every)
+            for (int i = from; i < juce::jmin (end, from + every);)
+            {
+                if (! shown (i, pass)) { ++i; continue; }
+                int j = i;
+                while (j + 1 < juce::jmin (end, from + every) && shown (j + 1, pass)) ++j;
+                // (it goes on into the piece before, or the one after)
+                const bool before = i == from && i > first && shown (i - 1, pass), after = j + 1 == from + every && j + 1 < end && shown (j + 1, pass);
+                const auto left = before ? border (i) : juce::Point<float> (x (i) - step * 0.5f, 0.0f), right = after ? border (j + 1) : juce::Point<float> (x (j) + step * 0.5f, 0.0f);
+                juce::Path fill, line;
+                fill.startNewSubPath (left.x, mid - left.y);
+                for (int k = i; k <= j; ++k) fill.lineTo (x (k), mid - tops[(size_t) k]);
+                fill.lineTo (right.x, mid - right.y); fill.lineTo (right.x, mid + right.y);
+                for (int k = j; k >= i; --k) fill.lineTo (x (k), mid + tops[(size_t) k]);
+                fill.lineTo (left.x, mid + left.y);
+                fill.closeSubPath();
+                g.fillPath (fill);
+                for (float side : { -1.0f, 1.0f })
+                {
+                    if (before) line.startNewSubPath (left.x, mid + side * left.y); else line.startNewSubPath (x (i), mid + side * tops[(size_t) i]);
+                    for (int k = before ? i : i + 1; k <= j; ++k) line.lineTo (x (k), mid + side * tops[(size_t) k]);
+                    if (after) line.lineTo (right.x, mid + side * right.y);
+                }
+                lines.push_back (std::move (line));
+                i = j + 1;
+            }
         g.setColour (lit (0.72f));   // (under the drawn line, which stays the brightest)
-        g.strokePath (line, juce::PathStrokeType (1.1f, juce::PathStrokeType::mitered, juce::PathStrokeType::butt));
+        for (const auto& line : lines) g.strokePath (line, juce::PathStrokeType (1.1f, juce::PathStrokeType::mitered, juce::PathStrokeType::butt));
     }
     if (! std::isnan (thresholdDb))
     {
@@ -1060,27 +1081,18 @@ void SpectrumBackdrop::paint (juce::Graphics& g, juce::Rectangle<float> plot, tr
     }
     const auto& sound = feed.line();
     const float bottom = plot.getBottom() - 1.0f, height = (bottom - plot.getY()) * 0.96f, strength = ShapeEditor::soundStrength;
+    std::vector<juce::Point<float>> line ((size_t) points); std::vector<char> inked ((size_t) points);
     const auto draw = [&] (bool band)
     {
-        juce::Path fill, line;
-        fill.preallocateSpace (3 * points + 12); line.preallocateSpace (3 * points + 12);
-        fill.startNewSubPath (plot.getX(), bottom);
-        bool drawing = false;
         for (int i = 0; i < points; ++i)
         {
             const float share = band ? shares[(size_t) i] : 1.0f;
-            const juce::Point<float> at (plot.getX() + plot.getWidth() * (float) i / (float) (points - 1), bottom - sound[(size_t) i] * share * height);
-            fill.lineTo (at);
-            if (share > 0.374f) { if (drawing) line.lineTo (at); else line.startNewSubPath (at); drawing = true; }   // (0.06 of the sound)
-            else drawing = false;
+            line[(size_t) i] = { plot.getX() + plot.getWidth() * (float) i / (float) (points - 1), bottom - sound[(size_t) i] * share * height };
+            inked[(size_t) i] = share > 0.374f ? 1 : 0;   // (0.06 of the sound)
         }
-        fill.lineTo (plot.getRight(), bottom);
-        fill.closeSubPath();
         const auto lit = [&] (float a) { return (band ? colour.brighter (0.15f) : textColour).withAlpha (juce::jlimit (0.0f, 1.0f, a * strength)); };
-        g.setGradientFill (juce::ColourGradient (lit (band ? 0.62f : 0.16f), 0.0f, plot.getY(), lit (band ? 0.16f : 0.05f), 0.0f, bottom, false));
-        g.fillPath (fill);
-        g.setColour (lit (band ? 0.95f : 0.22f));
-        g.strokePath (line, juce::PathStrokeType (band ? 1.3f : 1.0f, juce::PathStrokeType::beveled, juce::PathStrokeType::butt));
+        drawSoundLine (g, ShapeEditor::drawing, line, inked, bottom, juce::ColourGradient (lit (band ? 0.62f : 0.16f), 0.0f, plot.getY(), lit (band ? 0.16f : 0.05f), 0.0f, bottom, false),
+                       lit (band ? 0.95f : 0.22f), band ? 1.3f : 1.0f);
     };
     const bool whole = lowOrder <= 0 && highOrder <= 0 && low <= viewLow * 1.001f && high >= viewHigh * 0.999f;
     if (! whole) draw (false);
@@ -2141,9 +2153,8 @@ GeneratorPanel::GeneratorPanel()
     addAndMakeVisible (*generateButton);
     likeButton = std::make_unique<RateButton> (true);
     dislikeButton = std::make_unique<RateButton> (false);
-    likeButton->setTooltip ("Like: you like the shape on the grid. The dice leans towards shapes like it (right-click: forget)");
-    dislikeButton->setTooltip ("Dislike: you don't like it. The dice draws a new one and stays away from shapes like it, made with "
-                               "similar Angular / Soft / Chaos (right-click: forget)");
+    likeButton->setTooltip ("I like it\nThe dice leans towards shapes like this one. Right-click: forget.");
+    dislikeButton->setTooltip ("Not this one\nDraws a new one, and stays away from shapes like it. Right-click: forget.");
     likeButton->onClick = [this] { rate (true); };
     dislikeButton->onClick = [this] { rate (false); };
     for (auto* b : { likeButton.get(), dislikeButton.get() })
@@ -2304,8 +2315,9 @@ void GeneratorPanel::resized()
     auto top = gen.removeFromTop (62);
     const auto middle = top.getCentre();
     if (generateButton != nullptr) generateButton->setBounds (juce::Rectangle<int> (84, 78).withCentre (middle));
-    if (likeButton != nullptr) likeButton->setBounds (juce::Rectangle<int> (36, 36).withCentre ({ middle.x - 78, middle.y }));
-    if (dislikeButton != nullptr) dislikeButton->setBounds (juce::Rectangle<int> (36, 36).withCentre ({ middle.x + 78, middle.y }));
+    const int foot = middle.y + 22;   // (the marks level with the dice, room above them)
+    if (likeButton != nullptr) likeButton->setBounds (juce::Rectangle<int> (middle.x - 78 - 25, 0, 50, foot));
+    if (dislikeButton != nullptr) dislikeButton->setBounds (juce::Rectangle<int> (middle.x + 78 - 25, 0, 50, foot));
     gen.removeFromTop (10);
     for (auto* slider : { &angularSlider, &softSlider, &chaosSlider })
         slider->setBounds (gen.removeFromTop (26).withTrimmedLeft (58).withTrimmedRight (42));
@@ -2360,7 +2372,7 @@ void GenerateDrawer::frame (double time)
     amount = target > amount ? juce::jmin (target, amount + step) : juce::jmax (target, amount - step);
     place();
 }
-void GenerateDrawer::timerCallback() { if (juce::Time::getMillisecondCounterHiRes() * 0.001 - lastFrame > 0.1 && ! juce::approximatelyEqual (amount, target)) frame (juce::jmax (lastFrame, juce::Time::getMillisecondCounterHiRes() * 0.001)); }
+void GenerateDrawer::timerCallback() { if (! triad::moving::filming && juce::Time::getMillisecondCounterHiRes() * 0.001 - lastFrame > 0.1 && ! juce::approximatelyEqual (amount, target)) frame (juce::jmax (lastFrame, juce::Time::getMillisecondCounterHiRes() * 0.001)); }
 void GenerateDrawer::place()
 {
     // In from the right, eased; out of sight (and clicks) when closed.
@@ -2395,7 +2407,7 @@ void GenerateDrawer::mouseMove (const juce::MouseEvent& e)
 }
 void GenerateDrawer::mouseExit (const juce::MouseEvent&) { if (overHandle) { overHandle = false; repaint(); } }
 void GenerateDrawer::mouseUp (const juce::MouseEvent& e) { if (e.x < 8 + (int) handleWidth) setOpen (false); }
-double GenerateDrawer::Toggle::period() const { return drawer.icon == Icon::mix ? 1.6 : 1.0; }
+double GenerateDrawer::Toggle::period() const { return drawer.icon == Icon::mix ? triad::moving::lensPeriod : triad::moving::routingPeriod; }
 void GenerateDrawer::Toggle::paintButton (juce::Graphics& g, bool over, bool down)
 {
     // The dice and a caret: pointing left (it opens that way), right while open (it closes that way).
@@ -2417,16 +2429,9 @@ void GenerateDrawer::Toggle::paintButton (juce::Graphics& g, bool over, bool dow
     }
     if (drawer.icon == Icon::mix)
     {
-        triad::moving::drawMix (g, r.withSizeKeepingCentre (juce::jmin (r.getWidth(), size * 1.6f), size), triad::moving::chosenMix, seconds(), currentPalette.timeLine, currentPalette.volumeLine, lit);
+        triad::moving::drawLenses (g, r.withSizeKeepingCentre (juce::jmin (r.getWidth(), size * 1.6f), size), seconds(), currentPalette.timeLine, currentPalette.volumeLine, lit);
         return;
     }
-    // Routing: the LFO's wave with an arrow out of it.
-    auto area = r.withSizeKeepingCentre (size + 6.0f, size);
-    triad::ui::IconButton::drawIcon (g, triad::ui::IconButton::Icon::lfo, area.removeFromLeft (area.getWidth() * 0.62f), ink);
-    const float ax = area.getX() + 1.0f, ay = area.getCentreY(), aw = area.getWidth() - 2.0f;
-    juce::Path arrow;
-    arrow.startNewSubPath (ax, ay); arrow.lineTo (ax + aw, ay);
-    arrow.startNewSubPath (ax + aw - 3.5f, ay - 3.5f); arrow.lineTo (ax + aw, ay); arrow.lineTo (ax + aw - 3.5f, ay + 3.5f);
-    g.setColour (ink);
-    g.strokePath (arrow, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    // Trigger and routing (0.25.0): the LFO's wave running into lines that end at the knobs it moves.
+    triad::moving::drawRouting (g, r.withSizeKeepingCentre (juce::jmin (r.getWidth(), size * 1.5f), size), seconds(), triad::stitch::quiet (0.66f + 0.30f * lit), stitch::accent().brighter (0.2f * lit));
 }

@@ -6,7 +6,7 @@
 // in seconds since the mouse came over (below 0: at rest, still), `lit` 0..1 how lit it is.
 namespace triad::moving
 {
-// ---- The dice: a real cube, lit from the top left, a pixel at a time ---------------------------------------------------
+// ---- The dice: a cube in lines --------------------------------------------------------------------------------------------
 struct Turn { float w = 1.0f, x = 0.0f, y = 0.0f, z = 0.0f; };   // a rotation (unit quaternion)
 class DiceRoll
 {
@@ -26,26 +26,26 @@ private:
     float axis[3] { 0.0f, 1.0f, 0.0f }, angle = 0.0f;
     double started = -100.0;
 };
-constexpr int numDice = 20;
-juce::String diceName (int look);
-void drawDice (juce::Graphics&, juce::Rectangle<float>, int look, const DiceRoll&, double now, juce::Colour accent, juce::Colour second, float lit);
+void drawDice (juce::Graphics&, juce::Rectangle<float>, const DiceRoll&, double now, juce::Colour accent, float lit);
 
-// ---- The check and the X -------------------------------------------------------------------------------------------------
-constexpr int numMarks = 10;
-juce::String markName (int style, bool yes);
-void drawMark (juce::Graphics&, juce::Rectangle<float>, bool yes, int style, double t, juce::Colour, float lit, juce::Colour page = juce::Colour (0xff050506));
+// ---- The check (its echoes rise: leave three quarters of its height free above it) and the X ------------------------------
+void drawCheck (juce::Graphics&, juce::Rectangle<float>, double t, juce::Colour, float lit);
+void drawCross (juce::Graphics&, juce::Rectangle<float>, double t, juce::Colour, float lit);
+
+// ---- Trigger and routing (the LFO page's side menu) --------------------------------------------------------------------------
+constexpr double routingPeriod = 1.1;
+void drawRouting (juce::Graphics&, juce::Rectangle<float>, double t, juce::Colour ink, juce::Colour accent);
 
 // ---- Two colours mixing (Triad Time: Time and Volume) ----------------------------------------------------------------------
-constexpr int numMixes = 8;
-juce::String mixName (int style);
-void drawMix (juce::Graphics&, juce::Rectangle<float>, int style, double t, juce::Colour first, juce::Colour second, float lit);
+constexpr double lensPeriod = 1.7;   // (they look as at rest at every multiple of it)
+void drawLenses (juce::Graphics&, juce::Rectangle<float>, double t, juce::Colour first, juce::Colour second, float lit);
 }
 
 // ---- Buttons that are these icons ------------------------------------------------------------------------------------------
 namespace triad::moving
 {
-// Thomas's picks (25 Dec 2026), counted from 0.
-inline int chosenDice = 0, chosenYes = 7, chosenNo = 7, chosenMix = 1;
+// (the mock-up tool films with a clock of its own: it gives the frames then)
+inline bool filming = false;
 
 // Moves with the screen (up to 120 a second) while the mouse is over it, and ends what it began when the mouse leaves.
 class MovingButton : public juce::Button
@@ -69,8 +69,10 @@ protected:
     double now = 1.0;
     float lit = 0.0f;                    // 0..1, a tenth of a second behind the mouse
 private:
-    double begun = -1.0;
-    juce::VBlankAttachment frames { this, [this] (double t) { frame (t); } };
+    juce::TooltipWindow* hoverText() const;
+    double begun = -1.0, overFor = 0.0;
+    bool told = false;
+    juce::VBlankAttachment frames { this, [this] (double t) { if (! filming) frame (t); } };
 };
 
 // The dice: a roll to a new number when the mouse comes over it and when it is pressed.

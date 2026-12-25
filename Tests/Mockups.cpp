@@ -420,6 +420,73 @@ int main (int argc, char** argv)
         }
         triad::ui::applyTheme (was, true);
     }
+    if (what == "generate")   // a film of the LFO page's right side: the mouse over the icons, in the Generate menu, on its faders
+    {
+        juce::SharedResourcePointer<TriadSettings> settings; const auto was = triad::ui::currentTheme();
+        {
+            TriadProcessor p; p.prepareToPlay (48000.0, 800); TriadEditor e (p); e.setTopLeftPosition (0, 0); e.addToDesktop (0); e.setVisible (true);
+            const std::vector<std::vector<juce::String>> names { { "Saturation", "Compressor" }, { "Distortion", "Reverb", "Filter" }, { "Chorus", "Delay" } };
+            for (int b = 0; b < 3; ++b) for (int k = 0; k < (int) names[(size_t) b].size(); ++k) { if (k > 0) p.addSlot (b); p.loadEffect (b, k, StitchFx::makeDescription (names[(size_t) b][(size_t) k]), false); p.setSlotMix (b, k, 60.0f); }
+            timeTestsHead head; p.setPlayHead (&head); juce::MidiBuffer midi; juce::AudioBuffer<float> x (2, 800); Mix mix;
+            e.setTab (TriadEditor::Tab::lfo); e.getLfoPage().select (0, 0);
+            p.setLfoShape (0, 0, { { 0.0f, 0.0f, 0.0f }, { 0.25f, 1.0f, 0.0f }, { 0.25f, 0.2f, 0.0f }, { 0.5f, 0.8f, 0.0f }, { 0.75f, 0.8f, 0.0f }, { 1.0f, 0.0f, 0.0f } }, false); e.getLfoPage().refresh(); e.getLfoPage().getEditor().reload();
+            std::vector<GenerateDrawer*> drawers; std::vector<triad::moving::MovingButton*> icons; GeneratorPanel* panel = nullptr;
+            const std::function<void (juce::Component&)> find = [&] (juce::Component& c) { for (auto* k : c.getChildren()) { if (auto* d = dynamic_cast<GenerateDrawer*> (k)) drawers.push_back (d); if (auto* m = dynamic_cast<triad::moving::MovingButton*> (k)) icons.push_back (m); if (auto* g = dynamic_cast<GeneratorPanel*> (k)) panel = g; find (*k); } }; find (e);
+            GenerateDrawer *dice = nullptr, *side = nullptr; for (auto* d : drawers) (d->getIcon() == GenerateDrawer::Icon::dice ? dice : side) = d;
+            jassert (panel != nullptr && dice != nullptr && side != nullptr);
+            panel->setStyle (0.10f, 0.85f, 0.20f); panel->setSeed (argc > 3 ? juce::String (argv[3]).getLargeIntValue() : 4);
+            std::vector<juce::Slider*> faders; std::vector<juce::TextButton*> words; for (auto* c : panel->getChildren()) { if (auto* f = dynamic_cast<juce::Slider*> (c)) faders.push_back (f); if (auto* w = dynamic_cast<juce::TextButton*> (c)) words.push_back (w); }
+            std::sort (faders.begin(), faders.end(), [] (auto* a, auto* b) { return a->getY() < b->getY(); }); std::sort (words.begin(), words.end(), [] (auto* a, auto* b) { return a->getX() < b->getX(); });
+            if (words.size() > 3 && words[3]->onClick) words[3]->onClick();   // from Set A
+            for (int k = 0; k < 200; ++k) { mix.fill (x); p.processBlock (x, midi); head.at += 800; juce::MessageManager::getInstance()->runDispatchLoopUntil (8); }
+            triad::moving::filming = true; e.toFront (true);
+            const juce::Rectangle<int> part (500, 50, 500, 650); const float big = 2.0f; const int w = part.getWidth() * 2, h = part.getHeight() * 2;
+            auto* pipe = popen (("ffmpeg -v error -y -f rawvideo -pix_fmt rgb24 -s " + juce::String (w) + "x" + juce::String (h) + " -r 60 -i - -vf \"scale=out_color_matrix=bt709:out_range=tv,format=yuv420p\" -colorspace bt709 -color_primaries bt709 -color_trc bt709 -c:v libx264 -preset veryfast -crf 14 -movflags +faststart \"" + dir.getChildFile ("Generate menu.mp4").getFullPathName() + "\"").toRawUTF8(), "w");
+            std::vector<unsigned char> row ((size_t) w * 3); juce::Point<float> mouse { 700.0f, 330.0f }; int count = 0; const double t0 = juce::Time::getMillisecondCounterHiRes() * 0.001 + 1000.0;
+            const auto put = [&] (juce::Point<float> to) { mouse = to; const auto s = e.localPointToGlobal (to.roundToInt()); mockpointer::moveTo (s.x, s.y); };
+            const auto frame = [&] (int n)
+            {
+                for (int i = 0; i < n; ++i)
+                {
+                    mix.fill (x); p.processBlock (x, midi); head.at += 800; juce::MessageManager::getInstance()->runDispatchLoopUntil (12);
+                    const double t = t0 + count++ / 60.0; for (auto* m : icons) m->frame (t); for (auto* d : drawers) d->frame (t); e.getLfoPage().getEditor().frame (t);
+                    seeThroughMenus (e); auto im = e.createComponentSnapshot (part, true, big);
+                    {
+                        juce::Graphics g (im); g.addTransform (juce::AffineTransform::translation ((float) -part.getX(), (float) -part.getY()).scaled (big));
+                        juce::Path arrow; const float X = mouse.x, Y = mouse.y; arrow.startNewSubPath (X, Y); arrow.lineTo (X, Y + 17.0f); arrow.lineTo (X + 4.2f, Y + 13.2f); arrow.lineTo (X + 7.0f, Y + 19.5f); arrow.lineTo (X + 9.6f, Y + 18.4f); arrow.lineTo (X + 6.8f, Y + 12.2f); arrow.lineTo (X + 12.2f, Y + 12.2f); arrow.closeSubPath();
+                        g.setColour (juce::Colours::white); g.fillPath (arrow); g.setColour (juce::Colours::black); g.strokePath (arrow, juce::PathStrokeType (1.1f));
+                    }
+                    const juce::Image::BitmapData d (im, juce::Image::BitmapData::readOnly);
+                    for (int j = 0; j < h; ++j) { for (int k = 0; k < w; ++k) { const auto c = d.getPixelColour (k, j); row[(size_t) k * 3] = c.getRed(); row[(size_t) k * 3 + 1] = c.getGreen(); row[(size_t) k * 3 + 2] = c.getBlue(); } fwrite (row.data(), 1, row.size(), pipe); }
+                }
+            };
+            const auto glide = [&] (juce::Point<float> to, double seconds) { const auto from = mouse; const int n = juce::jmax (1, juce::roundToInt (seconds * 60)); for (int i = 1; i <= n; ++i) { const float u = (float) i / (float) n, k = u * u * (3 - 2 * u); put (from + (to - from) * k); frame (1); } };
+            const auto on = [&] (juce::Component& c, float dx = 0, float dy = 0) { return e.getLocalPoint (&c, c.getLocalBounds().toFloat().getCentre()) + juce::Point<float> (dx, dy); };
+            const auto wait = [&] (double seconds) { frame (juce::roundToInt (seconds * 60)); };
+            const auto click = [&] { mockpointer::button (true); frame (5); mockpointer::button (false); frame (2); };
+            const auto slide = [&] (juce::Slider& f, double value, double seconds)   // take the cap and move it there
+            {
+                const auto place = [&] (double v) { return e.getLocalPoint (&f, juce::Point<float> ((float) f.getPositionOfValue (v), (float) f.getHeight() * 0.5f)); };
+                glide (place (f.getValue()), 0.45); mockpointer::button (true); frame (6); glide (place (value), seconds); frame (6); mockpointer::button (false); frame (4);
+            };
+            put (mouse); wait (0.4);
+            glide (on (side->getButton(), 4), 0.7); wait (1.9);                                         // what the side menu does
+            click(); wait (1.1); glide (e.getLocalPoint (side, juce::Point<float> (19.0f, (float) side->getHeight() * 0.5f)), 0.5); wait (0.15); click(); wait (0.35);
+            glide (on (dice->getButton(), 6), 0.8); wait (1.6);                                         // the dice rolls and says what it does
+            click(); wait (0.45);
+            glide (on (panel->getGenerateButton()), 0.5); wait (0.75); click(); wait (1.15); click(); wait (1.15);
+            slide (*faders[1], 0.15 * faders[1]->getMaximum(), 0.8); slide (*faders[0], 0.80 * faders[0]->getMaximum(), 0.8); slide (*faders[2], 0.65 * faders[2]->getMaximum(), 0.7);
+            glide (on (panel->getGenerateButton()), 0.45); wait (0.3); click(); wait (1.15);
+            glide (on (panel->getLikeButton(), 0, 12), 0.4); wait (0.6); click(); wait (1.1);
+            glide (on (panel->getDislikeButton(), 0, 12), 0.6); wait (0.6); click(); wait (1.2);
+            glide (on (*words[2]), 0.5); wait (0.1); click(); wait (0.4); glide (on (*words[4]), 0.4); wait (0.1); click(); wait (0.4);
+            glide (on (panel->getGenerateButton()), 0.45); wait (0.2); click(); wait (1.2);
+            glide (e.getLocalPoint (dice, juce::Point<float> (19.0f, (float) dice->getHeight() * 0.5f)), 0.6); wait (0.15); click(); wait (0.4); glide ({ 760.0f, 330.0f }, 0.6); wait (0.5);
+            pclose (pipe); std::cout << "  " << count << " frames, " << words.size() << " words, " << faders.size() << " faders" << std::endl;
+            triad::moving::filming = false; p.setPlayHead (nullptr);
+        }
+        triad::ui::applyTheme (was, true);
+    }
     if (what == "hq")   // large, sharp pictures (3x) of the windows playing a full mix, and the frames of a film (2x)
     {
         juce::SharedResourcePointer<TriadSettings> settings; const auto was = triad::ui::currentTheme();

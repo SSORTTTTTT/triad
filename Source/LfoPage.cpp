@@ -816,7 +816,7 @@ LfoPage::LfoPage (TriadProcessor& p) : processor (p)
         routingHolder.addChildComponent (removeLfoButton);
         routingDrawer.onOpen = [this] { drawer.setOpen (false); };
         drawer.onOpen = [this] { routingDrawer.setOpen (false); };
-        routingDrawer.setIcon (GenerateDrawer::Icon::routing, "Trigger and routing: what starts this LFO, and where it goes");
+        routingDrawer.setIcon (GenerateDrawer::Icon::routing, "Trigger and routing\nTrigger: what starts this LFO, your song or a sound.\nRouting: which knobs this LFO moves.");
         routingDrawer.setContent (routingHolder);
         addChildComponent (routingDrawer);
         addAndMakeVisible (routingDrawer.getButton());
@@ -1133,8 +1133,8 @@ void LfoPage::resized()
         auto r = getLocalBounds();
         // 0.25.0 (Thomas): the small picture of the bands as tall as the words beside it, so the grid starts right under them.
         auto top = r.removeFromTop (44);
-        routingDrawer.getButton().setBounds (top.getRight() - 44, top.getY() + 5, 44, 34);
-        auto nowArea = top.withTrimmedRight (56).removeFromRight (juce::jlimit (300, 420, getWidth() * 2 / 5));
+        routingDrawer.getButton().setBounds (top.getRight() - 62, top.getY() + 5, 62, 34);
+        auto nowArea = top.withTrimmedRight (72).removeFromRight (juce::jlimit (300, 420, getWidth() * 2 / 5));
         edgeNow->setBounds (nowArea.reduced (0, 1));
         edgeNow->setVisible (true);
         for (auto& b : bandButtons) b->setVisible (false);
