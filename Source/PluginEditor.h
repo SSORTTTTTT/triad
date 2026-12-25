@@ -153,6 +153,8 @@ private:
     void addPluginFolder();
 
     TriadProcessor& processor;
+    // Sound Stitch's look, on before any part is made (parts such as the shape panel's search field read it as built).
+    const bool stitchLook = [] { triad::stitch::enabled() = true; triad::stitch::applyPalette(); return true; }();
     TriadLook look;
     juce::SharedResourcePointer<PluginCatalog> catalog;
     juce::SharedResourcePointer<TriadSettings> settings;

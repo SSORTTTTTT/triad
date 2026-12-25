@@ -23,7 +23,8 @@ public:
 
     enum Envelope { timeEnvelope = 0, volumeEnvelope = 1 };
     static constexpr int numSlots = 12;                        // patterns per envelope (like presets you switch)
-    static constexpr double historySeconds = 12.0;             // the rolling buffer
+    static constexpr double historySeconds = 12.0;             // the rolling buffer (it grows for long TIME patterns)
+    static constexpr double maxHistorySeconds = 240.0;         // ... up to 4 minutes (32 bars at 32 BPM)
     static juce::String slotName (int envelope, int slot);
     static triad::mod::Shape slotPreset (int envelope, int slot);
     // How far back the TIME envelope's bottom reaches: one pattern length (a 1-bar pattern reaches 1 bar back), as
@@ -34,7 +35,7 @@ public:
     // backwards), and how it reads ("-12 st", "freeze", "reverse"): the same for any length, as the depth is one length.
     static double segmentSpeed (const triad::mod::Point& from, const triad::mod::Point& to);
     static juce::String pitchText (double speed);
-    static bool isTimeLength (int lengthIndex);                // the TIME envelope: synced lengths up to 2 bars
+    static bool isTimeLength (int lengthIndex);                // the TIME envelope: synced lengths from 1/16 (0.23.0: up to 32 bars)
     static bool isVolumeLength (int lengthIndex);              // the VOLUME envelope: any synced length
 
     // Envelopes (message thread). The slot shown and played is the slot parameter's.
@@ -118,6 +119,21 @@ private:
     std::array<Cursor, 2> cursors;
     juce::AudioBuffer<float> history;
     int historySize = 0;
+    // 0.23.0: TIME reaches one pattern back, so a long pattern needs more than 12 s. The message thread makes a larger
+    // buffer when the TIME length (or a slower tempo) asks for it; the audio thread takes it at the start of a block
+    // (a swap: no allocation there) and hands the old one back to be freed.
+    juce::AudioBuffer<float> incoming;
+    std::atomic<int> incomingState { 0 };     // 0 free, 1 ready for the audio thread, 2 taken (it holds the old buffer)
+    std::atomic<int> historyCapacity { 0 };
+    std::atomic<double> songBpm { 120.0 }, songBeatsPerBar { 4.0 };
+    int historyNeeded() const;                // samples the TIME pattern needs now (message thread)
+    void growHistory();                       // message thread
+    struct HistoryWatch final : public juce::Timer
+    {
+        explicit HistoryWatch (TriadTime& t) : owner (t) {}
+        void timerCallback() override { owner.growHistory(); }
+        TriadTime& owner;
+    } historyWatch { *this };
     juce::int64 written = 0;                                           // samples written since prepare
     double rate = 48000.0, freeBeats = 0.0, lastBpm = 120.0;
     double previousDelay = -1.0, previousSpeed = 1.0, fadePosition = 0.0, fadeSpeed = 1.0;

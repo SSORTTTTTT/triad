@@ -1,30 +1,82 @@
 #pragma once
 #include "Widgets.h"
+#include "Stitch/StitchWidgets.h"
 
-// One band's modulation matrix (Serum / Omnisphere style): SOURCE | AMOUNT | INV | DESTINATION.
+// The MATRIX tab, laid out like Sound Stitch's effects page (Thomas, 25 Dec 2026): on top, a list of routes for PRE,
+// each band and POST, side by side (scroll sideways): the on / off dot, the LFO, where it goes, how much, the grip; a
+// plus to add one. Under them, the chosen route: its LFO's name, the Amount knob, where it comes from and goes, INV and
+// LOCK, and two pictures of the same size: the LFO's line, and what it does to the knob it moves.
+class MatrixPage;
+
+class RouteItem final : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    RouteItem (MatrixPage&, TriadProcessor&, int band, int route, juce::Colour);
+    void update();
+    void paint (juce::Graphics&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
+    void mouseEnter (const juce::MouseEvent&) override { repaint(); }
+    void mouseExit (const juce::MouseEvent&) override { repaint(); }
+    int getRoute() const noexcept { return route; }
+private:
+    MatrixPage& page;
+    TriadProcessor& processor;
+    int band, route;
+    juce::Colour colour;
+    TriadProcessor::RouteInfo info;
+    bool shown = false;
+};
+
+// One band's list of routes.
 class BandMatrix final : public juce::Component
 {
 public:
-    BandMatrix (TriadProcessor&, int band);
+    BandMatrix (MatrixPage&, TriadProcessor&, int band);
     void refresh();
     void resized() override;
     void paint (juce::Graphics&) override;
     int getNumRows() const noexcept { return (int) rows.size(); }
     int getBand() const noexcept { return band; }
+    RouteItem* getRow (int route) const { return route >= 0 && route < (int) rows.size() ? rows[(size_t) route].get() : nullptr; }
     std::function<void (int band, int lfo)> onEditLfo;
 private:
     void rebuild();
+    MatrixPage& page;
     TriadProcessor& processor;
     int band;
     juce::Colour colour;
     juce::Viewport view;
     juce::Component holder;
-    std::vector<std::unique_ptr<triad::ui::RouteRow>> rows;
-    juce::TextButton addButton { "+ ADD ROUTE" };
+    std::vector<std::unique_ptr<RouteItem>> rows;
+    triad::stitch::PlusButton addButton { "Add a route: an LFO of this band to one of its knobs" };
     juce::String built, shownRange;
 };
 
-// The MATRIX tab: a matrix for PRE, each band and POST, side by side like the strips (scroll sideways).
+// The chosen route.
+class RouteCard final : public juce::Component, private juce::Timer
+{
+public:
+    RouteCard (MatrixPage&, TriadProcessor&);
+    ~RouteCard() override;
+    void show (int band, int route);
+    void update();
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    juce::Slider& getAmountKnob() noexcept { return amount; }
+private:
+    void timerCallback() override { repaint (pictureArea (0).getUnion (pictureArea (1)).expanded (4).toNearestInt()); }
+    juce::Rectangle<float> pictureArea (int which) const;
+    void paintLine (juce::Graphics&, juce::Rectangle<float>, bool destination) const;
+    MatrixPage& page;
+    TriadProcessor& processor;
+    int band = -1, route = -1;
+    TriadProcessor::RouteInfo info;
+    std::unique_ptr<juce::Slider> amountOwner;
+    juce::Slider& amount;
+    juce::TextButton source, destination, invert { "Inv" }, lock { "Lock" }, edit { "Edit LFO" }, remove { "Remove" };
+};
+
 class MatrixPage final : public juce::Component
 {
 public:
@@ -37,11 +89,17 @@ public:
         for (auto& p : panels) if (p->getBand() == band) return p.get();
         return nullptr;
     }
+    void select (int band, int route);
+    int getSelectedBand() const noexcept { return selectedBand; }
+    int getSelectedRoute() const noexcept { return selectedRoute; }
+    RouteCard& getCard() noexcept { return card; }
     std::function<void (int band, int lfo)> onEditLfo;
 private:
     TriadProcessor& processor;
     juce::Viewport view;
     juce::Component holder;
     std::vector<std::unique_ptr<BandMatrix>> panels;
-    int builtCount = -1;
+    RouteCard card;
+    int builtCount = -1, selectedBand = 0, selectedRoute = -1;   // -1: none yet (the first refresh picks a route that is on)
+    bool startedAtBands = false;
 };

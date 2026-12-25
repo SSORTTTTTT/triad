@@ -174,6 +174,7 @@ TriadEditor::TriadEditor (TriadProcessor& p)
     triad::stitch::enabled() = true;
     triad::stitch::applyPalette();
     look.applyTheme();
+    look.setDefaultSansSerifTypeface (stitch::body (13.0f, true).getTypefacePtr());   // Inter for every word drawn with the default font
     setLookAndFeel (&look);
     addAndMakeVisible (content);
     for (int i = 0; i < 3; ++i)

@@ -51,6 +51,14 @@ void IconButton::paintButton (juce::Graphics& g, bool over, bool down)
     drawIcon (g, r.withSizeKeepingCentre (s, s), icon, isEnabled() ? (over || down ? quiet (1.0f) : quiet (0.6f)) : quiet (0.22f));
 }
 
+void PlusButton::paintButton (juce::Graphics& g, bool over, bool down)
+{
+    const auto c = getLocalBounds().toFloat().getCentre();
+    const float arm = over || down ? 6.5f : 5.5f;
+    g.setColour (quiet (over || down ? 0.95f : 0.42f));
+    g.fillRoundedRectangle (juce::Rectangle<float> (arm * 2.0f, 1.4f).withCentre (c), 0.7f);
+    g.fillRoundedRectangle (juce::Rectangle<float> (1.4f, arm * 2.0f).withCentre (c), 0.7f);
+}
 void drawGrip (juce::Graphics& g, juce::Point<float> c, juce::Colour colour)
 {
     g.setColour (colour);

@@ -2,12 +2,30 @@
 // TriadMockups <outDir> <what>: the real window in a chosen state, saved as PNG at twice the size (Retina).
 // Needs a display (on Linux: Xvfb). No DAW, no plug-ins: the slots show names as a mock-up would.
 #include "../Source/PluginEditor.h"
+#include "../Source/TriadTime.h"
+#include "../Source/ShapePanel.h"
 #include "../Source/Stitch/StitchBridge.h"
 #include <iostream>
+
+namespace mockpointer { bool available(); void moveTo (int x, int y); void button (bool down); }
 
 namespace
 {
 void pump (int ms = 80) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }
+// The host: a song at 120 BPM, playing (so the LFOs, BAND NOW and the matrix's pictures move).
+struct SongHead final : public juce::AudioPlayHead
+{
+    double ppq = 0.0, bpm = 120.0;
+    juce::Optional<PositionInfo> getPosition() const override
+    {
+        PositionInfo p;
+        p.setBpm (bpm);
+        p.setIsPlaying (true);
+        p.setPpqPosition (ppq);
+        p.setTimeSignature (TimeSignature { 4, 4 });
+        return p;
+    }
+};
 void savePng (const juce::Image& im, const juce::File& f)
 {
     f.getParentDirectory().createDirectory();
@@ -46,13 +64,49 @@ TriadProcessor::SlotInfo slot (const juce::String& name, float mix = 100.0f, int
     s.reportedLatency = s.latency = latency; s.mix = s.liveMix = mix; s.modulated = modulated;
     return s;
 }
-struct Window
+// Menus inside the window are drawn with round corners: not opaque, so the window shows round them.
+void seeThroughMenus (juce::Component& editor) { for (auto* c : editor.getChildren()) if (c->getName() == "menu") c->setOpaque (false); }
+int lfoShape = 14;   // the preset shape on band 1's third slot (mock-ups: one that reads well)
+// What a film films: a window, and a song that plays on.
+struct Stage
+{
+    virtual ~Stage() = default;
+    virtual juce::Component& editor() = 0;
+    virtual void advance (double seconds) = 0;
+    virtual juce::Image shot (float scale = 2.0f) = 0;
+    juce::Point<float> centre (juce::Component& c) { return editor().getLocalPoint (&c, c.getLocalBounds().getCentre()).toFloat(); }
+    juce::Point<float> at (juce::Component& c, juce::Point<float> p) { return editor().getLocalPoint (&c, p.roundToInt()).toFloat(); }
+};
+struct Window final : public Stage
 {
     TriadProcessor p;
+    SongHead song;
     std::unique_ptr<TriadEditor> e;
+    bool fakeNames = false;
+    // The song plays on for `seconds` (the audio runs through Triad, so everything that follows it moves).
+    juce::Component& editor() override { return *e; }
+    void advance (double seconds) override
+    {
+        juce::AudioBuffer<float> b (2, 512);
+        juce::MidiBuffer midi;
+        static juce::Random r (11);
+        static double ph = 0;
+        for (int block = 0; block < juce::jmax (1, (int) (seconds * 48000 / 512)); ++block)
+        {
+            for (int i = 0; i < 512; ++i)
+            {
+                ph += 55.0 / 48000;
+                const float v = (r.nextFloat() * 2 - 1) * 0.06f + 0.25f * (float) std::sin (juce::MathConstants<double>::twoPi * ph);
+                b.setSample (0, i, v); b.setSample (1, i, v);
+            }
+            p.processBlock (b, midi);
+            song.ppq += 512.0 / 48000.0 * song.bpm / 60.0;
+        }
+    }
     // Three bands like the CI's preview: 250 Hz and 2.5 kHz, slots with names, band 2's mix at 80 %.
     Window()
     {
+        p.setPlayHead (&song);
         p.prepareToPlay (48000, 512);
         for (int s = 1; s < 3; ++s) p.addSlot (0);
         p.addSlot (2);
@@ -60,6 +114,9 @@ struct Window
         p.setSlotMix (2, 0, 30);
         if (auto* mix = p.parameters.getParameter (TriadProcessor::bandMixID (1))) mix->setValueNotifyingHost (mix->convertTo0to1 (80.0f));
         if (auto* vol = p.parameters.getParameter (TriadProcessor::bandGainID (2))) vol->setValueNotifyingHost (vol->convertTo0to1 (-3.5f));
+        // LFOs on band 1's third slot and band 3's first slot (each slot has its LFO, routed, silent until it has a line).
+        p.setLfoShape (0, p.getSlotLfo (0, 2), triad::mod::preset (lfoShape), false);
+        p.setLfoShape (2, p.getSlotLfo (2, 0), triad::mod::preset (9), false);
         e.reset (dynamic_cast<TriadEditor*> (p.createEditor()));
         e->setVisible (true);
         e->addToDesktop (0);
@@ -77,9 +134,152 @@ struct Window
         for (int b = 0; b < (int) bands.size(); ++b)
             if (auto* strip = e->getStrip (b))
                 for (int s = 0; s < (int) bands[(size_t) b].size() && s < strip->getNumRows(); ++s)
-                    strip->getRow (s).update (bands[(size_t) b][(size_t) s], (int) bands[(size_t) b].size());
+                {
+                    auto info = bands[(size_t) b][(size_t) s];
+                    info.mix = info.liveMix = p.getSlotMix (b, s);   // as turned (the films turn them)
+                    strip->getRow (s).update (info, (int) bands[(size_t) b].size());
+                }
     }
-    juce::Image shot (float scale = 2.0f) { return e->createComponentSnapshot (e->getLocalBounds(), true, scale); }
+    juce::Image shot (float scale = 2.0f) override { if (fakeNames) names(); seeThroughMenus (*e); return e->createComponentSnapshot (e->getLocalBounds(), true, scale); }
+};
+// Triad Time on its own (the plug-in), a drum loop's worth of sound going through it.
+struct TimeWindow final : public Stage
+{
+    TriadTime p;
+    SongHead song;
+    std::unique_ptr<juce::AudioProcessorEditor> e;
+    juce::Component& editor() override { return *e; }
+    void advance (double seconds) override
+    {
+        juce::AudioBuffer<float> b (2, 512);
+        juce::MidiBuffer midi;
+        static double t = 0;
+        for (int block = 0; block < juce::jmax (1, (int) (seconds * 48000 / 512)); ++block)
+        {
+            for (int i = 0; i < 512; ++i)
+            {
+                // A kick every beat and a hat between: something with shape to see behind the grid.
+                const double beat = std::fmod (t * song.bpm / 60.0, 1.0);
+                const float kick = (float) (std::exp (-beat * 18.0) * std::sin (juce::MathConstants<double>::twoPi * 55.0 * t * (1.0 + 2.0 * std::exp (-beat * 30.0))));
+                const double half = std::fmod (beat + 0.5, 1.0);
+                const float hat = (float) (std::exp (-half * 60.0)) * (juce::Random::getSystemRandom().nextFloat() * 2 - 1) * 0.25f;
+                b.setSample (0, i, 0.6f * kick + hat); b.setSample (1, i, 0.6f * kick + hat);
+                t += 1.0 / 48000.0;
+            }
+            p.processBlock (b, midi);
+            song.ppq += 512.0 / 48000.0 * song.bpm / 60.0;
+        }
+    }
+    TimeWindow()
+    {
+        p.setPlayHead (&song);
+        p.prepareToPlay (48000, 512);
+        e.reset (p.createEditor());
+        e->setVisible (true);
+        e->addToDesktop (0);
+        pump (200);
+        advance (2.0);
+        pump (200);
+    }
+    juce::Image shot (float scale = 2.0f) override { seeThroughMenus (*e); return e->createComponentSnapshot (e->getLocalBounds(), true, scale); }
+};
+
+template <class T> T* findIn (juce::Component& c, std::function<bool (T&)> ok)
+{
+    for (auto* child : c.getChildren())
+    {
+        if (auto* t = dynamic_cast<T*> (child); t != nullptr && ok (*t)) return t;
+        if (auto* found = findIn<T> (*child, ok)) return found;
+    }
+    return nullptr;
+}
+
+// The menu open in the window (menus open inside it for the films), or null.
+juce::Component* openMenu (juce::Component& editor)
+{
+    juce::Component* found = nullptr;
+    for (auto* c : editor.getChildren()) if (c->getName() == "menu" && c->isVisible()) found = c;
+    return found;
+}
+// A film: the real mouse (the X pointer) moves, presses and drags over the window while the song plays; every frame
+// is the window as Triad draws it, with the pointer drawn on (no circle where it presses: Thomas took that for part of
+// the design). Saved as a GIF, and chosen frames as PNGs.
+struct Film
+{
+    Stage& w;
+    juce::File dir;
+    juce::String name;
+    float scale = 1.0f;
+    static constexpr int fps = 20;
+    juce::File frameDir;
+    int count = 0;
+    juce::Point<float> mouse { 500.0f, 300.0f };
+    Film (Stage& win, const juce::File& d, const juce::String& n, float s = 1.0f) : w (win), dir (d), name (n), scale (s)
+    {
+        frameDir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("triad-film-" + n.replaceCharacter (' ', '-'));
+        frameDir.deleteRecursively();
+        frameDir.createDirectory();
+        put (mouse);
+        // No tooltips in the films (they would cover what the film shows).
+        for (auto* c : w.editor().getChildren())
+            if (auto* tips = dynamic_cast<juce::TooltipWindow*> (c)) tips->setMillisecondsBeforeTipAppears (600000);
+    }
+    void put (juce::Point<float> p)
+    {
+        mouse = p;
+        const auto screen = w.editor().localPointToGlobal (p.roundToInt());
+        mockpointer::moveTo (screen.x, screen.y);
+    }
+    juce::Image capture()
+    {
+        auto im = w.shot (scale);
+        juce::Graphics g (im);
+        g.addTransform (juce::AffineTransform::scale (scale));
+        // The pointer: an arrow, white with a dark edge.
+        juce::Path arrow;
+        const float x = mouse.x, y = mouse.y;
+        arrow.startNewSubPath (x, y); arrow.lineTo (x, y + 17.0f); arrow.lineTo (x + 4.2f, y + 13.2f); arrow.lineTo (x + 7.0f, y + 19.5f);
+        arrow.lineTo (x + 9.6f, y + 18.4f); arrow.lineTo (x + 6.8f, y + 12.2f); arrow.lineTo (x + 12.2f, y + 12.2f); arrow.closeSubPath();
+        g.setColour (juce::Colours::white); g.fillPath (arrow);
+        g.setColour (juce::Colours::black); g.strokePath (arrow, juce::PathStrokeType (1.1f));
+        return im;
+    }
+    void frame (int n = 1)
+    {
+        for (int i = 0; i < n; ++i)
+        {
+            w.advance (1.0 / fps);
+            pump (1000 / fps);
+            auto im = capture();
+            juce::FileOutputStream o (frameDir.getChildFile (juce::String::formatted ("f%04d.png", count++)));
+            juce::PNGImageFormat().writeImageToStream (im, o);
+        }
+    }
+    void glide (juce::Point<float> to, int frames)
+    {
+        const auto from = mouse;
+        for (int i = 1; i <= frames; ++i)
+        {
+            const float t = (float) i / (float) frames, e = t * t * (3.0f - 2.0f * t);
+            put (from + (to - from) * e);
+            frame();
+        }
+    }
+    void click (int holdFrames = 2) { mockpointer::button (true); frame (holdFrames); mockpointer::button (false); frame(); }
+    void drag (juce::Point<float> to, int frames) { mockpointer::button (true); frame(); glide (to, frames); mockpointer::button (false); frame(); }
+    void still (const juce::String& file) { const auto keep = scale; scale = 2.0f; const auto im = capture(); scale = keep; savePng (im, dir.getChildFile (file)); }
+    void save()
+    {
+        const auto gif = dir.getChildFile (name + ".gif");
+        gif.deleteFile();
+        juce::ChildProcess ff;
+        juce::StringArray args { "ffmpeg", "-loglevel", "error", "-y", "-framerate", juce::String (fps), "-i", frameDir.getChildFile ("f%04d.png").getFullPathName(),
+                                 "-vf", "split[a][b];[a]palettegen=max_colors=256:stats_mode=full[p];[b][p]paletteuse=dither=sierra2_4a",
+                                 gif.getFullPathName() };
+        if (ff.start (args)) ff.waitForProcessToFinish (600000);
+        std::cout << "  " << gif.getFullPathName() << "  " << count << " frames, " << gif.getSize() / 1024 << " KB" << std::endl;
+        frameDir.deleteRecursively();
+    }
 };
 }
 
@@ -99,5 +299,261 @@ int main (int argc, char** argv)
             w.names();
             savePng (w.shot(), dir.getChildFile (variant == 0 ? "1A Bands.png" : "1B Bands.png"));
         }
+    if (what == "films" || what == "filmbands")
+    {
+        triad::ui::menusInsideWindow = true;   // the menus open inside the window, so the frames show them
+        Window w;
+        w.fakeNames = true;
+        Film f (w, dir, "1 Bands - moving around");
+        auto& s1 = *w.e->getStrip (0);
+        auto& s2 = *w.e->getStrip (1);
+        auto& s3 = *w.e->getStrip (2);
+        f.frame (8);
+        f.glide (w.centre (s1.getRow (0)) + juce::Point<float> (-30.0f, 0.0f), 14); f.frame (5);   // over a row: its name lights up
+        f.glide (w.centre (s1.getRow (1)) + juce::Point<float> (-30.0f, 0.0f), 7); f.frame (4);
+        f.glide (w.centre (s1.getRow (1).knob), 9); f.frame (6);                                // the knob grows a little
+        f.drag (w.centre (s1.getRow (1).knob) + juce::Point<float> (0.0f, -40.0f), 16); f.frame (6);
+        auto capOf = [&] (juce::Slider& v)
+        {
+            const float l = 15.0f * 0.8f, prop = (float) v.valueToProportionOfLength (v.getValue());
+            return w.at (v, { l + ((float) v.getWidth() - 2.0f * l) * prop, (float) v.getHeight() - 13.0f * 0.8f - 1.0f });
+        };
+        f.glide (capOf (s2.getVolumeSlider()), 14); f.frame (5);                                  // the fader's cap grows
+        f.drag (capOf (s2.getVolumeSlider()) + juce::Point<float> (-46.0f, 0.0f), 16); f.frame (5);
+        f.glide (w.centre (s2.getMixKnob()) + juce::Point<float> (-28.0f, 0.0f), 12); f.frame (4);
+        f.drag (w.centre (s2.getMixKnob()) + juce::Point<float> (-28.0f, 30.0f), 12); f.frame (4);
+        f.glide (w.centre (s3.getSoloButton()), 14); f.frame (3);
+        f.click(); f.frame (10);                                                                  // Solo: lit, the others greyed
+        f.click(); f.frame (4);
+        auto& row = s1.getRow (2);
+        f.glide (w.at (row, { (float) row.getWidth() - 12.0f, (float) row.getHeight() * 0.5f }), 16); f.frame (3);
+        f.click(); f.frame (4);                                                                   // the slot's menu
+        if (auto* menu = openMenu (*w.e))   // its items: under its heading, 32 apart
+            for (int i : { 0, 1, 2, 4 }) { f.glide (w.at (*menu, { 90.0f, 6.0f + 28.0f + 16.0f + 32.0f * (float) i }), 6); f.frame (3); }
+        f.still ("1 Bands - a slot's menu.png");
+        f.glide ({ 40.0f, 30.0f }, 12); f.click(); f.frame (4);
+        auto* handle = w.e->getDisplay().getHandle (0);
+        const auto capPoint = w.at (*handle, { (float) handle->getWidth() * 0.5f, (float) handle->getHeight() - 10.0f });
+        f.glide (capPoint, 14); f.frame (4);
+        f.drag (capPoint + juce::Point<float> (60.0f, 0.0f), 18); f.frame (8);                   // a divider: the bands follow
+        f.save();
+    }
+    if (what == "films" || what == "filmmenus")
+    {
+        triad::ui::menusInsideWindow = true;
+        Window w;
+        w.fakeNames = true;
+        Film f (w, dir, "4 Menus");
+        auto open = [&] (juce::Point<float> at, juce::Point<float> firstItem, int hovers, const juce::String& still)
+        {
+            f.glide (at, 14); f.frame (3);
+            f.click(); f.frame (5);
+            juce::ignoreUnused (firstItem);
+            if (auto* menu = openMenu (*w.e))
+                for (int i = 0; i < hovers; ++i) { f.glide (w.at (*menu, { 80.0f, 6.0f + 28.0f + 16.0f + 32.0f * (float) i }), 6); f.frame (3); }
+            f.still (still);
+            f.frame (4);
+            f.glide ({ 40.0f, 30.0f }, 10); f.click(); f.frame (4);
+        };
+        f.frame (4);
+        if (auto* bar = findIn<juce::Component> (*w.e, [] (juce::Component& c) { return c.getTitle() == "Presets"; }))
+            open (w.centre (*bar), w.at (*bar, { 40.0f, (float) bar->getHeight() + 56.0f }), 3, "4a Menu - presets.png");
+        auto& display = w.e->getDisplay();
+        const auto slope = display.slopeReadoutBounds (0);
+        open (w.at (display, slope.getCentre()), w.at (display, { slope.getX() + 40.0f, slope.getBottom() + 50.0f }), 4, "4b Menu - slope.png");
+        auto& s2 = *w.e->getStrip (1);
+        if (auto* dots = findIn<juce::TextButton> (s2, [] (juce::TextButton& b) { return b.getButtonText() == juce::String::fromUTF8 ("\xc2\xb7\xc2\xb7\xc2\xb7"); }))
+            open (w.centre (*dots), w.at (*dots, { -60.0f, (float) dots->getHeight() + 56.0f }), 4, "4c Menu - a band.png");
+        if (auto* gear = findIn<juce::Button> (*w.e, [] (juce::Button& b) { return b.getName().startsWith ("Settings"); }))
+            open (w.centre (*gear), w.at (*gear, { -120.0f, (float) gear->getHeight() + 56.0f }), 4, "4d Menu - settings.png");
+        f.save();
+    }
+    if (what == "films" || what == "filmlfo")
+    {
+        triad::ui::menusInsideWindow = true;
+        Window w;
+        w.fakeNames = true;
+        w.e->setTab (TriadEditor::Tab::lfo);
+        auto& page = w.e->getLfoPage();
+        page.select (0, w.p.getSlotLfo (0, 2));
+        for (int i = 0; i < 6; ++i) { w.e->refreshNow(); pump (40); }
+        Film f (w, dir, "2 LFO");
+        f.frame (12);                                                                             // the LFO plays
+        std::vector<juce::Button*> tabs;
+        std::function<void (juce::Component&)> collect = [&] (juce::Component& c)
+        {
+            for (auto* child : c.getChildren())
+            {
+                if (auto* b = dynamic_cast<juce::Button*> (child); b != nullptr && b->getRadioGroupId() == 4711 && b->isShowing()) tabs.push_back (b);
+                collect (*child);
+            }
+        };
+        collect (page);
+        if (tabs.size() >= 3)
+        {
+            f.glide (w.centre (*tabs[1]) + juce::Point<float> (-14.0f, 0.0f), 14); f.frame (4);  // another tab lights up under the mouse
+            f.glide (w.centre (*tabs[2]) + juce::Point<float> (-14.0f, 0.0f), 8); f.frame (3);
+            f.click(); f.frame (14);                                                              // band 1's third LFO
+        }
+        auto& shapes = page.getShapePanel();
+        auto& grid = shapes.getEditor();
+        {
+            // Double-click the flat line: a new point; drag it down: the LFO gets its shape as you watch.
+            const auto at = w.at (grid, grid.toScreen ({ 0.5f, 1.0f, 0.0f }));
+            f.glide (at, 16); f.frame (4);
+            mockpointer::button (true); pump (30); mockpointer::button (false); pump (60);
+            mockpointer::button (true); pump (30); mockpointer::button (false); f.frame (6);
+            f.drag (w.at (grid, grid.toScreen ({ 0.625f, 0.125f, 0.0f })), 18); f.frame (12);
+        }
+        if (auto* dice = findIn<juce::Button> (*w.e, [] (juce::Button& b) { return b.getName() == "New shape" && b.isShowing(); }))
+        {
+            f.glide (w.centre (*dice), 16); f.frame (4);
+            f.click(); f.frame (12);                                                              // a new shape
+            f.click(); f.frame (12);
+        }
+        if (auto* length = findIn<juce::TextButton> (shapes, [&] (juce::TextButton& b) { return b.getTooltip() == shapes.lengthTooltip && b.isShowing(); }))
+        {
+            f.glide (w.centre (*length), 14); f.frame (3);
+            f.click(); f.frame (6);
+            if (auto* menu = openMenu (*w.e))
+            {
+                auto kindWord = [&] (int k) { return w.at (*menu, { 6.0f + 14.0f + 40.0f + 84.0f * (float) k, 6.0f + 22.0f }); };
+                for (int c : { 1, 3, 5 }) { f.glide (w.at (*menu, { 6.0f + 14.0f + 25.0f + 50.0f * (float) c, 6.0f + 46.0f + 15.0f }), 7); f.frame (3); }
+                f.glide (kindWord (3), 10); f.frame (2); f.click(); f.frame (6);                // Hz
+                f.still ("2b LFO - lengths in Hz.png");
+                f.glide (kindWord (1), 8); f.frame (2); f.click(); f.frame (6);
+                f.still ("2a LFO - lengths.png");
+                f.glide ({ 40.0f, 30.0f }, 10); f.click(); f.frame (4);
+            }
+        }
+        if (auto* gridMenu = findIn<juce::TextButton> (shapes, [] (juce::TextButton& b) { return b.getButtonText().startsWith ("GRID") && b.isShowing(); }))
+        {
+            f.glide (w.centre (*gridMenu), 14); f.frame (3);
+            f.click(); f.frame (5);
+            if (auto* menu = openMenu (*w.e))
+                for (int i = 0; i < 3; ++i) { f.glide (w.at (*menu, { 70.0f, 6.0f + 28.0f + 16.0f + 32.0f * (float) i }), 6); f.frame (3); }
+            f.still ("2c LFO - grid menu.png");
+            f.glide ({ 40.0f, 30.0f }, 10); f.click(); f.frame (4);
+        }
+        f.frame (10);
+        f.save();
+    }
+    if (what == "films" || what == "filmmatrix")
+    {
+        triad::ui::menusInsideWindow = true;
+        Window w;
+        w.fakeNames = true;
+        w.e->setTab (TriadEditor::Tab::matrix);
+        for (int i = 0; i < 6; ++i) { w.e->refreshNow(); pump (40); }
+        auto& page = w.e->getMatrixPage();
+        Film f (w, dir, "3 Matrix");
+        f.frame (12);                                                                             // the pictures move with the song
+        if (auto* band1 = page.getPanel (0))
+            for (int r : { 2, 3 })   // ends on LFO 4, the one with a line, so the pictures move
+                if (auto* row = band1->getRow (r))
+                {
+                    f.glide (w.at (*row, { 80.0f, (float) row->getHeight() * 0.5f }), 14); f.frame (3);
+                    f.click(); f.frame (12);                                                      // the route below: its knob and pictures
+                }
+        auto& card = page.getCard();
+        auto& amount = card.getAmountKnob();
+        f.glide (w.centre (amount), 14); f.frame (4);
+        f.drag (w.centre (amount) + juce::Point<float> (0.0f, 60.0f), 18); f.frame (12);          // less: the second picture moves less
+        std::vector<juce::TextButton*> words;
+        std::function<void (juce::Component&)> collect = [&] (juce::Component& c)
+        {
+            for (auto* child : c.getChildren()) { if (auto* b = dynamic_cast<juce::TextButton*> (child); b != nullptr && b->isShowing()) words.push_back (b); collect (*child); }
+        };
+        collect (card);
+        auto word = [&] (const juce::String& text) -> juce::TextButton* { for (auto* b : words) if (b->getButtonText() == text) return b; return nullptr; };
+        if (auto* inv = word ("Inv")) { f.glide (w.centre (*inv), 14); f.frame (3); f.click(); f.frame (14); f.click(); f.frame (6); }
+        const juce::StringArray known { "Inv", "Lock", "Edit LFO", "Remove" };
+        int menus = 0;
+        for (auto* b : words)
+        {
+            if (known.contains (b->getButtonText()) || menus >= 2) continue;
+            f.glide (w.at (*b, { 40.0f, (float) b->getHeight() * 0.5f }), 14); f.frame (3);
+            f.click(); f.frame (5);
+            if (auto* menu = openMenu (*w.e))
+                for (int i = 0; i < 4; ++i) { f.glide (w.at (*menu, { 80.0f, 6.0f + 28.0f + 16.0f + 32.0f * (float) i }), 6); f.frame (3); }
+            f.still (menus == 0 ? "3a Matrix - from menu.png" : "3b Matrix - to menu.png");
+            f.glide ({ 40.0f, 30.0f }, 10); f.click(); f.frame (4);
+            ++menus;
+        }
+        if (auto* band3 = page.getPanel (2))
+            if (auto* row = band3->getRow (0)) { f.glide (w.at (*row, { 80.0f, (float) row->getHeight() * 0.5f }), 16); f.frame (3); f.click(); f.frame (14); }
+        f.save();
+    }
+    if (what == "lfo" || what == "all")
+    {
+        Window w;
+        w.e->setTab (TriadEditor::Tab::lfo);
+        w.e->getLfoPage().select (0, w.p.getSlotLfo (0, 2));
+        for (int i = 0; i < 6; ++i) { w.e->refreshNow(); pump (40); }
+        savePng (w.shot(), dir.getChildFile ("2 LFO.png"));
+    }
+    if (what == "matrix" || what == "all")
+    {
+        Window w;
+        w.e->setTab (TriadEditor::Tab::matrix);
+        for (int i = 0; i < 6; ++i) { w.e->refreshNow(); pump (40); }
+        savePng (w.shot(), dir.getChildFile ("3 Matrix.png"));
+    }
+    if (what == "time" || what == "all" || what == "films" || what == "filmtime")
+    {
+        triad::ui::menusInsideWindow = true;
+        TimeWindow w;
+        const bool film = what == "films" || what == "filmtime";
+        if (! film) savePng (w.shot(), dir.getChildFile ("5 Triad Time.png"));
+        auto* length = findIn<juce::TextButton> (*w.e, [] (juce::TextButton& b) { return b.getTooltip().startsWith ("TIME length"); });
+        if (! film && length != nullptr)
+        {
+            // A real click (the X pointer), so the window has the focus a menu needs to stay open.
+            const auto at = w.e->localPointToGlobal (w.centre (*length).roundToInt());
+            mockpointer::moveTo (at.x, at.y); pump (100);
+            mockpointer::button (true); pump (60); mockpointer::button (false);
+            for (int i = 0; i < 8; ++i) pump (40);
+            if (auto* menu = openMenu (*w.e))   // the mouse over "4" bars
+            {
+                const auto over = w.e->localPointToGlobal (w.at (*menu, { 6.0f + 14.0f + 25.0f + 50.0f * 3.0f, 6.0f + 46.0f + 30.0f + 24.0f + 15.0f }).roundToInt());
+                mockpointer::moveTo (over.x, over.y);
+                for (int i = 0; i < 6; ++i) pump (40);
+            }
+            savePng (w.shot(), dir.getChildFile ("5a Triad Time - lengths.png"));
+        }
+        if (film && length != nullptr)
+        {
+            Film f (w, dir, "5 Triad Time");
+            f.frame (10);
+            auto* volume = findIn<juce::TextButton> (*w.e, [] (juce::TextButton& b) { return b.getButtonText() == "VOLUME"; });
+            auto* timeTab = findIn<juce::TextButton> (*w.e, [] (juce::TextButton& b) { return b.getButtonText() == "TIME"; });
+            if (volume != nullptr && timeTab != nullptr)
+            {
+                f.glide (w.centre (*volume), 14); f.frame (4);
+                f.click(); f.frame (14);                                   // the VOLUME pattern, in its colour
+                f.glide (w.centre (*timeTab), 10); f.frame (3);
+                f.click(); f.frame (8);
+            }
+            f.glide (w.centre (*length), 16); f.frame (3);
+            f.click(); f.frame (6);                                        // the length chooser
+            if (auto* menu = openMenu (*w.e))
+            {
+                // Bars: 3, 5, 8, then Triplet and Dotted, back to Straight, and 4 bars.
+                auto cell = [&] (int column, int row) { return w.at (*menu, { 6.0f + 14.0f + 25.0f + 50.0f * (float) column, 6.0f + 46.0f + 30.0f + 24.0f + 15.0f + 30.0f * (float) row }); };
+                auto kindWord = [&] (int k) { return w.at (*menu, { 6.0f + 14.0f + 40.0f + 84.0f * (float) k, 6.0f + 22.0f }); };
+                for (auto c : { std::pair { 2, 0 }, std::pair { 4, 0 }, std::pair { 7, 0 }, std::pair { 7, 1 }, std::pair { 3, 3 } }) { f.glide (cell (c.first, c.second), 7); f.frame (3); }
+                f.glide (kindWord (0), 10); f.frame (2); f.click(); f.frame (6);
+                f.still ("5b Triad Time - triplet bars.png");
+                f.glide (kindWord (2), 8); f.frame (2); f.click(); f.frame (6);
+                f.glide (kindWord (1), 8); f.frame (2); f.click(); f.frame (4);
+                f.glide (cell (3, 0), 10); f.frame (3);
+                f.still ("5a Triad Time - lengths.png");
+                f.click(); f.frame (12);                                   // 4 bars: the grid now spans 4 bars
+            }
+            f.still ("5 Triad Time - 4 bars.png");
+            f.glide ({ 600.0f, 200.0f }, 16); f.frame (12);
+            f.save();
+        }
+    }
     return 0;
 }

@@ -14,6 +14,9 @@ void addDestinationItems (juce::PopupMenu& menu, TriadProcessor& processor, int 
 // slide so much"): the light, SOURCE, the AMOUNT box, INV, DESTINATION, remove. The panel's column titles use them too.
 struct MatrixColumns { juce::Range<int> light, source, amount, invert, destination, remove; };
 MatrixColumns matrixColumns (int rowWidth);
+// A route's SOURCE and DESTINATION menus (the matrix's rows and its card use the same ones).
+void showRouteSourceMenu (TriadProcessor&, int band, int route, juce::Component& target, std::function<void (int band, int lfo)> onEditLfo);
+void showRouteDestinationMenu (TriadProcessor&, int band, int route, juce::Component& target);
 
 // One row of a modulation matrix:  [light] SOURCE | AMOUNT box | INV | DESTINATION [x]
 // (the LFO page shows the same rows without the source column).

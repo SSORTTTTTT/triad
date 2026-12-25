@@ -1,8 +1,45 @@
 #include "Look.h"
 #include "Theme.h"
+#include "Stitch/StitchWidgets.h"
 
 namespace triad::ui
 {
+// ---- Sound Stitch's look (25 Dec 2026), while triad::stitch::enabled(): its rules for every button, slider, knob, menu
+// and tooltip drawn here. No boxes round controls, only the word or icon lights up; quiet words grey, chosen or under the
+// mouse white or in colour; words in sentence case; Inter. ----
+namespace
+{
+bool stitchLook() { return triad::stitch::enabled(); }
+juce::Colour quiet (float share) { return triad::stitch::quiet (share); }
+// "SNAP" -> "Snap", "GRID 1/16" -> "Grid 1/16", "+ ROUTE TO..." -> "+ Route to..."; LFO, CPU and the like stay capitals.
+juce::String sentenceCase (const juce::String& t)
+{
+    if (t.containsAnyOf ("abcdefghijklmnopqrstuvwxyz") || ! t.containsAnyOf ("ABCDEFGHIJKLMNOPQRSTUVWXYZ")) return t;
+    static const juce::StringArray keep { "LFO", "LFOS", "CPU", "BPM", "EQ", "MIDI", "VST3", "AU", "OK", "FL", "DAW", "USER", "HZ" };
+    juce::String out;
+    bool first = true;
+    for (const auto& word : juce::StringArray::fromTokens (t, " ", ""))
+    {
+        juce::String w = word;
+        const auto letters = w.retainCharacters ("ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+        if (keep.contains (letters)) w = letters == "HZ" ? w.replace ("HZ", "Hz") : w;
+        else if (letters.isNotEmpty())
+        {
+            w = w.toLowerCase();
+            if (first) { const int i = w.indexOfAnyOf ("abcdefghijklmnopqrstuvwxyz"); if (i >= 0) w = w.substring (0, i) + w.substring (i, i + 1).toUpperCase() + w.substring (i + 1); }
+        }
+        if (letters.isNotEmpty()) first = false;
+        out << (out.isEmpty() ? "" : " ") << w;
+    }
+    return out;
+}
+// A button's colour when lit: its own on colour, or (a dark one, a theme grey) the accent.
+juce::Colour litColourOf (juce::Button& b)
+{
+    const auto on = b.findColour (juce::TextButton::buttonOnColourId);
+    return on.getSaturation() > 0.25f && on.getPerceivedBrightness() > 0.3f ? on : currentPalette.accent;
+}
+}
 // ---- Icons -----------------------------------------------------------------------------------------
 IconButton::IconButton (Icon i, const juce::String& tip) : Button (tip), icon (i)
 {
@@ -12,6 +49,12 @@ IconButton::IconButton (Icon i, const juce::String& tip) : Button (tip), icon (i
 void IconButton::paintButton (juce::Graphics& g, bool over, bool down)
 {
     const auto r = getLocalBounds().toFloat().reduced (0.5f);
+    if (stitchLook())   // the icon alone: quiet, white under the mouse, in the accent colour when on
+    {
+        const auto c = ! isEnabled() ? quiet (0.22f) : getToggleState() ? currentPalette.accent : quiet (over || down ? 1.0f : 0.6f);
+        drawIcon (g, icon, r.reduced (r.getHeight() * (over || down ? 0.2f : 0.24f)), c);
+        return;
+    }
     g.setColour (down ? currentPalette.controlsOn : over ? currentPalette.iconOver : currentPalette.iconFill);
     g.fillRoundedRectangle (r, 4.0f);
     const auto c = ! isEnabled() ? dimTextColour.withAlpha (0.35f) : getToggleState() ? accent : textColour.withAlpha (over ? 1.0f : 0.85f);
@@ -129,6 +172,14 @@ Led::Led (const juce::String& tip) : Button (tip)
 void Led::paintButton (juce::Graphics& g, bool over, bool)
 {
     const auto light = getLocalBounds().toFloat().withSizeKeepingCentre (9.0f, 9.0f);
+    if (stitchLook())   // Sound Stitch's on / off dot, with its soft light when on
+    {
+        const auto c = findColour (juce::TextButton::buttonOnColourId).getSaturation() > 0.25f ? findColour (juce::TextButton::buttonOnColourId) : ledColour;
+        if (getToggleState()) stitch::drawGlow (g, light.getCentre(), 10.0f, c, 0.4f);
+        g.setColour (getToggleState() ? c : quiet (over ? 0.35f : 0.22f));
+        g.fillEllipse (light.withSizeKeepingCentre (10.0f, 10.0f));
+        return;
+    }
     if (getToggleState())
     {
         g.setColour (ledColour.withAlpha (over ? 0.35f : 0.25f));
@@ -206,6 +257,7 @@ juce::Rectangle<float> valueBoxArea (juce::Rectangle<float> b, bool captioned)
 }
 juce::Rectangle<float> valueBoxMeter (juce::Rectangle<float> b, bool captioned)
 {
+    if (stitchLook()) return { b.getX() + 6.0f, b.getBottom() - 5.0f, b.getWidth() - 12.0f, 2.0f };   // its line of light
     const auto box = valueBoxArea (b, captioned);
     const bool small = box.getHeight() < 34.0f, short_ = box.getHeight() < 44.0f;
     const float inset = small || box.getWidth() < 70.0f ? 6.0f : 10.0f, thick = short_ ? 3.0f : 4.0f, fromBottom = small ? 4.0f : short_ ? 5.0f : 9.0f;
@@ -215,6 +267,38 @@ void TriadLook::drawRotarySlider (juce::Graphics& g, int x, int y, int w, int h,
 {
     // A box: the value on top, a line meter under it filling left to right in the knob's colour (0.16.0).
     const auto bounds = juce::Rectangle<float> ((float) x, (float) y, (float) w, (float) h);
+    if (stitchLook())
+    {
+        // Sound Stitch's look: a square knob is its knob; a small value is its name and value as words over a thin
+        // line of light (as its faders), no box.
+        const auto fill = slider.findColour (juce::Slider::rotarySliderFillColourId).withMultipliedAlpha (slider.isEnabled() ? 1.0f : 0.45f);
+        const float hover = slider.isMouseOverOrDragging() && slider.isEnabled() ? 1.0f : 0.0f;
+        const auto caption = sentenceCase (slider.getProperties().getWithDefault ("triadLabel", {}).toString());
+        const auto v = slider.getValue();
+        const auto unit = slider.getProperties().getWithDefault ("triadUnit", "%").toString();
+        const auto label = unit == "ms" ? (v < 10.0 ? juce::String (v, 1) : juce::String (juce::roundToInt (v))) + " ms"
+                         : unit == "raw" ? juce::String (juce::roundToInt (v))
+                                         : (v >= 99.95 ? juce::String ("100") : juce::String (juce::roundToInt (v))) + "%";
+        if (caption.isEmpty() && bounds.getWidth() >= 30.0f && std::abs (bounds.getWidth() - bounds.getHeight()) < bounds.getWidth() * 0.25f)
+        {
+            const float r = (juce::jmin (bounds.getWidth(), bounds.getHeight()) * 0.5f - 4.0f) * (1.0f + stitch::knobGrow * hover);
+            stitch::drawKnob (g, bounds.getCentre(), r, pos, fill, hover);
+            return;
+        }
+        auto area = bounds.reduced (2.0f, 1.0f);
+        const auto line = valueBoxMeter (bounds, false);
+        stitch::drawFaderLine (g, line, pos, fill, hover, 0.55f);
+        area.setBottom (line.getY() - 1.0f);
+        if (caption.isNotEmpty())
+        {
+            g.setColour (quiet (0.5f + 0.3f * hover)); g.setFont (stitch::body (10.5f));
+            g.drawFittedText (caption, area.removeFromTop (juce::jmin (13.0f, area.getHeight() * 0.45f)).toNearestInt(), juce::Justification::centred, 1, 0.8f);
+        }
+        g.setColour (quiet (slider.isEnabled() ? 0.92f : 0.45f).interpolatedWith (fill.brighter (0.4f), hover * 0.7f));
+        g.setFont (stitch::body (juce::jlimit (10.5f, 14.0f, area.getHeight() * 0.62f), true));
+        g.drawFittedText (label, area.toNearestInt(), juce::Justification::centred, 1, 0.8f);
+        return;
+    }
     const auto caption = slider.getProperties().getWithDefault ("triadLabel", {}).toString();
     const bool captioned = caption.isNotEmpty();
     const auto box = valueBoxArea (bounds, captioned).reduced (0.5f);
@@ -281,6 +365,17 @@ void TriadLook::drawLinearSlider (juce::Graphics& g, int x, int y, int w, int h,
     }
     // A Serum-style bar: dark track, coloured fill, rounded thumb.
     const auto r = juce::Rectangle<float> ((float) x, (float) y, (float) w, (float) h);
+    if (stitchLook())
+    {
+        // Sound Stitch's fader: a mixing-board cap over a thin line of light.
+        const float hover = slider.isMouseOverOrDragging() && slider.isEnabled() ? 1.0f : 0.0f, scale = 0.72f;
+        const auto colour = slider.findColour (juce::Slider::trackColourId).withMultipliedAlpha (slider.isEnabled() ? 1.0f : 0.45f);
+        const float value = (float) slider.valueToProportionOfLength (slider.getValue());
+        const auto track = r.withSizeKeepingCentre (juce::jmax (10.0f, r.getWidth() - 4.0f), 4.0f);
+        stitch::drawFaderLine (g, track, value, colour, hover, scale);
+        stitch::drawFaderCap (g, { track.getX() + track.getWidth() * value, track.getCentreY() }, scale, hover);
+        return;
+    }
     const auto track = r.withSizeKeepingCentre (r.getWidth(), 4.0f);
     g.setColour (currentPalette.sliderTrack); g.fillRoundedRectangle (track, 2.0f);
     const auto colour = slider.findColour (juce::Slider::trackColourId);
@@ -292,19 +387,40 @@ void TriadLook::drawLinearSlider (juce::Graphics& g, int x, int y, int w, int h,
 }
 void TriadLook::drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour& fill, bool over, bool down)
 {
+    if (stitchLook()) return;   // Sound Stitch's look: no box, the word alone
     auto colour = b.getToggleState() ? b.findColour (juce::TextButton::buttonOnColourId) : fill;   // the button's own, else the look's
     if (down) colour = colour.brighter (0.15f); else if (over) colour = colour.brighter (0.07f);
     if (! b.isEnabled()) colour = colour.withMultipliedAlpha (0.5f);
     g.setColour (colour);
     g.fillRoundedRectangle (b.getLocalBounds().toFloat().reduced (0.5f), 4.0f);
 }
-juce::Font TriadLook::getTextButtonFont (juce::TextButton&, int height)
+juce::Font TriadLook::getTextButtonFont (juce::TextButton& b, int height)
 {
+    if (stitchLook())
+    {
+        const float own = (float) b.getProperties().getWithDefault ("stitchFontSize", 0.0);   // a heading-like word (a tab)
+        return stitch::body (own > 0.0f ? own : juce::jmin (13.5f, (float) height * 0.56f), b.getToggleState());
+    }
     return juce::FontOptions (juce::jmin (12.5f, (float) height * 0.55f), juce::Font::bold);
 }
 void TriadLook::drawButtonText (juce::Graphics& g, juce::TextButton& b, bool over, bool down)
 {
     const auto align = b.getProperties().getWithDefault ("triadAlign", {}).toString();
+    if (stitchLook())
+    {
+        // The word: quiet, white under the mouse, lit in its colour when on. A button whose own colour is a colour (the
+        // generator's tick and cross) says it in that colour.
+        const auto own = b.findColour (juce::TextButton::buttonColourId);
+        const bool coloured = own.getSaturation() > 0.3f && own.getPerceivedBrightness() > 0.3f;
+        auto ink = ! b.isEnabled() ? quiet (0.25f) : b.getToggleState() ? litColourOf (b)
+                 : coloured ? own.withMultipliedAlpha (over || down ? 1.0f : 0.8f) : quiet (over || down ? 0.97f : 0.62f);
+        g.setColour (ink);
+        g.setFont (getTextButtonFont (b, b.getHeight()));
+        const bool left = align == "left", arrow = align == "arrow";
+        auto area = b.getLocalBounds().withTrimmedLeft (left ? 2 : 1).withTrimmedRight (left ? 16 : arrow ? 13 : 1);
+        g.drawFittedText (sentenceCase (b.getButtonText()), area, left ? juce::Justification::centredLeft : juce::Justification::centred, 1, 0.85f);
+        return;
+    }
     if (align != "left" && align != "arrow" && align != "centre")
     {
         LookAndFeel_V4::drawButtonText (g, b, over, down);
@@ -440,6 +556,16 @@ void MenuChips::paint (juce::Graphics& g)
 {
     const auto m = menuColours();
     const int over = isMouseOver() ? chipAt (getMouseXYRelative().toFloat()) : -1;
+    if (stitchLook())   // Sound Stitch's menus: the choices as words, the chosen one lit, no boxes
+    {
+        for (int i = 0; i < labels.size(); ++i)
+        {
+            g.setColour (i == chosen ? stitch::menuLit (triad::stitch::menuInk()) : quiet (i == over ? 0.97f : 0.55f));
+            g.setFont (stitch::body (14.0f, i == chosen));
+            g.drawText (labels[i], chip (i), juce::Justification::centred, false);
+        }
+        return;
+    }
     for (int i = 0; i < labels.size(); ++i)
     {
         const auto r = chip (i);
@@ -458,7 +584,7 @@ void MenuChips::mouseUp (const juce::MouseEvent& e)
     triggerMenuItem();
 }
 
-juce::Font TriadLook::getPopupMenuFont() { return itemFont(); }
+juce::Font TriadLook::getPopupMenuFont() { return stitchLook() ? stitch::body (15.0f, true) : itemFont(); }
 juce::Component* TriadLook::getParentComponentForMenuOptions (const juce::PopupMenu::Options& options)
 {
     if (menusInsideWindow)
@@ -467,6 +593,14 @@ juce::Component* TriadLook::getParentComponentForMenuOptions (const juce::PopupM
 }
 void TriadLook::drawPopupMenuBackgroundWithOptions (juce::Graphics& g, int width, int height, const juce::PopupMenu::Options&)
 {
+    if (stitchLook())   // Sound Stitch's menus: dark, round corners, no edge
+    {
+        // (A menu inside the window, as the mock-up films have them, shows the window round its corners.)
+        if (! juce::Desktop::canUseSemiTransparentWindows() && ! menusInsideWindow) g.fillAll (stitch::menuBack());
+        g.setColour (stitch::menuBack());
+        g.fillRoundedRectangle (juce::Rectangle<float> ((float) width, (float) height), 11.0f);
+        return;
+    }
     const auto m = menuColours();
     const auto r = juce::Rectangle<float> ((float) width, (float) height).reduced (0.5f);
     if (! juce::Desktop::canUseSemiTransparentWindows()) g.fillAll (m.back);   // a square window: no corners to see through
@@ -475,9 +609,70 @@ void TriadLook::drawPopupMenuBackgroundWithOptions (juce::Graphics& g, int width
     g.setColour (m.edge);
     g.drawRoundedRectangle (r, 10.0f, 1.0f);
 }
+// Sound Stitch's menu item: no fill, no tick; the word under the mouse (or the one chosen) lit in the menu's colour, the
+// rest white; what is on the right quiet. Triad's marks (hearts, LFO waves, filter pictures, colour squares, tags) stay.
+static void drawStitchMenuItem (juce::Graphics& g, const juce::Rectangle<int>& area, bool isHighlighted, const juce::PopupMenu::Item& item)
+{
+    if (item.isSeparator) return;      // a little room, no line
+    const bool on = isHighlighted && item.isEnabled;
+    const auto lit = stitch::menuLit (item.colour.isTransparent() ? triad::stitch::menuInk() : item.colour);
+    const auto ink = ! item.isEnabled ? quiet (0.28f) : on || item.isTicked ? lit : quiet (0.9f);
+    const auto side = quiet (item.isEnabled ? 0.42f : 0.2f);
+    float x = (float) area.getX() + 18.0f;
+    const float cy = (float) area.getCentreY();
+    if (item.image != nullptr) { item.image->drawWithin (g, { x, cy - 7.0f, 14.0f, 14.0f }, juce::RectanglePlacement::centred, item.isEnabled ? 1.0f : 0.4f); x += 21.0f; }
+    auto text = item.text;
+    if (text.startsWith (fullHeart()) || text.startsWith (emptyHeart()))
+    {
+        drawHeart (g, { x, cy - 6.0f, 13.0f, 12.0f }, text.startsWith (fullHeart()), on, ink);
+        text = text.substring (2);
+        x += 20.0f;
+    }
+    if (text[0] == filterMark) { drawFilterIcon (g, { x, cy - 7.0f, 26.0f, 14.0f }, (char) text[1], on || item.isTicked ? lit : quiet (0.55f)); text = text.substring (2); x += 34.0f; }
+    if (text[0] == lfoMark) { IconButton::drawIcon (g, IconButton::Icon::lfo, { x, cy - 4.5f, 16.0f, 9.0f }, on || item.isTicked ? lit : quiet (0.55f)); text = text.substring (1); x += 24.0f; }
+    float right = (float) area.getRight() - 18.0f;
+    if (item.subMenu != nullptr)
+    {
+        juce::Path p;
+        p.startNewSubPath (right - 4.5f, cy - 5.0f); p.lineTo (right, cy); p.lineTo (right - 4.5f, cy + 5.0f);
+        g.setColour (on ? lit : quiet (0.6f));
+        g.strokePath (p, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        right -= 16.0f;
+    }
+    if (const auto more = item.shortcutKeyDescription; more.isNotEmpty())
+    {
+        if (more[0] == swatchMark)
+        {
+            auto codes = juce::StringArray::fromTokens (more.substring (1), ",", {});
+            codes.removeEmptyStrings();
+            float sx = right - (float) codes.size() * 14.0f + 3.0f;
+            right = sx - 8.0f;
+            for (const auto& code : codes)
+            {
+                g.setColour (juce::Colour::fromString ("ff" + code));
+                g.fillEllipse (juce::Rectangle<float> (sx, cy - 4.5f, 9.0f, 9.0f));
+                sx += 14.0f;
+            }
+        }
+        else
+        {
+            const auto words = more[0] == tagMark ? more.substring (1) : more;
+            g.setColour (side);
+            g.setFont (stitch::body (12.0f));
+            const float w = widthOf (stitch::body (12.0f), words);
+            g.drawText (words, juce::Rectangle<float> (right - w - 1.0f, (float) area.getY(), w + 2.0f, (float) area.getHeight()), juce::Justification::centredRight, false);
+            right -= w + 12.0f;
+        }
+    }
+    g.setColour (ink);
+    g.setFont (stitch::body (15.0f, true));
+    g.drawFittedText (sentenceCase (text), juce::Rectangle<float> (x, (float) area.getY(), juce::jmax (10.0f, right - x), (float) area.getHeight()).toNearestInt(),
+                      juce::Justification::centredLeft, 1, 0.9f);
+}
 void TriadLook::drawPopupMenuItemWithOptions (juce::Graphics& g, const juce::Rectangle<int>& area, bool isHighlighted,
                                               const juce::PopupMenu::Item& item, const juce::PopupMenu::Options&)
 {
+    if (stitchLook()) { drawStitchMenuItem (g, area, isHighlighted, item); return; }
     const auto m = menuColours();
     if (item.isSeparator)
     {
@@ -595,6 +790,18 @@ void TriadLook::drawPopupMenuItemWithOptions (juce::Graphics& g, const juce::Rec
 void TriadLook::drawPopupMenuSectionHeaderWithOptions (juce::Graphics& g, const juce::Rectangle<int>& area, const juce::String& text,
                                                        const juce::PopupMenu::Options&)
 {
+    if (stitchLook())
+    {
+        // A quiet small word (a name, such as a plug-in's, a little brighter), an LFO's wave first when it is about one.
+        const bool lfo = text[0] == lfoMark;
+        const auto words = sentenceCase (lfo ? text.substring (1) : text);
+        g.setColour (quiet (isTitle (text) ? 0.62f : 0.42f));
+        float x = (float) area.getX() + 18.0f;
+        if (lfo) { IconButton::drawIcon (g, IconButton::Icon::lfo, { x, (float) area.getCentreY() - 3.5f, 14.0f, 8.0f }, quiet (0.42f)); x += 21.0f; }
+        g.setFont (stitch::body (isTitle (text) ? 13.0f : 12.0f, isTitle (text)));
+        g.drawFittedText (words, juce::Rectangle<float> (x, (float) area.getY(), (float) area.getRight() - x - 12.0f, (float) area.getHeight()).toNearestInt(), juce::Justification::centredLeft, 1);
+        return;
+    }
     const auto m = menuColours();
     if (isTitle (text))
     {
@@ -619,7 +826,7 @@ void TriadLook::getIdealPopupMenuItemSizeWithOptions (const juce::String& text, 
                                                       const juce::PopupMenu::Options&)
 {
     if (isSeparator) { idealWidth = 40; idealHeight = menuSeparatorHeight; return; }
-    idealHeight = menuRowHeight;
+    idealHeight = stitchLook() ? 32 : menuRowHeight;
     // The text arrives with what is on the right after it ("name   right"): squares and tags are measured as drawn.
     auto name = text;
     float extra = 0.0f;
@@ -636,17 +843,18 @@ void TriadLook::getIdealPopupMenuItemSizeWithOptions (const juce::String& text, 
     if (name.startsWith (fullHeart()) || name.startsWith (emptyHeart())) { name = name.substring (2); extra += 19.0f; }
     if (name[0] == lfoMark) { name = name.substring (1); extra += 23.0f; }
     if (name[0] == filterMark) { name = name.substring (2); extra += 33.0f; }
-    idealWidth = juce::jmax (120, juce::roundToInt (16.0f + 17.0f + widthOf (itemFont(), name) + extra + 40.0f));
+    idealWidth = juce::jmax (120, juce::roundToInt (16.0f + 17.0f + widthOf (stitchLook() ? stitch::body (15.0f, true) : itemFont(), name) + extra + 40.0f));
 }
 void TriadLook::getIdealPopupMenuSectionHeaderSizeWithOptions (const juce::String& text, int, int& idealWidth, int& idealHeight,
                                                                const juce::PopupMenu::Options&)
 {
     const bool title = isTitle (text);
-    idealHeight = title ? menuTitleHeight : menuHeaderHeight;
+    idealHeight = stitchLook() ? 28 : title ? menuTitleHeight : menuHeaderHeight;
     idealWidth = juce::roundToInt (widthOf (title ? titleFont() : headerFont(), text) * (title ? 1.0f : 1.08f) + 40.0f);
 }
 void TriadLook::drawPopupMenuColumnSeparatorWithOptions (juce::Graphics& g, const juce::Rectangle<int>& bounds, const juce::PopupMenu::Options&)
 {
+    if (stitchLook()) return;   // no lines
     g.setColour (menuColours().line);
     g.fillRect (bounds.toFloat().withSizeKeepingCentre (1.0f, juce::jmax (0.0f, (float) bounds.getHeight() - 20.0f)));
 }
@@ -674,6 +882,12 @@ juce::Rectangle<int> TriadLook::getTooltipBounds (const juce::String& tipText, j
 }
 void TriadLook::drawTooltip (juce::Graphics& g, const juce::String& text, int width, int height)
 {
+    if (stitchLook())   // in the menus' box, no edge
+    {
+        g.fillAll (stitch::menuBack());
+        tooltipLayout (text, quiet (0.9f)).draw (g, juce::Rectangle<float> (11.0f, 7.0f, (float) width - 22.0f, (float) height - 14.0f));
+        return;
+    }
     const auto m = menuColours();
     g.fillAll (m.back);                                   // the tooltip's window is square (opaque)
     g.setColour (m.edge);
@@ -682,6 +896,15 @@ void TriadLook::drawTooltip (juce::Graphics& g, const juce::String& text, int wi
 }
 void TriadLook::drawComboBox (juce::Graphics& g, int width, int height, bool down, int, int, int, int, juce::ComboBox& box)
 {
+    if (stitchLook())   // the word and a small chevron, no box
+    {
+        juce::Path chev;
+        const float cx = (float) width - 12.0f, cy = (float) height * 0.5f;
+        chev.startNewSubPath (cx - 4.5f, cy - 2.2f); chev.lineTo (cx, cy + 2.2f); chev.lineTo (cx + 4.5f, cy - 2.2f);
+        g.setColour (! box.isEnabled() ? quiet (0.25f) : box.isMouseOver (true) || box.isPopupActive() || down ? quiet (0.97f) : quiet (0.6f));
+        g.strokePath (chev, juce::PathStrokeType (1.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        return;
+    }
     const auto m = menuColours();
     const auto r = juce::Rectangle<float> ((float) width, (float) height).reduced (0.5f);
     g.setColour (currentPalette.controls.brighter (down ? 0.08f : box.isMouseOver (true) ? 0.04f : 0.0f));
@@ -697,7 +920,7 @@ void TriadLook::drawComboBox (juce::Graphics& g, int width, int height, bool dow
     g.setColour (m.text.withMultipliedAlpha (box.isEnabled() ? 1.0f : 0.5f));
     g.fillPath (arrow);
 }
-juce::Font TriadLook::getComboBoxFont (juce::ComboBox&) { return juce::FontOptions (13.5f, juce::Font::bold); }
+juce::Font TriadLook::getComboBoxFont (juce::ComboBox&) { return stitchLook() ? stitch::body (13.5f) : juce::Font (juce::FontOptions (13.5f, juce::Font::bold)); }
 void TriadLook::positionComboBoxText (juce::ComboBox& box, juce::Label& label)
 {
     label.setBounds (8, 1, box.getWidth() - 34, box.getHeight() - 2);

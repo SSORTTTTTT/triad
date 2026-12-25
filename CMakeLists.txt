@@ -1,11 +1,11 @@
 cmake_minimum_required(VERSION 3.22)
 # Windows: the C++ runtime is built into each plug-in, so it loads on PCs without the Visual C++ Redistributable.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-project(Triad VERSION 0.22.0 LANGUAGES C CXX)
-# Installed as "Triad v22.vst3" / "Triad v22.component"; the plug-in IDs are unchanged from Triad 0.1,
-# so projects made with the earlier "Triad", "Triad v2" ... "Triad v21" open with Triad v22.
+project(Triad VERSION 0.23.0 LANGUAGES C CXX)
+# Installed as "Triad v23.vst3" / "Triad v23.component"; the plug-in IDs are unchanged from Triad 0.1,
+# so projects made with the earlier "Triad", "Triad v2" ... "Triad v22" open with Triad v23.
 # Each new release gets the next name (v9, v10, ...) and replaces the earlier ones when installed.
-set(TRIAD_PRODUCT_NAME "Triad v22")
+set(TRIAD_PRODUCT_NAME "Triad v23")
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 option(TRIAD_BUILD_TESTS "Build integration tests and a test effect" ON)
@@ -93,6 +93,7 @@ juce_add_plugin(TriadTime
     COPY_PLUGIN_AFTER_BUILD FALSE VST3_CATEGORIES Fx)
 target_sources(TriadTime PRIVATE Source/TriadTime.cpp Source/ShapePanel.cpp Source/Look.cpp Source/Modulation.cpp
     Source/Generator.cpp Source/ShapeLibrary.cpp Source/Settings.cpp Source/Theme.cpp)
+triad_add_stitch(TriadTime)   # Sound Stitch's look (Triad Time's window has it)
 target_compile_definitions(TriadTime PUBLIC
     JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_PLUGINHOST_VST3=0 JUCE_PLUGINHOST_AU=0 JUCE_PLUGINHOST_VST=0
     JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0 TRIAD_TIME_PLUGIN=1
@@ -231,6 +232,10 @@ if(TRIAD_BUILD_MOCKUPS)
     # Tests/Mockups.cpp: the window in the states a mock-up needs, saved as pictures (Linux or Mac, no DAW).
     juce_add_console_app(TriadMockups PRODUCT_NAME "Triad Mockups")
     target_sources(TriadMockups PRIVATE Tests/Mockups.cpp)
+    if(UNIX AND NOT APPLE)   # the films' mouse: the X pointer, through XTest
+        target_sources(TriadMockups PRIVATE Tests/MockPointer.cpp)
+        target_link_libraries(TriadMockups PRIVATE X11 Xtst)
+    endif()
     target_compile_definitions(TriadMockups PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1)
     target_link_libraries(TriadMockups PRIVATE Triad juce::juce_audio_utils)
 endif()

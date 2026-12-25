@@ -17,6 +17,40 @@ MatrixColumns matrixColumns (int rowWidth)
     return c;
 }
 // ---- Route row ----------------------------------------------------------------------------------------
+void showRouteSourceMenu (TriadProcessor& processor, int band, int route, juce::Component& target, std::function<void (int, int)> onEditLfo)
+{
+    const auto info = processor.getRouteInfo (band, route);
+    juce::PopupMenu menu;
+    menu.addSectionHeader ("SOURCE");
+    for (int i = 0; i < processor.getLfoCount (band); ++i)
+    {
+        const auto l = processor.getLfoInfo (band, i);
+        menu.addItem (i + 1, l.name + "  (" + l.target + ")", true, i == info.lfo);
+    }
+    menu.addSeparator();
+    menu.addItem (1000, "Edit this LFO...");
+    juce::Component::SafePointer<juce::Component> safe (&target);
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&target), [safe, &processor, band, route, lfo = info.lfo, onEditLfo] (int choice)
+    {
+        if (safe == nullptr || choice == 0) return;
+        if (choice == 1000) { if (onEditLfo) onEditLfo (band, lfo); return; }
+        processor.setRouteSource (band, route, choice - 1);
+    });
+}
+void showRouteDestinationMenu (TriadProcessor& processor, int band, int route, juce::Component& target)
+{
+    const auto info = processor.getRouteInfo (band, route);
+    juce::PopupMenu menu;
+    menu.addSectionHeader ("DESTINATION");
+    std::vector<TriadProcessor::Destination> list;
+    addDestinationItems (menu, processor, band, &info.destination, list);
+    juce::Component::SafePointer<juce::Component> safe (&target);
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&target), [safe, &processor, band, route, list] (int choice)
+    {
+        if (safe == nullptr || choice < 1 || choice > (int) list.size()) return;
+        processor.setRouteDestination (band, route, list[(size_t) choice - 1]);
+    });
+}
 RouteRow::RouteRow (TriadProcessor& p, int b, int r, bool withSource, juce::Colour c)
     : processor (p), band (b), route (r), showSource (withSource), colour (c)
 {
@@ -25,25 +59,7 @@ RouteRow::RouteRow (TriadProcessor& p, int b, int r, bool withSource, juce::Colo
     if (showSource)
     {
         source.setTooltip ("The LFO that moves the destination. Click to choose another; double-click the row to edit it.");
-        source.onClick = [this]
-        {
-            juce::PopupMenu menu;
-            menu.addSectionHeader ("SOURCE");
-            for (int i = 0; i < processor.getLfoCount (band); ++i)
-            {
-                const auto l = processor.getLfoInfo (band, i);
-                menu.addItem (i + 1, l.name + "  (" + l.target + ")", true, i == info.lfo);
-            }
-            menu.addSeparator();
-            menu.addItem (1000, "Edit this LFO...");
-            juce::Component::SafePointer<RouteRow> safe (this);
-            menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&source), [safe] (int choice)
-            {
-                if (safe == nullptr || choice == 0) return;
-                if (choice == 1000) { if (safe->onEditLfo) safe->onEditLfo (safe->band, safe->info.lfo); return; }
-                safe->processor.setRouteSource (safe->band, safe->route, choice - 1);
-            });
-        };
+        source.onClick = [this] { showRouteSourceMenu (processor, band, route, source, [this] (int b, int l) { if (onEditLfo) onEditLfo (b, l); }); };
         addAndMakeVisible (source);
     }
     // A small box (the value over a line meter), dragged left or right, a short way for the whole range (0.16.0: the
@@ -71,19 +87,7 @@ RouteRow::RouteRow (TriadProcessor& p, int b, int r, bool withSource, juce::Colo
         addChildComponent (lock);
     }
     destination.setTooltip ("What this LFO moves. Click to choose.");
-    destination.onClick = [this]
-    {
-        juce::PopupMenu menu;
-        menu.addSectionHeader ("DESTINATION");
-        std::vector<TriadProcessor::Destination> list;
-        addDestinationItems (menu, processor, band, &info.destination, list);
-        juce::Component::SafePointer<RouteRow> safe (this);
-        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&destination), [safe, list] (int choice)
-        {
-            if (safe == nullptr || choice < 1 || choice > (int) list.size()) return;
-            safe->processor.setRouteDestination (safe->band, safe->route, list[(size_t) choice - 1]);
-        });
-    };
+    destination.onClick = [this] { showRouteDestinationMenu (processor, band, route, destination); };
     addAndMakeVisible (destination);
     remove.setTooltip ("Remove this route");
     remove.onClick = [this]

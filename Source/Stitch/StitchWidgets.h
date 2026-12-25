@@ -13,6 +13,10 @@ using namespace ::stitch;
 // On in Triad's window (its editor sets it); Triad Split's and Triad Time's own windows keep their look until their turn.
 inline bool& enabled() { static bool on = false; return on; }
 
+// The colour the next menu lights its words in (a band's menus: the band's; else the accent). Set before a menu opens.
+inline juce::Colour& menuColour() { static juce::Colour c; return c; }
+inline juce::Colour menuInk() { return menuColour().isTransparent() ? accent() : menuColour(); }
+
 // Quiet words: paper() at a share, drawn opaque on the page (a share of a colour that is already see-through goes wrong).
 inline juce::Colour quiet (float share) { return page().interpolatedWith (paper(), share); }
 
@@ -45,6 +49,14 @@ public:
     IconButton (Icon i, const juce::String& tooltip) : juce::Button (tooltip), icon (i) { setTooltip (tooltip); setMouseCursor (juce::MouseCursor::PointingHandCursor); }
     void paintButton (juce::Graphics&, bool over, bool down) override;
     Icon icon;
+};
+
+// A plus (to add something): quiet, white under the mouse.
+class PlusButton final : public juce::Button
+{
+public:
+    explicit PlusButton (const juce::String& tooltip) : juce::Button (tooltip) { setTooltip (tooltip); setMouseCursor (juce::MouseCursor::PointingHandCursor); }
+    void paintButton (juce::Graphics&, bool over, bool down) override;
 };
 
 // The six dots to drag a row by.

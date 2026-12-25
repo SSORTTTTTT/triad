@@ -1,5 +1,6 @@
 #include "LfoPage.h"
 #include "CrossoverDisplay.h"
+#include "Stitch/StitchWidgets.h"
 #include <set>
 
 using namespace triad::ui;
@@ -38,6 +39,24 @@ public:
     void paintButton (juce::Graphics& g, bool over, bool) override
     {
         auto r = getLocalBounds().toFloat().reduced (1.0f);
+        if (triad::stitch::enabled())
+        {
+            // Sound Stitch's look: no box. Its name small and quiet, where it goes under it; the chosen one in the band's
+            // colour; the on / off dot with its soft light.
+            const bool on = getToggleState();
+            auto area = getLocalBounds().reduced (6, 4).withTrimmedRight (18);
+            g.setColour (on ? colour : triad::stitch::quiet (0.42f));
+            g.setFont (stitch::body (10.5f));
+            g.drawText (line1, area.removeFromTop (14), juce::Justification::centredLeft, false);
+            g.setColour (on ? colour.brighter (0.3f) : triad::stitch::quiet (over ? 1.0f : 0.8f));
+            g.setFont (stitch::body (14.0f, on));
+            g.drawFittedText (line2, area, juce::Justification::centredLeft, 1, 0.8f);
+            const auto dot = juce::Point<float> ((float) getWidth() - 12.0f, 11.0f);
+            if (active) stitch::drawGlow (g, dot, 8.0f, colour, 0.35f);
+            g.setColour (active ? colour : triad::stitch::quiet (0.22f));
+            g.fillEllipse (juce::Rectangle<float> (7.0f, 7.0f).withCentre (dot));
+            return;
+        }
         g.setColour (getToggleState() ? colour.withAlpha (0.22f) : over ? slotRowHover : slotRow);
         g.fillRoundedRectangle (r, 5.0f);
         if (getToggleState()) { g.setColour (colour); g.fillRoundedRectangle (r.removeFromBottom (3.0f), 1.5f); }
@@ -119,7 +138,8 @@ void paintSpectrumEnds (juce::Graphics& g, juce::Rectangle<float> plot, std::pai
         const auto text = triad::ui::formatHz (right ? view.second : view.first);
         const float w = juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), text) + 10.0f;
         const auto tag = juce::Rectangle<float> (right ? plot.getRight() - w - 4.0f : plot.getX() + 4.0f, plot.getBottom() - 18.0f, w, 14.0f);
-        g.setColour (juce::Colours::black.withAlpha (0.45f)); g.fillRoundedRectangle (tag, 3.0f);
+        if (! triad::stitch::enabled()) { g.setColour (juce::Colours::black.withAlpha (0.45f)); g.fillRoundedRectangle (tag, 3.0f); }
+        else g.setFont (stitch::body (10.5f));   // Sound Stitch's look: the word alone
         g.setColour (triad::ui::dimTextColour); g.drawText (text, tag, juce::Justification::centred);
     }
 }
@@ -154,7 +174,9 @@ public:
         auto head = r.removeFromTop (16.0f);
         g.setFont (juce::FontOptions (10.5f, juce::Font::bold));
         g.setColour (dimTextColour);
-        g.drawText (whole ? TriadProcessor::chainName (band) + juce::String (": EVERY BAND") : "BAND " + juce::String (band + 1) + " NOW", head, juce::Justification::centredLeft);
+        if (triad::stitch::enabled()) { g.setColour (triad::stitch::quiet (0.5f)); g.setFont (stitch::body (11.0f)); }
+        g.drawText (triad::stitch::enabled() ? (whole ? TriadProcessor::chainName (band).substring (0, 1) + TriadProcessor::chainName (band).substring (1).toLowerCase() + ": every band" : "Band " + juce::String (band + 1) + " now")
+                                             : whole ? TriadProcessor::chainName (band) + juce::String (": EVERY BAND") : "BAND " + juce::String (band + 1) + " NOW", head, juce::Justification::centredLeft);
         g.setColour (colour);
         g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
         g.drawFittedText (formatHz (lo) + juce::String::fromUTF8 (" \xe2\x80\x93 ") + formatHz (hi), head.withTrimmedLeft (78.0f).toNearestInt(),
@@ -515,28 +537,33 @@ public:
     {
         const auto settings = page.processor.getTrigger (page.band);
         auto r = getLocalBounds().toFloat().reduced (1.0f);
-        g.setColour (settings.audio ? currentPalette.controlsOn : over ? slotRowHover : slotRow);
-        g.fillRoundedRectangle (r, 5.0f);
+        if (! triad::stitch::enabled())
+        {
+            g.setColour (settings.audio ? currentPalette.controlsOn : over ? slotRowHover : slotRow);
+            g.fillRoundedRectangle (r, 5.0f);
+        }
         // 0.22.0: as tall as BAND NOW beside it: TRIGGER, then SONG / AUDIO, then (AUDIO) the level on its own row.
         const bool tall = getHeight() >= 56;
         auto area = getLocalBounds().reduced (10, tall ? 8 : 4);
         auto top = area.removeFromTop (14);
         g.setColour (dimTextColour);
         g.setFont (juce::FontOptions (10.5f, juce::Font::bold));
-        g.drawText ("TRIGGER", top, juce::Justification::centredLeft);
+        if (triad::stitch::enabled()) { g.setColour (triad::stitch::quiet (0.5f)); g.setFont (stitch::body (11.0f)); }
+        g.drawText (triad::stitch::enabled() ? "Trigger" : "TRIGGER", top, juce::Justification::centredLeft);
         juce::Path arrow;
         const float ax = (float) getWidth() - 14.0f, ay = (float) top.getCentreY();
         arrow.addTriangle (ax - 4.0f, ay - 2.0f, ax + 4.0f, ay - 2.0f, ax, ay + 3.0f);
         g.fillPath (arrow);
         g.setColour (settings.audio ? accent : textColour);
         g.setFont (juce::FontOptions (tall ? 14.0f : 12.5f, juce::Font::bold));
+        if (triad::stitch::enabled()) { g.setColour (settings.audio ? accent : over ? triad::stitch::quiet (1.0f) : triad::stitch::quiet (0.9f)); g.setFont (stitch::body (tall ? 15.0f : 13.0f, true)); }
         auto value = tall ? area.removeFromTop (26) : area;
         if (! settings.audio)
         {
-            g.drawText ("SONG", value, juce::Justification::centredLeft);
+            g.drawText (triad::stitch::enabled() ? "Song" : "SONG", value, juce::Justification::centredLeft);
             return;
         }
-        g.drawText ("AUDIO", value.removeFromLeft (tall ? 52 : 46), juce::Justification::centredLeft);
+        g.drawText (triad::stitch::enabled() ? "Audio" : "AUDIO", value.removeFromLeft (tall ? 52 : 46), juce::Justification::centredLeft);
         // The light: flashes at every restart, dim while waiting for sound.
         const auto light = value.removeFromLeft (12).toFloat().withSizeKeepingCentre (8.0f, 8.0f);
         const float flash = juce::jlimit (0.0f, 1.0f, 1.0f - (float) (juce::Time::getMillisecondCounterHiRes() - lastHit) / 250.0f);
@@ -1001,11 +1028,17 @@ void LfoPage::resized()
     for (auto& b : bandButtons) { b->setBounds (bandRow.removeFromLeft (chipWidth()).withTrimmedRight (4)); }
     hintArea = bandRow.withTrimmedLeft (12);
     tabView.setBounds (tabRow.withTrimmedRight (40));
-    addLfoButton.setBounds (juce::Rectangle<int> (tabRow.getX() + juce::jmin (tabRow.getWidth() - 34, (int) tabs.size() * 160), tabRow.getY(), 30, tabRow.getHeight())
+    // Sound Stitch's look: the cards are words (no boxes), so they need less room.
+    const int tabWidth = triad::stitch::enabled() ? 112 : 156, tabStep = tabWidth + 4;
+    addLfoButton.setBounds (juce::Rectangle<int> (tabRow.getX() + juce::jmin (tabRow.getWidth() - 34, (int) tabs.size() * tabStep), tabRow.getY(), 30, tabRow.getHeight())
                                 .withSizeKeepingCentre (28, 28));
     int x = 0;
-    for (auto& t : tabs) { t->setBounds (x, 0, 156, 38); x += 160; }
+    for (auto& t : tabs) { t->setBounds (x, 0, tabWidth, 38); x += tabStep; }
     tabHolder.setSize (juce::jmax (x, tabView.getWidth()), 38);
+    // The chosen card in view.
+    for (auto& t : tabs)
+        if (t->getToggleState() && (t->getRight() > tabView.getViewPositionX() + tabView.getWidth() || t->getX() < tabView.getViewPositionX()))
+            tabView.setViewPosition (juce::jmax (0, t->getRight() - tabView.getWidth()), 0);
     r.removeFromTop (8);
     generatorArea = r.removeFromBottom (GeneratorPanel::preferredHeight);
     r.removeFromBottom (12);
@@ -1050,6 +1083,16 @@ void LfoPage::resized()
         fullSpectrumButton.setBounds (grid.getRight() - 132, grid.getY() + 3, 120, 18);
         spectrumButton.setBounds (fullSpectrumButton.getX() - 84, grid.getY() + 3, 76, 18);
         slopeButton.setBounds (spectrumButton.getX() - 104, grid.getY() + 3, 96, 18);
+        if (triad::stitch::enabled())
+        {
+            // Sound Stitch's look: words, in the toolbar's empty middle (over the grid they ran into the bar numbers).
+            const int y = shapes.getBottom() - ShapePanel::browserToolbarHeight + 13;
+            auto widthOf = [] (juce::Button& b) { return juce::roundToInt (juce::GlyphArrangement::getStringWidth (stitch::body (13.0f, true), b.getButtonText())) + 6; };
+            int x = shapes.getX() + 402;
+            if (slopeButton.isVisible()) { slopeButton.setBounds (x, y, widthOf (slopeButton), 26); x = slopeButton.getRight() + 8; }
+            spectrumButton.setBounds (x, y, widthOf (spectrumButton), 26);
+            fullSpectrumButton.setBounds (spectrumButton.getRight() + 8, y, widthOf (fullSpectrumButton), 26);
+        }
     }
 }
 void LfoPage::paint (juce::Graphics& g)
@@ -1058,6 +1101,23 @@ void LfoPage::paint (juce::Graphics& g)
     g.fillRoundedRectangle (routingArea.toFloat(), 12.0f);
     const auto info = processor.getLfoInfo (band, lfo);
     auto header = routingArea.reduced (14, 10);
+    if (triad::stitch::enabled())
+    {
+        // Sound Stitch's look: "Routing" and where from as quiet words; no tips (the tooltips have them).
+        g.setColour (triad::stitch::quiet (0.85f));
+        g.setFont (stitch::light (16.0f));
+        g.drawText ("Routing", header.removeFromTop (20), juce::Justification::centredLeft, false);
+        g.setColour (triad::stitch::quiet (0.45f));
+        g.setFont (stitch::body (11.5f));
+        g.drawText ((TriadProcessor::isExtraChain (band) ? TriadProcessor::chainName (band) : "Band " + juce::String (band + 1)) + u8 (" \xc2\xb7 ") + info.name + u8 (" \xe2\x86\x92"),
+                    header.removeFromTop (18), juce::Justification::centredLeft, false);
+        if (routeRows.empty())
+        {
+            g.setFont (stitch::body (11.5f));
+            g.drawFittedText ("Not routed yet", routeView.getBounds().reduced (4, 0).removeFromTop (30), juce::Justification::topLeft, 2);
+        }
+        return;
+    }
     g.setColour (accent);
     g.setFont (juce::FontOptions (12.0f, juce::Font::bold).withKerningFactor (0.05f));
     g.drawText ("ROUTING", header.removeFromTop (16), juce::Justification::centredLeft);
