@@ -91,7 +91,7 @@ public:
     std::function<ConvolveEffect*()> effect;
     juce::PopupMenu menu(); void picked (int result); void step (int by); void loadFile (const juce::File&);
     bool curve = true;                              // its outline over the name
-    void settleForTests();                          // until the outline is there
+    bool busyForTests() const;                      // the outline is still on its way
     static juce::File folder(); static void setFolder (const juce::File&);   // My folder
     static juce::Array<juce::File> soundsIn (const juce::File& dir);          // sorted
 private:
