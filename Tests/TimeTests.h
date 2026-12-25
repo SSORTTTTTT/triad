@@ -496,11 +496,16 @@ inline void run (const juce::File& screenshotFolder)
         juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
         ShapePanel* shapes = nullptr;
         GeneratorPanel* generator = nullptr;
-        for (auto* c : editor->getChildren())
+        std::function<void (juce::Component&)> look = [&] (juce::Component& parent)   // (0.23.0: GENERATE is in a drawer)
         {
-            if (auto* s = dynamic_cast<ShapePanel*> (c)) shapes = s;
-            if (auto* g = dynamic_cast<GeneratorPanel*> (c)) generator = g;
-        }
+            for (auto* c : parent.getChildren())
+            {
+                if (auto* s = dynamic_cast<ShapePanel*> (c)) shapes = s;
+                if (auto* g = dynamic_cast<GeneratorPanel*> (c)) generator = g;
+                look (*c);
+            }
+        };
+        look (*editor);
         require (shapes != nullptr && generator != nullptr, "Triad Time's window has the LFO grid, palette and generator");
         {
             // The grid laid out as ShaperBox's: 64 columns and 16 rows for a 1-bar pattern (4 x 4 big squares), points snap to all.
@@ -521,8 +526,8 @@ inline void run (const juce::File& screenshotFolder)
                  "TIME opens a folder");
         shapes->setPaletteCategory (ShapePanel::timeFolder + 2);
         require (shapes->getLayout() == ShapePanel::Layout::browser, "Triad Time's presets are in a browser under the grid (0.16.1)");
-        require (shapes->getPaletteCategory() == ShapePanel::timeFolder + 2 && shapes->getNumPaletteButtons() == 10 && shapes->getNumPalettePages() == 200,
-                 "TIME has its own folders (REVERSE: 2,000 patterns, 10 a page)");
+        require (shapes->getPaletteCategory() == ShapePanel::timeFolder + 2 && shapes->getNumPaletteButtons() == 14 && shapes->getNumPalettePages() == 143,
+                 "TIME has its own folders (REVERSE: 2,000 patterns, 14 a page)");
         {
             const auto beforeFolder = t.getShape (TriadTime::timeEnvelope, 0);
             shapes->getPaletteButton (0)->onClick();
@@ -543,13 +548,13 @@ inline void run (const juce::File& screenshotFolder)
             shapes->setSearch ("no pattern is called this");
             require (shapes->getNumPaletteButtons() == 0, "...and nothing when nothing matches");
             shapes->setPaletteCategory (ShapePanel::timeFolder + 2);
-            require (shapes->getSearch().isEmpty() && shapes->getNumPalettePages() == 200, "Choosing a folder ends the search");
+            require (shapes->getSearch().isEmpty() && shapes->getNumPalettePages() == 143, "Choosing a folder ends the search");
             shapes->toggleFavouritesFolder();
             require (shapes->getPaletteCategory() == ShapePanel::favouritesFolder, "FAVORITES opens the favorites");
             shapes->toggleFavouritesFolder();
             require (shapes->getPaletteCategory() == ShapePanel::timeFolder + 2, "...and again goes back to the folder");
-            shapes->setPalettePage (149);
-            require (shapes->getPalettePage() == 149, "Any page can be reached directly (the page number is typed in)");
+            shapes->setPalettePage (139);
+            require (shapes->getPalettePage() == 139, "Any page can be reached directly (the page number is typed in)");
             shapes->setPalettePage (0);
             t.setShape (TriadTime::timeEnvelope, 0, triad::timePresets::shape (triad::timePresets::presetsIn (2).front()), false);
             shapes->getEditor().reload();
@@ -579,7 +584,7 @@ inline void run (const juce::File& screenshotFolder)
             shapes->setPaletteCategory (ShapePanel::allFolder);
             const int everything = triad::mod::numPresets() + triad::timePresets::numPresets;
             std::cout << "ALL folder: " << everything << " presets, " << shapes->getNumPalettePages() << " pages" << std::endl;
-            require (shapes->getPaletteCategory() == ShapePanel::allFolder && shapes->getNumPalettePages() == (everything + 9) / 10 && everything > 11000,
+            require (shapes->getPaletteCategory() == ShapePanel::allFolder && shapes->getNumPalettePages() == (everything + 13) / 14 && everything > 11000,
                      "ALL has every preset together, page by page");
             shapes->setPalettePage (shapes->getNumPalettePages() - 1);
             shapes->getPaletteButton (shapes->getNumPaletteButtons() - 1)->onClick();

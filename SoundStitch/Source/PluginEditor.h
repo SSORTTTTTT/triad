@@ -1,0 +1,67 @@
+#pragma once
+#include "Panels.h"
+
+// Sound Stitch's window: the top bar (MAIN | EFFECTS, undo, presets), the MAIN page (Sound A and Sound B on top, the
+// combined sound under them, the export bar), the EFFECTS page, and the screens laid over them (Splitter, Colors &
+// settings, the Triad theme editor). Cmd+Z undo / redo the last change, Cmd+Option+Z step back, Cmd+Shift+Z forward.
+class SoundStitchEditor final : public juce::AudioProcessorEditor, private juce::ChangeListener
+{
+public:
+    explicit SoundStitchEditor (SoundStitchProcessor&);
+    ~SoundStitchEditor() override;
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void setUiScale (float);
+
+    // tests
+    void selectEffectForTests (int panel, int index);
+    void showTab (int tab);   // 0 STITCH, 1 BLEND, 2 FX
+    void stepPreset (int direction);
+    void mockInstrumentTabForTests();   // (mockups: the Instrument tab shown as chosen)
+    juce::Rectangle<int> combinedBoundsForTests() const;
+    juce::Rectangle<int> exportBarBoundsForTests() const;   // the preset bar's arrows: the previous / next preset
+    bool keyPressed (const juce::KeyPress&) override;
+    bool commandKey (const juce::KeyPress&);              // Cmd keys, whoever caught them: the last waveform clicked, then undo / redo
+    std::vector<std::pair<juce::String, std::function<void()>>> snapshotViewsForTests();
+    void showStitchForTests();
+    void lookChangedForTests();
+    void syncForTests();                                  // render now and let every panel re-read it
+    ss::ui::WaveView& combinedWaveForTests();
+    ss::ui::ArcKnob& keepKnobForTests();
+    ss::ui::WaveView& blendWaveForTests();
+    ss::ui::ArcKnob& mixKnobForTests();
+    ss::ui::WaveView& soundWaveForTests (int index);
+    juce::String autoNameForTests();
+    bool blendShowingPreviewForTests() const;
+    void blendEnvelopeForTests (bool on);
+    bool isSimpleForTests() const { return ctx.simple; }
+    void openSettingsForTests();
+    void openPresetMenuForTests() { showPresetMenu(); }
+    void openSaveForTests();
+    void openSplitterForTests();   // the combined sound's first effect
+    void refreshAllForTests() { refreshAll(); }
+    ss::ui::SoundPanel& soundPanelForTests (int index);
+    juce::Rectangle<int> presetButtonBoundsForTests() const;
+    juce::StringPairArray frameTimesForTests();   // ms: a waveform redraw (first and cached) and one marker drag step
+
+    void* keyMonitor = nullptr;
+    static constexpr int baseWidth = 1440, baseHeight = 900, simpleHeight = 900;
+    int advancedHeight() const;   // night: the Simple height plus room for the knobs under each waveform (the waveforms keep their size)
+    void setSimple (bool simpleView);   // the Simple view (main controls) or Advanced (all of them)
+private:
+    struct Content;
+    void changeListenerCallback (juce::ChangeBroadcaster*) override;
+    void refreshAll();
+    void openOverlay (std::unique_ptr<ss::ui::Overlay>);
+    void closeOverlay();
+    void openThemeEditor();
+    void showPresetMenu();
+
+    SoundStitchProcessor& proc;
+    ss::ui::StitchLook look;
+    std::unique_ptr<triad::ui::ThemeWatcher> themeWatcher;
+    ss::ui::Context ctx;
+    std::unique_ptr<Content> content;
+    float scale = 0.85f;
+    juce::TooltipWindow tooltips { this, 600 };
+};

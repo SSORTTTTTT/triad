@@ -3,6 +3,7 @@
 #include "../Source/TriadTime.h"
 #include "../Source/TriadSplit.h"
 #include "../Source/ShapePanel.h"
+#include "../Source/Stitch/StitchWidgets.h"
 #include <iostream>
 #include <set>
 
@@ -138,6 +139,10 @@ inline void run (const juce::File& screenshots)
         TriadSplit split;
         std::unique_ptr<juce::AudioProcessorEditor> splitEditor (split.createEditor());
         juce::MessageManager::getInstance()->runDispatchLoopUntil (200);
+        // Themes belong to the earlier look (Triad Split keeps it); Sound Stitch's look (0.23.0) keeps its own colours,
+        // so the windows here are tested with it off.
+        const bool stitchWas = triad::stitch::enabled();
+        triad::stitch::enabled() = false;
         const auto& midnight = themes[1];
         ui::applyTheme (midnight, true);
         require (ui::currentTheme().name == "Midnight" && settings->getThemeName() == "Midnight", "Choosing a theme stores it in Triad.settings");
@@ -210,6 +215,8 @@ inline void run (const juce::File& screenshots)
         ui::applyTheme (ui::defaultTheme(), true);
         require (sameColour (ui::background, ui::legacyPalette().background) && settings->getThemeName() == "Triad", "Back to Triad's own theme");
         snapshot (screenshots, "Theme-Triad-Triad-Time.png", *timeEditor);
+        triad::stitch::enabled() = stitchWas;
+        if (stitchWas) triad::stitch::applyPalette();
     }
 }
 }

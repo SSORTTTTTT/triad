@@ -142,12 +142,11 @@ void NamePrompt::lookAndFeelChanged()
 void TriadEditor::TabButton::paintButton (juce::Graphics& g, bool over, bool)
 {
     const bool on = getToggleState();
-    g.setColour (on ? currentPalette.tabOn : over ? currentPalette.tabOver : juce::Colours::transparentBlack);
-    g.fillRoundedRectangle (getLocalBounds().toFloat().reduced (1.0f), 5.0f);
-    g.setColour (on ? accent : over ? textColour : dimTextColour);
-    g.setFont (juce::FontOptions (13.5f, juce::Font::bold));
-    g.drawText (getName(), getLocalBounds(), juce::Justification::centred);
-    if (on) { g.setColour (accent); g.fillRoundedRectangle (getLocalBounds().toFloat().removeFromBottom (3.0f).reduced (10.0f, 0.0f), 1.5f); }
+    // Sound Stitch's look: the word alone; quiet, white under the mouse, in the accent colour when chosen.
+    g.setColour (on ? stitch::accent() : over ? triad::stitch::quiet (0.95f) : triad::stitch::quiet (0.55f));
+    g.setFont (stitch::body (15.0f, on));
+    const auto word = getName() == "LFO" ? getName() : getName().substring (0, 1) + getName().substring (1).toLowerCase();   // Bands, LFO, Matrix
+    g.drawText (word, getLocalBounds(), juce::Justification::centred, false);
 }
 void TriadEditor::PresetButton::paintButton (juce::Graphics& g, bool over, bool)
 {
@@ -171,6 +170,11 @@ void TriadEditor::PresetButton::paintButton (juce::Graphics& g, bool over, bool)
 TriadEditor::TriadEditor (TriadProcessor& p)
     : AudioProcessorEditor (p), processor (p), frequencyDisplay (makeCrossoverHost (p)), lfoPage (p), matrixPage (p)
 {
+    // Sound Stitch's look (Thomas, 25 Dec 2026): its colours for everything that reads Triad's palette.
+    triad::stitch::enabled() = true;
+    triad::stitch::applyPalette();
+    look.applyTheme();
+    look.setDefaultSansSerifTypeface (stitch::body (13.0f, true).getTypefacePtr());   // Inter for every word drawn with the default font
     setLookAndFeel (&look);
     addAndMakeVisible (content);
     for (int i = 0; i < 3; ++i)
@@ -182,7 +186,18 @@ TriadEditor::TriadEditor (TriadProcessor& p)
     tabButtons[1]->setTooltip ("LFO: draw how each mix knob moves over time");
     tabButtons[2]->setTooltip ("Matrix: which LFO moves which knob, and how much");
     presetButton.onClick = [this] { showPresetMenu(); };
-    content.addAndMakeVisible (presetButton);
+    content.addChildComponent (presetButton);
+    presetBar = stitch::makePresetBar ([this] (int step) { stepPreset (step); }, [this] { showPresetMenu(); });
+    presetBar->setTitle ("Presets");
+    content.addAndMakeVisible (*presetBar);
+    saveButton.onClick = [this]
+    {
+        const auto current = processor.getPresetName();
+        juce::Component::SafePointer<TriadEditor> safe (this);
+        prompt.show ("Save Triad preset", current.isNotEmpty() && current != "Init" ? current : "My preset",
+                     [safe] (const juce::String& name) { if (safe != nullptr) safe->savePreset (name); });
+    };
+    content.addAndMakeVisible (saveButton);
     gearButton.onClick = [this] { showGearMenu(); };
     content.addAndMakeVisible (gearButton);
     undoButton.onClick = [this] { undo(); };
@@ -191,6 +206,7 @@ TriadEditor::TriadEditor (TriadProcessor& p)
     content.addAndMakeVisible (redoButton);
     content.addAndMakeVisible (bandsPage);
     bandsPage.addAndMakeVisible (frequencyDisplay);
+    frequencyDisplay.applyStitchLook();
     frequencyDisplay.onEditBandLfo = [this] (int band) { showLfo (band, -1); };
     frequencyDisplay.onLinkEdges = [this] (int band, int edge) { linkEdgesToLfo (band, edge); };
     frequencyDisplay.onTogglePre = [this] { togglePre(); };
@@ -206,7 +222,8 @@ TriadEditor::TriadEditor (TriadProcessor& p)
     content.addChildComponent (lfoPage);
     content.addChildComponent (matrixPage);
     matrixPage.onEditLfo = [this] (int band, int lfo) { setTab (Tab::lfo); lfoPage.select (band, lfo); };
-    status.setFont (juce::FontOptions (12.0f));
+    status.setFont (stitch::body (11.5f));
+    status.setColour (juce::Label::textColourId, triad::stitch::quiet (0.45f));
     content.addAndMakeVisible (status);
     content.addChildComponent (prompt);
     content.addChildComponent (themePanel);
@@ -236,6 +253,7 @@ void TriadEditor::paint (juce::Graphics& g) { g.fillAll (background); }
 void TriadEditor::themeChanged()
 {
     // A new theme (chosen here, in another Triad, Triad Time or Triad Split): re-colour and redraw everything.
+    if (triad::stitch::enabled()) triad::stitch::applyPalette();   // (Sound Stitch's look: its colours)
     look.applyTheme();
     sendLookAndFeelChange();
     repaint();
@@ -247,33 +265,37 @@ void TriadEditor::resized()
 }
 void TriadEditor::paintContent (juce::Graphics& g)
 {
-    g.fillAll (background);
-    g.setColour (headerColour); g.fillRect (0, 0, logicalWidth, headerHeight);
-    g.setColour (accent); g.setFont (juce::FontOptions (28.0f, juce::Font::bold));
-    g.drawText ("TRIAD", margin, 7, 110, 38, juce::Justification::centredLeft);
-    g.setColour (currentPalette.softText); g.setFont (juce::FontOptions (11.5f));
-    g.drawText (juce::String (
-                 #if JUCE_MAC
-                  "VST3 + AU  /  "
-                 #else
-                  "VST3  /  "     // Windows: no AU
-                 #endif
-                 ) + juce::String (TRIAD_PRODUCT_NAME).fromLastOccurrenceOf (" ", false, false).toUpperCase() + "  " + TRIAD_VERSION, logicalWidth - margin - 170, 13, 170, 26, juce::Justification::centredRight);
+    // Sound Stitch's look: the page, the name in light type and the version small beside it. Nothing else.
+    g.fillAll (stitch::page());
+    {
+        const auto name = juce::String ("Triad");
+        g.setColour (triad::stitch::quiet (0.95f));
+        g.setFont (stitch::light (24.0f));
+        g.drawText (name, margin, 12, 90, 30, juce::Justification::centredLeft, false);
+        const float w = juce::GlyphArrangement::getStringWidth (stitch::light (24.0f), name);
+        g.setColour (triad::stitch::quiet (0.40f));
+        g.setFont (stitch::body (10.0f));
+        g.drawText (juce::String (TRIAD_PRODUCT_NAME).fromLastOccurrenceOf (" ", false, false).toLowerCase(), juce::roundToInt ((float) margin + w + 7.0f), 20, 40, 18, juce::Justification::centredLeft, false);
+    }
 }
 void TriadEditor::layoutContent()
 {
-    int x = 140;
-    for (auto* t : tabButtons) { t->setBounds (x, 11, 84, 30); x += 88; }
-    presetButton.setBounds (420, 11, 260, 30);
-    gearButton.setBounds (logicalWidth - margin - 170 - 40, 12, 30, 28);
-    redoButton.setBounds (gearButton.getX() - 38, 12, 30, 28);
-    undoButton.setBounds (redoButton.getX() - 34, 12, 30, 28);
+    int x = 150;
+    for (auto* t : tabButtons) { t->setBounds (x, 12, 70, 30); x += 74; }
+    presetBar->setBounds (logicalWidth / 2 + 40, 9, 230, 38);
+    presetButton.setBounds (presetBar->getBounds());
+    gearButton.setBounds (logicalWidth - margin - 26, 14, 26, 26);
+    saveButton.setBounds (gearButton.getX() - 36, 14, 26, 26);
+    redoButton.setBounds (presetBar->getX() - 44, 14, 26, 26);
+    undoButton.setBounds (redoButton.getX() - 34, 14, 26, 26);
     const auto page = juce::Rectangle<int> (margin, headerHeight + 8, logicalWidth - 2 * margin, logicalHeight - headerHeight - 8 - 30);
     bandsPage.setBounds (page);
     lfoPage.setBounds (page);
     matrixPage.setBounds (page);
-    frequencyDisplay.setBounds (0, 0, page.getWidth(), displayHeight);
-    viewport.setBounds (0, displayHeight + 8, page.getWidth(), page.getHeight() - displayHeight - 8);
+    // (Mock-up, Thomas 25 Dec: "raise the sizing of the frequency area and just bring it straight to the top"): taller.
+    const int pictureHeight = CrossoverDisplay::splitterStyle ? 366 : displayHeight;
+    frequencyDisplay.setBounds (0, CrossoverDisplay::splitterStyle ? -6 : 0, page.getWidth(), pictureHeight);
+    viewport.setBounds (0, frequencyDisplay.getBottom() + 8, page.getWidth(), page.getHeight() - frequencyDisplay.getBottom() - 8);
     status.setBounds (margin, logicalHeight - 28, logicalWidth - 2 * margin, 24);
     prompt.setBounds (0, 0, logicalWidth, logicalHeight);
     themePanel.setBounds (0, 0, logicalWidth, logicalHeight);
@@ -406,6 +428,16 @@ void TriadEditor::timerCallback()
     else if (tab == Tab::lfo) lfoPage.refresh();
     else matrixPage.refresh();
     if (const auto name = processor.getPresetName(); name != presetButton.presetName) { presetButton.presetName = name; presetButton.repaint(); }
+    if (const auto name = processor.getPresetName().isNotEmpty() ? processor.getPresetName() : juce::String ("Init");
+        name != shownPreset || ++presetScan >= 30)   // the folder: when the preset changes, else every 2 seconds
+    {
+        shownPreset = name;
+        presetScan = 0;
+        const auto files = filesIn (TriadSettings::presetFolder(), "*.triadpreset");
+        int index = 0;
+        for (int i = 0; i < files.size(); ++i) if (files[i].getFileNameWithoutExtension() == name) index = i + 1;
+        stitch::setPresetBar (*presetBar, name, files.size() + 1, index);   // Init first, then the folder's presets
+    }
     {
         const int back = processor.getUndoSteps(), forward = processor.getRedoSteps();
         undoButton.setEnabled (processor.canUndo());
@@ -429,10 +461,7 @@ void TriadEditor::timerCallback()
     }
     if (text.isEmpty() && catalog->isScanning()) text = catalog->getProgress();
     if (text.isEmpty()) text = processor.getStatus();
-    if (text.isEmpty())
-        text = tab == Tab::lfo ? "Each knob has its own LFO: draw on the grid and the knob follows it in time with your song."
-             : tab == Tab::matrix ? "Each row: an LFO (source), how much it moves its destination (amount), and the knob it moves."
-             : "Click a slot to load an effect, + to add a slot, ~ for its LFO. Drag an effect up or down to reorder it, or a band's header to move the band.";
+    // (Less text: no standing explanation here; the tooltips have it.)
     status.setText (text, juce::dontSendNotification);
 }
 void TriadEditor::animate (double frameTime)
@@ -831,7 +860,7 @@ void TriadEditor::showPresetMenu()
     menu.addSeparator();
     menu.addItem (folderId, "Show presets folder");
     juce::Component::SafePointer<TriadEditor> safe (this);
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&presetButton), [safe, files, current] (int choice)
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (presetBar.get()), [safe, files, current] (int choice)
     {
         if (safe == nullptr || choice == 0) return;
         auto& self = *safe;
@@ -843,6 +872,17 @@ void TriadEditor::showPresetMenu()
         else if (choice == initId) { self.processor.initialize(); self.rebuildStrips(); }
         else if (choice >= firstPreset && choice - firstPreset < files.size()) self.loadPreset (files[choice - firstPreset]);
     });
+}
+void TriadEditor::stepPreset (int step)
+{
+    // Init, then the folder's presets in order; the chevrons step through them and round.
+    const auto files = filesIn (TriadSettings::presetFolder(), "*.triadpreset");
+    const auto current = processor.getPresetName();
+    int index = 0;
+    for (int i = 0; i < files.size(); ++i) if (files[i].getFileNameWithoutExtension() == current) index = i + 1;
+    const int count = files.size() + 1, next = ((index + step) % count + count) % count;
+    if (next == 0) { processor.initialize(); rebuildStrips(); }
+    else loadPreset (files[next - 1]);
 }
 void TriadEditor::showChainMenu (int band, juce::Component& target, bool atMouse)
 {
@@ -981,9 +1021,10 @@ void TriadEditor::showGearMenu()
         for (int i = 0; i < 5; ++i) if (juce::roundToInt (scale * 100.0) == percents[i]) now = i;
         menu.addCustomItem (windowSize, std::make_unique<triad::ui::MenuChips> (sizes, now, pickedSize), nullptr, "Window size");
     }
-    menu.addSeparator();
-    menu.addSectionHeader ("COLOURS");
+    if (! triad::stitch::enabled())   // (Sound Stitch's look has its own colours: no themes)
     {
+        menu.addSeparator();
+        menu.addSectionHeader ("COLOURS");
         juce::PopupMenu themes;
         triad::ui::addThemeItems (themes, themeBase, false);
         triad::ui::addSubMenu (menu, "Theme", std::move (themes), triad::ui::themeDisplayName (triad::ui::currentTheme()));
@@ -1021,7 +1062,7 @@ void TriadEditor::showGearMenu()
         sound.addSectionHeader ("BEHIND THE GRID");
         sound.addItem (timeBackdropBase + 0, "Nothing", true, now == TriadSettings::Backdrop::off);
         sound.addItem (timeBackdropBase + 1, "The waveform (the sound coming in, across the pattern)", true, now == TriadSettings::Backdrop::waveform);
-        sound.addItem (timeBackdropBase + 2, "The spectrum (as Triad's, Pro-Q style)", true, now == TriadSettings::Backdrop::spectrum);
+        sound.addItem (timeBackdropBase + 2, "The spectrum (as Triad's)", true, now == TriadSettings::Backdrop::spectrum);
         triad::ui::addSubMenu (menu, "Behind the grid", std::move (sound), backdropName (now));
     }
     {

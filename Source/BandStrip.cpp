@@ -1,12 +1,15 @@
 #include "BandStrip.h"
 #include "Settings.h"
 #include "PluginCatalog.h"
+#include "Stitch/StitchWidgets.h"
 
 using namespace triad::ui;
 
 namespace
 {
-constexpr int rowHeight = 30, rowGap = 2, addHeight = 24, footerHeight = 48;   // design: half the footer (was 92)
+constexpr int rowHeight = 32, rowGap = 0, addHeight = 28;   // Sound Stitch's look: rows apart by space alone
+int footerHeight() { return BandStrip::stitchVariant == 1 ? 50 : 82; }   // A: the band mix as a large knob; B: compact
+using triad::stitch::quiet;
 }
 
 // ---- Slot row -------------------------------------------------------------------------------
@@ -19,10 +22,14 @@ SlotRow::SlotRow (TriadProcessor& p, StripHost& h, int b, int s, juce::Colour c)
     knob.setValue (p.getSlotMix (b, s), juce::dontSendNotification);
     knob.setDoubleClickReturnValue (true, 100.0);
     knob.setColour (juce::Slider::rotarySliderFillColourId, colour);
+    knob.setLookAndFeel (&triad::stitch::knobLook());   // Sound Stitch's knob (its value is written beside it)
+    knob.getProperties().set ("stitchOwnerPaints", true);
+    knob.addMouseListener (&knobWatch, false);
+    knob.setRotaryParameters (juce::MathConstants<float>::pi * 1.25f, juce::MathConstants<float>::pi * 2.75f, true);
     knob.setTitle ("Band " + juce::String (band + 1) + " slot " + juce::String (slot + 1) + " mix");
     knob.setPopupDisplayEnabled (false, false, nullptr);
     // The slot mix is saved with the project (it is not a DAW automation parameter).
-    knob.onValueChange = [this] { processor.setSlotMix (band, slot, (float) knob.getValue()); };
+    knob.onValueChange = [this] { processor.setSlotMix (band, slot, (float) knob.getValue()); repaint(); };
     addAndMakeVisible (knob);
     setTitle ("Band " + juce::String (band + 1) + " slot " + juce::String (slot + 1));
 }
@@ -60,62 +67,57 @@ void SlotRow::update (const TriadProcessor::SlotInfo& next, int slotCount)
 }
 void SlotRow::resized()
 {
-    // The mix as a box: the value over a line meter (0.16.0).
-    knob.setBounds (getWidth() - 22 - 50, 3, 50, getHeight() - 6);
+    // From the right: the grip (drag; click for the menu), the mix knob, its value, the LFO wave, the latency.
+    knob.setBounds (getWidth() - 24 - 26, (getHeight() - 26) / 2, 26, 26);
 }
 void SlotRow::paint (juce::Graphics& g)
 {
-    auto r = getLocalBounds().toFloat();
-    g.setColour (hover ? slotRowHover : slotRow);
-    g.fillRoundedRectangle (r, 3.0f);
-    // Arrow, like FL's slot menu triangle.
-    juce::Path arrow;
-    const auto cy = r.getCentreY();
-    arrow.addTriangle (8.0f, cy - 4.5f, 8.0f, cy + 4.5f, 13.0f, cy);
-    g.setColour (info.hasContent ? textColour.withAlpha (0.8f) : dimTextColour.withAlpha (0.6f));
-    g.fillPath (arrow);
-    // Name, or "Slot n" in italics when empty.
-    auto nameArea = juce::Rectangle<float> (20.0f, 0.0f, (float) lfoArea().getX() - 22.0f, r.getHeight());
-    // Latency badge: what this effect adds (amber; red from 10 ms, too late to play through), or LIVE OFF.
+    // Sound Stitch's look (its effect list): the on / off dot, the name, quiet words on the right, the six grip dots.
+    // No box round the row; under the mouse the name and the grip light up.
+    const float h = (float) getHeight(), y = h * 0.5f, w = (float) getWidth();
+    const bool on = info.enabled && ! info.liveBypassed;
+    const float dim = info.hasContent && on ? 1.0f : 0.5f;
+    const auto dot = juce::Point<float> (17.0f, y);
+    if (info.hasContent && info.enabled) stitch::drawGlow (g, dot, 10.0f, colour, 0.4f);
+    g.setColour (info.hasContent && info.enabled ? colour : quiet (0.22f));
+    g.fillEllipse (juce::Rectangle<float> (10.0f, 10.0f).withCentre (dot));
+    // Right side, from the knob leftwards.
+    const auto valueArea = juce::Rectangle<float> ((float) knob.getX() - 38.0f, 0.0f, 36.0f, h);
+    g.setColour (quiet (hover ? 0.75f : 0.5f).withMultipliedAlpha (dim));
+    g.setFont (stitch::body (11.5f));
+    g.drawText (juce::String (juce::roundToInt (knob.getValue())) + "%", valueArea, juce::Justification::centredRight, false);
+    IconButton::drawIcon (g, IconButton::Icon::lfo, lfoArea().toFloat().withSizeKeepingCentre (14.0f, 9.0f),
+                          info.modulated ? colour : quiet (hover ? 0.55f : 0.3f));
+    float right = (float) lfoArea().getX() - 4.0f;
     if (info.loaded && info.reportedLatency > 0)
     {
-        const auto text = info.liveBypassed ? juce::String ("LIVE OFF") : latencyText (info.reportedLatency).removeCharacters (" ");
-        g.setFont (juce::FontOptions (9.0f, juce::Font::bold));
-        const float w = juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), text) + 6.0f;
-        const auto badge = juce::Rectangle<float> (nameArea.getRight() - w, cy - 6.5f, w, 13.0f);
-        const auto tint = info.liveBypassed ? dimTextColour : latencyMs (info.reportedLatency) >= 10.0 ? juce::Colour (0xffe8705c) : juce::Colour (0xffe8b35c);
-        g.setColour (tint.withAlpha (0.18f)); g.fillRoundedRectangle (badge, 3.0f);
-        g.setColour (tint); g.drawText (text, badge, juce::Justification::centred);
-        nameArea.setRight (badge.getX() - 3.0f);
+        const auto text = info.liveBypassed ? juce::String ("Live off") : latencyText (info.reportedLatency);
+        g.setFont (stitch::body (11.0f));
+        const float tw = juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), text) + 4.0f;
+        g.setColour (latencyMs (info.reportedLatency) >= 10.0 && ! info.liveBypassed ? juce::Colour (0xffe8705c) : quiet (0.45f));
+        g.drawText (text, juce::Rectangle<float> (right - tw, 0.0f, tw, h), juce::Justification::centredRight, false);
+        right -= tw + 6.0f;
     }
+    const auto nameArea = juce::Rectangle<float> (32.0f, 0.0f, juce::jmax (10.0f, right - 32.0f), h);
     if (info.name.isNotEmpty())
     {
-        auto nameColour = info.status.isNotEmpty() ? juce::Colour (0xffe8a15c) : textColour;
-        if (! info.enabled || info.liveBypassed) nameColour = nameColour.withAlpha (0.45f);
-        g.setColour (nameColour);
-        g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+        auto ink = info.status.isNotEmpty() ? juce::Colour (0xffe8a15c) : quiet (hover ? 1.0f : 0.9f);
+        g.setColour (ink.withMultipliedAlpha (dim));
+        g.setFont (stitch::body (14.0f));
         g.drawFittedText (info.name + (info.pending ? juce::String (" ...") : juce::String()), nameArea.toNearestInt(),
                           juce::Justification::centredLeft, 1, 0.85f);
     }
     else
     {
-        g.setColour (dimTextColour.withAlpha (0.75f));
-        g.setFont (juce::FontOptions (13.5f, juce::Font::italic));
-        g.drawText ("Slot " + juce::String (slot + 1), nameArea, juce::Justification::centredLeft);
+        g.setColour (quiet (hover ? 0.6f : 0.35f));
+        g.setFont (stitch::body (14.0f));
+        g.drawText ("Empty", nameArea, juce::Justification::centredLeft, false);
     }
-    // LFO button: lit in the band colour while an LFO moves this knob.
-    IconButton::drawIcon (g, IconButton::Icon::lfo, lfoArea().toFloat().withSizeKeepingCentre (14.0f, 9.0f),
-                          info.modulated ? colour : dimTextColour.withAlpha (hover ? 0.7f : 0.35f));
-    // Green on/off light.
-    const auto light = ledArea().toFloat().withSizeKeepingCentre (9.0f, 9.0f);
-    if (info.enabled)
-    {
-        g.setColour (ledColour.withAlpha (0.25f));
-        g.fillEllipse (light.expanded (2.5f));
-        g.setColour (ledColour);
-    }
-    else g.setColour (currentPalette.ledOff);
-    g.fillEllipse (light);
+    triad::stitch::drawGrip (g, { w - 12.0f, y }, quiet (lifted ? 0.95f : hover ? 0.8f : 0.4f));
+    // The mix knob (Sound Stitch's): a little larger and brighter under the mouse.
+    const float hv = knob.isMouseOverOrDragging() ? 1.0f : 0.0f;
+    stitch::drawKnob (g, knob.getBounds().toFloat().getCentre(), 9.5f * (1.0f + stitch::knobGrow * hv),
+                      (float) knob.valueToProportionOfLength (knob.getValue()), info.hasContent && on ? colour : quiet (0.4f), hv);
 }
 void SlotRow::animate (double dt)
 {
@@ -135,18 +137,17 @@ void SlotRow::paintOverChildren (juce::Graphics& g)
 {
     if (lifted)
     {
-        g.setColour (colour);
-        g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (0.75f), 3.0f, 1.5f);
+        g.setColour (quiet (0.25f));
+        g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (0.75f), 9.0f, 1.0f);
     }
     if (! info.modulated) return;
-    // Where the LFO has the mix right now: a dot riding along the box's meter line.
-    const auto meter = valueBoxMeter (knob.getBounds().toFloat(), false);
+    // Where the LFO has the mix right now: a small dot riding round the knob.
     const float value = juce::jlimit (0.0f, 1.0f, (shownMix < 0.0f ? info.liveMix : shownMix) / 100.0f);
-    const auto dot = juce::Point<float> (meter.getX() + value * meter.getWidth(), meter.getCentreY());
-    g.setColour (gridBackground);
-    g.fillEllipse (juce::Rectangle<float> (8.0f, 8.0f).withCentre (dot));
-    g.setColour (currentPalette.marker);
-    g.fillEllipse (juce::Rectangle<float> (5.5f, 5.5f).withCentre (dot));
+    const auto c = knob.getBounds().toFloat().getCentre();
+    const float a = juce::MathConstants<float>::pi * (1.25f + 1.5f * value), r = (float) knob.getWidth() * 0.5f + 1.5f;
+    const auto dot = juce::Point<float> (c.x + r * std::sin (a), c.y - r * std::cos (a));
+    g.setColour (stitch::page()); g.fillEllipse (juce::Rectangle<float> (6.5f, 6.5f).withCentre (dot));
+    g.setColour (quiet (1.0f)); g.fillEllipse (juce::Rectangle<float> (4.0f, 4.0f).withCentre (dot));
 }
 void SlotRow::mouseDown (const juce::MouseEvent& e)
 {
@@ -238,21 +239,12 @@ AddSlotButton::AddSlotButton (StripHost& h, int b, juce::Colour c) : host (h), b
 }
 void AddSlotButton::paint (juce::Graphics& g)
 {
-    const auto r = getLocalBounds().toFloat().reduced (0.5f);
-    g.setColour (hover ? slotRowHover : slotRow.withAlpha (0.55f));
-    g.fillRoundedRectangle (r, 3.0f);
-    g.setColour (colour.withAlpha (hover ? 0.9f : 0.45f));
-    const float dash[] = { 3.0f, 3.0f };
-    juce::Path outline;
-    outline.addRoundedRectangle (r, 3.0f);
-    juce::Path dashed;
-    juce::PathStrokeType (1.0f).createDashedStroke (dashed, outline, dash, 2);
-    g.fillPath (dashed);
-    g.setColour (hover ? textColour : dimTextColour);
-    g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
-    g.drawText ("+", getLocalBounds().withWidth (getWidth() / 2 - 22), juce::Justification::centredRight);
-    g.setFont (juce::FontOptions (11.5f));
-    g.drawText ("ADD SLOT", getLocalBounds().withTrimmedLeft (getWidth() / 2 - 16), juce::Justification::centredLeft);
+    // Sound Stitch's look: a plus, quiet, white under the mouse.
+    const auto c = getLocalBounds().toFloat().getCentre();
+    const float arm = hover ? 6.5f : 5.5f;
+    g.setColour (quiet (hover ? 0.95f : 0.42f));
+    g.fillRoundedRectangle (juce::Rectangle<float> (arm * 2.0f, 1.4f).withCentre (c), 0.7f);
+    g.fillRoundedRectangle (juce::Rectangle<float> (1.4f, arm * 2.0f).withCentre (c), 0.7f);
 }
 void AddSlotButton::mouseUp (const juce::MouseEvent& e)
 {
@@ -262,8 +254,16 @@ void AddSlotButton::mouseUp (const juce::MouseEvent& e)
 
 // ---- Band strip -----------------------------------------------------------------------------
 BandStrip::BandStrip (TriadProcessor& p, StripHost& h, int b)
-    : processor (p), host (h), band (b), colour (bandColour (b)), addButton (h, b, bandColour (b))
+    : processor (p), host (h), band (b), colour (bandColour (b)), addButton (h, b, bandColour (b)),
+      mixOwner (stitch::makeKnob ("Mix", [] (double v) { return juce::String (juce::roundToInt (v)) + "%"; })),
+      volumeOwner (stitch::makeFader ("Volume", [] (double db) { return db <= -59.9 ? juce::String ("-inf") : (db > 0.05 ? "+" : "") + juce::String (db, 1) + " dB"; })),
+      mix (*mixOwner), volume (*volumeOwner)
 {
+    // Sound Stitch's look: the buttons as words, the range as quiet words.
+    for (auto* button : { &removeButton, &menuButton, &muteButton, &soloButton }) button->setLookAndFeel (&triad::stitch::words());
+    menuButton.setButtonText (juce::String::fromUTF8 ("\xc2\xb7\xc2\xb7\xc2\xb7"));
+    muteButton.setButtonText ("Mute");
+    soloButton.setButtonText ("Solo");
     setTitle (isPre() ? juce::String ("PRE") : isPost() ? juce::String ("POST") : "Band " + juce::String (band + 1));
     removeButton.setButtonText (juce::String::fromUTF8 ("\xc3\x97"));
     removeButton.setTooltip ("Remove this band (its range joins the neighbouring band)");
@@ -276,7 +276,7 @@ BandStrip::BandStrip (TriadProcessor& p, StripHost& h, int b)
     addAndMakeVisible (menuButton);
     for (auto* label : { &startLabel, &endLabel })
     {
-        label->setFont (juce::FontOptions (13.0f));
+        label->setFont (stitch::body (12.0f));
         if (! isExtra()) addAndMakeVisible (*label);
     }
     lookAndFeelChanged();
@@ -292,18 +292,24 @@ BandStrip::BandStrip (TriadProcessor& p, StripHost& h, int b)
     slotHolder.addMouseListener (this, false);   // right-click the empty space under the slots: the band menu
     rebuildRows (processor.getSlotCount (band));
     if (isExtra()) return;   // PRE and POST have no band mix or volume: each slot has its own mix
-    mix.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
-    mix.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
-    mix.setDoubleClickReturnValue (true, 100.0);
-    mix.setColour (juce::Slider::rotarySliderFillColourId, colour);
+    {
+        stitch::KnobStyle k;
+        k.colour = colour; k.defaultValue = 100.0;
+        k.large = true;
+        if (stitchVariant == 1) { k.beside = true; k.ring = 12.0f; }   // B: name and value beside it
+        else k.ring = 14.0f;                                           // A: name over it, value under it
+        stitch::styleKnob (mix, k);
+    }
     mix.setTitle ("Band " + juce::String (band + 1) + " mix");
     mix.getProperties().set ("triadLabel", "BAND MIX");   // drawn in its box
     mix.setTooltip ("Band mix: 0% is the unprocessed band, 100% is the band's full effect chain.");
     addAndMakeVisible (mix);
     mixAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (p.parameters, TriadProcessor::bandMixID (band), mix);
-    volume.setSliderStyle (juce::Slider::LinearHorizontal);
-    volume.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
-    volume.setColour (juce::Slider::trackColourId, colour);
+    {
+        stitch::FaderStyle f;
+        f.colour = colour; f.capScale = 0.8f; f.textSize = 11.0f; f.defaultValue = 0.0;
+        stitch::styleFader (volume, f);
+    }
     volume.setTitle ("Band " + juce::String (band + 1) + " volume");
     volume.setTooltip ("Band volume. Double-click for 0 dB.");
     addAndMakeVisible (volume);
@@ -332,8 +338,7 @@ BandStrip::BandStrip (TriadProcessor& p, StripHost& h, int b)
         addAndMakeVisible (soloButton);
         soloAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (p.parameters, TriadProcessor::bandSoloID (band), soloButton);
     }
-    volume.setDoubleClickReturnValue (true, 0.0);
-    volume.onValueChange = [this] { repaint (0, getHeight() - footerHeight, getWidth(), footerHeight); };
+    volume.onValueChange = [this] { repaint (0, getHeight() - footerHeight(), getWidth(), footerHeight()); };
 }
 void BandStrip::rebuildRows (int count)
 {
@@ -412,7 +417,7 @@ bool BandStrip::slotDrag (int slot, const juce::MouseEvent& e, int phase)
 void BandStrip::update (const std::vector<float>& crossovers, int bandCount, float nyquist)
 {
     updateEdges (crossovers, bandCount, nyquist);
-    removeButton.setVisible (bandCount > 1 && ! isExtra());
+    removeButton.setVisible (bandCount > 1 && ! isExtra() && ! streamlined);   // (streamlined: in the ... menu)
     if (slotDragState.active) return;   // the rows stay as they are until the dragged slot is dropped
     const int count = processor.getSlotCount (band);
     if (count != (int) rows.size())
@@ -445,8 +450,10 @@ void BandStrip::updateEdges (const std::vector<float>& crossovers, int bandCount
     // Only band edges that are real crossovers can be typed in (0 Hz and Nyquist are fixed).
     startLabel.setEditable (band > 0, band > 0, false);
     endLabel.setEditable (band < bandCount - 1, band < bandCount - 1, false);
+    const bool changed = formatHz (startHz) != startLabel.getText() || formatHz (endHz) != endLabel.getText();
     if (! startLabel.isBeingEdited()) startLabel.setText (formatHz (startHz), juce::dontSendNotification);
     if (! endLabel.isBeingEdited()) endLabel.setText (formatHz (endHz), juce::dontSendNotification);
+    if (streamlined && changed) placeRange();
     startLabel.setTooltip (band > 0 ? "Click to type the band's lower edge (e.g. 250 or 2.5k)" : "The lowest band starts at 0 Hz");
     endLabel.setTooltip (band < bandCount - 1 ? "Click to type the band's upper edge" : "The highest band ends at Nyquist (half the sample rate)");
 }
@@ -467,145 +474,121 @@ void BandStrip::animate (float newLevel, double dt)
 }
 juce::Rectangle<int> BandStrip::meterArea() const
 {
-    // Right under the volume slider's track, thin.
-    const int footerTop = getHeight() - footerHeight;
-    return { volume.getX() + 6, footerTop + 24, juce::jmax (10, volume.getWidth() - 12), 3 };
+    // The band's level: a thin line of light just under the volume fader's line.
+    const auto v = volume.getBounds();
+    return { v.getX() + 12, v.getBottom() + 3, juce::jmax (10, v.getWidth() - 24), 2 };
 }
-juce::Rectangle<int> BandStrip::peakTextArea() const
-{
-    const int footerTop = getHeight() - footerHeight;
-    return { volume.getRight() - 40, footerTop + 29, 40 + 44, 16 };
-}
+juce::Rectangle<int> BandStrip::peakTextArea() const { return meterArea(); }   // (no peak words: less text)
 void BandStrip::resized()
 {
     const int w = getWidth();
-    removeButton.setBounds (w - 32, 8, 22, 22);
-    menuButton.setBounds (w - 60, 8, 26, 22);
-    startLabel.setBounds (8, 31, w / 2 - 12, 22);
-    endLabel.setBounds (w / 2 + 4, 31, w / 2 - 12, 22);
-    slotView.setBounds (6, headerHeight, w - 12, getHeight() - headerHeight - footerHeight);
+    const bool compact = stitchVariant == 1;
+    removeButton.setBounds (w - 30, 8, 24, 24);
+    menuButton.setBounds (w - 58, 8, 28, 24);
+    startLabel.setBounds (8, 32, w / 2 - 12, 20);
+    endLabel.setBounds (w / 2 + 4, 32, w / 2 - 12, 20);
+    if (streamlined) { removeButton.setVisible (false); menuButton.setBounds (w - 34, 8, 28, 24); placeRange(); }
+    slotView.setBounds (4, headerHeight, w - 8, getHeight() - headerHeight - footerHeight());
     layoutRows();
     layoutRows();   // again, now that the viewport knows whether it needs a scroll bar
-    const int footerTop = getHeight() - footerHeight;
-    // Two rows (design, half the height): VOL, its slider and dB, with the meter under the track; MUTE, SOLO, the
-    // slot count and the peak. BAND MIX in a small box on the right.
-    const bool narrow = w < 260;
-    const int mixWidth = narrow ? 64 : 78, volumeLeft = narrow ? 8 : 36;
-    mix.setBounds (w - mixWidth - 10, footerTop + 6, mixWidth, 38);
-    volume.setBounds (volumeLeft, footerTop + 6, juce::jmax (40, w - mixWidth - 10 - 6 - volumeLeft - 44), 18);
-    const int buttonWidth = w < 250 ? 22 : 40;
-    muteButton.setButtonText (w < 250 ? "M" : "MUTE");
-    soloButton.setButtonText (w < 250 ? "S" : "SOLO");
-    muteButton.setBounds (12, footerTop + 29, buttonWidth, 16);
-    soloButton.setBounds (muteButton.getRight() + 3, footerTop + 29, buttonWidth, 16);
+    const int footerTop = getHeight() - footerHeight();
+    muteButton.setButtonText (w < 230 ? "M" : "Mute");
+    soloButton.setButtonText (w < 230 ? "S" : "Solo");
+    if (compact)
+    {
+        // B: Mute and Solo in the header, before the menu; the volume and a small mix knob on one row.
+        soloButton.setBounds (menuButton.getX() - 40, 8, 38, 24);
+        muteButton.setBounds (soloButton.getX() - 42, 8, 40, 24);
+        mix.setBounds (w - 96, footerTop - 2, 92, footerHeight() + 2);
+        volume.setBounds (6, footerTop + 6, juce::jmax (40, mix.getX() - 10), 36);
+    }
+    else
+    {
+        // A: the volume, Mute and Solo under it; the band mix a large knob on the right.
+        mix.setBounds (w - 86, footerTop, 80, footerHeight() - 2);
+        volume.setBounds (6, footerTop + 8, juce::jmax (40, mix.getX() - 12), 36);
+        muteButton.setBounds (10, footerTop + 50, 40, 24);
+        soloButton.setBounds (muteButton.getRight() + 4, footerTop + 50, 38, 24);
+    }
+}
+void BandStrip::placeRange()
+{
+    // (streamlined) "250 Hz - 2.5 kHz" together under the name, each end still typed into with a click.
+    auto widthOf = [] (juce::Label& l) { return juce::roundToInt (juce::GlyphArrangement::getStringWidth (l.getFont(), l.getText())) + 8; };
+    endLabel.setJustificationType (juce::Justification::centredLeft);
+    for (auto* l : { &startLabel, &endLabel }) l->setBorderSize ({ 1, 0, 1, 0 });
+    startLabel.setBounds (12, 32, widthOf (startLabel), 20);
+    endLabel.setBounds (startLabel.getRight() + 16, 32, widthOf (endLabel), 20);
+    repaint (0, 30, getWidth(), 24);
 }
 void BandStrip::lookAndFeelChanged()
 {
-    // The frequency labels' colours follow the theme.
     for (auto* label : { &startLabel, &endLabel })
     {
-        label->setColour (juce::Label::textColourId, currentPalette.softText);
-        label->setColour (juce::Label::textWhenEditingColourId, textColour);
-        label->setColour (juce::Label::backgroundWhenEditingColourId, currentPalette.field);
+        label->setColour (juce::Label::textColourId, quiet (0.5f));
+        label->setColour (juce::Label::textWhenEditingColourId, quiet (0.95f));
+        label->setColour (juce::Label::backgroundWhenEditingColourId, stitch::display());
         label->setColour (juce::Label::outlineWhenEditingColourId, colour);
     }
 }
 void BandStrip::paint (juce::Graphics& g)
 {
-    const auto bounds = getLocalBounds().toFloat();
-    g.setColour (panel); g.fillRoundedRectangle (bounds, 7.0f);
-    g.setColour (colour.withAlpha (0.75f)); g.fillRoundedRectangle (12.0f, 11.0f, 4.0f, 17.0f, 2.0f);
-    g.setColour (colour); g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
-    g.drawText (isPre() ? juce::String ("PRE") : isPost() ? juce::String ("POST") : "BAND " + juce::String (band + 1), 23, 8, getWidth() - 90, 24,
-                juce::Justification::centredLeft);
-    g.setColour (currentPalette.faintText); g.setFont (juce::FontOptions (12.0f));
-    if (isExtra())
+    // Sound Stitch's look: no panel, no lines. The band's name in its colour, its range in quiet words under it.
+    g.setColour (colour);
+    g.setFont (stitch::light (18.0f));
+    g.drawText (isPre() ? juce::String ("Pre") : isPost() ? juce::String ("Post") : "Band " + juce::String (band + 1), 12, 6, getWidth() - 140, 26,
+                juce::Justification::centredLeft, false);
+    if (! isExtra() && streamlined)
     {
-        g.setColour (currentPalette.softText); g.setFont (juce::FontOptions (12.0f));
-        g.drawText (isPre() ? "Full range, before the bands" : "Full range, after the bands", 10, 31, getWidth() - 20, 22, juce::Justification::centredLeft);
+        g.setColour (quiet (0.4f)); g.setFont (stitch::body (12.0f));
+        g.drawText (juce::String::fromUTF8 ("\xe2\x80\x93"), startLabel.getRight() - 4, 32, 16, 20, juce::Justification::centred, false);
     }
-    else g.drawText (juce::String::fromUTF8 ("\xe2\x86\x92"), getWidth() / 2 - 10, 31, 20, 22, juce::Justification::centred);
-    g.setColour (colour.withAlpha (0.45f));
-    g.drawHorizontalLine (headerHeight - 4, 10.0f, (float) getWidth() - 10.0f);
-    const int footerTop = getHeight() - footerHeight;
-    g.drawHorizontalLine (footerTop + 2, 10.0f, (float) getWidth() - 10.0f);
-    const int left = 12, right = getWidth() - 106;   // the volume's value ends before the BAND MIX box
-    if (isExtra())
+    else if (! isExtra())
     {
-        // PRE / POST: what it is for, how many slots, and its latency (it adds to every band's).
-        g.setColour (dimTextColour); g.setFont (juce::FontOptions (11.0f));
-        g.drawFittedText (isPre() ? "Runs on the whole sound first: pitch correction, a de-esser, a gate..."
-                                  : "Runs on the whole sound last: a limiter, glue compression, a final EQ...",
-                          left, footerTop + 6, getWidth() - 2 * left, 18, juce::Justification::centredLeft, 1, 0.8f);
-        const int n = (int) rows.size();
-        g.drawText (juce::String (n) + (n == 1 ? " slot" : " slots"), left, footerTop + 28, 80, 16, juce::Justification::centredLeft);
-        if (chainLatency > 0)
-        {
-            const double ms = 1000.0 * chainLatency / juce::jmax (1.0, processor.getSampleRateForDisplay());
-            g.setColour (ms >= 10.0 ? juce::Colour (0xffe8705c) : juce::Colour (0xffe8b35c));
-            g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
-            g.drawText (formatMs (ms) + " latency (adds to every band)", left + 60, footerTop + 28, getWidth() - 2 * left - 60, 16, juce::Justification::centredLeft);
-        }
-        return;
+        g.setColour (quiet (0.32f)); g.setFont (stitch::body (12.0f));
+        g.drawText (juce::String::fromUTF8 ("\xe2\x86\x92"), getWidth() / 2 - 10, 32, 20, 20, juce::Justification::centred, false);
     }
-    // Volume: label and value, slider (a component), then the level meter.
-    juce::ignoreUnused (right);
-    g.setColour (dimTextColour); g.setFont (juce::FontOptions (9.5f, juce::Font::bold).withKerningFactor (0.04f));
-    if (getWidth() >= 260) g.drawText ("VOL", left, footerTop + 6, 26, 18, juce::Justification::centredLeft);
-    const auto db = (float) volume.getValue();
-    g.setColour (textColour); g.setFont (juce::FontOptions (10.5f, juce::Font::bold));
-    g.drawText ((db > 0.05f ? "+" : "") + juce::String (db, 1) + " dB", volume.getRight() + 2, footerTop + 6, 42, 18, juce::Justification::centredRight);
+    else
+    {
+        g.setColour (quiet (0.4f)); g.setFont (stitch::body (12.0f));
+        g.drawText (isPre() ? "Before the bands" : "After the bands", 12, 32, getWidth() - 24, 20, juce::Justification::centredLeft, false);
+    }
+    const int footerTop = getHeight() - footerHeight();
+    auto latencyWords = [&] (juce::Rectangle<float> area, juce::Justification just)
+    {
+        if (chainLatency <= 0) return;
+        const double ms = 1000.0 * chainLatency / juce::jmax (1.0, processor.getSampleRateForDisplay());
+        g.setColour (ms >= 10.0 ? juce::Colour (0xffe8705c) : quiet (0.45f));
+        g.setFont (stitch::body (11.0f));
+        g.drawText (formatMs (ms), area, just, false);
+    };
+    if (isExtra()) { latencyWords ({ 12.0f, (float) footerTop + 14.0f, 120.0f, 20.0f }, juce::Justification::centredLeft); return; }
+    if (stitchVariant != 1) latencyWords ({ (float) soloButton.getRight() + 10.0f, (float) soloButton.getY(), 70.0f, (float) soloButton.getHeight() }, juce::Justification::centredLeft);
+    // The level: a thin line of light in the band's colour, red over 0 dB.
     const auto meter = meterArea().toFloat();
-    g.setColour (gridBackground); g.fillRoundedRectangle (meter, 2.0f);
     auto position = [&meter] (float gain)
     {
         const float dbValue = juce::jlimit (-60.0f, 6.0f, juce::Decibels::gainToDecibels (gain, -60.0f));
         return meter.getX() + meter.getWidth() * (dbValue + 60.0f) / 66.0f;
     };
+    g.setColour (stitch::gridInk().withAlpha (0.07f));
+    g.fillRoundedRectangle (meter, 1.0f);
     if (level > 0.001f)
     {
-        g.setColour (level > 1.0f ? juce::Colour (0xffe8705c) : colour.withAlpha (0.85f));
-        g.fillRoundedRectangle (meter.withRight (position (level)), 2.0f);
+        g.setColour (level > 1.0f ? juce::Colour (0xffe8705c) : colour.withAlpha (0.55f));
+        g.fillRoundedRectangle (meter.withRight (position (level)), 1.0f);
     }
     if (peakHold > 0.001f)
     {
-        g.setColour (peakHold > 1.0f ? juce::Colour (0xffe8705c) : textColour);
-        g.fillRect (position (peakHold) - 1.0f, meter.getY() - 1.0f, 2.0f, meter.getHeight() + 2.0f);
-    }
-    g.setColour (dimTextColour); g.setFont (juce::FontOptions (10.0f));
-    g.drawText (formatDb (peakHold), peakTextArea(), juce::Justification::centredRight);
-    // Under the meter: MUTE and SOLO (buttons), then the slot count and the band's latency beside them (where there
-    // is room before the peak level).
-    const int n = (int) rows.size();
-    const int info = soloButton.getRight() + 8;
-    const auto count = juce::String (n) + (n == 1 ? " slot" : " slots");
-    const float peakLeft = (float) peakTextArea().getRight() - juce::GlyphArrangement::getStringWidth (juce::FontOptions (10.0f), formatDb (peakHold)) - 6.0f;
-    if ((float) info + juce::GlyphArrangement::getStringWidth (juce::FontOptions (10.0f), count) < peakLeft)
-        g.drawText (count, info, footerTop + 29, 80, 16, juce::Justification::centredLeft);
-    if (chainLatency > 0)
-    {
-        // The band's latency (its effects added up); the slowest band sets Triad's total.
-        const double ms = 1000.0 * chainLatency / juce::jmax (1.0, processor.getSampleRateForDisplay());
-        g.setColour (ms >= 10.0 ? juce::Colour (0xffe8705c) : juce::Colour (0xffe8b35c));
-        g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
-        const float after = (float) info + juce::GlyphArrangement::getStringWidth (juce::FontOptions (10.0f), count) + 8.0f;
-        g.drawText (formatMs (ms), juce::roundToInt (after), footerTop + 29, 60, 16, juce::Justification::centredLeft);   // after the count
-    }
-    // A muted, soloed or (another band soloed) silent band: its title says so.
-    const auto state = muteButton.getToggleState() ? juce::String ("MUTED") : soloButton.getToggleState() ? juce::String ("SOLO")
-                     : shownSilent ? juce::String ("SILENT") : juce::String();
-    if (state.isNotEmpty())
-    {
-        g.setColour (muteButton.getToggleState() ? juce::Colour (0xffe8705c) : soloButton.getToggleState() ? soloColour : dimTextColour);
-        g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
-        g.drawText (state, getWidth() - 110, 8, 46, 24, juce::Justification::centredRight);
+        g.setColour (peakHold > 1.0f ? juce::Colour (0xffe8705c) : colour.brighter (0.3f));
+        g.fillRect (position (peakHold) - 0.75f, meter.getY() - 1.0f, 1.5f, meter.getHeight() + 2.0f);
     }
 }
 void BandStrip::paintOverChildren (juce::Graphics& g)
 {
     if (! lifted) return;
-    g.setColour (colour);
-    g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (1.0f), 7.0f, 2.0f);
+    g.setColour (colour.withAlpha (0.6f));
+    g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (1.0f), 14.0f, 1.0f);
 }
 void BandStrip::setLifted (bool on)
 {

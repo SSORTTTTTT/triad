@@ -1,0 +1,72 @@
+#pragma once
+#include <juce_gui_basics/juce_gui_basics.h>
+#include <functional>
+#include <memory>
+
+// Sound Stitch's look for Triad (Thomas, 25 Dec 2026: "the same knobs, sliders, menus and colours as Sound Stitch").
+// Nothing here is a copy: StitchBridge.cpp compiles against Sound Stitch's own code in SoundStitch/Source (Ui, Caps,
+// NightIcons) and hands Triad its knobs, faders, colours, type and menus in plain JUCE terms, so Triad's files never
+// include Sound Stitch's headers (Sound Stitch carries its own copy of Triad's Look.h, which would clash).
+namespace stitch
+{
+void init();   // the black ("night") look, once per process
+
+// ---- Colours (chosen in Sound Stitch's settings; never write a colour into a page) ----
+juce::Colour page();        // the window, #050506
+juce::Colour paper();       // the words (white); quiet words are paper() at 45 to 60 %
+juce::Colour gridInk();     // fine lines and dots behind a wave or a curve
+juce::Colour accent();      // what lights up that belongs to no band
+juce::Colour display();     // the box behind a picture or a wave, about #08080a, corners 14
+juce::Colour menuBack();    // menus, #131318, corners 14
+juce::Colour menuLit (juce::Colour);   // a word lit in a menu
+constexpr float displayCorner = 14.0f;
+
+// ---- Type: Inter ----
+juce::Font light (float height);                       // names, headings
+juce::Font body (float height, bool medium = false);   // the rest
+
+// ---- Knob: a turned metal cap seen from slightly above, light round it only as far as the value ----
+// It is a juce::Slider: attach parameters as usual. Double-click: back to defaultValue. Right-click: type a value.
+struct KnobStyle
+{
+    juce::Colour colour { 0xffb466e0 };
+    float ring = 16.0f;             // the cap's radius
+    bool large = true;              // name over the cap, value under it
+    bool compact = false;           // the cap on the left, name and value beside it
+    bool beside = false;            // name and value on the right of the cap
+    bool leading = false;           // name and value always lit
+    double defaultValue = 0.0;
+};
+std::unique_ptr<juce::Slider> makeKnob (const juce::String& name, std::function<juce::String (double)> format);
+void styleKnob (juce::Slider&, const KnobStyle&);
+void setKnobHoverForTests (juce::Slider&, float);   // (mockups: as if the mouse were on it)
+void setSoundColoursForTests (juce::Colour first, juce::Colour second, juce::Colour together);   // (mockups: STYLE.md's)
+
+// ---- Fader: a mixing-board cap with metal ends over a thin line of light ----
+struct FaderStyle
+{
+    juce::Colour colour { 0xffb466e0 };
+    bool showText = true;           // its name over the left end of the line, its value over the right end
+    float capScale = 1.0f, textSize = 11.5f;
+    double defaultValue = 0.0;
+};
+std::unique_ptr<juce::Slider> makeFader (const juce::String& name, std::function<juce::String (double)> format);
+void styleFader (juce::Slider&, const FaderStyle&);
+void setFaderHoverForTests (juce::Slider&, float);
+
+// ---- Drawing, for Triad's own components ----
+void drawKnob (juce::Graphics&, juce::Point<float> centre, float radius, float value, juce::Colour, float hover);
+void drawFaderCap (juce::Graphics&, juce::Point<float> centre, float scale, float grow);
+void drawFaderLine (juce::Graphics&, juce::Rectangle<float> track, float value, juce::Colour, float hover, float scale);
+constexpr float knobGrow = 0.18f, capGrow = 0.22f;   // under the mouse: this much larger, only a little brighter
+void drawGlow (juce::Graphics&, juce::Point<float> centre, float radius, juce::Colour, float alpha);   // a soft light (an on dot)
+enum class Icon { gear, save, undo, redo, load, minus, plus };
+void drawIcon (juce::Graphics&, juce::Rectangle<float>, Icon, juce::Colour);
+// The preset bar: three fading chevrons each side (step), the name (click: the list), the dots under it.
+std::unique_ptr<juce::Component> makePresetBar (std::function<void (int step)> onStep, std::function<void()> onName);
+void setPresetBar (juce::Component&, const juce::String& name, int count, int index);
+
+// ---- Menus: dark, round corners, no edge, no lines; only the word under the mouse lights up ----
+std::unique_ptr<juce::LookAndFeel_V4> makeMenuLook();
+void setMenuColour (juce::Colour);   // the colour the next menu lights its words in (right before it opens)
+}

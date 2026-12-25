@@ -183,6 +183,24 @@ const std::vector<Length> lengthTable {
     { "1.5 Bars", 0, 1.5, 0, 2 }, { "3 Bars", 0, 3, 0, 2 },
     { "0.1 Hz", 0, 0, 0.1, 3 }, { "0.25 Hz", 0, 0, 0.25, 3 }, { "0.5 Hz", 0, 0, 0.5, 3 }, { "1 Hz", 0, 0, 1.0, 3 },
     { "2 Hz", 0, 0, 2.0, 3 }, { "4 Hz", 0, 0, 4.0, 3 }, { "8 Hz", 0, 0, 8.0, 3 }, { "16 Hz", 0, 0, 16.0, 3 },
+    // 0.23.0 (Thomas: "1 bar, 2 bar, 3 bar, 4 bar ... up to 32 bars", triplets and dotted too). Added at the end: projects
+    // and presets keep a length as its place in this list, so the places above never change.
+    { "3 Bars", 0, 3, 0, 1 }, { "5 Bars", 0, 5, 0, 1 }, { "6 Bars", 0, 6, 0, 1 }, { "7 Bars", 0, 7, 0, 1 },
+    { "9 Bars", 0, 9, 0, 1 }, { "10 Bars", 0, 10, 0, 1 }, { "11 Bars", 0, 11, 0, 1 }, { "12 Bars", 0, 12, 0, 1 },
+    { "13 Bars", 0, 13, 0, 1 }, { "14 Bars", 0, 14, 0, 1 }, { "15 Bars", 0, 15, 0, 1 },
+    { "17 Bars", 0, 17, 0, 1 }, { "18 Bars", 0, 18, 0, 1 }, { "19 Bars", 0, 19, 0, 1 }, { "20 Bars", 0, 20, 0, 1 },
+    { "21 Bars", 0, 21, 0, 1 }, { "22 Bars", 0, 22, 0, 1 }, { "23 Bars", 0, 23, 0, 1 }, { "24 Bars", 0, 24, 0, 1 },
+    { "25 Bars", 0, 25, 0, 1 }, { "26 Bars", 0, 26, 0, 1 }, { "27 Bars", 0, 27, 0, 1 }, { "28 Bars", 0, 28, 0, 1 },
+    { "29 Bars", 0, 29, 0, 1 }, { "30 Bars", 0, 30, 0, 1 }, { "31 Bars", 0, 31, 0, 1 },
+    // Triplet bars (two thirds as long) and dotted bars (one and a half times; 1 and 2 dotted are "1.5 Bars", "3 Bars").
+    { "1 Bar T", 0, 2.0 / 3.0, 0, 0 }, { "2 Bars T", 0, 4.0 / 3.0, 0, 0 }, { "3 Bars T", 0, 2, 0, 0 }, { "4 Bars T", 0, 8.0 / 3.0, 0, 0 },
+    { "5 Bars T", 0, 10.0 / 3.0, 0, 0 }, { "6 Bars T", 0, 4, 0, 0 }, { "7 Bars T", 0, 14.0 / 3.0, 0, 0 }, { "8 Bars T", 0, 16.0 / 3.0, 0, 0 },
+    { "9 Bars T", 0, 6, 0, 0 }, { "10 Bars T", 0, 20.0 / 3.0, 0, 0 }, { "11 Bars T", 0, 22.0 / 3.0, 0, 0 }, { "12 Bars T", 0, 8, 0, 0 },
+    { "13 Bars T", 0, 26.0 / 3.0, 0, 0 }, { "14 Bars T", 0, 28.0 / 3.0, 0, 0 }, { "15 Bars T", 0, 10, 0, 0 }, { "16 Bars T", 0, 32.0 / 3.0, 0, 0 },
+    { "3 Bars d", 0, 4.5, 0, 2 }, { "4 Bars d", 0, 6, 0, 2 }, { "5 Bars d", 0, 7.5, 0, 2 }, { "6 Bars d", 0, 9, 0, 2 },
+    { "7 Bars d", 0, 10.5, 0, 2 }, { "8 Bars d", 0, 12, 0, 2 }, { "9 Bars d", 0, 13.5, 0, 2 }, { "10 Bars d", 0, 15, 0, 2 },
+    { "11 Bars d", 0, 16.5, 0, 2 }, { "12 Bars d", 0, 18, 0, 2 }, { "13 Bars d", 0, 19.5, 0, 2 }, { "14 Bars d", 0, 21, 0, 2 },
+    { "15 Bars d", 0, 22.5, 0, 2 }, { "16 Bars d", 0, 24, 0, 2 },
 };
 }
 

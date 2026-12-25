@@ -1,4 +1,5 @@
 #pragma once
+#include "Stitch/StitchWidgets.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "AudioEngine.h"
 #include "UiCommon.h"
@@ -97,6 +98,13 @@ public:
     // is right now shows behind them, smaller, see-through, its slopes dotted, and the spectrum is lit in its colour
     // where it is now (the rest dimmed, as with SOLO), with a dot on the range lane. Set by the editor (TriadSettings).
     static inline bool ghostMovement = true;
+    // Sound Stitch's splitter picture (0.23.0 mock-up, Thomas: "the splitter area looks better in the new one ... maybe
+    // just the peaks aren't tall enough"): each band's share of the sound in its colour, taller, the bands' curves
+    // outlined, dashed dividers with a white dot below and the frequency on a dark tag. On (0.23.0, his OK) wherever
+    // Sound Stitch's look is (Triad); Triad Split keeps the earlier picture.
+    static inline bool splitterStyle = true;
+    static bool splitterLook() noexcept { return splitterStyle && triad::stitch::enabled(); }
+    static inline int splitterColours = 0;   // (mock-up) 0: Triad's band colours; 1: Sound Stitch's (the accent, turned)
     float xForFrequency (float) const;
     float frequencyForX (float) const;
     juce::Rectangle<float> plotBounds() const;
@@ -126,6 +134,9 @@ public:
     void setPreState (bool shown, int effects) { setChainState (preButton, "PRE", shown, effects); }
     void setPostState (bool shown, int effects) { setChainState (postButton, "POST", shown, effects); }
     juce::Button& getPreButton() noexcept { return preButton; }
+    // Sound Stitch's look (Triad's window, 25 Dec 2026): the buttons as words, no panel, the picture in a dark box.
+    void applyStitchLook();
+    juce::Rectangle<float> pictureBox() const;   // (Sound Stitch's look) the dark box round the spectrum and the bands
     juce::Button& getPostButton() noexcept { return postButton; }
     juce::Rectangle<float> slopeReadoutBounds (int index) const;
     int getActiveSlope() const noexcept { return activeSlope; }
@@ -180,6 +191,7 @@ private:
     juce::ColourGradient litGradient (int band, const std::vector<float>& at, juce::Colour, float alpha) const;
     juce::Rectangle<float> readoutBoundsFor (int index, const std::vector<juce::Rectangle<float>>& taken) const;
     std::vector<juce::Rectangle<float>> pillRects() const;
+    void paintStitchMeters (juce::Graphics&);
     void paintMeters (juce::Graphics&);
     void paintBandCurves (juce::Graphics&);
     void paintSlopeReadouts (juce::Graphics&);
@@ -219,6 +231,14 @@ private:
     uint32_t lastWriteIndex = 0;
     bool spectrumVisible = false;
     juce::Path spectrumLine, spectrumFill;
+    std::vector<float> spectrumXs, spectrumLevels;   // (splitter style) where, and how loud from 0 to 1, along the plot
+    // (splitter style) Sound Stitch's spectrum: 260 points from 20 Hz to 20 kHz, smoothed across, quick up, slow down.
+    static constexpr int feedPoints = 260;
+    std::vector<float> feedTarget = std::vector<float> ((size_t) feedPoints, 0.0f), feedNow = std::vector<float> ((size_t) feedPoints, 0.0f);
+    juce::Colour pictureColour (int band) const;
+    double feedSilence = 0.0;
+    juce::Rectangle<float> wideMeterRow() const;
+    void paintWideMeters (juce::Graphics&);
     std::vector<juce::Path> curveFills, curveLines;
     std::vector<float> curveKey;
     friend class Handle;

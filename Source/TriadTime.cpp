@@ -1,4 +1,5 @@
 #include "TriadTime.h"
+#include "Stitch/StitchWidgets.h"
 #include "ShapePanel.h"
 #include "Theme.h"
 #include "TriadIdentity.h"
@@ -137,7 +138,7 @@ bool TriadTime::isTimeLength (int i)
 {
     if (i < 0 || i >= (int) mod::lengths().size() || mod::lengths()[(size_t) i].column == 3) return false;
     const auto beats = mod::lengthInBeats (i, 4.0);
-    return beats >= 0.25 && beats <= 8.0;
+    return beats >= 0.25 && beats <= 32.0 * 4.0;   // 1/16 .. 32 bars (the buffer grows for the long ones)
 }
 bool TriadTime::isVolumeLength (int i)
 {
@@ -220,12 +221,37 @@ bool TriadTime::isBusesLayoutSupported (const BusesLayout& layout) const
     const auto in = layout.getMainInputChannelSet(), out = layout.getMainOutputChannelSet();
     return in == out && (in == juce::AudioChannelSet::stereo() || in == juce::AudioChannelSet::mono());
 }
+int TriadTime::historyNeeded() const
+{
+    // One TIME length back, at the song's tempo with room for it to slow down a little; at least 12 s.
+    const double beats = mod::lengthInBeats (getLength (timeEnvelope), songBeatsPerBar.load());
+    const double seconds = beats * 60.0 / juce::jmax (30.0, songBpm.load() * 0.8) + 1.0;
+    return (int) std::ceil (juce::jlimit (historySeconds, maxHistorySeconds, seconds) * rate) + 8;
+}
+void TriadTime::growHistory()
+{
+    const juce::ScopedTryLock lock (historyLock);
+    if (! lock.isLocked()) return;   // being prepared or released this moment: the next tick
+    if (incomingState.load (std::memory_order_acquire) == 2) { incoming.setSize (2, 0); incomingState.store (0, std::memory_order_release); }
+    if (! prepared || incomingState.load (std::memory_order_acquire) != 0) return;
+    const int needed = historyNeeded();
+    if (needed <= historyCapacity.load()) return;
+    incoming.setSize (2, needed, false, true, false);
+    incoming.clear();
+    incomingState.store (1, std::memory_order_release);
+}
 void TriadTime::prepareToPlay (double sampleRate, int)
 {
+    historyWatch.stopTimer();
+    const juce::ScopedLock lock (historyLock);
     rate = sampleRate > 0.0 ? sampleRate : 48000.0;
-    historySize = (int) std::ceil (historySeconds * rate) + 8;
+    incoming.setSize (2, 0);
+    incomingState.store (0);
+    historySize = historyNeeded();
     history.setSize (2, historySize, false, true, false);
     history.clear();
+    historyCapacity.store (historySize);
+    historyWatch.startTimerHz (4);
     written = 0;
     previousDelay = -1.0;
     previousSpeed = 1.0;
@@ -241,9 +267,14 @@ void TriadTime::prepareToPlay (double sampleRate, int)
 }
 void TriadTime::releaseResources()
 {
+    historyWatch.stopTimer();
+    const juce::ScopedLock lock (historyLock);
     prepared = false;
-    history.setSize (2, 0);   // the buffer is the big part (12 s): give it back while not playing
+    history.setSize (2, 0);   // the buffer is the big part (12 s or more): give it back while not playing
     historySize = 0;
+    historyCapacity.store (0);
+    incoming.setSize (2, 0);
+    incomingState.store (0);
 }
 
 void TriadTime::pullShapes (bool force)
@@ -313,6 +344,17 @@ void TriadTime::processBlock (juce::AudioBuffer<float>& audio, juce::MidiBuffer&
     const int n = audio.getNumSamples();
     const int channels = juce::jmin (2, audio.getNumChannels(), getTotalNumInputChannels() > 0 ? 2 : 0);
     if (! prepared || historySize <= 0 || channels == 0) return;
+    if (incomingState.load (std::memory_order_acquire) == 1)
+    {
+        // A larger buffer for a long TIME pattern: take it (it starts empty, as after a new length).
+        std::swap (history, incoming);
+        historySize = history.getNumSamples();
+        historyCapacity.store (historySize);
+        written = 0;
+        previousDelay = -1.0;
+        fadeLeft = 0;
+        incomingState.store (2, std::memory_order_release);
+    }
     pullShapes (false);
     spectrum.push (audio, n);   // the sound coming in (only while a window shows its spectrum)
     // Where the song is: the DAW's position while it plays, otherwise a clock of our own at the last tempo.
@@ -328,6 +370,8 @@ void TriadTime::processBlock (juce::AudioBuffer<float>& audio, juce::MidiBuffer&
                 if (const auto ppq = pos->getPpqPosition(); ppq.hasValue()) { beats = *ppq; playingSong = true; }
         }
     lastBpm = bpm;
+    songBpm.store (bpm, std::memory_order_relaxed);
+    songBeatsPerBar.store (beatsPerBar, std::memory_order_relaxed);
     const double beatsPerSample = bpm / 60.0 / rate, samplesPerBeat = rate * 60.0 / bpm;
     const double timeBeats = juce::jmax (0.25, mod::lengthInBeats (getLength (timeEnvelope), beatsPerBar));
     const double volumeBeats = juce::jmax (1.0 / 32.0, mod::lengthInBeats (getLength (volumeEnvelope), beatsPerBar));
@@ -643,8 +687,11 @@ public:
     void paintButton (juce::Graphics& g, bool over, bool down) override
     {
         auto r = getLocalBounds().toFloat().reduced (0.5f);
-        g.setColour (currentPalette.controls.brighter (down ? 0.15f : over ? 0.07f : 0.0f));
-        g.fillRoundedRectangle (r, 4.0f);
+        if (! triad::stitch::enabled())   // (Sound Stitch's look: the heart alone)
+        {
+            g.setColour (currentPalette.controls.brighter (down ? 0.15f : over ? 0.07f : 0.0f));
+            g.fillRoundedRectangle (r, 4.0f);
+        }
         triad::ui::drawHeart (g, r.withSizeKeepingCentre (14.0f, 14.0f), favourite, over, dimTextColour.withAlpha (0.8f));
     }
 };
@@ -660,6 +707,7 @@ public:
     }
     void paint (juce::Graphics& g) override
     {
+        if (triad::stitch::enabled()) return;   // Sound Stitch's look: no box, no heading (each says its own name)
         g.setColour (currentPalette.grid.interpolatedWith (currentPalette.panel, 0.5f));
         g.fillRoundedRectangle (getLocalBounds().toFloat(), 8.0f);
         g.setColour (accent);
@@ -668,7 +716,7 @@ public:
     }
     void resized() override
     {
-        auto r = getLocalBounds().reduced (6, 4).withTrimmedTop (12);
+        auto r = getLocalBounds().reduced (6, 4).withTrimmedTop (triad::stitch::enabled() ? 2 : 12);
         const int n = juce::jmax (1, (int) knobs.size()), gap = 4, w = (r.getWidth() - gap * (n - 1)) / n;
         for (auto* k : knobs) { k->setBounds (r.removeFromLeft (w)); r.removeFromLeft (gap); }
     }
@@ -681,10 +729,16 @@ class TriadTimeEditor final : public juce::AudioProcessorEditor, private juce::T
 public:
     explicit TriadTimeEditor (TriadTime& p) : AudioProcessorEditor (p), processor (p)
     {
+        // Sound Stitch's look (0.23.0): its colours, type and controls, as Triad's window.
+        triad::stitch::enabled() = true;
+        triad::stitch::applyPalette();
+        look.applyTheme();
+        look.setDefaultSansSerifTypeface (stitch::body (13.0f, true).getTypefacePtr());
         setLookAndFeel (&look);
         for (auto* tab : { &timeTab, &volumeTab })
         {
             tab->setClickingTogglesState (false);
+            tab->getProperties().set ("stitchFontSize", 16.0);
             addAndMakeVisible (*tab);
         }
         timeTab.setTooltip ("TIME: how far back Triad Time plays (top = live). Steps repeat, slopes down slow down or reverse.");
@@ -711,6 +765,12 @@ public:
         addAndMakeVisible (shapes.getBrowser());
         generator.setTarget (&shapes.getEditor());
         addAndMakeVisible (generator);
+        if (GenerateDrawer::enabled)   // (0.23.0 mock-up: Generate in a drawer, the presets 7 across)
+        {
+            drawer.setContent (generator);
+            addChildComponent (drawer);
+            addAndMakeVisible (drawer.getButton());
+        }
         struct KnobSetup { juce::Slider* knob; juce::RangedAudioParameter* parameter; juce::Colour colour; bool ms; const char* tip; };
         for (const auto& k : { KnobSetup { &timeMixKnob, processor.timeMix, timeColour, false, "Time mix: 0% = the dry sound, 100% = what the TIME envelope plays" },
                                KnobSetup { &volumeMixKnob, processor.volumeMix, volumeColour, false, "Volume mix: how much of the VOLUME gate is applied" },
@@ -768,7 +828,7 @@ public:
             tab->setColour (juce::TextButton::textColourOnId, inkColour);
             tab->setColour (juce::TextButton::textColourOffId, tab->getToggleState() ? inkColour : c);
         }
-        shapes.lengthTooltip = e == TriadTime::timeEnvelope ? "TIME length: one cycle of the pattern (up to 2 bars; the grid reaches one cycle back, as in ShaperBox)"
+        shapes.lengthTooltip = e == TriadTime::timeEnvelope ? "TIME length: one cycle of the pattern (up to 32 bars; the grid reaches one cycle back)"
                                                             : "VOLUME length: one cycle of the gate";
         shapes.setHost (&hostFor (e));
         refreshSlots();
@@ -778,6 +838,23 @@ public:
     {
         g.fillAll (background);
         auto header = getLocalBounds().removeFromTop (headerHeight).reduced (16, 0);
+        if (triad::stitch::enabled())
+        {
+            // Sound Stitch's look: the name in light type, "by Thomas Ross" quiet, no tips (the tooltips keep them).
+            g.setColour (triad::stitch::quiet (0.95f));
+            g.setFont (stitch::light (25.0f));
+            g.drawText ("Triad Time", header.removeFromLeft (128), juce::Justification::centredLeft, false);
+            g.setColour (triad::stitch::quiet (0.42f));
+            g.setFont (stitch::body (12.0f));
+            g.drawText ("by Thomas Ross", header.removeFromLeft (110).translated (0, 2), juce::Justification::centredLeft, false);
+            const auto& left = processor.isVolumeFirst() ? volumeTab : timeTab;
+            const float x = (float) left.getRight() + 3.0f, y = (float) left.getBounds().getCentreY();
+            juce::Path arrow;
+            arrow.startNewSubPath (x, y - 4.0f); arrow.lineTo (x + 4.0f, y); arrow.lineTo (x, y + 4.0f);
+            g.setColour (triad::stitch::quiet (0.35f));
+            g.strokePath (arrow, juce::PathStrokeType (1.3f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            return;
+        }
         g.setColour (textColour);
         g.setFont (juce::FontOptions (24.0f, juce::Font::bold));
         g.drawText ("TRIAD TIME", header.removeFromLeft (170), juce::Justification::centredLeft);
@@ -834,8 +911,8 @@ private:
         const auto backdropNow = settings->getTimeBackdrop();
         menu.addItem (10, "Nothing", true, backdropNow == TriadSettings::Backdrop::off);
         menu.addItem (11, "The waveform (the sound coming in, across the pattern)", true, backdropNow == TriadSettings::Backdrop::waveform);
-        menu.addItem (12, "The spectrum (as Triad's, Pro-Q style)", true, backdropNow == TriadSettings::Backdrop::spectrum);
-        triad::ui::addThemeItems (menu, themeBase);
+        menu.addItem (12, "The spectrum (as Triad's)", true, backdropNow == TriadSettings::Backdrop::spectrum);
+        if (! triad::stitch::enabled()) triad::ui::addThemeItems (menu, themeBase);   // (Sound Stitch's look: its own colours)
         juce::Component::SafePointer<TriadTimeEditor> safe (this);
         menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&gearButton), [safe] (int choice)
         {
@@ -858,6 +935,7 @@ private:
     void themeChanged()
     {
         // A new theme (from here or another plug-in): re-colour what was set up once, then redraw everything.
+        if (triad::stitch::enabled()) triad::stitch::applyPalette();
         look.applyTheme();
         for (auto* knob : { &timeMixKnob, &smoothingKnob }) knob->setColour (juce::Slider::rotarySliderFillColourId, timeColour);
         for (auto* knob : { &volumeMixKnob, &attackKnob, &releaseKnob }) knob->setColour (juce::Slider::rotarySliderFillColourId, volumeColour);
@@ -881,21 +959,33 @@ private:
         auto header = r.removeFromTop (headerHeight);
         gearButton.setBounds (header.removeFromRight (32).withSizeKeepingCentre (32, 30));
         themePanel.setBounds (getLocalBounds());
-        header.removeFromLeft (290);   // TRIAD TIME by Thomas Ross
+        const bool words = triad::stitch::enabled();   // Sound Stitch's look: the tabs are words
+        header.removeFromLeft (words ? 262 : 290);   // TRIAD TIME by Thomas Ross
         auto tabs = header.withSizeKeepingCentre (header.getWidth(), 36);
         // In the order the sound goes through them, left first.
         auto& first = processor.isVolumeFirst() ? volumeTab : timeTab;
         auto& second = processor.isVolumeFirst() ? timeTab : volumeTab;
-        first.setBounds (tabs.removeFromLeft (112));
-        tabs.removeFromLeft (14);
-        second.setBounds (tabs.removeFromLeft (112));
-        tabs.removeFromLeft (12);
+        first.setBounds (tabs.removeFromLeft (words ? 66 : 112));
+        tabs.removeFromLeft (words ? 12 : 14);
+        second.setBounds (tabs.removeFromLeft (words ? 78 : 112));
+        tabs.removeFromLeft (words ? 18 : 12);
         patternButton.setBounds (tabs.removeFromLeft (124).reduced (0, 3));
         tabs.removeFromLeft (4);
         patternHeart.setBounds (tabs.removeFromLeft (30).reduced (0, 3));
         shapes.setBounds (r.removeFromTop (shapesHeightFor (r.getWidth())));
         r.removeFromTop (12);
         auto bottom = r.removeFromTop (bottomRowHeight);
+        if (GenerateDrawer::enabled)
+        {
+            // The presets across the whole width, 7 to a row; Generate slides in over their right end.
+            shapes.getBrowser().setBounds (bottom);
+            shapes.setBrowserColumns (7, 46);
+            drawer.getButton().setBounds (bottom.getRight() - 14 - 40, bottom.getY() + 12, 40, 34);
+            drawer.setOpenArea (bottom.removeFromRight (300));
+            drawer.toFront (false);
+            drawer.getButton().toFront (false);
+            return;
+        }
         generator.setBounds (bottom.removeFromRight (270));
         bottom.removeFromRight (12);
         shapes.getBrowser().setBounds (bottom);
@@ -992,7 +1082,10 @@ private:
         }
     }
     TriadTime& processor;
+    // Sound Stitch's look, on before any part is made (the shape panel's search field reads it as it is built).
+    const bool stitchLook = [] { triad::stitch::enabled() = true; triad::stitch::applyPalette(); return true; }();
     triad::ui::TriadLook look;
+    GenerateDrawer drawer;
     int envelope = TriadTime::timeEnvelope;
     int shown[2] { -1, -1 };
     EnvelopeHost timeHost { processor, TriadTime::timeEnvelope }, volumeHost { processor, TriadTime::volumeEnvelope };

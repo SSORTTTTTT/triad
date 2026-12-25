@@ -1,0 +1,197 @@
+#pragma once
+#include <juce_audio_basics/juce_audio_basics.h>
+#include <juce_dsp/juce_dsp.h>
+#include <juce_data_structures/juce_data_structures.h>
+#include "Filters.h"
+
+// Sound Stitch effects. Everything here runs offline on a short one-shot (the sound is re-rendered whenever a
+// setting changes), so effects can be as heavy as they like and may make the sound longer (delay and reverb tails).
+namespace ss
+{
+enum class Unit { percent, db, hz, ms, ratio, q, plain, semis, seconds };
+
+struct Param
+{
+    juce::String name;
+    float min = 0.0f, max = 1.0f, def = 0.0f, value = 0.0f;
+    Unit unit = Unit::percent;
+    bool logScale = false;
+    bool centred = false;                     // V11: zero in the middle, fine around it, coarse at the ends (the Bode's shift)
+    float curve = 1.0f;                       // V11: below 1, the low values get more of the knob's turn
+    bool toggle = false;                      // V11: on / off, a word instead of a knob ("Flip left")
+    bool timed = false;                       // V12: a time (or a speed) that can also be a note value, following the project's tempo
+    int note = 0;                             // V12: 0 as set by hand (ms, Hz); 1..18: that note value, `value` follows the tempo
+    bool hidden = false;                      // V12: no knob of its own (dragged in the picture)
+    static constexpr int numNotes = 18;       // 1/32 triplet .. 1/1 dotted, short to long
+    static juce::String noteName (int note);  // "1/8", "1/8 dotted", "1/8 triplet"
+    static double noteMs (int note, double bpm);
+    static int noteFrom (int division, int kind);   // division 0..5: 1/1 .. 1/32; kind 0 straight, 1 dotted, 2 triplet
+    void followTempo (double bpm);            // a note value's `value`
+    int nearestNote (double bpm) const;       // the note value closest to where it stands
+    float normalised() const;                 // 0..1 for the knob's arc
+    void setNormalised (float);
+    juce::String text() const;                // "38%", "2.4 kHz", "-18 dB", "4:1"
+};
+
+class Chain;
+
+// V12: how a chain is run. As it is; or for a note that was let go (what goes into the first effect that rings on stops there, the
+// ringing goes on); or without what rings on (so the part that rings can be told from the rest)
+struct Pass
+{
+    int stopAt = -1, stopLen = 0, keep = 0;   // samples: where the sound stops, over how long, and how much of the buffer is needed after it anyway
+    bool noTails = false;
+    void apply (juce::AudioBuffer<float>&) const;
+};
+
+class Effect
+{
+public:
+    explicit Effect (juce::String typeName) : type (std::move (typeName)) {}
+    virtual ~Effect() = default;
+
+    const juce::String type;
+    bool on = true;
+    int mode = 0;
+    juce::StringArray modes;                  // the menu next to the name ("Tube", "Hard" ...)
+    std::vector<Param> params;
+    std::vector<int> knobOrder;               // the knobs' order on the page (empty: as listed). New knobs are added at the end of params, so older presets keep theirs
+    int mainKnob = 0;                         // the knob this effect is about: lit, and what its animation follows
+
+    float p (int i) const { return params[(size_t) i].value; }
+    // V11: a knob can change what it is with the type (the filter's fourth: STAGES, BLEND, DAMP ...), or not be there at all
+    virtual juce::String knobName (int i) const { return params[(size_t) i].name; }
+    virtual bool knobUsed (int) const { return true; }
+    virtual juce::String knobText (int, const Param& at) const { return at.text(); }   // what the knob says when it stands there
+    virtual void typeChosen (int newMode) { mode = juce::jlimit (0, juce::jmax (0, modes.size() - 1), newMode); }   // from the menu
+    virtual std::vector<std::pair<juce::String, std::pair<int, int>>> modeGroups() const { return {}; }              // the menu's groups: name, first, how many
+    // Processes the buffer in place; may make it longer (tail).
+    virtual void process (juce::AudioBuffer<float>&, double sampleRate) = 0;
+    virtual double tailSeconds() const { return 0.0; }
+    virtual bool ringsOn() const { return false; }                                       // V12: a reverb, a delay ...: goes on after the note
+    virtual void processDry (juce::AudioBuffer<float>& b, double sampleRate) { process (b, sampleRate); }   // the same without the part that rings on
+    virtual void followTempo (double bpm) { for (auto& q : params) q.followTempo (bpm); }
+    virtual bool usesTempo() const { for (auto& q : params) if (q.note > 0) return true; return false; }
+    virtual juce::ValueTree toTree() const;
+    virtual void fromTree (const juce::ValueTree&);
+    virtual bool isSplitter() const { return false; }
+    virtual bool isEq() const { return false; }
+    std::unique_ptr<Effect> clone() const;
+protected:
+    void addParam (const juce::String& name, float min, float max, float def, Unit unit, bool logScale = false);
+};
+
+class Chain
+{
+public:
+    Chain() = default;
+    Chain (const Chain& other) { *this = other; }
+    Chain& operator= (const Chain& other);
+    std::vector<std::unique_ptr<Effect>> effects;
+    void process (juce::AudioBuffer<float>&, double sampleRate, const Pass& = {}) const;
+    bool ringsOn() const;
+    void followTempo (double bpm);
+    bool usesTempo() const;
+    juce::ValueTree toTree (const juce::String& name) const;
+    void fromTree (const juce::ValueTree&);
+    int countOn() const;
+};
+
+// ---- Filter: every type in Filters.cpp, in groups ------------------------------------------------------------------
+class FilterEffect final : public Effect
+{
+public:
+    enum { cutoff = 0, res, drive, shape, wet };
+    FilterEffect();
+    void process (juce::AudioBuffer<float>&, double sampleRate) override;
+    double tailSeconds() const override;
+    juce::String knobName (int) const override;
+    bool knobUsed (int) const override;
+    juce::String knobText (int, const Param&) const override;
+    void typeChosen (int) override;
+    std::vector<std::pair<juce::String, std::pair<int, int>>> modeGroups() const override;
+};
+
+// ---- EQ: up to 8 bands (Ableton EQ Eight's numbering, a Kilohearts-size panel) -----------------------------------
+struct EqBand
+{
+    enum Type { lowCut = 0, lowShelf, bell, notch, highShelf, highCut, numTypes };
+    bool on = false;
+    int type = bell;
+    float freq = 1000.0f, gain = 0.0f, q = 0.71f;
+    static juce::String typeName (int t);
+    double magnitudeDb (double hz, double sampleRate) const;   // this band's response
+};
+
+class EqEffect final : public Effect
+{
+public:
+    EqEffect();
+    std::array<EqBand, 8> bands;
+    int selected = 2;
+    void process (juce::AudioBuffer<float>&, double sampleRate) override;
+    juce::ValueTree toTree() const override;
+    void fromTree (const juce::ValueTree&) override;
+    bool isEq() const override { return true; }
+    double responseDb (double hz, double sampleRate) const;   // all bands that are on
+};
+
+// ---- Waveshaper: the wave goes through a curve. "Drawn": the one the user draws (0..1 in, 0..1 out, the same for the lower half) ----
+class WaveshaperEffect final : public Effect
+{
+public:
+    enum { drawn = 4, points = 65 };
+    WaveshaperEffect();
+    std::array<float, points> curve;
+    // V12: the drawn curve as points you drag, from -1 to 1 both ways, each with the bend of the line to the next one. None: `curve` (drawn before V12)
+    struct Node { float x = 0, y = 0, bend = 0; };
+    std::vector<Node> nodes;                                // the shape at AMOUNT 100 %
+    std::vector<Node> from;                                 // the shape at AMOUNT 0 %, drawn as well (none: a straight line, as it always was). AMOUNT slides from one into the other
+    std::vector<Node> shapeAt (bool first) const { return first ? (from.empty() ? startShape (6) : from) : nodesNow(); }
+    void setShape (bool first, std::vector<Node>);
+    static float along (const std::vector<Node>&, float x);
+    static std::vector<Node> startShape (int which);        // 0 soft, 1 hard, 2 fold, 3 sine, 4 steps, 5 one side, 6 a straight line
+    static juce::StringArray startNames() { return { "Soft", "Hard", "Fold", "Sine", "Steps", "One side", "Line" }; }
+    std::vector<Node> nodesNow() const;                     // the points on show: the drawn ones, or what stands for the curve of this mode
+    void setNodes (std::vector<Node>);                      // from here on it is the user's own
+    float transfer (float x) const;                         // what comes out for x (-1..1), before the mix
+    std::vector<float> shownCurve() const;                  // the current mode's curve, 0..1 in, -1..1 out (what the page draws)
+    void draw (float x0, float y0, float x1, float y1);     // a stroke on the curve; the first one starts from the shape shown
+    void process (juce::AudioBuffer<float>&, double sampleRate) override;
+    juce::ValueTree toTree() const override;
+    void fromTree (const juce::ValueTree&) override;
+};
+
+// ---- Splitter: 2 or 3 bands with draggable crossovers; each band has its own chain --------------------------------
+class SplitterEffect final : public Effect
+{
+public:
+    explicit SplitterEffect (bool threeBands);
+    bool three;
+    std::array<Chain, 3> bandChains;
+    std::array<float, 3> bandLevelDb { 0.0f, 0.0f, 0.0f };
+    std::array<bool, 3> mute { false, false, false }, solo { false, false, false };
+    int numBands() const { return three ? 3 : 2; }
+    float crossover (int i) const { return params[(size_t) i].value; }   // 0: low/mid (or the split), 1: mid/high
+    void process (juce::AudioBuffer<float>&, double sampleRate) override;
+    double tailSeconds() const override;
+    bool ringsOn() const override { for (auto& c : bandChains) if (c.ringsOn()) return true; return false; }
+    void processDry (juce::AudioBuffer<float>&, double sampleRate) override;
+    void followTempo (double bpm) override { for (auto& c : bandChains) c.followTempo (bpm); }
+    bool usesTempo() const override { for (auto& c : bandChains) if (c.usesTempo()) return true; return false; }
+    juce::ValueTree toTree() const override;
+    void fromTree (const juce::ValueTree&) override;
+    bool isSplitter() const override { return true; }
+private:
+    void run (juce::AudioBuffer<float>&, double sampleRate, const Pass&);
+};
+
+// Linkwitz-Riley crossover pieces, used by the engine's sub / mid sources too.
+void crossoverFilter (juce::AudioBuffer<float>&, bool high, double hz, double sampleRate);
+void crossoverAllpass (juce::AudioBuffer<float>&, double hz, double sampleRate);
+
+// The + menu, in order, with a short description each.
+struct EffectInfo { juce::String name, description; };
+const std::vector<EffectInfo>& effectList();
+std::unique_ptr<Effect> createEffect (const juce::String& type);
+}

@@ -75,7 +75,7 @@ juce::Rectangle<float> valueBoxArea (juce::Rectangle<float> knobBounds, bool cap
 juce::Rectangle<float> valueBoxMeter (juce::Rectangle<float> knobBounds, bool captioned);   // the meter line (for an LFO's dot)
 
 // The look of every flat button, slider, knob and menu in Triad.
-class TriadLook final : public juce::LookAndFeel_V4
+class TriadLook : public juce::LookAndFeel_V4
 {
 public:
     TriadLook();                                     // in the theme stored in Triad.settings

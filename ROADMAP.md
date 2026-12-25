@@ -5,6 +5,20 @@ and so on, and the version number goes up with it (0.6.0, 0.7.0, ...). Since v21
 matches the version: Triad vN is 0.N.0. Each one replaces the earlier ones when
 installed; the plug-in ID stays the same, so projects made with any earlier Triad open with the new one.
 
+## Current testing version — 0.23.0 ("Triad v23", delivered 2026-12-25): Sound Stitch's look, the picture first, drawers and drop-downs
+
+0.23.0 (2026-12-25). Thomas asked for Sound Stitch's look in Triad and Bands, mock-ups first, each approved before it was
+built; then, as the plug-in felt cramped to him and his friends, for fewer things at once and a larger frequency picture.
+- **Bands page**: Sound Stitch's splitter picture at the top, larger; Pre / Post / + Band / Live at the bottom left, In and
+  Out as plain numbers, the bands under it streamlined. Sound Stitch's knobs, faders, menus, type and colours, compiled
+  from its own code (Source/Stitch/StitchBridge), not copied.
+- **LFO page**: band and LFO as drop-downs (a click on the light turns the LFO on or off), Trigger and Routing in a drawer,
+  the grid about 10% taller and the presets 10% shorter, 14 presets a page. Generate in a drawer; its sources are Set A
+  and Set B.
+- **Triad Time**: the same look, lengths up to 32 bars (triplet and dotted to 16), and it remembers the page each preset
+  folder was left on.
+- Themes are gone from the new look's menus. Triad Split keeps its earlier look.
+
 ## Windows installers for 0.22.0 (Thomas, 2026-11-12; delivered the same day)
 
 "can you make windows installers for triad, triad time and triad split as well ... I have some friends that want to
@@ -19,7 +33,7 @@ test the plugin out but they are on windows computers". The same 0.22.0 (Triad v
   info, then Run anyway). Signing needs a Windows code-signing certificate (Thomas's, if he wants one later).
 - Next Windows build: with each new version, from the same workflow (PRODUCT / VERSION at its top).
 
-## Current testing version — 0.22.0 ("Triad v22", delivered 2026-10-30): BAND NOW for every LFO, a thinner ROUTING, every added band undone
+## 0.22.0 ("Triad v22", delivered 2026-10-30): BAND NOW for every LFO, a thinner ROUTING, every added band undone
 
 0.22.0 (2026-10-30), Thomas, testing v21: "this band metering thing ... even if it's not moving or any LFOs linked to
 it, just be appearing on the UI for the LFO tab as a whole ... shave a third off of it [ROUTING] ... put that band now

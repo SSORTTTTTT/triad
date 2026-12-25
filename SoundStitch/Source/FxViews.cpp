@@ -1,0 +1,313 @@
+#include "FxViews.h"
+#include "FxArt.h"
+#include <complex>
+namespace ss::ui
+{
+namespace
+{
+using R = juce::Rectangle<float>; using P = juce::Point<float>; 
+#define boxC display()
+juce::Colour W (float a = 1.0f) { return (a < 0.2f ? gridInk() : paper()).withAlpha (a); }
+void word (juce::Graphics& g, const juce::String& t, R r, juce::Font f, juce::Colour c, juce::Justification j = juce::Justification::centredLeft) { g.setColour (c); g.setFont (f); g.drawText (t, r, j, false); }
+void box (juce::Graphics& g, R r, float rad = 14.0f) { g.setColour (boxC); g.fillRoundedRectangle (r, rad); juce::Path q; q.addRoundedRectangle (r, rad); g.reduceClipRegion (q); }
+void stroke (juce::Graphics& g, const juce::Path& p, float w) { g.strokePath (p, juce::PathStrokeType (w, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); }
+float cl (float v, float a = 0, float b = 1) { return juce::jlimit (a, b, v); }
+double lr (double f, double fc) { return 1.0 / (1.0 + std::pow (f / fc, 4.0)); }   // a 24 dB low pass's share
+}
+juce::Colour bandTint (int b, int bands, juce::Colour c)
+{
+    if (bands == 2) b = b == 0 ? 0 : 2;
+    return b == 1 ? c : c.withRotatedHue (b == 0 ? -0.115f : 0.115f).brighter (b == 0 ? 0.05f : 0.12f);
+}
+// ---- SpectrumFeed -----------------------------------------------------------------------------------------------------------
+std::vector<float> SpectrumFeed::at (const juce::AudioBuffer<float>& b, double sr, double t)
+{
+    constexpr int order = 12, n = 1 << order; static juce::dsp::FFT fft (order); static const std::vector<float> win = [] { std::vector<float> w ((size_t) n); for (int i = 0; i < n; ++i) w[(size_t) i] = 0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * (float) i / (float) n); return w; }();
+    static thread_local std::vector<float> a; a.assign ((size_t) n * 2, 0.0f); const int from = (int) (t * sr) - n / 2, chans = b.getNumChannels();
+    for (int i = 0; i < n; ++i) { const int k = from + i; if (k < 0 || k >= b.getNumSamples()) continue; float v = 0; for (int c = 0; c < chans; ++c) v += b.getSample (c, k); a[(size_t) i] = v / (float) juce::jmax (1, chans) * win[(size_t) i]; }
+    fft.performFrequencyOnlyForwardTransform (a.data()); std::vector<float> o ((size_t) points);
+    for (int i = 0; i < points; ++i)
+    {
+        const double f0 = 20.0 * std::pow (1000.0, (i - 0.5) / (points - 1)), f1 = 20.0 * std::pow (1000.0, (i + 0.5) / (points - 1)), x0 = f0 / sr * n, x1 = f1 / sr * n; float v = 0;
+        if (x1 - x0 < 1.5) { const double x = juce::jlimit (0.0, n / 2 - 2.0, (x0 + x1) * 0.5); const int k = (int) x; v = a[(size_t) k] + (a[(size_t) k + 1] - a[(size_t) k]) * (float) (x - k); } else for (int k = (int) x0; k <= (int) x1 && k < n / 2; ++k) v = juce::jmax (v, a[(size_t) k]);
+        o[(size_t) i] = (float) juce::jlimit (0.0, 1.0, (20.0 * std::log10 (v / (n / 4) + 1.0e-6) + 2.7 * std::log2 ((f0 + 1.0) / 1000.0) + 66.0) / 66.0);
+    }
+    for (int r = 0; r < 2; ++r) { const auto w = o; for (size_t i = 1; i + 1 < o.size(); ++i) o[i] = (w[i - 1] + 2.0f * w[i] + w[i + 1]) * 0.25f; }
+    return o;
+}
+void SpectrumFeed::sound (std::shared_ptr<const juce::AudioBuffer<float>> b, double rate)
+{
+    if (b == buf) return;
+    buf = b; sr = rate; rest.assign ((size_t) points, 0.0f);
+    if (buf != nullptr && buf->getNumSamples() > 0) for (double t : { 0.02, 0.06, 0.14, 0.3 }) { const auto s = at (*buf, sr, t); for (size_t i = 0; i < rest.size(); ++i) rest[i] = juce::jmax (rest[i], s[i] * 0.92f); }
+}
+bool SpectrumFeed::step (double play, double dt)
+{
+    if (buf == nullptr) return false;
+    const bool live = play >= 0.0; std::vector<float> to = rest; if (live) to = play < buf->getNumSamples() / sr ? at (*buf, sr, play) : std::vector<float> ((size_t) points, 0.0f);
+    const float up = (float) (1.0 - std::exp (-dt * (live ? 60.0 : 5.0))), down = (float) (1.0 - std::exp (-dt * (live ? 9.0 : 5.0))); bool moving = false;
+    for (size_t i = 0; i < now.size(); ++i) { const float d = to[i] - now[i]; if (std::abs (d) > 0.0015f) moving = true; now[i] += d * (d > 0 ? up : down); }
+    return moving || live;
+}
+// ---- BandsView (Multiband) --------------------------------------------------------------------------------------------------
+namespace { enum { mGain0 = 6, mLift = 9, mHold = 12 }; constexpr float colW = 5.0f; const double floorDb = -54.0; }
+juce::Rectangle<float> BandsView::band (int b) const { const float gap = 7.0f, h = ((float) getHeight() - 2 * gap) / 3.0f; return { 0.0f, (float) b * (h + gap), (float) getWidth(), h }; }
+float BandsView::yOf (int b, double db) const { return cl ((float) ((db - floorDb) / -floorDb)) * (band (b).getHeight() * 0.5f - 3.0f); }
+void BandsView::levels()
+{
+    for (auto& l : level) l.clear();
+    if (buf == nullptr || buf->getNumSamples() == 0) return;
+    const double secs = juce::jmin (1.6, buf->getNumSamples() / sr); const int n = (int) (secs * sr), per = juce::jmax (1, (int) (0.0125 * sr));
+    for (int b = 0; b < 3; ++b)
+    {
+        juce::AudioBuffer<float> t (1, n); t.clear(); for (int c = 0; c < buf->getNumChannels(); ++c) t.addFrom (0, 0, *buf, c, 0, n, 1.0f / (float) buf->getNumChannels());
+        if (b < 2) crossoverFilter (t, true, b == 0 ? 2500.0 : 120.0, sr); if (b > 0) crossoverFilter (t, false, b == 1 ? 2500.0 : 120.0, sr);
+        for (int i = 0; i < n; i += per) level[b].push_back (juce::Decibels::gainToDecibels (t.getMagnitude (0, i, juce::jmin (per, n - i)), -100.0f)); for (int i = 0; i < 22; ++i) level[b].push_back (-100.0f);   // (a breath before it comes round again)
+    }
+}
+void BandsView::show (Effect* e, std::shared_ptr<const juce::AudioBuffer<float>> b, double rate) { fx = e; if (b != buf) { buf = b; sr = rate; levels(); } repaint(); }
+void BandsView::tick (double dt) { place += dt * (playing && playing() >= 0.0 ? 40.0 : 22.0); repaint(); }
+void BandsView::paint (juce::Graphics& g)
+{
+    if (fx == nullptr) return;
+    const double depth = fx->p (0), soft = fx->mode == 0 ? 1.0 : 0.55, up = fx->p (2), down = fx->p (5), in = fx->p (3), out = fx->p (4), time = fx->p (1) * (fx->mode == 0 ? 1.0 : 2.0);
+    for (int b = 0; b < 3; ++b)
+    {
+        juce::Graphics::ScopedSaveState keep (g); const auto r = band (b); box (g, r, 12.0f); const auto c = bandTint (2 - b, 3, colour).brighter (0.12f); const float cy = r.getCentreY(); const double hi = fx->p (mHold + b), lo = juce::jmin ((double) fx->p (mLift + b), hi), gain = fx->p (mGain0 + b) + out + 6.5 * depth * juce::jmin (1.0, down) * soft;
+        const auto& L = level[b]; const int n = (int) (r.getWidth() / colW) + 2, first = (int) std::floor (place); const float slide = (float) (place - first) * colW; double g1 = 0; const double k0 = 1.0 - std::exp (-1.0 / (0.6 + 2.2 * time)), k1 = 1.0 - std::exp (-1.0 / (2.0 + 9.0 * time));
+        auto bar = [&] (float x, float y0, float y1, juce::Colour q, float w) { g.setColour (q); g.fillRoundedRectangle (x - w * 0.5f, y0, w, juce::jmax (1.0f, y1 - y0), w * 0.5f); };
+        for (int i = -24; i < n; ++i)
+        {
+            const double raw = L.empty() ? -100.0 : (double) L[(size_t) (((first + i) % (int) L.size() + (int) L.size()) % (int) L.size())] + in; double want = 0;
+            if (raw > hi) want = -(raw - hi) * juce::jmin (0.97, 0.9 * depth * soft * down); else if (raw < lo && raw > -84.0) want = juce::jmin (30.0, (lo - raw) * juce::jmin (0.92, 0.72 * depth * soft * up)) * juce::jlimit (0.0, 1.0, (raw + 84.0) / 24.0);
+            g1 += (want - g1) * (want < g1 ? k0 : k1); if (i < 0) continue;
+            const float x = r.getX() + (float) i * colW - slide, a0 = yOf (b, raw), a1 = yOf (b, raw + g1 + gain); const bool held_ = raw > hi, lifted = raw < lo && raw > floorDb;
+            if (a0 > a1 + 1.0f) for (int q = -1; q <= 1; q += 2) bar (x, cy + (q > 0 ? a1 : -a0), cy + (q > 0 ? a0 : -a1), W (0.20f), 1.6f);
+            if (a1 > 0.3f) bar (x, cy - a1, cy + a1, c.withAlpha (held_ ? 0.95f : lifted ? 0.50f : 0.68f), 2.3f); if (lifted && a1 > a0 + 1.0f) for (int q = -1; q <= 1; q += 2) bar (x, cy + (q > 0 ? a0 : -a1), cy + (q > 0 ? a1 : -a0), c.brighter (0.7f).withAlpha (cl ((float) (0.35 + 0.55 * juce::jmin (1.0, up) * depth))), 2.3f);
+            if (held_ && a1 > 3.0f) for (int q = -1; q <= 1; q += 2) bar (x, cy + (q > 0 ? a1 - 3.0f : -a1), cy + (q > 0 ? a1 : -a1 + 3.0f), W(), 2.5f);
+        }
+        for (int q = -1; q <= 1; q += 2)
+        {
+            const bool h0 = hot == b * 2 || held == b * 2, h1 = hot == b * 2 + 1 || held == b * 2 + 1; const float y0 = cy + (float) q * yOf (b, hi), y1 = cy + (float) q * yOf (b, lo);
+            g.setColour (W (h0 ? 1.0f : 0.9f)); g.fillRect (r.getX(), y0 - (h0 ? 1.0f : 0.7f), r.getWidth(), h0 ? 2.0f : 1.4f); g.setColour (c.brighter (0.5f).withAlpha (h1 ? 1.0f : 0.85f)); for (float x = r.getX(); x < r.getRight(); x += 10.0f) g.fillRect (x, y1 - (h1 ? 0.9f : 0.6f), 5.0f, h1 ? 1.8f : 1.2f);
+            g.setColour (W()); g.fillEllipse (R (h0 ? 11.0f : 9.0f, h0 ? 11.0f : 9.0f).withCentre ({ r.getRight() - 16.0f, y0 })); g.setColour (c.brighter (0.5f)); g.fillEllipse (R (h1 ? 11.0f : 9.0f, h1 ? 11.0f : 9.0f).withCentre ({ r.getRight() - 34.0f, y1 }));
+        }
+        if (const int w = held >= 0 ? held : hot; w >= 0 && w / 2 == b) { const double v = w % 2 ? lo : hi; const juce::String t = (w % 2 ? "Quieter than " : "Louder than ") + juce::String (v, 1) + " dB is " + (w % 2 ? "lifted" : "held down"); const float tw = juce::GlyphArrangement::getStringWidth (body (12.0f, true), t) + 20.0f; const R p (r.getX() + 10.0f, r.getY() + 7.0f, tw, 22.0f); g.setColour (juce::Colour (0xe8121217)); g.fillRoundedRectangle (p, 7.0f); word (g, t, p, body (12.0f, true), W (0.95f), juce::Justification::centred); }
+    }
+}
+int BandsView::find (P p) const
+{
+    if (fx == nullptr) return -1; int best = -1; float d = 9.0f;
+    for (int b = 0; b < 3; ++b) if (band (b).expanded (0, 3).contains (p)) for (int k = 0; k < 2; ++k) { const double hi = fx->p (mHold + b), v = k ? juce::jmin ((double) fx->p (mLift + b), hi) : hi; const float e = std::abs (std::abs (p.y - band (b).getCentreY()) - yOf (b, v)); if (e < d) { d = e; best = b * 2 + k; } }
+    return best;
+}
+void BandsView::mouseMove (const juce::MouseEvent& e) { const int h = find (e.position); if (h != hot) { hot = h; repaint(); } setMouseCursor (h >= 0 ? juce::MouseCursor::UpDownResizeCursor : juce::MouseCursor::NormalCursor); }
+void BandsView::mouseExit (const juce::MouseEvent&) { hot = -1; repaint(); }
+void BandsView::mouseDown (const juce::MouseEvent& e) { held = find (e.position); repaint(); }
+void BandsView::mouseDrag (const juce::MouseEvent& e)
+{
+    if (held < 0 || fx == nullptr) return;
+    const int b = held / 2; const double db = floorDb * (1.0 - juce::jlimit (0.0f, 1.0f, std::abs (e.position.y - band (b).getCentreY()) / (band (b).getHeight() * 0.5f - 3.0f))); const bool lift = held % 2;
+    change ([this, b, db, lift] { auto& hi = fx->params[(size_t) (mHold + b)]; auto& lo = fx->params[(size_t) (mLift + b)]; if (lift) lo.value = juce::jlimit (lo.min, juce::jmin (lo.max, hi.value - 1.0f), (float) db); else { hi.value = juce::jlimit (hi.min, hi.max, (float) db); lo.value = juce::jmin (lo.value, hi.value - 1.0f); } });
+}
+void BandsView::mouseUp (const juce::MouseEvent&) { held = -1; repaint(); }
+void BandsView::mouseDoubleClick (const juce::MouseEvent& e) { const int h = find (e.position); if (h >= 0) change ([this, h] { auto& q = fx->params[(size_t) ((h % 2 ? mLift : mHold) + h / 2)]; q.value = q.def; }); }
+// ---- SplitView --------------------------------------------------------------------------------------------------------------
+float SplitView::xOf (double hz) const { return (float) (std::log (hz / 20.0) / std::log (1000.0)) * (float) getWidth(); }
+double SplitView::hzAt (float x) const { return 20.0 * std::pow (1000.0, (double) x / juce::jmax (1, getWidth())); }
+void SplitView::show (SplitterEffect* s, std::shared_ptr<const juce::AudioBuffer<float>> b, double rate) { fx = s; feed.sound (b, rate); repaint(); }
+void SplitView::tick (double dt) { if (feed.step (playing ? playing() : -1.0, dt)) repaint(); }
+void SplitView::paint (juce::Graphics& g)
+{
+    if (fx == nullptr) return;
+    const auto r = getLocalBounds().toFloat(); juce::Graphics::ScopedSaveState keep (g); box (g, r); const int nb = fx->numBands(); const double f1 = fx->crossover (0), f2 = juce::jmax (f1 * 1.2, (double) fx->crossover (1));
+    const float base = r.getBottom() - 26.0f, H = base - r.getY() - 34.0f; auto X = [&] (double u) { return r.getX() + (float) u * r.getWidth(); };
+    g.setColour (W (0.05f)); for (double f : { 50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0 }) g.fillRect (xOf (f), r.getY(), 1.0f, base - r.getY());
+    auto part = [&] (int b, double f) { return nb == 2 ? (b == 0 ? lr (f, f1) : 1.0 - lr (f, f1)) : b == 0 ? lr (f, f1) : b == 1 ? (1.0 - lr (f, f1)) * lr (f, f2) : 1.0 - lr (f, f2); };
+    for (int b = 0; b < nb; ++b)
+    {
+        const bool off = fx->mute[(size_t) b]; const auto bc = bandTint (b, nb, colour).withMultipliedAlpha (off ? 0.35f : 1.0f); juce::Path q, e; q.startNewSubPath (X (0), base); constexpr int n = 320;
+        for (int i = 0; i <= n; ++i) { const double u = (double) i / n, v = juce::jlimit (0.0, 1.0, 1.0 + std::log10 (part (b, 20.0 * std::pow (1000.0, u)) + 1.0e-5) * 20.0 / 42.0); const P z (X (u), base - (float) v * H); q.lineTo (z); if (i) e.lineTo (z); else e.startNewSubPath (z); }
+        q.lineTo (X (1), base); q.closeSubPath(); g.setColour (bc.withMultipliedAlpha (0.12f)); g.fillPath (q); g.setColour (bc.withMultipliedAlpha (0.55f)); stroke (g, e, 1.2f);
+    }
+    for (int b = 0; b < nb; ++b)   // the sound: each band's share of it in the band's colour
+    {
+        const bool off = fx->mute[(size_t) b]; const auto bc = bandTint (b, nb, colour).brighter (0.15f).withMultipliedAlpha (off ? 0.25f : 1.0f); const int m = SpectrumFeed::points; juce::Path q, e; q.startNewSubPath (X (0), base); bool down = false;
+        for (int i = 0; i < m; ++i) { const double u = (double) i / (m - 1), pt_ = part (b, 20.0 * std::pow (1000.0, u)); const P z (X (u), base - (float) (feed.now[(size_t) i] * std::pow (pt_, 0.35)) * H * 0.93f); q.lineTo (z); if (pt_ > 0.06) { if (down) e.lineTo (z); else e.startNewSubPath (z); down = true; } else down = false; }
+        q.lineTo (X (1), base); q.closeSubPath(); g.setGradientFill (juce::ColourGradient (bc.withMultipliedAlpha (0.62f), 0, base - H, bc.withMultipliedAlpha (0.16f), 0, base, false)); g.fillPath (q); g.setColour (bc.withMultipliedAlpha (0.95f)); stroke (g, e, 1.3f);
+    }
+    auto at = [] (double f) { return std::log (f / 20.0) / std::log (1000.0); }; const char* n3[] { "Low", "Mid", "High" }; const char* n2[] { "Low", "High" }; const double mid3[] { at (f1) / 2, (at (f1) + at (f2)) / 2, (1 + at (f2)) / 2 }, mid2[] { at (f1) / 2, (1 + at (f1)) / 2 };
+    for (int b = 0; b < nb; ++b) word (g, nb == 3 ? n3[b] : n2[b], R (120, 22).withCentre ({ X (nb == 3 ? mid3[b] : mid2[b]), r.getY() + 18.0f }), body (14.0f, true), bandTint (b, nb, colour).brighter (0.2f), juce::Justification::centred);
+    for (auto [f, t] : std::initializer_list<std::pair<double, const char*>> { { 50, "50" }, { 100, "100" }, { 500, "500" }, { 1000, "1 kHz" }, { 5000, "5 kHz" }, { 10000, "10 kHz" } }) word (g, t, R (60, 16).withCentre ({ xOf (f), base + 14.0f }), body (11.0f), W (0.42f), juce::Justification::centred);
+    for (int k = 0; k < nb - 1; ++k)
+    {
+        const double f = k ? f2 : f1; const float x = xOf (f), big = hot == k || held == k ? 1.5f : 0.0f; g.setColour (W (big > 0 ? 0.85f : 0.55f)); for (float y = r.getY() + 34.0f; y < base; y += 7.0f) g.fillRect (x - 0.65f, y, 1.3f, 3.6f); g.setColour (W()); g.fillEllipse (R (12 + big * 2, 12 + big * 2).withCentre ({ x, base })); g.drawEllipse (x - 5, r.getY() + 44, 10, 10, 2); g.setColour (juce::Colour (0xff0b0b0e)); g.fillEllipse (x - 3.6f, r.getY() + 45.4f, 7.2f, 7.2f);
+        const R pill = R (70, 22).withCentre ({ x, base - 24.0f }); g.setColour (juce::Colour (0xf0101014)); g.fillRoundedRectangle (pill, 6.0f); word (g, formatHz (f), pill, body (12.5f, true), W (0.95f), juce::Justification::centred); word (g, fx->mode == 1 ? "48 dB" : "24 dB", R (x + 12, r.getY() + 40, 50, 18), body (11.5f), W (0.6f));
+    }
+}
+int SplitView::find (P p) const { if (fx == nullptr) return -1; const float a = std::abs (p.x - xOf (fx->crossover (0))), b = fx->three ? std::abs (p.x - xOf (fx->crossover (1))) : 1.0e9f; return juce::jmin (a, b) > 40.0f ? -1 : (a <= b ? 0 : 1); }
+void SplitView::mouseMove (const juce::MouseEvent& e) { const int h = find (e.position); if (h != hot) { hot = h; repaint(); } setMouseCursor (h >= 0 ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::NormalCursor); }
+void SplitView::mouseExit (const juce::MouseEvent&) { hot = -1; repaint(); }
+void SplitView::mouseDown (const juce::MouseEvent& e) { held = find (e.position); if (held >= 0 && e.position.y < 62.0f && std::abs (e.position.x - xOf (fx->crossover (held))) < 62.0f) { held = -1; change ([this] { fx->mode = 1 - juce::jlimit (0, 1, fx->mode); }); } }   // (on "24 dB": 48)
+void SplitView::mouseDrag (const juce::MouseEvent& e)
+{
+    if (held < 0 || fx == nullptr) return; double f = juce::jlimit (30.0, 16000.0, hzAt (e.position.x)); if (fx->three) f = held == 0 ? juce::jmin (f, (double) fx->crossover (1) / 1.25) : juce::jmax (f, (double) fx->crossover (0) * 1.25);
+    change ([this, f] { fx->params[(size_t) held].value = (float) f; });
+}
+void SplitView::mouseUp (const juce::MouseEvent&) { held = -1; repaint(); }
+void SplitView::mouseDoubleClick (const juce::MouseEvent& e) { const int h = find (e.position); if (h >= 0) change ([this, h] { auto& q = fx->params[(size_t) h]; q.value = q.def; }); }
+// ---- EqView -----------------------------------------------------------------------------------------------------------------
+juce::Colour EqView::bandColourFor (int b) { const juce::uint32 c[] { 0xffe07a5f, 0xffb466e0, 0xff6c8cf0, 0xff4fc3c7, 0xffe879b9, 0xffe8b15c, 0xff8fce6a, 0xffc9ccd4 }; return juce::Colour (c[(size_t) juce::jlimit (0, 7, b)]); }
+float EqView::xOf (double hz) const { return (float) (std::log (hz / 20.0) / std::log (1000.0)) * (float) getWidth(); }
+double EqView::hzAt (float x) const { return 20.0 * std::pow (1000.0, (double) x / juce::jmax (1, getWidth())); }
+float EqView::yOf (double db) const { return (float) getHeight() * 0.5f - (float) (db / 18.0) * ((float) getHeight() * 0.5f - 16.0f); }
+double EqView::dbAt (float y) const { return ((float) getHeight() * 0.5f - y) / ((float) getHeight() * 0.5f - 16.0f) * 18.0; }
+P EqView::node (int i) const { const auto& b = fx->bands[(size_t) i]; return { xOf (b.freq), yOf (juce::jlimit (-19.0, 19.0, fx->responseDb (b.freq, 48000.0))) }; }
+void EqView::show (EqEffect* e, std::shared_ptr<const juce::AudioBuffer<float>> b, double rate) { fx = e; feed.sound (b, rate); repaint(); }
+void EqView::tick (double dt) { if (feed.step (playing ? playing() : -1.0, dt)) repaint(); }
+void EqView::paint (juce::Graphics& g)
+{
+    if (fx == nullptr) return;
+    const auto r = getLocalBounds().toFloat(); { juce::Graphics::ScopedSaveState keep (g); box (g, r); const double rate = 48000.0;
+    for (int i = -12; i <= 12; i += 6) { g.setColour (W (i ? 0.05f : 0.14f)); g.fillRect (0.0f, yOf (i), r.getWidth(), 1.0f); if (i) word (g, (i > 0 ? "+" : "") + juce::String (i), R (r.getRight() - 40, yOf (i) - 8, 32, 16), body (11.0f), W (0.35f), juce::Justification::centredRight); }
+    for (double f : { 50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0 }) { g.setColour (W (0.05f)); g.fillRect (xOf (f), 0.0f, 1.0f, r.getHeight()); word (g, f >= 1000 ? juce::String (juce::roundToInt (f / 1000)) + "k" : juce::String (juce::roundToInt (f)), R (40, 14).withCentre ({ xOf (f), r.getBottom() - 10 }), body (11.0f), W (0.4f), juce::Justification::centred); }
+    const int m = SpectrumFeed::points; std::vector<double> total ((size_t) m); for (int i = 0; i < m; ++i) total[(size_t) i] = fx->responseDb (20.0 * std::pow (1000.0, (double) i / (m - 1)), rate);
+    for (int pass = 0; pass < 2; ++pass)   // the sound: as it comes in, and as it goes out
+    {
+        juce::Path q, e; q.startNewSubPath (0, r.getBottom()); for (int i = 0; i < m; ++i) { const float s = feed.now[(size_t) i], v = cl (s + (pass ? (float) total[(size_t) i] / 66.0f * cl (s * 12.0f) : 0.0f)); const P z ((float) i / (float) (m - 1) * r.getWidth(), r.getBottom() - v * r.getHeight() * 0.84f); q.lineTo (z); if (i) e.lineTo (z); else e.startNewSubPath (z); } q.lineTo (r.getRight(), r.getBottom()); q.closeSubPath();
+        if (pass) { g.setGradientFill (juce::ColourGradient (colour.withAlpha (0.42f), 0, 40.0f, colour.withAlpha (0.06f), 0, r.getBottom(), false)); g.fillPath (q); g.setColour (colour.withAlpha (0.65f)); } else { g.setColour (W (0.05f)); g.fillPath (q); g.setColour (W (0.22f)); } g.strokePath (e, juce::PathStrokeType (1.0f));
+    }
+    for (int b = 0; b < 8; ++b) if (fx->bands[(size_t) b].on) { juce::Path q; q.startNewSubPath (0, yOf (0)); for (int k = 0; k <= 200; ++k) { const double u = k / 200.0; q.lineTo ((float) u * r.getWidth(), yOf (juce::jlimit (-20.0, 20.0, fx->bands[(size_t) b].magnitudeDb (20.0 * std::pow (1000.0, u), rate)))); } q.lineTo (r.getRight(), yOf (0)); q.closeSubPath(); g.setColour (bandColourFor (b).withAlpha (b == hot || b == held || (hot < 0 && b == fx->selected) ? 0.32f : 0.12f)); g.fillPath (q); }
+    juce::Path q; for (int k = 0; k <= 500; ++k) { const double u = k / 500.0; const P z ((float) u * r.getWidth(), yOf (juce::jlimit (-22.0, 22.0, fx->responseDb (20.0 * std::pow (1000.0, u), rate)))); if (k) q.lineTo (z); else q.startNewSubPath (z); } g.setColour (W (0.16f)); stroke (g, q, 6.0f); g.setColour (W()); stroke (g, q, 2.2f); }
+    for (int b = 0; b < 8; ++b)
+    {
+        if (! fx->bands[(size_t) b].on) continue; const P z = node (b); const bool h = b == hot || b == held; g.setColour (bandColourFor (b)); g.fillEllipse (R (h ? 22.0f : 17.0f, h ? 22.0f : 17.0f).withCentre (z)); if (b == fx->selected) { g.setColour (W (0.9f)); g.drawEllipse (R (h ? 27.0f : 22.0f, h ? 27.0f : 22.0f).withCentre (z), 1.3f); } word (g, juce::String (b + 1), R (20, 16).withCentre (z), body (11.0f, true), juce::Colours::black, juce::Justification::centred);
+    }
+    if (const int b = held >= 0 ? held : hot; b >= 0 && fx->bands[(size_t) b].on)
+    {
+        const auto& d = fx->bands[(size_t) b]; const P z = node (b); const bool cut = d.type == EqBand::lowCut || d.type == EqBand::highCut || d.type == EqBand::notch; R t = R (176, 52).withCentre ({ z.x + 40.0f, z.y < 74.0f ? z.y + 52.0f : z.y - 50.0f }); t.setX (juce::jlimit (6.0f, r.getRight() - 182.0f, t.getX())); g.setColour (juce::Colour (0xf2121217)); g.fillRoundedRectangle (t, 9.0f);
+        word (g, formatHz (d.freq), R (t.getX() + 12, t.getY() + 7, 80, 18), body (14.0f, true), W (0.96f)); if (! cut) word (g, (d.gain > 0.05f ? "+" : "") + juce::String (d.gain, 1) + " dB", R (t.getX() + 84, t.getY() + 7, 80, 18), body (14.0f, true), bandColourFor (b).brighter (0.3f), juce::Justification::centredRight); word (g, EqBand::typeName (d.type), R (t.getX() + 12, t.getY() + 28, 80, 16), body (12.0f), W (0.6f)); word (g, "Q " + juce::String (d.q, 2), R (t.getX() + 84, t.getY() + 28, 80, 16), body (12.0f), W (0.6f), juce::Justification::centredRight);
+    }
+}
+int EqView::find (P p) const { if (fx == nullptr) return -1; int best = -1; float d = 16.0f; for (int b = 0; b < 8; ++b) if (fx->bands[(size_t) b].on) { const float e = node (b).getDistanceFrom (p); if (e < d) { d = e; best = b; } } return best; }
+void EqView::mouseMove (const juce::MouseEvent& e) { const int h = find (e.position); if (h != hot) { hot = h; repaint(); } setMouseCursor (h >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor); }
+void EqView::mouseExit (const juce::MouseEvent&) { hot = -1; repaint(); }
+void EqView::mouseDown (const juce::MouseEvent& e)
+{
+    held = find (e.position); moved = false; if (held < 0) return; const int b = held; if (e.mods.isPopupMenu()) { held = hot = -1; change ([this, b] { fx->bands[(size_t) b].on = false; }); return; }
+    if (fx->selected != b) { fx->selected = b; if (onSelect) onSelect(); } repaint();
+}
+void EqView::mouseDrag (const juce::MouseEvent& e)
+{
+    if (held < 0 || fx == nullptr || (! moved && e.getDistanceFromDragStart() < 3)) return; moved = true; const int b = held; const double f = juce::jlimit (20.0, 20000.0, hzAt (e.position.x)), db = juce::jlimit (-18.0, 18.0, dbAt (e.position.y));
+    change ([this, b, f, db] { auto& q = fx->bands[(size_t) b]; q.freq = (float) f; if (q.type == EqBand::bell || q.type == EqBand::lowShelf || q.type == EqBand::highShelf) q.gain = std::abs (db) < 0.35 ? 0.0f : (float) db; });
+}
+void EqView::mouseUp (const juce::MouseEvent&) { held = -1; repaint(); }
+void EqView::mouseDoubleClick (const juce::MouseEvent& e)
+{
+    if (fx == nullptr) return; if (const int h = find (e.position); h >= 0) { change ([this, h] { fx->bands[(size_t) h].gain = 0.0f; }); return; }
+    for (int i = 0; i < 8; ++i) if (! fx->bands[(size_t) i].on) { const double f = hzAt (e.position.x), db = juce::jlimit (-18.0, 18.0, dbAt (e.position.y)); change ([this, i, f, db] { auto& b = fx->bands[(size_t) i]; b.on = true; b.type = EqBand::bell; b.freq = (float) f; b.gain = (float) db; b.q = 1.0f; fx->selected = i; }); if (onSelect) onSelect(); return; }
+}
+void EqView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) { if (fx == nullptr) return; const int h = find (e.position), b = h >= 0 ? h : fx->selected; change ([this, b, w] { auto& q = fx->bands[(size_t) b].q; q = juce::jlimit (0.1f, 18.0f, q * (float) std::exp (juce::jlimit (-0.3, 0.3, (double) w.deltaY * 0.9))); }); }
+// ---- ShaperView -------------------------------------------------------------------------------------------------------------
+using Node = WaveshaperEffect::Node;
+P ShaperView::toScreen (float x, float y) const { const auto f = getLocalBounds().toFloat().reduced (20.0f); return { f.getX() + (x + 1) * 0.5f * f.getWidth(), f.getBottom() - (y + 1) * 0.5f * f.getHeight() }; }
+P ShaperView::toCurve (P p) const { const auto f = getLocalBounds().toFloat().reduced (20.0f); return { cl ((p.x - f.getX()) / f.getWidth() * 2 - 1, -1, 1), cl ((f.getBottom() - p.y) / f.getHeight() * 2 - 1, -1, 1) }; }
+void ShaperView::show (WaveshaperEffect* w, std::shared_ptr<const juce::AudioBuffer<float>> b, double rate) { fx = w; buf = b; sr = rate; repaint(); }
+void ShaperView::tick (double dt)
+{
+    double to = 0; const double t = playing ? playing() : -1.0; if (t >= 0 && buf != nullptr) { const int n = (int) (0.02 * sr), a = (int) (t * sr); if (a < buf->getNumSamples()) to = buf->getMagnitude (a, juce::jmin (n, buf->getNumSamples() - a)); }
+    const double was = level; level += (to - level) * (1.0 - std::exp (-dt * (to > level ? 60.0 : 9.0))); if (std::abs (level - was) > 0.0008) repaint();
+}
+void ShaperView::paint (juce::Graphics& g)
+{
+    if (fx == nullptr) return;
+    juce::Graphics::ScopedSaveState keep (g); box (g, getLocalBounds().toFloat()); const auto f = getLocalBounds().toFloat().reduced (20.0f); const auto v = fx->shapeAt (first); const bool mine = first || fx->mode == WaveshaperEffect::drawn; auto X = [&] (float x) { return toScreen (x, 0).x; }; auto Y = [&] (float y) { return toScreen (0, y).y; }; auto at = [&] (float x) { return mine ? WaveshaperEffect::along (v, x) : juce::jlimit (-1.0f, 1.0f, fx->transfer (x)); };
+    for (int i = 0; i <= 8; ++i) { g.setColour (W (i == 4 ? 0.16f : 0.055f)); g.fillRect (f.getX() + f.getWidth() * (float) i / 8 - 0.5f, f.getY(), 1.0f, f.getHeight()); g.fillRect (f.getX(), f.getY() + f.getHeight() * (float) i / 8 - 0.5f, f.getWidth(), 1.0f); }
+    { juce::Path q, dq; q.startNewSubPath (X (-1), Y (-1)); q.lineTo (X (1), Y (1)); const float da[] { 5, 5 }; juce::PathStrokeType (1.2f).createDashedStroke (dq, q, da, 2); g.setColour (W (0.28f)); g.fillPath (dq); }
+    juce::Path q, u; u.startNewSubPath (X (-1), Y (0)); for (int i = 0; i <= 400; ++i) { const float x = -1 + (float) i / 200.0f; const P z (X (x), Y (at (x))); if (i) q.lineTo (z); else q.startNewSubPath (z); u.lineTo (z); } u.lineTo (X (1), Y (0)); u.closeSubPath();
+    g.setColour (colour.withAlpha (0.22f)); g.fillPath (u); if (level > 0.004) { juce::Graphics::ScopedSaveState s (g); const float l = cl ((float) level); g.reduceClipRegion (R (X (-l), f.getY() - 4, X (l) - X (-l), f.getHeight() + 8).toNearestInt()); g.setColour (colour.withAlpha (0.30f)); g.fillPath (u); }   // (how much of the curve the sound uses right now)
+    if (first || ! fx->from.empty())   // the other shape, quietly, and what AMOUNT makes of the two right now
+    {
+        const auto o = fx->shapeAt (! first); juce::Path oq, now, od; for (int i = 0; i <= 200; ++i) { const float x = -1 + (float) i / 100.0f; const P z (X (x), Y (cl (WaveshaperEffect::along (o, x), -1, 1))), n (X (x), Y (cl (fx->transfer (x), -1, 1))); if (i) { oq.lineTo (z); now.lineTo (n); } else { oq.startNewSubPath (z); now.startNewSubPath (n); } }
+        const float da[] { 3, 5 }; juce::PathStrokeType (1.6f).createDashedStroke (od, oq, da, 2); g.setColour (colour.withAlpha (0.65f)); g.fillPath (od); g.setColour (W (0.85f)); stroke (g, now, 1.4f);
+    }
+    g.setColour (colour.withAlpha (0.2f)); stroke (g, q, 7.0f); g.setColour (colour.brighter (0.2f)); stroke (g, q, 2.6f);
+    for (size_t i = 0; i < v.size(); ++i)
+    {
+        if (i + 1 < v.size() && v[i + 1].x - v[i].x > 0.03f) { const float m = (v[i].x + v[i + 1].x) * 0.5f; const bool h = (int) i == (held >= 0 ? (heldBend ? held : -1) : (hotBend ? hot : -1)); const R b = R (h ? 10.0f : 7.0f, h ? 10.0f : 7.0f).withCentre ({ X (m), Y (at (m)) }); g.setColour (juce::Colour (0xff0b0b0e)); g.fillEllipse (b); g.setColour (colour.brighter (0.4f)); g.drawEllipse (b, 1.4f); }
+        const P z (X (v[i].x), Y (v[i].y)); const bool h = (int) i == (held >= 0 ? (heldBend ? -1 : held) : (hotBend ? -1 : hot)); g.setColour (W()); g.fillEllipse (R (h ? 14.0f : 10.0f, h ? 14.0f : 10.0f).withCentre (z)); g.setColour (colour); g.fillEllipse (R (5, 5).withCentre (z));
+    }
+    word (g, "in", R (30, 14).withCentre ({ f.getRight() - 12, Y (0) + 11 }), body (11.0f), W (0.45f), juce::Justification::centred); word (g, "out", R (30, 14).withCentre ({ X (0) + 17, f.getY() + 8 }), body (11.0f), W (0.45f), juce::Justification::centred);
+}
+int ShaperView::find (P p, bool& bend) const
+{
+    bend = false; if (fx == nullptr) return -1; const auto v = fx->shapeAt (first); int best = -1; float d = 14.0f; for (size_t i = 0; i < v.size(); ++i) { const float e = toScreen (v[i].x, v[i].y).getDistanceFrom (p); if (e < d) { d = e; best = (int) i; } } if (best >= 0) return best;
+    const bool mine = first || fx->mode == WaveshaperEffect::drawn; d = 11.0f; for (size_t i = 0; i + 1 < v.size(); ++i) { if (v[i + 1].x - v[i].x <= 0.03f) continue; const float m = (v[i].x + v[i + 1].x) * 0.5f, e = toScreen (m, mine ? WaveshaperEffect::along (v, m) : fx->transfer (m)).getDistanceFrom (p); if (e < d) { d = e; best = (int) i; bend = true; } } return best;
+}
+void ShaperView::put (std::vector<Node> v)
+{
+    if (alike && held >= 0 && held < (int) v.size() && v[(size_t) held].x < -0.001f) { std::vector<Node> w; for (size_t i = v.size(); i-- > 0;) w.push_back ({ -v[i].x, -v[i].y, i > 0 ? -v[i - 1].bend : 0.0f }); v = w; }
+    if (alike) { std::vector<Node> up; for (auto& n : v) if (n.x > 0.001f) up.push_back (n); std::vector<Node> o; for (size_t i = up.size(); i-- > 0;) o.push_back ({ -up[i].x, -up[i].y, i > 0 ? -up[i - 1].bend : 0.0f }); float mid = 0; for (size_t i = 0; i + 1 < v.size(); ++i) if (v[i].x <= 0.001f && v[i + 1].x > 0.001f) mid = v[i].bend; if (! o.empty()) o.back().bend = -mid; o.push_back ({ 0, 0, mid }); for (auto& n : up) o.push_back (n); v = o; }
+    change ([this, v] { fx->setShape (first, v); });
+}
+void ShaperView::mouseMove (const juce::MouseEvent& e) { bool b; const int h = find (e.position, b); if (h != hot || b != hotBend) { hot = h; hotBend = b; repaint(); } setMouseCursor (h < 0 ? juce::MouseCursor::NormalCursor : b ? juce::MouseCursor::UpDownResizeCursor : juce::MouseCursor::PointingHandCursor); }
+void ShaperView::mouseExit (const juce::MouseEvent&) { hot = -1; repaint(); }
+void ShaperView::mouseDown (const juce::MouseEvent& e) { held = find (e.position, heldBend); if (held >= 0) { bendFrom = fx->shapeAt (first)[(size_t) held].bend; yFrom = e.position.y; } repaint(); }
+void ShaperView::mouseDrag (const juce::MouseEvent& e)
+{
+    if (held < 0 || fx == nullptr) return; auto v = fx->shapeAt (first); if (held >= (int) v.size()) return; const auto h = (size_t) held;
+    if (heldBend) { const float way = v[h + 1].y >= v[h].y ? 1.0f : -1.0f; v[h].bend = cl (bendFrom + way * (e.position.y - yFrom) / 110.0f, -1, 1); put (v); return; }
+    auto p = toCurve (e.position); if (snap && ! e.mods.isShiftDown()) { auto s = [] (float q) { const float k = std::round (q * 8) / 8; return std::abs (q - k) < 0.035f ? k : q; }; p = { s (p.x), s (p.y) }; }
+    const bool end = h == 0 || h + 1 == v.size(); v[h].x = end ? v[h].x : juce::jlimit (v[h - 1].x + 0.004f, v[h + 1].x - 0.004f, p.x); v[h].y = p.y; put (v);
+}
+void ShaperView::mouseUp (const juce::MouseEvent&) { held = -1; repaint(); }
+void ShaperView::mouseDoubleClick (const juce::MouseEvent& e)
+{
+    if (fx == nullptr) return; bool b; const int h = find (e.position, b); auto v = fx->shapeAt (first);
+    if (h >= 0 && b) { v[(size_t) h].bend = 0; put (v); return; } if (h >= 0) { if (h > 0 && h + 1 < (int) v.size()) { v.erase (v.begin() + h); put (v); } return; }
+    const auto p = toCurve (e.position); v.push_back ({ p.x, p.y, 0 }); std::stable_sort (v.begin(), v.end(), [] (auto& q, auto& w) { return q.x < w.x; }); put (v);
+}
+void ShaperView::flip() { if (fx == nullptr) return; auto v = fx->shapeAt (first); for (auto& n : v) n.y = -n.y; change ([this, v] { fx->setShape (first, v); }); }
+void ShaperView::reset() { if (fx != nullptr) change ([this] { if (first) fx->from.clear(); else fx->setNodes (WaveshaperEffect::startShape (6)); }); }
+// ---- ShapePicker
+R ShapePicker::cell (int i) const { return { (float) i * ((float) getWidth() + 6.0f) / 7.0f, 0.0f, ((float) getWidth() + 6.0f) / 7.0f - 6.0f, (float) getHeight() }; }
+void ShapePicker::paint (juce::Graphics& g)
+{
+    const auto names = WaveshaperEffect::startNames();
+    for (int i = 0; i < 7; ++i)
+    {
+        const auto b = cell (i); const bool on = i == over; g.setColour (slab (on ? 0.5f : 0.0f)); g.fillRoundedRectangle (b, 8.0f); const auto v = WaveshaperEffect::startShape (i); juce::Path q; for (int k = 0; k <= 60; ++k) { const float x = -1 + (float) k / 30.0f; const P z (b.getCentreX() + x * 34.0f, b.getCentreY() - 7.0f - WaveshaperEffect::along (v, x) * 17.0f); if (k) q.lineTo (z); else q.startNewSubPath (z); }
+        g.setColour (on ? colour.brighter (0.25f) : W (0.62f)); stroke (g, q, 1.6f); word (g, names[i], b.withTop (b.getBottom() - 18.0f), body (11.0f, on), on ? colour.brighter (0.25f) : W (0.6f), juce::Justification::centred);
+    }
+}
+void ShapePicker::mouseMove (const juce::MouseEvent& e) { int o = -1; for (int i = 0; i < 7; ++i) if (cell (i).contains (e.position)) o = i; if (o != over) { over = o; repaint(); } setMouseCursor (o >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor); }
+void ShapePicker::mouseUp (const juce::MouseEvent& e) { for (int i = 0; i < 7; ++i) if (cell (i).contains (e.position) && onPick) onPick (i); }
+// ---- the time menu ----------------------------------------------------------------------------------------------------------
+namespace
+{
+struct NoteGrid final : public juce::PopupMenu::CustomComponent
+{
+    NoteGrid (int note_, juce::Colour c, double b, bool speed_, std::function<void (int)> p) : juce::PopupMenu::CustomComponent (false), note (note_), bpm (b), speed (speed_), colour (c), pick (std::move (p)) {}
+    void getIdealSize (int& w, int& h) override { w = 300; h = 246; }
+    R cell (int row, int col) const { return { 18.0f + (float) col * 90.0f, 68.0f + (float) row * 27.0f, 88.0f, 25.0f }; }
+    R ms() const { return { 18, 10, 110, 26 }; }
+    void paint (juce::Graphics& g) override
+    {
+        const auto lit = menuLit (colour); word (g, speed ? "Hertz" : "Milliseconds", ms(), body (15.0f, true), note == 0 || over == 100 ? lit : W (0.9f)); word (g, "Notes", R (142, 10, 60, 26), body (15.0f, true), note > 0 ? lit : W (0.42f)); word (g, juce::String (juce::roundToInt (bpm)) + " BPM", R (200, 10, 84, 26), body (11.5f), W (0.4f), juce::Justification::centredRight);
+        const char* kd[] { "Straight", "Dotted", "Triplet" }; for (int k = 0; k < 3; ++k) word (g, kd[k], R (18.0f + (float) k * 90.0f, 44, 84, 18), body (11.5f), W (0.42f));
+        for (int i = 0; i < 6; ++i) for (int k = 0; k < 3; ++k) { const int n = Param::noteFrom (i, k); const auto d = Param::noteName (n).upToFirstOccurrenceOf (" ", false, false); word (g, d + (k == 1 ? " ." : k == 2 ? " T" : ""), cell (i, k), body (15.0f, true), n == note || n == over ? lit : W (0.9f)); }
+    }
+    int at (P p) const { if (ms().contains (p)) return 100; for (int i = 0; i < 6; ++i) for (int k = 0; k < 3; ++k) if (cell (i, k).contains (p)) return Param::noteFrom (i, k); return -1; }
+    void mouseMove (const juce::MouseEvent& e) override { const int o = at (e.position); if (o != over) { over = o; repaint(); } }
+    void mouseExit (const juce::MouseEvent&) override { over = -1; repaint(); }
+    void mouseUp (const juce::MouseEvent& e) override { const int o = at (e.position); if (o < 0) return; if (pick) pick (o == 100 ? 0 : o); triggerMenuItem(); }
+    int note, over = -1; double bpm; bool speed; juce::Colour colour; std::function<void (int)> pick;
+};
+}
+void showNoteMenu (juce::Component& target, const Param& p, juce::Colour c, double bpm, std::function<void (int)> done)
+{
+    juce::PopupMenu m; m.addCustomItem (1, std::make_unique<NoteGrid> (p.note, c, bpm, p.unit == Unit::hz, std::move (done)), nullptr, "Time"); m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&target));
+}
+juce::Image noteMenuForTests (const Param& p, juce::Colour c, int over) { NoteGrid n (p.note, c, 120, p.unit == Unit::hz, {}); n.over = over; int w = 0, h = 0; n.getIdealSize (w, h); n.setSize (w, h); juce::Image im (juce::Image::RGB, w * 2, h * 2, true); juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (2.0f)); g.fillAll (juce::Colour (0xff131318)); n.paint (g); return im; }
+}

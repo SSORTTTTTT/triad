@@ -1,5 +1,21 @@
 # Validation — Triad
 
+## Triad v23 (0.23.0), Triad Time and Triad Split on macOS — 2026-12-25
+
+Commit `dc9a077`, run 51727825561 (macos-15 runner, Apple Silicon). New in 0.23.0: Sound Stitch's look, the raised frequency
+picture, the LFO page's drop-downs and drawers, Generate in a drawer, Triad Time's lengths to 32 bars.
+
+| Check | Result |
+| --- | --- |
+| Installers `Triad-v23-0.23.0`, `Triad-Time-0.23.0`, `Triad-Split-0.23.0` (`-macOS-AppleSilicon.pkg`) | All three built and installed (over simulated Triad ... v22 installs, all removed); AU VALIDATION SUCCEEDED for all three; pluginval SUCCESS for all six; integration tests passed |
+| Stress | 3,000 random edits while audio plays: PASS; real plug-ins (55), five random sequences: PASS, no crashes, no NaN/Inf output, all checks held |
+
+Run 51716931779 (same commit) passed everything but two of the five random sequences with real plug-ins: seed 778 crashed in
+REEV-R's message queue and seed 779 in ChowMatrix's, both on the message thread with none of Triad's code in the call that
+crashed; both passed again without the Chowdhury plug-ins, and the re-run above passed clean. The workflow shows that step
+green either way (continue-on-error): the logs' last lines are what counts. Run 51725862353 never got a Mac.
+Not checked here: a real DAW on a real Mac and screen.
+
 ## Triad v22 (0.22.0), Triad Time and Triad Split on Windows — 2026-11-12
 
 Commit `ba4d4ae` (branch windows), run 43327814181 (windows-2022 runner, Visual Studio 2022, x64). The same 0.22.0 as

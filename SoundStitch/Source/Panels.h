@@ -1,0 +1,582 @@
+#pragma once
+#include "Ui.h"
+#include "FxEditor.h"
+#include "FxViews.h"
+#include "PluginProcessor.h"
+#include "NightIcons.h"
+
+// The panels of Sound Stitch's window (the mockups): Sound A (the hit), the combined sound, Sound B (the body), the
+// export bar, the effects chains with their + menu and effect cards, and the Splitter, Trim and Settings screens.
+namespace ss::ui
+{
+class EditorShell;
+
+// What the panels need from the window.
+struct Context
+{
+    SoundStitchProcessor& proc;
+    std::function<void()> refresh;                                  // everything re-reads the model
+    std::function<void (Chain*, int effectIndex, juce::String title, juce::Colour)> openSplitter;
+    std::function<void()> openTrim;
+    std::function<void()> openSettings;
+    std::shared_ptr<const SoundStitchProcessor::Rendered> rendered;  // the latest result
+    bool simple = false;                                            // the Simple view: only the main controls (Advanced shows all)
+    bool instrument = false;                                        // the INSTRUMENT tab is showing (the cards and the combined sound show envelopes)
+    bool simpleView() const noexcept { return simple || instrument; }   // the panels' layout: Simple (the Instrument tab always lays out like Simple)
+    std::function<void (bool)> setSimple;                           // switch between them (the window grows or shrinks)
+    void edit (const std::function<void (Settings&)>& fn) { proc.edit (fn); }
+};
+
+// ---- An effects chain: a row per effect (on/off dot, name, drag to reorder), the splitter's bands as curves, and +.
+class ChainView final : public juce::Component
+{
+public:
+    ChainView (Context&, std::function<Chain*()> chain, juce::Colour);
+    ~ChainView() override;
+    void rebuild();
+    int getIdealHeight() const;
+    int selected = 0;
+    std::function<void()> onSelectionChanged, onLayoutChanged, onUserSelect;
+    bool showSelection = true;
+    bool inBand = false;                            // V12: a splitter's lane: no splitters inside a splitter
+    bool plainRows = false;                         // night, the effect page: a splitter's graph is in the editor, not in its row
+    juce::String splitterTitle;
+    juce::Colour colour;
+    void resized() override;
+    void paintOverChildren (juce::Graphics&) override;
+    void showAddMenu();
+    Chain* chain() const { return getChain(); }
+    // V12: a row that is dragged lifts, the others make room for it. The right-click menu: Replace, Duplicate, Move up, Move down, Remove
+    void dragTo (int row, float y);                 // y: where its top is now
+    void drop();
+    bool stepRows();                                // one frame of the movement; false: everything is at rest
+    juce::PopupMenu menuFor (int row);
+    juce::PopupMenu effectsMenu (int firstId) const;
+    void menuPicked (int row, int result);          // result: 1 to 5, or 100 + the effect to replace it with
+    int landing() const { return landAt; }
+    void menuForTests (int row);
+    juce::Rectangle<int> rowBounds (int row) const;
+private:
+    struct Row; struct Mover;
+    std::unique_ptr<Mover> mover; int dragRow = -1, landAt = -1, freshRow = -1; float dragY = 0, lift = 0, fresh = 0; bool dropping = false;
+    Context& ctx;
+    std::function<Chain*()> getChain;
+    std::vector<std::unique_ptr<Row>> rows;
+    FlatButton plus { "+" };
+    int rowH = 34;
+    void moveEffect (int from, int to);
+};
+
+// ---- The selected effect's controls: its mode, its knobs; the EQ's graph and bands; the splitter's crossovers.
+class EffectCard final : public juce::Component
+{
+public:
+    EffectCard (Context&, juce::Colour);
+    ~EffectCard() override;
+    void show (Chain*, int index);
+    int getIdealHeight() const;
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    juce::Colour colour;
+    std::function<void()> onLayoutChanged;
+    bool onPage = false;                            // night: the effect page's editor (knobs, animation, waveform). Off: the small card in a splitter's band
+    juce::String soundName;                         // night: "on Sound A", after the effect's name
+    std::shared_ptr<const juce::AudioBuffer<float>> soundIn;   // night: the sound as it goes into this chain
+    double soundRate = 44100.0;
+    void refreshPictures();                         // night: the animation and the waveform follow the effect as it is now
+    FxAnim& animForTests() { return anim; }
+    FxWave& waveForTests() { return wave; }
+    juce::Component* flipForTests (int k);
+    Segmented& shapeForTests() { return shapeAB; }
+    juce::ComboBox& modeForTests() { return modeBox; }
+    StepArrow& arrowForTests (int dir) { return dir < 0 ? modeBack : modeNext; }
+    FlatButton* toggleForTests (const juce::String& name) { for (auto& t : toggles) if (t.second->getButtonText() == name) return t.second.get(); return nullptr; }
+    ArcKnob* knobForTests (const juce::String& name) { for (auto& k : knobs) if (k->getName() == name) return k.get(); return nullptr; }
+private:
+    void resizedNight();
+    void resizedPopped();
+    void paintNight (juce::Graphics&);
+    void timePicked (int param);                    // the caret: the note values
+    // V12
+    struct Lane;                                    // a splitter's band: its effects, Mute, Solo, its level
+    struct FlipSwitch;                              // Utility: a side as it is, or turned over
+    BandsView bands; SplitView splitView; ShaperView shaper; ShapePicker shapes; EqView eqView; Segmented shapeAB { { "SHAPE A", "SHAPE B" }, juce::Colour (0xffb466e0) };
+    struct Dim; std::unique_ptr<Dim> dimmer;       // behind an opened effect: click it to close
+    std::vector<std::unique_ptr<Lane>> lanes;
+    std::vector<std::pair<int, std::unique_ptr<FlipSwitch>>> flips;
+    std::unique_ptr<EffectCard> pop;                // an effect in a band, opened in front of the crossover
+    int popBand = -1;
+    Segmented modeWords { {}, juce::Colours::white }, bandWords { {}, juce::Colours::white };
+    FlatButton snapWord { "Snap" }, alikeWord { "Both sides alike" }, flipWord { "Flip" }, resetWord { "Reset" };
+    FlatButton closeWord { "Close" };
+    void openPop (int band, int effectIndex);
+    void setBandCount (int);
+    std::vector<ArcKnob*> usedKnobs();
+    juce::String laneSignature() const;
+    juce::String lanesFor;
+public:
+    bool popped = false;                            // this card is one opened from a band
+    std::function<void()> onClose;
+    void closePop();
+    bool wantsRoom() const;                         // the splitter, the EQ and the waveshaper: the sound on top folds up to make room
+    EffectCard* popForTests() { return pop.get(); }
+    void openPopForTests (int band, int i) { openPop (band, i); }
+    BandsView& bandsForTests() { return bands; }
+    SplitView& splitForTests() { return splitView; }
+    ShaperView& shaperForTests() { return shaper; }
+    EqView& eqForTests() { return eqView; }
+    Segmented& modeWordsForTests() { return modeWords; }
+private:
+    FxAnim anim;
+    FxWave wave;
+    SplitterGraph splitGraph;
+    Effect* effect() const;
+    void build();
+    void refreshEqControls();
+    Context& ctx;
+    Chain* chain = nullptr;
+    int index = -1;
+    juce::ComboBox modeBox;
+    StepArrow modeBack { -1 }, modeNext { 1 };      // V12: < Tube >: step through the types; a click on the name opens the whole list
+    void stepMode (int by);
+    void placeModes (juce::Rectangle<int>& top, int height);
+    FlatButton onButton { "On" }, editBands { "Edit bands" };
+    std::vector<std::unique_ptr<ArcKnob>> knobs;
+    std::vector<int> knobParam;                     // which of the effect's settings each knob turns
+    std::vector<std::pair<int, std::unique_ptr<FlatButton>>> toggles;   // on / off settings: a word that lights up ("Flip left")
+    void followKnobs();
+    EqGraph eqGraph;
+    std::vector<std::unique_ptr<FlatButton>> bandTabs;
+    juce::ComboBox bandType;
+    FlatButton bandOn { "Band on" };
+};
+
+// A chain and the card of its selected effect, scrolling together.
+class ChainArea final : public juce::Component
+{
+public:
+    ChainArea (Context&, std::function<Chain*()>, juce::Colour, const juce::String& label);
+    void rebuild();
+    void resized() override;
+    void paint (juce::Graphics&) override;
+    ChainView chainView;
+    EffectCard card;
+    void selectEffect (int i);
+private:
+    void layoutContent();
+    juce::String label;
+    juce::Viewport viewport;
+    juce::Component content;
+};
+
+// ---- Sound A (the hit) or Sound B (the body): a big Edison-style waveform, CUT / LEVEL / HIT DETECT knobs ----
+class SoundPanel final : public juce::Component, public juce::FileDragAndDropTarget, public juce::SettableTooltipClient
+{
+    friend class AdvancedStrip;     // (its sliders move these controls)
+public:
+    ArcKnob& keepKnobForTests() { return k1; }
+    ArcKnob& startKnobForTests() { return startKnob; }
+    SoundPanel (Context&, int role, bool blend = false);   // 0 = the hit / A (left), 1 = the body / B (right); blend: the BLEND tab's cards
+    void refresh();
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    MarqueeLabel& nameLabelForTests() { return nameLabel; }
+    Fader& volumeFaderForTests() { return volF; }
+    ArcKnob& widthKnobForTests() { return width; }
+    Fader& releaseFaderForTests() { return fadR; }
+    PolarityButton& polarityForTests() { return polarity; }
+    bool instrument = false;   // the INSTRUMENT tab's card: this sound's envelope on its waveform, its ADSR under it
+    ss::Adsr& envFor (Settings&) const;               // the envelope these knobs and points move (Stitch's or Blend's, by the mode)
+    const ss::Adsr& envFor (const Settings&) const;
+    // the key ("F2"): drag it up / down or scroll on it to move the sound by semitones; double-click or right-click to type
+    bool draggingKey = false;
+    float keyDragStart = 0.0f;
+    float currentSemis() const;   // this sound's shift now (the auto shift while in AUTO, so nothing jumps)
+    void setSemis (float);        // AS LOADED, this sound's semitones
+public:
+    void nudgeKeyForTests (int steps) { setSemis (std::round (currentSemis()) + (float) steps); }
+    bool draggingCard = false;
+    juce::Point<int> dragOffset;
+    void mouseUp (const juce::MouseEvent&) override;
+    bool isInterestedInFileDrag (const juce::StringArray&) override;
+    void filesDropped (const juce::StringArray&, int, int) override;
+    void fileDragEnter (const juce::StringArray&, int, int) override { dragOver = true; repaint(); }
+    void fileDragExit (const juce::StringArray&) override { dragOver = false; repaint(); }
+    void browse();
+    int soundIndex() const;
+    WaveView& waveView() { return wave; }
+private:
+    Context& ctx;
+    const int role;
+    const bool blend;
+    bool dragOver = false;
+    WaveView wave;
+    FlatButton loadButton { "Replace..." }, zoomOut { "-" }, zoomIn { "+" }, autoTag { "AUTO-CUT" };
+    PolarityButton polarity;
+    MarqueeLabel nameLabel;          // night: the file name, right by the icons (a long one slides when hovered)
+    juce::Rectangle<int> nightKey;   // night: where the key sits (fixed: just past where "Set by hand" ends)
+    ArcKnob k1, k2, k3, startKnob, volume, attack, release, sensitivity;
+    ArcKnob envA, envD, envS, envR;   // BLEND: this sound's ADSR
+    // V11, night: the strip over the waveform (the name in its colour, its key and shift, the volume fader, four icons),
+    // the envelope's faders under it on the Instrument tab, one slim row of knobs in Advanced
+    Fader volF, fadA, fadD, fadS, fadR;
+    ArcKnob width;
+    bool overKey = false;
+    juce::AudioBuffer<float> shaped;                 // the sound with its envelope on it (the Instrument tab)
+    void resizedNight();
+    void paintNight (juce::Graphics&);
+    void shapeWave();
+    std::unique_ptr<juce::FileChooser> chooser;
+    juce::Rectangle<int> header, waveBox, dropZone, knobRow;
+    juce::String lastSoundId;
+    std::vector<std::pair<juce::String, juce::Rectangle<int>>> groups;
+    // the hit with this sound's detect settings, worked out once per change (not on every drag step)
+    juce::String hitKey;
+    ss::Analysis hitCache;
+    float autoRelCache = 0.0f;
+    float envLengthMs = 1000.0f;
+    double envStart = 0.0, envSpeed = 1.0;   // where the drawn envelope starts (samples of the file) and the sound's pitch factor
+    const ss::Analysis& hitFor (const ss::Sound&, const ss::Detect&);
+    bool usesHitStart() const { return role == 0 && ! blend; }
+    juce::String keyNote() const;
+    int keyWidth() const;
+    // right-click the key ("F2") to type the note this sound should be: switches to AS LOADED and sets its semitones
+    juce::Rectangle<int> keyRect;
+    std::unique_ptr<juce::TextEditor> keyTyping;
+    void startKeyTyping();
+public:
+    bool setKeyTargetForTests (const juce::String& note);   // as if typed
+private:
+    bool applyKeyTarget (const juce::String& note);   // STITCH, the hit: its start can be moved
+    void updateMarkers();
+    ss::Detect& detect (Settings&) const;
+};
+
+// ---- The combined sound: full width under A and B ----
+class CombinedPanel final : public juce::Component, private juce::Timer
+{
+    friend class AdvancedStrip;     // (its sliders move these controls)
+public:
+    explicit CombinedPanel (Context&);
+    void refresh();
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void layoutCompact();
+    WaveView& waveView() { return wave; }
+    void zoomToSeamForTests()
+    {
+        if (shown == nullptr) return;
+        const double k = shown->info.stitchSample, sr = shown->sampleRate, half = 0.08;
+        wave.setView (juce::jmax (0.0, k - half * sr * 0.8), k + half * sr * 1.2);
+        wave.fitHeight();
+    }
+private:
+    void timerCallback() override;
+    Context& ctx;
+    WaveView wave;
+    FlatButton zoomOut { "-" }, zoomIn { "+" }, zoomSeam { "Zoom to seam" }, fit { "Fit" }, playButton { "Preview" }, loopButton { "Loop" },
+               clearEdits { "Clear edits" }, matchButton { "Auto-match volume" }, alignButton { "Phase align" }, snapButton { "Snap to zero" };
+    Segmented keyMode { { "AUTO", "AS LOADED" }, juce::Colour (0xffe8b15c) };
+    juce::ComboBox keyBox;
+    ArcKnob xfade, balance, output, volA, volB;
+    int infoLeft = -1, infoRight = -1;   // the Simple view: where the info line fits between the header's knobs and the key   // volA / volB: the Simple view keeps every knob in this one row
+    Segmented subFrom { { "A", "A + B", "B" }, juce::Colour (0xffe7eae5) }, midFrom { { "A", "A + B", "B" }, juce::Colour (0xffe7eae5) };
+    MixBar subMix, midMix;
+    juce::Rectangle<int> header, controls;
+    std::shared_ptr<const SoundStitchProcessor::Rendered> shown;
+    std::vector<std::pair<juce::String, juce::Rectangle<int>>> groups;
+    bool zoomedOnce = false;
+    void resizedNight();
+    juce::Rectangle<int> factsLine;   // night: the small facts under the ruler
+};
+
+// ---- The BLEND tab's result: A x B over the whole sound, the ring mod's ADSR drawn on it (drag the points) ----
+class BlendPanel final : public juce::Component, private juce::Timer
+{
+    friend class AdvancedStrip;     // (its sliders move these controls)
+public:
+    explicit BlendPanel (Context&);
+    void refresh();
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    WaveView& waveView() { return wave; }
+private:
+    void timerCallback() override;
+    Context& ctx;
+    WaveView wave;
+    FlatButton zoomOut { "-" }, zoomIn { "+" }, fit { "Fit" }, playButton { "Preview" }, loopButton { "Loop" }, clearEdits { "Clear edits" }, envButton { "Envelope" };
+    bool showEnvelope = false;   // the ring mod envelope's lines on the blended sound: off until asked for (Advanced only)
+    Segmented keyMode { { "AUTO", "AS LOADED" }, juce::Colour (0xffe8b15c) };
+    juce::ComboBox keyBox;
+    Segmented how { { "RING  A x B", "AM", "A x |B|" }, juce::Colour (0xffe8b15c) };
+    ArcKnob attack, decay, sustain, release, mix, tone, output, volA, volB, dryA, dryB;
+    int infoLeft = -1, infoRight = -1;
+    juce::Rectangle<int> header, controls;
+    std::vector<std::pair<juce::String, juce::Rectangle<int>>> groups;
+    std::shared_ptr<const SoundStitchProcessor::Rendered> shown;
+    bool zoomedOnce = false;
+    void resizedNight();
+    juce::Rectangle<int> factsLine;                    // night: the small facts under the ruler
+    void showWave();                                   // the render, or (while Mix / the ADSR / Output move) the instant mix of its parts
+    juce::AudioBuffer<float> preview;
+    bool showingPreview = false;
+public:
+    bool showingPreviewForTests() const noexcept { return showingPreview; }
+    ArcKnob& mixKnobForTests() { return mix; }
+    void showEnvelopeForTests (bool on) { if (showEnvelope != on) envButton.onClick(); }
+};
+
+// ---- V12, Advanced: one strip under the combined sound (his pick: 4) ----
+struct EnvShape;
+class AdvancedStrip final : public juce::Component
+{
+public:
+    AdvancedStrip (Context&, SoundPanel& a, SoundPanel& b, CombinedPanel* stitch, BlendPanel* blended);     // one of the last two
+    ~AdvancedStrip() override;
+    static constexpr int height = 132;
+    void refresh();
+    void choose (int);                                  // 0 Sound A, 1 Sound B, 2 Stitch or Blended
+    int chosenForTests() const { return chosen; }
+    juce::Component* controlForTests (const juce::String& name);
+    juce::Rectangle<int> word (int) const;
+    void settleForTests() { in.jump (1.0f); fade(); }
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+private:
+    struct Dot;
+    struct Mirror { std::unique_ptr<Fader> fader; ArcKnob* knob; int page; };       // a slider that moves one of the cards' own controls
+    void fade();
+    Context& ctx; SoundPanel* cards[2]; CombinedPanel* together; BlendPanel* blend;
+    std::vector<Mirror> sliders; std::vector<std::unique_ptr<Dot>> dots; std::unique_ptr<EnvShape> shape;
+    Fader low { "Low end", [] (double v) { const int b = juce::roundToInt (v * 100.0); return juce::String (100 - b) + " / " + juce::String (b); } }, mids { "Mids", [] (double v) { const int b = juce::roundToInt (v * 100.0); return juce::String (100 - b) + " / " + juce::String (b); } };
+    int chosen = 0, over = -1; Ease in { [this] { fade(); }, 0.2f };
+};
+
+// ---- The INSTRUMENT tab's controls, under the combined sound: the played note's ADSR, Poly / Mono / Legato, glide,
+// 808 slides (overlapping notes slide: in FL Studio, overlap the notes), the pitch bend range, MPE (Ableton: Enable MPE Mode)
+class InstrumentStrip final : public juce::Component
+{
+public:
+    explicit InstrumentStrip (Context&);
+    void refresh();
+    void paint (juce::Graphics&) override;
+    void resized() override;
+private:
+    Context& ctx;
+    ArcKnob ampA, ampD, ampS, ampR, glide, bend, mpeRange;
+    Segmented voices { { "POLY", "MONO", "LEGATO" }, juce::Colour (0xffe8b15c) }, glideMode { { "ALWAYS", "LEGATO ONLY" }, juce::Colour (0xffe8b15c) },
+              mpeSel { { "OFF", "ON" }, juce::Colour (0xffe8b15c) };
+    FlatButton slide { "808 slide" };
+    std::vector<std::pair<juce::String, juce::Rectangle<int>>> groups;
+    // V11, night: faders, and one Off / Slide / MPE choice
+    Fader fA, fD, fS, fR, fGlide, fBend, fMpe;
+    // V12 (his pick 3): Poly / Mono / Legato with their drawings, Glide, the envelope as one small drawing, its four values, MPE, the bend, Cut / Play out, the tuning
+    struct VoicePick; struct EnvDraw; struct MpeButton;
+    std::unique_ptr<VoicePick> voicePick; std::unique_ptr<EnvDraw> envDraw; std::unique_ptr<MpeButton> mpeButton;
+    Segmented after { { "CUT", "PLAY OUT" }, juce::Colour (0xffe8b15c) }, pitch { { "AUTO", "PERCUSSIVE", "AS LOADED" }, juce::Colour (0xffe8b15c) }; juce::ComboBox keyBox;
+public:
+    ~InstrumentStrip() override;
+    Segmented& voicesForTests() { return voices; }
+    Segmented& afterForTests() { return after; }
+    Segmented& pitchForTests() { return pitch; }
+    juce::ComboBox& keyBoxForTests() { return keyBox; }
+    juce::Component& voicePickForTests(); juce::Component& envelopeForTests(); juce::Button& mpeForTests();
+    juce::Point<float> envelopePointForTests (int k) const;
+    Fader& valueForTests (int k) { return *std::array<Fader*, 6> { &fA, &fD, &fS, &fR, &fGlide, &fBend }[(size_t) k]; }
+};
+
+// ---- The Effects tab: the combined sound to listen to, the three chains side by side, the selected effect big below ----
+class EffectsPage final : public juce::Component
+{
+public:
+    explicit EffectsPage (Context&);
+    void refresh();
+    void rebuild();
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void select (int column, int effectIndex);   // tests
+    int effectCount() const;
+    EffectCard& cardForTests() { return card; }
+    ChainView& chainForTests (int c) { return *chains[(size_t) c]; }
+private:
+    void showCard();
+    Context& ctx;
+    WaveView strip;
+    FlatButton playButton { "Preview" };
+    std::array<std::unique_ptr<ChainView>, 3> chains;
+    EffectCard card;
+    juce::Viewport cardView;
+    juce::Component cardHolder;
+    int active = 0;
+    std::array<juce::String, 3> signatures;
+    juce::Rectangle<int> stripBox, cardBox;
+    std::array<juce::Rectangle<int>, 3> columns;
+    std::shared_ptr<const SoundStitchProcessor::Rendered> shown;
+};
+
+// ---- Export ----
+class ExportBar final : public juce::Component
+{
+public:
+    explicit ExportBar (Context&);
+    ~ExportBar() override;
+    void refresh();
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
+    MarqueeLabel& nameLabelForTests() { return nameLabel; }
+private:
+    struct DragTile;
+    struct NameBox final : public juce::TextEditor
+    {
+        std::function<void (bool)> onFocus;
+        void focusGained (FocusChangeType t) override { juce::TextEditor::focusGained (t); if (onFocus) onFocus (true); }
+        void focusLost (FocusChangeType t) override { juce::TextEditor::focusLost (t); if (onFocus) onFocus (false); }
+    };
+    Context& ctx;
+    NameBox name;
+    MarqueeLabel nameLabel;   // night: the name shown in the box when it is not being typed in (a long one slides when hovered)
+    ArcKnob knobL, knobR;     // night: Balance (Stitch) or Mix (Blend), and Output, on the left of the bar
+    bool knobLReady = false;
+    NightButton exportN { "Export", nightui::exportLong };
+    // V11, night: Balance or Mix and Output as faders; how the two are blended; the pitch: Auto / Percussive / As loaded, and the key
+    Fader fadL, fadR;
+    int fadLMode = -1;
+    Segmented how { { "RING  A x B", "AM", "A x |B|" }, juce::Colour (0xffe8b15c) }, pitch { { "AUTO", "PERCUSSIVE", "AS LOADED" }, juce::Colour (0xffe8b15c) };
+    juce::ComboBox keyBox;
+    void resizedNight();
+    juce::ComboBox format;
+    Segmented level { { "SOFT CLIP", "NORMALIZE", "OFF" }, juce::Colour (0xffe8b15c) };
+    FlatButton savePreset { "Save preset" }, saveSound { "Save sound..." }, autoName { "Auto" };
+    std::unique_ptr<DragTile> dragTile;
+public:
+    juce::String autoNameForTests() { autoName.onClick(); return name.getText(); }
+    Fader& leftFaderForTests() { return fadL; }
+    Fader& outputFaderForTests() { return fadR; }
+    Segmented& pitchForTests() { return pitch; }
+    juce::ComboBox& keyBoxForTests() { return keyBox; }
+    juce::String autoNameText() const;
+private:
+    std::unique_ptr<juce::FileChooser> chooser;
+    juce::File renderToFile();
+    void applyFormat();
+};
+
+// ---- Screens laid over the window ----
+class Overlay : public juce::Component
+{
+public:
+    Overlay();
+    std::function<void()> onClose;
+    void paint (juce::Graphics&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    juce::Rectangle<int> box() const;
+protected:
+    FlatButton done { "Done" };
+    juce::String title;
+    juce::Colour colour { 0xffe7eae5 };
+};
+
+class SplitterOverlay final : public Overlay
+{
+public:
+    SplitterOverlay (Context&, Chain*, int index, const juce::String& title, juce::Colour);
+    ~SplitterOverlay() override;
+    void paint (juce::Graphics&) override;
+    void resized() override;
+private:
+    struct Lane;
+    SplitterEffect* splitter() const;
+    void rebuild();
+    Context& ctx;
+    Chain* chain;
+    int index;
+    Segmented bands { { "2  Low / High", "3  Low / Mid / High" }, juce::Colour (0xffe7eae5) };
+    FlatButton spectrumButton { "See spectrum" }, slope { "24 dB/oct" };
+    SplitterGraph graph;
+    struct Strip;
+    std::unique_ptr<Strip> strip;
+    std::vector<std::unique_ptr<Lane>> lanes;
+    bool spectrum = false;
+};
+
+class TrimOverlay final : public Overlay, private juce::Timer
+{
+public:
+    explicit TrimOverlay (Context&);
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void refresh();
+private:
+    void timerCallback() override;
+    Context& ctx;
+    WaveView hitWave, bodyWave, seamWave;
+    FlatButton hitIn { "+" }, hitOut { "-" }, bodyIn { "+" }, bodyOut { "-" }, resetHit { "Reset to auto-cut" }, resetBody { "Reset to auto-cut" },
+               snap { "Snap to zero crossing" };
+    std::shared_ptr<const SoundStitchProcessor::Rendered> shown;
+    void setupMarkers();
+};
+
+juce::String signedNameForTests (const juce::String& exportName);   // the name an export gets (signature rules)
+juce::File uniqueFileForTests (const juce::File& folder, const juce::String& name);   // _2, _3 ... when the name is taken
+
+// V12: the settings as a box in front of the plug-in (his pick: 3 and 5 together): the three sounds as waves, one colour editor for the
+// one that is chosen, "Additional colours" for the rest of the page, presets, and the options in three columns
+juce::File saveFolder(); juce::String signedName (juce::String); void applyExportFormat (SoundStitchProcessor&, int formatId); int exportFormatId (const SoundStitchProcessor&); extern const char* const exportFormatNames[6];
+int newSounds();          // 0 tune to the key, 1 as loaded, 2 percussive
+class SettingsOverlay final : public Overlay, public juce::SettableTooltipClient, private juce::Timer
+{
+public:
+    SettingsOverlay (Context&, std::function<void (float)> setScale);
+    ~SettingsOverlay() override;
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
+    juce::String getTooltip() override;
+    juce::Rectangle<int> spotForTests (const juce::String& id) const;      // where something that can be clicked is
+    juce::StringArray spotsForTests() const;
+    juce::Rectangle<float> frame() const;                                   // the box itself
+    std::function<void (juce::PopupMenu, juce::Rectangle<int>, std::function<void (int)>)> menuForTests;
+private:
+    struct Spot { juce::String id; juce::Rectangle<float> r; std::function<void()> click; juce::String tip; };
+    struct Word { juce::String text; juce::Rectangle<float> r; float size; int style; int spot; juce::Justification just { juce::Justification::centredLeft }; };   // style: 0 a name, 1 a choice, 2 chosen, 3 a value, 4 a tool, 5 the title, 6 a small name that is chosen
+    void layout();
+    void paintBlock (juce::Graphics&, int, juce::Rectangle<float>, bool chosen, bool over);
+    void colourChanged (bool finished);
+    juce::Colour chosenColour() const;
+    void setChosen (juce::Colour, bool finished);
+    void choose (int);
+    void timerCallback() override;
+    int spotAt (juce::Point<float>) const;
+    void menu (juce::StringArray items, int ticked, juce::Rectangle<float> under, std::function<void (int)>);
+    void savePreset();
+    void typeHex();
+    Context& ctx;
+    std::function<void (float)> setScale;
+    std::vector<Spot> spots; std::vector<Word> words;
+    std::vector<std::pair<juce::Rectangle<float>, int>> blocks;             // the pictures you pick a colour with
+    std::array<juce::Rectangle<float>, 3> bars;                             // colour, strength, brightness
+    struct Arrow { juce::Rectangle<float> r; float dir; int spot; }; std::vector<Arrow> arrows;
+    juce::Rectangle<float> dice, undoAt; int diceSpot = -1, undoSpot = -1;
+    bool more = false; int chosenSound = 0, chosenRest = 0; float hsv[3] {};
+    int hot = -1, held = -1; double spinFrom = -10.0; bool dirty = false; int since = 0;
+    SoundColours soundsBefore; NightColours nightBefore; juce::String presetBefore;
+    juce::TextEditor signature; std::unique_ptr<juce::TextEditor> hex; std::unique_ptr<juce::FileChooser> chooser;
+    std::array<juce::Path, 3> shapes; juce::String shapesOf;
+};
+}

@@ -58,7 +58,7 @@ public:
     juce::Button& getGenerateButton() noexcept { return generator.getGenerateButton(); }
     juce::Slider& getChaosSlider() noexcept { return generator.getChaosSlider(); }
     // The preset palette (see ShapePanel).
-    static constexpr int paletteSize = ShapePanel::browserPageSize;   // 0.16.1: the browser under the grid, 10 a page
+    static constexpr int paletteSize = 14;   // 0.23.0: the browser under the grid, 7 across, 14 a page
     static constexpr int userFolder = ShapePanel::userFolder;
     void setPaletteCategory (int category) { shapes.setPaletteCategory (category); }
     int getPaletteCategory() const noexcept { return shapes.getPaletteCategory(); }
@@ -124,6 +124,7 @@ public:
     bool isEdgeNowShowing() const;
     juce::Rectangle<int> getEdgeNowBounds() const;
     juce::Rectangle<int> getRoutingArea() const noexcept { return routingArea; }
+    GenerateDrawer& getRoutingDrawer() noexcept { return routingDrawer; }
 
 private:
     void updateSlopeButton();
@@ -154,6 +155,41 @@ private:
     juce::SharedResourcePointer<TriadSettings> settings;
     ShapePanel shapes;
     GeneratorPanel generator;
+    GenerateDrawer drawer;   // (0.23.0 mock-up)
+    // (0.23.0 mock-up, Thomas: "take the routing and the trigger and do the same kind of ... drop in and drop out menus"):
+    // TRIGGER and ROUTING in a drawer from an icon at the top right; BAND NOW larger in the room that leaves.
+    struct Holder final : public juce::Component
+    {
+        std::function<void (juce::Graphics&)> onPaint;
+        void paint (juce::Graphics& g) override { if (onPaint) onPaint (g); }
+    };
+    Holder routingHolder;
+    GenerateDrawer routingDrawer;
+    // (mock-up) the band and the LFO as two drop-downs in one quiet row, in place of the chips and the cards.
+    struct Chooser final : public juce::Button
+    {
+        Chooser() : juce::Button ({}) {}
+        juce::String name, detail;
+        juce::Colour colour;
+        bool light = false, showLight = false;
+        std::function<void()> onLight, onMenu;   // a click on the light: on / off; a right-click: the LFO's menu
+        void paintButton (juce::Graphics&, bool over, bool down) override;
+        void mouseDown (const juce::MouseEvent& e) override
+        {
+            handled = (e.mods.isPopupMenu() && onMenu) || (showLight && onLight && e.x < 26);
+            if (! handled) { juce::Button::mouseDown (e); return; }
+            auto call = e.mods.isPopupMenu() ? onMenu : onLight;
+            juce::MessageManager::callAsync ([call] { if (call) call(); });
+        }
+        void mouseDrag (const juce::MouseEvent& e) override { if (! handled) juce::Button::mouseDrag (e); }
+        void mouseUp (const juce::MouseEvent& e) override { if (! handled) juce::Button::mouseUp (e); }
+        bool handled = false;
+    };
+    Chooser bandChooser, lfoChooser;
+    void showBandChooserMenu();
+    void showLfoChooserMenu();
+    bool drawers() const noexcept { return GenerateDrawer::enabled; }
+    void paintRouting (juce::Graphics&, juce::Rectangle<int> area);
     std::vector<std::unique_ptr<triad::ui::RouteRow>> routeRows;
     juce::TextButton addRouteButton { "+ ROUTE TO..." }, removeLfoButton { "REMOVE LFO" }, learnButton { "LEARN" };
     juce::Viewport routeView;      // the ROUTING cards, scrolling (0.16.1)

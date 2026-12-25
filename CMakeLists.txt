@@ -1,15 +1,16 @@
 cmake_minimum_required(VERSION 3.22)
 # Windows: the C++ runtime is built into each plug-in, so it loads on PCs without the Visual C++ Redistributable.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-project(Triad VERSION 0.22.0 LANGUAGES C CXX)
-# Installed as "Triad v22.vst3" / "Triad v22.component"; the plug-in IDs are unchanged from Triad 0.1,
-# so projects made with the earlier "Triad", "Triad v2" ... "Triad v21" open with Triad v22.
+project(Triad VERSION 0.23.0 LANGUAGES C CXX)
+# Installed as "Triad v23.vst3" / "Triad v23.component"; the plug-in IDs are unchanged from Triad 0.1,
+# so projects made with the earlier "Triad", "Triad v2" ... "Triad v22" open with Triad v23.
 # Each new release gets the next name (v9, v10, ...) and replaces the earlier ones when installed.
-set(TRIAD_PRODUCT_NAME "Triad v22")
+set(TRIAD_PRODUCT_NAME "Triad v23")
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 option(TRIAD_BUILD_TESTS "Build integration tests and a test effect" ON)
 option(TRIAD_BUILD_STANDALONE "Also build a standalone app (development only, not shipped)" OFF)
+option(TRIAD_BUILD_MOCKUPS "Mock-up renderer: pictures of the window drawn by Triad's own code (development only)" OFF)
 option(TRIAD_SIZE_OPTIMISED "Optimise framework/UI code for size (audio path stays -O3) and use LTO" ON)
 set(JUCE_SOURCE_DIR "" CACHE PATH "Existing JUCE 8.0.12 checkout (optional)")
 if(JUCE_SOURCE_DIR)
@@ -50,6 +51,26 @@ target_compile_definitions(Triad PUBLIC
 # Only the JUCE modules the plugin uses: plugin hosting + UI. No juce_audio_utils / juce_dsp
 # (they add audio-device I/O and the FLAC/Ogg/WAV/AIFF codecs, none of which Triad needs).
 target_link_libraries(Triad PRIVATE juce::juce_audio_processors PUBLIC juce::juce_recommended_warning_flags)
+# Sound Stitch's look (Source/Stitch/StitchBridge.h): its own knobs, faders, menus, colours and type, compiled from
+# SoundStitch/Source as they are, not copied. Its copy of Triad's Look / Theme / Settings is Triad's own files here.
+set(TRIAD_SS "${CMAKE_CURRENT_SOURCE_DIR}/SoundStitch")
+set(TRIAD_STITCH_SOURCES "${TRIAD_SS}/Source/Ui.cpp" "${TRIAD_SS}/Source/Caps.cpp" "${TRIAD_SS}/Source/NightIcons.cpp"
+    "${TRIAD_SS}/Source/Effects.cpp" "${TRIAD_SS}/Source/Verb.cpp" "${TRIAD_SS}/Source/Filters.cpp" "${TRIAD_SS}/Source/Engine.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/StitchBridge.cpp")
+set_source_files_properties(${TRIAD_STITCH_SOURCES} PROPERTIES INCLUDE_DIRECTORIES "${TRIAD_SS}/Source;${TRIAD_SS}/Source/Triad")
+juce_add_binary_data(TriadStitchFonts SOURCES
+    "${TRIAD_SS}/Resources/Fonts/Inter-Light.otf" "${TRIAD_SS}/Resources/Fonts/Inter-Regular.otf"
+    "${TRIAD_SS}/Resources/Fonts/Inter-Medium.otf" "${TRIAD_SS}/Resources/Fonts/Inter-SemiBold.otf"
+    "${TRIAD_SS}/Resources/Fonts/FiraSans-Regular.ttf" "${TRIAD_SS}/Resources/Fonts/FiraSans-Medium.ttf" "${TRIAD_SS}/Resources/Fonts/FiraSans-Bold.ttf"
+    "${TRIAD_SS}/Resources/Fonts/AnonymousPro-Regular.ttf" "${TRIAD_SS}/Resources/Fonts/AnonymousPro-Bold.ttf"
+    "${TRIAD_SS}/Resources/Fonts/Poppins-Light.ttf" "${TRIAD_SS}/Resources/Fonts/Poppins-Regular.ttf"
+    "${TRIAD_SS}/Resources/Fonts/Poppins-Medium.ttf" "${TRIAD_SS}/Resources/Fonts/Poppins-Bold.ttf")
+set_target_properties(TriadStitchFonts PROPERTIES POSITION_INDEPENDENT_CODE ON)
+function(triad_add_stitch target)
+    target_sources(${target} PRIVATE ${TRIAD_STITCH_SOURCES} "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/StitchWidgets.cpp")
+    target_link_libraries(${target} PRIVATE TriadStitchFonts juce::juce_gui_extra juce::juce_audio_formats juce::juce_dsp)
+endfunction()
+triad_add_stitch(Triad)
 if(TRIAD_BUILD_STANDALONE)
     target_link_libraries(Triad PRIVATE juce::juce_audio_utils)
 endif()
@@ -72,6 +93,7 @@ juce_add_plugin(TriadTime
     COPY_PLUGIN_AFTER_BUILD FALSE VST3_CATEGORIES Fx)
 target_sources(TriadTime PRIVATE Source/TriadTime.cpp Source/ShapePanel.cpp Source/Look.cpp Source/Modulation.cpp
     Source/Generator.cpp Source/ShapeLibrary.cpp Source/Settings.cpp Source/Theme.cpp)
+triad_add_stitch(TriadTime)   # Sound Stitch's look (Triad Time's window has it)
 target_compile_definitions(TriadTime PUBLIC
     JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_PLUGINHOST_VST3=0 JUCE_PLUGINHOST_AU=0 JUCE_PLUGINHOST_VST=0
     JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0 TRIAD_TIME_PLUGIN=1
@@ -88,6 +110,7 @@ juce_add_plugin(TriadSplit
     COPY_PLUGIN_AFTER_BUILD FALSE VST3_CATEGORIES Fx Tools)
 target_sources(TriadSplit PRIVATE Source/TriadSplit.cpp Source/SplitLink.cpp Source/CrossoverDisplay.cpp Source/Look.cpp
     Source/Settings.cpp Source/Theme.cpp)
+triad_add_stitch(TriadSplit)   # the frequency panel is Triad's (in Triad Split it keeps its look until Bands' turn)
 if(APPLE)
     target_sources(TriadSplit PRIVATE Source/SplitLinkMac.mm)
 endif()
@@ -204,4 +227,15 @@ if(TRIAD_BUILD_TESTS)
         target_link_options(TriadTests PRIVATE "/STACK:67108864")
         target_link_options(TriadStress PRIVATE "/STACK:67108864")
     endif()
+endif()
+if(TRIAD_BUILD_MOCKUPS)
+    # Tests/Mockups.cpp: the window in the states a mock-up needs, saved as pictures (Linux or Mac, no DAW).
+    juce_add_console_app(TriadMockups PRODUCT_NAME "Triad Mockups")
+    target_sources(TriadMockups PRIVATE Tests/Mockups.cpp)
+    if(UNIX AND NOT APPLE)   # the films' mouse: the X pointer, through XTest
+        target_sources(TriadMockups PRIVATE Tests/MockPointer.cpp)
+        target_link_libraries(TriadMockups PRIVATE X11 Xtst)
+    endif()
+    target_compile_definitions(TriadMockups PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1)
+    target_link_libraries(TriadMockups PRIVATE Triad juce::juce_audio_utils)
 endif()

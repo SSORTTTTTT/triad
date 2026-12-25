@@ -1,4 +1,6 @@
 #include "CrossoverDisplay.h"
+#include "Stitch/StitchWidgets.h"
+#include <optional>
 #include "Look.h"
 
 using namespace triad::ui;
@@ -64,6 +66,9 @@ juce::Component* CrossoverDisplay::getHandle (int index) const
 juce::Rectangle<float> CrossoverDisplay::plotBounds() const
 {
     // Design: a lane under the spectrum for how far LFOs move the dividers (laneHeight), then the frequencies.
+    // (Mock-up) the picture the whole width and from the top: the words inside it, the meters under it.
+    const bool wide = splitterLook();
+    if (wide) return { 20.0f, 12.0f, juce::jmax (1.0f, (float) getWidth() - 40.0f), juce::jmax (1.0f, (float) getHeight() - 74.0f - laneHeight()) };
     return { 20.0f, 38.0f, juce::jmax (1.0f, (float) getWidth() - 40.0f - meterWidth), juce::jmax (1.0f, (float) getHeight() - 70.0f - laneHeight()) };
 }
 float CrossoverDisplay::xForFrequency (float frequency) const
@@ -203,8 +208,22 @@ void CrossoverDisplay::addAllDividerItems (juce::PopupMenu& menu, int idBase)
     addItemWithRight (menu, idBase + triad::CrossoverFilter::defaultOrder, "Default", triad::slopeText (triad::CrossoverFilter::defaultOrder));
     addItemWithRight (menu, idBase + triad::CrossoverFilter::minOrder, "Soft", triad::slopeText (triad::CrossoverFilter::minOrder));
 }
-void CrossoverDisplay::setChainState (juce::TextButton& button, const juce::String& name, bool shown, int effects)
+void CrossoverDisplay::applyStitchLook()
 {
+    for (auto* b : { &addButton, &preButton, &postButton, &liveButton }) b->setLookAndFeel (&triad::stitch::words());
+    addButton.setButtonText ("+ Band");
+    liveButton.setButtonText ("Live");
+    preButton.setColour (juce::TextButton::buttonOnColourId, bandColour (10));
+    postButton.setColour (juce::TextButton::buttonOnColourId, bandColour (11));
+    liveButton.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffe8705c));
+    setPreState (preButton.getToggleState(), 0);
+    setPostState (postButton.getToggleState(), 0);
+    resized();
+    repaint();
+}
+void CrossoverDisplay::setChainState (juce::TextButton& button, const juce::String& upper, bool shown, int effects)
+{
+    const auto name = triad::stitch::enabled() ? upper.substring (0, 1) + upper.substring (1).toLowerCase() : upper;   // Pre, Post
     const auto text = effects > 0 ? name + " " + juce::String (effects) : name;
     if (button.getButtonText() != text) button.setButtonText (text);
     button.setToggleState (shown, juce::dontSendNotification);
@@ -258,6 +277,20 @@ void CrossoverDisplay::paintSlopeReadouts (juce::Graphics& g)
         const auto r = readoutBoundsFor (i, taken);
         taken.push_back (r);
         const bool active = activeSlope == i || (i < (int) handles.size() && handles[(size_t) i]->isMouseOverOrDragging());
+        if (triad::stitch::enabled())
+        {
+            // The word alone (no box): quiet, in the band's colour while its divider is under the mouse.
+            g.setColour (active ? bandColour (i) : triad::stitch::quiet (0.62f));
+            g.setFont (stitch::body (11.0f, active));
+            const int order = host.getCrossoverSlope (i);
+            g.drawText (r.getWidth() < 60.0f ? juce::String (triad::CrossoverFilter::dbPerOctave (order)) : triad::slopeText (order),
+                        r.withTrimmedRight (12.0f), juce::Justification::centred, false);
+            juce::Path chevron;
+            const float cx = r.getRight() - 9.0f, cy = r.getCentreY();
+            chevron.startNewSubPath (cx - 3.0f, cy - 1.5f); chevron.lineTo (cx, cy + 1.5f); chevron.lineTo (cx + 3.0f, cy - 1.5f);
+            g.strokePath (chevron, juce::PathStrokeType (1.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            continue;
+        }
         g.setColour (currentPalette.pill.withAlpha (0.91f)); g.fillRoundedRectangle (r, 4.0f);
         if (active) { g.setColour (bandColour (i).withAlpha (0.8f)); g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 1.0f); }
         g.setColour (active ? bandColour (i) : currentPalette.text.interpolatedWith (currentPalette.softText, 0.35f));
@@ -412,6 +445,15 @@ void CrossoverDisplay::paintBandCurves (juce::Graphics& g)
             // Not heard (muted, or another band soloed): its colour drops out, a faint grey outline stays.
             g.setColour (currentPalette.gridLines.withAlpha (0.10f));
             g.strokePath (curveLines[(size_t) b], juce::PathStrokeType (1.0f, juce::PathStrokeType::curved));
+            continue;
+        }
+        if (splitterLook())
+        {
+            // Sound Stitch's splitter: a faint fill and a thin outline in the band's colour.
+            g.setColour (pictureColour (b).withAlpha (joined ? 0.22f : dimmed ? 0.05f : 0.12f));
+            g.fillPath (curveFills[(size_t) b]);
+            g.setColour (pictureColour (b).withAlpha (joined ? 0.8f : dimmed ? 0.2f : 0.55f));
+            g.strokePath (curveLines[(size_t) b], juce::PathStrokeType (1.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
             continue;
         }
         g.setColour (bandColour (b).withAlpha (joined ? 0.3f : dimmed ? 0.07f : 0.17f));
@@ -681,7 +723,7 @@ void CrossoverDisplay::setMeters (float input, float output, float cpu, double d
 }
 void CrossoverDisplay::setLatency (int latency, double sampleRate, const juce::String& breakdown)
 {
-    if (latency != latencySamples || ! juce::exactlyEqual (sampleRate, latencyRate)) repaint (getWidth() - (int) meterWidth - 24, 0, (int) meterWidth + 24, getHeight());
+    if (latency != latencySamples || ! juce::exactlyEqual (sampleRate, latencyRate)) repaint();
     latencySamples = latency;
     latencyRate = sampleRate > 0.0 ? sampleRate : 48000.0;
     const auto name = host.getProductName();
@@ -694,8 +736,101 @@ juce::String CrossoverDisplay::getLatencyText() const
     const double ms = 1000.0 * latencySamples / latencyRate;
     return latencySamples == 0 ? juce::String ("0 ms") : triad::ui::formatMs (ms);
 }
+juce::Rectangle<float> CrossoverDisplay::pictureBox() const
+{
+    const auto plot = plotBounds();
+    return { plot.getX() - 10.0f, plot.getY() - 6.0f, plot.getWidth() + 20.0f, plot.getHeight() + laneHeight() + 12.0f };
+}
+// Sound Stitch's look: each meter a thin line of light, its name and value quiet words; no boxes, no dividing line.
+void CrossoverDisplay::paintStitchMeters (juce::Graphics& g)
+{
+    const auto plot = plotBounds();
+    const float top = plot.getY() + 8.0f, bottom = plot.getBottom();
+    const float x0 = (float) getWidth() - 18.0f - meterWidth + 14.0f;
+    auto yFor = [&] (float gain)
+    {
+        const float db = juce::jlimit (-60.0f, 6.0f, juce::Decibels::gainToDecibels (gain, -60.0f));
+        return bottom - (bottom - top) * (db + 60.0f) / 66.0f;
+    };
+    const auto red = juce::Colour (0xffe8705c), amber = juce::Colour (0xffe8b35c), green = juce::Colour (0xff9bd85c);
+    auto slot = [&] (float x) { const auto r = juce::Rectangle<float> (x - 1.5f, top, 3.0f, bottom - top); g.setColour (stitch::gridInk().withAlpha (0.10f)); g.fillRoundedRectangle (r, 1.5f); return r; };
+    auto label = [&] (float x, const juce::String& name, const juce::String& value, juce::Colour valueColour)
+    {
+        g.setColour (triad::stitch::quiet (0.45f)); g.setFont (stitch::body (10.0f));
+        g.drawText (name, juce::Rectangle<float> (x - 16.0f, top - 20.0f, 32.0f, 14.0f), juce::Justification::centred, false);
+        g.setColour (valueColour); g.setFont (stitch::body (9.5f));
+        g.drawText (value, juce::Rectangle<float> (x - 18.0f, bottom + 8.0f, 36.0f, 14.0f), juce::Justification::centred, false);
+    };
+    const char* names[] { "In", "Out" };
+    const Meter* meters[] { &inputMeter, &outputMeter };
+    for (int i = 0; i < 2; ++i)
+    {
+        const float x = x0 + (float) i * 26.0f;
+        const auto bar = slot (x);
+        const auto& m = *meters[i];
+        if (m.level > 0.001f)
+        {
+            g.setGradientFill (juce::ColourGradient (triad::stitch::quiet (0.35f), 0.0f, bottom, triad::stitch::quiet (0.95f), 0.0f, yFor (1.0f), false));
+            g.fillRoundedRectangle (bar.withTop (yFor (juce::jmin (m.level, 1.0f))), 1.5f);
+            if (m.level > 1.0f) { g.setColour (red); g.fillRoundedRectangle (bar.withTop (yFor (m.level)).withBottom (yFor (1.0f)), 1.5f); }
+        }
+        if (m.hold > 0.001f) { g.setColour (m.hold > 1.0f ? red : triad::stitch::quiet (0.95f)); g.fillRect (x - 3.0f, yFor (m.hold) - 0.75f, 6.0f, 1.5f); }
+        label (x, names[i], m.hold < 1.0e-4f ? juce::String ("-inf") : juce::String (juce::Decibels::gainToDecibels (m.hold), 1), triad::stitch::quiet (0.45f));
+    }
+    // Latency: nothing lit at zero (safe to record through), amber, red above 10 ms; CPU: the share of each buffer.
+    const double ms = 1000.0 * latencySamples / latencyRate;
+    const auto latColour = latencySamples == 0 ? green : ms > 10.0 ? red : amber;
+    {
+        const float x = x0 + 56.0f;
+        const auto bar = slot (x);
+        if (latencySamples > 0)
+        {
+            const float f = std::sqrt ((float) juce::jmin (1.0, ms / 20.0));
+            g.setColour (latColour); g.fillRoundedRectangle (bar.withTop (bottom - (bottom - top) * juce::jmax (0.04f, f)), 1.5f);
+        }
+        label (x, "Lat", latencySamples == 0 ? juce::String ("0 ms") : triad::ui::formatMs (ms), latencySamples == 0 ? triad::stitch::quiet (0.45f) : latColour);
+    }
+    {
+        const float x = x0 + 84.0f;
+        const auto bar = slot (x);
+        const float load = juce::jlimit (0.0f, 1.0f, cpuShown);
+        if (load > 0.002f) { g.setColour (load < 0.5f ? triad::stitch::quiet (0.8f) : load < 0.8f ? amber : red); g.fillRoundedRectangle (bar.withTop (bottom - (bottom - top) * juce::jmax (0.02f, load)), 1.5f); }
+        label (x, "CPU", juce::String (juce::roundToInt (cpuShown * 100.0f)) + "%", triad::stitch::quiet (0.45f));
+    }
+}
+juce::Rectangle<float> CrossoverDisplay::wideMeterRow() const
+{
+    // Under the picture on the right (Thomas: "put it somewhere underneath on the right ... visually a little bit larger").
+    return { (float) getWidth() - 20.0f - 380.0f, (float) getHeight() - 29.0f, 380.0f, 24.0f };
+}
+void CrossoverDisplay::paintWideMeters (juce::Graphics& g)
+{
+    // Numbers only (Thomas: "we can just say in is -2 and then out is this number"): In, Out (the peak held), Lat, CPU.
+    const auto red = juce::Colour (0xffe8705c), amber = juce::Colour (0xffe8b35c);
+    struct Item { juce::String name, value; juce::Colour colour; };
+    auto peak = [] (const Meter& m) { return m.hold < 1.0e-4f ? juce::String ("-inf") : juce::String (juce::Decibels::gainToDecibels (m.hold), 1); };
+    const double ms = 1000.0 * latencySamples / latencyRate;
+    const Item items[] {
+        { "In", peak (inputMeter), inputMeter.hold > 1.0f ? red : triad::stitch::quiet (0.85f) },
+        { "Out", peak (outputMeter), outputMeter.hold > 1.0f ? red : triad::stitch::quiet (0.85f) },
+        { "Lat", latencySamples == 0 ? juce::String ("0 ms") : triad::ui::formatMs (ms), latencySamples == 0 ? triad::stitch::quiet (0.85f) : ms > 10.0 ? red : amber },
+        { "CPU", juce::String (juce::roundToInt (cpuShown * 100.0f)) + "%", cpuShown < 0.5f ? triad::stitch::quiet (0.85f) : cpuShown < 0.8f ? amber : red } };
+    auto row = wideMeterRow();
+    const auto nameFont = stitch::body (12.5f), valueFont = stitch::body (13.5f, true);
+    for (const auto& item : items)
+    {
+        auto cell = row.removeFromLeft (row.getWidth() / (float) (&items[3] - &item + 1));
+        const float nameWidth = juce::GlyphArrangement::getStringWidth (nameFont, item.name) + 8.0f;
+        g.setColour (triad::stitch::quiet (0.45f)); g.setFont (nameFont);
+        g.drawText (item.name, cell.removeFromLeft (nameWidth), juce::Justification::centredLeft, false);
+        g.setColour (item.colour); g.setFont (valueFont);
+        g.drawText (item.value, cell, juce::Justification::centredLeft, false);
+    }
+}
 void CrossoverDisplay::paintMeters (juce::Graphics& g)
 {
+    if (splitterLook()) { paintWideMeters (g); return; }
+    if (triad::stitch::enabled()) { paintStitchMeters (g); return; }
     const auto plot = plotBounds();
     const float top = plot.getY() + 8.0f, bottom = plot.getBottom();
     const float x0 = (float) getWidth() - 18.0f - meterWidth + 12.0f;
@@ -822,11 +957,29 @@ void CrossoverDisplay::resized()
     addButton.setBounds (getWidth() - 96 - (int) meterWidth, 7, 78, 24);
     postButton.setBounds (addButton.getX() - 70, 7, 64, 24);
     preButton.setBounds (postButton.getX() - 64, 7, 58, 24);
+    if (triad::stitch::enabled())   // words, close together over the picture's right end
+    {
+        const auto plot = plotBounds();
+        addButton.setBounds ((int) plot.getRight() - 64, 4, 64, 26);
+        postButton.setBounds (addButton.getX() - 52, 4, 50, 26);
+        preButton.setBounds (postButton.getX() - 46, 4, 44, 26);
+    }
     {
         const int x0 = getWidth() - 18 - (int) meterWidth + 12;
         liveButton.setBounds (x0 + 50, 6, 52, 20);
         const auto plot = plotBounds();
         meterTip.setBounds (x0 + 46, (int) plot.getY() - 12, 56, (int) plot.getHeight() + 40);
+    }
+    if (splitterLook())
+    {
+        // The picture the whole width; the words inside it, top right under the bands' names; the meters in a row under it.
+        // (Thomas, 25 Dec: Pre / Post / + Band / Live under the picture on the left; In, Out, Lat and CPU as numbers on the right.)
+        const int y = getHeight() - 30;
+        preButton.setBounds (14, y, 44, 26);
+        postButton.setBounds (preButton.getRight() + 6, y, 50, 26);
+        addButton.setBounds (postButton.getRight() + 8, y, 64, 26);
+        liveButton.setBounds (addButton.getRight() + 10, y, 44, 26);
+        meterTip.setBounds (wideMeterRow().toNearestInt());
     }
     cuts = host.effectiveCrossovers();
     sweeps.clear();
@@ -836,7 +989,8 @@ void CrossoverDisplay::resized()
     for (size_t i = 0; i < handles.size() && i < cuts.size(); ++i)
     {
         const auto f = cuts[i];
-        handles[i]->setBounds (juce::roundToInt (xForFrequency (f)) - 12, juce::roundToInt (plot.getY()), 24, juce::roundToInt (plot.getHeight()) + 10);
+        const int half = triad::stitch::enabled() ? 20 : 12;   // Sound Stitch's fader cap is wider than the old dot
+        handles[i]->setBounds (juce::roundToInt (xForFrequency (f)) - half, juce::roundToInt (plot.getY()), 2 * half, juce::roundToInt (plot.getHeight()) + 10);
         handles[i]->setDescription ("Crossover " + juce::String ((int) i + 1) + ": " + formatHz (f) + ", slope "
                                     + triad::slopeText (host.getCrossoverSlope ((int) i))
                                     + ". Drag left or right; left/right arrows adjust (Shift: finer). Drag the upper dot, or up/down arrows, for the slope.");
@@ -855,7 +1009,7 @@ void CrossoverDisplay::frame (double time)
     if (onFrame) onFrame (dt);
     updateSpectrum (dt);
     repaint (plotBounds().withHeight (plotBounds().getHeight() + laneHeight()).toNearestInt().expanded (2));   // the lane's dots move too
-    repaint (getWidth() - (int) meterWidth - 24, 0, (int) meterWidth + 24, getHeight());
+    if (splitterLook()) repaint (wideMeterRow().toNearestInt().expanded (4)); else repaint (getWidth() - (int) meterWidth - 24, 0, (int) meterWidth + 24, getHeight());
 }
 void CrossoverDisplay::updateSpectrum (double dt)
 {
@@ -869,6 +1023,32 @@ void CrossoverDisplay::updateSpectrum (double dt)
     {
         for (size_t i = 0; i < (size_t) fftSize; ++i) bins[i] = { samples[i] * window[i], 0.0f };
         triad::fft (bins);
+        if (splitterLook())
+        {
+            // Sound Stitch's feed (FxViews.cpp, SpectrumFeed::at): each point the loudest bin in its stretch, in dB with
+            // a 2.7 dB/octave tilt, over 66 dB; then smoothed across twice.
+            for (int i = 0; i < feedPoints; ++i)
+            {
+                const double f0 = 20.0 * std::pow (1000.0, (i - 0.5) / (feedPoints - 1)), f1 = 20.0 * std::pow (1000.0, (i + 0.5) / (feedPoints - 1));
+                const double x0 = f0 / binHz, x1 = f1 / binHz;
+                float v = 0.0f;
+                if (x1 - x0 < 1.5)
+                {
+                    const double x = juce::jlimit (1.0, (double) levels.size() - 2.0, (x0 + x1) * 0.5);
+                    const int k = (int) x;
+                    const float a0 = std::abs (bins[(size_t) k]), a1 = std::abs (bins[(size_t) k + 1]);
+                    v = a0 + (a1 - a0) * (float) (x - k);
+                }
+                else for (int k = juce::jmax (1, (int) x0); k <= (int) x1 && k < (int) levels.size(); ++k) v = juce::jmax (v, std::abs (bins[(size_t) k]));
+                const double amplitude = v * 2.0 / windowSum;
+                feedTarget[(size_t) i] = (float) juce::jlimit (0.0, 1.0, (20.0 * std::log10 (amplitude + 1.0e-6) + 2.7 * std::log2 ((f0 + 1.0) / 1000.0) + 66.0) / 66.0);
+            }
+            for (int pass = 0; pass < 2; ++pass)
+            {
+                const auto w = feedTarget;
+                for (size_t i = 1; i + 1 < feedTarget.size(); ++i) feedTarget[i] = (w[i - 1] + 2.0f * w[i] + w[i + 1]) * 0.25f;
+            }
+        }
         for (size_t k = 1; k < levels.size(); ++k)
         {
             const auto magnitude = std::abs (bins[k]) * 2.0f / windowSum;
@@ -892,6 +1072,8 @@ void CrossoverDisplay::updateSpectrum (double dt)
     };
     spectrumLine.clear();
     spectrumFill.clear();
+    spectrumXs.clear();
+    spectrumLevels.clear();
     spectrumVisible = false;
     spectrumFill.startNewSubPath (plot.getX(), plot.getBottom());
     for (float x = plot.getX(); x <= plot.getRight() + 0.5f; x += 2.0f)
@@ -905,12 +1087,39 @@ void CrossoverDisplay::updateSpectrum (double dt)
             for (auto k = (size_t) juce::jmax (1.0f, k0); k <= (size_t) k1 && k < levels.size(); ++k) db = juce::jmax (db, levels[k]);
         }
         spectrumVisible |= db > floorDb + 3.0f;
+        spectrumXs.push_back (x);
+        spectrumLevels.push_back (juce::jlimit (0.0f, 1.0f, (db + 70.0f) / 62.0f));   // (splitter style: -70 to -8 dB, taller)
         const auto y = yFor (db);
         if (spectrumLine.isEmpty()) spectrumLine.startNewSubPath (x, y); else spectrumLine.lineTo (x, y);
         spectrumFill.lineTo (x, y);
     }
     spectrumFill.lineTo (plot.getRight(), plot.getBottom());
     spectrumFill.closeSubPath();
+    if (splitterLook())
+    {
+        // As Sound Stitch moves it: quick up, slow down.
+        const float up = (float) (1.0 - std::exp (-dt * 60.0)), down = (float) (1.0 - std::exp (-dt * 9.0));
+        float loudest = 0.0f;
+        // No new sound for a fifth of a second (the DAW has stopped): the picture sinks to the floor.
+        feedSilence = fresh ? 0.0 : feedSilence + dt;
+        if (feedSilence > 0.2) std::fill (feedTarget.begin(), feedTarget.end(), 0.0f);
+        for (size_t i = 0; i < feedNow.size(); ++i)
+        {
+            const float d = feedTarget[i] - feedNow[i];
+            feedNow[i] += d * (d > 0.0f ? up : down);
+            loudest = juce::jmax (loudest, feedNow[i]);
+        }
+        spectrumVisible = loudest > 0.02f;
+    }
+}
+juce::Colour CrossoverDisplay::pictureColour (int band) const
+{
+    if (splitterColours != 1) return bandColour (band);
+    // Sound Stitch's bands: its accent, turned a little towards blue for the lowest and pink for the highest.
+    const int count = juce::jmax (2, host.getBandCount());
+    const float t = (float) band / (float) (count - 1) * 2.0f - 1.0f;   // -1 .. 1
+    const auto c = stitch::accent();
+    return c.withRotatedHue (0.115f * t).brighter (t < 0.0f ? 0.05f * -t : 0.12f * t);
 }
 
 // The parts that only change when the bands do (background, band curves, band labels, grid) are drawn
@@ -922,22 +1131,57 @@ void CrossoverDisplay::paintStaticLayer (juce::Graphics& g)
     std::vector<float> xs { plot.getX() };
     for (auto c : cuts) xs.push_back (xForFrequency (c));
     xs.push_back (plot.getRight());
-    g.setColour (currentPalette.grid); g.fillRoundedRectangle (getLocalBounds().toFloat(), 7.0f);
-    g.setColour (currentPalette.softText); g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
-    g.drawText ("BAND CROSSOVERS", 18, 8, 175, 23, juce::Justification::centredLeft);
-    g.setFont (juce::FontOptions (11.0f)); g.setColour (currentPalette.faintText);
-    g.drawFittedText ("Drag a divider  /  Upper dot: slope  /  Double-click: add a band  /  Right-click: menu",
-                      juce::Rectangle<int> (200, 8, juce::jmax (40, getWidth() - 96 - (int) meterWidth - 134 - 8 - 200), 23),
-                      juce::Justification::centredRight, 1, 0.8f);
+    const bool stitchLook = triad::stitch::enabled();
+    std::optional<juce::Graphics::ScopedSaveState> clip;
+    if (stitchLook)
+    {
+        // Sound Stitch's look: no panel and no heading; the picture (spectrum, bands) in a dark box with round corners.
+        const auto box = pictureBox();
+        g.setColour (stitch::display());
+        g.fillRoundedRectangle (box, stitch::displayCorner);
+        clip.emplace (g);
+        juce::Path round;
+        round.addRoundedRectangle (box, stitch::displayCorner);
+        g.reduceClipRegion (round);
+    }
+    else
+    {
+        g.setColour (currentPalette.grid); g.fillRoundedRectangle (getLocalBounds().toFloat(), 7.0f);
+        g.setColour (currentPalette.softText); g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
+        g.drawText ("BAND CROSSOVERS", 18, 8, 175, 23, juce::Justification::centredLeft);
+        g.setFont (juce::FontOptions (11.0f)); g.setColour (currentPalette.faintText);
+        g.drawFittedText ("Drag a divider  /  Upper dot: slope  /  Double-click: add a band  /  Right-click: menu",
+                          juce::Rectangle<int> (200, 8, juce::jmax (40, getWidth() - 96 - (int) meterWidth - 134 - 8 - 200), 23),
+                          juce::Justification::centredRight, 1, 0.8f);
+    }
     paintBandCurves (g);
+    const bool splitter = splitterLook();
     for (int i = 0; i < count && i + 1 < (int) xs.size(); ++i)
     {
         const bool heard = host.isBandHeard (i);
         const auto colour = heard ? bandColour (i) : currentPalette.faintText.withAlpha (0.6f);
+        const auto width = xs[(size_t) i + 1] - xs[(size_t) i];
+        if (splitter)
+        {
+            // Sound Stitch's splitter: the band's name over its middle, no line under it.
+            if (width > 26.0f)
+            {
+                g.setColour (heard ? pictureColour (i).brighter (0.2f) : colour); g.setFont (stitch::body (14.0f, true));
+                g.drawText (width > 70.0f ? "Band " + juce::String (i + 1) : juce::String (i + 1),
+                            juce::Rectangle<float> (width, 22.0f).withCentre ({ xs[(size_t) i] + width * 0.5f, plot.getY() + 14.0f }),
+                            juce::Justification::centred, false);
+            }
+            continue;
+        }
         g.setColour (colour.withAlpha (heard ? 0.8f : 0.5f));
         g.fillRect (xs[(size_t) i], plot.getBottom() - 2.0f, xs[(size_t) i + 1] - xs[(size_t) i], 3.0f);
-        const auto width = xs[(size_t) i + 1] - xs[(size_t) i];
-        if (width > 26.0f)
+        if (width > 26.0f && stitchLook)
+        {
+            g.setColour (colour); g.setFont (stitch::body (12.5f, true));
+            g.drawText (width > 70.0f ? "Band " + juce::String (i + 1) : juce::String (i + 1),
+                        juce::Rectangle<float> (xs[(size_t) i] + 10.0f, plot.getY() + 6.0f, width - 14.0f, 20.0f), juce::Justification::centredLeft, false);
+        }
+        else if (width > 26.0f)
         {
             g.setColour (colour); g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
             g.drawText (width > 78.0f ? "BAND " + juce::String (i + 1) : juce::String (i + 1),
@@ -986,12 +1230,23 @@ void CrossoverDisplay::paintStaticLayer (juce::Graphics& g)
         }
         paintLaneLabel (g, lane);
     }
-    g.setColour (currentPalette.gridLines.withAlpha (0.07f));
+    g.setColour (currentPalette.gridLines.withAlpha (splitter ? 0.05f : 0.07f));
     for (float f : { 50.0f, 100.0f, 200.0f, 500.0f, 1000.0f, 2000.0f, 5000.0f, 10000.0f })
         if (f < host.nyquistFrequency()) g.drawVerticalLine (juce::roundToInt (xForFrequency (f)), plot.getY() + 29.0f, plot.getBottom());
-    for (int row = 1; row <= 3; ++row)
+    for (int row = 1; row <= 3 && ! splitter; ++row)
         g.drawHorizontalLine (juce::roundToInt (plot.getY() + plot.getHeight() * (float) row / 4.0f), plot.getX(), plot.getRight());
+    if (splitter)
+    {
+        // Sound Stitch's splitter: the frequencies under the picture, quiet.
+        clip.reset();
+        g.setFont (stitch::body (11.0f)); g.setColour (triad::stitch::quiet (0.42f));
+        for (auto [f, t] : std::initializer_list<std::pair<float, const char*>> { { 50.0f, "50" }, { 100.0f, "100" }, { 500.0f, "500" }, { 1000.0f, "1 kHz" }, { 5000.0f, "5 kHz" }, { 10000.0f, "10 kHz" } })
+            if (f < host.nyquistFrequency() * 0.8f)
+                g.drawText (t, juce::Rectangle<float> (60.0f, 16.0f).withCentre ({ xForFrequency (f), plot.getBottom() + laneHeight() + 20.0f }), juce::Justification::centred, false);
+        return;
+    }
     g.setFont (juce::FontOptions (10.0f)); g.setColour (currentPalette.faintText);
+    if (stitchLook) { clip.reset(); g.setFont (stitch::body (10.0f)); g.setColour (triad::stitch::quiet (0.38f)); }
     for (float f : { 100.0f, 1000.0f, 10000.0f })
         if (f < host.nyquistFrequency() * 0.8f)
             g.drawText (formatHz (f), juce::Rectangle<float> (xForFrequency (f) - 35, plot.getBottom() + laneHeight() + 12.0f, 70, 16), juce::Justification::centred);
@@ -1004,7 +1259,7 @@ void CrossoverDisplay::paint (juce::Graphics& g)
     const auto plot = plotBounds();
     const float scale = juce::jmax (1.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
     std::vector<float> key { (float) getWidth(), (float) getHeight(), scale, (float) host.getBandCount(), (float) activeSlope,
-                             host.nyquistFrequency(), (float) host.getSampleRateForDisplay(), (float) themeGeneration };
+                             host.nyquistFrequency(), (float) host.getSampleRateForDisplay(), (float) themeGeneration, (float) splitterColours };
     key.insert (key.end(), cuts.begin(), cuts.end());
     for (int j = 0; j + 1 < host.getBandCount(); ++j) key.push_back ((float) host.getCrossoverSlope (j));
     for (const auto& r : sweeps) { key.push_back (r.first); key.push_back (r.second); }
@@ -1020,7 +1275,49 @@ void CrossoverDisplay::paint (juce::Graphics& g)
         paintStaticLayer (layer);
     }
     drawPixelExact (g, staticLayer, scale);
-    if (spectrumVisible)
+    const bool splitter = splitterLook();
+    if (spectrumVisible && splitter)
+    {
+        // Sound Stitch's splitter (FxViews.cpp, SplitView::paint): each band's share of the sound in the band's colour
+        // (as loud as its filters let it through), a fill fading down and a bright line where the band has the sound.
+        const int count = host.getBandCount();
+        const double sr = host.getSampleRateForDisplay();
+        const float bottom = plot.getBottom() - 1.0f, height = bottom - (plot.getY() + 34.0f);
+        for (int b = 0; b < count; ++b)
+        {
+            const bool heard = host.isBandHeard (b);
+            const auto colour = heard ? pictureColour (b).brighter (0.15f) : currentPalette.faintText.withAlpha (0.4f);
+            juce::Path fill, line;
+            fill.startNewSubPath (plot.getX(), bottom);
+            bool down = false;
+            for (int i = 0; i < feedPoints; ++i)
+            {
+                const float f = (float) (20.0 * std::pow (1000.0, (double) i / (feedPoints - 1)));
+                if (f > host.nyquistFrequency()) break;
+                float share = 1.0f;
+                if (b > 0 && b - 1 < (int) cuts.size()) share *= triad::CrossoverFilter::highMagnitude (host.getCrossoverSlope (b - 1), f, cuts[(size_t) b - 1], sr);
+                if (b < (int) cuts.size()) share *= triad::CrossoverFilter::lowMagnitude (host.getCrossoverSlope (b), f, cuts[(size_t) b], sr);
+                share = juce::jlimit (0.0f, 1.0f, share);
+                const juce::Point<float> at (xForFrequency (f), bottom - feedNow[(size_t) i] * std::pow (share, 0.35f) * height * 0.93f);
+                fill.lineTo (at);
+                if (share > 0.06f) { if (down) line.lineTo (at); else line.startNewSubPath (at); down = true; }
+                else down = false;
+                if (i == feedPoints - 1 && at.x < plot.getRight())   // (20 kHz to the end of the picture: level)
+                {
+                    fill.lineTo (plot.getRight(), at.y);
+                    if (down) line.lineTo (plot.getRight(), at.y);
+                }
+            }
+            fill.lineTo (plot.getRight(), bottom);
+            fill.closeSubPath();
+            g.setGradientFill (juce::ColourGradient (colour.withMultipliedAlpha (heard ? 0.62f : 0.3f), 0.0f, bottom - height,
+                                                     colour.withMultipliedAlpha (heard ? 0.16f : 0.06f), 0.0f, bottom, false));
+            g.fillPath (fill);
+            g.setColour (colour.withMultipliedAlpha (heard ? 0.95f : 0.4f));
+            g.strokePath (line, juce::PathStrokeType (1.3f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        }
+    }
+    if (spectrumVisible && ! splitter)
     {
         // While a band is muted or another soloed, each band's stretch of the spectrum is drawn in its own colour when
         // it is heard and in grey when it is not; otherwise the spectrum is drawn as one.
@@ -1098,7 +1395,23 @@ void CrossoverDisplay::paint (juce::Graphics& g)
         }
     }
     const auto pills = pillRects();
-    for (size_t i = 0; i < cuts.size() && i < pills.size(); ++i)
+    for (size_t i = 0; i < cuts.size() && i < pills.size() && splitter; ++i)
+    {
+        // Sound Stitch's splitter: the frequency on a dark tag over the divider's dot.
+        const auto tag = juce::Rectangle<float> (70.0f, 22.0f).withCentre (pills[i].getCentre());
+        g.setColour (juce::Colour (0xf0101014)); g.fillRoundedRectangle (tag, 6.0f);
+        g.setColour (activeHandle == (int) i ? bandColour ((int) i).brighter (0.3f) : triad::stitch::quiet (0.95f));
+        g.setFont (stitch::body (12.5f, true));
+        g.drawText (formatHz (cuts[i]), tag, juce::Justification::centred, false);
+    }
+    for (size_t i = 0; i < cuts.size() && i < pills.size() && triad::stitch::enabled() && ! splitter; ++i)
+    {
+        // The frequency as a word (no box): white, in the band's colour while its divider is held.
+        g.setColour (activeHandle == (int) i ? bandColour ((int) i) : triad::stitch::quiet (0.92f));
+        g.setFont (stitch::body (12.5f, true));
+        g.drawText (formatHz (cuts[i]), pills[i], juce::Justification::centred, false);
+    }
+    for (size_t i = 0; i < cuts.size() && i < pills.size() && ! triad::stitch::enabled(); ++i)
     {
         g.setColour (currentPalette.pill.withAlpha (0.94f)); g.fillRoundedRectangle (pills[i], 4.0f);
         g.setColour (activeHandle == (int) i ? bandColour ((int) i) : currentPalette.text);
@@ -1131,6 +1444,33 @@ void CrossoverDisplay::Handle::paint (juce::Graphics& g)
 {
     const bool highlighted = isMouseOverOrDragging() || hasKeyboardFocus (false) || owner.activeHandle == index;
     const float centre = (float) getWidth() * 0.5f, bottom = (float) getHeight() - 10.0f;
+    if (splitterLook())
+    {
+        // Sound Stitch's splitter: a fine dashed white line, a white dot on the floor (larger in hand), the slope ring
+        // (up for soft, down for hard: drag it, and the curves follow).
+        const float floorY = owner.plotBounds().getBottom() - 1.0f - (float) getY();
+        const float slope = owner.slopeY (owner.host.getCrossoverSlope (index)) - (float) getY();
+        const bool slopeActive = owner.activeSlope == index || draggingSlope;
+        const float big = highlighted ? 1.5f : 0.0f;
+        g.setColour (juce::Colours::white.withAlpha (highlighted ? 0.85f : 0.55f));
+        // The line stops at every frequency tag it would run through (its own and a near neighbour's).
+        std::vector<juce::Range<float>> gaps;
+        for (const auto& pill : owner.pillRects())
+        {
+            const auto tag = juce::Rectangle<float> (70.0f, 22.0f).withCentre (pill.getCentre()).translated (-(float) getX(), -(float) getY());
+            if (centre >= tag.getX() - 1.0f && centre <= tag.getRight() + 1.0f) gaps.push_back ({ tag.getY() - 5.6f, tag.getBottom() + 2.0f });
+        }
+        for (float y = 34.0f; y < floorY; y += 7.0f)
+            if (std::none_of (gaps.begin(), gaps.end(), [y] (const auto& gap) { return gap.contains (y); })) g.fillRect (centre - 0.65f, y, 1.3f, 3.6f);
+        g.setColour (juce::Colours::white);
+        g.fillEllipse (juce::Rectangle<float> (12.0f + big * 2.0f, 12.0f + big * 2.0f).withCentre ({ centre, floorY }));
+        g.setColour (slopeActive ? bandColour (index).brighter (0.3f) : juce::Colours::white);
+        g.drawEllipse (centre - 5.0f, slope - 5.0f, 10.0f, 10.0f, 2.0f);
+        g.setColour (juce::Colour (0xff0b0b0e));
+        g.fillEllipse (centre - 3.6f, slope - 3.6f, 7.2f, 7.2f);
+        if (slopeActive) { g.setColour (bandColour (index)); g.fillEllipse (centre - 2.0f, slope - 2.0f, 4.0f, 4.0f); }
+        return;
+    }
     const float dash[] { 4.0f, 5.0f };
     const auto colour = bandColour (index);
     g.setColour (highlighted ? colour : currentPalette.softText);
@@ -1156,9 +1496,17 @@ void CrossoverDisplay::Handle::paint (juce::Graphics& g)
         }
         if (from < to) g.drawDashedLine (juce::Line<float> (centre, from, centre, to), dash, 2, highlighted ? 2.0f : 1.5f);
     }
-    g.setColour (currentPalette.grid); g.fillEllipse (centre - 8, bottom - 8, 16, 16);
-    g.setColour (highlighted ? colour : currentPalette.text);
-    g.fillEllipse (centre - 5.5f, bottom - 5.5f, 11, 11);
+    if (triad::stitch::enabled())
+    {
+        // Sound Stitch's fader cap on the band line: it grows a little under the mouse.
+        stitch::drawFaderCap (g, { centre, bottom }, 0.72f, highlighted ? 1.0f : 0.0f);
+    }
+    else
+    {
+        g.setColour (currentPalette.grid); g.fillEllipse (centre - 8, bottom - 8, 16, 16);
+        g.setColour (highlighted ? colour : currentPalette.text);
+        g.fillEllipse (centre - 5.5f, bottom - 5.5f, 11, 11);
+    }
 
     if (hasKeyboardFocus (false)) g.drawEllipse (centre - 9, bottom - 9, 18, 18, 1.0f);
     // The slope dot: a ring, up for soft, down for hard.
