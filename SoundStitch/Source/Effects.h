@@ -3,6 +3,7 @@
 #include <juce_dsp/juce_dsp.h>
 #include <juce_data_structures/juce_data_structures.h>
 #include "Filters.h"
+#include "Impulse.h"
 
 // Sound Stitch effects. Everything here runs offline on a short one-shot (the sound is re-rendered whenever a
 // setting changes), so effects can be as heavy as they like and may make the sound longer (delay and reverb tails).
@@ -68,6 +69,7 @@ public:
     // Processes the buffer in place; may make it longer (tail).
     virtual void process (juce::AudioBuffer<float>&, double sampleRate) = 0;
     virtual double tailSeconds() const { return 0.0; }
+    virtual void hearWhole (const juce::AudioBuffer<float>&) {}                          // V13: what would have gone in if the note had not been let go (so its level can be the same)
     virtual bool ringsOn() const { return false; }                                       // V12: a reverb, a delay ...: goes on after the note
     virtual void processDry (juce::AudioBuffer<float>& b, double sampleRate) { process (b, sampleRate); }   // the same without the part that rings on
     virtual void followTempo (double bpm) { for (auto& q : params) q.followTempo (bpm); }
@@ -110,6 +112,42 @@ public:
     juce::String knobText (int, const Param&) const override;
     void typeChosen (int) override;
     std::vector<std::pair<juce::String, std::pair<int, int>>> modeGroups() const override;
+};
+
+// ---- V13: Convolve: the sound is played in a space, through a spring, a sheet of steel, a loudspeaker ... ------------------
+class ConvolveEffect final : public Effect
+{
+public:
+    enum { size = 0, tone, mixKnob, attack, decay, pre, damp, gain };
+    // a file of the user's own. It is kept in the song (packed), so the song opens on any computer
+    struct Own { juce::String name, path, packed; juce::AudioBuffer<float> audio; double sampleRate = 44100.0; juce::int64 id = 0; };
+    ConvolveEffect();
+    void process (juce::AudioBuffer<float>&, double sampleRate) override;
+    void processDry (juce::AudioBuffer<float>&, double sampleRate) override;
+    void hearWhole (const juce::AudioBuffer<float>& b) override { whole = std::make_unique<juce::AudioBuffer<float>> (b); }
+    double tailSeconds() const override;
+    bool ringsOn() const override { return p (mixKnob) > 0.001f; }
+    bool knobUsed (int i) const override { return ! asBefore || i <= mixKnob; }
+    juce::String knobText (int, const Param&) const override;
+    void typeChosen (int) override;
+    juce::ValueTree toTree() const override;
+    void fromTree (const juce::ValueTree&) override;
+    int preset() const { return chosen[(size_t) juce::jlimit (0, 5, mode)]; }
+    void choose (int which);                                 // one of this type's own
+    void step (int by);                                      // the arrows
+    bool load (const juce::File&, juce::String& whyNot);     // a file in place of them
+    bool hasOwn() const { return own != nullptr; }
+    juce::String ownPath() const { return own ? own->path : juce::String(); }
+    juce::String soundName() const;
+    std::vector<float> outline (int points) const;           // how loud it is as it goes on, 0..1, for the small picture in the menu's box (quick: from a rough version)
+    bool asBefore = false;                                   // a song from V12 or earlier: it keeps its sound until a type or a sound is chosen
+private:
+    double stretch() const;
+    std::shared_ptr<const juce::AudioBuffer<float>> response (double sampleRate) const;
+    juce::AudioBuffer<float> before (double sampleRate) const;
+    std::array<int, 6> chosen {};
+    std::shared_ptr<const Own> own;
+    std::unique_ptr<juce::AudioBuffer<float>> whole;
 };
 
 // ---- EQ: up to 8 bands (Ableton EQ Eight's numbering, a Kilohearts-size panel) -----------------------------------

@@ -1,5 +1,7 @@
 #include "Effects.h"
 #include "Verb.h"
+#include <juce_audio_formats/juce_audio_formats.h>
+#include <map>
 
 namespace ss
 {
@@ -1033,77 +1035,6 @@ public:
     }
 };
 
-class Convolve final : public Effect
-{
-public:
-    Convolve() : Effect ("Convolve")
-    {
-        modes = { "Spring", "Room", "Plate", "Metal" };
-        addParam ("SIZE", 0, 1, 0.6f, Unit::percent);
-        addParam ("TONE", 0, 1, 0.5f, Unit::percent);
-        addParam ("MIX", 0, 1, 0.2f, Unit::percent);
-        mainKnob = 2;
-    }
-    double tailSeconds() const override { return 0.2 + p (0) * 2.0; }
-    bool ringsOn() const override { return p (2) > 0.001f; }
-    void processDry (juce::AudioBuffer<float>& b, double) override { ensureStereo (b); b.applyGain (1.0f - p (2)); }
-    // V12: every note comes out about as loud. The space keeps its colour (at half strength); the peaks and holes between one
-    // frequency and the next go, they made some bass notes 19 dB louder than others
-    static void evenOut (juce::AudioBuffer<float>& ir, double sr)
-    {
-        const int len = ir.getNumSamples(); int order = 1; while ((1 << order) < len * 2) ++order; const int size = 1 << order; juce::dsp::FFT fft (order); using C = juce::dsp::Complex<float>;
-        for (int ch = 0; ch < ir.getNumChannels(); ++ch)
-        {
-            std::vector<C> t ((size_t) size), f ((size_t) size); std::vector<float> target ((size_t) size / 2 + 1);
-            for (int i = 0; i < len; ++i) t[(size_t) i] = { ir.getSample (ch, i), 0.0f };
-            std::vector<float> env ((size_t) len); { const float a = std::exp (-1.0f / (float) (0.02 * sr)); float e = 0; for (int i = len; --i >= 0;) { e = juce::jmax (std::abs (ir.getSample (ch, i)), e * a); env[(size_t) i] = e; } e = 0; for (int i = 0; i < len; ++i) { e = juce::jmax (env[(size_t) i], e * a); env[(size_t) i] = e; } }
-            for (int round = 0; round < 4; ++round)
-            {
-                fft.perform (t.data(), f.data(), false);
-                if (round == 0)
-                {   // its colour: the energy around every frequency, half an octave wide
-                    std::vector<double> sum ((size_t) size / 2 + 2, 0.0); for (int k = 0; k <= size / 2; ++k) sum[(size_t) k + 1] = sum[(size_t) k] + std::norm (f[(size_t) k]);
-                    double ref = 0; int nref = 0; for (int k = 0; k <= size / 2; ++k) { const int a = (int) (k * 0.84), b = juce::jmin (size / 2, juce::jmax (a + 6, (int) (k * 1.19))); const double m = std::sqrt ((sum[(size_t) b + 1] - sum[(size_t) a]) / (b + 1 - a)); target[(size_t) k] = (float) std::sqrt (m + 1.0e-9); const double hz = k * sr / size; if (hz > 45 && hz < 1200) { ref += std::log (target[(size_t) k] + 1.0e-9) / juce::jmax (1.0, hz); ++nref; } }
-                    double w = 0; for (int k = 0; k <= size / 2; ++k) { const double hz = k * sr / size; if (hz > 45 && hz < 1200) w += 1.0 / hz; } const float g = nref > 0 ? (float) std::exp (-ref / w) : 1.0f; for (auto& v : target) v = juce::jlimit (0.2f, 3.0f, v * g);
-                }
-                for (int k = 0; k <= size / 2; ++k) { const float m = std::abs (f[(size_t) k]); const C v = m > 1.0e-9f ? f[(size_t) k] * (target[(size_t) k] / m) : C { target[(size_t) k], 0.0f }; f[(size_t) k] = v; if (k > 0 && k < size / 2) f[(size_t) (size - k)] = std::conj (v); }
-                fft.perform (f.data(), t.data(), true);
-                for (int i = 0; i < size; ++i) t[(size_t) i] = { i < len ? juce::jlimit (-6.0f * env[(size_t) i], 6.0f * env[(size_t) i], t[(size_t) i].real()) : 0.0f, 0.0f };
-            }
-            for (int i = 0; i < len; ++i) ir.setSample (ch, i, t[(size_t) i].real());
-        }
-    }
-    void process (juce::AudioBuffer<float>& b, double sr) override
-    {
-        ensureStereo (b);
-        juce::AudioBuffer<float> dry (b);
-        convolve (b, response (sr));
-        mixDryWet (b, dry, p (2));
-    }
-    juce::AudioBuffer<float> response (double sr) const
-    {
-        static juce::CriticalSection lock; static struct { int mode = -1; float size = 0, tone = 0; double sr = 0; juce::AudioBuffer<float> ir; } last;   // (it only changes with SIZE, TONE and the type)
-        const juce::ScopedLock sl (lock); if (last.mode == mode && last.size == p (0) && last.tone == p (1) && last.sr == sr) return last.ir;
-        const int len = juce::jmax (64, (int) ((0.15 + p (0) * 1.8) * sr));
-        juce::AudioBuffer<float> ir (2, len);
-        juce::Random rnd (1234 + mode);
-        const double decay = 6.9 / (len / sr);
-        for (int ch = 0; ch < 2; ++ch)
-            for (int i = 0; i < len; ++i)
-            {
-                const double t = i / sr;
-                double v = rnd.nextFloat() * 2.0 - 1.0;
-                if (mode == 0) v = std::sin (twoPi * (900 + 400 * std::sin (t * 37)) * t) * 0.6 + v * 0.4;   // springy chirp
-                if (mode == 3) v = std::sin (twoPi * 1700 * t) * std::sin (twoPi * 2310 * t) + v * 0.2;     // metallic
-                ir.setSample (ch, i, (float) (v * std::exp (-decay * t) * (mode == 1 ? 1.0 : 0.7)));
-            }
-        evenOut (ir, sr);
-        runFilter (Biquad::make (Biquad::lp, 1500 + p (1) * 14000, 0.7, 0, sr), ir);
-        last.mode = mode; last.size = p (0); last.tone = p (1); last.sr = sr; last.ir = ir;
-        return ir;
-    }
-};
-
 class Utility final : public Effect
 {
 public:
@@ -1155,6 +1086,166 @@ public:
         if (mixed) mixDryWet (b, dry, p (6));
     }
 };
+}
+
+// ---- Convolve ------------------------------------------------------------------------------------------------------
+// V12: every note comes out about as loud. The space keeps its colour (at half strength); the peaks and holes between one
+// frequency and the next go, they made some bass notes 19 dB louder than others
+static void evenOut (juce::AudioBuffer<float>& ir, double sr)
+{
+    const int len = ir.getNumSamples(); int order = 1; while ((1 << order) < len * 2) ++order; const int size = 1 << order; juce::dsp::FFT fft (order); using C = juce::dsp::Complex<float>;
+    for (int ch = 0; ch < ir.getNumChannels(); ++ch)
+    {
+        std::vector<C> t ((size_t) size), f ((size_t) size); std::vector<float> target ((size_t) size / 2 + 1);
+        for (int i = 0; i < len; ++i) t[(size_t) i] = { ir.getSample (ch, i), 0.0f };
+        std::vector<float> env ((size_t) len); { const float a = std::exp (-1.0f / (float) (0.02 * sr)); float e = 0; for (int i = len; --i >= 0;) { e = juce::jmax (std::abs (ir.getSample (ch, i)), e * a); env[(size_t) i] = e; } e = 0; for (int i = 0; i < len; ++i) { e = juce::jmax (env[(size_t) i], e * a); env[(size_t) i] = e; } }
+        for (int round = 0; round < 4; ++round)
+        {
+            fft.perform (t.data(), f.data(), false);
+            if (round == 0)
+            {   // its colour: the energy around every frequency, half an octave wide
+                std::vector<double> sum ((size_t) size / 2 + 2, 0.0); for (int k = 0; k <= size / 2; ++k) sum[(size_t) k + 1] = sum[(size_t) k] + std::norm (f[(size_t) k]);
+                double ref = 0; int nref = 0; for (int k = 0; k <= size / 2; ++k) { const int a = (int) (k * 0.84), b = juce::jmin (size / 2, juce::jmax (a + 6, (int) (k * 1.19))); const double m = std::sqrt ((sum[(size_t) b + 1] - sum[(size_t) a]) / (b + 1 - a)); target[(size_t) k] = (float) std::sqrt (m + 1.0e-9); const double hz = k * sr / size; if (hz > 45 && hz < 1200) { ref += std::log (target[(size_t) k] + 1.0e-9) / juce::jmax (1.0, hz); ++nref; } }
+                double w = 0; for (int k = 0; k <= size / 2; ++k) { const double hz = k * sr / size; if (hz > 45 && hz < 1200) w += 1.0 / hz; } const float g = nref > 0 ? (float) std::exp (-ref / w) : 1.0f; for (auto& v : target) v = juce::jlimit (0.2f, 3.0f, v * g);
+            }
+            for (int k = 0; k <= size / 2; ++k) { const float m = std::abs (f[(size_t) k]); const C v = m > 1.0e-9f ? f[(size_t) k] * (target[(size_t) k] / m) : C { target[(size_t) k], 0.0f }; f[(size_t) k] = v; if (k > 0 && k < size / 2) f[(size_t) (size - k)] = std::conj (v); }
+            fft.perform (f.data(), t.data(), true);
+            for (int i = 0; i < size; ++i) t[(size_t) i] = { i < len ? juce::jlimit (-6.0f * env[(size_t) i], 6.0f * env[(size_t) i], t[(size_t) i].real()) : 0.0f, 0.0f };
+        }
+        for (int i = 0; i < len; ++i) ir.setSample (ch, i, t[(size_t) i].real());
+    }
+}
+juce::AudioBuffer<float> ConvolveEffect::before (double sr) const
+{
+    static juce::CriticalSection lock; static struct { int mode = -1; float size = 0, tone = 0; double sr = 0; juce::AudioBuffer<float> ir; } last;   // (it only changes with SIZE, TONE and the type)
+    const juce::ScopedLock sl (lock); if (last.mode == mode && last.size == p (0) && last.tone == p (1) && last.sr == sr) return last.ir;
+    const int len = juce::jmax (64, (int) ((0.15 + p (0) * 1.8) * sr));
+    juce::AudioBuffer<float> ir (2, len);
+    juce::Random rnd (1234 + mode);
+    const double decay = 6.9 / (len / sr);
+    for (int ch = 0; ch < 2; ++ch)
+        for (int i = 0; i < len; ++i)
+        {
+            const double t = i / sr;
+            double v = rnd.nextFloat() * 2.0 - 1.0;
+            if (mode == 0) v = std::sin (twoPi * (900 + 400 * std::sin (t * 37)) * t) * 0.6 + v * 0.4;   // springy chirp
+            if (mode == 3) v = std::sin (twoPi * 1700 * t) * std::sin (twoPi * 2310 * t) + v * 0.2;     // metallic
+            ir.setSample (ch, i, (float) (v * std::exp (-decay * t) * (mode == 1 ? 1.0 : 0.7)));
+        }
+    evenOut (ir, sr);
+    runFilter (Biquad::make (Biquad::lp, 1500 + p (1) * 14000, 0.7, 0, sr), ir);
+    last.mode = mode; last.size = p (0); last.tone = p (1); last.sr = sr; last.ir = ir;
+    return ir;
+}
+ConvolveEffect::ConvolveEffect() : Effect ("Convolve")
+{
+    modes = { "Spring", "Room", "Plate", "Metal", "Cabs", "Weird" };
+    addParam ("SIZE", 0, 1, 0.5f, Unit::percent);
+    addParam ("TONE", 0, 1, 0.5f, Unit::percent);
+    addParam ("MIX", 0, 1, 0.3f, Unit::percent);
+    addParam ("ATTACK", 0, 1000, 0, Unit::ms); params.back().curve = 0.4f;
+    addParam ("DECAY", 0, 1, 0.5f, Unit::percent);
+    addParam ("PRE-DELAY", 0, 500, 0, Unit::ms); params.back().curve = 0.4f; params.back().timed = true;
+    addParam ("DAMP", 0, 1, 0, Unit::percent);
+    addParam ("GAIN", -12, 12, 0, Unit::db);
+    mainKnob = 2; mode = impulse::room;
+}
+juce::String ConvolveEffect::knobText (int i, const Param& at) const
+{
+    if ((i == attack || i == pre) && at.note == 0) return at.value < 0.05f ? juce::String ("Off") : at.value >= 100 ? juce::String (juce::roundToInt (at.value)) + " ms" : juce::String (at.value, 1) + " ms";
+    if (i == damp && at.value < 0.005f) return "Off";
+    return Effect::knobText (i, at);
+}
+double ConvolveEffect::stretch() const
+{
+    const double secs = own ? own->audio.getNumSamples() / own->sampleRate : impulse::list (mode)[(size_t) preset()].seconds, by = std::pow (2.0, (mode == impulse::cabs && ! own ? 2.0 : 4.0) * (juce::roundToInt (p (size) * 200) / 200.0 - 0.5));
+    return juce::jmax (0.25, juce::jmin (by, 12.0 / juce::jmax (0.01, secs)));
+}
+double ConvolveEffect::tailSeconds() const
+{
+    if (asBefore) return 0.2 + p (0) * 2.0;
+    return (own ? own->audio.getNumSamples() / own->sampleRate : impulse::list (mode)[(size_t) preset()].seconds * 1.1) * stretch() + p (pre) * 0.001;
+}
+void ConvolveEffect::typeChosen (int m) { asBefore = false; own = nullptr; Effect::typeChosen (m); }
+void ConvolveEffect::choose (int which) { asBefore = false; own = nullptr; chosen[(size_t) mode] = juce::jlimit (0, (int) impulse::list (mode).size() - 1, which); }
+void ConvolveEffect::step (int by) { const int n = (int) impulse::list (mode).size(); choose (own || asBefore ? preset() : ((preset() + by) % n + n) % n); }
+juce::String ConvolveEffect::soundName() const { return asBefore ? juce::String ("As it was (V12)") : own ? own->name : juce::String (impulse::list (mode)[(size_t) preset()].name); }
+
+namespace
+{
+juce::String packed (const juce::AudioBuffer<float>& b, double sr)
+{
+    juce::FlacAudioFormat flac; juce::MemoryBlock block; std::unique_ptr<juce::OutputStream> stream = std::make_unique<juce::MemoryOutputStream> (block, false);
+    if (auto w = flac.createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (sr).withNumChannels (b.getNumChannels()).withBitsPerSample (24))) { w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples()); w.reset(); return block.toBase64Encoding(); }
+    return {};
+}
+// songs are copied with every change: the same file is only unpacked once
+std::shared_ptr<const ConvolveEffect::Own> unpacked (const juce::String& data, juce::int64 id, const juce::String& name, const juce::String& path)
+{
+    static juce::CriticalSection lock; static std::map<juce::int64, std::weak_ptr<const ConvolveEffect::Own>> known; const juce::ScopedLock sl (lock);
+    if (auto it = known.find (id); it != known.end()) if (auto have = it->second.lock()) return have;
+    auto o = std::make_shared<ConvolveEffect::Own>(); o->name = name; o->path = path; o->packed = data; o->id = id; juce::MemoryBlock block; if (! block.fromBase64Encoding (data) || block.getSize() == 0) return {}; juce::FlacAudioFormat flac;
+    auto r = std::unique_ptr<juce::AudioFormatReader> (flac.createReaderFor (new juce::MemoryInputStream (block, false), true)); if (r == nullptr || r->lengthInSamples < 8) return {};
+    o->sampleRate = r->sampleRate; const int n = (int) juce::jmin ((juce::int64) (20 * r->sampleRate), r->lengthInSamples); o->audio.setSize (2, n); r->read (&o->audio, 0, n, 0, true, true); if (r->numChannels == 1) o->audio.copyFrom (1, 0, o->audio, 0, 0, n); known[id] = o; return o;
+}
+}
+bool ConvolveEffect::load (const juce::File& f, juce::String& whyNot)
+{
+    juce::AudioFormatManager m; m.registerBasicFormats(); std::unique_ptr<juce::AudioFormatReader> r (m.createReaderFor (f)); if (r == nullptr || r->lengthInSamples < 8) { whyNot = "Couldn't read " + f.getFileName(); return false; }
+    // at most 12 seconds, without the silence before and after
+    const int most = (int) juce::jmin ((juce::int64) (24.0 * r->sampleRate), r->lengthInSamples); juce::AudioBuffer<float> b (2, most); r->read (&b, 0, most, 0, true, true); if (r->numChannels == 1) b.copyFrom (1, 0, b, 0, 0, most);
+    const float top = b.getMagnitude (0, most); if (top < 1.0e-5f) { whyNot = f.getFileName() + " is silent"; return false; } int first = 0; while (first < most - 8 && juce::jmax (std::abs (b.getSample (0, first)), std::abs (b.getSample (1, first))) < top * 0.002f) ++first;
+    const int n = juce::jmin (most - first, (int) (12.0 * r->sampleRate)); juce::AudioBuffer<float> cut (2, n); for (int c = 0; c < 2; ++c) cut.copyFrom (c, 0, b, c, first, n); cut.applyGain (0.9f / top); if (n > 512 && most - first > n) cut.applyGainRamp (n - 512, 512, 1, 0); impulse::trim (cut);
+    const auto data = packed (cut, r->sampleRate); if (data.isEmpty()) { whyNot = "Couldn't read " + f.getFileName(); return false; }
+    auto o = unpacked (data, data.hashCode64(), f.getFileNameWithoutExtension(), f.getFullPathName()); if (o == nullptr) { whyNot = "Couldn't read " + f.getFileName(); return false; } own = o; asBefore = false; return true;
+}
+juce::ValueTree ConvolveEffect::toTree() const
+{
+    auto t = Effect::toTree(); if (! asBefore) t.setProperty ("made", 13, nullptr); juce::StringArray c; for (int v : chosen) c.add (juce::String (v)); t.setProperty ("chosen", c.joinIntoString (" "), nullptr);
+    if (own) { t.setProperty ("own", own->packed, nullptr); t.setProperty ("ownId", own->id, nullptr); t.setProperty ("ownName", own->name, nullptr); t.setProperty ("ownPath", own->path, nullptr); } return t;
+}
+void ConvolveEffect::fromTree (const juce::ValueTree& t)
+{
+    asBefore = (int) t.getProperty ("made", 0) < 13; Effect::fromTree (t); const auto c = juce::StringArray::fromTokens (t.getProperty ("chosen").toString(), " ", ""); for (int i = 0; i < 6; ++i) chosen[(size_t) i] = i < c.size() ? juce::jlimit (0, (int) impulse::list (i).size() - 1, c[i].getIntValue()) : 0;
+    own = nullptr; if (t.hasProperty ("own")) own = unpacked (t.getProperty ("own").toString(), (juce::int64) t.getProperty ("ownId"), t.getProperty ("ownName").toString(), t.getProperty ("ownPath").toString());
+}
+// What it answers a single click with. The last few are kept: turning a knob only does its own part again
+std::shared_ptr<const juce::AudioBuffer<float>> ConvolveEffect::response (double sr) const
+{
+    using Ptr = std::shared_ptr<const juce::AudioBuffer<float>>; static juce::CriticalSection lock; static std::vector<std::pair<juce::String, Ptr>> kept[2]; const int most[] { 4, 6 };
+    auto find = [&] (int w, const juce::String& k) -> Ptr { const juce::ScopedLock sl (lock); for (auto& q : kept[w]) if (q.first == k) return q.second; return {}; };
+    auto keep = [&] (int w, const juce::String& k, Ptr v) { const juce::ScopedLock sl (lock); kept[w].emplace_back (k, v); if ((int) kept[w].size() > most[w]) kept[w].erase (kept[w].begin()); };
+    const double by = stretch(); const auto raw = (own ? "o" + juce::String (own->id) : juce::String (mode) + "." + juce::String (preset())) + " " + juce::String (by, 4) + " " + juce::String (sr, 0); juce::String all = raw; for (int i : { (int) tone, (int) attack, (int) decay, (int) pre, (int) damp }) all << " " << juce::String (p (i), 4);
+    if (auto have = find (1, all)) return have;
+    auto base = find (0, raw); if (base == nullptr) { juce::AudioBuffer<float> b; if (own) { b = impulse::stretched (own->audio, by * sr / own->sampleRate); impulse::trim (b); impulse::level (b, sr); } else b = impulse::make (mode, preset(), by, sr); base = std::make_shared<const juce::AudioBuffer<float>> (std::move (b)); keep (0, raw, base); }
+    juce::AudioBuffer<float> b (*base); impulse::Knobs k; k.tone = p (tone); k.attackMs = p (attack); k.decay = p (decay); k.preMs = p (pre); k.damp = p (damp); impulse::form (b, k, sr); impulse::trim (b); auto done = std::make_shared<const juce::AudioBuffer<float>> (std::move (b)); keep (1, all, done); return done;
+}
+std::vector<float> ConvolveEffect::outline (int points) const
+{
+    constexpr double sr = 11025.0; std::vector<float> v ((size_t) points, 0.0f); if (asBefore) { for (int i = 0; i < points; ++i) v[(size_t) i] = std::exp (-4.0f * (float) i / (float) points); return v; }
+    const auto ir = response (sr); const int n = juce::jmax (1, ir->getNumSamples()); float top = 1.0e-6f; for (int i = 0; i < points; ++i) { const int a = (int) ((juce::int64) n * i / points), e = juce::jmax (a + 1, (int) ((juce::int64) n * (i + 1) / points)); v[(size_t) i] = juce::jmax (ir->getRMSLevel (0, a, juce::jmin (n - a, e - a)), ir->getRMSLevel (1, a, juce::jmin (n - a, e - a))); top = juce::jmax (top, v[(size_t) i]); }
+    for (auto& x : v) x = juce::jlimit (0.0f, 1.0f, 1.0f + juce::Decibels::gainToDecibels (x / top, -48.0f) / 48.0f); return v;
+}
+// how loud the loudest tenth of a second is, roughly as an ear hears it
+static double loudness (const juce::AudioBuffer<float>& b, double sr)
+{
+    juce::AudioBuffer<float> k (b); runFilter (Biquad::make (Biquad::hp, 90, 0.6, 0, sr), k); runFilter (Biquad::make (Biquad::highShelf, 1600, 0.7, 5, sr), k); const int n = k.getNumSamples(), step = juce::jmax (1, (int) (0.025 * sr)); std::vector<double> e; for (int i = 0; i < n; i += step) { double v = 0; for (int c = 0; c < k.getNumChannels(); ++c) { const auto* x = k.getReadPointer (c); for (int q = i; q < juce::jmin (n, i + step); ++q) v += (double) x[q] * x[q]; } e.push_back (v); }
+    double top = 0; for (size_t i = 0; i < e.size(); ++i) { double v = 0; for (size_t q = i; q < juce::jmin (e.size(), i + 4); ++q) v += e[q]; top = juce::jmax (top, v); } return std::sqrt (top);
+}
+void ConvolveEffect::processDry (juce::AudioBuffer<float>& b, double) { ensureStereo (b); b.applyGain (1.0f - p (mixKnob)); }
+void ConvolveEffect::process (juce::AudioBuffer<float>& b, double sr)
+{
+    ensureStereo (b); juce::AudioBuffer<float> dry (b); const auto ref = std::move (whole);
+    if (asBefore) { convolve (b, before (sr)); mixDryWet (b, dry, p (mixKnob)); return; }
+    if (p (mixKnob) < 0.001f) return;
+    const auto ir = response (sr); auto through = [&] (const juce::AudioBuffer<float>& in)
+    {   // (silence at the end needs no working out)
+        int last = in.getNumSamples(); while (last > 256 && in.getMagnitude (last - 256, 256) == 0.0f) last -= 256; juce::AudioBuffer<float> w (2, last); for (int c = 0; c < 2; ++c) w.copyFrom (c, 0, in, juce::jmin (c, in.getNumChannels() - 1), 0, last); convolve (w, *ir); return w;
+    };
+    auto wet = through (b); const int n = juce::jmax (b.getNumSamples(), juce::jmin (wet.getNumSamples(), (int) (14.0 * sr))); double in = 0, out = 0, room = 1; auto compare = [&] (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& w) { in = loudness (a, sr); out = loudness (w, sr); room = 1.35 * a.getMagnitude (0, a.getNumSamples()) / juce::jmax (1.0e-9f, w.getMagnitude (0, w.getNumSamples())); }; if (ref != nullptr) compare (*ref, through (*ref)); else compare (dry, wet);
+    // whatever goes in and whatever it goes through: it comes out about as loud. (An 808 through a toy speaker would be gone.) And no peak much higher than before. GAIN comes after that
+    const float even = in > 1.0e-9 && out > 1.0e-9 ? (float) juce::jmin (room, juce::jlimit (0.2, 20.0, std::pow (in / out, 0.88))) : 1.0f; wet.setSize (2, n, true, true); if (n < 14.0 * sr) {} else wet.applyGainRamp (n - (int) (0.05 * sr), (int) (0.05 * sr), 1, 0); wet.applyGain (even * dbToGain (p (gain)));
+    b = std::move (wet); mixDryWet (b, dry, p (mixKnob));
 }
 
 // ---- Filter -------------------------------------------------------------------------------------------------------
@@ -1343,7 +1434,7 @@ void Chain::process (juce::AudioBuffer<float>& buf, double sr, const Pass& pass)
         if (! e->on) continue;
         const bool rings = e->ringsOn();
         if (rings && pass.noTails) { e->processDry (buf, sr); continue; }
-        if (rings && ! stopped) { pass.apply (buf); stopped = true; }
+        if (rings && ! stopped) { e->hearWhole (buf); pass.apply (buf); stopped = true; }
         const double tail = e->tailSeconds();
         if (tail > 0.0)
         {
@@ -1723,7 +1814,7 @@ std::unique_ptr<Effect> createEffect (const juce::String& type)
     if (type == "Bode") return std::make_unique<Bode>();
     if (type == "Delay") return std::make_unique<Delay>();
     if (type == "Reverb") return std::make_unique<Reverb>();
-    if (type == "Convolve") return std::make_unique<Convolve>();
+    if (type == "Convolve") return std::make_unique<ConvolveEffect>();
     if (type == "Utility") return std::make_unique<Utility>();
     return nullptr;
 }
