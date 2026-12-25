@@ -169,6 +169,37 @@ void TriadSettings::setTimeBackdrop (Backdrop mode)
     file->saveIfNeeded();
     loadedModification = options().getDefaultFile().getLastModificationTime();
 }
+float TriadSettings::getGridStrength() const { reload(); return juce::jlimit (0.0f, 1.0f, (float) file->getDoubleValue ("gridStrength", 0.5)); }
+void TriadSettings::setGridStrength (float v)
+{
+    reload();
+    file->setValue ("gridStrength", (double) juce::jlimit (0.0f, 1.0f, v));
+    file->saveIfNeeded();
+    loadedModification = options().getDefaultFile().getLastModificationTime();
+}
+float TriadSettings::getSoundStrength() const { reload(); return juce::jlimit (0.0f, 1.0f, (float) file->getDoubleValue ("soundStrength", 0.5)); }
+void TriadSettings::setSoundStrength (float v)
+{
+    reload();
+    file->setValue ("soundStrength", (double) juce::jlimit (0.0f, 1.0f, v));
+    file->saveIfNeeded();
+    loadedModification = options().getDefaultFile().getLastModificationTime();
+}
+TriadSettings::TimeStart TriadSettings::getTimeStart() const
+{
+    reload();
+    const TimeStart made;
+    return { file->getIntValue ("timeStartLength", made.length), file->getIntValue ("timeStartGrid", made.grid), file->getBoolValue ("timeStartTriplet", made.triplet) };
+}
+void TriadSettings::setTimeStart (TimeStart s)
+{
+    reload();
+    file->setValue ("timeStartLength", s.length);
+    file->setValue ("timeStartGrid", s.grid);
+    file->setValue ("timeStartTriplet", s.triplet);
+    file->saveIfNeeded();
+    loadedModification = options().getDefaultFile().getLastModificationTime();
+}
 juce::String TriadSettings::favouriteKey (const juce::String& format, const juce::String& name)
 {
     return (format == "AudioUnit" ? juce::String ("AU") : format) + "|" + name.trim().toLowerCase();

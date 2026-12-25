@@ -1,6 +1,7 @@
 #pragma once
 #include "CrossoverDisplay.h"
 #include "BandStrip.h"
+#include "ViewPanel.h"
 #include "LfoPage.h"
 #include "MatrixPage.h"
 #include "PluginCatalog.h"
@@ -182,6 +183,7 @@ private:
     juce::Label status;
     NamePrompt prompt;
     triad::ui::ThemePanel themePanel;
+    ViewPanel view { false };   // gear > Grid and sound: how strong they are drawn
     triad::search::Panel pluginSearch;
     std::unique_ptr<juce::FileChooser> chooser;
     juce::TooltipWindow tooltips { this, 700 };

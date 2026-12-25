@@ -3,6 +3,7 @@
 #include "ShapePanel.h"
 #include "Theme.h"
 #include "TriadIdentity.h"
+#include "ViewPanel.h"
 #if ! TRIAD_TIME_PLUGIN
  #include "Stitch/StitchFx.h"
 #endif
@@ -209,6 +210,12 @@ TriadTime::TriadTime()
     for (int e = 0; e < 2; ++e)
         for (int s = 0; s < numSlots; ++s) shapes[(size_t) e][(size_t) s] = slotPreset (e, s);
     for (auto& p : playing) p.reserve (2048);
+    // As the settings want a new one (its parameters' own defaults stay 1 bar, so old songs read as they did).
+    const juce::SharedResourcePointer<TriadSettings> settings;
+    const auto start = settings->getTimeStart();
+    if (isTimeLength (start.length)) if (const int c = lengthChoice (start.length); c >= 0) { *timeLength = c; *volumeLength = c; }
+    if (start.grid == 4 || start.grid == 8 || start.grid == 16 || start.grid == 32 || start.grid == 64) gridDivision = start.grid; else gridDivision = 16;
+    gridTriplet = start.triplet;
 }
 TriadTime::~TriadTime() { cancelPendingUpdate(); }
 void TriadTime::setVolumeFirst (bool first)
@@ -251,6 +258,7 @@ void TriadTime::prepareToPlay (double sampleRate, int)
     incoming.setSize (2, 0);
     incomingState.store (0);
     historySize = historyNeeded();
+    trace.setRate (sampleRate);
     history.setSize (2, historySize, false, true, false);
     history.clear();
     historyCapacity.store (historySize);
@@ -576,6 +584,8 @@ void TriadTime::getStateInformation (juce::MemoryBlock& data)
     for (auto* p : getParameters())
         if (auto* withId = dynamic_cast<juce::AudioProcessorParameterWithID*> (p))
             root.setAttribute (withId->getParameterID(), (double) withId->getValue());
+    root.setAttribute ("grid", gridDivision.load());
+    root.setAttribute ("gridTriplet", gridTriplet.load());
     for (int e = 0; e < 2; ++e)
         for (int s = 0; s < numSlots; ++s)
             if (auto x = mod::toXml (getShape (e, s), e == timeEnvelope ? "Time" : "Volume"))
@@ -591,8 +601,9 @@ void TriadTime::setStateInformation (const void* data, int size)
     if (xml == nullptr || ! xml->hasTagName ("TriadTime")) return;
     for (auto* p : getParameters())
         if (auto* withId = dynamic_cast<juce::AudioProcessorParameterWithID*> (p))
-            if (xml->hasAttribute (withId->getParameterID()))
-                p->setValueNotifyingHost ((float) xml->getDoubleAttribute (withId->getParameterID()));
+            p->setValueNotifyingHost (xml->hasAttribute (withId->getParameterID()) ? (float) xml->getDoubleAttribute (withId->getParameterID()) : p->getDefaultValue());
+    gridDivision = juce::jlimit (4, 64, xml->getIntAttribute ("grid", 64));   // (saved before 0.25.0: the window always opened at 1/64)
+    gridTriplet = xml->getBoolAttribute ("gridTriplet", false);
     // Saved before the order could be swapped (0.17.0): TIME plays first, as it always did.
     if (! xml->hasAttribute ("volumeFirst") && volumeFirst != nullptr) volumeFirst->setValueNotifyingHost (0.0f);
     for (int e = 0; e < 2; ++e)
@@ -762,7 +773,7 @@ public:
         patternHeart.onClick = [this] { togglePatternFavourite (processor.getSlot (envelope)); };
         addAndMakeVisible (patternHeart);
         shapes.onChange = [this] { refreshSlots(); };
-        shapes.getEditor().gridDivision = 64;   // ShaperBox's grid: 64 columns and 16 rows for a 1-bar pattern
+        takeGrid();
         shapes.setLayout (ShapePanel::Layout::browser);   // 0.16.1: Thomas's layout (presets in a browser under the grid)
         addAndMakeVisible (shapes);
         addAndMakeVisible (shapes.getBrowser());
@@ -800,16 +811,20 @@ public:
         gearButton.onClick = [this] { showGearMenu(); };
         addAndMakeVisible (gearButton);
         addChildComponent (themePanel);
+        ViewPanel::apply (*settings);
+        view.onChange = [this] { shapes.getEditor().repaint(); };
+        addChildComponent (view);
         applyLabelMode (settings->getPitchLabels());
         applyBackdrop();
         showEnvelope (TriadTime::timeEnvelope);
         // The grid spans the whole window at ShaperBox's proportions (1 bar across is 3.48 x 1 bar down), so a line drawn at
         // ShaperBox's angle bends the pitch as much (a cut from 0 to -1/16 over 1/8 = an octave down).
-        setSize (1100, windowHeightFor (1100));
+        setSize (windowWidth, windowHeightFor (windowWidth));
         startTimerHz (15);
     }
     ~TriadTimeEditor() override
     {
+        syncGrid();
         processor.setTracedEnvelope (-1);
         processor.getSpectrumTap().active.store (false);
         setLookAndFeel (nullptr);
@@ -905,6 +920,25 @@ private:
     {
         const auto mode = settings->getPitchLabels();
         juce::PopupMenu menu;
+        menu.addItem (viewId, "Colours and clarity...");
+        menu.addSeparator();
+        menu.addSectionHeader ("A NEW TRIAD TIME OPENS WITH");
+        {
+            const auto start = settings->getTimeStart();
+            juce::PopupMenu lengths, grids;
+            startPicked = std::make_shared<int> (-1);
+            startHost.length = start.length;
+            lengths.addCustomItem (startLengthId, shapes.makeLengthChooser (startHost, startPicked), nullptr, "Length");
+            triad::ui::addSubMenu (menu, "Length", std::move (lengths), mod::lengths()[(size_t) juce::jlimit (0, (int) mod::lengths().size() - 1, start.length)].label);
+            for (int t = 0; t < 2; ++t)
+            {
+                if (t == 1) grids.addSeparator();
+                for (int d : { 4, 8, 16, 32, 64 }) grids.addItem (startGridBase + d + t * 100, "1/" + juce::String (d) + (t == 1 ? " triplet" : ""), true, start.grid == d && start.triplet == (t == 1));
+            }
+            triad::ui::addSubMenu (menu, "Grid", std::move (grids), "1/" + juce::String (start.grid) + (start.triplet ? " triplet" : ""));
+            menu.addItem (startAsNowId, "The length and grid on screen now");
+        }
+        menu.addSeparator();
         menu.addSectionHeader ("PITCH LABELS (TIME)");
         menu.addItem (1, "Off", true, mode == TriadSettings::PitchLabels::off);
         menu.addItem (2, "While dragging a point", true, mode == TriadSettings::PitchLabels::dragging);
@@ -920,6 +954,7 @@ private:
         menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&gearButton), [safe] (int choice)
         {
             if (safe == nullptr) return;
+            if (safe->startChosen (choice)) return;
             if (triad::ui::handleThemeChoice (choice, themeBase, [safe] { if (safe != nullptr) safe->openThemePanel(); })) return;
             if (choice >= 10 && choice <= 12)
             {
@@ -933,6 +968,55 @@ private:
             safe->applyLabelMode (next);
         });
     }
+    // The gear's first part: Colours and clarity, and what a new Triad Time opens with. True: it was one of those.
+    bool startChosen (int choice)
+    {
+        auto start = settings->getTimeStart();
+        if (choice == viewId) { view.open(); return true; }
+        if (choice == startLengthId) { if (startPicked == nullptr || *startPicked < 0) return true; start.length = *startPicked; }
+        else if (choice == startAsNowId) { start.length = processor.getLength (envelope); start.grid = shapes.getEditor().gridDivision; start.triplet = shapes.getEditor().triplet; }
+        else if (choice >= startGridBase && choice < startGridBase + 200) { const int d = choice - startGridBase; start.triplet = d > 100; start.grid = d % 100; }
+        else return false;
+        settings->setTimeStart (start);
+        return true;
+    }
+    enum { viewId = 900, startLengthId, startAsNowId, startGridBase = 1000 };
+    // Only for the menu's length chooser: which one is ticked, and which there are.
+    struct StartHost final : ShapeHost
+    {
+        int length = 12;
+        mod::Shape getShape() const override { return mod::flat(); }
+        void setShape (const mod::Shape&, bool) override {}
+        void beginEdit() override {}
+        bool canUndo() const override { return false; }
+        bool canRedo() const override { return false; }
+        bool undo() override { return false; }
+        bool redo() override { return false; }
+        int getLength() const override { return length; }
+        void setLength (int l) override { length = l; }
+        bool allowsLength (int i) const override { return TriadTime::isTimeLength (i); }
+        float getPhase() const override { return -1.0f; }
+        juce::Colour getColour() const override { return timeColour; }
+    } startHost;
+    std::shared_ptr<int> startPicked;
+    // The grid's division is the plug-in's (kept with the song): to the window when it opens or a song is loaded, and back.
+    void takeGrid()
+    {
+        auto& e = shapes.getEditor();
+        gridSeen = processor.gridDivision.load(); tripletSeen = processor.gridTriplet.load();
+        e.gridDivision = gridSeen; e.triplet = tripletSeen;
+        e.repaint();
+    }
+    void syncGrid()
+    {
+        auto& e = shapes.getEditor();
+        if (processor.gridDivision.load() != gridSeen || processor.gridTriplet.load() != tripletSeen) { takeGrid(); return; }
+        if (e.gridDivision == gridSeen && e.triplet == tripletSeen) return;
+        gridSeen = e.gridDivision; tripletSeen = e.triplet;
+        processor.gridDivision = gridSeen; processor.gridTriplet = tripletSeen;
+    }
+    int gridSeen = 64;
+    bool tripletSeen = false;
     // Colours (the gear's THEME: Edit colours...), over the whole window.
     void openThemePanel() { themePanel.open(); }
     void themeChanged()
@@ -949,13 +1033,14 @@ private:
     static constexpr int themeBase = 100;
     // The header, the grid with its toolbar, then the presets and GENERATE; the window's height gives the grid ShaperBox's
     // proportions (0.16.1: Thomas's layout).
-    static constexpr int headerHeight = 62, bottomRowHeight = GeneratorPanel::preferredHeight;
+    // 0.25.0 (Thomas): the grid larger (a wider window, its proportions kept), everything under it smaller.
+    static constexpr int windowWidth = 1300, headerHeight = 54, bottomRowHeight = 178, bottomGap = 6, bottomMargin = 8;
     static int shapesHeightFor (int shapesWidth)
     {
         // ShapePanel (browser layout): the grid's editor, then 8 and the toolbar; the editor trims 48 across and 30 down.
         return juce::roundToInt ((float) (shapesWidth - 48) / ShapeHost::shaperBoxAspect) + 30 + 8 + ShapePanel::browserToolbarHeight;
     }
-    static int windowHeightFor (int width) { return headerHeight + shapesHeightFor (width - 32) + 12 + bottomRowHeight + 14; }
+    static int windowHeightFor (int width) { return headerHeight + shapesHeightFor (width - 32) + bottomGap + bottomRowHeight + bottomMargin; }
     void resized() override
     {
         auto r = getLocalBounds().reduced (16, 0);
@@ -976,15 +1061,16 @@ private:
         tabs.removeFromLeft (4);
         patternHeart.setBounds (tabs.removeFromLeft (30).reduced (0, 3));
         shapes.setBounds (r.removeFromTop (shapesHeightFor (r.getWidth())));
-        r.removeFromTop (12);
+        r.removeFromTop (bottomGap);
         auto bottom = r.removeFromTop (bottomRowHeight);
+        view.setBounds (getLocalBounds());
         if (GenerateDrawer::enabled)
         {
             // The presets across the whole width, 7 to a row; Generate slides in over their right end.
             shapes.getBrowser().setBounds (bottom);
             shapes.setBrowserColumns (7, 46);
             drawer.getButton().setBounds (bottom.getRight() - 14 - 40, bottom.getY() + 12, 40, 34);
-            drawer.setOpenArea (bottom.removeFromRight (300));
+            drawer.setOpenArea (bottom.withTop (bottom.getBottom() - GeneratorPanel::preferredHeight).removeFromRight (300));
             drawer.toFront (false);
             drawer.getButton().toFront (false);
             return;
@@ -1064,11 +1150,13 @@ private:
     void timerCallback() override
     {
         shapes.updateToolbar();
+        syncGrid();
         if (++settingsTicks >= 8)
         {
             settingsTicks = 0;
             applyLabelMode (settings->getPitchLabels());   // changed in Triad's gear menu
             applyBackdrop();
+            if (ViewPanel::apply (*settings)) shapes.getEditor().repaint();   // moved in another window
             if (const auto v = triad::favouriteShapes::version(); v != favouritesSeen) { favouritesSeen = v; refreshSlots(); }   // hearts marked elsewhere
             if (processor.isVolumeFirst() != shownVolumeFirst) orderChanged();   // the DAW's automation or undo
         }
@@ -1109,6 +1197,7 @@ private:
     juce::SharedResourcePointer<triad::ui::FramePacer> pacer;
     juce::VBlankAttachment frames { this, [this] (double t) { frame (t); } };
     triad::ui::ThemePanel themePanel;
+    ViewPanel view { true };
     triad::ui::ThemeWatcher themeWatcher { [this] { themeChanged(); } };   // last: the window is built when it first calls
 };
 }

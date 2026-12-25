@@ -66,8 +66,9 @@ void drawWaveTrace (juce::Graphics&, juce::Rectangle<float> plot, const std::arr
                     const std::array<int, triad::WaveTrace::bins>& age, juce::Colour colour, float thresholdDb);
 float waveHeight (float level);   // 0..1 of the half height
 
-// A live spectrum behind a grid (as the BANDS tab's, Pro-Q style): 20 Hz .. 20 kHz across, -84 .. +6 dB up, falling
-// 36 dB a second; the range low .. high Hz lit in `colour` (a band's), the rest faint. Reads a SpectrumTap.
+// A live spectrum behind a grid. 0.25.0 (Thomas): drawn as the BANDS tab's picture (Sound Stitch's splitter): the same
+// points, tilt and movement, a fill fading down and a bright line; the range low .. high Hz in `colour` (a band's) as
+// loud as its slopes let it through, the whole sound faint behind it. Reads a SpectrumTap.
 class SpectrumBackdrop
 {
 public:
@@ -80,7 +81,9 @@ public:
                 int lowOrder = 0, int highOrder = 0, float viewLow = 20.0f, float viewHigh = 20000.0f);
 private:
     static constexpr int fftSize = 8192;   // 0.20.0: twice the detail (5.9 Hz steps at 48 kHz)
-    std::vector<float> samples, window, levels;
+    static constexpr int points = 260;
+    std::vector<float> samples, window, target, now;
+    double silence = 1.0;
     std::vector<std::complex<float>> bins;
     float windowSum = 0.0f;
     uint32_t lastWrite = 0;
@@ -115,8 +118,13 @@ public:
     // (0.16.1, ShaperBox's move buttons). The whole wave wraps round the cycle; selected points stop at their neighbours.
     void moveWave (int direction, bool fine);
     int numSelected() const;
+    // Copy, cut and paste (0.25.0, Thomas: Cmd X too): the points selected, or the whole wave when none (or all) are.
+    // Some of them: the line from the first to the last selected one. It is pasted where the mouse is (at the grid's
+    // nearest line), or, with the mouse elsewhere, right after the last one; pasted points are selected, ready to move.
     void copyShape();
-    void pasteShape();
+    void cutShape();
+    void pasteShape (float where = -1.0f);          // where: a place in the cycle (the menu's), else the mouse's
+    bool copiesPart() const { return numSelected() >= 1 && numSelected() < (int) shape.size(); }
     bool undo();
     bool redo();
     // Grid: note value of one column (4 = 1/4, 8 = 1/8 ...), triplets, snapping.
@@ -133,6 +141,11 @@ public:
     int getLayerRenders() const noexcept { return layerRenders; }
     void frame (double time);   // every frame of the screen (up to 120 a second): the playing position
     static triad::mod::Shape clipboard;
+    struct ClipPart { triad::mod::Shape points; float next = 0.0f; juce::String text; };   // a stretch: points as they stood in the cycle
+    static ClipPart clipPart;
+    // From the settings (0.25.0): how strong the grid's lines are, and the sound behind it (1: as made).
+    static inline float gridStrength = 1.0f, soundStrength = 1.0f;
+    static float strengthFor (float setting) { return setting < 0.5f ? 0.1f + 1.8f * setting : 1.0f + 3.6f * (setting - 0.5f); }
 private:
     void paintLayer (juce::Graphics&);
     bool drawSegmentLabel (juce::Graphics&, int segment, bool onlyIfRoom) const;
@@ -253,6 +266,9 @@ private:
     void timerCallback() override;              // hearts marked in another window (or plug-in) show here too
     juce::int64 favouritesSeen = 0;
     void showLengthMenu();
+public:
+    static std::unique_ptr<juce::PopupMenu::CustomComponent> makeLengthChooser (ShapeHost&, std::shared_ptr<int> picked);   // Triplet / Straight / Dotted and their lengths
+private:
     void showGridMenu();
     void stepLength (int direction);
     void showCategoryMenu();

@@ -228,6 +228,9 @@ TriadEditor::TriadEditor (TriadProcessor& p)
     content.addAndMakeVisible (status);
     content.addChildComponent (prompt);
     content.addChildComponent (themePanel);
+    ViewPanel::apply (*settings);
+    view.onChange = [this] { lfoPage.repaint(); };
+    content.addChildComponent (view);
     content.addChildComponent (pluginSearch);
     catalog->addChangeListener (this);
     rebuildStrips();
@@ -300,6 +303,7 @@ void TriadEditor::layoutContent()
     status.setBounds (margin, logicalHeight - 28, logicalWidth - 2 * margin, 24);
     prompt.setBounds (0, 0, logicalWidth, logicalHeight);
     themePanel.setBounds (0, 0, logicalWidth, logicalHeight);
+    view.setBounds (0, 0, logicalWidth, logicalHeight);
     pluginSearch.setBounds (0, 0, logicalWidth, logicalHeight);
     layoutStrips();
 }
@@ -998,7 +1002,7 @@ void TriadEditor::showGearMenu()
     enum { sortCompany = 1, sortAZ, autoCheck, refreshList, rescanAll, addFolder, presetsFolder, chainsFolder,
            startupUseCurrent, startupInit, startupCurrentSettings, favouritesByType, windowSize, scaleBase = 100, removeFolderBase = 200,
            startupBase = 1000, pitchLabelsBase = 900000, themeBase = 800000, backdropSongBase = 700000, backdropAudioBase = 700010,
-           timeBackdropBase = 700020, ghostMovementId = 700030 };
+           timeBackdropBase = 700020, ghostMovementId = 700030, viewId = 700040 };
     const auto folders = settings->getFolders();
     // 0.16.0: grouped as in Thomas's picture, each group's details opening to the side.
     juce::PopupMenu menu;
@@ -1066,6 +1070,7 @@ void TriadEditor::showGearMenu()
         triad::ui::addSubMenu (menu, "Bands on TRIGGER: SONG", std::move (song), backdropName (settings->getLfoBackdrop (false)));
         triad::ui::addSubMenu (menu, "Bands on TRIGGER: AUDIO", std::move (audio), backdropName (settings->getLfoBackdrop (true)));
     }
+    menu.addItem (viewId, "Grid and sound: how clear...");
     menu.addSeparator();
     menu.addSectionHeader ("TRIAD TIME");
     {
@@ -1136,6 +1141,7 @@ void TriadEditor::showGearMenu()
         if (choice == startupUseCurrent) { self.useCurrentSettingsAtStartup(); return; }
         if (triad::ui::handleThemeChoice (choice, themeBase, [&self] { self.openThemePanel(); })) return;
         if (choice >= pitchLabelsBase && choice <= pitchLabelsBase + 2) { s.setPitchLabels ((TriadSettings::PitchLabels) (choice - pitchLabelsBase)); return; }
+        if (choice == viewId) { self.view.open(); return; }
         if (choice >= backdropSongBase && choice <= backdropSongBase + 2) { s.setLfoBackdrop (false, (TriadSettings::Backdrop) (choice - backdropSongBase)); return; }
         if (choice >= backdropAudioBase && choice <= backdropAudioBase + 2) { s.setLfoBackdrop (true, (TriadSettings::Backdrop) (choice - backdropAudioBase)); return; }
         if (choice >= timeBackdropBase && choice <= timeBackdropBase + 2) { s.setTimeBackdrop ((TriadSettings::Backdrop) (choice - timeBackdropBase)); return; }

@@ -669,6 +669,7 @@ void TriadProcessor::prepareToPlay (double sr, int block)
 {
     const juce::ScopedLock lock (gate);
     rate.store (sr); capacity = juce::jmax (1, block);
+    lfoTrace.setRate (sr);
     splitter.prepare (sr, capacity);
     edgeMoves.assign ((size_t) (capacity / controlRate + 2) * triad::maxCrossovers, 0.0f);
     std::array<float, triad::maxCrossovers> cuts {};

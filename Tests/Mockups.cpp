@@ -348,6 +348,40 @@ int main (int argc, char** argv)
                 window.reset();
             }
     }
+    if (what == "time25")   // Triad Time 0.25.0: the larger grid with sound behind it, the arrows, the clarity panel
+    {
+        juce::SharedResourcePointer<TriadSettings> settings;
+        const auto look = [&] (TriadSettings::Backdrop b, const juce::String& name, bool panel, bool film)
+        {
+            settings->setTimeBackdrop (b); settings->setTimeStart ({ 11, 64, false }); settings->setPitchLabels (TriadSettings::PitchLabels::always);
+            TriadTime t; t.setRateAndBufferSizeDetails (48000.0, 800); t.prepareToPlay (48000.0, 800);
+            t.setShape (0, 0, { { 0.0f, 0.5f, 0.0f }, { 0.25f, 0.75f, 0.0f }, { 0.25f, 1.0f, 0.0f }, { 0.75f, 1.0f, 0.0f }, { 0.75f, 0.9375f, 0.0f }, { 1.0f, 0.9375f, 0.0f } }, false);
+            std::unique_ptr<juce::AudioProcessorEditor> w (t.createEditorIfNeeded()); w->setTopLeftPosition (0, 0); w->addToDesktop (0); w->setVisible (true);
+            std::vector<ShapeEditor*> grids; std::vector<ViewPanel*> views; std::function<void (juce::Component&)> find = [&] (juce::Component& c) { for (auto* k : c.getChildren()) { if (auto* e = dynamic_cast<ShapeEditor*> (k)) grids.push_back (e); if (auto* v = dynamic_cast<ViewPanel*> (k)) views.push_back (v); find (*k); } }; find (*w);
+            timeTestsHead head; t.setPlayHead (&head); juce::MidiBuffer midi; juce::AudioBuffer<float> x (2, 800); juce::Random r (4); double at = 0; float low = 0, hats = 0;
+            const int frames = film ? 330 : 190; int shot = 0;
+            for (int k = 0; k < frames; ++k)
+            {
+                for (int i = 0; i < 800; ++i)
+                {
+                    at += 1.0 / 48000.0; const double beat = std::fmod (at, 0.5), eighth = std::fmod (at, 0.25), back = std::fmod (at + 0.5, 1.0);
+                    const float n = r.nextFloat() * 2 - 1; low += (n - low) * 0.2f; hats = n - low;
+                    const float v = (float) (0.75 * std::exp (-beat * 9) * std::sin (6.2832 * (48 * beat + 9 * (1 - std::exp (-beat * 30)))) + (back < 0.4 ? 0.42 * std::exp (-back * 16) : 0) * (n * 0.6 + std::sin (at * 1240)) + 0.13 * std::exp (-eighth * 40) * hats
+                                              + 0.1 * (std::sin (at * 1382) + std::sin (at * 1741) + std::sin (at * 2071)) * (0.4 + 0.6 * std::exp (-std::fmod (at, 1.0) * 2)));
+                    x.setSample (0, i, v); x.setSample (1, i, v);
+                }
+                t.processBlock (x, midi); head.at += 800; juce::MessageManager::getInstance()->runDispatchLoopUntil (10);
+                if (film && k >= 130 && k % 5 == 0) { if (k % 10 == 0) grids[0]->moveWave (1, false); savePng (w->createComponentSnapshot (w->getLocalBounds().withHeight (500), true, 1.0f), dir.getChildFile (name + juce::String (shot++).paddedLeft ('0', 3) + ".png")); }
+            }
+            if (panel) { views[0]->open(); }
+            if (! film) savePng (w->createComponentSnapshot (w->getLocalBounds(), true, 2.0f), dir.getChildFile (name + ".png"));
+            t.setPlayHead (nullptr);
+        };
+        look (TriadSettings::Backdrop::waveform, "time waveform", false, false);
+        look (TriadSettings::Backdrop::spectrum, "time spectrum", false, false);
+        look (TriadSettings::Backdrop::waveform, "time panel", true, false);
+        look (TriadSettings::Backdrop::waveform, "slide", false, true);
+    }
     if (what == "knobs")   // LFOs turning the knobs of the bands (0.25.0): the real window, playing
     {
         TriadProcessor p; p.prepareToPlay (48000.0, 800);
