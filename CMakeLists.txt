@@ -55,7 +55,7 @@ target_link_libraries(Triad PRIVATE juce::juce_audio_processors PUBLIC juce::juc
 # SoundStitch/Source as they are, not copied. Its copy of Triad's Look / Theme / Settings is Triad's own files here.
 set(TRIAD_SS "${CMAKE_CURRENT_SOURCE_DIR}/SoundStitch")
 set(TRIAD_STITCH_SOURCES "${TRIAD_SS}/Source/Ui.cpp" "${TRIAD_SS}/Source/Caps.cpp" "${TRIAD_SS}/Source/NightIcons.cpp"
-    "${TRIAD_SS}/Source/Effects.cpp" "${TRIAD_SS}/Source/Verb.cpp" "${TRIAD_SS}/Source/Filters.cpp" "${TRIAD_SS}/Source/Engine.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/LiveFx.cpp" "${TRIAD_SS}/Source/Impulse.cpp" "${TRIAD_SS}/Source/Verb.cpp" "${TRIAD_SS}/Source/Filters.cpp" "${TRIAD_SS}/Source/Engine.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/StitchBridge.cpp")
 set_source_files_properties(${TRIAD_STITCH_SOURCES} PROPERTIES INCLUDE_DIRECTORIES "${TRIAD_SS}/Source;${TRIAD_SS}/Source/Triad")
 juce_add_binary_data(TriadStitchFonts SOURCES
@@ -238,4 +238,13 @@ if(TRIAD_BUILD_MOCKUPS)
     endif()
     target_compile_definitions(TriadMockups PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1)
     target_link_libraries(TriadMockups PRIVATE Triad juce::juce_audio_utils)
+endif()
+
+option(TRIAD_BUILD_LIVEFX_TESTS "The live effects against Sound Stitch's own (development)" OFF)
+if(TRIAD_BUILD_LIVEFX_TESTS)
+    juce_add_console_app(LiveFxTests PRODUCT_NAME "LiveFxTests")
+    target_sources(LiveFxTests PRIVATE Tests/LiveFxTests.cpp Source/Stitch/LiveFx.cpp "${TRIAD_SS}/Source/Impulse.cpp" "${TRIAD_SS}/Source/Verb.cpp" "${TRIAD_SS}/Source/Filters.cpp")
+    target_include_directories(LiveFxTests PRIVATE "${TRIAD_SS}/Source" "${TRIAD_SS}/Source/Triad")
+    target_compile_definitions(LiveFxTests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+    target_link_libraries(LiveFxTests PRIVATE juce::juce_audio_formats juce::juce_dsp juce::juce_data_structures)
 endif()
