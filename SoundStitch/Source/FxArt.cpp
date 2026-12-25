@@ -230,7 +230,7 @@ const IconArt iconArt[] {
         "7.53L7.09 17.39L7.38 17.27L7.71 17.17L8.08 17.1L8.48 17.06L8.91 17.05L9.34 17.06L9.76 17.09L10.15 17.1L10.52 17.09L10.87 17.04L11.22 16.94L11.59 16.8L12 16.62L12.45 16.43L12.96 16.25L13.5 16.11L14.05 16.03L14.6 16.03L15.1 16.09L15.54 16.22L15.91 16.4L16.2 16.6L16.43 16.81L16.62 17.02L16.79 17.21L16.96 17.38L17.12 17.54L17.29 17.69L17.44 17.86L17.56 18.02Z" },
     { "Utility",
         "s|M20 6.500A5.500 5.500 0 0 1 12.500 13L6 20.500A2.300 2.300 0 0 1 2.800 17.300L10.500 11A5.500 5.500 0 0 1 17 3.700L14 7L17 10Z" } };
-struct Layer { juce::Path path; float width = 1.7f, alpha = 1.0f; bool fill = false; };
+struct Layer { juce::Path path; float width = 1.7f, alpha = 1.0f, below = -1.0f; bool fill = false; };     // below: how strong at its lower edge (a ray of light)
 const std::vector<Layer>& layersFor (const juce::String& type)
 {
     static std::map<juce::String, std::vector<Layer>> made;
@@ -245,6 +245,7 @@ const std::vector<Layer>& layersFor (const juce::String& type)
                 y.path = juce::Drawable::parseSVGPath (l.fromFirstOccurrenceOf ("|", false, false));
                 if (kind == "f") y.alpha = 0.42f; else if (kind == "w") y.width = 3.2f; else if (kind == "t") y.width = 1.0f; else if (kind == "d") y.fill = true;
                 else if (kind.startsWith ("l")) { y.width = kind.substring (1).getFloatValue() / 10.0f; y.alpha = kind.fromFirstOccurrenceOf ("a", false, false).getFloatValue() / 100.0f; }
+                else if (kind.startsWith ("g")) { y.alpha = kind.substring (1).getFloatValue() / 100.0f; y.below = kind.fromFirstOccurrenceOf ("-", false, false).getFloatValue() / 100.0f; y.fill = true; }
                 else if (kind.startsWith ("a")) y.alpha = kind.substring (1).getFloatValue() / 100.0f;
                 else if (kind.startsWith ("e")) { y.alpha = kind.substring (1).getFloatValue() / 100.0f; y.fill = true; }
                 v.push_back (std::move (y));
@@ -277,7 +278,8 @@ void drawIcon (juce::Graphics& g, juce::Rectangle<float> r, const juce::String& 
     const float k = r.getWidth() / 24.0f; const auto t = juce::AffineTransform::scale (k).translated (r.getX(), r.getY());
     for (const auto& l : layersFor (type))
     {
-        g.setColour (c.withMultipliedAlpha (l.alpha));
+        if (l.below < 0) g.setColour (c.withMultipliedAlpha (l.alpha));
+        else { const auto b = l.path.getBounds(); g.setGradientFill (juce::ColourGradient (c.withMultipliedAlpha (l.alpha), juce::Point<float> (0, b.getY()).transformedBy (t), c.withMultipliedAlpha (l.below), juce::Point<float> (0, b.getBottom()).transformedBy (t), false)); }
         if (l.fill) g.fillPath (l.path, t);
         else g.strokePath (l.path, juce::PathStrokeType (l.width, juce::PathStrokeType::curved, juce::PathStrokeType::rounded), t);
     }

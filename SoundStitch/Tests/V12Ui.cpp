@@ -128,20 +128,21 @@ int v12Shots (const juce::String& outDir, const juce::String& what)
 #include "fxideas/v12reverbicons.inc"
 #include "fxideas/v12convolveicons.inc"
 #include "fxideas/v12convolveicons2.inc"
+#include "fxideas/v12convolveicons3.inc"
         };
-        const char* types[] { "Room", "Hall", "Plate", "Space", "Convolve", "Convolve" }; const auto cc = juce::Colour (0xffb466e0); for (int t = 0; t < 6; ++t)
+        const char* types[] { "Room", "Hall", "Plate", "Space", "Convolve", "Convolve", "Convolve" }; const auto cc = juce::Colour (0xffb466e0); for (int t = 0; t < 7; ++t)
         {
-            const juce::String word = t < 4 ? "Reverb" : "Convolve"; const int no0 = t < 4 ? t * 10 : 40 + t * 10; const int tw = 252, th = 196, gp = 14, W = 5 * tw + 6 * gp, H = 196 + 2 * (th + gp) + gp; juce::Image im (juce::Image::RGB, W * 2, H * 2, true); juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (2.0f)); g.fillAll (juce::Colour (0xff050506));
+            const juce::String word = t < 4 ? "Reverb" : "Convolve"; const int no0 = t < 4 ? t * 10 : 40 + t * 10; const int cols = t == 6 ? 3 : 5, tw = 252, th = 196, gp = 14, W = cols * tw + (cols + 1) * gp, H = 196 + (t == 6 ? 4 : 2) * (th + gp) + gp; juce::Image im (juce::Image::RGB, W * 2, H * 2, true); juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (2.0f)); g.fillAll (juce::Colour (0xff050506));
             auto fx = ss::createEffect (word); if (t < 4) { fx->mode = t; fx->params[0].value = 0.8f; } fx->params[2].value = 0.6f; fxart::Live l; l.v = fxart::liveValues (*fx); l.mode = t & 3; l.T = 9; l.age[0] = 0.25; const juce::Rectangle<float> pic (gp, gp, 302, 170); g.setColour (juce::Colour (0xff08080a)); g.fillRoundedRectangle (pic, 14); fxart::drawLive (g, pic, word, cc, l);
-            g.setColour (cc.brighter (0.25f)); g.setFont (light (40.0f)); g.drawText (types[t], 344, 54, 400, 50, juce::Justification::centredLeft); g.setColour (juce::Colours::white.withAlpha (0.55f)); g.setFont (body (15.0f)); g.drawText ("Ten icons for this picture. Large, in the list, and next to the name.", 346, 106, 700, 24, juce::Justification::centredLeft);
-            for (int i = 0; i < 10; ++i)
+            g.setColour (cc.brighter (0.25f)); g.setFont (light (40.0f)); g.drawText (types[t], 344, 54, 400, 50, juce::Justification::centredLeft); g.setColour (juce::Colours::white.withAlpha (0.55f)); g.setFont (body (15.0f)); g.drawText (t == 6 ? "101 to 106: the same water, hazy rays. 107 to 112: new water with sparkles" : "Ten icons for this picture. Large, in the list, and next to the name.", 346, 106, 700, 24, juce::Justification::centredLeft);
+            for (int i = 0; i < (t == 6 ? 12 : 10); ++i)
             {
-                const auto& a = arts[t * 10 + i]; const juce::Rectangle<float> b ((float) (gp + (i % 5) * (tw + gp)), (float) (196 + (i / 5) * (th + gp)), tw, th); g.setColour (juce::Colour (0xff0b0b0d)); g.fillRoundedRectangle (b, 14); g.setColour (juce::Colours::white.withAlpha (0.8f)); g.setFont (body (15.0f, true)); g.drawText (juce::String (no0 + i + 1), b.reduced (14, 10).removeFromTop (20), juce::Justification::centredLeft);
+                const auto& a = arts[t * 10 + i]; const juce::Rectangle<float> b ((float) (gp + (i % cols) * (tw + gp)), (float) (196 + (i / cols) * (th + gp)), tw, th); g.setColour (juce::Colour (0xff0b0b0d)); g.fillRoundedRectangle (b, 14); g.setColour (juce::Colours::white.withAlpha (0.8f)); g.setFont (body (15.0f, true)); g.drawText (juce::String (no0 + i + 1), b.reduced (14, 10).removeFromTop (20), juce::Justification::centredLeft);
                 g.setColour (juce::Colours::white.withAlpha (0.45f)); g.setFont (body (12.0f)); g.drawText (a.name, b.reduced (14, 10).removeFromBottom (18), juce::Justification::centredLeft);
                 fxart::drawIcon (g, { b.getX() + 24, b.getY() + 48, 92, 92 }, a.art, juce::Colours::white.withAlpha (0.94f)); fxart::drawIcon (g, { b.getX() + 142, b.getY() + 50, 24, 24 }, a.art, juce::Colours::white.withAlpha (0.88f)); g.setColour (juce::Colours::white.withAlpha (0.88f)); g.setFont (body (14.0f)); g.drawText (word, juce::Rectangle<float> (b.getX() + 176, b.getY() + 52, 70, 20), juce::Justification::centredLeft);
                 fxart::drawIcon (g, { b.getX() + 138, b.getY() + 100, 33, 33 }, a.art, cc.brighter (0.25f)); g.setColour (cc.brighter (0.25f)); g.setFont (light (t < 4 ? 20.0f : 18.0f)); g.drawText (word, juce::Rectangle<float> (b.getX() + 178, b.getY() + 104, 74, 26), juce::Justification::centredLeft);
             }
-            savePng (im, dir.getChildFile (word + " icons " + juce::String (no0 + 1) + "-" + juce::String (no0 + 10) + " " + types[t] + ".png"));
+            savePng (im, dir.getChildFile (word + " icons " + juce::String (no0 + 1) + "-" + juce::String (no0 + (t == 6 ? 12 : 10)) + " " + types[t] + ".png"));
         }
         return 0;
     }
