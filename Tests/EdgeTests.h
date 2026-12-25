@@ -857,7 +857,7 @@ inline void v22Tests()
         {
             page.select (band, 0);
             const auto now = page.getEdgeNowBounds();
-            require (page.isEdgeNowShowing() && now.getHeight() >= 60 && now.getY() < 10, "BAND NOW at the top, for an LFO on a knob and for POST too");
+            require (page.isEdgeNowShowing() && now.getHeight() >= 40 && now.getHeight() <= 46 && now.getY() < 10, "BAND NOW at the top, as tall as the words beside it (0.25.0), for an LFO on a knob and for POST too");
             // 0.23.0: TRIGGER and ROUTING in a drawer, out of the way until its button is pressed.
             auto& drawer = page.getRoutingDrawer();
             drawer.setOpen (false, false);
