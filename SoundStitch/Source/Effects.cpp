@@ -1142,13 +1142,13 @@ ConvolveEffect::ConvolveEffect() : Effect ("Convolve")
     modes = { "Spring", "Room", "Plate", "Metal", "Cabs", "Weird" };
     addParam ("SIZE", 0, 1, 0.5f, Unit::percent);
     addParam ("TONE", 0, 1, 0.5f, Unit::percent);
-    addParam ("MIX", 0, 1, 0.3f, Unit::percent);
+    addParam ("MIX", 0, 1, 0.25f, Unit::percent);
     addParam ("ATTACK", 0, 1000, 0, Unit::ms); params.back().curve = 0.4f;
     addParam ("DECAY", 0, 1, 0.5f, Unit::percent);
     addParam ("PRE-DELAY", 0, 500, 0, Unit::ms); params.back().curve = 0.4f; params.back().timed = true;
     addParam ("DAMP", 0, 1, 0, Unit::percent);
     addParam ("GAIN", -12, 12, 0, Unit::db);
-    mainKnob = 2; mode = impulse::room;
+    mainKnob = 2; mode = impulse::room; modeOrder = { impulse::room, impulse::spring, impulse::plate, impulse::metal, impulse::cabs, impulse::weird };
 }
 juce::String ConvolveEffect::knobText (int i, const Param& at) const
 {
@@ -1232,7 +1232,10 @@ static double loudness (const juce::AudioBuffer<float>& b, double sr)
     juce::AudioBuffer<float> k (b); runFilter (Biquad::make (Biquad::hp, 90, 0.6, 0, sr), k); runFilter (Biquad::make (Biquad::highShelf, 1600, 0.7, 5, sr), k); const int n = k.getNumSamples(), step = juce::jmax (1, (int) (0.025 * sr)); std::vector<double> e; for (int i = 0; i < n; i += step) { double v = 0; for (int c = 0; c < k.getNumChannels(); ++c) { const auto* x = k.getReadPointer (c); for (int q = i; q < juce::jmin (n, i + step); ++q) v += (double) x[q] * x[q]; } e.push_back (v); }
     double top = 0; for (size_t i = 0; i < e.size(); ++i) { double v = 0; for (size_t q = i; q < juce::jmin (e.size(), i + 4); ++q) v += e[q]; top = juce::jmax (top, v); } return std::sqrt (top);
 }
-void ConvolveEffect::processDry (juce::AudioBuffer<float>& b, double) { ensureStereo (b); b.applyGain (1.0f - p (mixKnob)); }
+// MIX as in the Reverb: up to the middle the space comes in next to the sound, past it the sound itself goes. All the way up: only the space
+static float besideDry (float m) { return juce::jmin (1.0f, 2.0f - 2.0f * m); }
+static float besideWet (float m) { return juce::jmin (1.0f, 2.0f * m); }
+void ConvolveEffect::processDry (juce::AudioBuffer<float>& b, double) { ensureStereo (b); b.applyGain (asBefore ? 1.0f - p (mixKnob) : besideDry (p (mixKnob))); }
 void ConvolveEffect::process (juce::AudioBuffer<float>& b, double sr)
 {
     ensureStereo (b); juce::AudioBuffer<float> dry (b); const auto ref = std::move (whole);
@@ -1244,8 +1247,8 @@ void ConvolveEffect::process (juce::AudioBuffer<float>& b, double sr)
     };
     auto wet = through (b); const int n = juce::jmax (b.getNumSamples(), juce::jmin (wet.getNumSamples(), (int) (14.0 * sr))); double in = 0, out = 0, room = 1; auto compare = [&] (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& w) { in = loudness (a, sr); out = loudness (w, sr); room = 1.35 * a.getMagnitude (0, a.getNumSamples()) / juce::jmax (1.0e-9f, w.getMagnitude (0, w.getNumSamples())); }; if (ref != nullptr) compare (*ref, through (*ref)); else compare (dry, wet);
     // whatever goes in and whatever it goes through: it comes out about as loud. (An 808 through a toy speaker would be gone.) And no peak much higher than before. GAIN comes after that
-    const float even = in > 1.0e-9 && out > 1.0e-9 ? (float) juce::jmin (room, juce::jlimit (0.2, 20.0, std::pow (in / out, 0.88))) : 1.0f; wet.setSize (2, n, true, true); if (n < 14.0 * sr) {} else wet.applyGainRamp (n - (int) (0.05 * sr), (int) (0.05 * sr), 1, 0); wet.applyGain (even * dbToGain (p (gain)));
-    b = std::move (wet); mixDryWet (b, dry, p (mixKnob));
+    const float even = in > 1.0e-9 && out > 1.0e-9 ? (float) juce::jmin (room, juce::jlimit (0.2, 20.0, std::pow (in / out, 0.88))) : 1.0f; wet.setSize (2, n, true, true); if (n < 14.0 * sr) {} else wet.applyGainRamp (n - (int) (0.05 * sr), (int) (0.05 * sr), 1, 0); wet.applyGain (even * dbToGain (p (gain)) * besideWet (p (mixKnob)));
+    b = std::move (wet); for (int c = 0; c < 2; ++c) b.addFrom (c, 0, dry, c, 0, juce::jmin (n, dry.getNumSamples()), besideDry (p (mixKnob)));
 }
 
 // ---- Filter -------------------------------------------------------------------------------------------------------

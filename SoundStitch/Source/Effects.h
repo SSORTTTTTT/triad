@@ -55,6 +55,7 @@ public:
     bool on = true;
     int mode = 0;
     juce::StringArray modes;                  // the menu next to the name ("Tube", "Hard" ...)
+    std::vector<int> modeOrder;               // V13: the order they are shown in (empty: as listed). New types are added at the end of modes, so older songs keep theirs
     std::vector<Param> params;
     std::vector<int> knobOrder;               // the knobs' order on the page (empty: as listed). New knobs are added at the end of params, so older presets keep theirs
     int mainKnob = 0;                         // the knob this effect is about: lit, and what its animation follows
