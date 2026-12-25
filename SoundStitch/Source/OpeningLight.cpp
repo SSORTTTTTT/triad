@@ -26,6 +26,7 @@ void OpeningLight::step (double dt)
 {
     lastSeen = juce::Time::getMillisecondCounterHiRes(); t += dt; over += ((held ? 1.0f : 0.0f) - over) * (float) (1.0 - std::exp (-dt * 7.0));
     if (! wanted) { if (left == 0.0 && getTimerInterval() > 20) startTimerHz (60); left += dt / 0.7; if (onRise) onRise (juce::jmin (1.0f, easeOut (left))); if (left >= 1.0) { stopTimer(); setVisible (false); return; } }
+    if (wanted) { const int hz = t < 6.5 || std::abs (over - (held ? 1.0f : 0.0f)) > 0.02f ? 30 : 20; if (isTimerRunning() && std::abs (getTimerInterval() - 1000 / hz) > 2) startTimerHz (hz); }   // it only breathes from then on: fewer pictures are enough
     repaint();
 }
 float OpeningLight::breath (double ph, double per) const
