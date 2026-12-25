@@ -55,7 +55,7 @@ int rooms13 (const juce::File& out, const juce::String& what);
 int rooms13b (const juce::File& out, const juce::String& what);
 int rooms13c (const juce::File& out, const juce::String& what);
 int rooms13d (const juce::File& out, const juce::String& what);
-int icons14 (const juce::File& out, const juce::String& what); int metal14 (const juce::File& out, const juce::String& what);
+int icons14 (const juce::File& out, const juce::String& what); int metal14 (const juce::File& out, const juce::String& what); int words14 (const juce::File& out, const juce::String& what);
 int pages14 (const juce::File& out, const juce::String& what);
 int arrows14 (const juce::File& out, const juce::String& what);
 int hits14 (const juce::File& out, const juce::String& what);
