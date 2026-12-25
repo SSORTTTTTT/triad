@@ -52,7 +52,7 @@ and the wave before and after. Icons: `fxart::drawIcon`, 24 x 24 line art as tex
 ## The effects' pictures (`FxLive.cpp`, `FxArt.cpp`)
 One small stage of 246 x 138. Every knob does its own thing to the picture. Under about 15 ms a frame. Approved: all 16 distortions,
 Reverb (Room, Hall, Plate, Space), Convolve = the pool in a dark room, Delay, Phaser, Flanger, Chorus, Bode, Hyper, Compressor, Saturation, Filter = an even, dark tint with slow
-clouds under the line. The line has a soft edge, no steps. Icons: Reverb = only rays, Convolve = a beam of light on two wavering rings.
+clouds under the line. The line has a soft edge, no steps. Icons: Reverb = only rays, Convolve = three hazy rays onto two wavering rings.
 
 ## Settings (`Settings.cpp`)
 Tabs Sounds and Additional colours, New sounds stacked, Random, Make legible, presets.
