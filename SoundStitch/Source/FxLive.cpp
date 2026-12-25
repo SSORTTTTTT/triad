@@ -745,8 +745,8 @@ double liveEvery (const Effect& e)
     return e.type == "Reverb" ? 2.2 : e.type == "Convolve" ? 3.4 : e.type == "Distortion" && distortionWay (e.mode) > 0 ? 2.4 : 0.0;
 }
 // Tube, Soft Clip and Hard Clip follow the loudness, Diode 1 ducks and shoots up, Diode 2 comes towards you, Linear Fold ducks, Sin Fold gets more drive, Zero-Square rushes on, Downsample, Asym,
-// Rectify (not chosen yet), Sine Shaper is crushed into teeth, the Stomp Box's blocks go up in a ring that runs out from the middle, Tape Sat., Overdrive's peaks go square, Soft Sat.
-int distortionWay (int mode) { static constexpr int ways[] { 10, 10, 10, 9, 5, 9, 7, 6, 7, 9, 0, 16, 52, 22, 42, 26 }; return juce::isPositiveAndBelow (mode, (int) std::size (ways)) ? ways[mode] : 0; }
+// Rectify (not chosen yet), Sine Shaper is crushed into teeth, the Stomp Box's blocks go up in two rings that run out from the middle, Tape Sat., Overdrive's peaks go square, Soft Sat.
+int distortionWay (int mode) { static constexpr int ways[] { 10, 10, 10, 9, 5, 9, 7, 6, 7, 9, 0, 16, 53, 22, 42, 26 }; return juce::isPositiveAndBelow (mode, (int) std::size (ways)) ? ways[mode] : 0; }
 double hitForce (const std::vector<double>& v) { return v.size() < 3 ? 0.0 : std::pow (juce::jmax (0.0, v[2]), 0.7) * (0.55 + 0.60 * v[0]); }
 bool liveGlides (const juce::String& type, size_t i) { return ! (type == "Delay" && i == 0); }
 void drawLive (juce::Graphics& g, juce::Rectangle<float> box, const juce::String& type, juce::Colour colour, const Live& l)

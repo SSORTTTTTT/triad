@@ -52,7 +52,7 @@ void OpeningLight::paint (juce::Graphics& g)
     }
     else for (int i = 0; i < nx; ++i) { const float x = ((float) i / (float) (nx - 1) - 0.5f) / mix (0.12f, 0.34f, pool); c1[(size_t) i] = std::exp (-x * x); }
     for (int i = 0; i < nx; ++i) { const float u = (float) i / (float) (nx - 1), soft = ramp (juce::jmin (u, 1.0f - u), 0.0, 0.16); c1[(size_t) i] *= soft; if (beam) c2[(size_t) i] *= soft; }   // no edge at the sides
-    const float R = (float) colour.getRed(), G = (float) colour.getGreen(), B = (float) colour.getBlue(), lit = ramp (pool, 0.0, 1.0);
+    const float lit = ramp (pool, 0.0, 1.0); std::array<juce::PixelARGB, 256> ink; for (int i = 0; i < 256; ++i) ink[(size_t) i] = colour.withAlpha ((juce::uint8) i).getPixelARGB();
     {
         juce::Image::BitmapData d (im, juce::Image::BitmapData::writeOnly);
         for (int j = 0; j < ny; ++j)
@@ -61,12 +61,12 @@ void OpeningLight::paint (juce::Graphics& g)
             auto* p = reinterpret_cast<juce::PixelARGB*> (d.getLinePointer (j)); const float* s = &still[(size_t) (j * nx)]; const float* n = &grain[(size_t) (j * nx)];
             for (int i = 0; i < nx; ++i)
             {
-                const float a = juce::jlimit (0.0f, 1.0f, br * (c1[(size_t) i] * fl + (beam ? s[i] * sweep + c2[(size_t) i] * (1.0f + c3[(size_t) i] * hz) * lit : 0.0f))), k = a < 0.0012f ? 0.0f : n[i];
-                const int A = juce::jlimit (0, 255, (int) (a * 255.0f + k)); auto q = [&] (float c) { return (juce::uint8) juce::jlimit (0, A, (int) (a * c + k)); }; p[i].setARGB ((juce::uint8) A, q (R), q (G), q (B));
+                const float a = br * 255.0f * (c1[(size_t) i] * fl + (beam ? s[i] * sweep + c2[(size_t) i] * (1.0f + c3[(size_t) i] * hz) * lit : 0.0f)); p[i] = ink[(size_t) (a < 0.3f ? 0 : juce::jlimit (0, 255, (int) (a + n[i])))];
             }
         }
     }
-    { juce::Graphics::ScopedSaveState keep (g); juce::Path clip; clip.addRoundedRectangle (b, 14.0f); g.reduceClipRegion (clip); g.setOpacity (1.0f); g.setImageResamplingQuality (juce::Graphics::mediumResamplingQuality); g.drawImage (im, b); }
+    { juce::Graphics::ScopedSaveState keep (g); g.setOpacity (1.0f); g.setImageResamplingQuality (juce::Graphics::lowResamplingQuality);   // (nothing sharp in it)
+      g.drawImage (im, b); }
     if (word.isEmpty()) return;
     const float q = ramp (t, start + 1.0, start + 1.8) * (1.0f - juce::jmin (1.0f, gone * 2.0f)) * (0.90f + 0.10f * (breath (start + 1.0, 6.8) - 1.0f) / 0.36f), h = b.getHeight(); if (q < 0.01f) return;
     g.setColour (menuLit (colour).withAlpha (juce::jlimit (0.0f, 1.0f, 0.9f * q))); g.setFont (heading (31.0f)); g.drawText (word, b.withTrimmedTop (h * 0.516f).withHeight (48.0f), juce::Justification::centred);
