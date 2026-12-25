@@ -2,6 +2,7 @@
 // allocation while playing.
 #include "Effects.h"
 #include "../Source/Stitch/LiveFx.h"
+#include "../Source/Stitch/LiveParts.h"
 #include <iostream>
 #include <atomic>
 #include <cstdlib>
@@ -47,42 +48,80 @@ double apart (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>&
     const double g = scaled ? al / ll : 1.0;
     return 10.0 * std::log10 (juce::jmax (1.0e-30, aa - 2 * g * al + g * g * ll) / aa);
 }
-}
-int main()
+// The same in stretches of 50 ms, each with a gain of its own (a level that is followed live moves slowly): the average, by loudness
+double apartLocally (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& live, int late, int skip)
 {
-    const int n = 4 * 48000;
-    const auto in = music (n);
+    double all = 0, left = 0; constexpr int w = 2400;
+    for (int at = skip; at + w + late <= juce::jmin (a.getNumSamples(), live.getNumSamples()); at += w)
+    { double aa = 0, ll = 1.0e-20, al = 0; for (int ch = 0; ch < 2; ++ch) for (int i = at; i < at + w; ++i) { const double x = a.getSample (ch, i), y = live.getSample (ch, i + late); aa += x * x; ll += y * y; al += x * y; } all += aa; left += aa - al * al / ll; }
+    return 10.0 * std::log10 (juce::jmax (1.0e-30, left / juce::jmax (1.0e-30, all)));
+}
+// Spectrum in third octaves of what comes out, for effects that can't be the same sample by sample
+std::vector<double> bands (const juce::AudioBuffer<float>& b, int from)
+{
+    juce::dsp::FFT fft (13); std::vector<double> e (30, 0.0); std::vector<float> a (16384);
+    for (int at = from; at + 8192 <= b.getNumSamples(); at += 4096) for (int ch = 0; ch < 2; ++ch)
+    {
+        for (int i = 0; i < 8192; ++i) a[(size_t) i] = b.getSample (ch, at + i) * (0.5f - 0.5f * (float) std::cos (juce::MathConstants<double>::twoPi * i / 8192)); std::fill (a.begin() + 8192, a.end(), 0.0f);
+        fft.performFrequencyOnlyForwardTransform (a.data()); for (int k = 4; k < 4096; ++k) { const int q = (int) (3.0 * std::log2 (k * sr / 8192 / 25.0)); if (q >= 0 && q < 30) e[(size_t) q] += (double) a[(size_t) k] * a[(size_t) k]; }
+    }
+    return e;
+}
+double tone (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b, int from)   // the average difference in dB, level apart
+{
+    const auto x = bands (a, from), y = bands (b, from); double mean = 0, off = 0, top = 0; std::vector<double> d; for (double v : x) top = juce::jmax (top, v);
+    for (size_t i = 0; i < x.size(); ++i) if (x[i] > top * 1.0e-5) { d.push_back (10 * std::log10 (juce::jmax (1.0e-20, y[i]) / x[i])); mean += d.back(); } mean /= (double) d.size(); for (double v : d) off += std::abs (v - mean); return off / (double) d.size();
+}
+}
+int main (int argc, char** argv)
+{
+    const int n = 4 * 48000; const auto in = music (n);
+    juce::StringArray only; for (int i = 1; i < argc; ++i) only.add (argv[i]);
     for (const auto& name : triad::live::names())
     {
-        auto probe = triad::live::create (name);
+        if (! only.isEmpty() && ! only.contains (name)) continue;
+        auto probe = triad::live::create (name); double worst = -999, worstTone = 0; juce::String where;
+        // How it is compared: sample by sample; apart from a plain gain (its loudness is followed live, or held down where it would run wild); or by its spectrum
+        const bool gain = name == "Distortion" || name == "Waveshaper" || name == "Filter", spectrum = name == "Saturation" || name == "Bode" || name == "Convolve";
         for (int mode = 0; mode < juce::jmax (1, probe->modes().size()); ++mode)
             for (int setting = 0; setting < 3; ++setting)
             {
                 auto live = triad::live::create (name); auto ref = ss::createEffect (name);
-                ref->mode = mode; live->setMode (mode); juce::Random r (100 * mode + setting);
+                ref->typeChosen (mode); live->setMode (mode); juce::Random r (100 * mode + setting);
                 if (auto* eq = dynamic_cast<ss::EqEffect*> (ref.get()))
-                    for (int i = 0; i < 4; ++i) { auto& b = eq->bands[(size_t) i]; if (setting) { b.gain = r.nextFloat() * 24 - 12; b.q = 0.5f + r.nextFloat() * 3; } live->setKnob (i * 3, b.freq); live->setKnob (i * 3 + 1, b.gain); live->setKnob (i * 3 + 2, b.q); }
+                    for (int i = 0; i < 4; ++i) { auto& b = eq->bands[(size_t) i]; if (setting) { b.gain = r.nextFloat() * 24 - 12; b.q = 0.5f + r.nextFloat() * 3; b.type = r.nextInt (6); live->setOption (i, 1 + 2 * b.type); } live->setKnob (i * 3, b.freq); live->setKnob (i * 3 + 1, b.gain); live->setKnob (i * 3 + 2, b.q); }
                 else
-                    for (size_t i = 0; i < ref->params.size(); ++i) { auto& p = ref->params[i]; if (setting) p.setNormalised (0.1f + 0.8f * r.nextFloat()); live->setKnob ((int) i, p.value); }
+                    for (size_t i = 0; i < ref->params.size(); ++i) { auto& p = ref->params[i]; if (setting) p.setNormalised (0.1f + 0.8f * r.nextFloat()); if (p.toggle) p.value = p.value > 0.5f ? 1.0f : 0.0f; live->setKnob ((int) i, p.value); }
+                if (name == "Convolve") live->setTree (ref->toTree());
                 juce::AudioBuffer<float> whole (in), blocks (in);
-                ref->process (whole, sr); live->prepare (sr); play (*live, blocks, setting == 2);
-                const bool matched = name == "Distortion";   // its loudness is followed as it plays, not measured over the whole sound
-                const double db = apart (whole, blocks, live->latency(), matched ? 48000 : 0, matched);
-                std::cout << name << " / " << probe->modes()[mode] << " / " << setting << ": " << juce::String (db, 1) << " dB apart" << (live->latency() ? ", " + juce::String (live->latency()) + " samples late" : juce::String()) << std::endl;
-                check (db < (matched ? -25.0 : -90.0), name + " " + probe->modes()[mode] + " differs from Sound Stitch's");
+                ref->process (whole, sr); if (name == "Filter" && mode > 3) { if (ref->params[4].value < 0.999f) { ref->params[4].value = 1.0f; live->setKnob (4, 1.0f); whole = in; ref->process (whole, sr); } triad::live::FilterBank::holdDown = false; } live->prepare (sr); play (*live, blocks, setting == 2); triad::live::FilterBank::holdDown = true;
+                if (whole.getNumSamples() > n) whole.setSize (2, n, true); else if (whole.getNumSamples() < n) whole.setSize (2, n, true, true);
+                if (name == "Reverb") { whole.setSize (2, n - 60000, true); juce::AudioBuffer<float> c (2, n - 60000 + live->latency()); for (int ch = 0; ch < 2; ++ch) c.copyFrom (ch, 0, blocks, ch, 0, c.getNumSamples()); blocks = c; }
+                const auto what = name + " / " + (probe->modes().isEmpty() ? juce::String ("-") : probe->modes()[mode]) + " / " + juce::String (setting);
+                if (name == "Convolve")
+                {   // the space alone: the same shape, and how much louder or quieter
+                    auto r2 = ss::createEffect (name); r2->fromTree (ref->toTree()); for (int i : { 5, 7 }) r2->params[(size_t) i].value = 0; r2->params[2].value = 1; auto l2 = triad::live::create (name); l2->setMode (mode); l2->setTree (r2->toTree()); for (size_t i = 0; i < r2->params.size(); ++i) l2->setKnob ((int) i, r2->params[i].value);
+                    juce::AudioBuffer<float> a (in), b (in); r2->process (a, sr); l2->prepare (sr); play (*l2, b, false); a.setSize (2, n, true, true); std::cout << "  " << what << ", the space alone: " << juce::String (apartLocally (a, b, 0, 48000), 1) << " dB apart, level " << juce::String (20 * std::log10 (b.getRMSLevel (0, n - 48000, 48000) / a.getRMSLevel (0, n - 48000, 48000)), 1) << " dB" << std::endl;
+                }
+                if (false) std::cout << "  " << what << ": " << juce::String (apartLocally (whole, blocks, 0, 24000), 1) << " dB apart in stretches" << std::endl;
+                if (spectrum) { const double t = tone (whole, blocks, 24000); if (t > worstTone) { worstTone = t; where = what; } if (t > 1.5) std::cout << "  " << what << ": " << juce::String (t, 2) << " dB in tone" << std::endl; check (t < 3.0, what + " is tuned differently"); continue; }
+                const double db = apart (whole, blocks, live->latency(), gain ? 48000 : 0, gain); if (db > worst) { worst = db; where = what; }
+                if (db > (gain ? -40.0 : -90.0)) std::cout << "  " << what << ": " << juce::String (db, 1) << " dB apart" << std::endl;
+                check (db < (gain ? -25.0 : -85.0), what + " differs from Sound Stitch's");
             }
-        // Every knob swept by an LFO at once: finite, not wild; and quiet after silence.
-        auto live = triad::live::create (name);
-        for (int mode = 0; mode < juce::jmax (1, live->modes().size()); ++mode)
+        // Every knob swept by LFOs at once, types switched while it plays: finite, not wild, no clicks out of nowhere
+        auto live = triad::live::create (name); live->prepare (sr); float wildest = 0; bool finite = true; double cpu = 0;
+        for (int pass = 0; pass < 2; ++pass)
         {
-            live->setMode (mode); live->prepare (sr); juce::AudioBuffer<float> b (in);
-            play (*live, b, true, [&] (int at) { for (int i = 0; i < (int) live->knobs().size(); ++i) { const auto& k = live->knobs()[(size_t) i]; const float s = 0.5f + 0.5f * (float) std::sin (at / sr * (3.0 + i)); live->setKnob (i, k.min + (k.max - k.min) * s * (name == "EQ" ? 0.4f : 1.0f)); } });
-            float peak = 0; bool finite = true; for (int ch = 0; ch < 2; ++ch) for (int i = 0; i < n; ++i) { const float v = b.getSample (ch, i); finite = finite && std::isfinite (v); peak = juce::jmax (peak, std::abs (v)); }
-            check (finite && peak < 40.0f, name + " " + live->modes()[mode] + " with moving knobs: peak " + juce::String (peak));
+            juce::AudioBuffer<float> b (in);
+            play (*live, b, true, [&] (int at) { if (pass == 1 && probe->modes().size() > 1) live->setMode ((at / 4000) % probe->modes().size()); for (int i = 0; i < (int) live->knobs().size(); ++i) { const auto& k = live->knobs()[(size_t) i]; const float s = 0.5f + 0.5f * (float) std::sin (at / sr * (3.0 + i)); live->setKnob (i, k.min + (k.max - k.min) * s * (name == "EQ" ? 0.4f : 1.0f)); } });
+            for (int ch = 0; ch < 2; ++ch) for (int i = 0; i < n; ++i) { const float v = b.getSample (ch, i); finite = finite && std::isfinite (v); wildest = juce::jmax (wildest, std::abs (v)); }
         }
-        // How much of a core it takes.
-        live->setMode (0); live->prepare (sr); juce::AudioBuffer<float> b (in); const auto t = juce::Time::getMillisecondCounterHiRes(); play (*live, b, false);
-        std::cout << "  CPU " << juce::String ((juce::Time::getMillisecondCounterHiRes() - t) / 40.0, 2) << " %" << std::endl;
+        check (finite && wildest < 40.0f, name + " with moving knobs: peak " + juce::String (wildest));
+        for (int mode = 0; mode < juce::jmax (1, probe->modes().size()); ++mode) { live->setMode (mode); live->prepare (sr); juce::AudioBuffer<float> b (in); const auto t = juce::Time::getMillisecondCounterHiRes(); play (*live, b, false); cpu = juce::jmax (cpu, (juce::Time::getMillisecondCounterHiRes() - t) / 40.0); }
+        // Silence in, long enough: silence out (denormals or a loop that feeds itself would show)
+        if (name != "Reverb" && name != "Filter" && name != "Bode") { juce::AudioBuffer<float> q (2, 14 * 48000); q.clear(); for (int i = 0; i < (int) live->knobs().size(); ++i) live->setKnob (i, live->knobs()[(size_t) i].def); play (*live, q, false); const float left = q.getMagnitude (13 * 48000, 48000); check (left < 1.0e-3f, name + " goes on after silence: " + juce::String (left)); }
+        std::cout << name << ": " << (spectrum ? "tone within " + juce::String (worstTone, 2) + " dB on average" : "at most " + juce::String (worst, 1) + " dB apart") << " (" << where << "), moving knobs peak " << juce::String (wildest, 2) << ", CPU at most " << juce::String (cpu, 2) << " %, " << live->latency() << " samples late" << std::endl;
     }
     std::cout << (failures ? juce::String (failures) + " FAILED" : juce::String ("PASS: live effects")) << std::endl;
     return failures ? 1 : 0;

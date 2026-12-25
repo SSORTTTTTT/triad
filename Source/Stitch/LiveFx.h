@@ -1,5 +1,6 @@
 #pragma once
 #include <juce_audio_basics/juce_audio_basics.h>
+#include <juce_data_structures/juce_data_structures.h>
 #include <memory>
 #include <vector>
 
@@ -17,6 +18,11 @@ public:
     virtual void prepare (double sampleRate) = 0;             // message thread; also clears the memory
     virtual void process (juce::AudioBuffer<float>&) = 0;     // stereo, any block size
     virtual int latency() const { return 0; }
+    // Message thread. Things that are set, not moved by LFOs: a band of the EQ (on, kind), a drawn curve, a space.
+    virtual void setOption (int, int) {}
+    virtual void setTree (const juce::ValueTree&) {}
+    // Message thread, a few times a second, with every knob's plain value: work too heavy for the audio thread starts here.
+    virtual void service (const std::vector<float>&) {}
     const std::vector<Knob>& knobs() const noexcept { return list; }
     const juce::StringArray& modes() const noexcept { return modeNames; }
     void setKnob (int i, float v) noexcept { if (i >= 0 && i < (int) list.size()) target[(size_t) i] = juce::jlimit (list[(size_t) i].min, list[(size_t) i].max, v); }
