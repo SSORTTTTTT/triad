@@ -306,6 +306,11 @@ struct Film
 };
 }
 
+struct timeTestsHead final : juce::AudioPlayHead   // a song playing at 120 BPM
+{
+    juce::int64 at = 0;
+    juce::Optional<PositionInfo> getPosition() const override { PositionInfo q; q.setBpm (120.0); q.setIsPlaying (true); q.setTimeInSamples (at); q.setTimeInSeconds (at / 48000.0); q.setPpqPosition (at / 24000.0); q.setTimeSignature (TimeSignature { 4, 4 }); return q; }
+};
 int main (int argc, char** argv)
 {
     if (argc < 3) { std::cout << "TriadMockups <outDir> <what: bands>" << std::endl; return 1; }
@@ -342,6 +347,30 @@ int main (int argc, char** argv)
                 savePng (window->createComponentSnapshot (window->getLocalBounds(), true, 2.0f), dir.getChildFile (juce::String (number).paddedLeft ('0', 2) + " " + name.replace (" / ", " ") + (kind.isEmpty() ? juce::String() : " - " + kind) + ".png"));
                 window.reset();
             }
+    }
+    if (what == "knobs")   // LFOs turning the knobs of the bands (0.25.0): the real window, playing
+    {
+        TriadProcessor p; p.prepareToPlay (48000.0, 800);
+        const std::vector<std::vector<juce::String>> names { { "Saturation", "Compressor" }, { "Distortion", "Reverb", "Filter" }, { "Chorus", "Delay" } };
+        for (int b = 0; b < 3; ++b) for (int k = 0; k < (int) names[(size_t) b].size(); ++k) { if (k > 0) p.addSlot (b); p.loadEffect (b, k, StitchFx::makeDescription (names[(size_t) b][(size_t) k]), false); }
+        const auto link = [&] (int b, TriadProcessor::Destination::Kind kind, int nth, const triad::mod::Shape& shape, float amount)
+        {
+            const int lfo = p.addLfo (b); p.setLfoShape (b, lfo, shape, false); int seen = 0;
+            for (const auto& [d, n] : p.getDestinations (b)) if (d.kind == kind && seen++ == nth) p.setRouteAmount (b, p.addRoute (b, lfo, d), amount);
+        };
+        using D = TriadProcessor::Destination; const triad::mod::Shape up { { 0.0f, 0.1f, 0.0f }, { 1.0f, 1.0f, 0.0f } }, down { { 0.0f, 1.0f, 0.0f }, { 1.0f, 0.0f, 0.0f } }, peak { { 0.0f, 0.0f, 0.0f }, { 0.5f, 1.0f, 0.0f }, { 1.0f, 0.0f, 0.0f } };
+        link (0, D::slotMix, 0, peak, 1.0f); link (1, D::slotMix, 0, down, 1.0f); link (1, D::slotMix, 1, peak, 1.0f); link (2, D::slotMix, 1, up, 1.0f); link (2, D::bandMix, 0, peak, 1.0f); link (1, D::bandVolume, 0, down, 0.9f);
+        TriadEditor e (p); e.setTopLeftPosition (10, 10); e.addToDesktop (0); e.setVisible (true); for (int k = 0; k < 10; ++k) { e.refreshNow(); juce::MessageManager::getInstance()->runDispatchLoopUntil (20); }
+        timeTestsHead head; p.setPlayHead (&head); juce::MidiBuffer midi; juce::AudioBuffer<float> x (2, 800); juce::Random r (4); double t = 0;
+        const auto area = e.getLocalArea (e.getStrip (0), e.getStrip (0)->getLocalBounds()).getUnion (e.getLocalArea (e.getStrip (2), e.getStrip (2)->getLocalBounds()));
+        for (int k = 0; k < 170; ++k)
+        {
+            for (int i = 0; i < 800; ++i) { t += 1.0 / 48000.0; const float v = (float) (0.16 * std::sin (t * 440) + 0.1 * std::sin (t * 2764) + 0.12 * (r.nextFloat() - 0.5f) * std::exp (-std::fmod (t, 0.25) * 14)); x.setSample (0, i, v); x.setSample (1, i, v); }
+            p.processBlock (x, midi); head.at += 800; e.refreshNow(); juce::MessageManager::getInstance()->runDispatchLoopUntil (4);
+            if (k >= 20 && k % 3 == 0) savePng (e.createComponentSnapshot (area, true, 1.5f), dir.getChildFile ("knobs" + juce::String (k).paddedLeft ('0', 4) + ".png"));
+        }
+        savePng (e.createComponentSnapshot (e.getLocalBounds(), true, 2.0f), dir.getChildFile ("knobs whole.png"));
+        p.setPlayHead (nullptr);
     }
     if (what == "menusfx")   // the effect menu with the built-in effects, and menus in their windows
     {

@@ -40,6 +40,7 @@ struct KnobStyle
 std::unique_ptr<juce::Slider> makeKnob (const juce::String& name, std::function<juce::String (double)> format);
 void styleKnob (juce::Slider&, const KnobStyle&);
 void setKnobCaret (juce::Slider&, std::function<void()>);   // a little caret by its value: a click there opens this (note values)
+void setKnobLit (juce::Slider&, bool);              // the light it has under the mouse, for one that does not take the mouse itself
 void setKnobHoverForTests (juce::Slider&, float);   // (mockups: as if the mouse were on it)
 void setSoundColoursForTests (juce::Colour first, juce::Colour second, juce::Colour together);   // (mockups: STYLE.md's)
 

@@ -21,6 +21,7 @@ void require (bool b, const char* message) { if (! b) throw std::runtime_error (
 #include "GeneratorTests.h"
 #include "TimeTests.h"
 #include "FxTests.h"
+#include "KnobTests.h"
 #include "SplitTests.h"
 #include "FrameTests.h"
 #include "ThemeTests.h"
@@ -390,13 +391,15 @@ int main (int argc, char** argv)
         const juce::File triadVst3 = argc >= 7 ? juce::File (juce::String::fromUTF8 (argv[6])) : juce::File();
         const juce::File splitVst3 = argc >= 8 ? juce::File (juce::String::fromUTF8 (argv[7])) : juce::File();
         require (crashFixture.exists() && scannerHelper.existsAsFile(), "Crash fixture and scanner helper are built");
-        if (juce::SystemStats::getEnvironmentVariable ("TRIAD_TESTS_ONLY", {}) == "effects") { testStage = "built-in effects"; fxTests::run(); return 0; }   // (while working on them)
+        if (juce::SystemStats::getEnvironmentVariable ("TRIAD_TESTS_ONLY", {}) == "effects") { testStage = "built-in effects"; knobTests::run(); fxTests::run(); return 0; }   // (while working on them)
         runCrossoverTests();
         generatorTests::run();
         testStage = "Triad Time and band mute";
         timeTests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File());
         testStage = "built-in effects";
         fxTests::run();
+        testStage = "knobs and their LFOs";
+        knobTests::run();
         testStage = "Triad Split";
         splitTests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File());
         if (splitVst3.exists()) splitTests::runHosted (splitVst3);

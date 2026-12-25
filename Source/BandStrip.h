@@ -41,7 +41,8 @@ public:
     void showMenu();
     void setLifted (bool on) { lifted = on; setAlpha (on ? 0.92f : 1.0f); repaint(); }   // drawn as picked up while dragged
     double latencyMs (int samples) const;
-    void animate (double dt = 1.0 / 60.0);   // every frame: the LFO dot riding round the knob (glides between audio blocks)
+    void animate (double dt = 1.0 / 60.0);   // every frame: an LFO turns the knob (it glides between audio blocks)
+    double shownValue() const;               // what the knob and its number show: where the LFO has it; in the hand, what is being set
     juce::String latencyText (int samples) const;
     juce::Slider knob;
     // Sound Stitch's look: the on / off dot on the left, the grip (menu) on the right, the LFO wave before the mix value.
@@ -54,18 +55,21 @@ private:
     int band, slot, count = 1;
     juce::Colour colour;
     TriadProcessor::SlotInfo info;
-    float shownMix = -1.0f;   // where the dot is drawn (follows info.liveMix smoothly)
+    float shownMix = -1.0f;   // where an LFO has the knob now (follows info.liveMix smoothly)
+    double sinceHeld = 1.0;   // seconds since the hand let go: it glides back to the LFO
     bool hover = false, first = true, lifted = false;
     // The knob is drawn by the row (Sound Stitch's knob has a soft light round it, wider than the knob): the row
     // redraws when the mouse comes onto the knob, leaves it or turns it.
     struct KnobWatch final : public juce::MouseListener
     {
         explicit KnobWatch (SlotRow& r) : row (r) {}
-        void mouseEnter (const juce::MouseEvent&) override { row.repaint(); }
+        void mouseEnter (const juce::MouseEvent&) override { row.knobTip(); row.repaint(); }
         void mouseExit (const juce::MouseEvent&) override { row.repaint(); }
+        void mouseDown (const juce::MouseEvent&) override { row.repaint(); }
         void mouseUp (const juce::MouseEvent&) override { row.repaint(); }
         SlotRow& row;
     } knobWatch { *this };
+    void knobTip();
 };
 
 // The "+" under the last slot: adds a slot and picks its effect in one go.
@@ -112,6 +116,8 @@ public:
     AddSlotButton& getAddButton() noexcept { return addButton; }
     juce::Slider& getMixKnob() { return mix; }
     juce::Slider& getVolumeSlider() { return volume; }
+    juce::Slider& getShownMix() { return mixShown->isVisible() ? *mixShown : mix; }              // the one that is seen
+    juce::Slider& getShownVolume() { return volumeShown->isVisible() ? *volumeShown : volume; }
     juce::Button& getMuteButton() { return muteButton; }
     juce::Button& getSoloButton() { return soloButton; }
     int getBand() const noexcept { return band; }
@@ -139,6 +145,10 @@ private:
     std::unique_ptr<juce::Slider> mixOwner, volumeOwner;   // Sound Stitch's knob (the band mix) and fader (the volume)
     juce::Slider& mix;
     juce::Slider& volume;
+    // An LFO on the band's mix or volume turns the knob, moves the fader: these are seen then, over the real ones, which
+    // keep the set value and take the mouse (in the hand, the real one is seen: what is being set).
+    std::unique_ptr<juce::Slider> mixShown, volumeShown;
+    void follow (juce::Slider& real, juce::Slider& shown, bool moved, double value, double dt);
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> mixAttachment, volumeAttachment;
     juce::TextButton muteButton { "MUTE" }, soloButton { "SOLO" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> muteAttachment, soloAttachment;
