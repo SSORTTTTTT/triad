@@ -55,6 +55,7 @@ int rooms13 (const juce::File& out, const juce::String& what);
 int rooms13b (const juce::File& out, const juce::String& what);
 int rooms13c (const juce::File& out, const juce::String& what);
 int rooms13d (const juce::File& out, const juce::String& what);
+int satur (const juce::File& out, const juce::String& what);
 int ambients (const juce::File& out, const juce::String& what);
 int waters (const juce::File& out, const juce::String& what);
 int distModes2 (const juce::File& out, const juce::String& what, int no);
