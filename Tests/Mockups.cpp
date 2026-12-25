@@ -90,14 +90,36 @@ struct Window final : public Stage
         juce::AudioBuffer<float> b (2, 512);
         juce::MidiBuffer midi;
         static juce::Random r (11);
-        static double ph = 0;
+        static double t = 0, bassPhase = 0, chordPhase[6] {};
+        static float hiss = 0, hatState = 0;
+        constexpr double twoPi = juce::MathConstants<double>::twoPi;
         for (int block = 0; block < juce::jmax (1, (int) (seconds * 48000 / 512)); ++block)
         {
             for (int i = 0; i < 512; ++i)
             {
-                ph += 55.0 / 48000;
-                const float v = (r.nextFloat() * 2 - 1) * 0.06f + 0.25f * (float) std::sin (juce::MathConstants<double>::twoPi * ph);
+                // Something like a song at 120 BPM: a kick on each beat, a bass line, a chord that changes every bar,
+                // hats between the beats and a little noise, so the bands' pictures move as they would with music.
+                const double beats = t * song.bpm / 60.0, inBeat = std::fmod (beats, 1.0);
+                const int bar = (int) (beats / 4.0) % 4;
+                const float kick = (float) (std::exp (-inBeat * 14.0) * std::sin (twoPi * 50.0 * t * (1.0 + 1.5 * std::exp (-inBeat * 30.0))));
+                const double roots[] { 55.0, 43.65, 49.0, 41.2 }, root = roots[bar];
+                bassPhase += root / 48000.0;
+                const double bp = std::fmod (bassPhase, 1.0);
+                const float bass = (float) ((2.0 * bp - 1.0) * 0.5 + std::sin (twoPi * bassPhase)) * 0.18f * (float) (0.6 + 0.4 * std::exp (-std::fmod (beats * 2.0, 1.0) * 6.0));
+                const double chord[] { root * 4.0, root * 5.04, root * 6.0, root * 8.0, root * 10.08, root * 12.0 };
+                float pad = 0.0f;
+                for (int k = 0; k < 6; ++k)
+                {
+                    chordPhase[k] += chord[k] / 48000.0;
+                    pad += (float) (std::sin (twoPi * chordPhase[k]) + 0.35 * std::sin (2.0 * twoPi * chordPhase[k]) + 0.15 * std::sin (3.0 * twoPi * chordPhase[k]));
+                }
+                pad *= 0.022f;
+                const float white = r.nextFloat() * 2 - 1;
+                hatState = white - hiss; hiss = white;                                     // a rough high pass
+                const float hat = hatState * 0.22f * (float) std::exp (-std::fmod (beats + 0.5, 1.0) * 40.0) + hatState * 0.012f;
+                const float v = 0.55f * kick + bass + pad + hat;
                 b.setSample (0, i, v); b.setSample (1, i, v);
+                t += 1.0 / 48000.0;
             }
             p.processBlock (b, midi);
             song.ppq += 512.0 / 48000.0 * song.bpm / 60.0;
@@ -494,7 +516,15 @@ int main (int argc, char** argv)
         Window w;
         w.fakeNames = true;
         for (int i = 0; i < 20; ++i) { w.advance (0.05); w.e->refreshNow(); pump (30); }
-        if (what == "splitter") savePng (w.shot(), dir.getChildFile ("6 Bands - Sound Stitch splitter.png"));
+        if (what == "splitter")
+        {
+            savePng (w.shot(), dir.getChildFile ("6 Bands - Sound Stitch splitter.png"));
+            CrossoverDisplay::splitterColours = 1;   // Sound Stitch's colours, to compare
+            w.e->getDisplay().repaint();
+            for (int i = 0; i < 6; ++i) { w.advance (0.05); w.e->refreshNow(); pump (30); }
+            savePng (w.shot(), dir.getChildFile ("6b Bands - Sound Stitch splitter, its colours.png"));
+            CrossoverDisplay::splitterColours = 0;
+        }
         else
         {
             Film f (w, dir, "6 Bands - Sound Stitch splitter");
@@ -521,6 +551,12 @@ int main (int argc, char** argv)
             f.drag (floorDot (1) + juce::Point<float> (-80.0f, 0.0f), 20); f.frame (12);
             f.glide ({ 500.0f, 420.0f }, 14); f.frame (10);
             f.save();
+            // The same in Sound Stitch's colours, the song playing on.
+            CrossoverDisplay::splitterColours = 1;
+            Film g2 (w, dir, "6b Bands - Sound Stitch splitter, its colours");
+            g2.frame (60);
+            g2.save();
+            CrossoverDisplay::splitterColours = 0;
         }
         CrossoverDisplay::splitterStyle = false;
     }
@@ -589,6 +625,44 @@ int main (int argc, char** argv)
                 f.glide ({ 700.0f, 560.0f }, 14); f.frame (8);
                 f.save();
             }
+        }
+        GenerateDrawer::enabled = false;
+    }
+    if (what == "lfodrawers" || what == "filmlfodrawers")
+    {
+        // The LFO page with TRIGGER and ROUTING in a drawer and BAND NOW larger (Thomas, 25 Dec).
+        triad::ui::menusInsideWindow = true;
+        GenerateDrawer::enabled = true;
+        Window w;
+        w.fakeNames = true;
+        w.e->setTab (TriadEditor::Tab::lfo);
+        w.e->getLfoPage().select (0, w.p.getSlotLfo (0, 2));
+        for (int i = 0; i < 10; ++i) { w.advance (0.05); w.e->refreshNow(); pump (40); }
+        std::vector<GenerateDrawer*> drawers;
+        std::function<void (juce::Component&)> collect = [&] (juce::Component& c)
+        {
+            for (auto* child : c.getChildren()) { if (auto* d = dynamic_cast<GenerateDrawer*> (child)) drawers.push_back (d); collect (*child); }
+        };
+        collect (*w.e);
+        GenerateDrawer* routing = nullptr;
+        for (auto* d : drawers) if (d->getIcon() == GenerateDrawer::Icon::routing) routing = d;
+        if (what == "lfodrawers")
+        {
+            savePng (w.shot(), dir.getChildFile ("9 LFO - drawers closed.png"));
+            if (routing != nullptr) { routing->setOpen (true, false); for (int i = 0; i < 4; ++i) { w.advance (0.05); pump (40); } }
+            savePng (w.shot(), dir.getChildFile ("9a LFO - routing open.png"));
+        }
+        else if (routing != nullptr)
+        {
+            Film f (w, dir, "9 LFO - routing drawer");
+            f.frame (10);                                                                         // BAND NOW: the band's sound, larger
+            f.glide (w.centre (routing->getButton()), 18); f.frame (4);
+            f.click(); f.frame (16);                                                              // TRIGGER and ROUTING slide in
+            f.glide (w.at (*routing, { 150.0f, 130.0f }), 12); f.frame (8);
+            f.glide (w.at (*routing, { 19.0f, (float) routing->getHeight() * 0.5f }), 14); f.frame (4);
+            f.click(); f.frame (16);                                                              // and away
+            f.glide ({ 700.0f, 380.0f }, 14); f.frame (8);
+            f.save();
         }
         GenerateDrawer::enabled = false;
     }

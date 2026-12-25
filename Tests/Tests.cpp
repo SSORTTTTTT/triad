@@ -2152,6 +2152,15 @@ int main (int argc, char** argv)
                 for (int c = 0; c < mod::numPresetCategories(); ++c)
                     if (mod::isGeneratedCategory (c)) { page.setPaletteCategory (c); break; }
                 {
+                    // 0.23.0 (Thomas: "it doesn't save what page I'm on"): a folder opens on the page it was left on.
+                    const int folder = page.getPaletteCategory();
+                    page.setPalettePage (1);
+                    page.setPaletteCategory (folder == 0 ? 1 : 0);
+                    page.setPaletteCategory (folder);
+                    require (page.getPalettePage() == 1, "A folder opens again on the page it was left on");
+                    page.setPalettePage (0);
+                }
+                {
                     auto& shapesPanel = page.getShapePanel().getBrowser();   // the shapes browser under the grid (shared with Triad Time)
                     auto* first = page.getPaletteButton (0);
                     juce::MouseWheelDetails wheel {};

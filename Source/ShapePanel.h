@@ -365,6 +365,9 @@ public:
     GenerateDrawer();
     void setContent (juce::Component&);
     juce::Button& getButton() noexcept { return button; }
+    enum class Icon { dice, routing };
+    void setIcon (Icon i, const juce::String& tooltip) { icon = i; button.setTooltip (tooltip); button.repaint(); }
+    Icon getIcon() const noexcept { return icon; }
     void setOpenArea (juce::Rectangle<int>);   // where it sits when open, in its parent
     void setOpen (bool open, bool animate = true);
     bool isOpen() const noexcept { return target > 0.5f; }
@@ -387,6 +390,7 @@ private:
         GenerateDrawer& drawer;
     };
     juce::Component* content = nullptr;
+    Icon icon = Icon::dice;
     Toggle button { *this };
     juce::Rectangle<int> openArea;
     float amount = 0.0f, target = 0.0f;

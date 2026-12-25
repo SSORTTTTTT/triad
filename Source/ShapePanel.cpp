@@ -2316,7 +2316,7 @@ void GenerateDrawer::paint (juce::Graphics& g)
     const auto r = getLocalBounds().toFloat();
     g.setGradientFill (juce::ColourGradient (juce::Colours::black.withAlpha (0.0f), 0.0f, 0.0f, juce::Colours::black.withAlpha (0.6f), 10.0f, 0.0f, false));
     g.fillRect (r.withWidth (10.0f));
-    g.setColour (stitch::menuBack());
+    g.setColour (juce::Colour (0xff141414));   // (Thomas: not the purple-grey: a plain dark grey)
     g.fillRoundedRectangle (r.withTrimmedLeft (8.0f), stitch::displayCorner);
     const float cx = 8.0f + handleWidth * 0.5f, cy = r.getCentreY();
     juce::Path caret;
@@ -2349,5 +2349,18 @@ void GenerateDrawer::Toggle::paintButton (juce::Graphics& g, bool over, bool dow
     g.setColour (ink);
     g.strokePath (caret, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     const float size = juce::jmin (r.getWidth(), r.getHeight()) - 6.0f;
-    triad::ui::IconButton::drawIcon (g, triad::ui::IconButton::Icon::dice, r.withSizeKeepingCentre (size, size), ink);
+    if (drawer.icon == Icon::dice)
+    {
+        triad::ui::IconButton::drawIcon (g, triad::ui::IconButton::Icon::dice, r.withSizeKeepingCentre (size, size), ink);
+        return;
+    }
+    // Routing: the LFO's wave with an arrow out of it.
+    auto area = r.withSizeKeepingCentre (size + 6.0f, size);
+    triad::ui::IconButton::drawIcon (g, triad::ui::IconButton::Icon::lfo, area.removeFromLeft (area.getWidth() * 0.62f), ink);
+    const float ax = area.getX() + 1.0f, ay = area.getCentreY(), aw = area.getWidth() - 2.0f;
+    juce::Path arrow;
+    arrow.startNewSubPath (ax, ay); arrow.lineTo (ax + aw, ay);
+    arrow.startNewSubPath (ax + aw - 3.5f, ay - 3.5f); arrow.lineTo (ax + aw, ay); arrow.lineTo (ax + aw - 3.5f, ay + 3.5f);
+    g.setColour (ink);
+    g.strokePath (arrow, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }

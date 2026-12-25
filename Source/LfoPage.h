@@ -155,6 +155,17 @@ private:
     ShapePanel shapes;
     GeneratorPanel generator;
     GenerateDrawer drawer;   // (0.23.0 mock-up)
+    // (0.23.0 mock-up, Thomas: "take the routing and the trigger and do the same kind of ... drop in and drop out menus"):
+    // TRIGGER and ROUTING in a drawer from an icon at the top right; BAND NOW larger in the room that leaves.
+    struct Holder final : public juce::Component
+    {
+        std::function<void (juce::Graphics&)> onPaint;
+        void paint (juce::Graphics& g) override { if (onPaint) onPaint (g); }
+    };
+    Holder routingHolder;
+    GenerateDrawer routingDrawer;
+    bool drawers() const noexcept { return GenerateDrawer::enabled; }
+    void paintRouting (juce::Graphics&, juce::Rectangle<int> area);
     std::vector<std::unique_ptr<triad::ui::RouteRow>> routeRows;
     juce::TextButton addRouteButton { "+ ROUTE TO..." }, removeLfoButton { "REMOVE LFO" }, learnButton { "LEARN" };
     juce::Viewport routeView;      // the ROUTING cards, scrolling (0.16.1)
