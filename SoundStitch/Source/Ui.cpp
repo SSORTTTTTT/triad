@@ -3054,28 +3054,29 @@ float NightButton::idealWidth() const
     return (icon >= 0 ? iconW + (showWord ? gap : 0.0f) : 0.0f) + tw + (showWord ? 14.0f : 6.0f) + (lit ? 18.0f : 0.0f);
 }
 double NightButton::hoverTime() const { return hoverStart < 0.0 ? 0.0 : juce::jmax (0.0001, nowSeconds() - hoverStart); }
-void NightButton::mouseEnter (const juce::MouseEvent& e) { juce::Button::mouseEnter (e); hoverStart = nowSeconds(); startTimerHz (30); }
+void NightButton::mouseEnter (const juce::MouseEvent& e) { juce::Button::mouseEnter (e); hoverStart = nowSeconds(); startTimerHz (icon == nightui::undo || icon == nightui::redo ? 60 : 30); }
 void NightButton::mouseExit (const juce::MouseEvent& e) { juce::Button::mouseExit (e); hoverStart = -1.0; repaint(); }
-void NightButton::clicked() { clickAt = nowSeconds(); startTimerHz (30); }
+void NightButton::clicked() { clickAt = nowSeconds(); startTimerHz (icon == nightui::undo || icon == nightui::redo ? 60 : 30); }
 void NightButton::timerCallback()
 {
     if (selected && ! isShowing()) return;
-    repaint();
-    if (! selected && hoverStart < 0.0 && (clickAt < 0.0 || nowSeconds() - clickAt > 0.4)) stopTimer();
+    repaint(); const bool sign = icon == nightui::undo || icon == nightui::redo;
+    if (sign) { const float to = hoverStart >= 0.0 && isEnabled() ? 1.0f : 0.0f; signHover += (to - signHover) * 0.17f; if (std::abs (to - signHover) < 0.01f) signHover = to; if (hoverStart < 0.0 && signHover > 0.0f) return; }
+    if (! selected && hoverStart < 0.0 && (clickAt < 0.0 || nowSeconds() - clickAt > (sign ? 1.8 : 0.4))) stopTimer();
 }
 void NightButton::paintButton (juce::Graphics& g, bool over, bool down)
 {
     auto r = getLocalBounds().toFloat();
     const auto C = accent(), W = paper();
     const bool enabled = isEnabled() && ! later;
+    if (icon == nightui::undo || icon == nightui::redo) { nightui::drawSign (g, r.getCentre().translated (0.0f, 1.0f), true, icon == nightui::undo ? -1 : 1, 0.80f, signHover, hoverTime(), clickAt < 0.0 ? -1.0 : nowSeconds() - clickAt, enabled ? 1.0f : 0.5f); return; }
     // nothing is lit from behind: hovered the word turns white, chosen it lights in its colour; a chosen tab's icon keeps moving
     if (selected && chosenAt < 0.0) { chosenAt = nowSeconds(); startTimerHz (30); }
     if (! selected) chosenAt = -1.0;
     const auto word = ! enabled ? W.withAlpha (0.33f) : (lit || selected ? C.brighter (lit && over ? 0.6f : 0.35f) : W.withAlpha (over ? 1.0f : 0.62f));
     const auto pic = ! enabled ? W.withAlpha (0.33f) : (lit ? C.brighter (0.3f) : (selected || over ? W : W.withAlpha (showWord ? 0.55f : 0.8f)));
     double t = enabled ? hoverTime() : 0.0;
-    if (icon == nightui::undo || icon == nightui::redo) t = clickAt >= 0.0 && nowSeconds() - clickAt < 0.4 ? nowSeconds() - clickAt : 0.0;   // (they nudge when clicked)
-    else if (selected && t <= 0.0) t = nowSeconds() - chosenAt + 0.001;
+    if (selected && t <= 0.0) t = nowSeconds() - chosenAt + 0.001;
     if (icon == nightui::advanced && t > 0.0) t = std::fmod (t, 9.0) + 0.3;
     juce::Rectangle<float> ir;
     if (showWord) ir = juce::Rectangle<float> (iconW, iconH).withCentre ({ r.getX() + 4.0f + iconW * 0.5f, r.getCentreY() });
@@ -3252,29 +3253,29 @@ int NightPresetBar::side (juce::Point<int> p) const { return p.x < getWidth() * 
 void NightPresetBar::mouseMove (const juce::MouseEvent& e)
 {
     const int s = side (e.getPosition());
-    if (s != hoverSide) { hoverSide = s; hoverStart = nowSeconds(); startTimerHz (30); }
+    if (s != hoverSide) { hoverSide = s; hoverStart = nowSeconds(); startTimerHz (60); }
 }
-void NightPresetBar::mouseExit (const juce::MouseEvent&) { hoverSide = 0; startTimerHz (30); }
+void NightPresetBar::mouseExit (const juce::MouseEvent&) { hoverSide = 0; startTimerHz (60); }
 void NightPresetBar::mouseUp (const juce::MouseEvent& e)
 {
     if (! getLocalBounds().contains (e.getPosition())) return;
     const int s = side (e.getPosition());
-    if (s != 0) { if (onStep) onStep (s); }
+    if (s != 0) { (s < 0 ? clickL : clickR) = nowSeconds(); startTimerHz (60); if (onStep) onStep (s); }
     else if (onName) onName();
 }
 void NightPresetBar::timerCallback()
 {
-    auto toward = [] (float& v, float target) { v += (target - v) * 0.3f; if (std::abs (v - target) < 0.01f) v = target; };
+    auto toward = [] (float& v, float target) { v += (target - v) * 0.17f; if (std::abs (v - target) < 0.01f) v = target; };
     toward (hovL, hoverSide == -1 ? 1.0f : 0.0f);
     toward (hovR, hoverSide == 1 ? 1.0f : 0.0f);
     repaint();
-    if (hoverSide == 0 && hovL <= 0.0f && hovR <= 0.0f) stopTimer();
+    const double now = nowSeconds(); if (hoverSide == 0 && hovL <= 0.0f && hovR <= 0.0f && now - clickL > 1.8 && now - clickR > 1.8) stopTimer();
 }
 void NightPresetBar::paint (juce::Graphics& g)
 {
     auto bar = getLocalBounds().toFloat();
-    const double t = hoverSide != 0 ? juce::jmax (0.0001, nowSeconds() - hoverStart) : 0.0;
-    nightui::drawChevrons (g, bar, paper().withAlpha (0.75f), hovL, hovR, hoverSide == -1 ? t : 0.0, hoverSide == 1 ? t : 0.0);
+    const double now = nowSeconds(), t = juce::jmax (0.0, now - hoverStart); const auto c = bar.getCentre().translated (0.0f, -2.0f);
+    nightui::drawSign (g, c.translated (-87.0f, 0.0f), false, -1, 1.0f, hovL, t, clickL < 0.0 ? -1.0 : now - clickL, 1.0f); nightui::drawSign (g, c.translated (87.0f, 0.0f), false, 1, 1.0f, hovR, t, clickR < 0.0 ? -1.0 : now - clickR, 1.0f);
     g.setColour (text());
     g.setFont (body (17.0f, true));
     g.drawText (name, bar.reduced (bar.getWidth() * 0.2f, 0.0f).translated (0.0f, -5.0f), juce::Justification::centred, true);

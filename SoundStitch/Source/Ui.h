@@ -297,7 +297,7 @@ public:
     void clicked() override;
 private:
     void timerCallback() override;
-    double hoverStart = -1.0, clickAt = -1.0, chosenAt = -1.0;
+    double hoverStart = -1.0, clickAt = -1.0, chosenAt = -1.0; float signHover = 0.0f;
 };
 
 // Night: a slider with a mixer-fader cap (the strips' volumes, Balance, Output, the envelopes). Its name sits over the
@@ -381,7 +381,7 @@ private:
     void timerCallback() override;
     int side (juce::Point<int>) const;    // -1 left chevrons, 1 right, 0 the name
     int hoverSide = 0;
-    double hoverStart = 0.0;
+    double hoverStart = 0.0, clickL = -1.0, clickR = -1.0;
     float hovL = 0.0f, hovR = 0.0f;
 };
 
