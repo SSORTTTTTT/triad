@@ -80,7 +80,7 @@ struct ChainView::Row final : public juce::Component
         if (e.on) drawGlow (g, { 17.0f, y }, 10.0f, c, 0.4f * alpha);
         g.setColour ((e.on ? c : W.withAlpha (0.22f)).withMultipliedAlpha (alpha)); g.fillEllipse (12.0f, y - 5.0f, 10.0f, 10.0f);
         const auto ink = (sel || up ? c.brighter (0.35f) : W.withAlpha (over ? 1.0f : 0.9f)).withMultipliedAlpha (dimmed);
-        fxart::drawIcon (g, juce::Rectangle<float> (23.0f, 23.0f).withCentre ({ 47.0f, y }), e.type, ink.withMultipliedAlpha (sel || over || up ? 1.0f : 0.88f));
+        fxart::drawIcon (g, juce::Rectangle<float> (23.0f, 23.0f).withCentre ({ 47.0f, y }), fxart::iconOf (e.type, e.mode), ink.withMultipliedAlpha (sel || over || up ? 1.0f : 0.88f));
         g.setColour (ink); g.setFont (heading (17.0f)); g.drawText (e.type, juce::Rectangle<float> (68.0f, y - 12.0f, w - 68.0f - 150.0f, 24.0f), juce::Justification::centredLeft);
         g.setColour (W.withAlpha (0.45f * dimmed)); g.setFont (body (11.5f));
         g.drawText (e.isSplitter() ? juce::String (static_cast<const SplitterEffect&> (e).numBands()) + " bands" : (e.modes.size() > 0 ? e.modes[e.mode] : juce::String()), juce::Rectangle<float> (w - 190.0f, y - 10.0f, 160.0f, 20.0f), juce::Justification::centredRight);
@@ -767,11 +767,11 @@ void EffectCard::paintNight (juce::Graphics& g)
     if (popped)
     {
         const auto r = getLocalBounds().toFloat(); g.setColour (juce::Colour (0xff101014)); g.fillRoundedRectangle (r, 16.0f);
-        fxart::drawIcon (g, juce::Rectangle<float> (27.0f, 27.0f).withCentre ({ 32.0f, 29.0f }), e->type, lit); g.setColour (lit); g.setFont (heading (22.0f)); g.drawText (e->type, juce::Rectangle<float> (56, 12, 260, 34), juce::Justification::centredLeft);
+        fxart::drawIcon (g, juce::Rectangle<float> (27.0f, 27.0f).withCentre ({ 32.0f, 29.0f }), fxart::iconOf (e->type, e->mode), lit); g.setColour (lit); g.setFont (heading (22.0f)); g.drawText (e->type, juce::Rectangle<float> (56, 12, 260, 34), juce::Justification::centredLeft);
         const float nw = juce::GlyphArrangement::getStringWidth (heading (22.0f), e->type); g.setColour (W.withAlpha (0.45f)); g.setFont (body (12.5f)); g.drawText ("on " + soundName, juce::Rectangle<float> (56 + nw + 12, 14, 120, 34), juce::Justification::centredLeft); return;
     }
     const auto top = getLocalBounds().toFloat().withHeight (40.0f);
-    fxart::drawIcon (g, juce::Rectangle<float> (33.0f, 33.0f).withCentre ({ 18.0f, top.getCentreY() }), e->type, lit);
+    fxart::drawIcon (g, juce::Rectangle<float> (33.0f, 33.0f).withCentre ({ 18.0f, top.getCentreY() }), fxart::iconOf (e->type, e->mode), lit);
     g.setColour (lit); g.setFont (heading (27.0f));
     g.drawText (e->type, top.withTrimmedLeft (50.0f), juce::Justification::centredLeft);
     const float nw = juce::GlyphArrangement::getStringWidth (heading (27.0f), e->type);

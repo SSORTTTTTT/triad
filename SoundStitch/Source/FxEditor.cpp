@@ -42,6 +42,8 @@ void FxAnim::show (const Effect* e, juce::Colour c)
     if (isLive)
     {
         liveTo = fxart::liveValues (*e); speed = fxart::liveSpeed (*e); every = fxart::liveEvery (*e); live.mode = e->mode; live.alpha = e->on ? 1.0 : 0.3;
+        if (type == "Filter" && ! filters::isDiffuser (e->mode)) state = stateFor (*e); else { state.response.clear(); live.resp.clear(); }   // the filter's line
+        if (live.resp.size() != state.response.size()) live.resp = state.response;
         if (was != type || ! wasLive || live.v.size() != liveTo.size()) { live.v = liveTo; for (auto& a : live.age) a = 9.0; if (every > 0.0) live.age[0] = every; if (notesPlayed) heard = notesPlayed(); }
     }
     else state = stateFor (*e);
@@ -56,6 +58,7 @@ void FxAnim::advance (double dt)
     {
         live.T += dt * speed; const double k = 1.0 - std::exp (-dt * 11.0);
         for (size_t i = 0; i < live.v.size() && i < liveTo.size(); ++i) live.v[i] += (liveTo[i] - live.v[i]) * (fxart::liveGlides (type, i) ? k : 1.0);
+        for (size_t i = 0; i < live.resp.size() && i < state.response.size(); ++i) live.resp[i] += (state.response[i] - live.resp[i]) * (float) (1.0 - std::exp (-dt * 16.0));   // the filter's line glides to where it goes, also from one type to another
         for (auto& a : live.age) a += dt;
         const int now = notesPlayed ? notesPlayed() : 0;
         if (every > 0.0 && (now != heard || live.age[0] > every)) { for (int i = 3; i > 0; --i) live.age[i] = live.age[i - 1]; live.age[0] = 0.0; }   // a note, or when nothing plays one now and then

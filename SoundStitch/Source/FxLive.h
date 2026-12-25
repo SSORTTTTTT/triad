@@ -11,6 +11,7 @@ struct Live
     double T = 0.0;                              // how far time has come for this picture
     double age[4] { 9, 9, 9, 9 };                // seconds since the last hits
     double alpha = 1.0;
+    std::vector<float> resp;                     // the filter: how much of each frequency comes through (1 = all of it), 20 Hz to 20 kHz
 };
 bool isLive (const Effect&);
 std::vector<double> liveValues (const Effect&);

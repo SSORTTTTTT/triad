@@ -20,4 +20,5 @@ double loopSeconds (const juce::String& type);
 void drawAnimation (juce::Graphics&, juce::Rectangle<float> box, const juce::String& type, juce::Colour, double phase, const State&);
 juce::Rectangle<float> waveshaperField (juce::Rectangle<float> box);   // where the curve is drawn (and drawn on)
 void drawIcon (juce::Graphics&, juce::Rectangle<float>, const juce::String& type, juce::Colour);
+inline juce::String iconOf (const juce::String& type, int mode) { static const char* names[] { "Reverb", "Reverb Hall", "Reverb Plate", "Reverb Space" }; return type == "Reverb" ? juce::String (names[juce::jlimit (0, 3, mode)]) : type; }   // the Reverb has one for each of its pictures
 }

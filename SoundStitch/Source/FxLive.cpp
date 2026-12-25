@@ -61,17 +61,6 @@ void flanger (const std::vector<d>& v, d T)
         const d al = (.16 + .84 * gl) * mix (.30, 1.0, m) * sc + .10 * m; G->setColour (i % 4 == 0 && gl > .5 ? col.interpolatedWith (juce::Colours::white, (float) (.85 * m + .1)).withAlpha ((float) cl (al)) : col.brighter ((float) (.35 * m * gl)).withAlpha ((float) cl (al))); G->fillPath (q);
     }
 }
-// ---- Convolve: a plate ringing in several places, as he first picked it (28). SIZE how far the rings reach, TONE dulls the colour, MIX how much of them there is ----
-void convolve (const std::vector<d>& v, d T)
-{
-    const d sz = v[0], tone = v[1], m = v[2]; const auto keep = col; col = keep.withMultipliedSaturation ((float) mix (.15, 1.05, pow (tone, .8))).withMultipliedBrightness ((float) mix (.55, 1, tone)); static const d sx[] { -66, 40, 78, -8 }, sy[] { -24, 32, -36, 4 };
-    for (int i = -22; i <= 22; ++i) for (int j = -12; j <= 12; ++j)
-    {
-        const d x = i * 5.5, y = j * 5.5; d w = 0; for (int k = 0; k < 4; ++k) { const d r = hypot (x - sx[k], y - sy[k]); w += (k ? m : mix (.15, .85, m)) * sin (r * .24 - TAU * T * .55 + k) * exp (-r * (.034 - .022 * sz)); }
-        const d h = cl (abs (w)); dt (x, y, .6 + 2 * h, .1 + .9 * h, h > .95 && tone > .3);
-    }
-    col = keep;
-}
 // ---- Phaser: the beams of light, with their dark gaps from the start. RATE moves the gaps, MIX brightens the colour, FEEDBACK repeats the fan beside itself, 8 stages open it wider with more lines ----
 void phaser (const std::vector<d>& v, d T)
 {
@@ -84,6 +73,29 @@ void phaser (const std::vector<d>& v, d T)
         ln (ox, oy, z.x, z.y, (.07 + .93 * w) * bri, 1.5 + .9 * m, m > .7 && i % 9 == 0);
     }
     hal (ox, oy, 15, .5 + .5 * m, 1); dt (ox, oy, 4.6, 1, 1);
+}
+// ---- Filter: under its line hang curtains of light, behind what comes through. Every light swells and sinks on its own, slowly and at random places; nothing here follows the sound ----
+d lamps (d u, d t) { d v = 0; for (int k = 0; k < 15; ++k) { const d per = 4.2 + 3.6 * hs (k * 5 + 1), q = t / per + hs (k * 7 + 2); const int n = (int) floor (q); const d f = q - n; if (f >= .92) continue; const d x = (k + .1 + .8 * hs (n * 13 + k * 3)) / 15, w = .030 + .075 * hs (n * 7 + k * 11), a = (u - x - .014 * sin (t * .7 + k)) / w; if (a * a < 9) v += (.30 + .70 * hs (n * 3 + k)) * pow (sin (PI * sm (f / .92)), 1.6) * exp (-a * a); } return v / (1 + .45 * v); }
+void curtains (const std::vector<float>& resp, d t, d wide)
+{
+    if (resp.size() < 2) return;
+    const d X = 124 * wide, dim = .80; auto at = [&] (d u) { const d x = cl (u) * (d) (resp.size() - 1); const size_t i = (size_t) mn (x, (d) resp.size() - 2); return (d) mix (resp[i], resp[i + 1], x - (d) i); };
+    auto top = [&] (d u) { const d y = mn (76, -6 - 20 * std::log10 (at (u) + 1e-5) * 2.15); return y > -38 ? y : -38 - 22 * tanh ((-38 - y) / 22); };   // what is let through stands a little above the middle
+    const int steps = juce::roundToInt (480 * wide); juce::Path line, area; area.startNewSubPath (pt (-X - 1, 80)); for (int i = 0; i <= steps; ++i) { const d u = i / (d) steps; const P z = pt (-X + 2 * X * u, top (u)); i ? line.lineTo (z) : line.startNewSubPath (z); area.lineTo (z); } area.lineTo (pt (X + 1, 80)); area.closeSubPath();
+    {
+        // worked out into a small picture and drawn large: soft all over, without seams between the strips
+        const int nx = juce::roundToInt (150 * wide), ny = 72; juce::Image im (juce::Image::ARGB, nx, ny, true); { juce::Image::BitmapData b (im, juce::Image::BitmapData::writeOnly); const float cr = col.getFloatRed(), cg = col.getFloatGreen(), cb = col.getFloatBlue(); for (int i = 0; i < nx; ++i)
+        {
+            const d u = (i + .5) / nx, y0 = top (u); if (y0 > 74) continue; const d e = dim * cl (1.25 * lamps (u, t) * cl (at (u) * .95, 0, 1.12) * (.80 + .20 * sin (u * 41 + t * .8) * sin (u * 17 - t * .5))), amb = dim * (.11 + .06 * sin (u * 9 + t * .35) * sin (u * 4 - t * .25)), span = mx (6, 69 - y0);
+            for (int j = 0; j < ny; ++j)
+            {
+                const d y = -69 + 138 * (j + .5) / ny, h = cl ((69 - y) / span), v = cl (h < .45 ? mix (amb + e, amb * .8 + .78 * e, h / .45) : mix (amb * .8 + .78 * e, .04 + .42 * e, (h - .45) / .55)), w = e > .52 ? cl ((e - .52) * .9 * (1 - (69 - y) / (40 * e))) : 0;
+                const float al = (float) (w + v * (1 - w)); if (al <= 0) continue; const float f = (float) (v * (1 - w)) / al, wf = (float) w / al; b.setPixelColour (i, j, juce::Colour::fromFloatRGBA (cr * f + wf, cg * f + wf, cb * f + wf, al));
+            }
+        } }
+        juce::Graphics::ScopedSaveState keep (*G); G->reduceClipRegion (area); G->setImageResamplingQuality (juce::Graphics::highResamplingQuality); G->setOpacity (1); G->drawImage (im, R ((float) -X, -69, (float) (2 * X), 138));
+    }
+    stk (line, .88, 1.8, 1, true);
 }
 d wideX = 1;   // a box much wider than the stage: how much further the stream runs sideways
 // ---- Bode: a stream of small particles. What each knob really does: SHIFT lifts (or lowers) every one by the same amount, SPREAD sends the two sides apart, BLUR smears them, FEEDBACK: every repeat is shifted again,
@@ -258,6 +270,29 @@ template <class Fn> void field (Fn f, int nx, float wide)
     juce::Graphics::ScopedSaveState k (*G); G->setImageResamplingQuality (juce::Graphics::highResamplingQuality); G->drawImage (im, R (-123 * wide, -69, 246 * wide, 138));
 }
 d netc (d x, d y, d t, int n = 5) { const d px = fr (x) * TAU - 250, py = fr (y) * TAU - 250; d i = px, j = py, c = 1; static const d ph[] { 0, 1.9, 4.1, 2.6, 5.3 }; for (int k = 0; k < n; ++k) { const d q = t * (k % 2 ? 1 : -1) + ph[k]; const d ni = px + cos (q - i) + sin (q + j), nj = py + sin (q - j) + cos (q + i); i = ni; j = nj; c += 1 / hypot (px / (sin (i + q) / .005), py / (cos (j + q) / .005)); } return cl (abs (1.17 - pow (c / n, 1.4)), 0, 1.2); }
+// ---- Convolve (his pick, 54): a pool on the floor of a dark room. Light falls on it through a hole in the ceiling and dances on the back wall. SIZE opens the hole and shows more of the
+// water, TONE dulls the colour, MIX makes it brighter until it sparkles. The water always moves a little; now and then a ring bubbles up somewhere ----
+void pool (const std::vector<double>& v, double time, int nx, float wide)
+{
+    const d T = (d) std::fmod (time, 900.0), sz = (d) v[0], tone = (d) v[1], m = (d) v[2], HY = -42, K = 111, Z0 = 1.72, WALL = 3.3, yb = HY + K / WALL, y0 = HY + K / Z0, R = mix (.13, 1.12, pow (sz, .85)), br = mix (.16, 1.25, pow (m, .75)); const auto keep = col; col = keep.withMultipliedSaturation ((float) mix (.15, 1.05, pow (tone, .8))).withMultipliedBrightness ((float) mix (.55, 1, tone));
+    struct Bub { d x, z, age, a; } bs[6]; int nb = 0; { const d every = .85; const int now = (int) floor (T / every); for (int q = 0; q < 6; ++q) { const int k = now - q; const d age = T - k * every - .4 * hs (k + 9); if (age < 0) continue; const d th = TAU * hs (k * 3 + 1), r = sqrt (hs (k * 5 + 2)) * R * .8; bs[nb++] = { r * cos (th), Z0 + r * sin (th), age, exp (-age * .62) * (.6 + .4 * hs (k)) }; } }
+    auto rings = [&] (d X, d Z) { d w = 0; for (int i = 0; i < nb; ++i) { const auto& b = bs[i]; const d f = hypot (X - b.x, Z - b.z) - .34 * b.age, s = .012 + .010 * b.age; if (f > .2 || f * f > 5 * s) continue; w += b.a * sin (f * 34) * exp (-f * f / s); } return w; };
+    auto swell = [&] (d X, d Z) { return .5 * sin (X * 2.1 + T * .7) * cos (Z * 1.7 - T * .5) + .32 * sin (X * 4.3 - T * .9 + 1.7 * sin (Z * 1.9 + T * .3)) + .24 * sin (Z * 5.2 + T * 1.1 + X * 1.3); };
+    auto beam = [&] (d x, d y) { const d h = 1 - (y - HY) * Z0 / K; if (h < 0) return 0.0; const d w = R * (1 - .16 * h) + .02, q = (x * Z0 / 124) / w; if (abs (q) > 3.2) return 0.0; const d edge = sqrt (mx (0, 1 - q * q)); return ((edge > 0 ? edge * (.62 + .38 * sin (q * 9 + 1.6 * sin (T * .35) + 2 * nz (q * 5 + T * .1, 3))) * (.30 + .24 * cl (h)) : 0) + .16 * exp (-q * q * .711)) * sm (h / .22); };
+    auto net = [] (d x, d y, d t, int n) { const d c = netc (x, y, t, n), c2 = c * c, c4 = c2 * c2; return c4 * c2 * c; };
+    const int tw = (int) floor (T * 7);
+    field ([&] (d x, d y)
+    {
+        d l = .018 + br * beam (x, y); if (y > yb)
+        {
+            const d z = K / (y - HY), X = x * z / 124, r = hypot (X, z - Z0), L = sig ((R - r) / (.03 + .05 * R)); const bool wet = L > .006; const d g = wet ? rings (X, z) : 0, w = swell (X * 1.7, z * 1.7) + 1.4 * g; if (wet) { const d c = net (X * .62 + .5 + .05 * g, z * .651 + .05 * g, T * .62, 5) + .55 * mx (0, g); l += L * br * (.16 + 1.05 * c + .10 * w); if (m > .15) l += m * m * L * pow (nz (x * .9 + 40 * sin ((d) tw), y * .9), 14) * 9 * cl (c * 2); }
+            l += .10 * br * exp (-mx (0, r - R) * 2.6) * (.6 + .5 * w); if (z < Z0) l += .62 * sm ((Z0 - z) / .30) * br * beam (x + 7 * w, 2 * y0 - y - 3 * w) * exp (-(Z0 - z) * 1.3) * (1 - .7 * L);
+        }
+        else { const d g = exp (-abs (x) / mix (30, 95, sz)); l += .05 * br * g; if (g > .02) l += br * .55 * (.25 + .75 * sz) * net (x / 90 + .5 + .05 * sin (T), y / 60 + .3, -T * .5, 4) * g * cl ((y + 69) / 60); }
+        return l;
+    }, nx, wide);
+    col = keep;
+}
 d sig (d v) { return 1 / (1 + exp (-cl (v, -40, 40))); } d gau (d x, d w) { return exp (-(x * x) / (w * w)); }
 // the light in the room after every hit; late: how much later it gets here
 d after (const RV& v, d late = 0) { if (v.freeze) return 1.25; d s = 0; for (d a0 : v.age) { const d t = a0 - v.pre * .42 - late; if (t > 0) s += (1 - exp (-t / (.012 + .16 * v.diff * v.diff))) * exp (-t / (.10 + 1.9 * v.decay * v.decay)); } return .54 + mn (s, 1.3) * .78; }
@@ -352,8 +387,8 @@ bool diffuses (const Effect& e) { return e.type == "Filter" && filters::isDiffus
 }
 bool isLive (const Effect& e)
 {
-    static const juce::StringArray t { "Saturation", "Distortion", "Compressor", "Hyper / Dimension", "Chorus", "Flanger", "Phaser", "Bode", "Convolve", "Delay", "Reverb" };
-    return t.contains (e.type) || diffuses (e);
+    static const juce::StringArray t { "Saturation", "Distortion", "Compressor", "Hyper / Dimension", "Chorus", "Flanger", "Phaser", "Bode", "Convolve", "Delay", "Reverb", "Filter" };
+    return t.contains (e.type);
 }
 std::vector<double> liveValues (const Effect& e)
 {
@@ -375,7 +410,7 @@ double liveSpeed (const Effect& e)
     if (t == "Bode" && e.mode == 2) return 0.10 + 3.0 * std::abs (nrm (e, 0) - 0.5);
     if (t == "Distortion") { const double m = nrm (e, 2); return 0.22 + 1.25 * m * m; }
     if (t == "Reverb") { const double q = e.mode == 3 ? nrm (e, 9) : nrm (e, 5); return e.mode < 3 && e.p (10) > 0.5f ? 0.0 : e.mode == 3 ? 0.15 + 4.5 * q * q : 0.4 + 3.2 * q * q; }
-    return t == "Filter" ? 0.25 : 1.0;
+    return diffuses (e) ? 0.25 : 1.0;
 }
 double liveEvery (const Effect& e)
 {
@@ -391,7 +426,7 @@ void drawLive (juce::Graphics& g, juce::Rectangle<float> box, const juce::String
     juce::Path clip; clip.addRoundedRectangle (box, 14.0f); g.reduceClipRegion (clip);
     if (l.alpha < 0.99) g.beginTransparencyLayer ((float) l.alpha);
     // a box wider than the stage: some pictures stretch, the reverbs' rooms and the Bode's stream really get wider, the rest are cut off above and below
-    const float sx = box.getWidth() / 246.0f, sy = box.getHeight() / 138.0f; const bool wider = sx / sy > 1.12f, widens = wider && (type == "Reverb" || type == "Bode"), stretches = wider && (type == "Distortion" || type == "Compressor" || type == "Chorus" || type == "Flanger" || type == "Hyper / Dimension");
+    const float sx = box.getWidth() / 246.0f, sy = box.getHeight() / 138.0f; const bool wider = sx / sy > 1.12f, widens = wider && (type == "Reverb" || type == "Bode" || type == "Convolve" || (type == "Filter" && ! l.resp.empty())), stretches = wider && (type == "Distortion" || type == "Compressor" || type == "Chorus" || type == "Flanger" || type == "Hyper / Dimension");
     const float wide = widens ? sx / sy : 1.0f; wideX = wide; const float k0 = widens ? sy : juce::jmax (sx, sy);
     g.addTransform (juce::AffineTransform::scale (stretches ? sx : k0, stretches ? sy : k0).translated (box.getCentreX(), box.getCentreY()));
     G = &g; col = colour; const auto& v = l.v; const double T = l.T;
@@ -403,8 +438,9 @@ void drawLive (juce::Graphics& g, juce::Rectangle<float> box, const juce::String
     else if (type == "Flanger") flanger (v, T);
     else if (type == "Phaser") phaser (v, T);
     else if (type == "Bode") { if (l.mode == 2) bodeOpposite (v, T); else bode (l.mode == 1 ? 1 : 0, v, T); }
-    else if (type == "Convolve") convolve (v, T);
+    else if (type == "Convolve") soft::pool (v, T + 6, juce::jlimit (110, 246, juce::roundToInt (box.getWidth() / 2.4f)), wide);
     else if (type == "Delay") delayTiles (v[3] > 0.5, l.age[0], v[0], v[1], v[2]);
+    else if (type == "Filter" && ! l.resp.empty()) curtains (l.resp, T, wide);
     else if (type == "Filter") diffuserLook (1, 20.0 * std::pow (1000.0, v[0]), v[1], v[2], T);
     else if (type == "Reverb")
     {
