@@ -230,6 +230,7 @@ public:
     bool lit = false, tinted = false, bigText = false, dashed = false;
     float textSize = 12.0f;
     bool leftAlign = false;   // night: the word starts at the left edge (a column of words)
+    std::function<void (juce::Graphics&, juce::Rectangle<float>, bool over)> drawOwn;   // night: somebody else draws it
     // an icon instead of the text (the text stays as its name / tooltip); bare: no button box, just the icon (it glows on hover)
     enum Icon { noIcon = 0, gear, floppy, undo, redo, load, minus, plus,
                 // options being chosen (icon sheet): sound files / load, and the polarity flip

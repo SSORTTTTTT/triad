@@ -27,6 +27,22 @@ struct Context
     void edit (const std::function<void (Settings&)>& fn) { proc.edit (fn); }
 };
 
+// ---- V13: what is there before a sound is loaded (his pick: 295): light from above, on the floor under the words. beam: false: only the pool of light, under both of them
+class OpeningLight final : public juce::Component, private juce::Timer
+{
+public:
+    OpeningLight (bool beam, double start, double phase);
+    void want (bool);                               // false: it goes out, and the sound rises where the floor was
+    void hold (bool h) { held = h; }                // a file is held over it
+    void paint (juce::Graphics&) override;
+    void step (double seconds);
+    juce::Colour colour; juce::String word; std::function<void (float)> onRise;   // onRise: 0..1 while the sound comes up, 1: it is there
+    bool wantedForTests() const { return wanted; }
+private:
+    void timerCallback() override; void run(); float breath (double ph, double period) const;
+    const bool beam; const double start, phase; bool wanted = false, held = false; double t = 0, left = 1, last = 0, lastSeen = 0; float over = 0; juce::Image im; std::vector<float> still, grain, c1, c2, c3;
+};
+
 // ---- An effects chain: a row per effect (on/off dot, name, drag to reorder), the splitter's bands as curves, and +.
 class ChainView final : public juce::Component
 {
@@ -61,6 +77,15 @@ public:
     void menuPicked (int row, int result);          // result: 1 to 6, 50 + the list to copy to, or 100 + the effect to replace it with
     void mouseUp (const juce::MouseEvent&) override;  // right-click under the rows: Paste
     int landing() const { return landAt; }
+    // V13, the page with every effect: one of them is carried over this list
+    std::function<void (bool again)> onOpen;        // a click on an effect's name: its page (again: it was open already)
+    std::function<void()> onEmptyClick;             // a click under the rows
+    juce::Point<int> plusAt() const { return plus.getBounds().getCentre(); }
+    int slotAt (float y) const;                     // where it would go: before a row, or (at the plus) after the last one
+    void offer (bool carried, int slot);            // carried: the plus lights up. slot: it is over this list, and would go there (-1: it is not)
+    int offered() const { return offerSlot; }
+    void beckon();                                  // the plus lights up for a moment
+    void arriving (float u);                        // the newest row: its icon is on its way (0..1; 1: there)
     void menuForTests (int row);
     juce::Rectangle<int> rowBounds (int row) const;
 private:
@@ -73,6 +98,7 @@ private:
     int rowH = 34;
     void moveEffect (int from, int to);
     struct Ghost; std::unique_ptr<Ghost> ghost; ChainView* target = nullptr; bool copying = false; int gapAt = -1;   // gapAt: another list's effect is held over this one, and would go here
+    bool lightPlus = false; int offerSlot = -1; float plusUp = 0, plusGone = 0, arrive = 1; double beckonTill = 0;
     ChainView* listAt (juce::Point<float> mouse); void setGap (int); void endDrag(); void ensureMover();
 };
 
@@ -244,9 +270,10 @@ public:
     void mouseUp (const juce::MouseEvent&) override;
     bool isInterestedInFileDrag (const juce::StringArray&) override;
     void filesDropped (const juce::StringArray&, int, int) override;
-    void fileDragEnter (const juce::StringArray&, int, int) override { dragOver = true; repaint(); }
-    void fileDragExit (const juce::StringArray&) override { dragOver = false; repaint(); }
+    void fileDragEnter (const juce::StringArray&, int, int) override { dragOver = true; light.hold (true); repaint(); }
+    void fileDragExit (const juce::StringArray&) override { dragOver = false; light.hold (false); repaint(); }
     void browse();
+    OpeningLight& lightForTests() { return light; }
     int soundIndex() const;
     WaveView& waveView() { return wave; }
 private:
@@ -255,6 +282,7 @@ private:
     const bool blend;
     bool dragOver = false;
     WaveView wave;
+    OpeningLight light;
     FlatButton loadButton { "Replace..." }, zoomOut { "-" }, zoomIn { "+" }, autoTag { "AUTO-CUT" };
     PolarityButton polarity;
     MarqueeLabel nameLabel;          // night: the file name, right by the icons (a long one slides when hovered)
@@ -319,7 +347,7 @@ public:
 private:
     void timerCallback() override;
     Context& ctx;
-    WaveView wave;
+    WaveView wave; OpeningLight light { false, 1.1, -2.4 }; void wakeLight();
     FlatButton zoomOut { "-" }, zoomIn { "+" }, zoomSeam { "Zoom to seam" }, fit { "Fit" }, playButton { "Preview" }, loopButton { "Loop" },
                clearEdits { "Clear edits" }, matchButton { "Auto-match volume" }, alignButton { "Phase align" }, snapButton { "Snap to zero" };
     Segmented keyMode { { "AUTO", "AS LOADED" }, juce::Colour (0xffe8b15c) };
@@ -349,7 +377,7 @@ public:
 private:
     void timerCallback() override;
     Context& ctx;
-    WaveView wave;
+    WaveView wave; OpeningLight light { false, 1.1, -2.4 }; void wakeLight();
     FlatButton zoomOut { "-" }, zoomIn { "+" }, fit { "Fit" }, playButton { "Preview" }, loopButton { "Loop" }, clearEdits { "Clear edits" }, envButton { "Envelope" };
     bool showEnvelope = false;   // the ring mod envelope's lines on the blended sound: off until asked for (Advanced only)
     Segmented keyMode { { "AUTO", "AS LOADED" }, juce::Colour (0xffe8b15c) };
@@ -434,6 +462,31 @@ public:
     Fader& valueForTests (int k) { return *std::array<Fader*, 6> { &fA, &fD, &fS, &fR, &fGlide, &fBend }[(size_t) k]; }
 };
 
+// ---- V13: every effect, below the three chains, while no effect's page is open (his pick: 297). Dragged onto a plus sign, one of them goes into that chain ----
+class FxShelf final : public juce::Component, private juce::Timer
+{
+public:
+    FxShelf(); ~FxShelf() override;
+    static int count(); static juce::String nameOf (int);
+    void begin();                                   // they come in, one after the other
+    void place (float top, float height);           // where they are, in this component (it covers the whole page, and lets clicks between the names through)
+    void setAway (bool, bool now = false);          // an effect's page opens over them
+    bool isAway() const { return away; }
+    std::array<ChainView*, 3> chains {};
+    std::function<void (float)> onAway;             // how far they are gone (0..1)
+    juce::Point<float> iconAt (int) const;
+    int itemAt (juce::Point<float>) const;
+    bool step (double seconds);                     // one frame; false: everything is at rest
+    void paint (juce::Graphics&) override; bool hitTest (int, int) override;
+    void mouseMove (const juce::MouseEvent&) override; void mouseExit (const juce::MouseEvent&) override; void mouseDown (const juce::MouseEvent&) override; void mouseDrag (const juce::MouseEvent&) override; void mouseUp (const juce::MouseEvent&) override;
+    bool carriesForTests() const { return carried != nullptr; }
+private:
+    void timerCallback() override; void run(); void carry (double dt); void fly (double dt);
+    struct Carried; std::unique_ptr<Carried> carried; std::array<float, 24> glow; ChainView* target = nullptr;
+    double age = 0, last = 0, flown = 0; float gone = 0, lift = 0, ink = 0, wantTop = 0, wantPitch = 84, shownTop = -1, shownPitch = 84, fromSize = 30; int hover = -1, held = -1, pressed = -1, landed = 0; bool away = false, flying = false;
+    juce::Point<float> hand, home, from; juce::Colour inkTo;
+};
+
 // ---- The Effects tab: the combined sound to listen to, the three chains side by side, the selected effect big below ----
 class EffectsPage final : public juce::Component
 {
@@ -447,8 +500,14 @@ public:
     int effectCount() const;
     EffectCard& cardForTests() { return card; }
     ChainView& chainForTests (int c) { return *chains[(size_t) c]; }
+    void visibilityChanged() override;
+    void mouseUp (const juce::MouseEvent&) override;   // a click where nothing is: back to every effect
+    void openPage (bool);                              // V13: the chosen effect's page, or (closed) every effect
+    bool pageOpen() const { return open || ! night(); }
+    FxShelf& shelfForTests() { return shelf; }
 private:
     void showCard();
+    FxShelf shelf; bool open = false;
     Context& ctx;
     WaveView strip;
     FlatButton playButton { "Preview" };

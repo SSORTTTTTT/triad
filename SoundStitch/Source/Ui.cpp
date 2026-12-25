@@ -942,6 +942,7 @@ void drawIconForSheet (juce::Graphics& g, juce::Rectangle<float> a, int icon, ju
 void drawBasicIcon (juce::Graphics& g, juce::Rectangle<float> a, int icon, juce::Colour c) { drawIcon (g, a, icon, c); }
 void FlatButton::paintButton (juce::Graphics& g, bool over, bool down)
 {
+    if (night() && drawOwn) { drawOwn (g, getLocalBounds().toFloat(), over || down); return; }
     if (night() && ! bare)
     {
         // night: no boxes. Icons plain (a soft light on hover); words plain, or lit (halo + quiet fill + colour) when on

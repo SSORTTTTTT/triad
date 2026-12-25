@@ -123,6 +123,7 @@ private:
 public:
     double getBpm() const noexcept { return hostBpm.load(); }
     std::atomic<int> notesPlayed { 0 };   // (the pictures flash with every note)
+    std::atomic<float> loudness { 0.0f };  // how loud it comes out right now (the pictures follow it)
     void setBpmForTests (double b) { hostBpm = b; tempoMoved = true; }
 private:
     juce::ValueTree stateTree (bool withSounds) const;

@@ -33,7 +33,7 @@ int hits14 (const juce::File& out, const juce::String& what)
     for (int f = 0; f < frames; ++f)
     {
         const double t = f / (double) fps; const auto k = knobs (t); T += (.22 + 1.25 * k[1] * k[1]) / fps; if (! film && f + 1 < frames) continue;
-        fxart::Live l; l.mode = mode; l.v = { k[0], k[2], k[1] }; l.T = T; l.level = loud[(size_t) (t * 100)]; int n = 0; for (int h = (int) at.size() - 1; h >= 0; --h) { const double a0 = t - at[(size_t) h]; if (a0 < 0) continue; if (n == 0) l.hits = h + 1; if (n < 4) l.age[n++] = a0; l.rush += 1.1 * (1 - std::exp (-a0 / .22)); }
+        fxart::Live l; l.mode = mode; l.v = { k[0], k[2], k[1] }; l.T = T; l.level = loud[(size_t) (t * 100)]; int n = 0; for (int h = (int) at.size() - 1; h >= 0; --h) { const double a0 = t - at[(size_t) h]; if (a0 < 0) continue; if (n == 0) l.hits = h + 1; if (n < 4) l.age[n++] = a0; l.rush += 1.1 * fxart::hitForce (l.v) * (1 - std::exp (-a0 / .22)); }
         juce::Graphics g (im); g.fillAll (juce::Colour (0xff050506));
         for (int w = 1; w <= tiles; ++w)
         {

@@ -68,9 +68,9 @@ struct ChainView::Row final : public juce::Component
         }
     }
     // the on / off dot, the effect's icon, its name, its mode, the drag dots. The chosen one: only its icon and name light up. Lifted: on a small plate with a shadow
-    static void drawNight (juce::Graphics& g, const Effect& e, juce::Colour c, float w, float h, bool sel, bool over, float lift, float alpha)
+    static void drawNight (juce::Graphics& g, const Effect& e, juce::Colour c, float w, float h, bool sel, bool over, float lift, float alpha, float arrive = 1.0f)
     {
-        const auto W = paper(); const float y = h * 0.5f, dimmed = (e.on ? 1.0f : 0.45f) * alpha; const bool up = lift > 0.3f;
+        const float whole = alpha; alpha *= juce::jmin (1.0f, arrive * 1.2f); const float named = arrive >= 1.0f ? 1.0f : juce::jlimit (0.0f, 1.0f, (arrive - 0.28f) / 0.72f); const auto W = paper(); const float y = h * 0.5f, dimmed = (e.on ? 1.0f : 0.45f) * alpha; const bool up = lift > 0.3f;
         if (lift > 0.01f)
         {
             const juce::Rectangle<float> b (1.0f, -1.0f - lift, w - 2.0f, h + 2.0f + 2.0f * lift);
@@ -80,8 +80,8 @@ struct ChainView::Row final : public juce::Component
         if (e.on) drawGlow (g, { 17.0f, y }, 10.0f, c, 0.4f * alpha);
         g.setColour ((e.on ? c : W.withAlpha (0.22f)).withMultipliedAlpha (alpha)); g.fillEllipse (12.0f, y - 5.0f, 10.0f, 10.0f);
         const auto ink = (sel || up ? c.brighter (0.35f) : W.withAlpha (over ? 1.0f : 0.9f)).withMultipliedAlpha (dimmed);
-        fxart::drawIcon (g, juce::Rectangle<float> (23.0f, 23.0f).withCentre ({ 47.0f, y }), e.type, ink.withMultipliedAlpha (sel || over || up ? 1.0f : 0.88f));
-        g.setColour (ink); g.setFont (heading (17.0f)); g.drawText (e.type, juce::Rectangle<float> (68.0f, y - 12.0f, w - 68.0f - 150.0f, 24.0f), juce::Justification::centredLeft);
+        if (arrive >= 1.0f) fxart::drawIcon (g, juce::Rectangle<float> (23.0f, 23.0f).withCentre ({ 47.0f, y }), e.type, ink.withMultipliedAlpha (sel || over || up ? 1.0f : 0.88f));
+        g.setColour (ink.withMultipliedAlpha (whole > 0.0f ? named : 1.0f)); g.setFont (heading (17.0f)); g.drawText (e.type, juce::Rectangle<float> (68.0f, y - 12.0f, w - 68.0f - 150.0f, 24.0f), juce::Justification::centredLeft);
         g.setColour (W.withAlpha (0.45f * dimmed)); g.setFont (body (11.5f));
         g.drawText (e.isSplitter() ? juce::String (static_cast<const SplitterEffect&> (e).numBands()) + " bands" : (e.modes.size() > 0 ? e.modes[e.mode] : juce::String()), juce::Rectangle<float> (w - 190.0f, y - 10.0f, 160.0f, 20.0f), juce::Justification::centredRight);
         g.setColour (W.withAlpha ((up ? 0.95f : over ? 0.8f : 0.45f) * alpha)); for (int q = 0; q < 6; ++q) g.fillEllipse (w - 17.0f + (float) (q % 2) * 6.0f, y - 6.0f + (float) (q / 2) * 5.0f, 1.8f, 1.8f);
@@ -95,7 +95,7 @@ struct ChainView::Row final : public juce::Component
         if (night())
         {
             if (owner.dragRow == index) return;   // it is drawn on top of the others
-            drawNight (g, *e, owner.colour, (float) getWidth(), (float) juce::jmin (34, getHeight()), sel, isMouseOver (true) && owner.dragRow < 0, 0.0f, index == owner.freshRow ? 1.0f - 0.7f * owner.fresh : 1.0f);
+            drawNight (g, *e, owner.colour, (float) getWidth(), (float) juce::jmin (34, getHeight()), sel, isMouseOver (true) && owner.dragRow < 0, 0.0f, index == owner.freshRow && owner.arrive >= 1.0f ? 1.0f - 0.7f * owner.fresh : 1.0f, index == owner.freshRow ? owner.arrive : 1.0f);
             return;
         }
         else
@@ -138,8 +138,9 @@ struct ChainView::Row final : public juce::Component
         }
         if (e.y < 34)
         {
-            owner.selected = index;
+            const bool again = owner.showSelection && owner.selected == index && e.getNumberOfClicks() == 1; owner.selected = index;
             for (auto& r : owner.rows) r->repaint();
+            if (owner.onOpen) { owner.onOpen (again); return; }
             if (owner.onUserSelect) owner.onUserSelect();
             if (owner.onSelectionChanged) owner.onSelectionChanged();
         }
@@ -173,8 +174,20 @@ ChainView::ChainView (Context& c, std::function<Chain*()> ch, juce::Colour col) 
     plus.textSize = 24.0f;
     plus.setTooltip ("Add an effect");
     plus.onClick = [this] { showAddMenu(); };
+    plus.drawOwn = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool over)
+    {
+        const float up = juce::jmax (plusUp, over ? 1.0f : 0.0f), half = 6.0f * (1.0f + 0.55f * up); g.setColour (paper().withAlpha (0.62f).interpolatedWith (menuLit (colour), up).withMultipliedAlpha (1.0f - 0.9f * plusGone));
+        g.fillRoundedRectangle (juce::Rectangle<float> (2.0f * half, 2.0f).withCentre (r.getCentre()), 1.0f); g.fillRoundedRectangle (juce::Rectangle<float> (2.0f, 2.0f * half).withCentre (r.getCentre()), 1.0f);
+    };
     addAndMakeVisible (plus);
 }
+int ChainView::slotAt (float y) const { const float step = (float) rowH + 5.0f; const int n = (int) rows.size(); return y > step * (float) n - 0.35f * step ? n : juce::jlimit (0, n, juce::roundToInt ((y - 0.5f * (float) rowH) / step)); }
+void ChainView::offer (bool carried, int slot)
+{
+    lightPlus = carried; offerSlot = slot; const int n = (int) rows.size(); setGap (carried && slot >= 0 && slot < n ? slot : -1); ensureMover();
+}
+void ChainView::beckon() { beckonTill = juce::Time::getMillisecondCounterHiRes() + 420.0; ensureMover(); }
+void ChainView::arriving (float u) { arrive = u; if (juce::isPositiveAndBelow (freshRow, (int) rows.size())) rows[(size_t) freshRow]->repaint(); }
 // What is held between two lists: the row, in the colour of the list it is over. A small plus: a copy goes
 struct ChainView::Ghost final : public juce::Component
 {
@@ -225,7 +238,8 @@ void ChainView::putAt (int slot, std::unique_ptr<Effect> e)
 }
 void ChainView::mouseUp (const juce::MouseEvent& e)
 {
-    if (! e.mods.isPopupMenu() || ! copiedEffect().isValid()) return; auto f = createEffect (copiedEffect().getProperty ("type").toString()); if (f == nullptr) return;
+    if (! e.mods.isPopupMenu()) { if (e.mouseWasClicked() && onEmptyClick) onEmptyClick(); return; }
+    if (! copiedEffect().isValid()) return; auto f = createEffect (copiedEffect().getProperty ("type").toString()); if (f == nullptr) return;
     juce::PopupMenu m; m.addItem (1, "Paste " + f->type, takes (*f)); menuColour() = colour; juce::Component::SafePointer<ChainView> safe (this); m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [safe] (int r) { if (safe != nullptr && r == 1) safe->menuPicked (-1, 6); });
 }
 juce::Rectangle<int> ChainView::rowBounds (int r) const { return juce::isPositiveAndBelow (r, (int) rows.size()) ? rows[(size_t) r]->getBounds() : juce::Rectangle<int>(); }
@@ -241,7 +255,8 @@ bool ChainView::stepRows()
     bool busy = false; const float step = (float) rowH + 5.0f;
     if (fresh > 0.0f) { fresh = fresh < 0.02f ? 0.0f : fresh * 0.88f; if (juce::isPositiveAndBelow (freshRow, (int) rows.size())) rows[(size_t) freshRow]->repaint(); busy = fresh > 0.0f; }
     auto glideTo = [] (Row& r, float want) { const float y = (float) r.getY(), at = std::abs (want - y) < 1.6f ? want : y + (want - y) * 0.24f + (want > y ? 0.5f : -0.5f); const int to = juce::roundToInt (at); if (to == r.getY()) return false; r.setTopLeftPosition (0, to); return true; };
-    if (gapAt >= 0 && dragRow < 0) { bool moved = false; for (int i = 0; i < (int) rows.size(); ++i) moved = glideTo (*rows[(size_t) i], step * (float) (i + (i >= gapAt ? 1 : 0))) || moved; plus.setTopLeftPosition (0, (int) (step * (float) (rows.size() + 1))); return moved || busy; }
+    { const float a = offerSlot >= 0 ? 1.0f : lightPlus || juce::Time::getMillisecondCounterHiRes() < beckonTill ? 0.62f : 0.0f, b = lightPlus && offerSlot == (int) rows.size() ? 1.0f : 0.0f, u0 = plusUp, g0 = plusGone; plusUp += (a - plusUp) * 0.22f; plusGone += (b - plusGone) * 0.26f; if (std::abs (a - plusUp) < 0.01f) plusUp = a; if (std::abs (b - plusGone) < 0.01f) plusGone = b; if (u0 != plusUp || g0 != plusGone) plus.repaint(); busy = busy || plusUp != a || plusGone != b || beckonTill > juce::Time::getMillisecondCounterHiRes(); }
+    if (gapAt >= 0 && dragRow < 0) { bool moved = false; for (int i = 0; i < (int) rows.size(); ++i) moved = glideTo (*rows[(size_t) i], step * (float) (i + (i >= gapAt ? 1 : 0))) || moved; plus.setTopLeftPosition (0, juce::jmin ((int) (step * (float) (rows.size() + 1)), juce::jmax (plus.getY(), getHeight() - 36))); return moved || busy; }
     if (ghost != nullptr)   // held over another list: here the others close up, unless it is a copy that goes
     {
         copying = juce::ModifierKeys::currentModifiers.isAltDown() || copyForTests; ghost->blend = juce::jmin (1.0f, ghost->blend + 0.12f); ghost->plus += ((copying && target != nullptr ? 1.0f : 0.0f) - ghost->plus) * 0.3f; ghost->repaint();
@@ -498,7 +513,7 @@ EffectCard::EffectCard (Context& c, juce::Colour col) : colour (col), space (c),
     addChildComponent (space); space.effect = [this] { return dynamic_cast<ConvolveEffect*> (effect()); }; space.onChange = [this] { followKnobs(); refreshPictures(); repaint(); };
     for (auto* p : std::initializer_list<juce::Component*> { &anim, &wave, &splitGraph, &bands, &splitView, &shaper, &shapes, &eqView, &modeWords, &bandWords, &snapWord, &alikeWord, &flipWord, &resetWord, &closeWord, &shapeAB }) addChildComponent (*p);
     shapeAB.shown = { "Shape A", "Shape B" }; shapeAB.nightFont = 14.0f; shapeAB.tight = 18.0f; shapeAB.setSelected (1); shapeAB.setTooltip ("SHAPE A: the curve with Amount at 0 %.  SHAPE B: the curve at 100 %.  In between, one slides into the other"); shapeAB.onChange = [this] (int k) { shaper.first = k == 0; refreshPictures(); repaint(); };
-    anim.notesPlayed = [this] { return ctx.proc.notesPlayed.load(); };
+    anim.notesPlayed = [this] { return ctx.proc.notesPlayed.load(); }; anim.loudness = [this] { return ctx.proc.loudness.load(); };
     for (auto* v : std::initializer_list<LiveView*> { &bands, &splitView, &shaper, &eqView })
     {
         v->playing = [this] { return ctx.proc.getPlayPosition(); };
@@ -1011,8 +1026,10 @@ void ChainArea::layoutContent()
 }
 
 // ---- SoundPanel -------------------------------------------------------------------------------------------------------------------
+// V13: a waveform comes up out of the floor of light (at: how far down that is)
+static void riseFrom (WaveView& w, float u, float at) { w.setTransform (u >= 0.999f ? juce::AffineTransform() : juce::AffineTransform::scale (1.0f, juce::jmax (0.02f, u), 0.0f, (float) w.getY() + (float) w.getHeight() * (at + (0.5f - at) * u))); w.setAlpha (juce::jmin (1.0f, u * 1.6f)); }
 SoundPanel::SoundPanel (Context& c, int r, bool bl)
-    : ctx (c), role (r), blend (bl),
+    : ctx (c), role (r), blend (bl), light (true, r == 0 ? 0.15 : 0.45, r == 0 ? 0.0 : -1.3),
       k1 (r == 0 && ! bl ? "KEEP" : "START", [] (double v) { return msText (v); }),
       k2 (r == 0 && ! bl ? "FADE" : "LENGTH", r == 0 && ! bl ? std::function<juce::String (double)> ([] (double v) { return v < 0.05 ? juce::String ("off") : msText (v); })
                                              : std::function<juce::String (double)> ([this] (double v) { return v >= lengthAll - 0.006 ? juce::String ("all") : juce::String (v, 2) + " s"; })),
@@ -1059,6 +1076,7 @@ SoundPanel::SoundPanel (Context& c, int r, bool bl)
         ctx.edit ([this, l] (Settings& s) { if (l.startsWith ("hit ends")) detect (s).releaseMs = -1.0f; else if (l.startsWith ("START")) s.hitStartMs = -1.0f; else if (l.startsWith ("KEEP")) s.keepMs = -1.0f; else if (l.startsWith ("BODY")) s.bodyStartMs = -1.0f; });
     };
     addAndMakeVisible (wave);
+    addChildComponent (light); light.onRise = [this] (float u) { riseFrom (wave, u, 0.80f); };
     addChildComponent (nameLabel);
     wave.showRuler = true;
     wave.onMarkerMoved = [this] (int m, double pos)
@@ -1673,13 +1691,6 @@ void SoundPanel::paintNight (juce::Graphics& g)
     }
     if (! snd.loaded())
     {
-        const auto z = dropZone.toFloat();
-        g.setColour (display()); g.fillRoundedRectangle (z, 10.0f);
-        g.setColour (dragOver ? col.brighter (0.35f) : col.withAlpha (0.9f)); g.setFont (heading (30.0f));
-        auto t = z.withSizeKeepingCentre (z.getWidth(), 84.0f);
-        g.drawText (idx == 0 ? "Drop Sound A" : "Drop Sound B", t.removeFromTop (40.0f), juce::Justification::centred);
-        g.setColour (W.withAlpha (0.4f)); g.setFont (body (13.0f));
-        g.drawText ("or click to browse", t.removeFromTop (24.0f), juce::Justification::centred);
         return;
     }
     const float x = (float) keyRect.getX(), cy = (float) header.getCentreY(), w = (float) keyRect.getWidth() + 4.0f;
@@ -1697,8 +1708,8 @@ void SoundPanel::resizedNight()
     const bool loaded = snd.loaded();
     const int L = header.getX() + 1, R = header.getRight() - 1, cy = header.getCentreY();
     for (auto* c : std::initializer_list<juce::Component*> { &k1, &k2, &k3, &startKnob, &volume, &attack, &release, &sensitivity, &envA, &envD, &envS, &envR, &autoTag, &width, &fadA, &fadD, &fadS, &fadR }) c->setVisible (false);
-    volF.setVisible (loaded);
-    nameLabel.setVisible (loaded);
+    volF.setVisible (loaded); for (auto* c : std::initializer_list<juce::Component*> { &polarity, &zoomOut, &zoomIn, &loadButton, &wave }) c->setVisible (loaded);
+    nameLabel.setVisible (loaded); light.colour = soundColours()[soundIndex()]; light.word = soundIndex() == 0 ? "Drop Sound A" : "Drop Sound B"; light.setBounds (getLocalBounds()); light.want (! loaded);
     // the icons, at their own size with room between them: polarity, zoom out, zoom in, the folder
     int ix = R - 130;
     for (auto* c : std::initializer_list<juce::Component*> { &polarity, &zoomOut, &zoomIn, &loadButton }) { c->setBounds (juce::Rectangle<int> (36, 32).withCentre ({ ix, cy })); ix += 40; }
@@ -1712,7 +1723,7 @@ void SoundPanel::resizedNight()
     nightKey = keyRect;
     const int fx = keyRect.getRight() + 14, fr = R - 140 - 24;
     volF.setBounds (fx, cy - 15, juce::jmax (60, fr - fx), 30);
-    if (! loaded) { dropZone = r; waveBox = {}; return; }
+    if (! loaded) { dropZone = getLocalBounds(); waveBox = {}; return; }
     knobRow = {}; groups.clear();
     if (instrument)
     {
@@ -1746,6 +1757,7 @@ juce::String SoundPanel::keyNote() const
 void SoundPanel::resized()
 {
     if (night()) { resizedNight(); return; }
+    wave.setVisible (true); light.setVisible (false);
     for (auto* c : std::initializer_list<juce::Component*> { &volF, &fadA, &fadD, &fadS, &fadR, &width }) c->setVisible (false);
     const bool lk = lookId() != 0;
     auto r = getLocalBounds().reduced (lk ? 14 : 16, 0).withTrimmedTop (lk ? 8 : 14).withTrimmedBottom (lk ? 6 : 10);
@@ -2046,7 +2058,7 @@ static void newSoundArrived (Context& ctx)
 }
 void SoundPanel::filesDropped (const juce::StringArray& files, int, int)
 {
-    dragOver = false;
+    dragOver = false; light.hold (false);
     for (const auto& f : files)
     {
         juce::String err;
@@ -2107,7 +2119,7 @@ CombinedPanel::CombinedPanel (Context& c)
       volA ("VOLUME A", [] (double v) { return (v > 0.05 ? "+" : "") + juce::String (v, 1) + " dB"; }),
       volB ("VOLUME B", [] (double v) { return (v > 0.05 ? "+" : "") + juce::String (v, 1) + " dB"; })
 {
-    addAndMakeVisible (wave);
+    addAndMakeVisible (wave); addChildComponent (light); light.onRise = [this] (float u) { riseFrom (wave, u, 0.55f); };
     wave.onEnvMoved = [this] (int i, double pos, float level) { if (ctx.instrument && shown != nullptr) moveAmpEnvelope (ctx, i, pos, level, shown->sampleRate, shown->audio.getNumSamples()); };
     wave.showRuler = true;
     wave.onMarkerMoved = [this] (int, double pos)
@@ -2186,11 +2198,12 @@ CombinedPanel::CombinedPanel (Context& c)
     midFrom.setTooltip ("120 Hz - 1.5 kHz during the hit: from A, B, or both blended");
     startTimerHz (15);
 }
+void CombinedPanel::wakeLight() { const bool none = shown == nullptr || shown->audio.getNumSamples() == 0; wave.setVisible (! none || ! night()); light.want (night() && none); }
 void CombinedPanel::refresh()
 {
     const auto& s = ctx.proc.getSettings();
     const auto amber = soundColours().c;
-    shown = ctx.rendered;
+    shown = ctx.rendered; wakeLight();
     const int hitIdx = s.swapped ? 1 : 0;
     if (shown != nullptr && shown->audio.getNumSamples() > 0)
     {
@@ -2276,8 +2289,6 @@ void CombinedPanel::paint (juce::Graphics& g)
         const auto& s = ctx.proc.getSettings();
         if (shown == nullptr || shown->audio.getNumSamples() == 0)
         {
-            g.setColour (paper().withAlpha (0.4f)); g.setFont (body (14.0f));
-            g.drawText ("Load Sound A and Sound B", wave.getBounds(), juce::Justification::centred);
             return;
         }
         const auto& in = shown->info;
@@ -2393,7 +2404,8 @@ void CombinedPanel::resizedNight()
 {
     // no title, no boxes: the waveform, its facts, and in Advanced one row of controls
     auto r = getLocalBounds().withTrimmedLeft (14).withTrimmedRight (14);
-    for (auto* c : getChildren()) if (c != &wave && c != &clearEdits) c->setVisible (false);
+    for (auto* c : getChildren()) if (c != &wave && c != &clearEdits && c != &light) c->setVisible (false);
+    light.colour = soundColours().c; light.setBounds (getLocalBounds()); wakeLight();
     factsLine = r.removeFromBottom (16).withTrimmedLeft (2);
     wave.setBounds (r.reduced (1).withTrimmedBottom (1));
     clearEdits.setBounds (wave.getRight() - 120, wave.getY() + 6, 112, 24);
@@ -2544,7 +2556,7 @@ BlendPanel::BlendPanel (Context& c)
       dryA ("DRY A", [] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + " %"; }),
       dryB ("DRY B", [] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + " %"; })
 {
-    addAndMakeVisible (wave);
+    addAndMakeVisible (wave); addChildComponent (light); light.onRise = [this] (float u) { riseFrom (wave, u, 0.55f); };
     wave.showRuler = true;
     wave.envCaption = "ring mod amount  |  drag the points";
     wave.envDotted = true;
@@ -2632,11 +2644,12 @@ BlendPanel::BlendPanel (Context& c)
     tone.setTooltip ("A low-pass on the ring mod: tames the fizz");
     startTimerHz (15);
 }
+void BlendPanel::wakeLight() { const bool none = shown == nullptr || shown->audio.getNumSamples() == 0; wave.setVisible (! none || ! night()); light.want (night() && none); }
 void BlendPanel::refresh()
 {
     const auto& s = ctx.proc.getSettings();
     const auto amber = soundColours().c;
-    shown = ctx.rendered;
+    shown = ctx.rendered; wakeLight();
     wave.envColour = amber;
     showWave();
     keyMode.setSelected (s.keyAuto ? 0 : 1);
@@ -2721,8 +2734,6 @@ void BlendPanel::paint (juce::Graphics& g)
         const auto& s = ctx.proc.getSettings();
         if (shown == nullptr || shown->audio.getNumSamples() == 0)
         {
-            g.setColour (paper().withAlpha (0.4f)); g.setFont (body (14.0f));
-            g.drawText ("Load Sound A and Sound B", wave.getBounds(), juce::Justification::centred);
             return;
         }
         juce::StringArray f { keyFact (s) };
@@ -2796,7 +2807,8 @@ void BlendPanel::paint (juce::Graphics& g)
 void BlendPanel::resizedNight()
 {
     auto r = getLocalBounds().withTrimmedLeft (14).withTrimmedRight (14);
-    for (auto* c : getChildren()) if (c != &wave && c != &clearEdits) c->setVisible (false);
+    for (auto* c : getChildren()) if (c != &wave && c != &clearEdits && c != &light) c->setVisible (false);
+    light.colour = soundColours().c; light.setBounds (getLocalBounds()); wakeLight();
     factsLine = r.removeFromBottom (16).withTrimmedLeft (2);
     wave.setBounds (r.reduced (1).withTrimmedBottom (1));
     clearEdits.setBounds (wave.getRight() - 120, wave.getY() + 6, 112, 24);
@@ -2911,6 +2923,8 @@ EffectsPage::EffectsPage (Context& c) : ctx (c), card (c, juce::Colour (0xff9bd8
         cv.showSelection = i == 0;
         cv.plainRows = true;
         cv.onUserSelect = [this, i] { active = i; showCard(); };
+        cv.onOpen = [this, i] (bool again) { active = i; openPage (! again); };
+        cv.onEmptyClick = [this] { openPage (false); };
         cv.onSelectionChanged = [this, i] { if (i == active) showCard(); };
         cv.onLayoutChanged = [this] { resized(); repaint(); };
         addAndMakeVisible (cv);
@@ -2922,6 +2936,26 @@ EffectsPage::EffectsPage (Context& c) : ctx (c), card (c, juce::Colour (0xff9bd8
     cardHolder.addAndMakeVisible (card);
     addAndMakeVisible (cardView);
     card.onLayoutChanged = [this] { resized(); };
+    for (int i = 0; i < 3; ++i) shelf.chains[(size_t) i] = chains[(size_t) i].get();
+    shelf.onAway = [this] (float a) { cardView.setAlpha (a); cardView.setVisible (a > 0.001f || pageOpen()); if (a <= 0.001f && ! pageOpen()) card.show (nullptr, -1); };
+    addAndMakeVisible (shelf); shelf.toBack(); cardView.addMouseListener (this, true); cardView.setVisible (! night());
+}
+void EffectsPage::visibilityChanged() { if (isVisible()) shelf.begin(); }
+void EffectsPage::openPage (bool o)
+{
+    if (! night()) { showCard(); return; }
+    if (open != o) { open = o; shelf.setAway (o); }
+    showCard();
+}
+void EffectsPage::mouseUp (const juce::MouseEvent& e)
+{
+    if (! night() || ! open || ! e.mouseWasClicked() || e.mods.isPopupMenu()) return;
+    if (e.eventComponent != this)   // on the effect's own page: not if it was only a near miss of one of its controls
+    {
+        if (e.eventComponent != &card && e.eventComponent != &cardHolder) return; const auto p = e.getEventRelativeTo (&card).getPosition();
+        for (auto* c : card.getChildren()) if (c->isVisible() && c->getBounds().expanded (12).contains (p)) return;
+    }
+    openPage (false);
 }
 int EffectsPage::effectCount() const
 {
@@ -2932,6 +2966,7 @@ void EffectsPage::select (int column, int effectIndex)
 {
     active = juce::jlimit (0, 2, column);
     chains[(size_t) active]->selected = effectIndex;
+    open = true; shelf.setAway (true, true); cardView.setVisible (true); cardView.setAlpha (1.0f);
     chains[(size_t) active]->rebuild();
     showCard();
 }
@@ -2939,9 +2974,10 @@ void EffectsPage::showCard()
 {
     if (night() && (chains[(size_t) active]->chain() == nullptr || chains[(size_t) active]->chain()->effects.empty()))   // nothing here: show the first sound that has effects
         for (int i = 0; i < 3; ++i) if (auto* c = chains[(size_t) i]->chain(); c != nullptr && ! c->effects.empty()) { active = i; break; }
+    if (open && effectCount() == 0) { open = false; shelf.setAway (false); card.show (nullptr, -1); }   // the last one is gone: every effect again
     for (int i = 0; i < 3; ++i)
     {
-        chains[(size_t) i]->showSelection = i == active;
+        chains[(size_t) i]->showSelection = i == active && pageOpen();
         chains[(size_t) i]->repaint();
         for (auto* ch : chains[(size_t) i]->getChildren()) ch->repaint();
     }
@@ -2949,7 +2985,7 @@ void EffectsPage::showCard()
     card.colour = soundColours()[active];
     card.soundName = active == 0 ? "Sound A" : (active == 1 ? "Sound B" : (ctx.proc.getSettings().mode == 1 ? "Blended Sound" : "Combined Sound"));
     if (shown != nullptr) { card.soundIn = shown->info.beforeFx[(size_t) active]; card.soundRate = shown->sampleRate; } else card.soundIn = nullptr;
-    card.show (cv.chain(), cv.selected);
+    if (pageOpen()) { cardView.setVisible (true); card.show (cv.chain(), cv.selected); }
     resized();
     repaint();
 }
@@ -2987,7 +3023,7 @@ void EffectsPage::refresh()
     else
     {
         if (shown != nullptr) { card.soundIn = shown->info.beforeFx[(size_t) active]; card.soundRate = shown->sampleRate; } else card.soundIn = nullptr;
-        card.refreshPictures();
+        if (pageOpen()) card.refreshPictures();
     }
     const bool playing = ctx.proc.isPreviewing() || ctx.proc.getPlayPosition() >= 0;
     playButton.setButtonText (juce::String::fromUTF8 (playing ? "\xe2\x96\xa0 Stop" : "\xe2\x96\xb6 Preview"));
@@ -3008,7 +3044,6 @@ void EffectsPage::paint (juce::Graphics& g)
             const auto c = columns[(size_t) i].toFloat().withHeight (34.0f); g.setColour (soundColours()[i]); g.setFont (heading (21.0f)); g.drawText (names[i], c, juce::Justification::centredLeft); const float nw = juce::GlyphArrangement::getStringWidth (heading (21.0f), names[i]);
             g.setColour (W.withAlpha (0.45f)); g.setFont (body (12.0f)); g.drawText (roles[i], c.withTrimmedLeft (nw + 14.0f).translated (0, 1.5f), juce::Justification::centredLeft); if (counts[i] > 0) g.drawText (juce::String ((int) counts[i]) + (counts[i] == 1 ? " effect" : " effects"), c.translated (0, 1.5f), juce::Justification::centredRight);
         }
-        if (const auto* c = chains[(size_t) active]->chain(); c == nullptr || c->effects.empty()) { g.setColour (W.withAlpha (0.35f)); g.setFont (body (14.0f)); g.drawText ("Add an effect with +", cardBox, juce::Justification::centred); }
         return;
     }
     // the combined strip
@@ -3075,9 +3110,12 @@ void EffectsPage::resized()
     if (night())
     {
         // V12: three areas of the same height: the sound, the chains, the effect. The splitter, the EQ and the waveshaper need more: the sound folds up for them
-        auto r = getLocalBounds(); const bool room = card.wantsRoom(); const int H = r.getHeight(), top = room ? 118 : (H - 12) / 3, mid = room ? 338 : top;
+        // V13: with no effect's page open, every effect is there instead: the chains are as tall as they need, and the effects move down for them
+        auto r = getLocalBounds(); const bool room = open && card.wantsRoom(); const int H = r.getHeight(), top = room ? 118 : (H - 12) / 3; int most = 0; for (auto& c : chains) if (auto* q = c->chain()) most = juce::jmax (most, (int) q->effects.size());
+        const int rest = H - top - (room ? 6 : 8), mid = room ? 338 : open ? top : juce::jlimit (190, juce::jmax (190, rest - 222), 40 + (most + 1) * 39 + 36);
         stripBox = r.removeFromTop (top); auto sb = stripBox.reduced (16, 0); auto left = sb.removeFromLeft (162); playButton.setBounds (left.removeFromBottom (room ? 40 : 58).removeFromTop (34).withWidth (110).translated (-6, 0)); strip.setBounds (sb.withTrimmedTop (2).withTrimmedBottom (2)); r.removeFromTop (room ? 6 : 8);
         auto cols = r.removeFromTop (mid); const int w = (cols.getWidth() - 32 - 36) / 3; for (int i = 0; i < 3; ++i) { columns[(size_t) i] = { cols.getX() + 16 + i * (w + 18), cols.getY(), w, cols.getHeight() }; chains[(size_t) i]->setBounds (columns[(size_t) i].withTrimmedTop (38).withTrimmedBottom (2)); }
+        shelf.setBounds (getLocalBounds()); if (! open) { shelf.place ((float) r.getY(), (float) r.getHeight()); if (cardView.isVisible() && ! cardBox.isEmpty()) return; }   // (a page on its way out stays where it was)
         r.removeFromTop (4); cardBox = r; cardView.setBounds (cardBox.reduced (16, 0).withTrimmedBottom (8)); cardView.setScrollBarsShown (false, false); card.setBounds (0, 0, cardView.getWidth(), cardView.getHeight()); cardHolder.setSize (cardView.getWidth(), cardView.getHeight());
         return;
     }

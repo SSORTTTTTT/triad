@@ -457,8 +457,8 @@ void distortion (const std::vector<d>& v, d t, int mode, const fxart::Live& l)
     const auto keep = col; col = keep.withMultipliedSaturation ((float) mix (.08, 1, pow (v[1], .8))).withMultipliedBrightness ((float) mix (.55, 1, v[1])); D = v[0]; T = t;
     hit = {}; if (l.way > 0)
     {
-        hit.way = l.way; hit.much = pow (v[2], .7) * (.55 + .60 * v[0]); hit.level = l.level; hit.count = l.hits; hit.hard = pow (v[2], .5) * (.80 + .35 * v[0]); for (int i = 0; i < 4; ++i) hit.age[i] = l.age[i]; d e = 0; for (d a0 : l.age) e += rise (a0, .012, l.way == 8 ? .26 : .17);
-        if (l.way == 6 || (l.way > 23 && l.way < 27)) T += l.rush * hit.much * (l.way == 24 ? .75 : l.way == 26 ? .40 : 1); if (l.way == 7) D = cl (D + .62 * hit.much * mn (1, 1.25 * e)); const d on = hit.much * mn (1, 1.2 * e);
+        hit.way = l.way; hit.much = fxart::hitForce (v); hit.level = l.level; hit.count = l.hits; hit.hard = pow (v[2], .5) * (.80 + .35 * v[0]); for (int i = 0; i < 4; ++i) hit.age[i] = l.age[i]; d e = 0; for (d a0 : l.age) e += rise (a0, .012, l.way == 8 ? .26 : .17);
+        if (l.way == 6 || (l.way > 23 && l.way < 27)) T += l.rush * (l.way == 24 ? .75 : l.way == 26 ? .40 : 1); if (l.way == 7) D = cl (D + .62 * hit.much * mn (1, 1.25 * e)); const d on = hit.much * mn (1, 1.2 * e);
         if (l.way == 8) col = col.withMultipliedBrightness ((float) (1 - .42 * hit.much)).interpolatedWith (juce::Colours::white, (float) (.72 * on)).withMultipliedBrightness ((float) (1 + .7 * on)); else if (l.way == 10 || (l.way > 20 && l.way < 24) || (l.way > 40 && l.way < 52)) col = col.withMultipliedBrightness ((float) (1 - hit.much * .5 * (1 - l.level))).interpolatedWith (juce::Colours::white, (float) (.22 * hit.much * l.level)); else col = col.interpolatedWith (juce::Colours::white, (float) (.20 * on));
     }
     modeLooks[juce::jlimit (0, (int) std::size (modeLooks) - 1, mode)].f(); col = keep; hit = {};
@@ -701,8 +701,12 @@ double liveSpeed (const Effect& e)
 double liveEvery (const Effect& e)
 {
     if (e.type == "Delay") { const double fb = juce::jmax (0.05, (double) e.p (1)), n = juce::jlimit (1.0, 12.0, std::log (0.06) / std::log (fb)); return juce::jlimit (1.4, 6.0, e.p (0) * 0.001 * (n + 1.5) + 0.7); }
-    return e.type == "Reverb" ? 2.2 : e.type == "Convolve" ? 3.4 : 0.0;
+    return e.type == "Reverb" ? 2.2 : e.type == "Convolve" ? 3.4 : e.type == "Distortion" && distortionWay (e.mode) > 0 ? 2.4 : 0.0;
 }
+// Tube, Soft Clip and Hard Clip follow the loudness, Diode 1 ducks and shoots up, Diode 2 comes towards you, Linear Fold ducks, Sin Fold gets more drive, Zero-Square rushes on, Downsample, Asym,
+// Rectify (not chosen yet), Sine Shaper is crushed into teeth, Stomp Box (not chosen yet), Tape Sat., Overdrive's peaks go square, Soft Sat.
+int distortionWay (int mode) { static constexpr int ways[] { 10, 10, 10, 9, 5, 9, 7, 6, 7, 9, 0, 16, 0, 22, 42, 26 }; return juce::isPositiveAndBelow (mode, (int) std::size (ways)) ? ways[mode] : 0; }
+double hitForce (const std::vector<double>& v) { return v.size() < 3 ? 0.0 : std::pow (juce::jmax (0.0, v[2]), 0.7) * (0.55 + 0.60 * v[0]); }
 bool liveGlides (const juce::String& type, size_t i) { return ! (type == "Delay" && i == 0); }
 void drawLive (juce::Graphics& g, juce::Rectangle<float> box, const juce::String& type, juce::Colour colour, const Live& l)
 {
