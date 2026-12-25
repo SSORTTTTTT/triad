@@ -3,8 +3,12 @@
 #include "Ui.h"
 #include <cmath>
 #include <vector>
+#include <thread>
 namespace ss::ui::live
 {
+// V13: the pictures worked out point by point share the work: part (n, of) does every of-th line. More cores: more hands, and finer pictures
+inline int hands() { static const int n = juce::SystemStats::getNumCpus() >= 6 ? 4 : 2; return n; }  inline float finer() { return hands() > 2 ? 1.4f : 1.0f; }
+template <class Fn> void together (Fn part) { const int n = hands(); std::vector<std::thread> t; for (int i = 1; i < n; ++i) t.emplace_back ([&part, i, n] { part (i, n); }); part (0, n); for (auto& q : t) q.join(); }
 using d = double; using P = juce::Point<float>; using std::sin; using std::cos; using std::abs; using std::pow; using std::exp; using std::floor; using std::sqrt; using std::tanh;
 constexpr d PI = 3.14159265358979, TAU = 2 * PI;
 inline juce::Graphics* G = nullptr; inline d p = 0, a = 0, J = 0;   /* J: how far the amount has carried things (0..1 over the loop, no jumps) */

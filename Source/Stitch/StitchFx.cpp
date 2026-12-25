@@ -1,0 +1,488 @@
+#include "StitchFx.h"
+#include "StitchWidgets.h"
+#include "../Look.h"
+#include "../TriadTime.h"
+
+using triad::live::Face;
+
+// ---- What there is ------------------------------------------------------------------------------------------------------
+const std::vector<std::pair<juce::String, juce::StringArray>>& StitchFx::groups()
+{
+    static const std::vector<std::pair<juce::String, juce::StringArray>> g {
+        { "DISTORTION", { "Distortion", "Saturation", "Waveshaper", "Clipper" } },
+        { "EQ + FILTER", { "EQ", "Filter" } },
+        { "DYNAMICS", { "Compressor" } },
+        { "MODULATION", { "Hyper / Dimension", "Chorus", "Flanger", "Phaser", "Bode" } },
+        { "SPACE", { "Delay", "Reverb", "Convolve" } },
+        { "STEREO", { "Utility" } } };
+    return g;
+}
+juce::String StitchFx::identifierOf (const juce::String& type) { return prefix + type.toLowerCase().retainCharacters ("abcdefghijklmnopqrstuvwxyz0123456789"); }
+juce::String StitchFx::typeOf (const juce::String& id)
+{
+    for (const auto& g : groups()) for (const auto& n : g.second) if (identifierOf (n) == id) return n;
+    return {};
+}
+juce::PluginDescription StitchFx::makeDescription (const juce::String& type)
+{
+    juce::PluginDescription d;
+    d.name = d.descriptiveName = type;
+    d.pluginFormatName = TriadTime::formatName;
+    d.category = "Fx";
+    for (const auto& g : groups())
+        if (g.second.contains (type))
+            d.category = "Fx|" + juce::String (g.first == "DISTORTION" ? "Distortion" : g.first == "EQ + FILTER" ? "EQ" : g.first == "DYNAMICS" ? "Dynamics" : g.first == "MODULATION" ? "Modulation"
+                                               : g.first == "STEREO" ? "Spatial" : type == "Delay" ? "Delay" : "Reverb");
+    d.manufacturerName = "Thomas Ross";
+    d.version = TRIAD_VERSION;
+    d.fileOrIdentifier = identifierOf (type);
+    d.uniqueId = d.deprecatedUid = d.fileOrIdentifier.hashCode();
+    d.isInstrument = false;
+    d.numInputChannels = d.numOutputChannels = 2;
+    return d;
+}
+
+// ---- A knob: the LFOs and the Matrix move it like any plug-in's parameter ---------------------------------------------------
+class StitchFx::Knob final : public juce::HostedAudioProcessorParameter
+{
+public:
+    Knob (StitchFx& f, int i, const juce::String& n, float start) : fx (f), number (i), name (n), first (start), value (start) {}
+    juce::String getParameterID() const override { return "k" + juce::String (number); }
+    float getValue() const override { return value.load (std::memory_order_relaxed); }
+    void setValue (float v) override { value.store (juce::jlimit (0.0f, 1.0f, v), std::memory_order_relaxed); }
+    float getDefaultValue() const override { return first; }
+    juce::String getName (int length) const override { return name.substring (0, length); }
+    juce::String getLabel() const override { return {}; }
+    juce::String getText (float v, int length) const override { const auto t = fx.shown->knobText (number, juce::jlimit (0.0f, 1.0f, v)); return length > 0 ? t.substring (0, length) : t; }
+    float getValueForText (const juce::String& t) const override { return fx.shown->normalise (number, t.getFloatValue()); }
+private:
+    StitchFx& fx; const int number; const juce::String name; const float first; std::atomic<float> value;
+};
+
+// ---- The effect -----------------------------------------------------------------------------------------------------------
+StitchFx::StitchFx (const juce::String& type)
+    : AudioPluginInstance (BusesProperties().withInput ("Input", juce::AudioChannelSet::stereo(), true)
+                                            .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+      kind (type), shown (Face::make (type)), live (triad::live::create (type))
+{
+    jassert (live != nullptr && live->knobs().size() == (size_t) shown->numKnobs());
+    const auto n = (size_t) shown->numKnobs();
+    notes = std::make_unique<std::atomic<int>[]> (n); noteAt = std::make_unique<std::atomic<float>[]> (n);
+    for (size_t i = 0; i < n; ++i)
+    {
+        notes[i] = 0; noteAt[i] = 0.0f;
+        const float start = shown->get ((int) i);
+        auto k = std::make_unique<Knob> (*this, (int) i, shown->fixedName ((int) i), start);
+        knobs.push_back (k.get()); facePlace.push_back (start);
+        addHostedParameter (std::move (k));
+    }
+    mode = shown->mode();
+    for (auto& r : ring) { r = std::make_unique<std::atomic<float>[]> (ringSize); for (int i = 0; i < ringSize; ++i) r[(size_t) i] = 0.0f; }
+    moment.setSize (2, 4096); moment.clear();
+    shown->notesHeard = [this] { return notesHeard.load(); };
+    options (*shown); keep();
+    live->setTree (kept.createCopy()); serve();
+    if (kind == "Convolve") startTimerHz (8);                   // only its spaces are made outside the audio thread
+}
+StitchFx::~StitchFx() { stopTimer(); cancelPendingUpdate(); }
+
+bool StitchFx::isBusesLayoutSupported (const BusesLayout& l) const
+{
+    const auto in = l.getMainInputChannelSet(), out = l.getMainOutputChannelSet();
+    return in == out && (in == juce::AudioChannelSet::stereo() || in == juce::AudioChannelSet::mono());
+}
+double StitchFx::getTailLengthSeconds() const { return kind == "Reverb" || kind == "Convolve" || kind == "Delay" ? 12.0 : kind == "Bode" || kind == "Filter" ? 4.0 : 0.5; }
+void StitchFx::prepareToPlay (double sampleRate, int maximumBlock)
+{
+    rate = sampleRate > 0.0 ? sampleRate : 48000.0;
+    pair.setSize (2, juce::jmax (16, maximumBlock));
+    live->setMode (mode.load());
+    const double tempo = bpm.load();
+    for (int i = 0; i < numKnobs(); ++i) live->setKnob (i, plainNow (i, tempo));
+    live->prepare (rate);
+    setLatencySamples (live->latency());
+}
+float StitchFx::plainNow (int i, double tempo) const
+{
+    const float v = knobs[(size_t) i]->getValue(); const int note = notes[(size_t) i].load (std::memory_order_relaxed);
+    if (note <= 0) return shown->plain (i, v, 0, tempo);
+    // A note value at the song's tempo; what an LFO adds to the knob is added from there.
+    const float at = shown->plain (i, v, note, tempo), moved = v - noteAt[(size_t) i].load (std::memory_order_relaxed);
+    return std::abs (moved) < 1.0e-4f ? at : shown->plain (i, juce::jlimit (0.0f, 1.0f, shown->normalise (i, at) + moved), 0, tempo);
+}
+void StitchFx::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+{
+    juce::ScopedNoDenormals quiet;
+    const int n = buffer.getNumSamples(), channels = juce::jmin (2, getMainBusNumInputChannels(), buffer.getNumChannels());
+    if (n == 0 || channels == 0) return;
+    if (auto* head = getPlayHead()) if (const auto p = head->getPosition()) if (const auto b = p->getBpm(); b && *b > 1.0) bpm.store (*b, std::memory_order_relaxed);
+    if (listening.load (std::memory_order_relaxed))
+    {
+        const auto at = ringAt.load (std::memory_order_relaxed);
+        for (int ch = 0; ch < 2; ++ch) { const auto* x = buffer.getReadPointer (juce::jmin (ch, channels - 1)); for (int i = juce::jmax (0, n - ringSize); i < n; ++i) ring[ch][(at + (juce::uint32) i) % ringSize].store (x[i], std::memory_order_relaxed); }
+        ringAt.store (at + (juce::uint32) n, std::memory_order_release);
+        // A note starts: suddenly much louder than the moment before.
+        for (int from = 0; from < n; from += 128)
+        {
+            const int m = juce::jmin (128, n - from); const float now = buffer.getMagnitude (0, from, m); sinceNote += m;
+            if (now > 0.02f && now > loud * 1.7f && sinceNote > (int) (rate * 0.09)) { sinceNote = 0; notesHeard.fetch_add (1, std::memory_order_relaxed); }
+            loud = now > loud ? now : now + (loud - now) * (float) std::exp (-m / (0.12 * rate));
+        }
+    }
+    const double tempo = bpm.load (std::memory_order_relaxed);
+    live->setMode (mode.load (std::memory_order_relaxed)); live->setOffline (isNonRealtime());
+    for (int i = 0; i < numKnobs(); ++i) live->setKnob (i, plainNow (i, tempo));
+    if (channels == 2)
+    {
+        juce::AudioBuffer<float> both (buffer.getArrayOfWritePointers(), 2, n);
+        live->process (both);
+        return;
+    }
+    for (int at = 0; at < n; at += pair.getNumSamples())
+    {
+        const int m = juce::jmin (pair.getNumSamples(), n - at);
+        for (int ch = 0; ch < 2; ++ch) pair.copyFrom (ch, 0, buffer, 0, at, m);
+        juce::AudioBuffer<float> both (pair.getArrayOfWritePointers(), 2, m);
+        live->process (both);
+        buffer.copyFrom (0, at, pair.getReadPointer (0), m, 0.5f); buffer.addFrom (0, at, pair, 1, 0, m, 0.5f);
+    }
+}
+
+// ---- Its knobs, type and settings ---------------------------------------------------------------------------------------------
+void StitchFx::moveKnob (int i, float v)
+{
+    v = juce::jlimit (0.0f, 1.0f, v);
+    auto& k = *knobs[(size_t) i];
+    if (notes[(size_t) i].exchange (0) != 0) keep();
+    if (! juce::exactlyEqual (k.getValue(), v)) k.setValueNotifyingHost (v);
+    facePlace[(size_t) i] = v; shown->set (i, v);
+}
+void StitchFx::resetKnob (int i) { auto& k = knob (i); k.beginChangeGesture(); moveKnob (i, shown->defaultNormalised (i)); k.endChangeGesture(); }
+void StitchFx::setNote (int i, int n)
+{
+    if (! shown->knobTimed (i)) return;
+    if (n == 0) { const float v = shown->normalise (i, plainNow (i, bpm.load())); moveKnob (i, v); return; }   // it stays where it is
+    noteAt[(size_t) i] = knobs[(size_t) i]->getValue(); notes[(size_t) i] = n;
+    keep();
+}
+void StitchFx::options (const Face& f) { for (int i = 0; f.option (i) >= 0; ++i) live->setOption (i, f.option (i)); }
+void StitchFx::push()
+{
+    for (int i = 0; i < numKnobs(); ++i)
+        if (const float v = shown->get (i); std::abs (v - facePlace[(size_t) i]) > 1.0e-6f)
+        {
+            auto& k = *knobs[(size_t) i];
+            k.beginChangeGesture(); moveKnob (i, v); k.endChangeGesture();
+        }
+    mode = shown->mode();
+    options (*shown); keep();
+}
+void StitchFx::keep()
+{
+    auto t = shown->save();
+    const juce::ScopedLock hold (stateLock);
+    kept = std::move (t);
+}
+void StitchFx::chooseMode (int m) { shown->chooseMode (m); push(); live->setTree (shown->save()); serve(); }
+void StitchFx::chooseSpace (int k) { shown->chooseSpace (k); push(); live->setTree (shown->save()); serve(); }
+bool StitchFx::loadSpace (const juce::File& f, juce::String& why) { if (! shown->loadFile (f, why)) return false; push(); live->setTree (shown->save()); serve(); return true; }
+void StitchFx::chooseExtra (int k) { shown->extraChosen (k); pictureEdited(); }
+void StitchFx::pictureEdited() { push(); live->setTree (shown->save()); }
+void StitchFx::serve()
+{
+    std::vector<float> v; const double tempo = bpm.load();
+    for (int i = 0; i < numKnobs(); ++i) v.push_back (plainNow (i, tempo));
+    live->service (v);
+}
+bool StitchFx::follow()
+{
+    bool moved = false; const double tempo = bpm.load();
+    for (int i = 0; i < numKnobs(); ++i)
+    {
+        const float v = notes[(size_t) i].load() > 0 ? shown->normalise (i, plainNow (i, tempo)) : knobs[(size_t) i]->getValue();
+        if (std::abs (v - facePlace[(size_t) i]) < 1.0e-6f) continue;
+        facePlace[(size_t) i] = v; shown->set (i, v); moved = true;
+    }
+    return moved;
+}
+const juce::AudioBuffer<float>& StitchFx::heard()
+{
+    const auto end = ringAt.load (std::memory_order_acquire); const auto n = (juce::uint32) moment.getNumSamples();
+    if (end == lastRead) moment.clear();   // nothing plays
+    else for (int ch = 0; ch < 2; ++ch) for (juce::uint32 i = 0; i < n; ++i) moment.setSample (ch, (int) i, ring[ch][(end - n + i) % ringSize].load (std::memory_order_relaxed));
+    lastRead = end;
+    return moment;
+}
+
+// ---- Saved with the project ------------------------------------------------------------------------------------------------------
+void StitchFx::getStateInformation (juce::MemoryBlock& data)
+{
+    juce::XmlElement root ("TriadFx");
+    root.setAttribute ("version", 1); root.setAttribute ("type", kind); root.setAttribute ("mode", mode.load());
+    for (int i = 0; i < numKnobs(); ++i)
+    {
+        auto* x = root.createNewChildElement ("Knob");
+        x->setAttribute ("id", knobs[(size_t) i]->getParameterID()); x->setAttribute ("value", (double) knobs[(size_t) i]->getValue());
+        if (const int n = notes[(size_t) i].load(); n > 0) { x->setAttribute ("note", n); x->setAttribute ("from", (double) noteAt[(size_t) i].load()); }
+    }
+    {
+        const juce::ScopedLock hold (stateLock);
+        if (auto x = kept.createXml()) root.createNewChildElement ("Effect")->addChildElement (x.release());
+    }
+    copyXmlToBinary (root, data);
+}
+void StitchFx::setStateInformation (const void* data, int size)
+{
+    const auto xml = getXmlFromBinary (data, size);
+    if (xml == nullptr || ! xml->hasTagName ("TriadFx") || xml->getStringAttribute ("type") != kind) return;
+    // Any thread: the sound follows at once, the face on the message thread.
+    juce::ValueTree tree;
+    if (auto* e = xml->getChildByName ("Effect")) if (auto* first = e->getFirstChildElement()) tree = juce::ValueTree::fromXml (*first);
+    const auto read = Face::make (kind);
+    if (tree.isValid()) read->load (tree);
+    std::vector<float> values; for (int i = 0; i < numKnobs(); ++i) { values.push_back (read->get (i)); notes[(size_t) i] = 0; }
+    for (auto* x : xml->getChildWithTagNameIterator ("Knob"))
+        for (int i = 0; i < numKnobs(); ++i)
+            if (x->getStringAttribute ("id") == knobs[(size_t) i]->getParameterID())
+            {
+                values[(size_t) i] = (float) x->getDoubleAttribute ("value", values[(size_t) i]);
+                noteAt[(size_t) i] = (float) x->getDoubleAttribute ("from", values[(size_t) i]);
+                notes[(size_t) i] = juce::jlimit (0, Face::noteNames().size(), x->getIntAttribute ("note"));
+            }
+    for (int i = 0; i < numKnobs(); ++i) knobs[(size_t) i]->setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, values[(size_t) i]));
+    mode = read->mode();
+    options (*read);
+    { const juce::ScopedLock hold (stateLock); kept = tree.isValid() ? tree.createCopy() : read->save(); arriving = kept.createCopy(); }
+    live->setTree (tree.isValid() ? tree.createCopy() : read->save()); serve();
+    if (juce::MessageManager::existsAndIsCurrentThread()) handleAsyncUpdate(); else triggerAsyncUpdate();
+}
+void StitchFx::handleAsyncUpdate()
+{
+    juce::ValueTree t;
+    { const juce::ScopedLock hold (stateLock); t = arriving; arriving = {}; }
+    if (! t.isValid()) return;
+    shown->load (t);
+    for (int i = 0; i < numKnobs(); ++i) facePlace[(size_t) i] = shown->get (i);
+    follow(); shown->refreshPicture();
+}
+
+// ---- Its window -------------------------------------------------------------------------------------------------------------------
+namespace
+{
+namespace look = triad::stitch;
+// A word that opens a menu: quiet, white under the mouse, with a small caret.
+class DropWord final : public juce::Button
+{
+public:
+    DropWord() : juce::Button ({}) { setMouseCursor (juce::MouseCursor::PointingHandCursor); }
+    void paintButton (juce::Graphics& g, bool over, bool) override
+    {
+        g.setColour (over ? look::paper() : look::quiet (0.62f)); g.setFont (font());
+        g.drawText (getButtonText(), getLocalBounds().withTrimmedRight (14), juce::Justification::centredLeft, true);
+        const float x = juce::jmin ((float) getWidth() - 10.0f, juce::GlyphArrangement::getStringWidth (font(), getButtonText()) + 7.0f), y = (float) getHeight() * 0.5f - 1.0f;
+        juce::Path p; p.startNewSubPath (x, y); p.lineTo (x + 3.5f, y + 3.5f); p.lineTo (x + 7.0f, y);
+        g.strokePath (p, juce::PathStrokeType (1.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    }
+    int width() const { return (int) std::ceil (juce::GlyphArrangement::getStringWidth (font(), getButtonText())) + 18; }
+private:
+    static juce::Font font() { return look::body (14.0f, true); }
+};
+class StitchFxEditor final : public juce::AudioProcessorEditor, private juce::Timer
+{
+public:
+    explicit StitchFxEditor (StitchFx& f) : AudioProcessorEditor (f), fx (f)
+    {
+        triad::stitch::enabled() = true; triad::stitch::applyPalette();
+        skin.applyTheme(); skin.setDefaultSansSerifTypeface (stitch::body (13.0f, true).getTypefacePtr()); setLookAndFeel (&skin);
+        auto& face = fx.face();
+        fx.follow();
+        colour = look::accent();
+        picture = face.picture (colour);
+        if (picture != nullptr) addAndMakeVisible (*picture);
+        face.onEdit = [this] { fx.pictureEdited(); refresh(); };
+        for (int i : face.knobOrder())
+        {
+            if (face.knobHidden (i)) continue;
+            Item item; item.index = i; const int k = i;
+            if (face.knobToggle (i))
+            {
+                item.word = std::make_unique<juce::TextButton> (face.knobName (i));
+                item.word->setLookAndFeel (&look::words()); item.word->setColour (juce::TextButton::buttonOnColourId, colour);
+                item.word->onClick = [this, k] { auto& p = fx.knob (k); p.beginChangeGesture(); fx.moveKnob (k, p.getValue() > 0.5f ? 0.0f : 1.0f); p.endChangeGesture(); refresh(); };
+                addChildComponent (*item.word);
+            }
+            else
+            {
+                // In the knob's own units, so a typed value is read as it is shown.
+                item.knob = stitch::makeKnob (face.knobName (i), [this, k] (double v)
+                {
+                    const int n = fx.note (k); return n > 0 ? Face::noteNames()[n - 1] : fx.face().knobText (k, fx.face().normalise (k, (float) v));
+                });
+                auto& s = *item.knob;
+                const double lo = face.plain (i, 0.0f, 0, 120.0), hi = face.plain (i, 1.0f, 0, 120.0);
+                s.setNormalisableRange ({ lo, juce::jmax (hi, lo + 1.0e-6), [this, k] (double, double, double p) { return (double) fx.face().plain (k, (float) p, 0, 120.0); },
+                                          [this, k] (double, double, double v) { return juce::jlimit (0.0, 1.0, (double) fx.face().normalise (k, (float) v)); } });
+                stitch::KnobStyle style; style.colour = colour; style.ring = 21.0f; style.leading = i == face.mainKnob(); style.defaultValue = face.plain (i, face.defaultNormalised (i), 0, 120.0);
+                stitch::styleKnob (s, style);
+                if (face.knobTimed (i)) stitch::setKnobCaret (s, [this, k] { noteMenu (k); });
+                s.onDragStart = [this, k] { fx.knob (k).beginChangeGesture(); held = k; };
+                s.onDragEnd = [this, k] { fx.knob (k).endChangeGesture(); held = -1; };
+                s.onValueChange = [this, k, slider = item.knob.get()] { fx.moveKnob (k, fx.face().normalise (k, (float) slider->getValue())); fx.face().refreshPicture(); };
+                addChildComponent (s);
+            }
+            items.push_back (std::move (item));
+        }
+        type.onClick = [this] { typeMenu(); }; space.onClick = [this] { spaceMenu(); };
+        addChildComponent (type); addChildComponent (space);
+        for (const auto& w : face.extraWords())
+        {
+            const int k = words.size(); auto* b = words.add (new juce::TextButton (w)); b->setLookAndFeel (&look::words());
+            b->onClick = [this, k] { fx.chooseExtra (k); refresh(); }; addAndMakeVisible (*b);
+        }
+        fx.listen (true);
+        // Room for the type with the most knobs.
+        int knobCount = 0, toggles = 0; const auto each = Face::make (fx.type());
+        for (int m = 0; m < juce::jmax (1, each->modes().size()); ++m)
+        {
+            each->chooseMode (m); int k = 0, t = 0; for (const auto& i : items) if (each->knobUsed (i.index)) (i.knob != nullptr ? k : t)++;
+            knobCount = juce::jmax (knobCount, k); toggles = juce::jmax (toggles, t);
+        }
+        columns = knobCount <= 4 ? 2 : 3; if (picture == nullptr) columns = juce::jmax (1, knobCount);
+        if (knobCount == 0) columns = 0;
+        const int rows = columns > 0 ? (knobCount + columns - 1) / columns : 0;
+        setSize (picture == nullptr ? 2 * margin + columns * cell - 20 : 820, juce::jmax (picture == nullptr ? 0 : 400, top + rows * row - 16 + (toggles > 0 ? 34 : 0) + margin));
+        refresh();
+        startTimerHz (30);
+    }
+    ~StitchFxEditor() override
+    {
+        fx.listen (false); fx.face().onEdit = nullptr;
+        if (picture != nullptr) removeChildComponent (picture);
+        for (auto& i : items) if (i.word != nullptr) i.word->setLookAndFeel (nullptr);
+        for (auto* w : words) w->setLookAndFeel (nullptr);
+        setLookAndFeel (nullptr);
+        fx.editorBeingDeleted (this);
+    }
+    void paint (juce::Graphics& g) override
+    {
+        g.fillAll (look::page());
+        triad::live::drawFxIcon (g, juce::Rectangle<float> (34.0f, 34.0f).withPosition ((float) margin, 16.0f), fx.type(), colour);
+        g.setColour (look::paper()); g.setFont (look::light (23.0f));
+        g.drawText (fx.type(), margin + 46, 14, nameWidth(), 38, juce::Justification::centredLeft, false);
+        if (const auto t = fx.face().extraTitle(); t.isNotEmpty())
+        {
+            g.setColour (look::quiet (0.45f)); g.setFont (look::body (13.0f));
+            g.drawText (t, wordsArea().removeFromLeft (titleWidth()), juce::Justification::centredLeft, false);
+        }
+    }
+    void resized() override
+    {
+        int x = margin + 46 + nameWidth() + 18;
+        if (type.isVisible()) { type.setBounds (x, 18, juce::jmin (type.width(), getWidth() - x - margin), 32); x = type.getRight() + 14; }
+        if (space.isVisible()) space.setBounds (x, 18, juce::jmin (space.width(), getWidth() - x - margin), 32);
+        // The knobs that this type has, in rows; words (on / off) under them.
+        int n = 0; const int left = margin - 10;
+        for (auto& i : items) if (i.knob != nullptr && i.knob->isVisible()) { i.knob->setBounds (left + (n % columns) * cell, top - 4 + (n / columns) * row, cell, tall); ++n; }
+        int y = top + (columns > 0 ? (n + columns - 1) / columns : 0) * row - 12, wx = margin;
+        for (auto& i : items) if (i.word != nullptr && i.word->isVisible()) { const int w = wordWidth (i.word->getButtonText()); i.word->setBounds (wx, y, w, 26); wx += w + 12; }
+        if (picture != nullptr)
+        {
+            const int px = columns > 0 ? margin + columns * cell + 6 : margin;
+            picture->setBounds (juce::Rectangle<int> (px, top, getWidth() - px - margin, getHeight() - top - margin - (words.isEmpty() ? 0 : 34)));
+        }
+        auto a = wordsArea(); a.removeFromLeft (titleWidth());
+        for (auto* w : words) { w->setBounds (a.removeFromLeft (wordWidth (w->getButtonText()))); a.removeFromLeft (8); }
+    }
+private:
+    struct Item { int index = 0; std::unique_ptr<juce::Slider> knob; std::unique_ptr<juce::TextButton> word; };
+    static constexpr int margin = 26, top = 72, cell = 92, row = 124, tall = 108;
+    int nameWidth() const { return (int) std::ceil (juce::GlyphArrangement::getStringWidth (look::light (23.0f), fx.type())) + 4; }
+    static int wordWidth (const juce::String& w) { return (int) std::ceil (juce::GlyphArrangement::getStringWidth (look::body (13.0f), w)) + 12; }
+    int titleWidth() const { const auto t = fx.face().extraTitle(); return t.isEmpty() ? 0 : wordWidth (t) + 8; }
+    juce::Rectangle<int> wordsArea() const { const int px = columns > 0 ? margin + columns * cell + 6 : margin; return { px + 4, getHeight() - margin - 26, getWidth() - px - margin, 26 }; }
+    void refresh()   // after anything was chosen
+    {
+        auto& face = fx.face(); const auto modes = face.modes();
+        type.setVisible (modes.size() > 1); if (type.isVisible()) type.setButtonText (modes[face.mode()]);
+        space.setVisible (! face.spaces().isEmpty()); if (space.isVisible()) space.setButtonText (face.spaceName());
+        for (auto& i : items)
+        {
+            const bool used = face.knobUsed (i.index);
+            if (i.knob != nullptr) { i.knob->setVisible (used); i.knob->setName (face.knobName (i.index)); }
+            else { i.word->setVisible (used); i.word->setToggleState (fx.knob (i.index).getValue() > 0.5f, juce::dontSendNotification); }
+        }
+        const int lit = face.extraLit(); const auto litColour = face.extraColour (colour);
+        for (int k = 0; k < words.size(); ++k) { words[k]->setColour (juce::TextButton::buttonOnColourId, litColour); words[k]->setToggleState (k == lit, juce::dontSendNotification); }
+        shownMode = face.mode(); showKnobs(); face.refreshPicture(); resized(); repaint();
+    }
+    void showKnobs()
+    {
+        auto& face = fx.face();
+        for (auto& i : items)
+            if (i.knob != nullptr) { if (i.index != held) i.knob->setValue (face.plain (i.index, face.get (i.index), 0, 120.0), juce::dontSendNotification); i.knob->repaint(); }
+            else i.word->setToggleState (fx.knob (i.index).getValue() > 0.5f, juce::dontSendNotification);
+    }
+    void timerCallback() override
+    {
+        auto& face = fx.face();
+        if (fx.type() == "EQ" || fx.type() == "Waveshaper") face.hear (fx.heard(), fx.heardRate());
+        const bool moved = fx.follow();
+        if (face.mode() != shownMode) refresh();
+        else if (moved) { showKnobs(); face.refreshPicture(); }
+    }
+    void open (juce::PopupMenu& m, juce::Component& under, std::function<void (int)> chosen)
+    {
+        look::menuColour() = colour;
+        juce::Component::SafePointer<StitchFxEditor> safe (this);
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&under), [safe, chosen] (int r) { if (safe != nullptr && r > 0) { chosen (r); safe->refresh(); } });
+    }
+    void typeMenu()
+    {
+        auto& face = fx.face(); const auto modes = face.modes(); const auto groups = face.modeGroups(); juce::PopupMenu m;
+        for (const auto& [name, list] : groups)
+        {
+            if (name.isEmpty() || groups.size() < 2) { for (int i : list) m.addItem (i + 1, modes[i], true, i == face.mode()); continue; }
+            juce::PopupMenu sub; bool here = false; for (int i : list) { sub.addItem (i + 1, modes[i], true, i == face.mode()); here = here || i == face.mode(); }
+            triad::ui::addSubMenu (m, name, std::move (sub), juce::String ((int) list.size()), true, here);
+        }
+        open (m, type, [this] (int r) { fx.chooseMode (r - 1); });
+    }
+    void spaceMenu()
+    {
+        juce::PopupMenu m; const auto names = fx.face().spaces(); const int at = fx.face().space();
+        for (int i = 0; i < names.size(); ++i) m.addItem (i + 1, names[i], true, i == at);
+        m.addSeparator(); m.addItem (1000, "Load a file ...");
+        open (m, space, [this] (int r) { if (r < 1000) fx.chooseSpace (r - 1); else pickFile(); });
+    }
+    void pickFile()
+    {
+        chooser = std::make_unique<juce::FileChooser> ("Choose a sound to use as the space", juce::File::getSpecialLocation (juce::File::userMusicDirectory), "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg");
+        juce::Component::SafePointer<StitchFxEditor> safe (this);
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [safe] (const juce::FileChooser& c)
+        {
+            if (safe == nullptr || c.getResult() == juce::File()) return;
+            juce::String why;
+            if (! safe->fx.loadSpace (c.getResult(), why)) juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "That file did not load", why, {}, safe.getComponent());
+            safe->refresh();
+        });
+    }
+    void noteMenu (int k)
+    {
+        juce::PopupMenu m; const auto names = Face::noteNames(); const int at = fx.note (k);
+        m.addItem (100, "Set by hand", true, at == 0); m.addSeparator();
+        for (int n = names.size(); n >= 1; --n) m.addItem (n, names[n - 1], true, n == at);
+        for (auto& i : items) if (i.index == k && i.knob != nullptr) { open (m, *i.knob, [this, k] (int r) { fx.setNote (k, r == 100 ? 0 : r); fx.follow(); }); return; }
+    }
+    StitchFx& fx;
+    triad::ui::TriadLook skin;
+    juce::Colour colour;
+    juce::Component* picture = nullptr;
+    std::vector<Item> items;
+    DropWord type, space;
+    juce::OwnedArray<juce::TextButton> words;
+    std::unique_ptr<juce::FileChooser> chooser;
+    juce::TooltipWindow tooltips { this };
+    int columns = 3, held = -1, shownMode = -1;
+};
+}
+juce::AudioProcessorEditor* StitchFx::createEditor() { return new StitchFxEditor (*this); }

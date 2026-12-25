@@ -1,5 +1,22 @@
 # Validation — Triad
 
+## Triad v24 (0.24.0), Triad Time and Triad Split on macOS — 2026-12-25
+
+Commit `19fcb5a`, run 51742792920 (macos-15 runner, Apple Silicon). New in 0.24.0: Sound Stitch's 16 effects built in.
+
+| Check | Result |
+| --- | --- |
+| Installers `Triad-v24-0.24.0`, `Triad-Time-0.24.0`, `Triad-Split-0.24.0` (`-macOS-AppleSilicon.pkg`) | All three built and installed (over simulated Triad ... v23 installs, all removed); AU VALIDATION SUCCEEDED for all three; pluginval SUCCESS for all six; integration tests passed |
+| Built-in effects (Tests/FxTests.h) | Every one loads, plays, reopens as saved, is moved by an LFO, keeps its knobs from the DAW, and its window works; 12 Convolves load in 13 ms |
+| Stress | 3,000 random edits while audio plays, the built-in effects among them: PASS; real plug-ins (71 effects with the built-in ones), five random sequences: PASS, no crashes, no NaN/Inf output, all checks held |
+| Against Sound Stitch (Tests/LiveFxTests.cpp, on Linux) | Each live effect compared with the original: passed; address and undefined-behaviour sanitizers clean |
+
+Earlier runs: 51727835258 stopped at a test helper that did not compile on the Mac. 51730827057 passed everything but one real
+plug-ins sequence (seed 779: a crash in ChowMatrix's message queue, none of Triad's code in the call that crashed; it passed
+again without the Chowdhury plug-ins), and its times showed Convolve holding up the window while it made its space (saving and
+reopening a project 1.5 s on average, 4.3 s at worst): fixed in `19fcb5a`, no longer among the slowest edits.
+Not checked here: a real DAW on a real Mac and screen; how the effects sound to a person.
+
 ## Triad v23 (0.23.0), Triad Time and Triad Split on macOS — 2026-12-25
 
 Commit `dc9a077`, run 51727825561 (macos-15 runner, Apple Silicon). New in 0.23.0: Sound Stitch's look, the raised frequency

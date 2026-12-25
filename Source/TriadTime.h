@@ -156,13 +156,13 @@ private:
 class TriadBuiltInFormat final : public juce::AudioPluginFormat
 {
 public:
-    static std::vector<juce::PluginDescription> effects();       // what it offers: Triad Time
+    static std::vector<juce::PluginDescription> effects();       // what it offers: Triad Time and (0.24.0) Sound Stitch's effects
     juce::String getName() const override { return TriadTime::formatName; }
     void findAllTypesForFile (juce::OwnedArray<juce::PluginDescription>&, const juce::String& identifier) override;
     bool fileMightContainThisPluginType (const juce::String& identifier) override { return identifier.startsWith ("triad:"); }
     juce::String getNameOfPluginFromIdentifier (const juce::String& identifier) override;
     bool pluginNeedsRescanning (const juce::PluginDescription&) override { return false; }
-    bool doesPluginStillExist (const juce::PluginDescription& d) override { return d.fileOrIdentifier == TriadTime::identifier; }
+    bool doesPluginStillExist (const juce::PluginDescription& d) override { return getNameOfPluginFromIdentifier (d.fileOrIdentifier) != d.fileOrIdentifier; }
     bool canScanForPlugins() const override { return false; }
     bool isTrivialToScan() const override { return true; }
     juce::StringArray searchPathsForPlugins (const juce::FileSearchPath&, bool, bool) override { return {}; }

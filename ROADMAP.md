@@ -5,7 +5,23 @@ and so on, and the version number goes up with it (0.6.0, 0.7.0, ...). Since v21
 matches the version: Triad vN is 0.N.0. Each one replaces the earlier ones when
 installed; the plug-in ID stays the same, so projects made with any earlier Triad open with the new one.
 
-## Current testing version — 0.23.0 ("Triad v23", delivered 2026-12-25): Sound Stitch's look, the picture first, drawers and drop-downs
+## Current testing version — 0.24.0 ("Triad v24", delivered 2026-12-25): Sound Stitch's effects built in
+
+0.24.0 (2026-12-25), Thomas: "make all the fx plugins in sound stitch available in bands/triad v24", without the multiband
+compressor; v23 stays without them ("make two installers v23 and v24"). Everything in 0.23.0, plus 16 effects under
+Built in > Effects in a slot's menu: Distortion, Saturation, Waveshaper, Clipper, EQ, Filter (112 types), Compressor,
+Hyper / Dimension, Chorus, Flanger, Phaser, Bode, Delay, Reverb, Convolve, Utility.
+- Left out: Multiband (Thomas) and the two Splitters (Triad's bands do that).
+- Every knob can be moved by the LFOs and the Matrix; none is offered to the DAW. Times and rates can be note values.
+- How it is made: LiveFx is a block-by-block form of each effect that includes Sound Stitch's own Effects, Filters and Verb
+  code; StitchFace has the knobs and pictures, also Sound Stitch's own files; StitchFx is the plug-in Triad loads. Changes
+  to the curves and pictures in SoundStitch/ reach Triad with the next build.
+- Different from Sound Stitch, which hears a whole sound at once: volume matching is followed live, not measured over the
+  whole sound; the Filter's hold on loud resonances and the Convolve's level move with the music; Distortion, Saturation and
+  Bode add 61, 122 and 169 samples of latency at 48 kHz, which Triad reports to the DAW.
+- Convolve makes its spaces on one background worker: the dry sound plays until the first is there; a bounce waits for it.
+
+## 0.23.0 ("Triad v23", delivered 2026-12-25): Sound Stitch's look, the picture first, drawers and drop-downs
 
 0.23.0 (2026-12-25). Thomas asked for Sound Stitch's look in Triad and Bands, mock-ups first, each approved before it was
 built; then, as the plug-in felt cramped to him and his friends, for fewer things at once and a larger frequency picture.

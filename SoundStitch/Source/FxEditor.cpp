@@ -61,7 +61,7 @@ void FxAnim::advance (double dt)
         for (size_t i = 0; i < live.resp.size() && i < state.response.size(); ++i) live.resp[i] += (state.response[i] - live.resp[i]) * (float) (1.0 - std::exp (-dt * 16.0));   // the filter's line glides to where it goes, also from one type to another
         for (auto& a : live.age) a += dt;
         const int now = notesPlayed ? notesPlayed() : 0;
-        if (every > 0.0 && (now != heard || live.age[0] > every)) { for (int i = 3; i > 0; --i) live.age[i] = live.age[i - 1]; live.age[0] = 0.0; }   // a note, or when nothing plays one now and then
+        if (every > 0.0 && (now != heard || live.age[0] > every)) { for (int i = 3; i > 0; --i) live.age[i] = live.age[i - 1]; live.age[0] = 0.0; ++live.hits; }   // a note, or when nothing plays one now and then
         heard = now;
         return;
     }

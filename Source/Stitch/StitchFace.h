@@ -1,0 +1,65 @@
+#pragma once
+#include <juce_gui_basics/juce_gui_basics.h>
+#include <juce_audio_basics/juce_audio_basics.h>
+#include <juce_data_structures/juce_data_structures.h>
+
+// What a Sound Stitch effect shows (v24): its knobs' names and values, its types, its picture and its icon, all from
+// Sound Stitch's own code (StitchFace.cpp has its headers; here is plain JUCE). The sound itself is LiveFx.
+namespace triad::live
+{
+class Face
+{
+public:
+    virtual ~Face() = default;
+    static std::unique_ptr<Face> make (const juce::String& type);
+
+    virtual int numKnobs() const = 0;
+    virtual juce::String knobName (int) const = 0;                     // as it is for the type chosen
+    virtual juce::String fixedName (int) const = 0;                    // the same whatever the type (the Matrix lists it)
+    virtual juce::String knobText (int, float normalised) const = 0;
+    virtual bool knobUsed (int) const = 0;                             // false: not there for this type
+    virtual bool knobHidden (int) const = 0;                           // worked in the picture instead
+    virtual bool knobToggle (int) const = 0;
+    virtual bool knobTimed (int) const = 0;                            // can follow the song's tempo
+    virtual float defaultNormalised (int) const = 0;
+    // Any thread, no allocation: the plain value, or the note value's at this tempo (note 1..18; 0: as set).
+    virtual float plain (int, float normalised, int note, double bpm) const = 0;
+    virtual float normalise (int, float plain) const = 0;
+    virtual std::vector<int> knobOrder() const = 0;
+    virtual int mainKnob() const = 0;
+    static juce::StringArray noteNames();                              // 1..18
+
+    virtual juce::StringArray modes() const = 0;
+    virtual std::vector<std::pair<juce::String, std::vector<int>>> modeGroups() const = 0;   // for the menu; a group may have no name
+    virtual int mode() const = 0;
+    virtual void chooseMode (int) = 0;                                 // from the menu (may set a knob: read them again)
+    virtual int defaultMode() const = 0;
+
+    virtual void set (int knob, float normalised) = 0;                 // the picture follows
+    virtual float get (int knob) const = 0;
+    virtual juce::ValueTree save() const = 0;
+    virtual void load (const juce::ValueTree&) = 0;
+
+    // The picture (nullptr: only knobs). onEdit: it was worked with the mouse (knobs, options or the tree changed).
+    virtual juce::Component* picture (juce::Colour) = 0;
+    virtual void refreshPicture() = 0;
+    virtual void hear (const juce::AudioBuffer<float>& latest, double sampleRate) = 0;   // the last moment of sound, for pictures that show it
+    std::function<int()> notesHeard;                                   // how many so far: the pictures with hits in them flash with each
+    std::function<void()> onEdit;
+    // Words under the picture (EQ: the band's type; Waveshaper: shapes to start from).
+    virtual juce::StringArray extraWords() const { return {}; }
+    virtual int extraLit() const { return -1; }
+    virtual void extraChosen (int) {}
+    virtual juce::String extraTitle() const { return {}; }
+    virtual juce::Colour extraColour (juce::Colour otherwise) const { return otherwise; }
+    // What is set with a click and no knob, for live::Effect::setOption (the EQ: is a band on, and its type). -1: no such option.
+    virtual int option (int) const { return -1; }
+    // The Convolve: which space, and a file of one's own.
+    virtual juce::StringArray spaces() const { return {}; }
+    virtual int space() const { return -1; }
+    virtual juce::String spaceName() const { return {}; }
+    virtual void chooseSpace (int) {}
+    virtual bool loadFile (const juce::File&, juce::String& whyNot) { whyNot = "Not here"; return false; }
+};
+void drawFxIcon (juce::Graphics&, juce::Rectangle<float>, const juce::String& type, juce::Colour);
+}

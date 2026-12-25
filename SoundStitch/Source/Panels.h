@@ -46,13 +46,20 @@ public:
     void paintOverChildren (juce::Graphics&) override;
     void showAddMenu();
     Chain* chain() const { return getChain(); }
-    // V12: a row that is dragged lifts, the others make room for it. The right-click menu: Replace, Duplicate, Move up, Move down, Remove
+    // V12: a row that is dragged lifts, the others make room for it. The right-click menu: Replace, Duplicate, Copy, Paste, Copy to, Move up, Move down, Remove
     void dragTo (int row, float y);                 // y: where its top is now
     void drop();
+    // V13: dragged out of its own list, it goes to the one under the mouse (a sound, a splitter's band). With Option (Alt) held it stays, and a copy goes
+    void dragOut (int row, juce::Point<float> grabbed, juce::Point<float> mouse, bool copy);   // both in this list's coordinates
+    std::vector<std::pair<juce::String, ChainView*>> siblings;                                   // the page's three lists, for Copy to
+    void putAt (int slot, std::unique_ptr<Effect>);                                              // one more effect, and it is chosen
+    bool takes (const Effect&) const;                                                            // (no splitter inside a splitter)
+    bool copyForTests = false; juce::Component* ghostForTests() const; ChainView* targetForTests() const { return target; }
     bool stepRows();                                // one frame of the movement; false: everything is at rest
     juce::PopupMenu menuFor (int row);
     juce::PopupMenu effectsMenu (int firstId) const;
-    void menuPicked (int row, int result);          // result: 1 to 5, or 100 + the effect to replace it with
+    void menuPicked (int row, int result);          // result: 1 to 6, 50 + the list to copy to, or 100 + the effect to replace it with
+    void mouseUp (const juce::MouseEvent&) override;  // right-click under the rows: Paste
     int landing() const { return landAt; }
     void menuForTests (int row);
     juce::Rectangle<int> rowBounds (int row) const;
@@ -65,6 +72,32 @@ private:
     FlatButton plus { "+" };
     int rowH = 34;
     void moveEffect (int from, int to);
+    struct Ghost; std::unique_ptr<Ghost> ghost; ChainView* target = nullptr; bool copying = false; int gapAt = -1;   // gapAt: another list's effect is held over this one, and would go here
+    ChainView* listAt (juce::Point<float> mouse); void setGap (int); void endDrag(); void ensureMover();
+};
+
+// ---- V13: the Convolve's space: its name (a click: all of them, and files of one's own), arrows to the one before and after, and how it dies away
+class SpaceBox final : public juce::Component, public juce::FileDragAndDropTarget, private juce::Timer
+{
+public:
+    explicit SpaceBox (Context&);
+    ~SpaceBox() override;
+    void show (ConvolveEffect*, juce::Colour);
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void mouseMove (const juce::MouseEvent&) override; void mouseExit (const juce::MouseEvent&) override; void mouseUp (const juce::MouseEvent&) override;
+    bool isInterestedInFileDrag (const juce::StringArray&) override; void filesDropped (const juce::StringArray&, int, int) override; void fileDragEnter (const juce::StringArray&, int, int) override; void fileDragExit (const juce::StringArray&) override;
+    std::function<void()> onChange;                 // another one was chosen
+    std::function<ConvolveEffect*()> effect;
+    juce::PopupMenu menu(); void picked (int result); void step (int by); void loadFile (const juce::File&);
+    bool curve = true;                              // its outline over the name
+    bool busyForTests() const;                      // the outline is still on its way
+    static juce::File folder(); static void setFolder (const juce::File&);   // My folder
+    static juce::Array<juce::File> soundsIn (const juce::File& dir);          // sorted
+private:
+    void timerCallback() override; void ask();
+    juce::Rectangle<float> nameArea() const;
+    Context& ctx; StepArrow back { -1 }, next { 1 }; juce::Colour colour { 0xffb466e0 }; juce::String name, asked; bool over = false, dropping = false; std::vector<float> from, now, to; float glide = 1.0f; std::vector<juce::File> files; std::unique_ptr<juce::FileChooser> chooser; std::shared_ptr<std::atomic<int>> jobs;
 };
 
 // ---- The selected effect's controls: its mode, its knobs; the EQ's graph and bands; the splitter's crossovers.
@@ -91,6 +124,7 @@ public:
     juce::ComboBox& modeForTests() { return modeBox; }
     StepArrow& arrowForTests (int dir) { return dir < 0 ? modeBack : modeNext; }
     FlatButton* toggleForTests (const juce::String& name) { for (auto& t : toggles) if (t.second->getButtonText() == name) return t.second.get(); return nullptr; }
+    SpaceBox& spaceForTests() { return space; }
     ArcKnob* knobForTests (const juce::String& name) { for (auto& k : knobs) if (k->getName() == name) return k.get(); return nullptr; }
 private:
     void resizedNight();
@@ -101,6 +135,8 @@ private:
     struct Lane;                                    // a splitter's band: its effects, Mute, Solo, its level
     struct FlipSwitch;                              // Utility: a side as it is, or turned over
     BandsView bands; SplitView splitView; ShaperView shaper; ShapePicker shapes; EqView eqView; Segmented shapeAB { { "SHAPE A", "SHAPE B" }, juce::Colour (0xffb466e0) };
+    SpaceBox space;                                 // V13: the Convolve
+    int wordFor (int mode) const, modeFor (int word) const;
     struct Dim; std::unique_ptr<Dim> dimmer;       // behind an opened effect: click it to close
     std::vector<std::unique_ptr<Lane>> lanes;
     std::vector<std::pair<int, std::unique_ptr<FlipSwitch>>> flips;
@@ -175,6 +211,8 @@ class SoundPanel final : public juce::Component, public juce::FileDragAndDropTar
     friend class AdvancedStrip;     // (its sliders move these controls)
 public:
     ArcKnob& keepKnobForTests() { return k1; }
+    ArcKnob& lengthKnobForTests() { return k2; }
+    WaveView& waveForTests() { return wave; }
     ArcKnob& startKnobForTests() { return startKnob; }
     SoundPanel (Context&, int role, bool blend = false);   // 0 = the hit / A (left), 1 = the body / B (right); blend: the BLEND tab's cards
     void refresh();
@@ -241,6 +279,8 @@ private:
     ss::Analysis hitCache;
     float autoRelCache = 0.0f;
     float envLengthMs = 1000.0f;
+    double lengthAll = 4.0;                           // the LENGTH slider's right end, "all": as long as this sound is from its start on
+    void fitRanges();                                 // START and LENGTH reach as far as the sound does
     double envStart = 0.0, envSpeed = 1.0;   // where the drawn envelope starts (samples of the file) and the sound's pitch factor
     const ss::Analysis& hitFor (const ss::Sound&, const ss::Detect&);
     bool usesHitStart() const { return role == 0 && ! blend; }
