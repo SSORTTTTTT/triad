@@ -1,6 +1,7 @@
 // V13: the Saturation's three kinds and its new knobs; the Convolve's spaces, its knobs, a file of one's own; songs from before keep their sound.
 #include "../Source/PluginProcessor.h"
 #include "../Source/BigFft.h"
+#include "../Source/FxEditor.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <iostream>
 using namespace ss;
@@ -58,6 +59,30 @@ int v13EngineTests()
         const auto f = juce::File::createTempFile (".wav"); { Buf b (1, 22050); juce::Random r (4); for (int i = 0; i < 22050; ++i) b.setSample (0, i, i < 2205 ? 0.0f : (r.nextFloat() - 0.5f) * std::exp (-(float) (i - 2205) / 3000.0f)); juce::WavAudioFormat wv; std::unique_ptr<juce::OutputStream> os = std::make_unique<juce::FileOutputStream> (f); if (auto o = wv.createWriterFor (os, juce::AudioFormatWriterOptions{}.withSampleRate (44100).withNumChannels (1).withBitsPerSample (24))) o->writeFromAudioSampleBuffer (b, 0, 22050); }
         auto mine = createEffect ("Convolve"); auto& m = static_cast<ConvolveEffect&> (*mine); juce::String why; const bool got = m.load (f, why); m.params[2].value = 1; check (got && m.hasOwn() && m.soundName() == f.getFileNameWithoutExtension(), "a file of one's own: " + why); const auto r1 = run (m, in); check (fine (r1) && r1.getMagnitude (0, 480) > 0.02f, "the silence before it is left out"); f.deleteFile(); const auto xml = m.toTree().toXmlString(); auto back = createEffect ("Convolve"); back->fromTree (juce::ValueTree::fromXml (xml)); check (same (r1, run (*back, in), in.getNumSamples()), "it is kept in the song, also when the file is gone"); check (! m.load (f, why) && why.isNotEmpty() && m.hasOwn(), "a file that isn't there: " + why); m.typeChosen (2); check (! m.hasOwn() && m.soundName() == "Silver Plate", "choosing a type goes back to the built-in ones");
         const auto o = cv.outline (60); check (o.size() == 60 && o[0] > 0.6f && o[59] < o[5], "its outline for the small picture");
+    }
+    std::cout << "V13 engine: the splitter's dividers" << std::endl;
+    {
+        auto noise = [] { Buf b (2, 48000); juce::Random r (12); for (int c = 0; c < 2; ++c) for (int i = 0; i < 48000; ++i) b.setSample (c, i, 0.5f * (r.nextFloat() - 0.5f)); return b; }; const auto in = noise();
+        double off = 0; { Buf low (in), l2 (in), h2 (in); auto high = Divider (4, 700, sr).split (low); crossoverFilter (l2, false, 700, sr); crossoverFilter (h2, true, 700, sr); for (int i = 0; i < 48000; ++i) off = juce::jmax (off, (double) std::abs (low.getSample (0, i) - l2.getSample (0, i)), (double) std::abs (high.getSample (0, i) - h2.getSample (0, i))); } check (off < 1.0e-4, "24 dB is the one there was before (" + juce::String (off, 6) + " off)");
+        juce::String s; bool flat = true, falls = true; for (int n = 1; n <= 16; ++n)
+        {
+            Buf click (1, 1 << 15); click.clear(); click.setSample (0, 0, 1); Buf low (click); auto high = Divider (n, 1000, sr).split (low); auto part_ = [] (const Buf& b, double f) { std::complex<double> z; for (int i = 0; i < b.getNumSamples(); ++i) z += (double) b.getSample (0, i) * std::polar (1.0, -tau * f * i / sr); return z; };
+            for (double f : { 60.0, 500.0, 1000.0, 1400.0, 9000.0 }) flat = flat && std::abs (db (std::abs (part_ (low, f) + part_ (high, f)))) < 0.02; const double steep = db (std::abs (part_ (high, 500))) - db (std::abs (part_ (high, 250))); if (n < 13) falls = falls && std::abs (steep - 6.0 * n) < 1.6; s << f1 (steep, 0) << " ";
+            falls = falls && std::abs (db (std::abs (part_ (low, 700))) - db (Slope::lowShare (n, std::tan (juce::MathConstants<double>::pi * 700 / sr), std::tan (juce::MathConstants<double>::pi * 1000 / sr)))) < 0.1;
+        }
+        check (flat, "6 to 96 dB: low and high together are the sound again, at every frequency"); check (falls, "each as steep as it says (dB in the octave from 500 to 250 Hz): " + s);
+        auto fx = createEffect ("Splitter L/M/H"); auto& sp = static_cast<SplitterEffect&> (*fx); sp.setSlope (0, 2); sp.setSlope (1, 14); Buf b (in); sp.process (b, sr); check (std::abs (db (rms (b, 0, 48000) / rms (in, 0, 48000))) < 0.05, "12 and 84 dB in one splitter: nothing is lost"); auto two = fx->clone(); check (static_cast<SplitterEffect&> (*two).slopes == sp.slopes, "every divider keeps its own");
+        for (int m : { 0, 1 }) { auto t = createEffect ("Splitter L/M/H")->toTree(); t.setProperty ("mode", m, nullptr); t.removeProperty ("slope0", nullptr); t.removeProperty ("slope1", nullptr); auto o = createEffect ("Splitter L/M/H"); o->fromTree (t); const auto& q = static_cast<SplitterEffect&> (*o).slopes; check (q[0] == (m ? 8 : 4) && q[1] == q[0], juce::String ("a song from before with ") + (m ? "48" : "24") + " dB keeps it"); }
+    }
+    std::cout << "V13 engine: the pictures, as this computer draws them" << std::endl;
+    {   // on white and on black they must be the same (no point left see-through), and in their own colour. (On the Mac V13's first ones were neither)
+        const juce::Colour ink (0xffb466e0); juce::String s; for (int m = 0; m < 6; ++m)
+        {
+            auto fx = createEffect ("Convolve"); fx->mode = m; fx->params[2].value = 1; ui::fxart::Live l; l.v = ui::fxart::liveValues (*fx); l.mode = m; l.age[0] = 0.4; l.T = 5; juce::Image im[2] { { juce::Image::ARGB, 445, 258, true }, { juce::Image::ARGB, 445, 258, true } }; for (int k = 0; k < 2; ++k) { juce::Graphics g (im[k]); g.fillAll (k ? juce::Colours::black : juce::Colours::white); g.setColour (ui::display()); g.fillRect (0, 0, 445, 258); if (m != 1) g.fillAll (k ? juce::Colours::black : juce::Colours::white); ui::fxart::drawLive (g, { 0, 0, 445, 258 }, "Convolve", ink, l); }
+            double worst = 0, red = 0, green = 0, blue = 0; for (int y = 20; y < 238; y += 2) for (int x = 20; x < 425; x += 3) { const auto a = im[0].getPixelAt (x, y), b = im[1].getPixelAt (x, y); worst = juce::jmax (worst, (double) std::abs (a.getRed() - b.getRed()), (double) std::abs (a.getGreen() - b.getGreen()), (double) std::abs (a.getBlue() - b.getBlue())); red += b.getRed(); green += b.getGreen(); blue += b.getBlue(); }
+            const bool ok = worst <= 3 && blue > red * 1.02 && red > green * 1.1; if (! ok) { s << fx->modes[m] << " (" << f1 (worst, 0) << ", " << f1 (red / 14715, 1) << "/" << f1 (green / 14715, 1) << "/" << f1 (blue / 14715, 1) << ") "; }
+        }
+        check (s.isEmpty(), "the Convolve's six are solid and purple" + (s.isEmpty() ? juce::String() : ", not: " + s));
     }
     std::cout << (bad == 0 ? "ALL V13 ENGINE TESTS PASSED" : juce::String (bad) + " V13 ENGINE TESTS FAILED") << std::endl; return bad;
 }

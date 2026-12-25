@@ -4,6 +4,7 @@
 #include <juce_data_structures/juce_data_structures.h>
 #include "Filters.h"
 #include "Impulse.h"
+#include "Slopes.h"
 
 // Sound Stitch effects. Everything here runs offline on a short one-shot (the sound is re-rendered whenever a
 // setting changes), so effects can be as heavy as they like and may make the sound longer (delay and reverb tails).
@@ -211,6 +212,8 @@ public:
     std::array<Chain, 3> bandChains;
     std::array<float, 3> bandLevelDb { 0.0f, 0.0f, 0.0f };
     std::array<bool, 3> mute { false, false, false }, solo { false, false, false };
+    std::array<int, 2> slopes { Slope::usual, Slope::usual };    // V13: each divider's own (1: 6 dB per octave .. 16: 96 dB)
+    void setSlope (int divider, int s) { slopes[(size_t) divider] = Slope::fit (s); mode = slopes[0] == 8 ? 1 : 0; }
     int numBands() const { return three ? 3 : 2; }
     float crossover (int i) const { return params[(size_t) i].value; }   // 0: low/mid (or the split), 1: mid/high
     void process (juce::AudioBuffer<float>&, double sampleRate) override;

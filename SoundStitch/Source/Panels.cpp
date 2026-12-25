@@ -464,7 +464,7 @@ void EffectCard::setBandCount (int n)
     closePop(); lanes.clear();
     ctx.edit ([&] (Settings&)
     {
-        auto fresh = createEffect (n == 3 ? "Splitter L/M/H" : "Splitter L/H"); auto& f = static_cast<SplitterEffect&> (*fresh); f.on = old->on; f.mode = old->mode; f.params[0].value = n == 3 ? juce::jmin (old->crossover (0), 400.0f) : old->crossover (0); if (n == 3) f.params[1].value = 1500.0f;
+        auto fresh = createEffect (n == 3 ? "Splitter L/M/H" : "Splitter L/H"); auto& f = static_cast<SplitterEffect&> (*fresh); f.on = old->on; f.mode = old->mode; f.slopes = old->slopes; f.params[0].value = n == 3 ? juce::jmin (old->crossover (0), 400.0f) : old->crossover (0); if (n == 3) f.params[1].value = 1500.0f;
         const int a = n == 3 ? 2 : 1, b = n == 3 ? 1 : 2; f.bandChains[0] = old->bandChains[0]; f.bandChains[(size_t) a] = old->bandChains[(size_t) b]; f.bandLevelDb[0] = old->bandLevelDb[0]; f.bandLevelDb[(size_t) a] = old->bandLevelDb[(size_t) b]; f.mute[0] = old->mute[0]; f.mute[(size_t) a] = old->mute[(size_t) b]; f.solo[0] = old->solo[0]; f.solo[(size_t) a] = old->solo[(size_t) b];
         if (n == 2) for (auto& e : old->bandChains[1].effects) f.bandChains[1].effects.push_back (e->clone());   // (the middle band's effects go on in the high one)
         chain->effects[(size_t) index] = std::move (fresh);
@@ -4072,7 +4072,7 @@ SplitterOverlay::SplitterOverlay (Context& c, Chain* ch, int i, const juce::Stri
         ctx.edit ([this, old, sel] (Settings&)
         {
             auto n = std::make_unique<SplitterEffect> (sel == 1);
-            n->on = old->on; n->mode = old->mode;
+            n->on = old->on; n->mode = old->mode; n->slopes = old->slopes;
             if (sel == 1) { n->params[0].value = juce::jmin (old->crossover (0), 400.0f); n->params[1].value = 1500.0f; n->bandChains[0] = old->bandChains[0]; n->bandChains[2] = old->bandChains[1]; }
             else { n->params[0].value = old->crossover (0); n->bandChains[0] = old->bandChains[0]; n->bandChains[1] = old->bandChains[2]; }
             chain->effects[(size_t) index] = std::move (n);
@@ -4092,10 +4092,10 @@ SplitterOverlay::SplitterOverlay (Context& c, Chain* ch, int i, const juce::Stri
     slope.onClick = [this]
     {
         auto* sp = splitter();
-        ctx.edit ([sp] (Settings&) { if (sp) sp->mode = 1 - sp->mode; });
-        slope.setButtonText (sp != nullptr && sp->mode == 1 ? "48 dB/oct" : "24 dB/oct");
+        ctx.edit ([sp] (Settings&) { if (sp) { const int to = sp->slopes[0] == 8 ? 4 : 8; sp->setSlope (0, to); sp->setSlope (1, to); } });
+        slope.setButtonText (juce::String (Slope::db (sp != nullptr ? sp->slopes[0] : 4)) + " dB/oct");
     };
-    if (auto* sp = splitter()) slope.setButtonText (sp->mode == 1 ? "48 dB/oct" : "24 dB/oct");
+    if (auto* sp = splitter()) slope.setButtonText (juce::String (Slope::db (sp->slopes[0])) + " dB/oct");
     rebuild();
 }
 SplitterOverlay::~SplitterOverlay() = default;

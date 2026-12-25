@@ -55,7 +55,7 @@ private:
     Effect* fx = nullptr; std::shared_ptr<const juce::AudioBuffer<float>> buf; double sr = 44100.0; std::vector<float> level[3]; int hot = -1, held = -1;
 };
 
-// The splitter: the bands' curves with the sound's spectrum moving through them, the crossovers dragged
+// The splitter: the bands' curves with the sound's spectrum moving through them. A divider is dragged left and right; its dot up and down makes it softer or harder (V13, as in Triad), a click on the words beside it lists them all
 class SplitView final : public LiveView
 {
 public:
@@ -64,9 +64,12 @@ public:
     void mouseMove (const juce::MouseEvent&) override; void mouseExit (const juce::MouseEvent&) override; void mouseDown (const juce::MouseEvent&) override; void mouseDrag (const juce::MouseEvent&) override; void mouseUp (const juce::MouseEvent&) override; void mouseDoubleClick (const juce::MouseEvent&) override;
     void tick (double) override;
     float xOf (double hz) const; double hzAt (float x) const;
+    juce::PopupMenu menu (int divider) const; void picked (int divider, int result);
+    juce::Point<float> dot (int divider) const; juce::Rectangle<float> words (int divider) const;
 private:
-    int find (juce::Point<float>) const;
-    SplitterEffect* fx = nullptr; SpectrumFeed feed; int hot = -1, held = -1;
+    enum Part { none, line, slope, list };
+    int find (juce::Point<float>) const; Part partAt (juce::Point<float>, int divider) const; double shareOf (int divider, bool high, double hz) const; double freq (int divider) const;
+    SplitterEffect* fx = nullptr; SpectrumFeed feed; int hot = -1, held = -1, grabSlope = 4, litAt = -1; Part hotPart = none, heldPart = none; float grabY = 0; double shown[2] { 4, 4 }, lit = 0; const void* shownFor = nullptr;
 };
 
 // The EQ, large: the sound behind it (grey as it comes in, coloured as it goes out), every band in its own colour, the one in hand says what it does

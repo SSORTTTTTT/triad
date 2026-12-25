@@ -64,6 +64,11 @@ jobs:
           mkdir -p ci-ui
           exe="$(find build-tests/SoundStitchTests_artefacts -type f -perm -u+x -name 'Sound*Tests' | head -n 1)"
           "$exe" "$PWD/ci-ui" 2>&1 | tee test-results-mac.txt
+          # the pages' own tests and pictures, drawn by the Mac itself (they don't stop the build: a runner may have no screen)
+          ( "$exe" --v13ui 2>&1 | tee -a test-results-mac.txt ) || true
+          ( "$exe" --v13shots "$PWD/ci-ui" convolve-saturation-splitter > /dev/null 2>&1 ) || true
+          ( "$exe" --v13shots "$PWD/ci-ui" speed 2>&1 | tee -a test-results-mac.txt ) || true
+          ( "$exe" --v12shots "$PWD/ci-ui" each > /dev/null 2>&1; mv ci-ui/each/*.png ci-ui/ ) || true
 
       - name: Validate with pluginval
         continue-on-error: true

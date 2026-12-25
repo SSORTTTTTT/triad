@@ -39,6 +39,9 @@ if(APPLE)
     list(APPEND SS_UI_SOURCES Source/MacKeys.mm)
     set_source_files_properties(Source/MacKeys.mm PROPERTIES LANGUAGE CXX COMPILE_OPTIONS "-xobjective-c++")
 endif()
+if(NOT MSVC)   # the pictures' square roots: several points at once
+    set_source_files_properties(Source/FxLive.cpp Source/FxSpaces.cpp PROPERTIES COMPILE_OPTIONS "-fno-math-errno")
+endif()
 set(SS_DEFS JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0
     JUCE_USE_XRANDR=0 JUCE_USE_XINERAMA=0 JUCE_USE_XCURSOR=0 JUCE_USE_XSHM=0 JUCE_USE_XRENDER=0
     SS_PRODUCT_NAME="${SS_PRODUCT_NAME}" SS_VERSION="${PROJECT_VERSION}" SS_GEN=${SS_GEN})

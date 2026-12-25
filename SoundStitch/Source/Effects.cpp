@@ -1721,20 +1721,9 @@ void SplitterEffect::process (juce::AudioBuffer<float>& buf, double sr) { run (b
 void SplitterEffect::processDry (juce::AudioBuffer<float>& buf, double sr) { Pass p_; p_.noTails = true; run (buf, sr, p_); }
 void SplitterEffect::run (juce::AudioBuffer<float>& buf, double sr, const Pass& pass)
 {
-    const bool steep = mode == 1;
     const float f1 = crossover (0), f2 = juce::jmax (crossover (0) * 1.2f, crossover (1));
-    std::array<juce::AudioBuffer<float>, 3> parts;
-    if (three)
-    {
-        parts[0] = buf; lrFilter (parts[0], false, f1, sr, steep); lrAllpass (parts[0], f2, sr, steep);
-        parts[1] = buf; lrFilter (parts[1], true, f1, sr, steep);  lrFilter (parts[1], false, f2, sr, steep);
-        parts[2] = buf; lrFilter (parts[2], true, f1, sr, steep);  lrFilter (parts[2], true, f2, sr, steep);
-    }
-    else
-    {
-        parts[0] = buf; lrFilter (parts[0], false, f1, sr, steep);
-        parts[1] = buf; lrFilter (parts[1], true, f1, sr, steep);
-    }
+    std::array<juce::AudioBuffer<float>, 3> parts; parts[0] = buf; parts[1] = Divider (slopes[0], f1, sr).split (parts[0]);
+    if (three) { Divider second (slopes[1], f2, sr); parts[2] = second.split (parts[1]); second.pass (parts[0]); }
     bool anySolo = false;
     for (int b = 0; b < numBands(); ++b) anySolo = anySolo || solo[(size_t) b];
     int longest = buf.getNumSamples();
@@ -1758,6 +1747,7 @@ void SplitterEffect::run (juce::AudioBuffer<float>& buf, double sr, const Pass& 
 juce::ValueTree SplitterEffect::toTree() const
 {
     auto t = Effect::toTree();
+    t.setProperty ("slope0", slopes[0], nullptr); t.setProperty ("slope1", slopes[1], nullptr);
     for (int b = 0; b < 3; ++b)
     {
         auto c = bandChains[(size_t) b].toTree ("BANDCHAIN");
@@ -1771,6 +1761,7 @@ juce::ValueTree SplitterEffect::toTree() const
 void SplitterEffect::fromTree (const juce::ValueTree& t)
 {
     Effect::fromTree (t);
+    for (int k = 0; k < 2; ++k) slopes[(size_t) k] = Slope::fit ((int) t.getProperty (k ? "slope1" : "slope0", mode == 1 ? 8 : 4));   // (up to V12: 24 or 48 dB, the same for both)
     int b = 0;
     for (const auto& c : t)
     {
