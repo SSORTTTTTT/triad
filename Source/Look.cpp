@@ -31,7 +31,7 @@ juce::String sentenceCase (const juce::String& t)
         if (letters.isNotEmpty()) first = false;
         out << (out.isEmpty() ? "" : " ") << w;
     }
-    return out;
+    return out.replace ("Triad time", "Triad Time").replace ("triad time", "Triad Time").replace ("LFOS", "LFOs");
 }
 // A button's colour when lit: its own on colour, or (a dark one, a theme grey) the accent.
 juce::Colour litColourOf (juce::Button& b)

@@ -393,6 +393,13 @@ int main (int argc, char** argv)
             run (60); shot ("2 Triad LFO");
             for (auto* d : drawersIn (e)) if (d->getIcon() == GenerateDrawer::Icon::dice) d->setOpen (true, false);
             run (10); shot ("2b Triad LFO, Generate open");
+            for (auto* d : drawersIn (e)) d->setOpen (false, false);
+            {
+                triad::ui::menusInsideWindow = true; e.toFront (true);
+                juce::Button* gear = nullptr; std::function<void (juce::Component&)> find = [&] (juce::Component& c) { for (auto* k : c.getChildren()) { if (auto* b = dynamic_cast<juce::Button*> (k); b != nullptr && b->getTooltip().startsWith ("Settings")) gear = b; find (*k); } }; find (e);
+                if (gear != nullptr) { gear->onClick(); juce::MessageManager::getInstance()->runDispatchLoopUntil (200); shot ("2c Triad settings"); }
+                juce::PopupMenu::dismissAllActiveMenus(); triad::ui::menusInsideWindow = false;
+            }
             p.setPlayHead (nullptr);
         }
         for (const bool spectrum : { false, true })
