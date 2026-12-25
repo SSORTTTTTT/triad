@@ -130,7 +130,7 @@ void StitchFx::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&
         }
     }
     const double tempo = bpm.load (std::memory_order_relaxed);
-    live->setMode (mode.load (std::memory_order_relaxed));
+    live->setMode (mode.load (std::memory_order_relaxed)); live->setOffline (isNonRealtime());
     for (int i = 0; i < numKnobs(); ++i) live->setKnob (i, plainNow (i, tempo));
     if (channels == 2)
     {

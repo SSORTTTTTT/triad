@@ -70,7 +70,7 @@ inline void run()
             StitchFx one (name), two (name); juce::MemoryBlock state; fx->getStateInformation (state);
             one.setStateInformation (state.getData(), (int) state.getSize()); state.reset(); one.getStateInformation (state); two.setStateInformation (state.getData(), (int) state.getSize());
             StitchFx fresh (name); juce::MemoryBlock plain;
-            for (auto* f : { &one, &two, &fresh }) { f->setRateAndBufferSizeDetails (rate, block); f->prepareToPlay (rate, block); }
+            for (auto* f : { &one, &two, &fresh }) { f->setNonRealtime (true); f->setRateAndBufferSizeDetails (rate, block); f->prepareToPlay (rate, block); }
             Head h1, h2, h3; const auto x = timeTests::run (one, h1, in, block), y = timeTests::run (two, h2, in, 333), z = timeTests::run (fresh, h3, in, block);
             check (apart (x, y) < 0.02f, say ("sounds the same after saving and in blocks of another size") + " (" + juce::String (apart (x, y), 5) + ")");
             check (apart (x, z) > 0.005f, say ("what was set is heard"));
@@ -127,6 +127,32 @@ inline void run()
         h.bpm = 150.0; timeTests::run (d, h, in, block); d.follow();
         check (std::abs (d.face().plain (0, d.face().get (0), 0, 120.0) - 400.0f) < 3.0f, "The tempo changes to 150: 400 ms");
         d.moveKnob (0, 0.5f); check (d.note (0) == 0, "Turned by hand, it lets go of the note value");
+    }
+    // ---- Convolve makes its spaces beside the window and the sound -----------------------------------------------------------
+    {
+        const auto then = juce::Time::getMillisecondCounterHiRes();
+        std::vector<std::unique_ptr<StitchFx>> many;
+        for (int i = 0; i < 12; ++i)
+        {
+            many.push_back (std::make_unique<StitchFx> ("Convolve")); auto& c = *many.back();
+            c.chooseMode (2); c.chooseSpace (i % c.face().spaces().size()); c.setRateAndBufferSizeDetails (rate, block); c.prepareToPlay (rate, block);
+        }
+        const auto took = juce::Time::getMillisecondCounterHiRes() - then;
+        check (took < 1500.0, "12 plates (up to half a second of work each) load without holding up the window (" + juce::String (took, 0) + " ms)");
+        // Playing: the dry sound at once, the space as soon as it is there.
+        auto& c = *many.front(); c.moveKnob (2, 1.0f); juce::MidiBuffer midi; juce::AudioBuffer<float> audio (2, block); bool rang = false; double waited = 0;
+        for (int k = 0; k < 3000 && ! rang; ++k)
+        {
+            audio.clear(); if (k % 40 == 0) for (int ch = 0; ch < 2; ++ch) audio.setSample (ch, 0, 0.8f);
+            c.processBlock (audio, midi); rang = k % 40 > 4 && audio.getMagnitude (0, block) > 1.0e-4f; juce::Thread::sleep (5); waited += 5;
+        }
+        check (rang, "...and its space comes in while it plays"); std::cout << "  12 Convolves loaded in " << juce::String (took, 0) << " ms; the first space rang after about " << waited << " ms" << std::endl;
+        // A bounce started straight after loading has the space from its first sample.
+        StitchFx b ("Convolve"); b.chooseMode (2); b.moveKnob (2, 1.0f); b.setNonRealtime (true); b.setRateAndBufferSizeDetails (rate, block); b.prepareToPlay (rate, block);
+        std::vector<float> hit (24000); hit[0] = 0.8f; Head h; const auto out = timeTests::run (b, h, hit, block);
+        check (rms (out, 4800) > 1.0e-5f, "A bounce waits for the space (" + juce::String (rms (out, 4800), 6) + ")");
+        // Closed while a space is being made for it.
+        StitchFx last ("Convolve"); last.chooseMode (2); last.prepareToPlay (rate, block); last.chooseSpace (5);
     }
     // ---- The effect menu lists them in one folder -----------------------------------------------------------------------------
     {

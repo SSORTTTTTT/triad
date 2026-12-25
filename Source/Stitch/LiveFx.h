@@ -23,6 +23,7 @@ public:
     virtual void setTree (const juce::ValueTree&) {}
     // Message thread, a few times a second, with every knob's plain value: work too heavy for the audio thread starts here.
     virtual void service (const std::vector<float>&) {}
+    void setOffline (bool o) noexcept { offline = o; }        // a bounce: there is time to wait for such work
     const std::vector<Knob>& knobs() const noexcept { return list; }
     const juce::StringArray& modes() const noexcept { return modeNames; }
     void setKnob (int i, float v) noexcept { if (i >= 0 && i < (int) list.size()) target[(size_t) i] = juce::jlimit (list[(size_t) i].min, list[(size_t) i].max, v); }
@@ -36,6 +37,7 @@ protected:
     juce::StringArray modeNames;
     std::vector<float> target, now;
     int mode = 0;
+    bool offline = false;
     double rate = 48000.0;
 };
 juce::StringArray names();                                    // what there is a live form of so far

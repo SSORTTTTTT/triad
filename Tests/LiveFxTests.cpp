@@ -48,6 +48,9 @@ double apart (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>&
     const double g = scaled ? al / ll : 1.0;
     return 10.0 * std::log10 (juce::jmax (1.0e-30, aa - 2 * g * al + g * g * ll) / aa);
 }
+// The Convolve makes its spaces beside the sound: these comparisons start when it has the one asked for
+void settle (triad::live::Effect& e, const juce::String& name) { if (name != "Convolve") return; juce::AudioBuffer<float> none (2, 1); none.clear(); e.setOffline (true); e.process (none); e.setOffline (false); }
+
 // The same in stretches of 50 ms, each with a gain of its own (a level that is followed live moves slowly): the average, by loudness
 double apartLocally (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& live, int late, int skip)
 {
@@ -94,14 +97,14 @@ int main (int argc, char** argv)
                     for (size_t i = 0; i < ref->params.size(); ++i) { auto& p = ref->params[i]; if (setting) p.setNormalised (0.1f + 0.8f * r.nextFloat()); if (p.toggle) p.value = p.value > 0.5f ? 1.0f : 0.0f; live->setKnob ((int) i, p.value); }
                 if (name == "Convolve") live->setTree (ref->toTree());
                 juce::AudioBuffer<float> whole (in), blocks (in);
-                ref->process (whole, sr); if (name == "Filter" && mode > 3) { if (ref->params[4].value < 0.999f) { ref->params[4].value = 1.0f; live->setKnob (4, 1.0f); whole = in; ref->process (whole, sr); } triad::live::FilterBank::holdDown = false; } live->prepare (sr); play (*live, blocks, setting == 2); triad::live::FilterBank::holdDown = true;
+                ref->process (whole, sr); if (name == "Filter" && mode > 3) { if (ref->params[4].value < 0.999f) { ref->params[4].value = 1.0f; live->setKnob (4, 1.0f); whole = in; ref->process (whole, sr); } triad::live::FilterBank::holdDown = false; } live->prepare (sr); settle (*live, name); play (*live, blocks, setting == 2); triad::live::FilterBank::holdDown = true;
                 if (whole.getNumSamples() > n) whole.setSize (2, n, true); else if (whole.getNumSamples() < n) whole.setSize (2, n, true, true);
                 if (name == "Reverb") { whole.setSize (2, n - 60000, true); juce::AudioBuffer<float> c (2, n - 60000 + live->latency()); for (int ch = 0; ch < 2; ++ch) c.copyFrom (ch, 0, blocks, ch, 0, c.getNumSamples()); blocks = c; }
                 const auto what = name + " / " + (probe->modes().isEmpty() ? juce::String ("-") : probe->modes()[mode]) + " / " + juce::String (setting);
                 if (name == "Convolve")
                 {   // the space alone: the same shape, and how much louder or quieter
                     auto r2 = ss::createEffect (name); r2->fromTree (ref->toTree()); for (int i : { 5, 7 }) r2->params[(size_t) i].value = 0; r2->params[2].value = 1; auto l2 = triad::live::create (name); l2->setMode (mode); l2->setTree (r2->toTree()); for (size_t i = 0; i < r2->params.size(); ++i) l2->setKnob ((int) i, r2->params[i].value);
-                    juce::AudioBuffer<float> a (in), b (in); r2->process (a, sr); l2->prepare (sr); play (*l2, b, false); a.setSize (2, n, true, true); std::cout << "  " << what << ", the space alone: " << juce::String (apartLocally (a, b, 0, 48000), 1) << " dB apart, level " << juce::String (20 * std::log10 (b.getRMSLevel (0, n - 48000, 48000) / a.getRMSLevel (0, n - 48000, 48000)), 1) << " dB" << std::endl;
+                    juce::AudioBuffer<float> a (in), b (in); r2->process (a, sr); l2->prepare (sr); settle (*l2, name); play (*l2, b, false); a.setSize (2, n, true, true); std::cout << "  " << what << ", the space alone: " << juce::String (apartLocally (a, b, 0, 48000), 1) << " dB apart, level " << juce::String (20 * std::log10 (b.getRMSLevel (0, n - 48000, 48000) / a.getRMSLevel (0, n - 48000, 48000)), 1) << " dB" << std::endl;
                 }
                 if (false) std::cout << "  " << what << ": " << juce::String (apartLocally (whole, blocks, 0, 24000), 1) << " dB apart in stretches" << std::endl;
                 if (spectrum) { const double t = tone (whole, blocks, 24000); if (t > worstTone) { worstTone = t; where = what; } if (t > 1.5) std::cout << "  " << what << ": " << juce::String (t, 2) << " dB in tone" << std::endl; check (t < 3.0, what + " is tuned differently"); continue; }
@@ -110,7 +113,7 @@ int main (int argc, char** argv)
                 check (db < (gain ? -25.0 : -85.0), what + " differs from Sound Stitch's");
             }
         // Every knob swept by LFOs at once, types switched while it plays: finite, not wild, no clicks out of nowhere
-        auto live = triad::live::create (name); live->prepare (sr); float wildest = 0; bool finite = true; double cpu = 0;
+        auto live = triad::live::create (name); live->prepare (sr); settle (*live, name); float wildest = 0; bool finite = true; double cpu = 0;
         for (int pass = 0; pass < 2; ++pass)
         {
             juce::AudioBuffer<float> b (in);
@@ -118,7 +121,7 @@ int main (int argc, char** argv)
             for (int ch = 0; ch < 2; ++ch) for (int i = 0; i < n; ++i) { const float v = b.getSample (ch, i); finite = finite && std::isfinite (v); wildest = juce::jmax (wildest, std::abs (v)); }
         }
         check (finite && wildest < 40.0f, name + " with moving knobs: peak " + juce::String (wildest));
-        for (int mode = 0; mode < juce::jmax (1, probe->modes().size()); ++mode) { live->setMode (mode); live->prepare (sr); juce::AudioBuffer<float> b (in); const auto t = juce::Time::getMillisecondCounterHiRes(); play (*live, b, false); cpu = juce::jmax (cpu, (juce::Time::getMillisecondCounterHiRes() - t) / 40.0); }
+        for (int mode = 0; mode < juce::jmax (1, probe->modes().size()); ++mode) { live->setMode (mode); live->prepare (sr); settle (*live, name); juce::AudioBuffer<float> b (in); const auto t = juce::Time::getMillisecondCounterHiRes(); play (*live, b, false); cpu = juce::jmax (cpu, (juce::Time::getMillisecondCounterHiRes() - t) / 40.0); }
         // Silence in, long enough: silence out (denormals or a loop that feeds itself would show)
         if (name != "Reverb" && name != "Filter" && name != "Bode") { juce::AudioBuffer<float> q (2, 14 * 48000); q.clear(); for (int i = 0; i < (int) live->knobs().size(); ++i) live->setKnob (i, live->knobs()[(size_t) i].def); play (*live, q, false); const float left = q.getMagnitude (13 * 48000, 48000); check (left < 1.0e-3f, name + " goes on after silence: " + juce::String (left)); }
         std::cout << name << ": " << (spectrum ? "tone within " + juce::String (worstTone, 2) + " dB on average" : "at most " + juce::String (worst, 1) + " dB apart") << " (" << where << "), moving knobs peak " << juce::String (wildest, 2) << ", CPU at most " << juce::String (cpu, 2) << " %, " << live->latency() << " samples late" << std::endl;

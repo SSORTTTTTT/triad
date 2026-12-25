@@ -1,3 +1,4 @@
+#include <deque>
 // Sound Stitch's Effects.cpp is compiled here (and nowhere else in Triad), so the live forms below use its very curves,
 // filters and knobs. Do not add Effects.cpp to a target that has this file.
 #include "Effects.cpp"
@@ -738,40 +739,102 @@ private:
     }
     VerbTank tank; std::vector<float> wet[2]; int was = -1, since = 0; bool moved = false; float fade = 1;
 };
-// ---- Convolve: the 64 spaces, or a file. A space is worked out on a thread of its own and faded in when it is ready -----------
-class Convolve final : public FromStitch, private juce::Thread
+// ---- Convolve: the 64 spaces, or a file. Making a space takes up to a second or more: one worker makes them for every Convolve
+// open, never the window's thread or the audio's, and keeps the last ones (a project opened again has them at once) -----------
+struct Space { juce::AudioBuffer<float> ir; float level = 1; };
+struct SpaceDesk   // what a Convolve and the worker share; it outlives the Convolve while a space for it is being made
+{
+    juce::CriticalSection lock; juce::ValueTree tree; std::vector<float> values; double sampleRate = 0; juce::String built; bool queued = false;   // guarded by lock
+    juce::CriticalSection loading; juce::dsp::Convolution* conv = nullptr;   // guarded by loading; none: the Convolve is gone
+    std::atomic<float> levelTo { 1.0f }; std::atomic<int> asked { 0 }, served { 0 };
+};
+class SpaceMaker
 {
 public:
-    Convolve() : FromStitch ("Convolve"), juce::Thread ("Triad space"), conv (juce::dsp::Convolution::NonUniform { 256 }) { mode = space.mode; }
-    ~Convolve() override { stopThread (20000); }
+    SpaceMaker() : pool (juce::ThreadPoolOptions{}.withThreadName ("Triad spaces").withNumberOfThreads (1).withDesiredThreadPriority (juce::Thread::Priority::normal)) {}
+    ~SpaceMaker() { pool.removeAllJobs (true, -1); }
+    void ask (std::shared_ptr<SpaceDesk> d)
+    {
+        { const juce::ScopedLock hold (d->lock); if (d->sampleRate <= 0) return; ++d->asked; if (d->queued) return; d->queued = true; }
+        pool.addJob ([this, d] { work (*d); });
+    }
+private:
+    using C = ss::ConvolveEffect;
+    void work (SpaceDesk& d)
+    {
+        C e; double sr; juce::ValueTree tree; juce::String key;
+        struct Served { SpaceDesk& d; int n = 0; ~Served() { d.served = n; } } served { d };   // however it ends
+        {
+            const juce::ScopedLock hold (d.lock); d.queued = false; served.n = d.asked; tree = d.tree; sr = d.sampleRate;
+            if (tree.isValid()) e.fromTree (tree); if (d.values.size() == e.params.size()) for (size_t i = 0; i < e.params.size(); ++i) e.params[i].value = d.values[i];
+            for (int i : { (int) C::size, (int) C::tone, (int) C::attack, (int) C::decay, (int) C::pre, (int) C::damp }) key << juce::String (e.p (i), 4) << " ";
+            key << e.mode << "." << e.preset() << " " << (e.hasOwn() ? "o" + tree.getProperty ("ownId").toString() : juce::String()) << " " << juce::String (sr, 0);
+            if (key == d.built) return;
+        }
+        { const juce::ScopedLock hold (d.loading); if (d.conv == nullptr) return; }
+        const auto space = make (e, tree, key, sr);
+        { const juce::ScopedLock hold (d.loading); if (d.conv == nullptr) return;
+          auto copy = space->ir; d.levelTo = space->level; d.conv->loadImpulseResponse (std::move (copy), sr, juce::dsp::Convolution::Stereo::yes, juce::dsp::Convolution::Trim::no, juce::dsp::Convolution::Normalise::no); }
+        const juce::ScopedLock hold (d.lock); d.built = key;
+    }
+    std::shared_ptr<const Space> make (const C& e, const juce::ValueTree& tree, const juce::String& key, double sr)
+    {
+        for (const auto& k : known) if (k.first == key) return k.second;
+        // (as ConvolveEffect::response does it)
+        const auto own = e.hasOwn() ? ss::unpacked (tree.getProperty ("own").toString(), (juce::int64) tree.getProperty ("ownId"), e.soundName(), e.ownPath()) : nullptr;
+        const double secs = own ? own->audio.getNumSamples() / own->sampleRate : ss::impulse::list (e.mode)[(size_t) e.preset()].seconds;
+        const double by = juce::jmax (0.25, juce::jmin (std::pow (2.0, (e.mode == ss::impulse::cabs && ! own ? 2.0 : 4.0) * (juce::roundToInt (e.p (C::size) * 200) / 200.0 - 0.5)), 12.0 / juce::jmax (0.01, secs)));
+        const auto name = (own ? "o" + juce::String (own->id) : juce::String (e.mode) + "." + juce::String (e.preset())) + " " + juce::String (by, 4) + " " + juce::String (sr, 0);
+        if (name != rawName) { if (own) { raw = ss::impulse::stretched (own->audio, by * sr / own->sampleRate); ss::impulse::trim (raw); ss::impulse::level (raw, sr); } else raw = ss::impulse::make (e.mode, e.preset(), by, sr); rawName = name; }
+        auto made = std::make_shared<Space>(); auto& ir = made->ir; ir = raw;
+        ss::impulse::Knobs k; k.tone = e.p (C::tone); k.attackMs = e.p (C::attack); k.decay = e.p (C::decay); k.preMs = e.p (C::pre); k.damp = e.p (C::damp); ss::impulse::form (ir, k, sr); ss::impulse::trim (ir);
+        // as loud as what goes in, measured once for the space with a sound like music (Sound Stitch measures it with the sound itself)
+        juce::AudioBuffer<float> in (2, (int) sr); { juce::Random r (4); float p = 0, q = 0; for (int i = 0; i < in.getNumSamples(); ++i) for (int ch = 0; ch < 2; ++ch) { const float white = r.nextFloat() * 2 - 1; float& z = ch ? q : p; z = 0.985f * z + 0.1f * white; in.setSample (ch, i, (z + 0.05f * white) * std::exp (-3.0f * (float) (i % (int) (sr / 4)) / (float) (sr / 4))); } }
+        juce::AudioBuffer<float> out (in); ss::convolve (out, ir); const double a = ss::loudness (in, sr), b = ss::loudness (out, sr);
+        made->level = a > 1.0e-9 && b > 1.0e-9 ? (float) juce::jlimit (0.2, 20.0, std::pow (a / b, 0.88)) : 1.0f;
+        known.push_front ({ key, made }); if (known.size() > 12) known.pop_back();
+        return made;
+    }
+    std::deque<std::pair<juce::String, std::shared_ptr<const Space>>> known; juce::AudioBuffer<float> raw; juce::String rawName;   // the worker's own
+    juce::ThreadPool pool;   // last: it stops before what it uses goes
+};
+class Convolve final : public FromStitch
+{
+public:
+    Convolve() : FromStitch ("Convolve"), conv (juce::dsp::Convolution::NonUniform { 256 }) { mode = ss::impulse::room; desk->conv = &conv; }
+    ~Convolve() override { const juce::ScopedLock hold (desk->loading); desk->conv = nullptr; }
     void prepare (double sr) override
     {
-        stopThread (20000);
-        startKnobs (sr); wet.setSize (2, 512); { const juce::ScopedLock hold (lock); wantedValues = now; sampleRate = sr; }
-        juce::String key; build (key); { const juce::ScopedLock hold (lock); built = key; }
-        conv.prepare ({ sr, 512, 2 }); conv.reset(); level = levelTo.load(); follow = 1; soft[0] = soft[1] = loudest[0] = loudest[1] = 0; for (auto& f : hear) { f.reset(); coefficients (f, Biquad::make (Biquad::hp, 90, 0.6, 0, sr)); }
-        startThread (juce::Thread::Priority::low);
+        startKnobs (sr); wet.setSize (2, 512);
+        { const juce::ScopedLock hold (desk->lock); desk->values = now; desk->sampleRate = sr; }
+        { const juce::ScopedLock hold (desk->loading); conv.prepare ({ sr, 512, 2 }); conv.reset(); }   // (a space it has already is kept, at the new rate)
+        ready = conv.getCurrentIRSize() > 1; level = ready ? desk->levelTo.load() : 0.0f; first = true;
+        follow = 1; soft[0] = soft[1] = loudest[0] = loudest[1] = 0; for (auto& f : hear) { f.reset(); coefficients (f, Biquad::make (Biquad::hp, 90, 0.6, 0, sr)); }
+        maker->ask (desk);
     }
-    void setTree (const juce::ValueTree& t) override { { const juce::ScopedLock hold (lock); space = Holder (t); } notify(); }
-    void service (const std::vector<float>& v) override { bool go = false; { const juce::ScopedLock hold (lock); if (v != wantedValues) { wantedValues = v; go = true; } } if (go) notify(); }
+    void setTree (const juce::ValueTree& t) override { { const juce::ScopedLock hold (desk->lock); desk->tree = t; } maker->ask (desk); }
+    void service (const std::vector<float>& v) override { bool go = false; { const juce::ScopedLock hold (desk->lock); if (v != desk->values) { desk->values = v; go = true; } } if (go) maker->ask (desk); }
     void process (juce::AudioBuffer<float>& buf) override
     {
         const int n = buf.getNumSamples();
         if (buf.getNumChannels() < 2) return;
         using C = ss::ConvolveEffect;
+        if (first && offline) waitForSpace();
+        first = false;
         for (int at = 0; at < n;)
         {
             const int m = juce::jmin (512, n - at);
             const float m0 = now[C::mixKnob], g0 = ss::dbToGain (now[C::gain]); for (int i = 0; i < m; i += hop) glide (juce::jmin (hop, m - i)); const float m1 = now[C::mixKnob], g1 = ss::dbToGain (now[C::gain]);
             const juce::dsp::AudioBlock<const float> in (buf.getArrayOfReadPointers(), 2, (size_t) at, (size_t) m); juce::dsp::AudioBlock<float> out (wet.getArrayOfWritePointers(), 2, (size_t) m);
             conv.process (juce::dsp::ProcessContextNonReplacing<float> (in, out));
-            const float to = levelTo.load();
+            if (! ready && conv.getCurrentIRSize() > 1) { ready = true; soft[1] = loudest[1] = 0; }   // (before its first space there is no wet sound, only the dry)
+            const float to = ready ? desk->levelTo.load() : 0.0f;
             // Some spaces ring with one note and swallow the next (a gong, a bottle): over a second or two the level finds
             // its place for what is played, only while something is (a tail left alone is never turned up).
             {
                 double a = 0, b = 0; for (int ch = 0; ch < 2; ++ch) for (int i = 0; i < m; ++i) { const float x = hear[0].run (buf.getSample (ch, at + i), ch), y = hear[1].run (wet.getSample (ch, i), ch); a += x * x; b += y * y; }
                 const double k = 1 - std::exp (-m / (0.1 * rate)), keep = std::exp (-m / (4.0 * rate)); soft[0] += (a / m - soft[0]) * k; soft[1] += (b / m - soft[1]) * k; for (int q = 0; q < 2; ++q) loudest[q] = juce::jmax (soft[q], loudest[q] * keep);
-                if (soft[0] > loudest[0] * 0.05 && loudest[0] > 1.0e-9 && loudest[1] > 1.0e-12)
+                if (ready && soft[0] > loudest[0] * 0.05 && loudest[0] > 1.0e-9 && loudest[1] > 1.0e-12)
                 {
                     const double want = juce::jlimit (0.2, 20.0, std::pow (loudest[0] / loudest[1], 0.44)) / juce::jmax (0.01f, to), step = std::pow (10.0, 9.0 / 20.0 * m / rate);
                     follow = (float) juce::jlimit (follow / step, follow * step, juce::jlimit (0.12, 8.0, want));
@@ -786,42 +849,16 @@ public:
         }
     }
 private:
-    using C = ss::ConvolveEffect;
-    struct Holder { Holder() = default; explicit Holder (juce::ValueTree t) : tree (std::move (t)) {} juce::ValueTree tree; int mode = ss::impulse::room; };
-    void run() override
+    void waitForSpace()   // a bounce has the time: it starts with the space there
     {
-        while (! threadShouldExit())
-        {
-            juce::String key; if (build (key)) { const juce::ScopedLock hold (lock); built = key; }
-            wait (150);
-        }
+        for (int k = 0; k < 10000 && desk->served.load() < desk->asked.load(); ++k) juce::Thread::sleep (2);
+        juce::AudioBuffer<float> none (2, 512);
+        for (int k = 0; k < 2000 && conv.getCurrentIRSize() <= 1; ++k) { none.clear(); juce::dsp::AudioBlock<float> b (none); conv.process (juce::dsp::ProcessContextReplacing<float> (b)); if (conv.getCurrentIRSize() <= 1) juce::Thread::sleep (1); }
+        for (int k = 0; k < 40; ++k) { if (k < 20) juce::Thread::sleep (1); none.clear(); juce::dsp::AudioBlock<float> b (none); conv.process (juce::dsp::ProcessContextReplacing<float> (b)); }   // (past its crossfade)
+        conv.reset(); ready = conv.getCurrentIRSize() > 1; level = desk->levelTo.load();
     }
-    bool build (juce::String& key)   // false: nothing new
-    {
-        C e; double sr; juce::ValueTree tree;
-        { const juce::ScopedLock hold (lock); tree = space.tree; if (space.tree.isValid()) e.fromTree (space.tree); sr = sampleRate; if (wantedValues.size() == e.params.size()) for (size_t i = 0; i < e.params.size(); ++i) e.params[i].value = wantedValues[i]; }
-        for (int i : { (int) C::size, (int) C::tone, (int) C::attack, (int) C::decay, (int) C::pre, (int) C::damp }) key << juce::String (e.p (i), 4) << " ";
-        key << e.mode << "." << e.preset() << " " << e.soundName() << " " << e.ownPath() << " " << juce::String (sr, 0);
-        { const juce::ScopedLock hold (lock); if (key == built) return false; }
-        // (as ConvolveEffect::response does it)
-        juce::AudioBuffer<float> ir;
-        {
-            const auto own = e.hasOwn() ? ss::unpacked (tree.getProperty ("own").toString(), (juce::int64) tree.getProperty ("ownId"), e.soundName(), e.ownPath()) : nullptr;
-            const double secs = own ? own->audio.getNumSamples() / own->sampleRate : ss::impulse::list (e.mode)[(size_t) e.preset()].seconds;
-            const double by = juce::jmax (0.25, juce::jmin (std::pow (2.0, (e.mode == ss::impulse::cabs && ! own ? 2.0 : 4.0) * (juce::roundToInt (e.p (C::size) * 200) / 200.0 - 0.5)), 12.0 / juce::jmax (0.01, secs)));
-            const auto raw = (own ? "o" + juce::String (own->id) : juce::String (e.mode) + "." + juce::String (e.preset())) + " " + juce::String (by, 4) + " " + juce::String (sr, 0);
-            if (raw != rawKey) { if (own) { rawSpace = ss::impulse::stretched (own->audio, by * sr / own->sampleRate); ss::impulse::trim (rawSpace); ss::impulse::level (rawSpace, sr); } else rawSpace = ss::impulse::make (e.mode, e.preset(), by, sr); rawKey = raw; }
-            ir = rawSpace; ss::impulse::Knobs k; k.tone = e.p (C::tone); k.attackMs = e.p (C::attack); k.decay = e.p (C::decay); k.preMs = e.p (C::pre); k.damp = e.p (C::damp); ss::impulse::form (ir, k, sr); ss::impulse::trim (ir);
-        }
-        // as loud as what goes in, measured once for the space with a sound like music (Sound Stitch measures it with the sound itself)
-        juce::AudioBuffer<float> in (2, (int) sr); { juce::Random r (4); float p = 0, q = 0; for (int i = 0; i < in.getNumSamples(); ++i) for (int ch = 0; ch < 2; ++ch) { const float white = r.nextFloat() * 2 - 1; float& z = ch ? q : p; z = 0.985f * z + 0.1f * white; in.setSample (ch, i, (z + 0.05f * white) * std::exp (-3.0f * (float) (i % (int) (sr / 4)) / (float) (sr / 4))); } }
-        juce::AudioBuffer<float> out (in); ss::convolve (out, ir); const double a = ss::loudness (in, sr), b = ss::loudness (out, sr);
-        levelTo = a > 1.0e-9 && b > 1.0e-9 ? (float) juce::jlimit (0.2, 20.0, std::pow (a / b, 0.88)) : 1.0f;
-        conv.loadImpulseResponse (std::move (ir), sr, juce::dsp::Convolution::Stereo::yes, juce::dsp::Convolution::Trim::no, juce::dsp::Convolution::Normalise::no);
-        return true;
-    }
-    juce::CriticalSection lock; Holder space; std::vector<float> wantedValues; double sampleRate = 48000; juce::String built, rawKey; juce::AudioBuffer<float> rawSpace;   // (the last two: only build() uses them)
-    juce::dsp::Convolution conv; juce::AudioBuffer<float> wet; std::atomic<float> levelTo { 1.0f }; float level = 1, follow = 1; double soft[2] {}, loudest[2] {}; Biquad hear[2];
+    juce::SharedResourcePointer<SpaceMaker> maker; std::shared_ptr<SpaceDesk> desk = std::make_shared<SpaceDesk>();
+    juce::dsp::Convolution conv; juce::AudioBuffer<float> wet; float level = 0, follow = 1; bool ready = false, first = true; double soft[2] {}, loudest[2] {}; Biquad hear[2];
 };
 }
 juce::StringArray names() { return { "Distortion", "Saturation", "Waveshaper", "Clipper", "EQ", "Filter", "Compressor", "Hyper / Dimension", "Chorus", "Flanger", "Phaser", "Bode", "Delay", "Reverb", "Convolve", "Utility" }; }
