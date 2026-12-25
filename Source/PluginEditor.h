@@ -7,6 +7,7 @@
 #include "PluginSearch.h"
 #include "Settings.h"
 #include "Theme.h"
+#include "Stitch/StitchWidgets.h"
 
 using TriadLook = triad::ui::TriadLook;
 
@@ -98,8 +99,9 @@ public:
     // The back / forward arrows left of the gear.
     void undo();
     void redo();
-    triad::ui::IconButton& getUndoButton() noexcept { return undoButton; }
-    triad::ui::IconButton& getRedoButton() noexcept { return redoButton; }
+    juce::Button& getUndoButton() noexcept { return undoButton; }
+    juce::Button& getRedoButton() noexcept { return redoButton; }
+    void stepPreset (int step);   // the preset bar's chevrons: the previous / next preset in the folder
     bool loadChain (int band, const juce::File&);
     // Plug-in search (0.14.0): the magnifying glass at the top of the effect menu, or typing while it is open (no Cmd+F:
     // Thomas, so it never clashes with Ableton's). Opens over the window, for `band` / `slot` (a slot past the last: a new
@@ -157,9 +159,13 @@ private:
     Content content { *this };
     TabButton bandsTab { "BANDS" }, lfoTab { "LFO" }, matrixTab { "MATRIX" };
     std::array<TabButton*, 3> tabButtons { &bandsTab, &lfoTab, &matrixTab };
-    PresetButton presetButton;
-    triad::ui::IconButton gearButton { triad::ui::IconButton::Icon::gear, "Settings: effect list, window size, theme and colours, presets" };
-    triad::ui::IconButton undoButton { triad::ui::IconButton::Icon::undo, "Undo" }, redoButton { triad::ui::IconButton::Icon::redo, "Redo" };
+    PresetButton presetButton;   // (not shown: Sound Stitch's preset bar instead)
+    std::unique_ptr<juce::Component> presetBar;
+    juce::String shownPreset;
+    int presetScan = 0;
+    triad::stitch::IconButton gearButton { stitch::Icon::gear, "Settings: effect list, window size, colours, presets" };
+    triad::stitch::IconButton undoButton { stitch::Icon::undo, "Undo" }, redoButton { stitch::Icon::redo, "Redo" };
+    triad::stitch::IconButton saveButton { stitch::Icon::save, "Save preset" };
     juce::Component bandsPage;
     CrossoverDisplay frequencyDisplay;
     juce::Component stripHolder;

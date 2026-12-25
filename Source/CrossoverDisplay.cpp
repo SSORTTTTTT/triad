@@ -1,4 +1,6 @@
 #include "CrossoverDisplay.h"
+#include "Stitch/StitchWidgets.h"
+#include <optional>
 #include "Look.h"
 
 using namespace triad::ui;
@@ -203,8 +205,22 @@ void CrossoverDisplay::addAllDividerItems (juce::PopupMenu& menu, int idBase)
     addItemWithRight (menu, idBase + triad::CrossoverFilter::defaultOrder, "Default", triad::slopeText (triad::CrossoverFilter::defaultOrder));
     addItemWithRight (menu, idBase + triad::CrossoverFilter::minOrder, "Soft", triad::slopeText (triad::CrossoverFilter::minOrder));
 }
-void CrossoverDisplay::setChainState (juce::TextButton& button, const juce::String& name, bool shown, int effects)
+void CrossoverDisplay::applyStitchLook()
 {
+    for (auto* b : { &addButton, &preButton, &postButton, &liveButton }) b->setLookAndFeel (&triad::stitch::words());
+    addButton.setButtonText ("+ Band");
+    liveButton.setButtonText ("Live");
+    preButton.setColour (juce::TextButton::buttonOnColourId, bandColour (10));
+    postButton.setColour (juce::TextButton::buttonOnColourId, bandColour (11));
+    liveButton.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffe8705c));
+    setPreState (preButton.getToggleState(), 0);
+    setPostState (postButton.getToggleState(), 0);
+    resized();
+    repaint();
+}
+void CrossoverDisplay::setChainState (juce::TextButton& button, const juce::String& upper, bool shown, int effects)
+{
+    const auto name = triad::stitch::enabled() ? upper.substring (0, 1) + upper.substring (1).toLowerCase() : upper;   // Pre, Post
     const auto text = effects > 0 ? name + " " + juce::String (effects) : name;
     if (button.getButtonText() != text) button.setButtonText (text);
     button.setToggleState (shown, juce::dontSendNotification);
@@ -258,6 +274,20 @@ void CrossoverDisplay::paintSlopeReadouts (juce::Graphics& g)
         const auto r = readoutBoundsFor (i, taken);
         taken.push_back (r);
         const bool active = activeSlope == i || (i < (int) handles.size() && handles[(size_t) i]->isMouseOverOrDragging());
+        if (triad::stitch::enabled())
+        {
+            // The word alone (no box): quiet, in the band's colour while its divider is under the mouse.
+            g.setColour (active ? bandColour (i) : triad::stitch::quiet (0.62f));
+            g.setFont (stitch::body (11.0f, active));
+            const int order = host.getCrossoverSlope (i);
+            g.drawText (r.getWidth() < 60.0f ? juce::String (triad::CrossoverFilter::dbPerOctave (order)) : triad::slopeText (order),
+                        r.withTrimmedRight (12.0f), juce::Justification::centred, false);
+            juce::Path chevron;
+            const float cx = r.getRight() - 9.0f, cy = r.getCentreY();
+            chevron.startNewSubPath (cx - 3.0f, cy - 1.5f); chevron.lineTo (cx, cy + 1.5f); chevron.lineTo (cx + 3.0f, cy - 1.5f);
+            g.strokePath (chevron, juce::PathStrokeType (1.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            continue;
+        }
         g.setColour (currentPalette.pill.withAlpha (0.91f)); g.fillRoundedRectangle (r, 4.0f);
         if (active) { g.setColour (bandColour (i).withAlpha (0.8f)); g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 1.0f); }
         g.setColour (active ? bandColour (i) : currentPalette.text.interpolatedWith (currentPalette.softText, 0.35f));
@@ -694,8 +724,71 @@ juce::String CrossoverDisplay::getLatencyText() const
     const double ms = 1000.0 * latencySamples / latencyRate;
     return latencySamples == 0 ? juce::String ("0 ms") : triad::ui::formatMs (ms);
 }
+juce::Rectangle<float> CrossoverDisplay::pictureBox() const
+{
+    const auto plot = plotBounds();
+    return { plot.getX() - 10.0f, plot.getY() - 6.0f, plot.getWidth() + 20.0f, plot.getHeight() + laneHeight() + 12.0f };
+}
+// Sound Stitch's look: each meter a thin line of light, its name and value quiet words; no boxes, no dividing line.
+void CrossoverDisplay::paintStitchMeters (juce::Graphics& g)
+{
+    const auto plot = plotBounds();
+    const float top = plot.getY() + 8.0f, bottom = plot.getBottom();
+    const float x0 = (float) getWidth() - 18.0f - meterWidth + 14.0f;
+    auto yFor = [&] (float gain)
+    {
+        const float db = juce::jlimit (-60.0f, 6.0f, juce::Decibels::gainToDecibels (gain, -60.0f));
+        return bottom - (bottom - top) * (db + 60.0f) / 66.0f;
+    };
+    const auto red = juce::Colour (0xffe8705c), amber = juce::Colour (0xffe8b35c), green = juce::Colour (0xff9bd85c);
+    auto slot = [&] (float x) { const auto r = juce::Rectangle<float> (x - 1.5f, top, 3.0f, bottom - top); g.setColour (stitch::gridInk().withAlpha (0.10f)); g.fillRoundedRectangle (r, 1.5f); return r; };
+    auto label = [&] (float x, const juce::String& name, const juce::String& value, juce::Colour valueColour)
+    {
+        g.setColour (triad::stitch::quiet (0.45f)); g.setFont (stitch::body (10.0f));
+        g.drawText (name, juce::Rectangle<float> (x - 16.0f, top - 20.0f, 32.0f, 14.0f), juce::Justification::centred, false);
+        g.setColour (valueColour); g.setFont (stitch::body (9.5f));
+        g.drawText (value, juce::Rectangle<float> (x - 18.0f, bottom + 8.0f, 36.0f, 14.0f), juce::Justification::centred, false);
+    };
+    const char* names[] { "In", "Out" };
+    const Meter* meters[] { &inputMeter, &outputMeter };
+    for (int i = 0; i < 2; ++i)
+    {
+        const float x = x0 + (float) i * 26.0f;
+        const auto bar = slot (x);
+        const auto& m = *meters[i];
+        if (m.level > 0.001f)
+        {
+            g.setGradientFill (juce::ColourGradient (triad::stitch::quiet (0.35f), 0.0f, bottom, triad::stitch::quiet (0.95f), 0.0f, yFor (1.0f), false));
+            g.fillRoundedRectangle (bar.withTop (yFor (juce::jmin (m.level, 1.0f))), 1.5f);
+            if (m.level > 1.0f) { g.setColour (red); g.fillRoundedRectangle (bar.withTop (yFor (m.level)).withBottom (yFor (1.0f)), 1.5f); }
+        }
+        if (m.hold > 0.001f) { g.setColour (m.hold > 1.0f ? red : triad::stitch::quiet (0.95f)); g.fillRect (x - 3.0f, yFor (m.hold) - 0.75f, 6.0f, 1.5f); }
+        label (x, names[i], m.hold < 1.0e-4f ? juce::String ("-inf") : juce::String (juce::Decibels::gainToDecibels (m.hold), 1), triad::stitch::quiet (0.45f));
+    }
+    // Latency: nothing lit at zero (safe to record through), amber, red above 10 ms; CPU: the share of each buffer.
+    const double ms = 1000.0 * latencySamples / latencyRate;
+    const auto latColour = latencySamples == 0 ? green : ms > 10.0 ? red : amber;
+    {
+        const float x = x0 + 56.0f;
+        const auto bar = slot (x);
+        if (latencySamples > 0)
+        {
+            const float f = std::sqrt ((float) juce::jmin (1.0, ms / 20.0));
+            g.setColour (latColour); g.fillRoundedRectangle (bar.withTop (bottom - (bottom - top) * juce::jmax (0.04f, f)), 1.5f);
+        }
+        label (x, "Lat", latencySamples == 0 ? juce::String ("0 ms") : triad::ui::formatMs (ms), latencySamples == 0 ? triad::stitch::quiet (0.45f) : latColour);
+    }
+    {
+        const float x = x0 + 84.0f;
+        const auto bar = slot (x);
+        const float load = juce::jlimit (0.0f, 1.0f, cpuShown);
+        if (load > 0.002f) { g.setColour (load < 0.5f ? triad::stitch::quiet (0.8f) : load < 0.8f ? amber : red); g.fillRoundedRectangle (bar.withTop (bottom - (bottom - top) * juce::jmax (0.02f, load)), 1.5f); }
+        label (x, "CPU", juce::String (juce::roundToInt (cpuShown * 100.0f)) + "%", triad::stitch::quiet (0.45f));
+    }
+}
 void CrossoverDisplay::paintMeters (juce::Graphics& g)
 {
+    if (triad::stitch::enabled()) { paintStitchMeters (g); return; }
     const auto plot = plotBounds();
     const float top = plot.getY() + 8.0f, bottom = plot.getBottom();
     const float x0 = (float) getWidth() - 18.0f - meterWidth + 12.0f;
@@ -822,6 +915,13 @@ void CrossoverDisplay::resized()
     addButton.setBounds (getWidth() - 96 - (int) meterWidth, 7, 78, 24);
     postButton.setBounds (addButton.getX() - 70, 7, 64, 24);
     preButton.setBounds (postButton.getX() - 64, 7, 58, 24);
+    if (triad::stitch::enabled())   // words, close together over the picture's right end
+    {
+        const auto plot = plotBounds();
+        addButton.setBounds ((int) plot.getRight() - 64, 4, 64, 26);
+        postButton.setBounds (addButton.getX() - 52, 4, 50, 26);
+        preButton.setBounds (postButton.getX() - 46, 4, 44, 26);
+    }
     {
         const int x0 = getWidth() - 18 - (int) meterWidth + 12;
         liveButton.setBounds (x0 + 50, 6, 52, 20);
@@ -836,7 +936,8 @@ void CrossoverDisplay::resized()
     for (size_t i = 0; i < handles.size() && i < cuts.size(); ++i)
     {
         const auto f = cuts[i];
-        handles[i]->setBounds (juce::roundToInt (xForFrequency (f)) - 12, juce::roundToInt (plot.getY()), 24, juce::roundToInt (plot.getHeight()) + 10);
+        const int half = triad::stitch::enabled() ? 20 : 12;   // Sound Stitch's fader cap is wider than the old dot
+        handles[i]->setBounds (juce::roundToInt (xForFrequency (f)) - half, juce::roundToInt (plot.getY()), 2 * half, juce::roundToInt (plot.getHeight()) + 10);
         handles[i]->setDescription ("Crossover " + juce::String ((int) i + 1) + ": " + formatHz (f) + ", slope "
                                     + triad::slopeText (host.getCrossoverSlope ((int) i))
                                     + ". Drag left or right; left/right arrows adjust (Shift: finer). Drag the upper dot, or up/down arrows, for the slope.");
@@ -922,13 +1023,29 @@ void CrossoverDisplay::paintStaticLayer (juce::Graphics& g)
     std::vector<float> xs { plot.getX() };
     for (auto c : cuts) xs.push_back (xForFrequency (c));
     xs.push_back (plot.getRight());
-    g.setColour (currentPalette.grid); g.fillRoundedRectangle (getLocalBounds().toFloat(), 7.0f);
-    g.setColour (currentPalette.softText); g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
-    g.drawText ("BAND CROSSOVERS", 18, 8, 175, 23, juce::Justification::centredLeft);
-    g.setFont (juce::FontOptions (11.0f)); g.setColour (currentPalette.faintText);
-    g.drawFittedText ("Drag a divider  /  Upper dot: slope  /  Double-click: add a band  /  Right-click: menu",
-                      juce::Rectangle<int> (200, 8, juce::jmax (40, getWidth() - 96 - (int) meterWidth - 134 - 8 - 200), 23),
-                      juce::Justification::centredRight, 1, 0.8f);
+    const bool stitchLook = triad::stitch::enabled();
+    std::optional<juce::Graphics::ScopedSaveState> clip;
+    if (stitchLook)
+    {
+        // Sound Stitch's look: no panel and no heading; the picture (spectrum, bands) in a dark box with round corners.
+        const auto box = pictureBox();
+        g.setColour (stitch::display());
+        g.fillRoundedRectangle (box, stitch::displayCorner);
+        clip.emplace (g);
+        juce::Path round;
+        round.addRoundedRectangle (box, stitch::displayCorner);
+        g.reduceClipRegion (round);
+    }
+    else
+    {
+        g.setColour (currentPalette.grid); g.fillRoundedRectangle (getLocalBounds().toFloat(), 7.0f);
+        g.setColour (currentPalette.softText); g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
+        g.drawText ("BAND CROSSOVERS", 18, 8, 175, 23, juce::Justification::centredLeft);
+        g.setFont (juce::FontOptions (11.0f)); g.setColour (currentPalette.faintText);
+        g.drawFittedText ("Drag a divider  /  Upper dot: slope  /  Double-click: add a band  /  Right-click: menu",
+                          juce::Rectangle<int> (200, 8, juce::jmax (40, getWidth() - 96 - (int) meterWidth - 134 - 8 - 200), 23),
+                          juce::Justification::centredRight, 1, 0.8f);
+    }
     paintBandCurves (g);
     for (int i = 0; i < count && i + 1 < (int) xs.size(); ++i)
     {
@@ -937,7 +1054,13 @@ void CrossoverDisplay::paintStaticLayer (juce::Graphics& g)
         g.setColour (colour.withAlpha (heard ? 0.8f : 0.5f));
         g.fillRect (xs[(size_t) i], plot.getBottom() - 2.0f, xs[(size_t) i + 1] - xs[(size_t) i], 3.0f);
         const auto width = xs[(size_t) i + 1] - xs[(size_t) i];
-        if (width > 26.0f)
+        if (width > 26.0f && stitchLook)
+        {
+            g.setColour (colour); g.setFont (stitch::body (12.5f, true));
+            g.drawText (width > 70.0f ? "Band " + juce::String (i + 1) : juce::String (i + 1),
+                        juce::Rectangle<float> (xs[(size_t) i] + 10.0f, plot.getY() + 6.0f, width - 14.0f, 20.0f), juce::Justification::centredLeft, false);
+        }
+        else if (width > 26.0f)
         {
             g.setColour (colour); g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
             g.drawText (width > 78.0f ? "BAND " + juce::String (i + 1) : juce::String (i + 1),
@@ -992,6 +1115,7 @@ void CrossoverDisplay::paintStaticLayer (juce::Graphics& g)
     for (int row = 1; row <= 3; ++row)
         g.drawHorizontalLine (juce::roundToInt (plot.getY() + plot.getHeight() * (float) row / 4.0f), plot.getX(), plot.getRight());
     g.setFont (juce::FontOptions (10.0f)); g.setColour (currentPalette.faintText);
+    if (stitchLook) { clip.reset(); g.setFont (stitch::body (10.0f)); g.setColour (triad::stitch::quiet (0.38f)); }
     for (float f : { 100.0f, 1000.0f, 10000.0f })
         if (f < host.nyquistFrequency() * 0.8f)
             g.drawText (formatHz (f), juce::Rectangle<float> (xForFrequency (f) - 35, plot.getBottom() + laneHeight() + 12.0f, 70, 16), juce::Justification::centred);
@@ -1098,7 +1222,14 @@ void CrossoverDisplay::paint (juce::Graphics& g)
         }
     }
     const auto pills = pillRects();
-    for (size_t i = 0; i < cuts.size() && i < pills.size(); ++i)
+    for (size_t i = 0; i < cuts.size() && i < pills.size() && triad::stitch::enabled(); ++i)
+    {
+        // The frequency as a word (no box): white, in the band's colour while its divider is held.
+        g.setColour (activeHandle == (int) i ? bandColour ((int) i) : triad::stitch::quiet (0.92f));
+        g.setFont (stitch::body (12.5f, true));
+        g.drawText (formatHz (cuts[i]), pills[i], juce::Justification::centred, false);
+    }
+    for (size_t i = 0; i < cuts.size() && i < pills.size() && ! triad::stitch::enabled(); ++i)
     {
         g.setColour (currentPalette.pill.withAlpha (0.94f)); g.fillRoundedRectangle (pills[i], 4.0f);
         g.setColour (activeHandle == (int) i ? bandColour ((int) i) : currentPalette.text);
@@ -1156,9 +1287,17 @@ void CrossoverDisplay::Handle::paint (juce::Graphics& g)
         }
         if (from < to) g.drawDashedLine (juce::Line<float> (centre, from, centre, to), dash, 2, highlighted ? 2.0f : 1.5f);
     }
-    g.setColour (currentPalette.grid); g.fillEllipse (centre - 8, bottom - 8, 16, 16);
-    g.setColour (highlighted ? colour : currentPalette.text);
-    g.fillEllipse (centre - 5.5f, bottom - 5.5f, 11, 11);
+    if (triad::stitch::enabled())
+    {
+        // Sound Stitch's fader cap on the band line: it grows a little under the mouse.
+        stitch::drawFaderCap (g, { centre, bottom }, 0.72f, highlighted ? 1.0f : 0.0f);
+    }
+    else
+    {
+        g.setColour (currentPalette.grid); g.fillEllipse (centre - 8, bottom - 8, 16, 16);
+        g.setColour (highlighted ? colour : currentPalette.text);
+        g.fillEllipse (centre - 5.5f, bottom - 5.5f, 11, 11);
+    }
 
     if (hasKeyboardFocus (false)) g.drawEllipse (centre - 9, bottom - 9, 18, 18, 1.0f);
     // The slope dot: a ring, up for soft, down for hard.

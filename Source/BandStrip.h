@@ -44,9 +44,10 @@ public:
     void animate (double dt = 1.0 / 60.0);   // every frame: the LFO dot riding round the knob (glides between audio blocks)
     juce::String latencyText (int samples) const;
     juce::Slider knob;
-    juce::Rectangle<int> ledArea() const { return { getWidth() - 20, 0, 18, getHeight() }; }
-    juce::Rectangle<int> arrowArea() const { return { 0, 0, 20, getHeight() }; }
-    juce::Rectangle<int> lfoArea() const { return { knob.getX() - 24, 0, 22, getHeight() }; }
+    // Sound Stitch's look: the on / off dot on the left, the grip (menu) on the right, the LFO wave before the mix value.
+    juce::Rectangle<int> ledArea() const { return { 2, 0, 28, getHeight() }; }
+    juce::Rectangle<int> arrowArea() const { return { getWidth() - 22, 0, 22, getHeight() }; }
+    juce::Rectangle<int> lfoArea() const { return { knob.getX() - 38 - 22, 0, 22, getHeight() }; }
 private:
     TriadProcessor& processor;
     StripHost& host;
@@ -55,6 +56,16 @@ private:
     TriadProcessor::SlotInfo info;
     float shownMix = -1.0f;   // where the dot is drawn (follows info.liveMix smoothly)
     bool hover = false, first = true, lifted = false;
+    // The knob is drawn by the row (Sound Stitch's knob has a soft light round it, wider than the knob): the row
+    // redraws when the mouse comes onto the knob, leaves it or turns it.
+    struct KnobWatch final : public juce::MouseListener
+    {
+        explicit KnobWatch (SlotRow& r) : row (r) {}
+        void mouseEnter (const juce::MouseEvent&) override { row.repaint(); }
+        void mouseExit (const juce::MouseEvent&) override { row.repaint(); }
+        void mouseUp (const juce::MouseEvent&) override { row.repaint(); }
+        SlotRow& row;
+    } knobWatch { *this };
 };
 
 // The "+" under the last slot: adds a slot and picks its effect in one go.
@@ -107,6 +118,7 @@ public:
     bool isPost() const noexcept { return band == TriadProcessor::postBand; }   // the POST chain's strip
     bool isExtra() const noexcept { return isPre() || isPost(); }
     static constexpr int preferredHeight = 352;   // header, six slot rows before scrolling, volume and band mix
+    static inline int stitchVariant = 0;           // (mock-ups) the footer: 0 = A, the band mix a large knob; 1 = B, compact
     static constexpr int headerHeight = 58;
 private:
     void rebuildRows (int count);
@@ -122,7 +134,9 @@ private:
     juce::Component slotHolder;
     std::vector<std::unique_ptr<SlotRow>> rows;
     AddSlotButton addButton;
-    juce::Slider mix, volume;
+    std::unique_ptr<juce::Slider> mixOwner, volumeOwner;   // Sound Stitch's knob (the band mix) and fader (the volume)
+    juce::Slider& mix;
+    juce::Slider& volume;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> mixAttachment, volumeAttachment;
     juce::TextButton muteButton { "MUTE" }, soloButton { "SOLO" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> muteAttachment, soloAttachment;

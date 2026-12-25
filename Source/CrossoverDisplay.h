@@ -126,6 +126,9 @@ public:
     void setPreState (bool shown, int effects) { setChainState (preButton, "PRE", shown, effects); }
     void setPostState (bool shown, int effects) { setChainState (postButton, "POST", shown, effects); }
     juce::Button& getPreButton() noexcept { return preButton; }
+    // Sound Stitch's look (Triad's window, 25 Dec 2026): the buttons as words, no panel, the picture in a dark box.
+    void applyStitchLook();
+    juce::Rectangle<float> pictureBox() const;   // (Sound Stitch's look) the dark box round the spectrum and the bands
     juce::Button& getPostButton() noexcept { return postButton; }
     juce::Rectangle<float> slopeReadoutBounds (int index) const;
     int getActiveSlope() const noexcept { return activeSlope; }
@@ -180,6 +183,7 @@ private:
     juce::ColourGradient litGradient (int band, const std::vector<float>& at, juce::Colour, float alpha) const;
     juce::Rectangle<float> readoutBoundsFor (int index, const std::vector<juce::Rectangle<float>>& taken) const;
     std::vector<juce::Rectangle<float>> pillRects() const;
+    void paintStitchMeters (juce::Graphics&);
     void paintMeters (juce::Graphics&);
     void paintBandCurves (juce::Graphics&);
     void paintSlopeReadouts (juce::Graphics&);
