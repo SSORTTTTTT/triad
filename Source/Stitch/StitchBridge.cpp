@@ -1,5 +1,6 @@
 // Compiled with SoundStitch/Source on the include path (CMakeLists.txt): Sound Stitch's own widgets and drawing, unchanged.
 #include "Ui.h"
+#include "Hints.h"
 #include "NightIcons.h"
 #include "StitchBridge.h"
 
@@ -44,6 +45,7 @@ void styleKnob (juce::Slider& s, const KnobStyle& st)
     }
 }
 void setKnobCaret (juce::Slider& s, std::function<void()> f) { if (auto* k = dynamic_cast<ArcKnob*> (&s)) k->onCaret = std::move (f); }
+void setKnobLit (juce::Slider& s, bool on) { if (auto* k = dynamic_cast<ArcKnob*> (&s)) k->hover.to (on ? 1.0f : 0.0f); }
 void setKnobHoverForTests (juce::Slider& s, float v) { if (auto* k = dynamic_cast<ArcKnob*> (&s)) { k->hover.jump (v); k->repaint(); } }
 
 void setSoundColoursForTests (juce::Colour a, juce::Colour b, juce::Colour c) { init(); soundColours().a = a; soundColours().b = b; soundColours().c = c; }
@@ -91,12 +93,171 @@ std::unique_ptr<juce::Component> makePresetBar (std::function<void (int)> onStep
     bar->onName = std::move (onName);
     return bar;
 }
-void setPresetBar (juce::Component& c, const juce::String& name, int count, int index)
+void setPresetBar (juce::Component& c, const juce::String& name, int index)
 {
-    if (auto* b = dynamic_cast<NightPresetBar*> (&c))
+    if (auto* b = dynamic_cast<NightPresetBar*> (&c)) { b->count = 5; b->show (name, index % 5); }   // (five dots, round and round, as in Sound Stitch)
+}
+
+std::unique_ptr<juce::Button> makeUndo (bool redo)
+{
+    init();
+    auto b = std::make_unique<NightButton> (redo ? "Redo" : "Undo", redo ? nightui::redo : nightui::undo);
+    b->showWord = false;
+    b->setMouseCursor (juce::MouseCursor::PointingHandCursor);
+    return b;
+}
+void drawSign (juce::Graphics& g, juce::Rectangle<float> r, bool redo, bool lit, float alpha)
+{
+    init();
+    nightui::drawSign (g, r.getCentre(), true, redo ? 1 : -1, juce::jmin (r.getWidth(), r.getHeight() * 1.2f) / 27.0f, lit ? 1.0f : 0.0f, 0.0, -1.0, alpha);
+}
+void drawStepWord (juce::Graphics& g, juce::Point<float> c, const juce::String& word, float size, int dir, float hover, double tHover, double tClick)
+{
+    init();
+    nightui::drawStepWord (g, c, word, ss::ui::body (size, true), dir, hover, juce::jmax (0.0, tHover), tClick);
+}
+
+// ---- Hints ----
+static const juce::Identifier surfaceId ("stitchSurface");
+void setHint (juce::Component& c, const juce::String& word, const juce::String& keys)
+{
+    if (hintOf (c) != word || word.isEmpty()) { ss::ui::setHint (c, word, keys); if (auto* t = dynamic_cast<juce::SettableTooltipClient*> (&c)) t->setTooltip (word); }   // (the tooltip: for screen readers)
+}
+juce::String hintOf (juce::Component& c)
+{
+    if (const auto own = c.getProperties()["ssHint"].toString(); own.isNotEmpty()) return own;
+    auto* t = dynamic_cast<juce::TooltipClient*> (&c); return t != nullptr ? inFewWords (t->getTooltip()) : juce::String();
+}
+void setSurface (juce::Component& c, juce::Colour colour)
+{
+    c.getProperties().set (surfaceId, (int) colour.getARGB());
+    // A value typed into one of Sound Stitch's knobs or faders lies on the page's black: here on this one.
+    struct Follow final : juce::ComponentListener
     {
-        if (b->name != name || b->count != count || b->index != index) { b->name = name; b->count = count; b->index = index; b->repaint(); }
+        void componentChildrenChanged (juce::Component& c) override
+        {
+            for (auto* k : c.getChildren()) if (auto* t = dynamic_cast<juce::TextEditor*> (k)) t->setColour (juce::TextEditor::backgroundColourId, surfaceOf (&c));
+        }
+    };
+    static Follow follow;
+    if (dynamic_cast<ArcKnob*> (&c) != nullptr || dynamic_cast<Fader*> (&c) != nullptr) { c.removeComponentListener (&follow); c.addComponentListener (&follow); }
+}
+juce::Colour surfaceOf (const juce::Component* c)
+{
+    for (; c != nullptr; c = c->getParentComponent()) if (const auto* v = c->getProperties().getVarPointer (surfaceId)) return juce::Colour ((juce::uint32) (int) *v);
+    return page();
+}
+namespace
+{
+// Sound Stitch's own hints do everything but the painting (they are there, unseen); painted here, they lie on the black of
+// what the mouse is on instead of always the page's.
+class HintLayer final : public Hints, private juce::Timer
+{
+public:
+    explicit HintLayer (juce::Component& window)
+    {
+        setInterceptsMouseClicks (false, false); setAlwaysOnTop (true); words.setAlpha (0.0f);
+        window.addAndMakeVisible (words); window.addAndMakeVisible (*this);
     }
+    void resized() override { words.setBounds (getBounds()); }
+    void moved() override { words.setBounds (getBounds()); }
+    void look (juce::Component* under, double dt) override { forced = under; words.look (under, dt); }
+    juce::String shown() const override { return words.shown(); }
+    float strength() const override { return words.strength(); }
+    void paint (juce::Graphics& g) override
+    {
+        if (words.strength() <= 0.0f || measuring) { fresh = fresh || ! measuring; return; }
+        if (fresh || words.shown() != word) { word = words.shown(); on = forced != nullptr ? forced.getComponent() : juce::Desktop::getInstance().getMainMouseSource().getComponentUnderMouse(); behind = surfaceOf (on); while (on != nullptr && hintOf (*on) != word) on = on->getParentComponent(); fresh = ! place(); if (! fresh) startTimerHz (60); }
+        juce::Graphics::ScopedSaveState keep (g); g.setOrigin (shift); draw (g);
+    }
+private:
+    void draw (juce::Graphics& g) { auto& ground = nightColours()[NightColours::background]; const auto was = ground; ground = behind; words.paint (g); ground = was; }
+    void timerCallback() override   // (moved away from where Sound Stitch's own would be: painted again while it comes and goes)
+    {
+        if (! juce::approximatelyEqual (words.strength(), painted)) { painted = words.strength(); repaint (spot.expanded (4)); }
+        if (painted <= 0.0f) stopTimer();
+    }
+    // Under a knob, not on its value; and a few pixels to a side where its black covers no other word, or at least cuts none
+    // in half. False: nothing to be seen of it yet.
+    bool place()
+    {
+        shift = {}; juce::Rectangle<int> box;
+        {
+            juce::Image im (juce::Image::ARGB, getWidth(), getHeight(), true); { juce::Graphics g (im); draw (g); }
+            const juce::Image::BitmapData d (im, juce::Image::BitmapData::readOnly); int x0 = im.getWidth(), y0 = im.getHeight(), x1 = -1, y1 = -1;
+            for (int y = 0; y < d.height; ++y) for (int x = 0; x < d.width; ++x) if (reinterpret_cast<const juce::PixelARGB*> (d.getPixelPointer (x, y))->getAlpha() > 0) { x0 = juce::jmin (x0, x); x1 = juce::jmax (x1, x); y0 = juce::jmin (y0, y); y1 = juce::jmax (y1, y); }
+            if (x1 < 0) return false;
+            box = { x0, y0, x1 - x0 + 1, y1 - y0 + 1 };
+        }
+        constexpr int side = 40, up = 5, down = 28; auto* window = getParentComponent(); juce::Point<int> base;
+        if (dynamic_cast<juce::Slider*> (on.getComponent()) != nullptr && on->getHeight() > 96)
+        {
+            const auto knob = getLocalArea (on, on->getLocalBounds());
+            const auto under = box.withPosition (juce::jlimit (4, juce::jmax (4, getWidth() - box.getWidth() - 4), knob.getCentreX() - box.getWidth() / 2), knob.getBottom() + 2 + box.getHeight() < getHeight() ? knob.getBottom() - 24 : knob.getY() - box.getHeight() - 2);
+            base = under.getPosition() - box.getPosition(); box = under;
+        }
+        shift = base; spot = box;
+        const auto area = (box + getPosition()).expanded (side + 2, down + 2).getIntersection (window->getLocalBounds());
+        const juce::ScopedValueSetter<bool> busy (measuring, true);
+        const auto under = window->createComponentSnapshot (area, true, 1.0f); if (! under.isValid()) return true;
+        const int w = under.getWidth(), h = under.getHeight(); std::vector<float> bright ((size_t) (w * h));
+        { const juce::Image::BitmapData d (under, juce::Image::BitmapData::readOnly); for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) bright[(size_t) (y * w + x)] = d.getPixelColour (x, y).getPerceivedBrightness(); }
+        const auto at = [&] (int x, int y) { return bright[(size_t) (juce::jlimit (0, h - 1, y) * w + juce::jlimit (0, w - 1, x))]; };
+        box = box + getPosition() - area.getPosition(); const bool below = box.getCentreY() + area.getY() < window->getHeight() - 40;
+        // How much there is to be seen in a part of it: what changes from pixel to pixel is a letter or a line (a smooth picture is not).
+        std::vector<float> ink ((size_t) ((w + 1) * (h + 1)), 0.0f);
+        for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) ink[(size_t) ((y + 1) * (w + 1) + x + 1)] = juce::jmax (0.0f, std::abs (at (x + 1, y) - at (x, y)) - 0.03f) + ink[(size_t) (y * (w + 1) + x + 1)] + ink[(size_t) ((y + 1) * (w + 1) + x)] - ink[(size_t) (y * (w + 1) + x)];
+        const auto inside = [&] (juce::Rectangle<int> r) { const auto v = [&] (int x, int y) { return ink[(size_t) (y * (w + 1) + x)]; }; return v (r.getRight(), r.getBottom()) - v (r.getX(), r.getBottom()) - v (r.getRight(), r.getY()) + v (r.getX(), r.getY()); };
+        float best = 1.0e9f;
+        for (int dy = below ? -up : -down; dy <= (below ? down : up); ++dy)
+            for (int dx = -side; dx <= side; dx += 2)
+            {
+                const auto b = box.translated (dx, dy); if (! juce::Rectangle<int> (w, h).contains (b)) continue;
+                float cut = 0.03f * inside (b);
+                for (int x = b.getX(); x < b.getRight(); ++x) for (const int y : { b.getY(), b.getBottom() - 1 }) cut += juce::jmax (0.0f, std::abs (at (x + 1, y) - at (x, y)) - 0.03f);
+                for (int y = b.getY(); y < b.getBottom(); ++y) for (const int x : { b.getX(), b.getRight() - 1 }) cut += juce::jmax (0.0f, std::abs (at (x, y + 1) - at (x, y)) - 0.03f);
+                cut += 0.004f * (float) (std::abs (dx) + std::abs (dy));   // (as near to its place as it can)
+                if (cut < best) { best = cut; shift = base + juce::Point<int> (dx, dy); spot = b + area.getPosition() - getPosition(); }
+            }
+        return true;
+    }
+    juce::Point<int> shift; juce::Rectangle<int> spot; juce::Component::SafePointer<juce::Component> on; bool measuring = false; float painted = 0.0f;
+    ss::ui::Hints words; juce::Component::SafePointer<juce::Component> forced; juce::String word; juce::Colour behind; bool fresh = true;
+};
+}
+std::unique_ptr<Hints> makeHints (juce::Component& window) { init(); return std::make_unique<HintLayer> (window); }
+
+// ---- Typing ----
+void typeLook (juce::TextEditor& t, juce::Colour colour, juce::Justification j, juce::Colour behind) { init(); ss::ui::typeLook (t, colour, j, behind.isTransparent() ? surfaceOf (&t) : behind); }
+void TypeBox::open (juce::Component& parent, juce::Rectangle<int> area, const juce::String& now, juce::Colour colour, juce::Justification j, std::function<void (const juce::String&)> done)
+{
+    close();
+    struct Box final : juce::TextEditor   // round corners, as the hints'
+    {
+        struct Look final : juce::LookAndFeel_V4
+        {
+            void fillTextEditorBackground (juce::Graphics& g, int w, int h, juce::TextEditor& t) override { g.setColour (t.findColour (juce::TextEditor::backgroundColourId)); g.fillRoundedRectangle (0.0f, 0.0f, (float) w, (float) h, 6.0f); }
+            void drawTextEditorOutline (juce::Graphics&, int, int, juce::TextEditor&) override {}
+        } look;
+        Box() { setLookAndFeel (&look); }
+        ~Box() override { setLookAndFeel (nullptr); }
+        void colourChanged() override { juce::TextEditor::colourChanged(); setOpaque (false); }
+    };
+    editor = std::make_unique<Box>(); onDone = std::move (done); typing = true;
+    parent.addAndMakeVisible (*editor); editor->setBounds (area); editor->toFront (false);
+    typeLook (*editor, colour, j, surfaceOf (&parent));
+    editor->setText (now, false);
+    editor->onReturnKey = [this] { finish (true); }; editor->onEscapeKey = [this] { finish (false); }; editor->onFocusLost = [this] { finish (true); };
+    if (parent.isShowing()) editor->grabKeyboardFocus();
+    editor->setCaretPosition (0); editor->setHighlightedRegion ({ 0, now.length() });   // all of it, the caret after it
+}
+void TypeBox::close() { typing = false; if (editor != nullptr) editor->setVisible (false); }
+void TypeBox::finish (bool use)
+{
+    // (the box itself goes the next time one opens: it is calling this)
+    if (! typing) return;
+    const auto text = editor->getText().trim(); auto done = std::move (onDone); close();
+    if (use && text.isNotEmpty() && done) done (text);
 }
 
 std::unique_ptr<juce::LookAndFeel_V4> makeMenuLook()

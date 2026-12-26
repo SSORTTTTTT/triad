@@ -3,6 +3,7 @@
 #include "ShapePanel.h"
 #include "Theme.h"
 #include "TriadIdentity.h"
+#include "ViewPanel.h"
 #if ! TRIAD_TIME_PLUGIN
  #include "Stitch/StitchFx.h"
 #endif
@@ -209,6 +210,12 @@ TriadTime::TriadTime()
     for (int e = 0; e < 2; ++e)
         for (int s = 0; s < numSlots; ++s) shapes[(size_t) e][(size_t) s] = slotPreset (e, s);
     for (auto& p : playing) p.reserve (2048);
+    // As the settings want a new one (its parameters' own defaults stay 1 bar, so old songs read as they did).
+    const juce::SharedResourcePointer<TriadSettings> settings;
+    const auto start = settings->getTimeStart();
+    if (isTimeLength (start.length)) if (const int c = lengthChoice (start.length); c >= 0) { *timeLength = c; *volumeLength = c; }
+    if (start.grid == 4 || start.grid == 8 || start.grid == 16 || start.grid == 32 || start.grid == 64) gridDivision = start.grid; else gridDivision = 16;
+    gridTriplet = start.triplet;
 }
 TriadTime::~TriadTime() { cancelPendingUpdate(); }
 void TriadTime::setVolumeFirst (bool first)
@@ -251,6 +258,7 @@ void TriadTime::prepareToPlay (double sampleRate, int)
     incoming.setSize (2, 0);
     incomingState.store (0);
     historySize = historyNeeded();
+    trace.setRate (sampleRate);
     history.setSize (2, historySize, false, true, false);
     history.clear();
     historyCapacity.store (historySize);
@@ -576,6 +584,8 @@ void TriadTime::getStateInformation (juce::MemoryBlock& data)
     for (auto* p : getParameters())
         if (auto* withId = dynamic_cast<juce::AudioProcessorParameterWithID*> (p))
             root.setAttribute (withId->getParameterID(), (double) withId->getValue());
+    root.setAttribute ("grid", gridDivision.load());
+    root.setAttribute ("gridTriplet", gridTriplet.load());
     for (int e = 0; e < 2; ++e)
         for (int s = 0; s < numSlots; ++s)
             if (auto x = mod::toXml (getShape (e, s), e == timeEnvelope ? "Time" : "Volume"))
@@ -591,8 +601,9 @@ void TriadTime::setStateInformation (const void* data, int size)
     if (xml == nullptr || ! xml->hasTagName ("TriadTime")) return;
     for (auto* p : getParameters())
         if (auto* withId = dynamic_cast<juce::AudioProcessorParameterWithID*> (p))
-            if (xml->hasAttribute (withId->getParameterID()))
-                p->setValueNotifyingHost ((float) xml->getDoubleAttribute (withId->getParameterID()));
+            p->setValueNotifyingHost (xml->hasAttribute (withId->getParameterID()) ? (float) xml->getDoubleAttribute (withId->getParameterID()) : p->getDefaultValue());
+    gridDivision = juce::jlimit (4, 64, xml->getIntAttribute ("grid", 64));   // (saved before 0.25.0: the window always opened at 1/64)
+    gridTriplet = xml->getBoolAttribute ("gridTriplet", false);
     // Saved before the order could be swapped (0.17.0): TIME plays first, as it always did.
     if (! xml->hasAttribute ("volumeFirst") && volumeFirst != nullptr) volumeFirst->setValueNotifyingHost (0.0f);
     for (int e = 0; e < 2; ++e)
@@ -652,6 +663,7 @@ struct EnvelopeHost final : ShapeHost
     // Behind the grid (0.15.0, the gear's BEHIND THE GRID): the sound coming in, across the pattern (the waveform), or
     // its spectrum, as Triad's (the whole range lit in the envelope's colour).
     bool hasBackdrop() const override { return backdrop != TriadSettings::Backdrop::off; }
+    bool backdropFollowsPlayhead() const override { return backdrop == TriadSettings::Backdrop::waveform; }
     void paintBackdrop (juce::Graphics& g, juce::Rectangle<float> plot) override
     {
         if (backdrop == TriadSettings::Backdrop::spectrum)
@@ -685,7 +697,7 @@ struct EnvelopeHost final : ShapeHost
 class PatternHeart final : public juce::Button
 {
 public:
-    PatternHeart() : juce::Button ("patternHeart") { setTooltip ("Add the pattern playing (as it is drawn now) to FAVORITES, or take it out"); }
+    PatternHeart() : juce::Button ("patternHeart") { stitch::setHint (*this, "A favorite"); }
     bool favourite = false;
     void paintButton (juce::Graphics& g, bool over, bool down) override
     {
@@ -699,32 +711,37 @@ public:
     }
 };
 
-// MIX AND SMOOTHING (0.16.1, Thomas's layout): five small value boxes in the toolbar, right of SAVE.
-class MixBoxes final : public juce::Component
+class MixPanel final : public juce::Component
 {
 public:
-    void setKnobs (std::initializer_list<juce::Slider*> list)
+    // 0.25.0 (Thomas: "we don't need to see this the whole time"): Time, Volume, Smooth, Attack and Release in a drawer, as
+    // the faders of Generate.
+    static constexpr int preferredHeight = 194;
+    void setFaders (std::vector<std::pair<juce::String, juce::Slider*>> list)
     {
-        knobs = list;
-        for (auto* k : knobs) addAndMakeVisible (*k);
+        rows = std::move (list);
+        for (auto& r : rows) { addAndMakeVisible (*r.second); r.second->onValueChange = [this] { repaint(); }; }
     }
+    void resized() override { for (int i = 0; i < (int) rows.size(); ++i) rows[(size_t) i].second->setBounds (row (i).withTrimmedLeft (62).withTrimmedRight (54)); }
     void paint (juce::Graphics& g) override
     {
-        if (triad::stitch::enabled()) return;   // Sound Stitch's look: no box, no heading (each says its own name)
-        g.setColour (currentPalette.grid.interpolatedWith (currentPalette.panel, 0.5f));
-        g.fillRoundedRectangle (getLocalBounds().toFloat(), 8.0f);
-        g.setColour (accent);
-        g.setFont (juce::FontOptions (9.0f, juce::Font::bold).withKerningFactor (0.06f));
-        g.drawText ("MIX AND SMOOTHING", getLocalBounds().reduced (8, 3).removeFromTop (11), juce::Justification::centredLeft);
-    }
-    void resized() override
-    {
-        auto r = getLocalBounds().reduced (6, 4).withTrimmedTop (triad::stitch::enabled() ? 2 : 12);
-        const int n = juce::jmax (1, (int) knobs.size()), gap = 4, w = (r.getWidth() - gap * (n - 1)) / n;
-        for (auto* k : knobs) { k->setBounds (r.removeFromLeft (w)); r.removeFromLeft (gap); }
+        g.setFont (stitch::body (12.0f));
+        for (int i = 0; i < (int) rows.size(); ++i)
+        {
+            auto line = row (i);
+            const auto& s = *rows[(size_t) i].second;
+            g.setColour (triad::stitch::quiet (0.5f));
+            g.drawText (rows[(size_t) i].first, line.removeFromLeft (60), juce::Justification::centredLeft, false);
+            const double v = s.getValue();
+            const bool ms = s.getProperties()["triadUnit"].toString() == "ms";
+            g.setColour (triad::stitch::quiet (0.95f));
+            g.drawText (ms ? juce::String (v, v < 9.95 ? 1 : 0) + " ms" : juce::String (juce::roundToInt (v)) + "%", line.removeFromRight (52), juce::Justification::centredRight, false);
+        }
     }
 private:
-    std::vector<juce::Slider*> knobs;
+    // (the two mixes, a little room, then the three times)
+    juce::Rectangle<int> row (int i) const { return getLocalBounds().reduced (10, 0).withHeight (28).withY ((getHeight() - 5 * 30 - 14) / 2 + i * 30 + (i > 1 ? 14 : 0)); }
+    std::vector<std::pair<juce::String, juce::Slider*>> rows;
 };
 
 class TriadTimeEditor final : public juce::AudioProcessorEditor, private juce::Timer
@@ -744,25 +761,30 @@ public:
             tab->getProperties().set ("stitchFontSize", 16.0);
             addAndMakeVisible (*tab);
         }
-        timeTab.setTooltip ("TIME: how far back Triad Time plays (top = live). Steps repeat, slopes down slow down or reverse.");
-        volumeTab.setTooltip ("VOLUME: the gate (top = 100%, bottom = silence).");
+        stitch::setHint (timeTab, "How far back it plays", "drag: which comes first");
+        stitch::setHint (volumeTab, "How loud it is", "drag: which comes first");
         timeTab.onClick = [this] { showEnvelope (TriadTime::timeEnvelope); };
         volumeTab.onClick = [this] { showEnvelope (TriadTime::volumeEnvelope); };
         // Drag one tab past the other to swap the order the sound goes through them (0.17.0): left first.
-        for (auto* tab : { &timeTab, &volumeTab })
-        {
-            tab->addMouseListener (this, false);
-            tab->setTooltip (tab->getTooltip() + " Drag it past the other tab to swap their order (the sound goes through the left one first).");
-        }
+        for (auto* tab : { &timeTab, &volumeTab }) tab->addMouseListener (this, false);
         shownVolumeFirst = processor.isVolumeFirst();
         // The 12 patterns of each envelope (the DAW can switch them: "TIME pattern", "VOLUME pattern"): one small button.
-        patternButton.setTooltip ("Pattern: which of the 12 patterns plays (your DAW can switch them with automation)");
+        stitch::setHint (patternButton, "Which of 12, right-click to type");
+        patternButton.onType = [this]
+        {
+            patternTyping.open (*this, patternButton.getBounds().withSizeKeepingCentre (60, 24), juce::String (processor.getSlot (envelope) + 1), envelope == TriadTime::timeEnvelope ? timeColour : volumeColour, juce::Justification::centred, [this] (const juce::String& text)
+            {
+                double n = 0.0;
+                if (! triad::stitch::typedNumber (text, n) || n < 1.0 || n > (double) TriadTime::numSlots) return;
+                processor.setSlot (envelope, (int) n - 1); refreshSlots(); shapes.setHost (&hostFor (envelope));
+            });
+        };
         patternButton.onClick = [this] { showPatternMenu(); };
         addAndMakeVisible (patternButton);
         patternHeart.onClick = [this] { togglePatternFavourite (processor.getSlot (envelope)); };
         addAndMakeVisible (patternHeart);
         shapes.onChange = [this] { refreshSlots(); };
-        shapes.getEditor().gridDivision = 64;   // ShaperBox's grid: 64 columns and 16 rows for a 1-bar pattern
+        takeGrid();
         shapes.setLayout (ShapePanel::Layout::browser);   // 0.16.1: Thomas's layout (presets in a browser under the grid)
         addAndMakeVisible (shapes);
         addAndMakeVisible (shapes.getBrowser());
@@ -774,42 +796,48 @@ public:
             addChildComponent (drawer);
             addAndMakeVisible (drawer.getButton());
         }
-        struct KnobSetup { juce::Slider* knob; juce::RangedAudioParameter* parameter; juce::Colour colour; bool ms; const char* tip; };
-        for (const auto& k : { KnobSetup { &timeMixKnob, processor.timeMix, timeColour, false, "Time mix: 0% = the dry sound, 100% = what the TIME envelope plays" },
-                               KnobSetup { &volumeMixKnob, processor.volumeMix, volumeColour, false, "Volume mix: how much of the VOLUME gate is applied" },
+        struct KnobSetup { triad::stitch::ValueSlider* knob; juce::RangedAudioParameter* parameter; juce::Colour colour; bool ms; const char* tip; };
+        for (const auto& k : { KnobSetup { &timeMixKnob, processor.timeMix, timeColour, false, "How much of Time" },
+                               KnobSetup { &volumeMixKnob, processor.volumeMix, volumeColour, false, "How much of Volume" },
                                KnobSetup { &smoothingKnob, processor.smoothing, timeColour, true,
-                                           "Smoothing (0-50 ms): a crossfade at every jump in time, so repeats and returns to live do not click" },
-                               KnobSetup { &attackKnob, processor.attack, volumeColour, true, "Attack (0-500 ms): how fast the gate opens" },
-                               KnobSetup { &releaseKnob, processor.release, volumeColour, true, "Release (0-1000 ms): how fast the gate closes" } })
+                                           "No clicks at the jumps" },
+                               KnobSetup { &attackKnob, processor.attack, volumeColour, true, "How fast it opens" },
+                               KnobSetup { &releaseKnob, processor.release, volumeColour, true, "How fast it closes" } })
         {
-            k.knob->setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+            k.knob->setSliderStyle (juce::Slider::LinearHorizontal);
             k.knob->setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
-            k.knob->setColour (juce::Slider::rotarySliderFillColourId, k.colour);
+            k.knob->setColour (juce::Slider::trackColourId, k.colour);
             if (k.ms) k.knob->getProperties().set ("triadUnit", "ms");
-            k.knob->setTooltip (k.tip);
+            stitch::setHint (*k.knob, k.tip);
+            k.knob->typeArea = [knob = k.knob] { return knob->getBounds().withX (knob->getRight()).withWidth (56).withSizeKeepingCentre (56, 22); };   // over its value
             attachments.push_back (std::make_unique<juce::SliderParameterAttachment> (*k.parameter, *k.knob));
         }
-        timeMixKnob.getProperties().set ("triadLabel", "TIME");
-        volumeMixKnob.getProperties().set ("triadLabel", "VOLUME");
-        smoothingKnob.getProperties().set ("triadLabel", "SMOOTH");
-        attackKnob.getProperties().set ("triadLabel", "ATTACK");
-        releaseKnob.getProperties().set ("triadLabel", "RELEASE");
-        for (auto* k : { &timeMixKnob, &volumeMixKnob, &smoothingKnob, &attackKnob, &releaseKnob }) k->setMouseDragSensitivity (160);
-        mixBoxes.setKnobs ({ &timeMixKnob, &volumeMixKnob, &smoothingKnob, &attackKnob, &releaseKnob });
-        shapes.setToolbarExtra (&mixBoxes, 310);
+        mixPanel.setFaders ({ { "Time", &timeMixKnob }, { "Volume", &volumeMixKnob }, { "Smooth", &smoothingKnob }, { "Attack", &attackKnob }, { "Release", &releaseKnob } });
+        mixDrawer.setIcon (GenerateDrawer::Icon::mix, "Time and Volume");
+        mixDrawer.setContent (mixPanel);
+        addChildComponent (mixDrawer);
+        addAndMakeVisible (mixDrawer.getButton());
+        mixDrawer.onOpen = [this] { drawer.setOpen (false); };
+        drawer.onOpen = [this] { mixDrawer.setOpen (false); };
+        shapes.setOneRow (true, 110);
         gearButton.onClick = [this] { showGearMenu(); };
         addAndMakeVisible (gearButton);
         addChildComponent (themePanel);
+        ViewPanel::apply (*settings);
+        view.onChange = [this] { shapes.getEditor().repaint(); };
+        addChildComponent (view);
         applyLabelMode (settings->getPitchLabels());
         applyBackdrop();
         showEnvelope (TriadTime::timeEnvelope);
+        hints = stitch::makeHints (*this);
         // The grid spans the whole window at ShaperBox's proportions (1 bar across is 3.48 x 1 bar down), so a line drawn at
         // ShaperBox's angle bends the pitch as much (a cut from 0 to -1/16 over 1/8 = an octave down).
-        setSize (1100, windowHeightFor (1100));
+        setSize (windowWidth, windowHeight);
         startTimerHz (15);
     }
     ~TriadTimeEditor() override
     {
+        syncGrid();
         processor.setTracedEnvelope (-1);
         processor.getSpectrumTap().active.store (false);
         setLookAndFeel (nullptr);
@@ -831,8 +859,6 @@ public:
             tab->setColour (juce::TextButton::textColourOnId, inkColour);
             tab->setColour (juce::TextButton::textColourOffId, tab->getToggleState() ? inkColour : c);
         }
-        shapes.lengthTooltip = e == TriadTime::timeEnvelope ? "TIME length: one cycle of the pattern (up to 32 bars; the grid reaches one cycle back)"
-                                                            : "VOLUME length: one cycle of the gate";
         shapes.setHost (&hostFor (e));
         refreshSlots();
         repaint();
@@ -843,7 +869,7 @@ public:
         auto header = getLocalBounds().removeFromTop (headerHeight).reduced (16, 0);
         if (triad::stitch::enabled())
         {
-            // Sound Stitch's look: the name in light type, "by Thomas Ross" quiet, no tips (the tooltips keep them).
+            // Sound Stitch's look: the name in light type, "by Thomas Ross" quiet, no tips (the hints say them).
             g.setColour (triad::stitch::quiet (0.95f));
             g.setFont (stitch::light (25.0f));
             g.drawText ("Triad Time", header.removeFromLeft (128), juce::Justification::centredLeft, false);
@@ -905,6 +931,10 @@ private:
     {
         const auto mode = settings->getPitchLabels();
         juce::PopupMenu menu;
+        menu.addItem (viewId, "Colours and clarity...");
+        menu.addSeparator();
+        startMenu.add (menu, settings->getTimeStart());
+        menu.addSeparator();
         menu.addSectionHeader ("PITCH LABELS (TIME)");
         menu.addItem (1, "Off", true, mode == TriadSettings::PitchLabels::off);
         menu.addItem (2, "While dragging a point", true, mode == TriadSettings::PitchLabels::dragging);
@@ -920,6 +950,7 @@ private:
         menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&gearButton), [safe] (int choice)
         {
             if (safe == nullptr) return;
+            if (safe->startChosen (choice)) return;
             if (triad::ui::handleThemeChoice (choice, themeBase, [safe] { if (safe != nullptr) safe->openThemePanel(); })) return;
             if (choice >= 10 && choice <= 12)
             {
@@ -933,6 +964,35 @@ private:
             safe->applyLabelMode (next);
         });
     }
+    // The gear's first part: Colours and clarity, and what a new Triad Time opens with. True: it was one of those.
+    bool startChosen (int choice)
+    {
+        auto start = settings->getTimeStart();
+        if (choice == viewId) { view.open(); return true; }
+        if (! startMenu.chosen (choice, start, processor.getLength (envelope), shapes.getEditor())) return false;
+        settings->setTimeStart (start);
+        return true;
+    }
+    enum { viewId = 900 };
+    StartMenu startMenu { 1000, "WHEN YOU ADD A NEW ONE, IT OPENS WITH", "Length", [] (int i) { return TriadTime::isTimeLength (i); }, [] { return timeColour; } };
+    // The grid's division is the plug-in's (kept with the song): to the window when it opens or a song is loaded, and back.
+    void takeGrid()
+    {
+        auto& e = shapes.getEditor();
+        gridSeen = processor.gridDivision.load(); tripletSeen = processor.gridTriplet.load();
+        e.gridDivision = gridSeen; e.triplet = tripletSeen;
+        e.repaint();
+    }
+    void syncGrid()
+    {
+        auto& e = shapes.getEditor();
+        if (processor.gridDivision.load() != gridSeen || processor.gridTriplet.load() != tripletSeen) { takeGrid(); return; }
+        if (e.gridDivision == gridSeen && e.triplet == tripletSeen) return;
+        gridSeen = e.gridDivision; tripletSeen = e.triplet;
+        processor.gridDivision = gridSeen; processor.gridTriplet = tripletSeen;
+    }
+    int gridSeen = 64;
+    bool tripletSeen = false;
     // Colours (the gear's THEME: Edit colours...), over the whole window.
     void openThemePanel() { themePanel.open(); }
     void themeChanged()
@@ -940,22 +1000,15 @@ private:
         // A new theme (from here or another plug-in): re-colour what was set up once, then redraw everything.
         if (triad::stitch::enabled()) triad::stitch::applyPalette();
         look.applyTheme();
-        for (auto* knob : { &timeMixKnob, &smoothingKnob }) knob->setColour (juce::Slider::rotarySliderFillColourId, timeColour);
-        for (auto* knob : { &volumeMixKnob, &attackKnob, &releaseKnob }) knob->setColour (juce::Slider::rotarySliderFillColourId, volumeColour);
+        for (auto* knob : { &timeMixKnob, &smoothingKnob }) knob->setColour (juce::Slider::trackColourId, timeColour);
+        for (auto* knob : { &volumeMixKnob, &attackKnob, &releaseKnob }) knob->setColour (juce::Slider::trackColourId, volumeColour);
         showEnvelope (envelope);
         sendLookAndFeelChange();
         repaint();
     }
     static constexpr int themeBase = 100;
-    // The header, the grid with its toolbar, then the presets and GENERATE; the window's height gives the grid ShaperBox's
-    // proportions (0.16.1: Thomas's layout).
-    static constexpr int headerHeight = 62, bottomRowHeight = GeneratorPanel::preferredHeight;
-    static int shapesHeightFor (int shapesWidth)
-    {
-        // ShapePanel (browser layout): the grid's editor, then 8 and the toolbar; the editor trims 48 across and 30 down.
-        return juce::roundToInt ((float) (shapesWidth - 48) / ShapeHost::shaperBoxAspect) + 30 + 8 + ShapePanel::browserToolbarHeight;
-    }
-    static int windowHeightFor (int width) { return headerHeight + shapesHeightFor (width - 32) + 12 + bottomRowHeight + 14; }
+    // 0.25.0 (Thomas): the header, the grid as large as the window lets it, everything to press on one line, the presets.
+    static constexpr int windowWidth = 1300, windowHeight = 687, headerHeight = 54, presetsHeight = 130, bottomMargin = 8;
     void resized() override
     {
         auto r = getLocalBounds().reduced (16, 0);
@@ -975,23 +1028,24 @@ private:
         patternButton.setBounds (tabs.removeFromLeft (124).reduced (0, 3));
         tabs.removeFromLeft (4);
         patternHeart.setBounds (tabs.removeFromLeft (30).reduced (0, 3));
-        shapes.setBounds (r.removeFromTop (shapesHeightFor (r.getWidth())));
-        r.removeFromTop (12);
-        auto bottom = r.removeFromTop (bottomRowHeight);
-        if (GenerateDrawer::enabled)
-        {
-            // The presets across the whole width, 7 to a row; Generate slides in over their right end.
-            shapes.getBrowser().setBounds (bottom);
-            shapes.setBrowserColumns (7, 46);
-            drawer.getButton().setBounds (bottom.getRight() - 14 - 40, bottom.getY() + 12, 40, 34);
-            drawer.setOpenArea (bottom.removeFromRight (300));
-            drawer.toFront (false);
-            drawer.getButton().toFront (false);
-            return;
-        }
-        generator.setBounds (bottom.removeFromRight (270));
-        bottom.removeFromRight (12);
-        shapes.getBrowser().setBounds (bottom);
+        r.removeFromBottom (bottomMargin);
+        const auto presets = r.removeFromBottom (presetsHeight);
+        shapes.getBrowser().setBounds (presets);
+        shapes.setBrowserColumns (7, 0);
+        shapes.setBounds (r);
+        view.setBounds (getLocalBounds());
+        hints->setBounds (getLocalBounds());
+        // The two drawers' icons end the line; open, they slide in over the presets' right end and the line.
+        auto end = shapes.getToolbarEnd().translated (shapes.getX(), shapes.getY()).withTrimmedRight (6);
+        drawer.getButton().setBounds (end.removeFromRight (48).withSizeKeepingCentre (48, 40));
+        mixDrawer.getButton().setBounds (end.removeFromRight (56).withSizeKeepingCentre (56, 34));
+        const auto open = [&presets] (int height) { return juce::Rectangle<int> (presets.getRight() - 300, presets.getBottom() - height - 12, 300, height + 12); };
+        drawer.setOpenArea (open (GeneratorPanel::preferredHeight));
+        mixDrawer.setOpenArea (open (MixPanel::preferredHeight));
+        for (auto* d : { &drawer, &mixDrawer }) { d->toFront (false); d->getButton().toFront (false); }
+        for (auto* d : { &drawer, &mixDrawer }) if (d->isOpen()) d->toFront (false);
+        view.toFront (false);
+        themePanel.toFront (false);
     }
     ShapePanel& getShapePanel() noexcept { return shapes; }
     // The heart on pattern button s (1-12) of the envelope shown: its shape into FAVORITES, or out again.
@@ -1064,11 +1118,13 @@ private:
     void timerCallback() override
     {
         shapes.updateToolbar();
+        syncGrid();
         if (++settingsTicks >= 8)
         {
             settingsTicks = 0;
             applyLabelMode (settings->getPitchLabels());   // changed in Triad's gear menu
             applyBackdrop();
+            if (ViewPanel::apply (*settings)) shapes.getEditor().repaint();   // moved in another window
             if (const auto v = triad::favouriteShapes::version(); v != favouritesSeen) { favouritesSeen = v; refreshSlots(); }   // hearts marked elsewhere
             if (processor.isVolumeFirst() != shownVolumeFirst) orderChanged();   // the DAW's automation or undo
         }
@@ -1088,27 +1144,29 @@ private:
     // Sound Stitch's look, on before any part is made (the shape panel's search field reads it as it is built).
     const bool stitchLook = [] { triad::stitch::enabled() = true; triad::stitch::applyPalette(); return true; }();
     triad::ui::TriadLook look;
-    GenerateDrawer drawer;
+    GenerateDrawer drawer, mixDrawer;
     int envelope = TriadTime::timeEnvelope;
     int shown[2] { -1, -1 };
     EnvelopeHost timeHost { processor, TriadTime::timeEnvelope }, volumeHost { processor, TriadTime::volumeEnvelope };
     juce::TextButton timeTab { "TIME" }, volumeTab { "VOLUME" };
-    triad::ui::IconButton gearButton { triad::ui::IconButton::Icon::gear, "Settings: pitch labels on the TIME lines, theme and colours" };
+    triad::ui::IconButton gearButton { triad::ui::IconButton::Icon::gear, "Settings" };
     juce::SharedResourcePointer<TriadSettings> settings;
     int settingsTicks = 0;
-    juce::TextButton patternButton;
+    triad::stitch::TypeButton patternButton;
     PatternHeart patternHeart;
     bool shownVolumeFirst = false, swappedThisDrag = false;
-    MixBoxes mixBoxes;
     ShapePanel shapes;
     GeneratorPanel generator;
-    juce::Slider timeMixKnob, volumeMixKnob, smoothingKnob, attackKnob, releaseKnob;
+    triad::stitch::ValueSlider timeMixKnob, volumeMixKnob, smoothingKnob, attackKnob, releaseKnob;
+    MixPanel mixPanel;
     std::vector<std::unique_ptr<juce::SliderParameterAttachment>> attachments;
-    juce::TooltipWindow tooltips { this, 600 };
+    std::unique_ptr<stitch::Hints> hints;   // only the word (his pick 304)
+    stitch::TypeBox patternTyping;
     double lastFrame = 0.0;
     juce::SharedResourcePointer<triad::ui::FramePacer> pacer;
     juce::VBlankAttachment frames { this, [this] (double t) { frame (t); } };
     triad::ui::ThemePanel themePanel;
+    ViewPanel view { true };
     triad::ui::ThemeWatcher themeWatcher { [this] { themeChanged(); } };   // last: the window is built when it first calls
 };
 }

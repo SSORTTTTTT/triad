@@ -1,11 +1,11 @@
 cmake_minimum_required(VERSION 3.22)
 # Windows: the C++ runtime is built into each plug-in, so it loads on PCs without the Visual C++ Redistributable.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-project(Triad VERSION 0.24.0 LANGUAGES C CXX)
-# Installed as "Triad v24.vst3" / "Triad v24.component"; the plug-in IDs are unchanged from Triad 0.1,
-# so projects made with the earlier "Triad", "Triad v2" ... "Triad v23" open with Triad v24.
+project(Triad VERSION 0.25.0 LANGUAGES C CXX)
+# Installed as "Triad v25.vst3" / "Triad v25.component"; the plug-in IDs are unchanged from Triad 0.1,
+# so projects made with the earlier "Triad", "Triad v2" ... "Triad v24" open with Triad v25.
 # Each new release gets the next name (v9, v10, ...) and replaces the earlier ones when installed.
-set(TRIAD_PRODUCT_NAME "Triad v24")
+set(TRIAD_PRODUCT_NAME "Triad v25")
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 option(TRIAD_BUILD_TESTS "Build integration tests and a test effect" ON)
@@ -38,7 +38,7 @@ juce_add_plugin(Triad
     MICROPHONE_PERMISSION_TEXT "Triad uses audio input to process your sound.")
 target_sources(Triad PRIVATE Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/CrossoverDisplay.cpp
     Source/BandStrip.cpp Source/PluginCatalog.cpp Source/AudioUnitList.cpp Source/Modulation.cpp Source/Settings.cpp
-    Source/Widgets.cpp Source/Look.cpp Source/ShapePanel.cpp Source/LfoPage.cpp Source/MatrixPage.cpp Source/PlatformWindows.cpp
+    Source/Widgets.cpp Source/Look.cpp Source/MovingIcons.cpp Source/ShapePanel.cpp Source/LfoPage.cpp Source/MatrixPage.cpp Source/PlatformWindows.cpp
     Source/Generator.cpp Source/ShapeLibrary.cpp Source/TriadTime.cpp Source/Theme.cpp Source/PluginSearch.cpp)
 if(APPLE)
     target_sources(Triad PRIVATE Source/PlatformWindowsMac.mm)
@@ -55,6 +55,7 @@ target_link_libraries(Triad PRIVATE juce::juce_audio_processors PUBLIC juce::juc
 # SoundStitch/Source as they are, not copied. Its copy of Triad's Look / Theme / Settings is Triad's own files here.
 set(TRIAD_SS "${CMAKE_CURRENT_SOURCE_DIR}/SoundStitch")
 set(TRIAD_STITCH_SOURCES "${TRIAD_SS}/Source/Ui.cpp" "${TRIAD_SS}/Source/Caps.cpp" "${TRIAD_SS}/Source/NightIcons.cpp"
+    "${TRIAD_SS}/Source/Signs.cpp" "${TRIAD_SS}/Source/Hints.cpp"   # (0.25.0) undo and redo, Prev and Next; the hints and typing in values
     "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/LiveFx.cpp" "${TRIAD_SS}/Source/Impulse.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/LiveVerb.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/LiveFilter.cpp" "${TRIAD_SS}/Source/Engine.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/StitchBridge.cpp")
 set_source_files_properties(${TRIAD_STITCH_SOURCES} PROPERTIES INCLUDE_DIRECTORIES "${TRIAD_SS}/Source;${TRIAD_SS}/Source/Triad")
@@ -74,8 +75,12 @@ triad_add_stitch(Triad)
 # Sound Stitch's effects, built in (0.24.0): LiveFx plays them, StitchFace has their knobs and pictures (Sound Stitch's own
 # files, unchanged), StitchFx is the plug-in Triad loads.
 set(TRIAD_FX_FACES "${TRIAD_SS}/Source/FxArt.cpp" "${TRIAD_SS}/Source/FxLive.cpp" "${TRIAD_SS}/Source/FxEditor.cpp" "${TRIAD_SS}/Source/FxViews.cpp"
-    "${TRIAD_SS}/Source/FxSpaces.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/StitchFace.cpp")
+    "${TRIAD_SS}/Source/FxSpaces.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/StitchFace.cpp"
+    "${TRIAD_SS}/Source/PresetBox.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/StitchPresets.cpp")   # (0.25.0) the preset menu: folders beside the presets
 set_source_files_properties(${TRIAD_FX_FACES} PROPERTIES INCLUDE_DIRECTORIES "${TRIAD_SS}/Source;${TRIAD_SS}/Source/Triad")
+if(NOT MSVC)   # (as SoundStitch/CMakeLists.txt) the pictures' square roots: several points at once; at full speed also in the small build
+    set_source_files_properties("${TRIAD_SS}/Source/FxLive.cpp" "${TRIAD_SS}/Source/FxSpaces.cpp" PROPERTIES COMPILE_OPTIONS "-fno-math-errno;$<$<CONFIG:Release>:-O3>")
+endif()
 target_sources(Triad PRIVATE ${TRIAD_FX_FACES} Source/Stitch/StitchFx.cpp)
 if(TRIAD_BUILD_STANDALONE)
     target_link_libraries(Triad PRIVATE juce::juce_audio_utils)
@@ -97,7 +102,7 @@ juce_add_plugin(TriadTime
     IS_SYNTH FALSE NEEDS_MIDI_INPUT FALSE NEEDS_MIDI_OUTPUT FALSE
     IS_MIDI_EFFECT FALSE EDITOR_WANTS_KEYBOARD_FOCUS FALSE
     COPY_PLUGIN_AFTER_BUILD FALSE VST3_CATEGORIES Fx)
-target_sources(TriadTime PRIVATE Source/TriadTime.cpp Source/ShapePanel.cpp Source/Look.cpp Source/Modulation.cpp
+target_sources(TriadTime PRIVATE Source/TriadTime.cpp Source/ShapePanel.cpp Source/Look.cpp Source/MovingIcons.cpp Source/Modulation.cpp
     Source/Generator.cpp Source/ShapeLibrary.cpp Source/Settings.cpp Source/Theme.cpp)
 triad_add_stitch(TriadTime)   # Sound Stitch's look (Triad Time's window has it)
 target_compile_definitions(TriadTime PUBLIC
@@ -238,7 +243,7 @@ endif()
 if(TRIAD_BUILD_MOCKUPS)
     # Tests/Mockups.cpp: the window in the states a mock-up needs, saved as pictures (Linux or Mac, no DAW).
     juce_add_console_app(TriadMockups PRODUCT_NAME "Triad Mockups")
-    target_sources(TriadMockups PRIVATE Tests/Mockups.cpp)
+    target_sources(TriadMockups PRIVATE Tests/Mockups.cpp Source/TriadSplit.cpp Source/SplitLink.cpp)
     if(UNIX AND NOT APPLE)   # the films' mouse: the X pointer, through XTest
         target_sources(TriadMockups PRIVATE Tests/MockPointer.cpp)
         target_link_libraries(TriadMockups PRIVATE X11 Xtst)

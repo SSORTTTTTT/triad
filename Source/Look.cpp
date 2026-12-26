@@ -31,7 +31,7 @@ juce::String sentenceCase (const juce::String& t)
         if (letters.isNotEmpty()) first = false;
         out << (out.isEmpty() ? "" : " ") << w;
     }
-    return out;
+    return out.replace ("Triad time", "Triad Time").replace ("triad time", "Triad Time").replace ("LFOS", "LFOs");
 }
 // A button's colour when lit: its own on colour, or (a dark one, a theme grey) the accent.
 juce::Colour litColourOf (juce::Button& b)
@@ -41,9 +41,9 @@ juce::Colour litColourOf (juce::Button& b)
 }
 }
 // ---- Icons -----------------------------------------------------------------------------------------
-IconButton::IconButton (Icon i, const juce::String& tip) : Button (tip), icon (i)
+IconButton::IconButton (Icon i, const juce::String& hint, const juce::String& keys) : Button (hint), icon (i)
 {
-    setTooltip (tip);
+    stitch::setHint (*this, hint, keys);
     setMouseCursor (juce::MouseCursor::PointingHandCursor);
 }
 void IconButton::paintButton (juce::Graphics& g, bool over, bool down)
@@ -78,6 +78,7 @@ void IconButton::drawIcon (juce::Graphics& g, Icon icon, juce::Rectangle<float> 
         case Icon::undo: case Icon::redo:
         {
             const bool redo = icon == Icon::redo;
+            if (stitchLook()) { stitch::drawSign (g, b.expanded (w * 0.25f, h * 0.25f), redo, c.getPerceivedBrightness() > 0.8f, c.getFloatAlpha()); return; }   // (his pick 350, wherever the sign stands)
             p.addCentredArc (x + w * 0.5f, y + h * 0.58f, w * 0.36f, h * 0.34f, 0.0f, redo ? -2.2f : 2.2f, redo ? 1.2f : -1.2f, true);
             g.strokePath (p, stroke);
             juce::Path head;
@@ -163,11 +164,29 @@ void IconButton::drawIcon (juce::Graphics& g, Icon icon, juce::Rectangle<float> 
 }
 
 // ---- Light ------------------------------------------------------------------------------------------
-Led::Led (const juce::String& tip) : Button (tip)
+Led::Led (const juce::String& hint) : Button (hint)
 {
-    setTooltip (tip);
+    stitch::setHint (*this, hint);
     setClickingTogglesState (true);
     setMouseCursor (juce::MouseCursor::PointingHandCursor);
+}
+void drawOnLight (juce::Graphics& g, juce::Point<float> centre, juce::Colour colour, bool on, bool over, float size)
+{
+    // A soft point of light with a warm centre (Thomas, 25 Dec: number 2 of twenty): nearly white in the middle, its colour round
+    // it, no rim; off, a faint grey one, smaller.
+    const float radius = 12.0f * size;
+    const auto at = [&] (float u)
+    {
+        const float d = u * 12.0f, end = juce::jlimit (0.0f, 1.0f, (1.0f - u) / 0.35f), fade = end * end * (3.0f - 2.0f * end);
+        const auto bell = [d] (float width) { return std::exp (-d * d / (2.0f * width * width)); };
+        if (! on) return quiet (0.55f).withAlpha ((over ? 0.48f : 0.31f) * bell (2.26f) * fade);
+        const float glow = 0.85f * bell (3.2f) * fade, white = 0.62f * bell (1.35f) * fade, both = 1.0f - (1.0f - glow) * (1.0f - white);
+        return colour.interpolatedWith (juce::Colours::white, both > 0.0f ? white / both : 0.0f).withAlpha (both);
+    };
+    juce::ColourGradient light (at (0.0f), centre, at (1.0f), centre.translated (radius, 0.0f), true);
+    for (int k = 1; k < 20; ++k) light.addColour (k / 20.0, at ((float) k / 20.0f));
+    g.setGradientFill (light);
+    g.fillEllipse (juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (centre));
 }
 void Led::paintButton (juce::Graphics& g, bool over, bool)
 {
@@ -175,9 +194,7 @@ void Led::paintButton (juce::Graphics& g, bool over, bool)
     if (stitchLook())   // Sound Stitch's on / off dot, with its soft light when on
     {
         const auto c = findColour (juce::TextButton::buttonOnColourId).getSaturation() > 0.25f ? findColour (juce::TextButton::buttonOnColourId) : ledColour;
-        if (getToggleState()) stitch::drawGlow (g, light.getCentre(), 10.0f, c, 0.4f);
-        g.setColour (getToggleState() ? c : quiet (over ? 0.35f : 0.22f));
-        g.fillEllipse (light.withSizeKeepingCentre (10.0f, 10.0f));
+        drawOnLight (g, light.getCentre(), c, getToggleState(), over, juce::jmin (1.0f, (float) juce::jmin (getWidth(), getHeight()) / 19.0f));
         return;
     }
     if (getToggleState())

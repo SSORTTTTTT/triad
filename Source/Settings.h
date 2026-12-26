@@ -47,6 +47,19 @@ public:
     Backdrop getTimeBackdrop() const;
     void setTimeBackdrop (Backdrop);
 
+    // 0.25.0 (Thomas): how strong the grid's lines and the sound behind them are drawn (0..1; 0.5 as made), Triad and Triad Time.
+    float getGridStrength() const;
+    void setGridStrength (float);
+    float getSoundStrength() const;
+    void setSoundStrength (float);
+    // What a new Triad Time opens with (0.25.0): the length of both patterns (a place in mod::lengths()) and the grid.
+    struct TimeStart { int length = 12, grid = 16; bool triplet = false; };   // to start with: 2 bars, 1/16
+    TimeStart getTimeStart() const;
+    void setTimeStart (TimeStart);
+    // The same for Triad (0.25.0): the length of every new LFO, and the grid the LFO page opens with (to start with: 1 bar, 1/16).
+    TimeStart getLfoStart() const;
+    void setLfoStart (TimeStart);
+
     // The colour theme (Theme.h), shared by Triad, Triad Time and Triad Split: its name ("Triad", "Midnight" ...,
     // "Custom", or "My: <name>" for one saved in themeFolder()) and the Custom theme's colours (as text).
     juce::String getThemeName() const;
@@ -82,6 +95,8 @@ public:
     static juce::File themeFolder();         // ~/Music/Triad/Themes (saved colour themes, .triadtheme)
 
 private:
+    TimeStart startOf (const juce::String& name, TimeStart made) const;
+    void setStart (const juce::String& name, TimeStart);
     void reload() const;
     juce::PropertiesFile::Options options() const;
     mutable std::unique_ptr<juce::PropertiesFile> file;

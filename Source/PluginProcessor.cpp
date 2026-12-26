@@ -327,6 +327,9 @@ TriadProcessor::Lfo& TriadProcessor::Band::appendLfo (int slotId, bool isBandLfo
     l.id = nextLfoId++;
     l.slotId = slotId;
     l.bandLfo = isBandLfo;
+    // As long as the settings say a new one is (0.25.0); one from a song or a preset gets its own length right after.
+    const juce::SharedResourcePointer<TriadSettings> settings;
+    if (const int length = settings->getLfoStart().length; juce::isPositiveAndBelow (length, (int) triad::mod::lengths().size())) l.length.store (length);
     return l;
 }
 void TriadProcessor::Band::ensureModulation()
@@ -669,6 +672,7 @@ void TriadProcessor::prepareToPlay (double sr, int block)
 {
     const juce::ScopedLock lock (gate);
     rate.store (sr); capacity = juce::jmax (1, block);
+    lfoTrace.setRate (sr);
     splitter.prepare (sr, capacity);
     edgeMoves.assign ((size_t) (capacity / controlRate + 2) * triad::maxCrossovers, 0.0f);
     std::array<float, triad::maxCrossovers> cuts {};
@@ -1490,9 +1494,12 @@ void TriadProcessor::process (juce::AudioBuffer<float>& audio)
                     for (auto* r : band.mixModulators)
                         if (! r->muted.load (std::memory_order_relaxed))
                             mixTarget += r->amount.load (std::memory_order_relaxed) * (r->value (frame) - mixTarget);
+                    float move = 1.0f;
                     for (auto* r : band.volumeModulators)
                         if (! r->muted.load (std::memory_order_relaxed))
-                            gainTarget *= 1.0f + r->amount.load (std::memory_order_relaxed) * (r->value (frame) - 1.0f);
+                            move *= 1.0f + r->amount.load (std::memory_order_relaxed) * (r->value (frame) - 1.0f);
+                    gainTarget *= move;
+                    if (frame + controlRate >= n) band.liveMove.store (move, std::memory_order_relaxed);
                     band.mix.setTargetValue (juce::jlimit (0.0f, 1.0f, mixTarget));
                     band.gain.setTargetValue (juce::jmax (0.0f, gainTarget));
                 }
@@ -1508,6 +1515,7 @@ void TriadProcessor::process (juce::AudioBuffer<float>& audio)
                 }
                 band.dryDelay.advance(); band.alignDelay.advance();
             }
+            band.liveMix.store (band.mix.getCurrentValue(), std::memory_order_relaxed);
             storeMax (bandPeaks[(size_t) b], peak);
         }
         // The POST chain, on the bands added back together.
@@ -1856,6 +1864,18 @@ float TriadProcessor::getSlotLiveMix (int band, int slot, bool& modulated) const
     if (s == nullptr) return 100.0f;
     modulated = std::any_of (s->modulators.begin(), s->modulators.end(), [] (Route* r) { return ! r->muted.load(); });
     return modulated && s->isActive() ? s->liveMix.load() : s->mixPercent.load();
+}
+TriadProcessor::BandLive TriadProcessor::getBandLive (int band) const
+{
+    BandLive l;
+    if (band < 0 || band >= getBandCount()) return l;
+    const auto& b = *bands[(size_t) band];
+    const auto on = [] (const std::vector<Route*>& list) { return std::any_of (list.begin(), list.end(), [] (Route* r) { return ! r->muted.load(); }); };
+    l.mixMoved = on (b.mixModulators); l.volumeMoved = on (b.volumeModulators);
+    l.mix = l.mixMoved ? b.liveMix.load() * 100.0f : bandMixValues[(size_t) band]->load();
+    const float set = bandGainValues[(size_t) band]->load();
+    l.volumeDb = l.volumeMoved ? juce::Decibels::gainToDecibels (juce::Decibels::decibelsToGain (set, minGainDb - 0.05f) * juce::jmax (0.0f, b.liveMove.load()), minGainDb) : set;
+    return l;
 }
 juce::String TriadProcessor::getStatus() const
 {

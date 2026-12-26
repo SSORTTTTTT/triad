@@ -16,6 +16,25 @@ every page, `each` every effect, `menus` the menus, `settings` the settings, `ev
 - **Installers**: only the newest in his folder, the one before goes to `OLDER VERSIONS`. Nothing is ever deleted.
 - His own sample files never go into the repository (it is public).
 
+## The picks of 26 December 2026: all final, for Triad v25 as well
+Built and tested in Sound Stitch V13 (branch `sound-stitch`). Triad compiles these files as they are, so it takes them over by
+merging, not by copying. **Three new files go into Triad's `CMakeLists.txt`:** `Source/Signs.cpp`, `Source/Hints.cpp`,
+`Source/PresetBox.cpp` (`Ui.cpp` needs the first two to link).
+
+| What | His pick | Where it is |
+|---|---|---|
+| Undo and redo, **everywhere there is one** (top bar, LFO page, shapes) | 350 "Big tip, short tail"; the light runs through the line, purple once on a click, nothing glows behind it | `nightui::drawSign (g, centre, true, -1 undo / 1 redo, scale, hover, tHover, tClick, alpha)` in `Signs.cpp`; how it is driven: `NightButton` in `Ui.cpp` (60 pictures a second only while it moves; 0.5 opacity when there is nothing to undo) |
+| Previous and next preset | 372: the words **Prev** and **Next**, no arrows. A little smaller than the preset's name (13.5 to 17). Hovered: slides a little its way, 13 % bigger, a light runs through the letters. Clicked: purple | `nightui::drawStepWord` in `Signs.cpp`, driven by `NightPresetBar` in `Ui.cpp`. There the new name also slides in and the dot glides over (`show`) |
+| Preset menu | 300 "Folders beside the presets": folders left, their presets right, icons of what is in them at the end of each row, the page behind goes darker | `PresetBox` (`open (folders, current)`, `onPick`). It knows nothing about Sound Stitch: give it any folders and names. Icons are names for `fxart::drawIcon` |
+| Hints, over anything one can click and over waveforms | 304 "Only the word": two to five words, no sentence, no frame; keys in grey beside it; behind it the same black as the area it is on | `Hints` (one component over the whole window), `setHint (component, "Undo", "Cmd Z")`. The old tooltips stay in the code: `inFewWords` turns each into its short form, so **add Triad's own sentences to that table**. The JUCE tooltip window is switched off with `Tips` |
+| Typing in a value, on every knob, slider and arrow | the same letters as the hints, no frame, the same black behind, the number takes its colour while it is chosen | `typeLook (editor, colour, justification, behind)` in `Hints.cpp`; `ArcKnob` and `Fader` do it already. Do it for every `juce::TextEditor` in Triad too (names, search, BPM, Hz) |
+| How a hit moves the Distortion's picture | Tube, Soft Clip, Hard Clip 10; Diode 1 9; Diode 2 5; Linear Fold 9; Sin Fold 7; Zero-Square 6; Downsample 7; Asym 9; Rectify 86; Sine Shaper 16; Stomp Box 53; Tape Sat. 22; Overdrive 42; Soft Sat 26 | built into `FxLive.cpp` (`distortionWay`). **Triad has to say how loud it is**: set `FxAnim::loudness` (0 to 1) next to `notesPlayed`, otherwise 10, 42 and 26 only move on their own now and then |
+| Every effect on the page while none is open | 297: icons in rows, dragged onto a plus sign; a click on the plus still opens the list | `FxShelf`, `EffectsPage` in `Panels.h`. A model for Triad's Matrix or for the effects of a band; it is tied to `ChainView` |
+| Before anything is loaded | 295: light from above, slowly brighter and dimmer | `OpeningLight` (needs only a colour and a word) |
+
+Not wanted: metal arrows, objects (crystals, thorns, stars) in Rectify, any box with a sentence in it.
+**Next, not decided yet:** one new font for Triad and Sound Stitch, the Sound Stitch logo, the icon of Stitch.
+
 ## Colours
 | | |
 |---|---|
@@ -37,7 +56,7 @@ Inter: `light()` for names of effects and headings, `body()` for the rest. (Elev
   value, name above, value below. The cap is rendered once per size and kept; only the light is drawn anew.
 - **Slider** = `Fader`: a mixing-board cap with metal ends (`drawFaderCap`) over a thin line of light. Size 3: cap 14, line 3.2.
 - **Under the mouse**: a knob grows by 18 %, a cap by 22 %, and lights up only a little (`knobGrow`, `capGrow`). Approved, keep.
-- Double-click: back to default. Right-click: menu.
+- Double-click: back to default. Right-click: type the value (looks like the hints, see above).
 
 ## Menus (`Look`, `question`, `say`, `menuPicture`)
 Dark, round corners, no edge, no lines between the items. Only the word under the mouse lights up, in the colour of its sound

@@ -516,10 +516,11 @@ inline void run (const juce::File& screenshotFolder)
             require (grid.columns() == 16 && grid.rows() == 16, "...and the GRID button still sets the columns");
             grid.gridDivision = 64;
             require (std::abs (TriadTime::timeDepthInBeats (4.0) - 4.0) < 1.0e-9, "The TIME grid reaches one pattern length back (ShaperBox's \"As LFO Length\")");
-            // ShaperBox's proportions: the same angle on screen is the same pitch (a cut drawn as in ShaperBox is an octave down).
+            // 0.25.0 (Thomas drew it taller than ShaperBox's 3.48 : 1): as tall as the window lets it. (What a line does to the
+            // pitch is written on it.)
             std::cout << "Triad Time grid: " << grid.plot().getWidth() << " x " << grid.plot().getHeight() << " (aspect " << grid.plotAspect()
                       << ", ShaperBox " << ShapeHost::shaperBoxAspect << "), window " << editor->getWidth() << " x " << editor->getHeight() << std::endl;
-            require (std::abs (grid.plotAspect() - ShapeHost::shaperBoxAspect) < 0.03f, "Triad Time's grid has ShaperBox's proportions (3.48 : 1)");
+            require (grid.plotAspect() > 2.6f && grid.plotAspect() < ShapeHost::shaperBoxAspect && grid.plot().getHeight() > 0.6f * (float) editor->getHeight(), "Triad Time's grid is most of its window");
             require (grid.plot().getWidth() > 0.9f * (float) editor->getWidth(), "...across the whole window, as ShaperBox's");
         }
         require (shapes->getPaletteCategory() >= ShapePanel::timeFolder || shapes->getPaletteCategory() < 1000 || shapes->getPaletteCategory() == ShapePanel::userFolder,

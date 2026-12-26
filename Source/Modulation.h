@@ -32,6 +32,11 @@ Shape flippedVertical (const Shape&);
 // Move the wave along the cycle by dx (0.16.1, ShaperBox's move buttons): what runs off one end comes back in at the
 // other (dx < 0: to the left).
 Shape shifted (const Shape&, float dx);
+bool wrapsInOneLine (const Shape&);               // its end runs on into its start: no corner there, only the edge of the grid
+// Cut, copy and paste of a stretch (0.25.0): the line between two places as it is (curves cut exactly), and a piece laid
+// over the line at `at`, the line around it untouched.
+Shape part (const Shape&, float from, float to);
+Shape replaced (const Shape&, const Shape& piece, float at);
 Shape snapped (const Shape&, int columns, int rows);
 Shape removeRedundant (const Shape&);
 
@@ -91,14 +96,26 @@ namespace triad
 class WaveTrace
 {
 public:
-    static constexpr int bins = 400;
+    static constexpr int bins = 1200;   // (0.25.0: 400 before; a step for every point of a wide grid)
+    // The outline of the sound, not each swing of a low note: a level falls away over 8 ms (it rises at once).
+    void setRate (double sampleRate) noexcept { fall = (float) std::exp (-1.0 / (0.008 * juce::jmax (8000.0, sampleRate))); }
     // Audio thread: a sample's level (0..1, |x|) at `phase` (0..1). A phase lower than the last one starts a new cycle.
     void add (double phase, float level) noexcept
     {
+        held = level > held * fall ? level : held * fall;
+        level = held;
         if (lastPhase >= 0.0 && phase + 1.0e-9 < lastPhase) newCycle();
         lastPhase = phase;
         const int b = juce::jlimit (0, bins - 1, (int) (phase * bins));
-        if (b != bin) { flush(); bin = b; peak = 0.0f; }
+        if (b != bin)
+        {
+            const float last = peak;
+            const int from = bin;
+            flush();
+            // A very short cycle passes over steps between two samples: they take the level around them.
+            if (from >= 0) for (int k = from + 1; k < b && b - from < 32; ++k) { bin = k; peak = last; flush(); }
+            bin = b; peak = 0.0f;
+        }
         if (level > peak) peak = level;
     }
     void newCycle() noexcept
@@ -143,7 +160,7 @@ private:
     // Audio thread.
     uint32_t current = 1;
     int bin = -1;
-    float peak = 0.0f;
+    float peak = 0.0f, held = 0.0f, fall = 0.9974f;
     double lastPhase = -1.0;
 };
 

@@ -20,6 +20,7 @@ public:
     std::function<void (float x0, float y0, float x1, float y1)> onDraw;   // a stroke on the curve, 0..1 in and out
     static fxart::State stateFor (const Effect&);
     std::function<int()> notesPlayed;            // V12: how many notes have been played so far: the pictures with hits in them flash with every one
+    std::function<float()> loudness;             // V13: how loud the plugin is right now (0..1): some of the Distortion's pictures follow it
     fxart::Live& liveForTests() { return live; }
     double phaseForTests = -1.0;                 // (the tests: a still at this place in the loop)
     bool steppedForTests = false;                // (the tests: time passes only through advance())
@@ -31,7 +32,7 @@ private:
     juce::String type;
     juce::Colour colour;
     fxart::State state;
-    fxart::Live live; std::vector<double> liveTo; bool isLive = false; double speed = 1.0, every = 0.0; int heard = -1;
+    fxart::Live live; std::vector<double> liveTo; bool isLive = false; double speed = 1.0, every = 0.0, loudTop = 0.0, shownLoud = 0.0; int heard = -1; bool pretend = true;   // pretend: the last hit was not a note, only the picture showing what it does
     double shownAmount = -1.0, phase = 0.0, last = 0.0, paintMs = 0.0;
     juce::Point<float> lastDraw;
 };

@@ -13,7 +13,7 @@ juce::String sentence (const juce::String& s) { return s.isEmpty() ? s : s.subst
 RouteItem::RouteItem (MatrixPage& m, TriadProcessor& p, int b, int r, juce::Colour c) : page (m), processor (p), band (b), route (r), colour (c)
 {
     setMouseCursor (juce::MouseCursor::PointingHandCursor);
-    setTooltip ("Click to choose; the dot switches it on or off; double-click to edit its LFO");
+    stitch::setHint (*this, "Choose, double-click to draw");
     update();
 }
 void RouteItem::update()
@@ -31,9 +31,7 @@ void RouteItem::paint (juce::Graphics& g)
     const float h = (float) getHeight(), y = h * 0.5f, w = (float) getWidth();
     const bool on = ! info.muted, chosen = page.getSelectedBand() == band && page.getSelectedRoute() == route, over = isMouseOver (true);
     const float dim = on ? 1.0f : 0.45f;
-    if (on) stitch::drawGlow (g, { 17.0f, y }, 10.0f, colour, 0.4f);
-    g.setColour (on ? colour : quiet (0.22f));
-    g.fillEllipse (juce::Rectangle<float> (10.0f, 10.0f).withCentre ({ 17.0f, y }));
+    triad::ui::drawOnLight (g, { 17.0f, y }, colour, on);
     const auto ink = (chosen ? colour.brighter (0.35f) : quiet (over ? 1.0f : 0.9f)).withMultipliedAlpha (dim);
     IconButton::drawIcon (g, IconButton::Icon::lfo, { 32.0f, y - 4.5f, 16.0f, 9.0f }, ink);
     g.setColour (ink);
@@ -46,6 +44,7 @@ void RouteItem::paint (juce::Graphics& g)
     g.drawFittedText (sentence (info.destinationName), juce::Rectangle<float> (124.0f, 0.0f, w - 82.0f - 130.0f, h).toNearestInt(), juce::Justification::centredRight, 1, 0.85f);
     triad::stitch::drawGrip (g, { w - 12.0f, y }, quiet (over ? 0.8f : 0.4f));
 }
+void RouteItem::mouseMove (const juce::MouseEvent& e) { stitch::setHint (*this, e.position.x < 30.0f ? "On or off" : "Choose, double-click to draw"); }
 void RouteItem::mouseUp (const juce::MouseEvent& e)
 {
     if (! e.mouseWasClicked()) return;
@@ -150,23 +149,23 @@ RouteCard::RouteCard (MatrixPage& m, TriadProcessor& p)
       amount (*amountOwner)
 {
     amount.setRange (0.0, 100.0, 0.1);
-    amount.setTooltip ("Amount: at 100% the knob follows the LFO's line exactly; at 0% the LFO does nothing.");
+    stitch::setHint (amount, "How far it moves");
     amount.onValueChange = [this] { if (band >= -1 && route >= 0) processor.setRouteAmount (band, route, (float) amount.getValue() * 0.01f); repaint(); };
     addAndMakeVisible (amount);
     for (auto* b : { &source, &destination }) { b->getProperties().set ("triadAlign", "left"); addAndMakeVisible (*b); }
-    source.setTooltip ("The LFO that moves the knob");
-    destination.setTooltip ("The knob it moves");
+    stitch::setHint (source, "Which LFO");
+    stitch::setHint (destination, "Which knob");
     source.onClick = [this] { if (route >= 0) showRouteSourceMenu (processor, band, route, source, [this] (int b, int l) { if (page.onEditLfo) page.onEditLfo (b, l); }); };
     destination.onClick = [this] { if (route >= 0) showRouteDestinationMenu (processor, band, route, destination); };
     invert.setClickingTogglesState (true);
-    invert.setTooltip ("Invert: the LFO's top becomes its bottom");
+    stitch::setHint (invert, "Upside down");
     invert.onClick = [this] { if (route >= 0) processor.setRouteInvert (band, route, invert.getToggleState()); repaint(); };
     lock.setClickingTogglesState (true);
-    lock.setTooltip ("Lock: the LFO moves the edge only inside the band, as set on the Bands tab");
+    stitch::setHint (lock, "Stay inside the band");
     lock.onClick = [this] { if (route >= 0) processor.setRouteLocked (band, route, lock.getToggleState()); };
-    edit.setTooltip ("Draw this LFO's line on the LFO tab");
+    stitch::setHint (edit, "Draw this LFO");
     edit.onClick = [this] { if (route >= 0 && page.onEditLfo) page.onEditLfo (band, info.lfo); };
-    remove.setTooltip ("Remove this route");
+    stitch::setHint (remove, "Remove this route");
     remove.onClick = [this]
     {
         if (route < 0) return;

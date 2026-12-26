@@ -41,7 +41,7 @@ void FxAnim::show (const Effect* e, juce::Colour c)
     const bool wasLive = isLive; isLive = fxart::isLive (*e);
     if (isLive)
     {
-        liveTo = fxart::liveValues (*e); speed = fxart::liveSpeed (*e); every = fxart::liveEvery (*e); live.mode = e->mode; live.alpha = e->on ? 1.0 : 0.3;
+        liveTo = fxart::liveValues (*e); speed = fxart::liveSpeed (*e); every = fxart::liveEvery (*e); live.mode = e->mode; live.way = type == "Distortion" ? fxart::distortionWay (e->mode) : 0; live.alpha = e->on ? 1.0 : 0.3;
         if (type == "Filter" && ! filters::isDiffuser (e->mode)) state = stateFor (*e); else { state.response.clear(); live.resp.clear(); }   // the filter's line
         if (live.resp.size() != state.response.size()) live.resp = state.response;
         if (was != type || ! wasLive || live.v.size() != liveTo.size()) { live.v = liveTo; for (auto& a : live.age) a = 9.0; if (every > 0.0) live.age[0] = every; if (notesPlayed) heard = notesPlayed(); }
@@ -60,9 +60,15 @@ void FxAnim::advance (double dt)
         for (size_t i = 0; i < live.v.size() && i < liveTo.size(); ++i) live.v[i] += (liveTo[i] - live.v[i]) * (fxart::liveGlides (type, i) ? k : 1.0);
         for (size_t i = 0; i < live.resp.size() && i < state.response.size(); ++i) live.resp[i] += (state.response[i] - live.resp[i]) * (float) (1.0 - std::exp (-dt * 16.0));   // the filter's line glides to where it goes, also from one type to another
         for (auto& a : live.age) a += dt;
-        const int now = notesPlayed ? notesPlayed() : 0;
-        if (every > 0.0 && (now != heard || live.age[0] > every)) { for (int i = 3; i > 0; --i) live.age[i] = live.age[i - 1]; live.age[0] = 0.0; ++live.hits; }   // a note, or when nothing plays one now and then
+        const int now = notesPlayed ? notesPlayed() : 0; const double loud = loudness ? (double) loudness() : 0.0; const bool hits = type == "Distortion";
+        if (hits) for (int i = 0; i < 4; ++i) live.rush += 1.1 * fxart::hitForce (live.v) * (std::exp (-juce::jmax (0.0, live.age[i] - dt) / 0.22) - std::exp (-live.age[i] / 0.22));
+        if (every > 0.0 && (now != heard || (live.age[0] > every && ! (hits && loud > 0.003)))) { for (int i = 3; i > 0; --i) live.age[i] = live.age[i - 1]; live.age[0] = 0.0; ++live.hits; pretend = now == heard; }   // a note, or when nothing plays one now and then
         heard = now;
+        if (hits)   // how loud it is: against the loudest of the last few seconds, so a quiet sound moves the picture as much as a loud one
+        {
+            loudTop = juce::jmax (loud, loudTop * std::exp (-dt / 5.0), 0.02); shownLoud = juce::jmax (loud / loudTop, shownLoud * std::exp (-dt * 6.6));
+            const double a = live.age[0]; live.level = juce::jlimit (0.0, 1.0, juce::jmax (loud > 0.003 || shownLoud > 0.02 ? shownLoud : 0.0, pretend ? (1.0 - std::exp (-a / 0.012)) * std::exp (-a / 0.55) : 0.0));
+        }
         return;
     }
     phase += dt / fxart::loopSeconds (type);

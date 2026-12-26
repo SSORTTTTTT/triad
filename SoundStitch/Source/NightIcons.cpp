@@ -328,7 +328,7 @@ void drawPresetDots (juce::Graphics& g, juce::Rectangle<float> r, int n, float p
     const float frac = pos - std::floor (pos), stretch = 4.0f * std::sin (frac * PI);
     for (int i = 0; i < n; ++i) { g.setColour (paper().withAlpha (0.28f)); g.fillEllipse (juce::Rectangle<float> (4.0f, 4.0f).withCentre ({ x0 + gap * (float) i, y })); }
     if (pos < 0) return;
-    drawGlow (g, { cx, y }, 12.0f, colC(), 0.3f); g.setColour (colC().brighter (0.5f)); g.fillRoundedRectangle (juce::Rectangle<float> (7.0f + stretch, 5.0f).withCentre ({ cx, y }), 2.5f);
+    g.setColour (colC().brighter (0.5f)); g.fillRoundedRectangle (juce::Rectangle<float> (7.0f + stretch, 5.0f).withCentre ({ cx, y }), 2.5f);
 }
 
 float choiceWidth (const juce::String& word, float fontSize)

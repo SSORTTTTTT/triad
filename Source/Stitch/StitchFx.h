@@ -22,6 +22,7 @@ public:
     // ---- For its window (message thread) ----
     const juce::String& type() const noexcept { return kind; }
     triad::live::Face& face() noexcept { return *shown; }
+    float getLoudness() const noexcept { return loudness.load(); }   // (tests)
     int numKnobs() const noexcept { return (int) knobs.size(); }
     juce::AudioProcessorParameter& knob (int i) const { return *getParameters()[i]; }
     void moveKnob (int i, float normalised);                   // by hand: a note value is let go
@@ -87,6 +88,7 @@ private:
     std::atomic<juce::uint32> ringAt { 0 };
     std::atomic<bool> listening { false };
     std::atomic<int> notesHeard { 0 };                         // starts of notes in it, for the pictures
+    std::atomic<float> loudness { 0.0f };                      // how loud it is right now: some of the Distortion's pictures follow it
     float loud = 0.0f; int sinceNote = 0;                      // (audio thread)
     juce::uint32 lastRead = 0;
     juce::AudioBuffer<float> moment;

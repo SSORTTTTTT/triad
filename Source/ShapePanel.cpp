@@ -7,6 +7,7 @@ using namespace triad::ui;
 namespace mod = triad::mod;
 
 triad::mod::Shape ShapeEditor::clipboard;
+ShapeEditor::ClipPart ShapeEditor::clipPart;
 
 namespace
 {
@@ -18,10 +19,14 @@ class ShapeButton final : public juce::Button
 public:
     ShapeButton (const juce::String& name, mod::Shape s, juce::Colour c) : Button (name), shape (std::move (s)), colour (c)
     {
-        setTooltip (name + " (replaces the shape; the heart: FAVORITES)");
     }
     std::function<void()> onMenu;
     std::function<void()> onHeart;   // the heart in the lower left corner (FAVORITES)
+    juce::String getTooltip() override
+    {
+        if (overHeart) return favourite ? "Not a favorite any more" : "A favorite";
+        return onMenu ? "Use it, right-click to rename" : "Use this shape";
+    }
     bool favourite = false;
     bool showName = false;           // the browser's tiles (0.16.1): the name under the shape, the heart beside it
     bool current = false;            // the shape on the grid: outlined
@@ -52,7 +57,7 @@ public:
         if (triad::stitch::enabled()) fill = stitch::display();   // Sound Stitch's look: a picture's dark box
         g.setColour (fill);
         g.fillRoundedRectangle (r, showName ? 8.0f : 4.0f);
-        const auto area = showName ? r.reduced (12.0f, 10.0f).withTrimmedBottom (18.0f) : r.reduced (6.0f, 5.0f);
+        const auto area = showName ? r.reduced (12.0f, 8.0f).withTrimmedBottom (17.0f) : r.reduced (6.0f, 5.0f);
         // Drawn from the shape's own points (steps exactly, curves finely), so dense shapes stay crisp.
         juce::Path p;
         auto at = [&area] (float x, float y) { return juce::Point<float> (area.getX() + area.getWidth() * x, area.getBottom() - area.getHeight() * y); };
@@ -99,101 +104,41 @@ private:
     bool overHeart = false;
 };
 
-// The generator's big button: a dice and NEW SHAPE.
-class GenerateButton final : public juce::Button
+// The generator's big button: the dice (0.25.0). It rolls to a new number under the mouse and with every new shape.
+class GenerateButton final : public triad::moving::DiceButton
 {
 public:
-    GenerateButton() : Button ("New shape")
+    GenerateButton() : DiceButton ("New shape")
     {
-        setTooltip ("Draw a new shape in this style, on the grid (Undo brings the old one back)");
+        stitch::setHint (*this, "New shape");
     }
-    void paintButton (juce::Graphics& g, bool over, bool down) override
-    {
-        const auto r = getLocalBounds().toFloat().reduced (0.5f);
-        if (triad::stitch::enabled())
-        {
-            // The main action, as Sound Stitch's Export: the dice and the word in the accent colour, no box.
-            const auto ink = over || down ? accent.brighter (0.3f) : accent;
-            const auto label = juce::String ("New shape");
-            const auto font = stitch::body (15.0f, true);
-            const float textWidth = juce::GlyphArrangement::getStringWidth (font, label), iconSize = juce::jmin (22.0f, r.getHeight() - 8.0f);
-            auto content = r.withSizeKeepingCentre (iconSize + 10.0f + textWidth, iconSize);
-            triad::ui::IconButton::drawIcon (g, triad::ui::IconButton::Icon::dice, content.removeFromLeft (iconSize), ink);
-            content.removeFromLeft (10.0f);
-            g.setColour (ink); g.setFont (font);
-            g.drawText (label, content.expanded (0.0f, 4.0f), juce::Justification::centredLeft, false);
-            return;
-        }
-        g.setColour (accent.withAlpha (down ? 0.55f : over ? 0.42f : 0.3f));
-        g.fillRoundedRectangle (r, 5.0f);
-        g.setColour (accent.withAlpha (0.8f));
-        g.drawRoundedRectangle (r.reduced (0.5f), 5.0f, 1.0f);
-        auto area = r.reduced (10.0f, 6.0f);
-        const auto label = juce::String ("NEW SHAPE");
-        const juce::Font font (juce::FontOptions (13.0f, juce::Font::bold));
-        const float textWidth = juce::GlyphArrangement::getStringWidth (font, label);
-        const float iconSize = area.getHeight();
-        auto content = area.withSizeKeepingCentre (iconSize + 8.0f + textWidth, area.getHeight());
-        triad::ui::IconButton::drawIcon (g, triad::ui::IconButton::Icon::dice, content.removeFromLeft (iconSize), textColour);
-        content.removeFromLeft (8.0f);
-        g.setColour (textColour);
-        g.setFont (font);
-        g.drawText (label, content, juce::Justification::centredLeft, false);
-    }
+    void paintButton (juce::Graphics& g, bool, bool) override { paintDice (g, getLocalBounds().toFloat().withSizeKeepingCentre (56.0f, 56.0f).translated (0.0f, 2.0f)); }
 };
 }
 
 namespace
 {
-// The green check (like) and the red X (dislike) under the dice, with how many shapes you rated so.
-class RateButton final : public juce::Button
+// The green check (like) and the red X (dislike) beside the dice; they move under the mouse and when pressed (0.25.0).
+class RateButton final : public triad::moving::MovingButton
 {
 public:
-    explicit RateButton (bool likeIt) : Button (likeIt ? "Like" : "Dislike"), like (likeIt) {}
-    void setCount (int n) { if (n != count) { count = n; repaint(); } }
-    void flash() { lit = juce::Time::getMillisecondCounterHiRes(); repaint(); juce::Timer::callAfterDelay (600, [safe = juce::Component::SafePointer<RateButton> (this)] { if (safe != nullptr) safe->repaint(); }); }
-    void paintButton (juce::Graphics& g, bool over, bool down) override
+    explicit RateButton (bool likeIt) : MovingButton (likeIt ? "Like" : "Dislike"), like (likeIt) {}
+    void setCount (int n) { count = n; }
+    int getCount() const noexcept { return count; }
+    void flash() { play(); }
+    double period() const override { return 2.2; }
+    void paintButton (juce::Graphics& g, bool, bool) override
     {
-        const auto colour = like ? juce::Colour (0xff5fd068) : juce::Colour (0xffe8594f);
-        const bool glowing = juce::Time::getMillisecondCounterHiRes() - lit < 550.0;
-        const auto r = getLocalBounds().toFloat().reduced (0.5f);
-        if (! triad::stitch::enabled())
-        {
-            g.setColour (colour.withAlpha (! isEnabled() ? 0.06f : down || glowing ? 0.5f : over ? 0.28f : 0.16f));
-            g.fillRoundedRectangle (r, 5.0f);
-            g.setColour (colour.withAlpha (isEnabled() ? 0.85f : 0.3f));
-            g.drawRoundedRectangle (r.reduced (0.5f), 5.0f, 1.0f);
-        }
-        else if (glowing || over || down) stitch::drawGlow (g, r.getCentre(), r.getHeight() * 0.6f, colour, glowing ? 0.5f : 0.25f);   // only the mark lights up
-        // The mark, drawn (no font needed), then the count.
-        const float size = r.getHeight() * 0.46f;
-        auto content = r.withSizeKeepingCentre (size + (count > 0 ? 30.0f : 0.0f), size);
-        const auto mark = content.removeFromLeft (size);
-        juce::Path p;
-        if (like)
-        {
-            p.startNewSubPath (mark.getX(), mark.getCentreY());
-            p.lineTo (mark.getX() + size * 0.38f, mark.getBottom());
-            p.lineTo (mark.getRight(), mark.getY());
-        }
-        else
-        {
-            p.startNewSubPath (mark.getTopLeft()); p.lineTo (mark.getBottomRight());
-            p.startNewSubPath (mark.getTopRight()); p.lineTo (mark.getBottomLeft());
-        }
-        g.setColour (isEnabled() ? colour : colour.withAlpha (0.35f));
-        g.strokePath (p, juce::PathStrokeType (2.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        if (count > 0)
-        {
-            g.setColour (textColour.withAlpha (isEnabled() ? 0.9f : 0.4f));
-            g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
-            g.drawText (juce::String (count), content.withTrimmedLeft (6.0f).expanded (0.0f, 4.0f), juce::Justification::centredLeft);
-        }
+        auto colour = like ? juce::Colour (0xff62cf72) : juce::Colour (0xffe8594f);
+        if (! isEnabled()) colour = colour.interpolatedWith (juce::Colour (0xff141414), 0.7f);   // (the drawer's grey)
+        // At the foot of the button: the check's echoes rise above it.
+        const auto area = juce::Rectangle<float> (markSize, markSize).withCentre ({ (float) getWidth() * 0.5f, (float) getHeight() - markSize * 0.5f - 4.0f });
+        if (like) triad::moving::drawCheck (g, area, seconds(), colour, lit); else triad::moving::drawCross (g, area, seconds(), colour, lit);
     }
+    static constexpr float markSize = 36.0f;
 private:
     const bool like;
     int count = 0;
-    double lit = 0.0;
 };
 }
 
@@ -313,14 +258,30 @@ void ShapeEditor::frame (double time)
 {
     // Every frame of the screen, up to 120 a second (ProMotion): the playing position, carried on smoothly between
     // the audio's updates.
+    const double before = lastFrame;
     if (! pacer->due (lastFrame, time)) return;
     const auto next = host != nullptr ? host->getPhaseNow() : -1.0f;
     if (host != nullptr && (host->hasBackdrop() || hadBackdrop))
     {
-        // The sound behind the grid moves: the whole grid, at up to 60 frames a second.
+        // The sound behind the grid moves, as often as the screen shows it (0.25.0: up to 120 a second). The spectrum is
+        // drawn whole. The waveform only grows where the playhead passes: from a little behind it (the audio's blocks come
+        // later than the line, which is carried on between them), and whole when a cycle ends (and every other second).
+        const bool had = hadBackdrop;
         hadBackdrop = host->hasBackdrop();
+        const float was = phase, step = next - was;
         phase = next;
-        if (time - lastBackdrop >= 1.0 / 61.0) { lastBackdrop = time; repaint(); }
+        const bool playing = was >= 0.0f && next >= 0.0f, stopped = was < 0.0f && next < 0.0f;
+        if (! had || ! hadBackdrop || ! host->backdropFollowsPlayhead() || time - lastWhole > 2.0 || ! (stopped || (playing && step >= 0.0f && step < 0.1f)))
+        {
+            lastWhole = time;
+            repaint();
+        }
+        else if (playing && step > 0.0f)
+        {
+            const float behind = step * (float) (0.15 / juce::jlimit (1.0 / 240.0, 0.1, time - before)), width = plot().getWidth();
+            const int from = juce::roundToInt (toScreen ({ was, 0.0f, 0.0f }).x - behind * width) - 9, to = juce::roundToInt (toScreen ({ next, 0.0f, 0.0f }).x) + 9;
+            repaint (juce::jmax (0, from), 0, to - juce::jmax (0, from), getHeight());
+        }
         return;
     }
     if (std::abs (next - phase) <= 1.0e-4f) return;
@@ -356,6 +317,7 @@ void ShapeEditor::paint (juce::Graphics& g)
     mix (labelMode);
     const bool backdrop = host != nullptr && host->hasBackdrop();
     mix (backdrop ? 11 : 13);
+    mix (juce::roundToInt (gridStrength * 1000.0f));
     if (labelMode == 2) { mix (drag == Drag::points ? dragIndex : -2); }
     if ((juce::int64) key != layerKey || ! layer.isValid())
     {
@@ -374,7 +336,9 @@ void ShapeEditor::paint (juce::Graphics& g)
         g.fillRoundedRectangle (getLocalBounds().toFloat(), 6.0f);
         juce::Graphics::ScopedSaveState state (g);
         g.reduceClipRegion (plot().toNearestInt());
+        drawing = this;
         host->paintBackdrop (g, plot());
+        drawing = nullptr;
     }
     triad::ui::drawPixelExact (g, layer, scale);
     const auto colour = shapeColour();
@@ -425,6 +389,7 @@ void ShapeEditor::paintLayer (juce::Graphics& g)
         g.fillRoundedRectangle (getLocalBounds().toFloat(), 6.0f);
     }
     const int cols = columns();
+    const auto gridLine = [] (float alpha) { return currentPalette.gridLines.withAlpha (juce::jlimit (0.0f, 1.0f, alpha * gridStrength)); };
     if (isSquareGrid())
     {
         // Triad Time, laid out as ShaperBox's grid: the quarters of both directions make 4 x 4 big squares. Across, each
@@ -433,12 +398,12 @@ void ShapeEditor::paintLayer (juce::Graphics& g)
         for (int c = 0; c <= cols; ++c)
         {
             const float alpha = (c * 4) % cols == 0 ? 0.40f : (c * 16) % cols == 0 ? 0.26f : 0.13f;
-            g.setColour (currentPalette.gridLines.withAlpha (alpha));
+            g.setColour (gridLine (alpha));
             g.drawVerticalLine (juce::roundToInt (r.getX() + r.getWidth() * (float) c / (float) cols), r.getY(), r.getBottom());
         }
         for (int row = 0; row <= 16; ++row)
         {
-            g.setColour (currentPalette.gridLines.withAlpha (row % 4 == 0 ? 0.40f : 0.13f));
+            g.setColour (gridLine (row % 4 == 0 ? 0.40f : 0.13f));
             g.drawHorizontalLine (juce::roundToInt (r.getY() + r.getHeight() * (float) row / 16.0f), r.getX(), r.getRight());
         }
     }
@@ -447,18 +412,18 @@ void ShapeEditor::paintLayer (juce::Graphics& g)
     {
         const float x = r.getX() + r.getWidth() * (float) c / (float) cols;
         const bool quarter = (c * 4) % cols == 0;
-        g.setColour (currentPalette.gridLines.withAlpha (quarter ? 0.22f : 0.07f));
+        g.setColour (gridLine (quarter ? 0.22f : 0.07f));
         g.drawVerticalLine (juce::roundToInt (x), r.getY(), r.getBottom());
     }
     if (! isSquareGrid())
         for (int row = 0; row <= 8; ++row)
         {
             const float y = r.getY() + r.getHeight() * (float) row / 8.0f;
-            g.setColour (currentPalette.gridLines.withAlpha (row % 4 == 0 ? 0.2f : 0.07f));
+            g.setColour (gridLine (row % 4 == 0 ? 0.2f : 0.07f));
             g.drawHorizontalLine (juce::roundToInt (y), r.getX(), r.getRight());
         }
-    g.setFont (juce::FontOptions (10.0f));
-    g.setColour (dimTextColour);
+    g.setFont (triad::stitch::enabled() ? stitch::body (11.0f) : juce::Font (juce::FontOptions (10.0f)));
+    g.setColour (triad::stitch::enabled() ? triad::stitch::quiet (0.62f) : dimTextColour);
     if (isSquareGrid())
     {
         // As ShaperBox: 0, 1/4 ... 4/4 across the top; 0, -2/4 and -4/4 down the side.
@@ -601,10 +566,12 @@ void ShapeEditor::paintLayer (juce::Graphics& g)
         g.setColour (colour.withAlpha (hoverCurve == (int) i ? 1.0f : 0.7f));
         g.drawEllipse (juce::Rectangle<float> (7.0f, 7.0f).withCentre (h), 1.4f);
     }
+    const bool wraps = mod::wrapsInOneLine (shape);   // a line that runs on round the end has no corner there: no dots at the edges
     for (size_t i = 0; i < shape.size(); ++i)
     {
         const auto p = toScreen (shape[i]);
         const bool sel = i < selected.size() && selected[i];
+        if (wraps && (i == 0 || i + 1 == shape.size()) && ! sel && hoverPoint != (int) i) continue;
         // A selected point: bigger, filled with a lighter shade of the band's colour, ringed in the colour itself.
         const float radius = pointRadius + (hoverPoint == (int) i ? 1.5f : 0.0f) + (sel ? 1.5f : 0.0f);
         g.setColour (sel ? colour.brighter (0.35f) : currentPalette.marker);
@@ -642,6 +609,11 @@ void ShapeEditor::mouseMove (const juce::MouseEvent& e)
     if (p != hoverPoint || c != hoverCurve) { hoverPoint = p; hoverCurve = c; repaint(); }
     setMouseCursor (p >= 0 ? juce::MouseCursor::DraggingHandCursor : c >= 0 ? juce::MouseCursor::UpDownResizeCursor
                                                                          : juce::MouseCursor::CrosshairCursor);
+}
+juce::String ShapeEditor::getTooltip()
+{
+    if (hoverPoint >= 0) return hoverPoint == 0 || hoverPoint == (int) shape.size() - 1 ? "Drag it up or down" : "Drag, double-click to remove";
+    return hoverCurve >= 0 ? "Drag to bend the line" : "Double-click for a point";
 }
 void ShapeEditor::mouseDown (const juce::MouseEvent& e)
 {
@@ -793,9 +765,10 @@ int ShapeEditor::numSelected() const
 void ShapeEditor::moveWave (int direction, bool fine)
 {
     const float step = (fine ? 0.125f : 1.0f) / (float) juce::jmax (1, columns()) * (float) (direction < 0 ? -1 : 1);
-    if (numSelected() == 0)
+    if (const int count = numSelected(); count == 0 || count == (int) shape.size())
     {
         apply ([step] (const mod::Shape& s) { return mod::shifted (s, step); });
+        if (count > 0) selectAll();
         return;
     }
     // The selected points: each run of them moves together, but not past the points either side of it (the first and
@@ -817,12 +790,54 @@ void ShapeEditor::moveWave (int direction, bool fine)
 }
 void ShapeEditor::copyShape()
 {
-    ShapeEditor::clipboard = shape;
-    juce::SystemClipboard::copyTextToClipboard (mod::toText (shape));
+    clipPart = {};
+    if (copiesPart())
+    {
+        // From the first point selected to the last (one alone: that point), as they stand in the cycle.
+        size_t first = shape.size(), last = 0;
+        for (size_t i = 0; i < shape.size(); ++i) if (selected[i]) { first = juce::jmin (first, i); last = i; }
+        for (size_t i = first; i <= last; ++i) clipPart.points.push_back (shape[i]);
+        clipPart.next = shape[last].x;
+        // As text a stretch is a whole wave of its own (to send to somebody, or to paste into another plug-in).
+        auto whole = clipPart.points;
+        const float x0 = whole.front().x, width = whole.back().x - x0;
+        for (auto& p : whole) p.x = width > 1.0e-5f ? (p.x - x0) / width : p.x;
+        mod::normalise (whole);
+        ShapeEditor::clipboard = whole;
+    }
+    else ShapeEditor::clipboard = shape;
+    clipPart.text = mod::toText (ShapeEditor::clipboard);
+    juce::SystemClipboard::copyTextToClipboard (clipPart.text);
 }
-void ShapeEditor::pasteShape()
+void ShapeEditor::cutShape()
 {
-    auto pasted = mod::fromText (juce::SystemClipboard::getTextFromClipboard());
+    const bool some = copiesPart();
+    copyShape();
+    if (some) deleteSelected();
+    else apply ([] (const mod::Shape&) { return mod::flat(); });   // the whole wave: as the bin
+}
+void ShapeEditor::pasteShape (float where)
+{
+    const auto text = juce::SystemClipboard::getTextFromClipboard();
+    if (! clipPart.points.empty() && (text == clipPart.text || text.isEmpty()))
+    {
+        const auto piece = clipPart.points;
+        const float width = piece.back().x - piece.front().x;
+        const auto r = plot();
+        const auto mouse = getMouseXYRelative().toFloat();
+        float at = clipPart.next;
+        if (where >= 0.0f) at = where;
+        else if (isShowing() && isMouseOver() && r.contains (mouse)) at = snapPoint ({ (mouse.x - r.getX()) / r.getWidth(), 0.5f, 0.0f }, snap).x;
+        at = juce::jlimit (0.0f, juce::jmax (0.0f, 1.0f - width), at);
+        clipPart.next = at + width;
+        apply ([&] (const mod::Shape& s) { return mod::replaced (s, piece, at); });
+        for (size_t i = 0; i < shape.size(); ++i)
+            for (const auto& p : piece)
+                if (std::abs (shape[i].x - (at + p.x - piece.front().x)) < 1.0e-4f && std::abs (shape[i].y - p.y) < 1.0e-4f) selected[i] = true;
+        repaint();
+        return;
+    }
+    auto pasted = mod::fromText (text);
     if (pasted.size() < 2) pasted = ShapeEditor::clipboard;
     if (pasted.size() < 2) return;
     apply ([pasted] (const mod::Shape&) { return pasted; });
@@ -836,6 +851,7 @@ bool ShapeEditor::keyPressed (const juce::KeyPress& key)
         const auto c = juce::CharacterFunctions::toLowerCase (key.getTextCharacter() != 0 ? key.getTextCharacter() : (juce::juce_wchar) key.getKeyCode());
         if (c == 'a') { selectAll(); return true; }
         if (c == 'c') { copyShape(); return true; }
+        if (c == 'x') { cutShape(); return true; }
         if (c == 'v') { pasteShape(); return true; }
         if (c == 'z' && ! mods.isShiftDown()) { undo(); return true; }
         if ((c == 'z' && mods.isShiftDown()) || c == 'y') { redo(); return true; }
@@ -844,23 +860,29 @@ bool ShapeEditor::keyPressed (const juce::KeyPress& key)
 }
 void ShapeEditor::showMenu()
 {
-    enum { selectAllId = 1, toGridId, flipHId, flipVId, copyId, pasteId, deleteId, tripletId, snapId, resetId, gridBase = 100 };
+    enum { selectAllId = 1, toGridId, flipHId, flipVId, cutId, copyId, pasteId, deleteId, tripletId, snapId, resetId, gridBase = 100 };
     juce::PopupMenu menu;
     menu.addSectionHeader ("WAVE");
     menu.addItem (selectAllId, "Select all points");
     menu.addItem (toGridId, "Move points to grid");
     menu.addItem (flipHId, "Flip horizontal");
     menu.addItem (flipVId, "Flip vertical");
-    menu.addItem (copyId, "Copy wave");
-    menu.addItem (pasteId, "Paste wave", ShapeEditor::clipboard.size() >= 2 || juce::SystemClipboard::getTextFromClipboard().contains ("TriadLfoShape"));
+    // (On a Mac the keys are written with Command's sign.)
+    const auto keys = [] (const char* letter) { return juce::KeyPress ((int) letter[0], juce::ModifierKeys::commandModifier, 0).getTextDescriptionWithIcons(); };
+    const juce::String what = copiesPart() ? (numSelected() == 1 ? " point" : " selected points") : " wave";
+    triad::ui::addItemWithRight (menu, cutId, "Cut" + what, keys ("X"));
+    triad::ui::addItemWithRight (menu, copyId, "Copy" + what, keys ("C"));
+    triad::ui::addItemWithRight (menu, pasteId, clipPart.points.empty() ? "Paste wave" : "Paste points here", keys ("V"), ShapeEditor::clipboard.size() >= 2 || juce::SystemClipboard::getTextFromClipboard().contains ("TriadLfoShape"));
     menu.addItem (deleteId, "Delete selected points", std::count (selected.begin(), selected.end(), true) > 0);
     if (host != nullptr && host->canResetShape()) menu.addItem (resetId, "Reset wave");
     menu.addSectionHeader ("GRID");
     menu.addItem (tripletId, "Triplet", true, triplet);
     menu.addItem (snapId, "Snap to grid", true, snap);
     for (int d : { 4, 8, 16, 32, 64 }) menu.addItem (gridBase + d, "Grid 1/" + juce::String (d), true, gridDivision == d);
+    const auto spot = getMouseXYRelative().toFloat();
+    const float menuPlace = snapPoint ({ (spot.x - plot().getX()) / plot().getWidth(), 0.5f, 0.0f }, snap).x;
     juce::Component::SafePointer<ShapeEditor> safe (this);
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(), [safe] (int choice)
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(), [safe, menuPlace] (int choice)
     {
         if (safe == nullptr || choice == 0) return;
         auto& self = *safe;
@@ -871,8 +893,9 @@ void ShapeEditor::showMenu()
             case toGridId: self.apply ([cols] (const mod::Shape& s) { return mod::snapped (s, cols, 16); }); break;
             case flipHId: self.apply (mod::reversed); break;
             case flipVId: self.apply (mod::flippedVertical); break;
+            case cutId: self.cutShape(); break;
             case copyId: self.copyShape(); break;
-            case pasteId: self.pasteShape(); break;
+            case pasteId: self.pasteShape (menuPlace); break;
             case deleteId: self.deleteSelected(); break;
             case resetId: if (self.host != nullptr) { self.host->resetShape(); self.reload(); } break;
             case tripletId: self.triplet = ! self.triplet; break;
@@ -929,36 +952,85 @@ namespace triad::ui
 {
 float waveHeight (float level)
 {
-    // As a clip in the playlist (its amplitude), lifted a little so tails and quiet sounds still show.
-    return juce::jlimit (0.0f, 1.0f, std::pow (juce::jmax (0.0f, level), 0.6f));
+    // As a clip in the playlist (its amplitude), lifted so tails and quiet sounds still show; 0.25.0 taller (Thomas), easing
+    // in towards the edges of the grid so the loudest parts are not cut flat.
+    return juce::jlimit (0.0f, 1.0f, eased (1.18f * std::pow (juce::jmax (0.0f, level), 0.62f)));
 }
 void drawWaveTrace (juce::Graphics& g, juce::Rectangle<float> plot, const std::array<float, triad::WaveTrace::bins>& level,
                     const std::array<int, triad::WaveTrace::bins>& age, juce::Colour colour, float thresholdDb)
 {
-    const float mid = plot.getCentreY(), half = plot.getHeight() * 0.5f;
-    const float step = plot.getWidth() / (float) triad::WaveTrace::bins;
-    // Two passes: what is left of the cycle before (faint), then this cycle (brighter), as filled columns.
+    // 0.25.0 (Thomas: as clear, and lit the same way, as the BANDS tab's picture): the wave's outline as a bright line, a
+    // fill strongest at its edges and fading to the middle; what is left of the cycle before, the same but faint.
+    constexpr int bins = triad::WaveTrace::bins;
+    const float mid = plot.getCentreY(), half = plot.getHeight() * 0.5f - 2.0f, step = plot.getWidth() / (float) bins;
+    const float strength = ShapeEditor::soundStrength;
+    // Only the steps that are to be drawn again (and a few more, so nothing shows where the part ends).
+    const auto part = g.getClipBounds().toFloat();
+    constexpr int every = 40;   // (drawn in pieces: SoundPicture.h)
+    const int first = juce::jlimit (0, bins, ((int) std::floor ((part.getX() - plot.getX()) / step) - 4) / every * every), end = juce::jlimit (first, bins, ((int) std::ceil ((part.getRight() - plot.getX()) / step) + 4 + every - 1) / every * every);
+    const PixelColumns columns (g, ShapeEditor::drawing);
+    // The loudest of each step and its neighbours, softened a little: hits stay sharp, the line does not fray.
+    std::array<float, bins> peaks, tops;
+    for (int i = juce::jmax (0, first - 1); i < juce::jmin (bins, end + 1); ++i)
+    {
+        float v = level[(size_t) i];
+        for (int k : { i - 1, i + 1 }) if (k >= 0 && k < bins && age[(size_t) k] == age[(size_t) i]) v = juce::jmax (v, level[(size_t) k]);
+        peaks[(size_t) i] = v;
+    }
+    for (int i = first; i < end; ++i)
+    {
+        const auto at = [&] (int k) { k = juce::jlimit (0, bins - 1, k); return age[(size_t) k] == age[(size_t) i] ? peaks[(size_t) k] : peaks[(size_t) i]; };
+        tops[(size_t) i] = waveHeight (0.25f * at (i - 1) + 0.5f * at (i) + 0.25f * at (i + 1)) * half;
+    }
+    const auto x = [&] (int k) { return plot.getX() + step * ((float) k + 0.5f); };
+    // Where one piece ends and the next begins (before step k): on a whole pixel, and how tall the wave is there.
+    const auto border = [&] (int k)
+    {
+        const float at = juce::jlimit (x (k - 1), x (k), columns.nearest (0.5f * (x (k - 1) + x (k)))), t = (at - x (k - 1)) / step;
+        return juce::Point<float> (at, tops[(size_t) k - 1] + (tops[(size_t) k] - tops[(size_t) k - 1]) * t);
+    };
+    const auto shown = [&] (int k, int pass) { return k >= 0 && k < bins && age[(size_t) k] == pass && tops[(size_t) k] >= 0.5f; };
     for (int pass = 1; pass >= 0; --pass)
     {
-        juce::Path wave;
-        bool open = false;
-        for (int i = 0; i < triad::WaveTrace::bins; ++i)
-        {
-            const bool shown = age[(size_t) i] == pass;
-            const float h = shown ? waveHeight (level[(size_t) i]) * half : 0.0f;
-            if (h < 0.5f) { open = false; continue; }
-            const float x0 = plot.getX() + step * (float) i, x1 = x0 + step + 0.35f;
-            wave.addRectangle (x0, mid - h, x1 - x0, 2.0f * h);
-            open = true;
-        }
-        juce::ignoreUnused (open);
-        g.setColour (colour.withAlpha (pass == 0 ? 0.30f : 0.11f));
-        g.fillPath (wave);
+        const float share = strength * (pass == 0 ? 1.0f : 0.3f);
+        const auto lit = [&] (float a) { return colour.withAlpha (juce::jlimit (0.0f, 1.0f, a * share)); };
+        juce::ColourGradient light (lit (0.56f), 0.0f, plot.getY(), lit (0.56f), 0.0f, plot.getBottom(), false);
+        light.addColour (0.5, lit (0.14f));
+        std::vector<juce::Path> lines;
+        g.setGradientFill (light);
+        for (int from = first; from < end; from += every)
+            for (int i = from; i < juce::jmin (end, from + every);)
+            {
+                if (! shown (i, pass)) { ++i; continue; }
+                int j = i;
+                while (j + 1 < juce::jmin (end, from + every) && shown (j + 1, pass)) ++j;
+                // (it goes on into the piece before, or the one after)
+                const bool before = i == from && i > first && shown (i - 1, pass), after = j + 1 == from + every && j + 1 < end && shown (j + 1, pass);
+                const auto left = before ? border (i) : juce::Point<float> (x (i) - step * 0.5f, 0.0f), right = after ? border (j + 1) : juce::Point<float> (x (j) + step * 0.5f, 0.0f);
+                juce::Path fill, line;
+                fill.startNewSubPath (left.x, mid - left.y);
+                for (int k = i; k <= j; ++k) fill.lineTo (x (k), mid - tops[(size_t) k]);
+                fill.lineTo (right.x, mid - right.y); fill.lineTo (right.x, mid + right.y);
+                for (int k = j; k >= i; --k) fill.lineTo (x (k), mid + tops[(size_t) k]);
+                fill.lineTo (left.x, mid + left.y);
+                fill.closeSubPath();
+                g.fillPath (fill);
+                for (float side : { -1.0f, 1.0f })
+                {
+                    if (before) line.startNewSubPath (left.x, mid + side * left.y); else line.startNewSubPath (x (i), mid + side * tops[(size_t) i]);
+                    for (int k = before ? i : i + 1; k <= j; ++k) line.lineTo (x (k), mid + side * tops[(size_t) k]);
+                    if (after) line.lineTo (right.x, mid + side * right.y);
+                }
+                lines.push_back (std::move (line));
+                i = j + 1;
+            }
+        g.setColour (lit (0.72f));   // (under the drawn line, which stays the brightest)
+        for (const auto& line : lines) g.strokePath (line, juce::PathStrokeType (1.1f, juce::PathStrokeType::mitered, juce::PathStrokeType::butt));
     }
     if (! std::isnan (thresholdDb))
     {
         const float h = waveHeight (juce::Decibels::decibelsToGain (thresholdDb)) * half;
-        g.setColour (colour.withAlpha (0.55f));
+        g.setColour (triad::stitch::quiet (0.7f));
         const float dashes[] { 4.0f, 4.0f };
         for (float y : { mid - h, mid + h })
             g.drawDashedLine (juce::Line<float> (plot.getX(), y, plot.getRight(), y), dashes, 2, 1.0f);
@@ -969,7 +1041,7 @@ void drawWaveTrace (juce::Graphics& g, juce::Rectangle<float> plot, const std::a
 namespace triad::ui
 {
 SpectrumBackdrop::SpectrumBackdrop()
-    : samples ((size_t) fftSize), window ((size_t) fftSize), levels ((size_t) fftSize / 2 + 1, -200.0f), bins ((size_t) fftSize)
+    : samples ((size_t) fftSize), window ((size_t) fftSize), bins ((size_t) fftSize)
 {
     for (int i = 0; i < fftSize; ++i)
     {
@@ -980,66 +1052,60 @@ SpectrumBackdrop::SpectrumBackdrop()
 void SpectrumBackdrop::paint (juce::Graphics& g, juce::Rectangle<float> plot, triad::SpectrumTap& tap, double sampleRate, float low, float high,
                               juce::Colour colour, int lowOrder, int highOrder, float viewLow, float viewHigh)
 {
+    // The BANDS picture's own line of sound (SoundPicture.h) and its light.
     viewLow = juce::jmax (1.0f, viewLow);
-    const float viewOctaves = std::log (juce::jmax (viewLow * 1.01f, viewHigh) / viewLow);
+    viewHigh = juce::jmax (viewLow * 1.01f, viewHigh);
+    const double rate = juce::jmax (8000.0, sampleRate), binHz = rate / (double) fftSize;
     tap.active.store (true);
-    const double now = juce::Time::getMillisecondCounterHiRes() * 0.001;
-    const float decay = (float) (36.0 * juce::jlimit (0.0, 0.25, now - lastTime));
-    lastTime = now;
+    const double time = juce::Time::getMillisecondCounterHiRes() * 0.001, dt = juce::jlimit (0.0, 0.1, time - lastTime);
+    lastTime = time;
     const auto w = tap.getWriteIndex();
     if (w != lastWrite && tap.read (samples.data(), fftSize))
     {
         lastWrite = w;
+        silence = 0.0;
         for (size_t i = 0; i < (size_t) fftSize; ++i) bins[i] = { samples[i] * window[i], 0.0f };
         triad::fft (bins);
-        for (size_t k = 1; k < levels.size(); ++k)
+        feed.take (bins, windowSum, binHz, viewLow, viewHigh);
+    }
+    else silence += dt;
+    if (silence > 0.2) feed.silence();
+    feed.move (dt);
+    constexpr int points = SoundFeed::points;
+    // How much of the sound the band lets through at each point: worked out again only when it changes.
+    const std::array<float, 7> key { viewLow, viewHigh, low, high, (float) lowOrder, (float) highOrder, (float) rate };
+    if (key != shareKey)
+    {
+        shareKey = key;
+        shares.resize ((size_t) points);
+        const double span = std::log ((double) viewHigh / viewLow);
+        for (int i = 0; i < points; ++i)
         {
-            const auto db = 20.0f * std::log10 (std::abs (bins[k]) * 2.0f / windowSum + 1.0e-9f);
-            levels[k] = juce::jmax (db, levels[k] - decay);
+            const float f = (float) (viewLow * std::exp (span * i / (points - 1)));
+            float share = 1.0f;
+            if (lowOrder > 0) share *= triad::CrossoverFilter::highMagnitude (lowOrder, f, low, rate); else if (f < low) share = 0.0f;
+            if (highOrder > 0) share *= triad::CrossoverFilter::lowMagnitude (highOrder, f, high, rate); else if (f > high * 1.0001f) share = 0.0f;
+            shares[(size_t) i] = std::pow (juce::jlimit (0.0f, 1.0f, share), 0.35f);
         }
     }
-    else for (auto& l : levels) l -= decay;
-    const float binHz = (float) juce::jmax (8000.0, sampleRate) / (float) fftSize;
-    const auto xFor = [&] (float hz) { return plot.getX() + plot.getWidth() * std::log (hz / viewLow) / viewOctaves; };
-    const auto hzFor = [&] (float x) { return viewLow * std::exp (viewOctaves * (x - plot.getX()) / plot.getWidth()); };
-    const auto yFor = [&plot] (float db) { return juce::jmap (juce::jlimit (-84.0f, 6.0f, db), -84.0f, 6.0f, plot.getBottom(), plot.getY()); };
-    juce::Path fill, line;
-    fill.startNewSubPath (plot.getX(), plot.getBottom());
-    for (float x = plot.getX(); x <= plot.getRight() + 0.5f; x += 2.0f)
+    const auto& sound = feed.line();
+    const float bottom = plot.getBottom() - 1.0f, height = (bottom - plot.getY()) * 0.96f, strength = ShapeEditor::soundStrength;
+    std::vector<juce::Point<float>> line ((size_t) points); std::vector<char> inked ((size_t) points);
+    const auto draw = [&] (bool band)
     {
-        const float k0 = hzFor (x - 1.0f) / binHz, k1 = hzFor (x + 1.0f) / binHz;
-        float db = -200.0f;
-        for (auto k = (size_t) juce::jmax (1.0f, k0); k <= (size_t) juce::jmax (1.0f, k1) && k < levels.size(); ++k)
-            db = juce::jmax (db, levels[k] + 3.0f * std::log2 (juce::jmax (1.0f, (float) k * binHz) / 1000.0f));   // +3 dB/oct tilt, as the BANDS tab
-        const float y = yFor (db);
-        fill.lineTo (x, y);
-        if (line.isEmpty()) line.startNewSubPath (x, y); else line.lineTo (x, y);
-    }
-    fill.lineTo (plot.getRight(), plot.getBottom());
-    fill.closeSubPath();
-    g.setColour (textColour.withAlpha (0.10f));
-    g.fillPath (fill);
-    // The band's range lit in its colour, fading out with its slopes (0.20.0): as strong as the band's response.
-    juce::ColourGradient litFill (colour.withAlpha (0.0f), plot.getX(), 0.0f, colour.withAlpha (0.0f), plot.getRight(), 0.0f, false), litLine = litFill;
-    litFill.clearColours();
-    litLine.clearColours();
-    const double rate = juce::jmax (8000.0, sampleRate);
-    constexpr int steps = 160;
-    for (int i = 0; i <= steps; ++i)
-    {
-        const float f = hzFor (plot.getX() + plot.getWidth() * (float) i / (float) steps);
-        float m = 1.0f;
-        if (lowOrder > 0) m *= triad::CrossoverFilter::highMagnitude (lowOrder, f, low, rate); else if (f < low) m = 0.0f;
-        if (highOrder > 0) m *= triad::CrossoverFilter::lowMagnitude (highOrder, f, high, rate); else if (f > high) m = 0.0f;
-        const float a = std::pow (juce::jlimit (0.0f, 1.0f, m), 0.8f);
-        litFill.addColour ((double) i / steps, colour.withAlpha (0.30f * a));
-        litLine.addColour ((double) i / steps, colour.withAlpha (0.65f * a));
-    }
-    juce::ignoreUnused (xFor);
-    g.setGradientFill (litFill);
-    g.fillPath (fill);
-    g.setGradientFill (litLine);
-    g.strokePath (line, juce::PathStrokeType (1.2f));
+        for (int i = 0; i < points; ++i)
+        {
+            const float share = band ? shares[(size_t) i] : 1.0f;
+            line[(size_t) i] = { plot.getX() + plot.getWidth() * (float) i / (float) (points - 1), bottom - sound[(size_t) i] * share * height };
+            inked[(size_t) i] = share > 0.374f ? 1 : 0;   // (0.06 of the sound)
+        }
+        const auto lit = [&] (float a) { return (band ? colour.brighter (0.15f) : textColour).withAlpha (juce::jlimit (0.0f, 1.0f, a * strength)); };
+        drawSoundLine (g, ShapeEditor::drawing, line, inked, bottom, juce::ColourGradient (lit (band ? 0.62f : 0.16f), 0.0f, plot.getY(), lit (band ? 0.16f : 0.05f), 0.0f, bottom, false),
+                       lit (band ? 0.95f : 0.22f), band ? 1.3f : 1.0f);
+    };
+    const bool whole = lowOrder <= 0 && highOrder <= 0 && low <= viewLow * 1.001f && high >= viewHigh * 0.999f;
+    if (! whole) draw (false);
+    draw (true);
 }
 }
 
@@ -1150,13 +1216,7 @@ struct ShapePanel::Browser final : public juce::Component
     }
     void paintOverChildren (juce::Graphics& g) override
     {
-        // The search box's magnifying glass.
-        const auto box = owner.searchBox.getBounds().toFloat();
-        if (box.isEmpty()) return;
-        const auto glass = juce::Rectangle<float> (box.getX() + 12.0f, box.getCentreY() - 7.0f, 10.0f, 10.0f);
-        g.setColour (triad::stitch::enabled() ? triad::stitch::quiet (0.6f) : accent);
-        g.drawEllipse (glass, 2.0f);
-        g.drawLine (glass.getRight() - 1.5f, glass.getBottom() - 1.5f, glass.getRight() + 4.0f, glass.getBottom() + 4.0f, 2.2f);
+        if (! owner.oneRow) owner.paintGlass (g);
     }
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& wheel) override
     {
@@ -1169,22 +1229,26 @@ ShapePanel::ShapePanel()
 {
     addAndMakeVisible (editor);
     editor.onChange = [this] { updateToolbar(); refreshCurrent(); if (onChange) onChange(); };
-    lengthButton.setTooltip (lengthTooltip);
+    stitch::setHint (lengthButton, "How long, right-click to type");
+    for (auto* b : { &prevLength, &nextLength }) b->onType = [this] { typeLength(); };
+    lengthButton.onType = [this] { typeLength(); };
+    gridButton.onType = [this] { typeGrid(); };
+    stitch::setHint (undoButton, "Undo"); stitch::setHint (redoButton, "Redo");
     lengthButton.onClick = [this] { showLengthMenu(); };
     prevLength.onClick = [this] { stepLength (-1); };
     nextLength.onClick = [this] { stepLength (1); };
-    gridButton.setTooltip ("Grid size (right-click the grid for triplets)");
+    stitch::setHint (gridButton, "How fine, right-click to type");
     gridButton.onClick = [this] { showGridMenu(); };
     snapButton.setClickingTogglesState (true);
-    snapButton.setTooltip ("Snap points to the grid (hold Alt or Cmd while dragging to place freely)");
+    stitch::setHint (snapButton, "Points stick to the grid", "Cmd: free");
     snapButton.onClick = [this] { editor.snap = snapButton.getToggleState(); };
-    doubleButton.setTooltip ("2x: repeat the pattern twice in the same length (Shift-click: 3x)");
+    stitch::setHint (doubleButton, "Twice in the same time", "Shift: 3x");
     doubleButton.onClick = [this]
     {
         const int times = juce::ModifierKeys::currentModifiers.isShiftDown() ? 3 : 2;
         editor.apply ([times] (const mod::Shape& s) { return mod::repeated (s, times); });
     };
-    halfButton.setTooltip ("1/2: stretch the first half over the whole length (undoes 2x)");
+    stitch::setHint (halfButton, "Only its first half");
     halfButton.onClick = [this] { editor.apply (mod::halved); };
     clearButton.onClick = [this] { editor.apply ([] (const mod::Shape&) { return mod::flat (1.0f); }); };
     reverseButton.onClick = [this] { editor.apply (mod::reversed); };
@@ -1200,30 +1264,22 @@ ShapePanel::ShapePanel()
         addAndMakeVisible (*c);
     // The browser's FAVORITES and search (shown in the browser layout).
     favouritesButton.setButtonText (u8 ("\xe2\x99\xa5 FAVORITES"));
-    favouritesButton.setTooltip ("The shapes and patterns you marked with the heart (click again: back to the folder)");
+    stitch::setHint (favouritesButton, "The ones you liked");
     favouritesButton.onClick = [this] { toggleFavouritesFolder(); };
     searchBox.setTextToShowWhenEmpty ("Search", dimTextColour);
-    if (triad::stitch::enabled())   // Sound Stitch's look: no box round the field, the magnifier and the word
-    {
-        searchBox.setColour (juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack);
-        searchBox.setColour (juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
-        searchBox.setColour (juce::TextEditor::focusedOutlineColourId, juce::Colours::transparentBlack);
-    }
-    searchBox.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+    if (triad::stitch::enabled()) stitch::typeLook (searchBox, accent, juce::Justification::centredLeft);   // typed in the hints' letters, no box
     searchBox.setIndents (34, 0);
-    searchBox.setJustification (juce::Justification::centredLeft);
-    searchBox.setTooltip ("Search every folder by name (a folder's name works too: \"octave down 12\"); Esc clears it");
     searchBox.onTextChange = [this] { setSearch (searchBox.getText()); };
     searchBox.onEscapeKey = [this] { searchBox.clear(); setSearch ({}); };
     // Preset palette: one category at a time.
-    categoryButton.setTooltip ("Preset shapes: choose a category");
+    stitch::setHint (categoryButton, "Another folder");
     categoryButton.onClick = [this] { showCategoryMenu(); };
     addAndMakeVisible (categoryButton);
     {
         const int saved = settings->getPaletteCategory();
         paletteCategory = saved == userFolder ? userFolder : juce::jlimit (0, mod::numPresetCategories() - 1, saved);
     }
-    saveButton.setTooltip ("Save this shape to the USER folder (it is kept for every project, in Triad and Triad Time)");
+    stitch::setHint (saveButton, "Keep this shape");
     saveButton.onClick = [this]
     {
         const auto initial = "My shape " + juce::String ((int) triad::userShapes::load().size() + 1);
@@ -1236,7 +1292,7 @@ ShapePanel::ShapePanel()
     nextPage.onClick = [this] { setPalettePage (palettePage + 1); };
     pageLabel.setJustificationType (juce::Justification::centred);
     pageLabel.setFont (juce::FontOptions (11.0f, juce::Font::bold));
-    pageLabel.setTooltip ("Page: click to jump to a page (in ALL, to a folder); the mouse wheel over the shapes turns the pages");
+    stitch::setHint (pageLabel, "Another page");
     pageLabel.setMouseCursor (juce::MouseCursor::PointingHandCursor);
     pageLabel.addMouseListener (this, false);
     // In the browser: click the page number and type one (Thomas: "click where it has 1/200 and you can just pick a page").
@@ -1244,10 +1300,11 @@ ShapePanel::ShapePanel()
     {
         if (auto* typing = pageLabel.getCurrentTextEditor())
         {
+            stitch::typeLook (*typing, stitch::accent());
             typing->setInputRestrictions (5, "0123456789");
             typing->setText (juce::String (palettePage + 1), false);
             typing->setJustification (juce::Justification::centred);
-            typing->selectAll();
+            typing->setCaretPosition (0); typing->setHighlightedRegion ({ 0, typing->getTotalNumChars() });
         }
     };
     pageLabel.onTextChange = [this]
@@ -1425,7 +1482,6 @@ void ShapePanel::rebuildPalette()
         };
         if (entry.file != juce::File())
         {
-            b->setTooltip (entry.name + " (replaces the shape; right-click to rename or delete)");
             b->onMenu = [this, file = entry.file] { showUserShapeMenu (file); };
         }
         paletteParent().addAndMakeVisible (*b);
@@ -1636,7 +1692,6 @@ void ShapePanel::updateToolbar()
     const auto& list = mod::lengths();
     const int length = host != nullptr ? juce::jlimit (0, (int) list.size() - 1, host->getLength()) : mod::defaultLength();
     lengthButton.setButtonText (juce::String (list[(size_t) length].label));
-    lengthButton.setTooltip (lengthTooltip);
     gridButton.setButtonText ("GRID 1/" + juce::String (editor.gridDivision) + (editor.triplet ? "T" : ""));
     snapButton.setToggleState (editor.snap, juce::dontSendNotification);
     undoButton.setEnabled (host != nullptr && host->canUndo());
@@ -1783,6 +1838,44 @@ void ShapePanel::stepLength (int direction)
     updateToolbar();
     if (onChange) onChange();
 }
+std::unique_ptr<juce::PopupMenu::CustomComponent> ShapePanel::makeLengthChooser (ShapeHost& h, std::shared_ptr<int> picked) { return std::make_unique<LengthChooser> (h, std::move (picked)); }
+int ShapePanel::lengthFromText (const juce::String& text)
+{
+    // As the names are written, without minding spaces, capitals or "bar" and "bars"; a number alone: bars.
+    const auto plain = [] (juce::String t) { return t.toLowerCase().removeCharacters (" ").replace ("bars", "bar").replaceCharacter (',', '.'); };
+    auto wanted = plain (text);
+    if (wanted.isEmpty()) return -1;
+    if (wanted.containsOnly ("0123456789.")) wanted << "bar";
+    if (wanted.endsWith (".") && wanted.contains ("/")) wanted = wanted.dropLastCharacters (1) + "d";   // "1/8.": dotted
+    const auto& list = mod::lengths();
+    for (int pass = 0; pass < 2; ++pass)   // (the straight ones first: "3 bars" is there twice)
+        for (int i = 0; i < (int) list.size(); ++i) if ((list[(size_t) i].column == 1) == (pass == 0) && plain (list[(size_t) i].label) == wanted) return i;
+    return -1;
+}
+void ShapePanel::typeLength()
+{
+    if (host == nullptr) return;
+    typing.open (*this, lengthButton.getBounds().withSizeKeepingCentre (juce::jmax (76, lengthButton.getWidth()), 24), juce::String (mod::lengths()[(size_t) juce::jlimit (0, (int) mod::lengths().size() - 1, host->getLength())].label), stitch::accent(), juce::Justification::centred,
+                 [this] (const juce::String& text)
+    {
+        const int i = lengthFromText (text);
+        if (i < 0 || host == nullptr || ! host->allowsLength (i)) return;
+        host->setLength (i); editor.repaint(); updateToolbar(); if (onChange) onChange();
+    });
+}
+void ShapePanel::typeGrid()
+{
+    typing.open (*this, gridButton.getBounds().withSizeKeepingCentre (juce::jmax (76, gridButton.getWidth()), 24), "1/" + juce::String (editor.gridDivision) + (editor.triplet ? "T" : ""), stitch::accent(), juce::Justification::centred,
+                 [this] (const juce::String& text)
+    {
+        // "1/16", "16", "1/16T": to the nearest there is
+        const int d = text.fromLastOccurrenceOf ("/", false, false).retainCharacters ("0123456789").getIntValue();
+        if (d <= 0) return;
+        int best = 4; for (int k : { 4, 8, 16, 32, 64 }) if (std::abs (std::log2 ((double) d / k)) < std::abs (std::log2 ((double) d / best))) best = k;
+        editor.gridDivision = best; editor.triplet = text.containsIgnoreCase ("t");
+        editor.repaint(); updateToolbar();
+    });
+}
 void ShapePanel::showLengthMenu()
 {
     if (host == nullptr) return;
@@ -1826,10 +1919,28 @@ void ShapePanel::resized()
         // Triad Time's layout: the grid, then one toolbar (as ShaperBox's): length, grid, snap, SAVE, the window's own
         // boxes, and on the right delete, 2x, 1/2, the move buttons, the flips, undo and redo.
         auto toolbar = r.removeFromBottom (browserToolbarHeight);
-        r.removeFromBottom (8);
+        r.removeFromBottom (browserToolbarGap);
         editor.setBounds (gridInsetRight > 0 ? r.withTrimmedRight (gridInsetRight + 12) : r);
         auto row = toolbar.withSizeKeepingCentre (toolbar.getWidth(), 34);
         const auto left = [&row] (juce::Component& c, int w, int gap) { c.setBounds (row.removeFromLeft (w)); row.removeFromLeft (gap); };
+        if (oneRow)
+        {
+            // Everything on one line (0.25.0), in groups with the room left shared between them.
+            row.removeFromLeft (10);
+            row.removeFromRight (toolbarEnd);
+            struct Item { juce::Component* c; int w, gap; };
+            const int folder = juce::jlimit (70, 150, juce::roundToInt (juce::GlyphArrangement::getStringWidth (stitch::body (13.0f, true), categoryButton.getButtonText())) + 14);
+            const std::vector<std::vector<Item>> groups {
+                { { &categoryButton, folder, 6 }, { &favouritesButton, 88, 2 }, { &searchBox, 104, 0 } },
+                { { &lengthButton, 62, 0 }, { &prevLength, 26, 0 }, { &nextLength, 26, 4 }, { &gridButton, 82, 2 }, { &snapButton, 48, 2 }, { &saveButton, 46, 0 } },
+                { { &clearButton, 30, 2 }, { &doubleButton, 32, 0 }, { &halfButton, 34, 4 }, { &moveLeftButton, 30, 0 }, { &moveRightButton, 30, 4 }, { &reverseButton, 30, 0 }, { &flipButton, 30, 4 }, { &undoButton, 30, 0 }, { &redoButton, 30, 0 } },
+                { { &prevPage, triad::stitch::StepWord::width, 0 }, { &pageLabel, 64, 0 }, { &nextPage, triad::stitch::StepWord::width, 0 } } };
+            int used = 0;
+            for (const auto& group : groups) for (const auto& i : group) used += i.w + i.gap;
+            const int between = juce::jmax (4, (row.getWidth() - used) / (int) groups.size());
+            for (const auto& group : groups) { for (const auto& i : group) left (*i.c, i.w, i.gap); row.removeFromLeft (between); }
+            return;
+        }
         const auto right = [&row] (juce::Component& c, int w, int gap) { c.setBounds (row.removeFromRight (w)); row.removeFromRight (gap); };
         left (lengthButton, 84, 4);
         left (prevLength, 30, 3);
@@ -1846,8 +1957,6 @@ void ShapePanel::resized()
         right (halfButton, 44, 4);
         right (doubleButton, 44, 4);
         right (clearButton, 32, 12);
-        if (toolbarExtra != nullptr)
-            toolbarExtra->setBounds (row.getX(), toolbar.getY(), juce::jmin (toolbarExtraWidth, row.getWidth()), toolbar.getHeight());
         return;
     }
     auto palette = r.removeFromBottom (30);
@@ -1926,7 +2035,7 @@ void ShapePanel::setLayout (Layout l)
         browser->addAndMakeVisible (searchBox);
         pageLabel.setEditable (true, false, false);
         pageLabel.setFont (juce::FontOptions (13.5f, juce::Font::bold));
-        pageLabel.setTooltip ("Page: click it and type a page number (the arrows or the mouse wheel step through)");
+        stitch::setHint (pageLabel, "Click to type a page");
     }
     else
     {
@@ -1938,13 +2047,27 @@ void ShapePanel::setLayout (Layout l)
     palettePage = pageLeftOn (timeHost(), paletteCategory);
     rebuildPalette();
 }
-void ShapePanel::setToolbarExtra (juce::Component* c, int width)
+void ShapePanel::setOneRow (bool on, int end)
 {
-    if (toolbarExtra != nullptr && toolbarExtra != c) removeChildComponent (toolbarExtra);
-    toolbarExtra = c;
-    toolbarExtraWidth = width;
-    if (c != nullptr) addAndMakeVisible (*c);
+    toolbarEnd = end;
+    if (on == oneRow) { resized(); return; }
+    oneRow = on;
+    auto& parent = on ? (juce::Component&) *this : paletteParent();
+    for (auto* c : std::initializer_list<juce::Component*> { &categoryButton, &prevPage, &nextPage, &pageLabel, &favouritesButton, &searchBox }) parent.addAndMakeVisible (*c);
     resized();
+    layoutBrowser();
+}
+juce::Rectangle<int> ShapePanel::getToolbarEnd() const { return getLocalBounds().removeFromBottom (browserToolbarHeight).removeFromRight (toolbarEnd); }
+void ShapePanel::paintOverChildren (juce::Graphics& g) { if (oneRow) paintGlass (g); }
+void ShapePanel::paintGlass (juce::Graphics& g) const
+{
+    // The search box's magnifying glass.
+    const auto box = searchBox.getBounds().toFloat();
+    if (box.isEmpty()) return;
+    const auto glass = juce::Rectangle<float> (box.getX() + 12.0f, box.getCentreY() - 7.0f, 10.0f, 10.0f);
+    g.setColour (triad::stitch::enabled() ? triad::stitch::quiet (0.6f) : accent);
+    g.drawEllipse (glass, 2.0f);
+    g.drawLine (glass.getRight() - 1.5f, glass.getBottom() - 1.5f, glass.getRight() + 4.0f, glass.getBottom() + 4.0f, 2.2f);
 }
 void ShapePanel::setGridInsetRight (int width)
 {
@@ -1954,22 +2077,31 @@ void ShapePanel::setGridInsetRight (int width)
 void ShapePanel::layoutBrowser()
 {
     if (browser == nullptr || layout != Layout::browser) return;
-    auto r = browser->getLocalBounds().reduced (14, 12);
+    if (oneRow)
+    {
+        paletteArea = browser->getLocalBounds().reduced (14, 0).withTrimmedTop (4).withTrimmedBottom (4);
+        layoutTiles();
+        return;
+    }
+    auto r = browser->getLocalBounds().reduced (14, 0).withTrimmedTop (4).withTrimmedBottom (6);
     auto top = r.removeFromTop (34);
     top.removeFromRight (browserTopInset);
     categoryButton.setBounds (top.removeFromLeft (juce::jmin (220, top.getWidth() / 4)));
     top.removeFromLeft (10);
     favouritesButton.setBounds (top.removeFromLeft (140));
     top.removeFromLeft (10);
-    nextPage.setBounds (top.removeFromRight (34));
-    top.removeFromRight (4);
-    pageLabel.setBounds (top.removeFromRight (92));
-    top.removeFromRight (4);
-    prevPage.setBounds (top.removeFromRight (34));
+    nextPage.setBounds (top.removeFromRight (triad::stitch::StepWord::width));
+    pageLabel.setBounds (top.removeFromRight (84));
+    prevPage.setBounds (top.removeFromRight (triad::stitch::StepWord::width));
     top.removeFromRight (14);
     searchBox.setBounds (top.withWidth (juce::jmin (340, top.getWidth())));
-    r.removeFromTop (12);
+    r.removeFromTop (8);
     paletteArea = r;
+    layoutTiles();
+}
+void ShapePanel::layoutTiles()
+{
+    const auto r = paletteArea;
     const int columns = juce::jmax (1, browserColumns), gap = 12;
     const int w = (r.getWidth() - gap * (columns - 1)) / columns, h = (r.getHeight() - gap) / 2;
     for (int i = 0; i < (int) presetButtons.size(); ++i)
@@ -2019,20 +2151,21 @@ void ShapePanel::refreshCurrent()
 // ---- Generator ----------------------------------------------------------------------------------------------
 GeneratorPanel::GeneratorPanel()
 {
-    struct SliderSetup { juce::Slider* slider; double reset; juce::Colour colour; const char* tip; };
+    struct SliderSetup { triad::stitch::ValueSlider* slider; double reset; juce::Colour colour; const char* tip; };
     for (const auto& s : { SliderSetup { &angularSlider, 100.0, accent,
-                                         "Angular: hard corners - vertical steps, squares, triangles and straight lines at 30, 45 and 60 degrees" },
+                                         "Hard corners" },
                            SliderSetup { &softSlider, 0.0, juce::Colour (0xff67c6b8),
-                                         "Soft: curves and waves. With Angular up too: hard jumps into curves and waves" },
+                                         "Curves and waves" },
                            SliderSetup { &chaosSlider, 35.0, juce::Colour (0xffe0a85a),
-                                         "Chaos: more points, faster and less regular rhythms, more levels. Low chaos repeats a simple pattern" } })
+                                         "More points, less regular" } })
     {
         s.slider->setSliderStyle (juce::Slider::LinearHorizontal);
         s.slider->setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
         s.slider->setRange (0.0, 100.0, 1.0);
         s.slider->setDoubleClickReturnValue (true, s.reset);
         s.slider->setColour (juce::Slider::trackColourId, s.colour);
-        s.slider->setTooltip (s.tip);
+        stitch::setHint (*s.slider, s.tip);
+        s.slider->typeArea = [this, slider = s.slider] { return juce::Rectangle<int> (getWidth() - 62, slider->getBounds().getCentreY() - 11, 62, 22); };   // over its value
         s.slider->onValueChange = [this, slider = s.slider]
         {
             repaint();
@@ -2048,9 +2181,7 @@ GeneratorPanel::GeneratorPanel()
         softSlider.setValue (soft * 100.0, juce::dontSendNotification);
         chaosSlider.setValue (chaos * 100.0, juce::dontSendNotification);
     }
-    hardStyleButton.setTooltip ("Hard angles only: Angular 100%, Soft 0%");
-    mixStyleButton.setTooltip ("Hard angles into curves: Angular 100%, Soft 60%");
-    softStyleButton.setTooltip ("Soft curves only: Angular 0%, Soft 100%");
+    stitch::setHint (hardStyleButton, "Only corners"); stitch::setHint (mixStyleButton, "Corners into curves"); stitch::setHint (softStyleButton, "Only curves");
     hardStyleButton.onClick = [this] { setStyle (1.0f, 0.0f, (float) chaosSlider.getValue() * 0.01f); };
     mixStyleButton.onClick = [this] { setStyle (1.0f, 0.6f, (float) chaosSlider.getValue() * 0.01f); };
     softStyleButton.onClick = [this] { setStyle (0.0f, 1.0f, (float) chaosSlider.getValue() * 0.01f); };
@@ -2060,9 +2191,8 @@ GeneratorPanel::GeneratorPanel()
     addAndMakeVisible (*generateButton);
     likeButton = std::make_unique<RateButton> (true);
     dislikeButton = std::make_unique<RateButton> (false);
-    likeButton->setTooltip ("Like: you like the shape on the grid. The dice leans towards shapes like it (right-click: forget)");
-    dislikeButton->setTooltip ("Dislike: you don't like it. The dice draws a new one and stays away from shapes like it, made with "
-                               "similar Angular / Soft / Chaos (right-click: forget)");
+    stitch::setHint (*likeButton, "More like this", "right-click: forget");
+    stitch::setHint (*dislikeButton, "Not like this", "right-click: forget");
     likeButton->onClick = [this] { rate (true); };
     dislikeButton->onClick = [this] { rate (false); };
     for (auto* b : { likeButton.get(), dislikeButton.get() })
@@ -2103,12 +2233,8 @@ void GeneratorPanel::setSources (const std::vector<mod::Source>& list)
         const bool first = sourceButtons.empty();
         auto b = std::make_unique<juce::TextButton> (first ? "Set A" : "Set B");
         b->setClickingTogglesState (false);
-        b->setTooltip (juce::String (first ? "Set A: " : "Set B: ")
-                       + (s == mod::Source::infiltrator ? "hard gates, steps, stairs and angles"
-                          : s == mod::Source::shaperBox ? "motifs and how they repeat (AAAB, ABAB ...)"
-                          : s == mod::Source::grossBeatTime ? "octave and reverse lines, tape stops and chops"
-                          : s == mod::Source::timePresets ? "Triad Time's 10,000 TIME patterns; Chaos splices in parts of others"
-                                                          : "gates and how they repeat"));
+        stitch::setHint (*b, s == mod::Source::infiltrator ? "Gates, steps and stairs" : s == mod::Source::shaperBox ? "Motifs that repeat" : s == mod::Source::grossBeatTime ? "Octaves, reverse, tape stops"
+                              : s == mod::Source::timePresets ? "Parts of the Time presets" : "Gates that repeat");
         b->onClick = [this, s] { setSource (s); };
         addAndMakeVisible (*b);
         sourceButtons.push_back (std::move (b));
@@ -2218,57 +2344,33 @@ void GeneratorPanel::generate()
 }
 void GeneratorPanel::resized()
 {
-    // Header with style chips, three sliders, the dice.
-    auto gen = getLocalBounds().reduced (12, 10);
-    auto header = gen.removeFromTop (18);
-    for (auto* b : { &softStyleButton, &mixStyleButton, &hardStyleButton })
-    {
-        b->setBounds (header.removeFromRight (40));
-        header.removeFromRight (4);
-    }
-    gen.removeFromTop (6);
-    {
-        auto row = gen.removeFromTop (20).withTrimmedLeft (64);
-        const int width = sourceButtons.empty() ? 0 : (row.getWidth() - 4 * ((int) sourceButtons.size() - 1)) / (int) sourceButtons.size();
-        for (auto& b : sourceButtons) { b->setBounds (row.removeFromLeft (width)); row.removeFromLeft (4); }
-        gen.removeFromTop (4);
-    }
+    // 0.25.0 (Thomas: "a lot cleaner"): the dice between the check and the X, the three faders, then the few words.
+    auto gen = getLocalBounds().reduced (10, 8);
+    auto top = gen.removeFromTop (62);
+    const auto middle = top.getCentre();
+    if (generateButton != nullptr) generateButton->setBounds (juce::Rectangle<int> (84, 78).withCentre (middle));
+    const int foot = middle.y + 22;   // (the marks level with the dice, room above them)
+    if (likeButton != nullptr) likeButton->setBounds (juce::Rectangle<int> (middle.x - 78 - 25, 0, 50, foot));
+    if (dislikeButton != nullptr) dislikeButton->setBounds (juce::Rectangle<int> (middle.x + 78 - 25, 0, 50, foot));
+    gen.removeFromTop (10);
     for (auto* slider : { &angularSlider, &softSlider, &chaosSlider })
-        slider->setBounds (gen.removeFromTop (24).withTrimmedLeft (64).withTrimmedRight (40));
+        slider->setBounds (gen.removeFromTop (26).withTrimmedLeft (58).withTrimmedRight (42));
     gen.removeFromTop (8);
-    if (generateButton != nullptr) generateButton->setBounds (gen.removeFromTop (32));
-    gen.removeFromTop (6);
-    auto rating = gen.removeFromTop (26);
-    const int half = (rating.getWidth() - 6) / 2;
-    if (likeButton != nullptr) likeButton->setBounds (rating.removeFromLeft (half));
-    if (dislikeButton != nullptr) dislikeButton->setBounds (rating.removeFromRight (half));
+    auto words = gen.removeFromTop (22);
+    for (auto* b : { &hardStyleButton, &mixStyleButton, &softStyleButton }) b->setBounds (words.removeFromLeft (38));
+    for (size_t i = sourceButtons.size(); i-- > 0;) sourceButtons[i]->setBounds (words.removeFromRight (46));
 }
 void GeneratorPanel::paint (juce::Graphics& g)
 {
-    const bool stitchLook = triad::stitch::enabled();
-    if (! stitchLook)   // (Sound Stitch's look: no box behind controls)
+    auto gen = getLocalBounds().reduced (10, 8).withTrimmedTop (62 + 10);
+    g.setFont (stitch::body (12.0f));
+    for (const auto& [name, slider] : { std::pair { "Angular", &angularSlider }, std::pair { "Soft", &softSlider }, std::pair { "Chaos", &chaosSlider } })
     {
-        g.setColour (panel);
-        g.fillRoundedRectangle (getLocalBounds().toFloat(), 7.0f);
-    }
-    auto gen = getLocalBounds().reduced (12, 10);
-    auto top = gen.removeFromTop (18);
-    g.setColour (stitchLook ? triad::stitch::quiet (0.85f) : accent);
-    g.setFont (stitchLook ? stitch::light (16.0f) : juce::Font (juce::FontOptions (12.0f, juce::Font::bold)));
-    g.drawText (stitchLook ? "Generate" : "GENERATE", top.expanded (0, 2), juce::Justification::centredLeft, false);
-    gen.removeFromTop (6);
-    g.setFont (stitchLook ? stitch::body (11.5f) : juce::Font (juce::FontOptions (10.5f, juce::Font::bold)));
-    g.setColour (stitchLook ? triad::stitch::quiet (0.5f) : dimTextColour);
-    g.drawText (stitchLook ? "From" : "FROM", gen.removeFromTop (20).removeFromLeft (64), juce::Justification::centredLeft);
-    gen.removeFromTop (4);
-    const std::pair<const char*, const juce::Slider*> rows[] { { stitchLook ? "Angular" : "ANGULAR", &angularSlider }, { stitchLook ? "Soft" : "SOFT", &softSlider }, { stitchLook ? "Chaos" : "CHAOS", &chaosSlider } };
-    for (const auto& row : rows)
-    {
-        auto line = gen.removeFromTop (24);
-        g.setColour (stitchLook ? triad::stitch::quiet (0.5f) : dimTextColour);
-        g.drawText (row.first, line.removeFromLeft (64), juce::Justification::centredLeft);
-        g.setColour (textColour);
-        g.drawText (juce::String (juce::roundToInt (row.second->getValue())) + "%", line.removeFromRight (36), juce::Justification::centredRight);
+        auto line = gen.removeFromTop (26);
+        g.setColour (triad::stitch::quiet (0.5f));
+        g.drawText (name, line.removeFromLeft (56), juce::Justification::centredLeft, false);
+        g.setColour (triad::stitch::quiet (0.95f));
+        g.drawText (juce::String (juce::roundToInt (slider->getValue())) + "%", line.removeFromRight (40), juce::Justification::centredRight, false);
     }
 }
 
@@ -2276,6 +2378,7 @@ void GeneratorPanel::paint (juce::Graphics& g)
 GenerateDrawer::GenerateDrawer()
 {
     setInterceptsMouseClicks (true, true);
+    stitch::setSurface (*this, juce::Colour (0xff141414));
     button.onClick = [this] { setOpen (! isOpen()); };
     setVisible (false);
 }
@@ -2289,18 +2392,22 @@ void GenerateDrawer::setOpenArea (juce::Rectangle<int> area) { openArea = area; 
 void GenerateDrawer::setOpen (bool open, bool animate)
 {
     target = open ? 1.0f : 0.0f;
-    button.setVisible (! open);   // open, the panel's own caret closes it
+    button.setVisible (! open || icon == Icon::routing);   // open, the panel's own caret closes it (the routing's icon stays in sight: it shows it is open)
     button.repaint();
+    if (open) { toFront (false); if (onOpen) onOpen(); }   // (over the icons and the line it covers)
     if (! animate) { amount = target; place(); return; }
-    startTimerHz (60);
+    startTimerHz (30);            // (only in case the screen's frames do not come)
 }
-void GenerateDrawer::timerCallback()
+void GenerateDrawer::frame (double time)
 {
-    const float step = 1.0f / 13.0f;   // about a fifth of a second
+    // With every frame of the screen (0.25.0), in a fifth of a second.
+    const float step = (float) juce::jlimit (0.0, 0.05, time - lastFrame) / 0.20f;
+    lastFrame = time;
+    if (std::abs (amount - target) < 1.0e-4f) { stopTimer(); return; }
     amount = target > amount ? juce::jmin (target, amount + step) : juce::jmax (target, amount - step);
     place();
-    if (std::abs (amount - target) < 1.0e-4f) stopTimer();
 }
+void GenerateDrawer::timerCallback() { if (! triad::moving::filming && juce::Time::getMillisecondCounterHiRes() * 0.001 - lastFrame > 0.1 && ! juce::approximatelyEqual (amount, target)) frame (juce::jmax (lastFrame, juce::Time::getMillisecondCounterHiRes() * 0.001)); }
 void GenerateDrawer::place()
 {
     // In from the right, eased; out of sight (and clicks) when closed.
@@ -2335,6 +2442,14 @@ void GenerateDrawer::mouseMove (const juce::MouseEvent& e)
 }
 void GenerateDrawer::mouseExit (const juce::MouseEvent&) { if (overHandle) { overHandle = false; repaint(); } }
 void GenerateDrawer::mouseUp (const juce::MouseEvent& e) { if (e.x < 8 + (int) handleWidth) setOpen (false); }
+double GenerateDrawer::Toggle::period() const { return drawer.icon == Icon::mix ? triad::moving::lensPeriod : triad::moving::routingPeriod; }
+void GenerateDrawer::Toggle::step()
+{
+    const bool open = drawer.isOpen();
+    if (open != wasOpen) { wasOpen = open; openFrom = opened; turned = now; }
+    const float t = (float) juce::jlimit (0.0, 1.0, now - turned), u = juce::jmin (1.0f, t / 0.42f) - 1.0f, v = juce::jmin (1.0f, t / 0.26f);
+    opened = open ? openFrom + (1.0f - openFrom) * (1.0f + u * u * (2.3f * u + 1.3f)) : openFrom * (1.0f - v * v * (3.0f - 2.0f * v));   // out with a little spring, straight back
+}
 void GenerateDrawer::Toggle::paintButton (juce::Graphics& g, bool over, bool down)
 {
     // The dice and a caret: pointing left (it opens that way), right while open (it closes that way).
@@ -2348,19 +2463,18 @@ void GenerateDrawer::Toggle::paintButton (juce::Graphics& g, bool over, bool dow
     else      { caret.startNewSubPath (cx + 2.5f, cy - 5.0f); caret.lineTo (cx - 2.5f, cy); caret.lineTo (cx + 2.5f, cy + 5.0f); }
     g.setColour (ink);
     g.strokePath (caret, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    const float size = juce::jmin (r.getWidth(), r.getHeight()) - 6.0f;
+    const float size = juce::jmin (r.getWidth(), r.getHeight()) - (drawer.icon == Icon::dice ? 9.0f : 6.0f);   // (room for the dice to turn in)
     if (drawer.icon == Icon::dice)
     {
-        triad::ui::IconButton::drawIcon (g, triad::ui::IconButton::Icon::dice, r.withSizeKeepingCentre (size, size), ink);
+        paintDice (g, r.withSizeKeepingCentre (size, size));   // (0.25.0: it rolls under the mouse)
         return;
     }
-    // Routing: the LFO's wave with an arrow out of it.
-    auto area = r.withSizeKeepingCentre (size + 6.0f, size);
-    triad::ui::IconButton::drawIcon (g, triad::ui::IconButton::Icon::lfo, area.removeFromLeft (area.getWidth() * 0.62f), ink);
-    const float ax = area.getX() + 1.0f, ay = area.getCentreY(), aw = area.getWidth() - 2.0f;
-    juce::Path arrow;
-    arrow.startNewSubPath (ax, ay); arrow.lineTo (ax + aw, ay);
-    arrow.startNewSubPath (ax + aw - 3.5f, ay - 3.5f); arrow.lineTo (ax + aw, ay); arrow.lineTo (ax + aw - 3.5f, ay + 3.5f);
-    g.setColour (ink);
-    g.strokePath (arrow, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    if (drawer.icon == Icon::mix)
+    {
+        triad::moving::drawLenses (g, r.withSizeKeepingCentre (juce::jmin (r.getWidth(), size * 1.6f), size), seconds(), currentPalette.timeLine, currentPalette.volumeLine, lit);
+        return;
+    }
+    // Trigger and routing (0.25.0): the LFO's wave runs into three knobs, which become sliders when the drawer opens.
+    const float tall = juce::jmin (r.getWidth() / 1.5f, r.getHeight() - 2.0f);
+    triad::moving::drawRouting (g, r.withSizeKeepingCentre (tall * 1.5f, tall), { seconds(), now - turned < 1.0 ? now - turned : -1.0, opened, lit }, triad::stitch::quiet (0.72f + 0.25f * lit), stitch::accent().brighter (0.15f + 0.2f * lit));
 }

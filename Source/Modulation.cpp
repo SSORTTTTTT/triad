@@ -125,30 +125,117 @@ Shape reversed (const Shape& in)
     return out;
 }
 
+namespace
+{
+constexpr float seam = 1.0e-5f;   // closer than this across: the same place
+// The part of the segment a..b up to x (or from x): the same line, cut (a curve is an exponential, so its parts are too).
+Point pointOn (const Point& a, const Point& b, float x, float& share)
+{
+    share = juce::jlimit (0.0f, 1.0f, (x - a.x) / juce::jmax (1.0e-9f, b.x - a.x));
+    return { x, a.y + (b.y - a.y) * curveFraction (share, a.curve), 0.0f };
+}
+// a, b, c: is b only a place on one line from a to c (no corner)? Then its curve.
+bool isOneLine (const Point& a, const Point& b, const Point& c, float& curve)
+{
+    const float w1 = b.x - a.x, w2 = c.x - b.x;
+    curve = 0.0f;
+    if (w1 <= seam || w2 <= seam) return false;
+    if (std::abs (a.y - c.y) < 1.0e-5f) return std::abs (b.y - a.y) < 1.0e-5f;
+    curve = a.curve + b.curve;
+    if (std::abs (curve) > maxCurve || std::abs (a.curve * w2 - b.curve * w1) > 2.0e-3f * (w1 + w2)) return false;
+    return std::abs (b.y - (a.y + (c.y - a.y) * curveFraction (w1 / (w1 + w2), curve))) < 5.0e-4f;
+}
+// At one place only two points mean something: where the line arrives and where it goes on.
+Shape withoutStacks (const Shape& in)
+{
+    Shape out;
+    for (size_t i = 0; i < in.size();)
+    {
+        size_t j = i;
+        while (j + 1 < in.size() && in[j + 1].x - in[i].x < seam) ++j;
+        out.push_back (in[i]);
+        if (j > i)
+        {
+            if (std::abs (in[j].y - in[i].y) < 1.0e-6f) out.back().curve = in[j].curve;
+            else { out.back().curve = 0.0f; out.push_back (in[j]); out.back().x = in[i].x; }
+        }
+        i = j + 1;
+    }
+    return out;
+}
+}
+Shape part (const Shape& in, float from, float to)
+{
+    Shape out;
+    if (in.size() < 2 || to - from <= seam) return out;
+    for (size_t i = 0; i + 1 < in.size(); ++i)
+    {
+        const auto& a = in[i];
+        const auto& b = in[i + 1];
+        if (b.x - a.x < seam || b.x <= from + seam || a.x >= to - seam) continue;
+        const float x0 = juce::jmax (a.x, from), x1 = juce::jmin (b.x, to);
+        float s0 = 0.0f, s1 = 0.0f;
+        auto p = a.x < from - seam ? pointOn (a, b, x0, s0) : Point { x0, a.y, 0.0f };
+        const auto q = b.x > to + seam ? pointOn (a, b, x1, s1) : Point { x1, b.y, 0.0f };
+        if (b.x <= to + seam) s1 = 1.0f;
+        p.curve = a.curve * (s1 - s0);
+        if (! out.empty() && std::abs (out.back().y - p.y) < 1.0e-6f) out.back() = p; else out.push_back (p);
+        out.push_back (q);
+    }
+    return out;
+}
 Shape shifted (const Shape& in, float dx)
 {
-    float d = dx - std::floor (dx);              // 0..1: how far right
+    const float d = dx - std::floor (dx);        // 0..1: how far right
     if (in.size() < 2 || d < 1.0e-6f || d > 1.0f - 1.0e-6f) return in;
-    // Cut the cycle where it will wrap (u: the part from u to 1 comes round to the start), splitting the segment there.
+    // Cut the cycle where it will wrap (u): the part from u to 1 comes round to the start, the rest moves right. A step
+    // that lands on the wrap needs no point of its own there: the line ends before it and starts after it.
     const float u = 1.0f - d;
-    Shape cut;
-    for (size_t i = 0; i < in.size(); ++i)
-    {
-        cut.push_back (in[i]);
-        if (i + 1 < in.size() && in[i].x < u && in[i + 1].x > u)
+    auto out = part (in, u, 1.0f);
+    for (auto& p : out) p.x -= u;
+    const auto joint = out.size();
+    for (auto p : part (in, 0.0f, u)) { p.x += d; out.push_back (p); }
+    out = withoutStacks (out);
+    // Where the old end meets the old start: a corner or a step stays a point, but a line that only wrapped there is one
+    // line again (0.25.0, Thomas: each press left a point behind; ShaperBox's just move over).
+    juce::ignoreUnused (joint);
+    for (size_t i = 1; i + 1 < out.size(); ++i)
+        if (float curve = 0.0f; std::abs (out[i].x - d) < seam && isOneLine (out[i - 1], out[i], out[i + 1], curve))
         {
-            const auto& a = in[i];
-            const auto& b = in[i + 1];
-            const float t = (u - a.x) / (b.x - a.x);
-            const float y = a.y + (b.y - a.y) * curveFraction (t, a.curve);
-            cut.back().curve = a.curve * t;
-            cut.push_back (Point { u, y, a.curve * (1.0f - t) });
+            out[i - 1].curve = curve;
+            out.erase (out.begin() + (long) i);
+            break;
         }
-    }
+    normalise (out);
+    return removeRedundant (out);
+}
+bool wrapsInOneLine (const Shape& s)
+{
+    if (s.size() < 3 || std::abs (s.front().y - s.back().y) > 1.0e-5f) return false;
+    auto a = s[s.size() - 2], b = s.back(), c = s[1];
+    b.x = 1.0f; b.y = s.front().y; b.curve = s.front().curve; c.x += 1.0f;
+    float curve = 0.0f;
+    return isOneLine (a, b, c, curve);
+}
+Shape replaced (const Shape& in, const Shape& piece, float at)
+{
+    if (piece.empty()) return in;
+    const float width = piece.back().x - piece.front().x;
+    at = juce::jlimit (0.0f, juce::jmax (0.0f, 1.0f - width), at);
     Shape out;
-    for (const auto& p : cut) if (p.x >= u) out.push_back (Point { p.x - u, p.y, p.curve });   // the end comes round first
-    if (! out.empty()) out.back().curve = 0.0f;                                                 // (from u to 1, then a step)
-    for (const auto& p : cut) if (p.x <= u) out.push_back (Point { p.x + d, p.y, p.curve });
+    if (width <= seam)   // one point: it goes in as a point put there by hand
+    {
+        out = in;
+        const auto place = std::upper_bound (out.begin(), out.end(), at, [] (float x, const Point& p) { return x < p.x; });
+        out.insert (place, Point { at, piece.front().y, piece.front().curve });
+    }
+    else
+    {
+        out = part (in, 0.0f, at);
+        for (auto p : piece) { p.x = at + p.x - piece.front().x; out.push_back (p); }
+        for (const auto& p : part (in, at + width, 1.0f)) out.push_back (p);
+        out = withoutStacks (out);
+    }
     normalise (out);
     return removeRedundant (out);
 }

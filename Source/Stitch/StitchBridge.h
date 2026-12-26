@@ -40,6 +40,7 @@ struct KnobStyle
 std::unique_ptr<juce::Slider> makeKnob (const juce::String& name, std::function<juce::String (double)> format);
 void styleKnob (juce::Slider&, const KnobStyle&);
 void setKnobCaret (juce::Slider&, std::function<void()>);   // a little caret by its value: a click there opens this (note values)
+void setKnobLit (juce::Slider&, bool);              // the light it has under the mouse, for one that does not take the mouse itself
 void setKnobHoverForTests (juce::Slider&, float);   // (mockups: as if the mouse were on it)
 void setSoundColoursForTests (juce::Colour first, juce::Colour second, juce::Colour together);   // (mockups: STYLE.md's)
 
@@ -63,9 +64,56 @@ constexpr float knobGrow = 0.18f, capGrow = 0.22f;   // under the mouse: this mu
 void drawGlow (juce::Graphics&, juce::Point<float> centre, float radius, juce::Colour, float alpha);   // a soft light (an on dot)
 enum class Icon { gear, save, undo, redo, load, minus, plus };
 void drawIcon (juce::Graphics&, juce::Rectangle<float>, Icon, juce::Colour);
-// The preset bar: three fading chevrons each side (step), the name (click: the list), the dots under it.
+// (0.25.0, his picks of 26 Dec: SoundStitch/STYLE.md) Undo and redo: 350, a big tip and a short tail; a light runs through it
+// under the mouse, purple once on a click. makeUndo gives the button that moves; drawSign one that stands still.
+std::unique_ptr<juce::Button> makeUndo (bool redo);
+void drawSign (juce::Graphics&, juce::Rectangle<float>, bool redo, bool lit, float alpha = 1.0f);
+// A word to step with (372: Prev, Next): seconds since the mouse came and since the click (below 0: none).
+void drawStepWord (juce::Graphics&, juce::Point<float> centre, const juce::String& word, float fontSize, int direction, float hover, double sinceHover, double sinceClick);
+// The preset bar: the words Prev and Next (step), the name (click: the list), the dots under it.
 std::unique_ptr<juce::Component> makePresetBar (std::function<void (int step)> onStep, std::function<void()> onName);
-void setPresetBar (juce::Component&, const juce::String& name, int count, int index);
+void setPresetBar (juce::Component&, const juce::String& name, int index);   // (another preset: its name slides in, the dot glides over)
+
+// ---- The preset menu (300): folders on the left, their presets on the right (StitchPresets.cpp; only in Triad) ----
+struct PresetFolder { struct Item { juce::String name; std::vector<juce::String> effects; int id = 0; }; juce::String name; std::vector<Item> items; };
+std::unique_ptr<juce::Component> makePresetMenu (juce::Component& bar, std::function<void (int id)> onPick);   // an item's id; 1: Init, 2: show my folder, 3: reset everything
+void openPresetMenu (juce::Component&, const std::vector<PresetFolder>&, const juce::String& current);
+void closePresetMenu (juce::Component&);
+bool isPresetMenuOpen (const juce::Component&);
+void setPresetMenuCurrent (juce::Component&, const juce::String& name);
+juce::Point<float> presetMenuSpot (const juce::Component&, int folder, int item);   // (tests, films) the middle of a folder's row, or of an item's (folder -1)
+
+// ---- Hints (304): only the word, two to five of them, under what the mouse is on; its keys grey beside it ----
+// setHint: what a control says. The words lie on the same black as round them: setSurface tells it for whatever stands on
+// another one than the page (a menu's panel, a drawer, a grid).
+void setHint (juce::Component&, const juce::String& word, const juce::String& keys = {});
+juce::String hintOf (juce::Component&);                 // what it says now ("" when nothing)
+void setSurface (juce::Component&, juce::Colour);
+juce::Colour surfaceOf (const juce::Component*);
+class Hints : public juce::Component                    // one over the whole window: the last child, as large as its parent
+{
+public:
+    virtual void look (juce::Component* under, double seconds) = 0;   // (tests: as if the mouse were on it)
+    virtual juce::String shown() const = 0;
+    virtual float strength() const = 0;
+};
+std::unique_ptr<Hints> makeHints (juce::Component& window);
+
+// ---- A value typed in: the hints' letters, no frame, the same black behind; the number in its colour while it is chosen ----
+void typeLook (juce::TextEditor&, juce::Colour, juce::Justification = juce::Justification::centred, juce::Colour behind = {});
+// A box to type into, over `area` of `parent`. Return, or a click elsewhere: done; Escape: as it was.
+class TypeBox
+{
+public:
+    void open (juce::Component& parent, juce::Rectangle<int> area, const juce::String& now, juce::Colour, juce::Justification, std::function<void (const juce::String&)> done);
+    void close();
+    juce::TextEditor* box() const noexcept { return typing ? editor.get() : nullptr; }
+private:
+    void finish (bool use);
+    std::unique_ptr<juce::TextEditor> editor;
+    std::function<void (const juce::String&)> onDone;
+    bool typing = false;
+};
 
 // ---- Menus: dark, round corners, no edge, no lines; only the word under the mouse lights up ----
 std::unique_ptr<juce::LookAndFeel_V4> makeMenuLook();

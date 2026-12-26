@@ -12,6 +12,7 @@ struct LfoShapeHost final : ShapeHost
     LfoPage& page;
     int band = 0, lfo = 0;
     bool hasBackdrop() const override;
+    bool backdropFollowsPlayhead() const override;
     void paintBackdrop (juce::Graphics&, juce::Rectangle<float> plot) override;
     triad::mod::Shape getShape() const override { return processor.getLfoInfo (band, lfo).shape; }
     void setShape (const triad::mod::Shape& s, bool undoable) override { processor.setLfoShape (band, lfo, s, undoable); }
@@ -93,6 +94,7 @@ public:
     // LFO's cycle (a new trace at each restart with TRIGGER: AUDIO), or the live spectrum with the band's range lit.
     TriadSettings::Backdrop getBackdrop() const;
     bool hasBackdrop() const;
+    bool showsWave() const;   // the waveform (not the spectrum, not a band's edges) behind the grid
     void paintBackdrop (juce::Graphics&, juce::Rectangle<float> plot);
     // Design: a band-edge LFO's grid shows what passes and what is cut (as Ableton's Auto Filter), and the spectrum
     // behind it can be switched on and off (SPECTRUM), lit where the band is.
@@ -112,7 +114,8 @@ public:
     std::pair<float, float> spectrumView (float lowU, float highU) const;
     // 0.20.0 (Thomas: "the slope borders seem so hard cut"): SLOPE beside it, how soft the edges a band-edge LFO moves
     // are (the slope of those dividers, 6 to 96 dB/oct, as on the BANDS tab).
-    juce::TextButton slopeButton { "SLOPE" };
+    triad::stitch::TypeButton slopeButton { "SLOPE" };
+    stitch::TypeBox slopeTyping;
     void showSlopeMenu();
     std::vector<int> movedDividers() const;
     // Right-click an LFO's tab (0.20.0): on / off, its wave copied, pasted or reset, removed, and the band's state.
@@ -141,7 +144,7 @@ private:
     juce::Viewport tabView;
     juce::Component tabHolder;
     std::vector<std::unique_ptr<juce::Button>> tabs;
-    triad::ui::IconButton addLfoButton { triad::ui::IconButton::Icon::plus, "Add an LFO to this band" };
+    triad::ui::IconButton addLfoButton { triad::ui::IconButton::Icon::plus, "Another LFO" };
     class TriggerButton;
     std::unique_ptr<TriggerButton> triggerButton;
     LfoShapeHost host { processor, *this };
@@ -183,6 +186,7 @@ private:
         }
         void mouseDrag (const juce::MouseEvent& e) override { if (! handled) juce::Button::mouseDrag (e); }
         void mouseUp (const juce::MouseEvent& e) override { if (! handled) juce::Button::mouseUp (e); }
+        void mouseMove (const juce::MouseEvent& e) override { if (showLight) stitch::setHint (*this, e.x < 26 ? "On or off" : "Which LFO, right-click for more"); juce::Button::mouseMove (e); }
         bool handled = false;
     };
     Chooser bandChooser, lfoChooser;

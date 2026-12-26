@@ -85,7 +85,10 @@ public:
     static juce::File exportFolder();
     bool savePreset (const juce::String& name);
     bool loadPreset (const juce::File&);
-    void initPreset();
+    void initPreset();                        // V13: no effects
+    // V13: presets hold effects only: the three lists. The ones that come with it, then one's own files; -1: none of them (Init)
+    bool loadFactory (int index);
+    void resetAll();                          // every setting as it comes
     juce::String currentPreset;
     juce::String exportName = "Sound Stitch 01";
     int exportBits = 24;
@@ -123,6 +126,7 @@ private:
 public:
     double getBpm() const noexcept { return hostBpm.load(); }
     std::atomic<int> notesPlayed { 0 };   // (the pictures flash with every note)
+    std::atomic<float> loudness { 0.0f };  // how loud it comes out right now (the pictures follow it)
     void setBpmForTests (double b) { hostBpm = b; tempoMoved = true; }
 private:
     juce::ValueTree stateTree (bool withSounds) const;

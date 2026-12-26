@@ -1,5 +1,6 @@
 #include "Effects.h"
 #include "Verb.h"
+#include "BigFft.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <map>
 
@@ -171,26 +172,22 @@ void frequencyShift (juce::AudioBuffer<float>& buf, double shiftLeft, double shi
     }
 }
 
-// Convolution through one big FFT (offline).
+// Convolution through one big FFT (offline). Left and right go through together: one as the real, one as the imaginary part
 void convolve (juce::AudioBuffer<float>& buf, const juce::AudioBuffer<float>& ir)
 {
-    const int n = buf.getNumSamples(), m = ir.getNumSamples(), total = n + m - 1;
+    const int n = buf.getNumSamples(), m = ir.getNumSamples(), total = n + m - 1, ch = buf.getNumChannels(), ic = ir.getNumChannels();
     int order = 1;
     while ((1 << order) < total) ++order;
-    const int size = 1 << order;
-    juce::dsp::FFT fft (order);
-    juce::AudioBuffer<float> out (buf.getNumChannels(), total);
-    for (int ch = 0; ch < buf.getNumChannels(); ++ch)
+    const int size = 1 << order; using C = BigFft::C; BigFft fft (order); std::vector<C> a ((size_t) size), b ((size_t) size), A ((size_t) size), B ((size_t) size);
+    { const auto *l = buf.getReadPointer (0), *r = buf.getReadPointer (juce::jmin (1, ch - 1)); for (int i = 0; i < n; ++i) a[(size_t) i] = { l[i], r[i] }; } { const auto *l = ir.getReadPointer (0), *r = ir.getReadPointer (juce::jmin (1, ic - 1)); for (int i = 0; i < m; ++i) b[(size_t) i] = { l[i], r[i] }; }
+    fft.perform (a.data(), A.data(), false); fft.perform (b.data(), B.data(), false);
+    for (int k = 0; k <= size / 2; ++k)
     {
-        std::vector<juce::dsp::Complex<float>> a ((size_t) size), b ((size_t) size), A ((size_t) size), B ((size_t) size);
-        for (int i = 0; i < n; ++i) a[(size_t) i] = { buf.getSample (ch, i), 0.0f };
-        for (int i = 0; i < m; ++i) b[(size_t) i] = { ir.getSample (juce::jmin (ch, ir.getNumChannels() - 1), i), 0.0f };
-        fft.perform (a.data(), A.data(), false);
-        fft.perform (b.data(), B.data(), false);
-        for (int k = 0; k < size; ++k) A[(size_t) k] *= B[(size_t) k];
-        fft.perform (A.data(), a.data(), true);
-        for (int i = 0; i < total; ++i) out.setSample (ch, i, a[(size_t) i].real());
+        const int z = (size - k) & (size - 1); const C a1 = A[(size_t) k], a2 = std::conj (A[(size_t) z]), b1 = B[(size_t) k], b2 = std::conj (B[(size_t) z]); auto mul = [] (C x, C y) { return C { x.real() * y.real() - x.imag() * y.imag(), x.real() * y.imag() + x.imag() * y.real() }; };
+        const C l = mul (a1 + a2, b1 + b2) * 0.25f, r = mul (a1 - a2, b1 - b2) * -0.25f;   // each side's own; (both halves of the right one are turned by a quarter)
+        A[(size_t) k] = { l.real() - r.imag(), l.imag() + r.real() }; A[(size_t) z] = { l.real() + r.imag(), r.real() - l.imag() };
     }
+    fft.perform (A.data(), a.data(), true); juce::AudioBuffer<float> out (ch, total); for (int c = 0; c < ch; ++c) { auto* x = out.getWritePointer (c); if (c == 0) for (int i = 0; i < total; ++i) x[i] = a[(size_t) i].real(); else for (int i = 0; i < total; ++i) x[i] = a[(size_t) i].imag(); }
     buf = out;
 }
 
@@ -1093,7 +1090,7 @@ public:
 // frequency and the next go, they made some bass notes 19 dB louder than others
 static void evenOut (juce::AudioBuffer<float>& ir, double sr)
 {
-    const int len = ir.getNumSamples(); int order = 1; while ((1 << order) < len * 2) ++order; const int size = 1 << order; juce::dsp::FFT fft (order); using C = juce::dsp::Complex<float>;
+    const int len = ir.getNumSamples(); int order = 1; while ((1 << order) < len * 2) ++order; const int size = 1 << order; BigFft fft (order); using C = juce::dsp::Complex<float>;
     for (int ch = 0; ch < ir.getNumChannels(); ++ch)
     {
         std::vector<C> t ((size_t) size), f ((size_t) size); std::vector<float> target ((size_t) size / 2 + 1);
@@ -1379,6 +1376,7 @@ juce::String Param::text() const
     return juce::String (value);
 }
 
+void convolveForTests (juce::AudioBuffer<float>& b, const juce::AudioBuffer<float>& ir) { convolve (b, ir); }
 // ---- Effect / Chain --------------------------------------------------------------------------------------------------
 void Effect::addParam (const juce::String& name, float min, float max, float def, Unit unit, bool logScale)
 {
@@ -1723,20 +1721,9 @@ void SplitterEffect::process (juce::AudioBuffer<float>& buf, double sr) { run (b
 void SplitterEffect::processDry (juce::AudioBuffer<float>& buf, double sr) { Pass p_; p_.noTails = true; run (buf, sr, p_); }
 void SplitterEffect::run (juce::AudioBuffer<float>& buf, double sr, const Pass& pass)
 {
-    const bool steep = mode == 1;
     const float f1 = crossover (0), f2 = juce::jmax (crossover (0) * 1.2f, crossover (1));
-    std::array<juce::AudioBuffer<float>, 3> parts;
-    if (three)
-    {
-        parts[0] = buf; lrFilter (parts[0], false, f1, sr, steep); lrAllpass (parts[0], f2, sr, steep);
-        parts[1] = buf; lrFilter (parts[1], true, f1, sr, steep);  lrFilter (parts[1], false, f2, sr, steep);
-        parts[2] = buf; lrFilter (parts[2], true, f1, sr, steep);  lrFilter (parts[2], true, f2, sr, steep);
-    }
-    else
-    {
-        parts[0] = buf; lrFilter (parts[0], false, f1, sr, steep);
-        parts[1] = buf; lrFilter (parts[1], true, f1, sr, steep);
-    }
+    std::array<juce::AudioBuffer<float>, 3> parts; parts[0] = buf; parts[1] = Divider (slopes[0], f1, sr).split (parts[0]);
+    if (three) { Divider second (slopes[1], f2, sr); parts[2] = second.split (parts[1]); second.pass (parts[0]); }
     bool anySolo = false;
     for (int b = 0; b < numBands(); ++b) anySolo = anySolo || solo[(size_t) b];
     int longest = buf.getNumSamples();
@@ -1760,6 +1747,7 @@ void SplitterEffect::run (juce::AudioBuffer<float>& buf, double sr, const Pass& 
 juce::ValueTree SplitterEffect::toTree() const
 {
     auto t = Effect::toTree();
+    t.setProperty ("slope0", slopes[0], nullptr); t.setProperty ("slope1", slopes[1], nullptr);
     for (int b = 0; b < 3; ++b)
     {
         auto c = bandChains[(size_t) b].toTree ("BANDCHAIN");
@@ -1773,6 +1761,7 @@ juce::ValueTree SplitterEffect::toTree() const
 void SplitterEffect::fromTree (const juce::ValueTree& t)
 {
     Effect::fromTree (t);
+    for (int k = 0; k < 2; ++k) slopes[(size_t) k] = Slope::fit ((int) t.getProperty (k ? "slope1" : "slope0", mode == 1 ? 8 : 4));   // (up to V12: 24 or 48 dB, the same for both)
     int b = 0;
     for (const auto& c : t)
     {

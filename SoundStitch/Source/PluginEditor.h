@@ -1,5 +1,7 @@
 #pragma once
 #include "Panels.h"
+#include "PresetBox.h"
+#include "Hints.h"
 
 // Sound Stitch's window: the top bar (MAIN | EFFECTS, undo, presets), the MAIN page (Sound A and Sound B on top, the
 // combined sound under them, the export bar), the EFFECTS page, and the screens laid over them (Splitter, Colors &
@@ -37,6 +39,9 @@ public:
     bool isSimpleForTests() const { return ctx.simple; }
     void openSettingsForTests();
     void openPresetMenuForTests() { showPresetMenu(); }
+    ss::ui::PresetBox& presetBoxForTests(); ss::ui::Hints& hintsForTests(); juce::TooltipWindow& tooltipsForTests() { return tooltips; }
+    juce::PopupMenu presetMenuForTests() { juce::Array<juce::File> f; return presetMenu (f); }
+    void pickPresetForTests (int r) { juce::Array<juce::File> f; presetMenu (f); presetPicked (r, f); }
     void openSaveForTests();
     void openSplitterForTests();   // the combined sound's first effect
     void refreshAllForTests() { refreshAll(); }
@@ -55,7 +60,7 @@ private:
     void openOverlay (std::unique_ptr<ss::ui::Overlay>);
     void closeOverlay();
     void openThemeEditor();
-    void showPresetMenu();
+    void showPresetMenu(); std::vector<ss::ui::PresetBox::Folder> presetFolders(); juce::PopupMenu presetMenu (juce::Array<juce::File>& files); void presetPicked (int result, const juce::Array<juce::File>& files); int presetPlace (const juce::Array<juce::File>& files) const;
 
     SoundStitchProcessor& proc;
     ss::ui::StitchLook look;
@@ -63,5 +68,5 @@ private:
     ss::ui::Context ctx;
     std::unique_ptr<Content> content;
     float scale = 0.85f;
-    juce::TooltipWindow tooltips { this, 600 };
+    ss::ui::Tips tooltips { this, 600 };
 };

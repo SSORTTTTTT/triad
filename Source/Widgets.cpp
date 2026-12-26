@@ -58,7 +58,7 @@ RouteRow::RouteRow (TriadProcessor& p, int b, int r, bool withSource, juce::Colo
     addAndMakeVisible (light);
     if (showSource)
     {
-        source.setTooltip ("The LFO that moves the destination. Click to choose another; double-click the row to edit it.");
+        ::stitch::setHint (source, "Which LFO");
         source.onClick = [this] { showRouteSourceMenu (processor, band, route, source, [this] (int b, int l) { if (onEditLfo) onEditLfo (b, l); }); };
         addAndMakeVisible (source);
     }
@@ -71,25 +71,27 @@ RouteRow::RouteRow (TriadProcessor& p, int b, int r, bool withSource, juce::Colo
     amount.setDoubleClickReturnValue (true, 100.0);
     amount.setColour (juce::Slider::trackColourId, colour);
     amount.setColour (juce::Slider::rotarySliderFillColourId, colour);
-    amount.setTooltip ("Amount: at 100% the destination follows the LFO's line exactly; at 0% the LFO does nothing.");
+    ::stitch::setHint (amount, "How far it moves");
+    amount.typeSide = juce::Justification::centred;
+    amount.typeArea = [this] { return amount.getBounds().withSizeKeepingCentre (juce::jmax (52, amount.getWidth()), 22); };
     amount.onValueChange = [this] { processor.setRouteAmount (band, route, (float) amount.getValue() * 0.01f); repaint(); };
     addAndMakeVisible (amount);
     invert.setClickingTogglesState (true);
-    invert.setTooltip ("Invert: the LFO's top becomes its bottom");
+    ::stitch::setHint (invert, "Upside down");
     invert.onClick = [this] { processor.setRouteInvert (band, route, invert.getToggleState()); };
     addAndMakeVisible (invert);
     if (! showSource)
     {
         // LOCK (0.19.0): a band-edge LFO moving the edge only inside the band as set (not for Sweep the band).
         lock.setClickingTogglesState (true);
-        lock.setTooltip ("LOCK: the LFO moves the edge only inside the band, as set on the BANDS tab");
+        ::stitch::setHint (lock, "Stay inside the band");
         lock.onClick = [this] { processor.setRouteLocked (band, route, lock.getToggleState()); };
         addChildComponent (lock);
     }
-    destination.setTooltip ("What this LFO moves. Click to choose.");
+    ::stitch::setHint (destination, "Which knob it moves");
     destination.onClick = [this] { showRouteDestinationMenu (processor, band, route, destination); };
     addAndMakeVisible (destination);
-    remove.setTooltip ("Remove this route");
+    ::stitch::setHint (remove, "Remove this route");
     remove.onClick = [this]
     {
         // Deleting this row inside its own callback is unsafe: the owner rebuilds rows on its next refresh.
@@ -101,6 +103,7 @@ RouteRow::RouteRow (TriadProcessor& p, int b, int r, bool withSource, juce::Colo
 }
 void RouteRow::lookAndFeelChanged()
 {
+    ::stitch::setSurface (*this, slotRow.withAlpha (1.0f));
     const auto pill = currentPalette.grid.interpolatedWith (currentPalette.controls, 0.3f);
     for (auto* b : { &source, &destination })
     {

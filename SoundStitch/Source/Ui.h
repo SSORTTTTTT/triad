@@ -230,6 +230,7 @@ public:
     bool lit = false, tinted = false, bigText = false, dashed = false;
     float textSize = 12.0f;
     bool leftAlign = false;   // night: the word starts at the left edge (a column of words)
+    std::function<void (juce::Graphics&, juce::Rectangle<float>, bool over)> drawOwn;   // night: somebody else draws it
     // an icon instead of the text (the text stays as its name / tooltip); bare: no button box, just the icon (it glows on hover)
     enum Icon { noIcon = 0, gear, floppy, undo, redo, load, minus, plus,
                 // options being chosen (icon sheet): sound files / load, and the polarity flip
@@ -296,7 +297,7 @@ public:
     void clicked() override;
 private:
     void timerCallback() override;
-    double hoverStart = -1.0, clickAt = -1.0, chosenAt = -1.0;
+    double hoverStart = -1.0, clickAt = -1.0, chosenAt = -1.0; float signHover = 0.0f;
 };
 
 // Night: a slider with a mixer-fader cap (the strips' volumes, Balance, Output, the envelopes). Its name sits over the
@@ -374,13 +375,15 @@ public:
     void mouseUp (const juce::MouseEvent&) override;
     juce::String name { "Init" };
     int count = 1, index = 0;
+    void show (const juce::String& newName, int newIndex);   // V13: another preset: its name slides in, the dot glides over
     std::function<void (int)> onStep;     // -1 / +1
     std::function<void()> onName;
 private:
     void timerCallback() override;
     int side (juce::Point<int>) const;    // -1 left chevrons, 1 right, 0 the name
     int hoverSide = 0;
-    double hoverStart = 0.0;
+    juce::String oldName; double changed = -9.0; int way = 1; float dot = 0.0f;
+    double hoverStart = 0.0, clickL = -1.0, clickR = -1.0;
     float hovL = 0.0f, hovR = 0.0f;
 };
 

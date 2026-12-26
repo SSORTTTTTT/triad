@@ -69,8 +69,9 @@ inline void run (const juce::File& screenshots)
         for (int i = 0; i < triad::WaveTrace::bins; ++i)
         {
             if (age[(size_t) i] == 0) ++fresh;
-            if (i >= 12 && i < 190) firstHalf = juce::jmin (firstHalf, level[(size_t) i]);
-            if (i >= 225 && i < 395) secondHalf = juce::jmax (secondHalf, level[(size_t) i]);
+            constexpr int q = triad::WaveTrace::bins / 400;   // (places on a 400-step cycle)
+            if (i >= 12 * q && i < 190 * q) firstHalf = juce::jmin (firstHalf, level[(size_t) i]);
+            if (i >= 225 * q && i < 395 * q) secondHalf = juce::jmax (secondHalf, level[(size_t) i]);
         }
         std::cout << "LFO waveform (SONG): the loudest in the quiet half " << secondHalf << ", the quietest in the loud half " << firstHalf
                   << ", " << fresh << " of " << triad::WaveTrace::bins << " steps from this cycle" << std::endl;

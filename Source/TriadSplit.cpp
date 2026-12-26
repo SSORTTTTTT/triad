@@ -1,6 +1,7 @@
 #include "TriadSplit.h"
 #include "CrossoverDisplay.h"
 #include "Look.h"
+#include "Stitch/StitchWidgets.h"
 #include "Theme.h"
 #include <thread>
 
@@ -674,8 +675,7 @@ public:
     {
         setLookAndFeel (&look);
         addAndMakeVisible (display);
-        linkButton.setTooltip ("LINK: every Triad Split in the same group (A to H) shares these bands. Move a divider on one and "
-                               "they all follow, on every track. OFF: this one keeps its own.");
+        stitch::setHint (linkButton, "Share its bands with others");
         linkButton.onClick = [this] { showLinkMenu(); };
         addAndMakeVisible (linkButton);
         gearButton.onClick = [this] { showGearMenu(); };
@@ -684,10 +684,7 @@ public:
         for (int play = TriadSplit::playAll; play <= TriadSplit::playNone; ++play)
         {
             auto b = std::make_unique<PlayButton> (play);
-            b->setTooltip (play == TriadSplit::playAll ? "ALL: every band (the bands added back up: the sound as it came in)"
-                           : play == TriadSplit::playNone ? "NONE: the main output is silent; every band still comes out on its own "
-                                                            "output (Band 1, Band 2...), for FL's Patcher or routing the outputs to mixer inserts"
-                                                          : "Play band " + juce::String (play) + " only");
+            stitch::setHint (*b, play == TriadSplit::playAll ? juce::String ("Every band together") : play == TriadSplit::playNone ? juce::String ("Only the separate outputs") : "Only band " + juce::String (play));
             b->onClick = [this, play] { split.setPlay (play); refresh(); };
             addAndMakeVisible (*b);
             playButtons.push_back (std::move (b));
@@ -702,6 +699,8 @@ public:
             display.setMeters (split.takeInputPeak(), split.takeOutputPeak(), split.getCpuLoad(), dt);
             if (split.getPlay() != shownPlay || split.getBandCount() != laidOutBands) refresh();
         };
+        hints = stitch::makeHints (*this);
+        surfaces();
         setSize (980, 520);
         refresh();
         startTimerHz (15);
@@ -735,6 +734,7 @@ public:
     }
     void resized() override
     {
+        hints->setBounds (getLocalBounds());
         auto r = getLocalBounds().reduced (16, 0);
         auto header = r.removeFromTop (48);
         gearButton.setBounds (header.removeFromRight (30).withSizeKeepingCentre (30, 28));
@@ -772,8 +772,10 @@ private:
             if (safe != nullptr) triad::ui::handleThemeChoice (choice, themeBase, [safe] { if (safe != nullptr) safe->themePanel.open(); });
         });
     }
+    void surfaces() { stitch::setSurface (*this, background); stitch::setSurface (display, currentPalette.grid); }   // what the hints and typed values lie on
     void themeChanged()
     {
+        surfaces();
         look.applyTheme();
         refresh();
         sendLookAndFeelChange();
@@ -875,8 +877,8 @@ private:
     juce::Rectangle<int> playArea, infoArea;
     juce::String infoText;
     int laidOutBands = -1, shownPlay = -1;
-    juce::TooltipWindow tooltips { this, 600 };
-    triad::ui::IconButton gearButton { triad::ui::IconButton::Icon::gear, "Settings: theme and colours" };
+    std::unique_ptr<stitch::Hints> hints;   // only the word (0.25.0)
+    triad::ui::IconButton gearButton { triad::ui::IconButton::Icon::gear, "Settings" };
     triad::ui::ThemePanel themePanel;
     triad::ui::ThemeWatcher themeWatcher { [this] { themeChanged(); } };   // last: the window is built when it first calls
 };

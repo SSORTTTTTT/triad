@@ -1,5 +1,5 @@
 #include "Impulse.h"
-#include <juce_dsp/juce_dsp.h>
+#include "BigFft.h"
 
 namespace ss::impulse
 {
@@ -75,12 +75,12 @@ void tone (Buf& b, d hz, d t60, d gl, d gr, d at, d phase, d sr, d attack = 0)
 // Everything worked out per frequency: fill (channel, hz) gives the size and turn of every one; comes back as sound
 template <class F> void perHz (Buf& b, d sr, F fill, d gain = 1)
 {
-    const int n = b.getNumSamples(), o = orderFor (n + 1), N = 1 << o; juce::dsp::FFT fft (o); std::vector<C> f ((size_t) N), t ((size_t) N);
+    const int n = b.getNumSamples(), o = orderFor (n + 1), N = 1 << o; BigFft fft (o); std::vector<C> f ((size_t) N), t ((size_t) N);
     for (int c = 0; c < 2; ++c) { std::fill (f.begin(), f.end(), C {}); for (int k = 1; k < N / 2; ++k) { const std::complex<d> v = fill (c, (d) k * sr / N); f[(size_t) k] = C ((float) v.real(), (float) v.imag()); f[(size_t) (N - k)] = std::conj (f[(size_t) k]); } fft.perform (f.data(), t.data(), true); auto* x = b.getWritePointer (c); for (int i = 0; i < n; ++i) x[i] += (float) gain * t[(size_t) i].real(); }
 }
 Buf folded (const Buf& a, const Buf& b, int length)
 {
-    const int o = orderFor (a.getNumSamples() + b.getNumSamples()), N = 1 << o; juce::dsp::FFT fft (o); Buf out (2, length); out.clear();
+    const int o = orderFor (a.getNumSamples() + b.getNumSamples()), N = 1 << o; BigFft fft (o); Buf out (2, length); out.clear();
     for (int c = 0; c < 2; ++c) { std::vector<C> x ((size_t) N), X ((size_t) N), y ((size_t) N), Y ((size_t) N); for (int i = 0; i < a.getNumSamples(); ++i) x[(size_t) i] = { a.getSample (c, i), 0 }; for (int i = 0; i < b.getNumSamples(); ++i) y[(size_t) i] = { b.getSample (c, i), 0 }; fft.perform (x.data(), X.data(), false); fft.perform (y.data(), Y.data(), false); for (int i = 0; i < N; ++i) X[(size_t) i] *= Y[(size_t) i]; fft.perform (X.data(), x.data(), true); for (int i = 0; i < juce::jmin (length, N); ++i) out.setSample (c, i, x[(size_t) i].real()); }
     return out;
 }
@@ -117,7 +117,7 @@ void sheet (Buf& b, d thick, d w, d h, d keep, d until, d gain, d sr, int seed)
 // ---- a loudspeaker in its box: how loud every frequency is. No longer than it has to be (all of its turn comes from its loudness) ----
 void box (Buf& b, const std::vector<std::pair<d, d>>& curve, d ripple, d apart, int seed, d sr)
 {
-    const int o = 14, N = 1 << o; juce::dsp::FFT fft (o); const int n = b.getNumSamples();
+    const int o = 14, N = 1 << o; BigFft fft (o); const int n = b.getNumSamples();
     for (int c = 0; c < 2; ++c)
     {
         Rnd r (seed); d ph[9], wd[9]; for (int i = 0; i < 9; ++i) { ph[i] = r.u() * TAU + (c ? apart * r.both() : 0 * r.both()); wd[i] = r.in (3.0, 34.0); } std::vector<C> a ((size_t) N), q ((size_t) N);
@@ -278,7 +278,7 @@ void trim (Buf& b, float belowDb)
 // As loud as what goes in, for a sound with as much in every octave from 50 Hz to 10 kHz; but no single note more than 16 dB louder than that (a bell would jump out)
 void level (Buf& b, double sr)
 {
-    const int o = juce::jmin (20, orderFor (b.getNumSamples() + 1)), N = 1 << o; juce::dsp::FFT fft (o); std::vector<d> pow_ ((size_t) N / 2 + 1); std::vector<C> t ((size_t) N), f ((size_t) N);
+    const int o = juce::jmin (20, orderFor (b.getNumSamples() + 1)), N = 1 << o; BigFft fft (o); std::vector<d> pow_ ((size_t) N / 2 + 1); std::vector<C> t ((size_t) N), f ((size_t) N);
     for (int i = 0; i < juce::jmin (N, b.getNumSamples()); ++i) t[(size_t) i] = { b.getSample (0, i), b.getSample (b.getNumChannels() - 1, i) }; fft.perform (t.data(), f.data(), false); for (int k = 1; k < N / 2; ++k) pow_[(size_t) k] = .25 * (std::norm (f[(size_t) k]) + std::norm (f[(size_t) (N - k)]));   // (left and right in one go)
     std::vector<d> sum ((size_t) N / 2 + 2, 0.0); for (int k = 0; k <= N / 2; ++k) sum[(size_t) k + 1] = sum[(size_t) k] + pow_[(size_t) k]; d all = 0, top = 0; int cnt = 0;
     for (d hz = 50; hz < juce::jmin (10000.0, sr * .45); hz *= std::pow (2.0, 1.0 / 12)) { const int a = juce::jmax (1, (int) (hz * .971 * N / sr)), e = juce::jmin (N / 2, juce::jmax (a + 1, (int) (hz * 1.029 * N / sr) + 1)); const d v = (sum[(size_t) e] - sum[(size_t) a]) / (e - a); all += v; top = juce::jmax (top, v); ++cnt; }
@@ -288,7 +288,7 @@ void level (Buf& b, double sr)
 // what is changed never gets louder than the lows were at that moment. (Done on the lows alone, at a low rate: quick)
 static void evenLows (Buf& b, double sr)
 {
-    const int len = b.getNumSamples(), o = orderFor ((int) (len * 1.12) + 2048), N = 1 << o, top = juce::jmin (N / 2 - 1, (int) (700.0 * N / sr)), so = juce::jmin (o, orderFor (4 * (top + 1))), M = 1 << so; juce::dsp::FFT fft (o), few (so); std::vector<C> t ((size_t) N), f ((size_t) N);
+    const int len = b.getNumSamples(), o = orderFor ((int) (len * 1.12) + 2048), N = 1 << o, top = juce::jmin (N / 2 - 1, (int) (700.0 * N / sr)), so = juce::jmin (o, orderFor (4 * (top + 1))), M = 1 << so; BigFft fft (o), few (so); std::vector<C> t ((size_t) N), f ((size_t) N);
     for (int i = 0; i < len; ++i) t[(size_t) i] = { b.getSample (0, i), b.getSample (1, i) };
     fft.perform (t.data(), f.data(), false); auto soft = [&] (int k) { return (float) (1 - smooth ((k * sr / N - 430) / 250)); }; const int live = (int) ((juce::int64) len * M / N); const d rate = sr * M / N; std::vector<C> add ((size_t) N);
     for (int c = 0; c < 2; ++c)

@@ -169,7 +169,7 @@ private:
             // The screen's own rate: the shortest gap between frames lately (no screen refreshes faster than 240 Hz).
             if (gap >= 1.0 / 240.0) screenPeriod = juce::jmin (gap, screenPeriod + 0.002 * (gap - screenPeriod));
             workAverage += 0.1 * (work - workAverage);
-            const bool strained = interval > screenPeriod * 1.35 || workAverage > (fast ? 5.0 : 9.0) || audioLoad > 0.75f;
+            const bool strained = interval > screenPeriod * 1.35 || workAverage > (fast ? 6.5 : 9.0) || audioLoad > 0.75f;
             if (fast)
             {
                 strainedFor = strained ? strainedFor + gap : 0.0;

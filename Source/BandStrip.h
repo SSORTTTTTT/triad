@@ -1,5 +1,6 @@
 #pragma once
 #include "Widgets.h"
+#include "Stitch/StitchWidgets.h"
 
 // Implemented by the editor: the plug-in chooser, menus and crossover edits live there.
 class StripHost
@@ -25,7 +26,7 @@ public:
 // Click the name: open the loaded effect's window, or choose an effect for an empty slot.
 // Click the arrow (or right-click): replace, copy / paste plugin state, move, bypass, LFO, favourite or remove.
 // Press and drag a row up or down to move the effect to another slot of its band.
-class SlotRow final : public juce::Component, public juce::SettableTooltipClient
+class SlotRow final : public juce::Component
 {
 public:
     SlotRow (TriadProcessor&, StripHost&, int band, int slot, juce::Colour);
@@ -41,9 +42,10 @@ public:
     void showMenu();
     void setLifted (bool on) { lifted = on; setAlpha (on ? 0.92f : 1.0f); repaint(); }   // drawn as picked up while dragged
     double latencyMs (int samples) const;
-    void animate (double dt = 1.0 / 60.0);   // every frame: the LFO dot riding round the knob (glides between audio blocks)
+    void animate (double dt = 1.0 / 60.0);   // every frame: an LFO turns the knob (it glides between audio blocks)
+    double shownValue() const;               // what the knob and its number show: where the LFO has it; in the hand, what is being set
     juce::String latencyText (int samples) const;
-    juce::Slider knob;
+    triad::stitch::ValueSlider knob;
     // Sound Stitch's look: the on / off dot on the left, the grip (menu) on the right, the LFO wave before the mix value.
     juce::Rectangle<int> ledArea() const { return { 2, 0, 28, getHeight() }; }
     juce::Rectangle<int> arrowArea() const { return { getWidth() - 22, 0, 22, getHeight() }; }
@@ -54,7 +56,8 @@ private:
     int band, slot, count = 1;
     juce::Colour colour;
     TriadProcessor::SlotInfo info;
-    float shownMix = -1.0f;   // where the dot is drawn (follows info.liveMix smoothly)
+    float shownMix = -1.0f;   // where an LFO has the knob now (follows info.liveMix smoothly)
+    double sinceHeld = 1.0;   // seconds since the hand let go: it glides back to the LFO
     bool hover = false, first = true, lifted = false;
     // The knob is drawn by the row (Sound Stitch's knob has a soft light round it, wider than the knob): the row
     // redraws when the mouse comes onto the knob, leaves it or turns it.
@@ -63,13 +66,26 @@ private:
         explicit KnobWatch (SlotRow& r) : row (r) {}
         void mouseEnter (const juce::MouseEvent&) override { row.repaint(); }
         void mouseExit (const juce::MouseEvent&) override { row.repaint(); }
+        void mouseDown (const juce::MouseEvent&) override { row.repaint(); }
         void mouseUp (const juce::MouseEvent&) override { row.repaint(); }
         SlotRow& row;
     } knobWatch { *this };
+    // The row's parts, each with its own hint (0.25.0): what is pressed in them the row takes, as ever.
+    struct Part final : public juce::Component
+    {
+        explicit Part (SlotRow& r) : row (r) { setAccessible (false); }
+        void mouseDown (const juce::MouseEvent& e) override { row.mouseDown (e.getEventRelativeTo (&row)); }
+        void mouseDrag (const juce::MouseEvent& e) override { row.mouseDrag (e.getEventRelativeTo (&row)); }
+        void mouseUp (const juce::MouseEvent& e) override { row.mouseUp (e.getEventRelativeTo (&row)); }
+        void mouseEnter (const juce::MouseEvent& e) override { row.mouseEnter (e.getEventRelativeTo (&row)); }
+        void mouseExit (const juce::MouseEvent& e) override { row.mouseExit (e.getEventRelativeTo (&row)); }
+        SlotRow& row;
+    };
+    Part lightPart { *this }, namePart { *this }, wavePart { *this }, gripPart { *this };
 };
 
 // The "+" under the last slot: adds a slot and picks its effect in one go.
-class AddSlotButton final : public juce::Component, public juce::SettableTooltipClient
+class AddSlotButton final : public juce::Component
 {
 public:
     AddSlotButton (StripHost&, int band, juce::Colour);
@@ -102,6 +118,7 @@ public:
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
+    void mouseMove (const juce::MouseEvent&) override;   // (its hint: the header can be dragged)
     void setLifted (bool);   // drawn as picked up while being dragged
     // A slot row pressed and dragged (phase 0 down, 1 drag, 2 up): the effect moves to where it is dropped.
     // Returns true while (and when) a drag is under way, so the row does not also take it as a click.
@@ -112,6 +129,8 @@ public:
     AddSlotButton& getAddButton() noexcept { return addButton; }
     juce::Slider& getMixKnob() { return mix; }
     juce::Slider& getVolumeSlider() { return volume; }
+    juce::Slider& getShownMix() { return mixShown->isVisible() ? *mixShown : mix; }              // the one that is seen
+    juce::Slider& getShownVolume() { return volumeShown->isVisible() ? *volumeShown : volume; }
     juce::Button& getMuteButton() { return muteButton; }
     juce::Button& getSoloButton() { return soloButton; }
     int getBand() const noexcept { return band; }
@@ -121,8 +140,13 @@ public:
     static constexpr int preferredHeight = 352;   // header, six slot rows before scrolling, volume and band mix
     static inline bool streamlined = true;         // 0.23.0 (25 Dec): the range compact under the name, no x (remove: the ... menu)
     static inline int stitchVariant = 1;           // the footer: 1 = B, compact (chosen 25 Dec); 0 = A, the band mix a large knob
-    static constexpr int headerHeight = 58;
+    // 0.25.0 (Thomas: "put the hertz ... near where it says band ... save some of that vertical space"): one line where the
+    // strip is wide enough for the name, the range, Mute, Solo and the menu; two in a narrow one (four bands and more).
+    bool wideHeader() const noexcept { return getWidth() >= 305; }
+    int headerHeight() const noexcept { return wideHeader() ? 38 : 58; }
 private:
+    juce::String title() const;
+    juce::Point<int> rangeAt() const;   // where the range's words start
     void rebuildRows (int count);
     void layoutRows();
     void refreshRows();
@@ -139,6 +163,10 @@ private:
     std::unique_ptr<juce::Slider> mixOwner, volumeOwner;   // Sound Stitch's knob (the band mix) and fader (the volume)
     juce::Slider& mix;
     juce::Slider& volume;
+    // An LFO on the band's mix or volume turns the knob, moves the fader: these are seen then, over the real ones, which
+    // keep the set value and take the mouse (in the hand, the real one is seen: what is being set).
+    std::unique_ptr<juce::Slider> mixShown, volumeShown;
+    void follow (juce::Slider& real, juce::Slider& shown, bool moved, double value, double dt);
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> mixAttachment, volumeAttachment;
     juce::TextButton muteButton { "MUTE" }, soloButton { "SOLO" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> muteAttachment, soloAttachment;

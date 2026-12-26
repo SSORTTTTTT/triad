@@ -1,6 +1,7 @@
 #pragma once
 #include "CrossoverDisplay.h"
 #include "BandStrip.h"
+#include "ViewPanel.h"
 #include "LfoPage.h"
 #include "MatrixPage.h"
 #include "PluginCatalog.h"
@@ -26,7 +27,7 @@ public:
     juce::TextEditor text;
 private:
     void finish (bool save);
-    juce::TextButton saveButton { "SAVE" }, cancelButton { "CANCEL" };
+    juce::TextButton saveButton { "Save" }, cancelButton { "Cancel" };
     juce::String title;
     std::function<void (const juce::String&)> callback;
 };
@@ -101,7 +102,14 @@ public:
     void redo();
     juce::Button& getUndoButton() noexcept { return undoButton; }
     juce::Button& getRedoButton() noexcept { return redoButton; }
-    void stepPreset (int step);   // the preset bar's chevrons: the previous / next preset in the folder
+    juce::Component& getPresetBar() noexcept { return *presetBar; }
+    juce::Component& getPresetMenu() noexcept { return *presetMenu; }
+    stitch::Hints& getHints() noexcept { return *hints; }
+    // The presets there are, in the menu's order: every folder inside the presets folder, then one's own ("Mine").
+    std::vector<stitch::PresetFolder> presetFolders();
+    void presetPicked (int id);
+    juce::Array<juce::File> presetFiles() const;
+    void stepPreset (int step);   // Prev and Next: the previous / next preset
     bool loadChain (int band, const juce::File&);
     // Plug-in search (0.14.0): the magnifying glass at the top of the effect menu, or typing while it is open (no Cmd+F:
     // Thomas, so it never clashes with Ableton's). Opens over the window, for `band` / `slot` (a slot past the last: a new
@@ -133,7 +141,7 @@ private:
     class PresetButton final : public juce::Button
     {
     public:
-        PresetButton() : Button ("Presets") { setTooltip ("Save and load whole-Triad presets"); }
+        PresetButton() : Button ("Presets") {}
         void paintButton (juce::Graphics&, bool over, bool down) override;
         juce::String presetName;
     };
@@ -162,11 +170,15 @@ private:
     TabButton bandsTab { "BANDS" }, lfoTab { "LFO" }, matrixTab { "MATRIX" };
     std::array<TabButton*, 3> tabButtons { &bandsTab, &lfoTab, &matrixTab };
     PresetButton presetButton;   // (not shown: Sound Stitch's preset bar instead)
-    std::unique_ptr<juce::Component> presetBar;
+    std::unique_ptr<juce::Component> presetBar, presetMenu;   // his picks 372 (Prev, Next) and 300 (folders beside the presets)
+    std::unique_ptr<stitch::Hints> hints;                     // 304: only the word
     juce::String shownPreset;
+    juce::File lastPreset;                                    // (two folders may hold presets of the same name)
+    int presetIndex() const;                                  // the shown preset among presetFiles(), from 1; 0: none of them
     int presetScan = 0;
-    triad::stitch::IconButton gearButton { stitch::Icon::gear, "Settings: effect list, window size, colours, presets" };
-    triad::stitch::IconButton undoButton { stitch::Icon::undo, "Undo" }, redoButton { stitch::Icon::redo, "Redo" };
+    triad::stitch::IconButton gearButton { stitch::Icon::gear, "Settings" };
+    std::unique_ptr<juce::Button> undoOwner { stitch::makeUndo (false) }, redoOwner { stitch::makeUndo (true) };   // his pick 350
+    juce::Button &undoButton { *undoOwner }, &redoButton { *redoOwner };
     triad::stitch::IconButton saveButton { stitch::Icon::save, "Save preset" };
     juce::Component bandsPage;
     CrossoverDisplay frequencyDisplay;
@@ -182,9 +194,10 @@ private:
     juce::Label status;
     NamePrompt prompt;
     triad::ui::ThemePanel themePanel;
+    ViewPanel view { false };   // gear > Grid and sound: how strong they are drawn
+    StartMenu startMenu { 700100, "EVERY NEW LFO STARTS WITH", "Length", [] (int) { return true; }, [] { return triad::stitch::accent(); } };
     triad::search::Panel pluginSearch;
     std::unique_ptr<juce::FileChooser> chooser;
-    juce::TooltipWindow tooltips { this, 700 };
     Tab tab = Tab::bands;
     double scale = 1.0;
     int builtCount = -1;

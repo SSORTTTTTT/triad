@@ -141,6 +141,9 @@ public:
     juce::AudioPluginInstance* getHostedEffect (int band, int slot) const;
     // Message thread, every frame: where an LFO has a slot's mix right now (cheap; no strings copied).
     float getSlotLiveMix (int band, int slot, bool& modulated) const;
+    // ... and a band's own mix (percent) and volume (dB); moved: false when no LFO is on it.
+    struct BandLive { bool mixMoved = false, volumeMoved = false; float mix = 100.0f, volumeDb = 0.0f; };
+    BandLive getBandLive (int band) const;
     int addSlot (int band);                     // appends an empty slot; returns its index
     void removeSlot (int band, int slot);       // removes the effect and its row (a band keeps one slot)
     // Loads synchronously when the format allows it, otherwise asynchronously (AUv3).
@@ -451,6 +454,7 @@ private:
         std::vector<std::unique_ptr<Lfo>> lfos;
         std::vector<std::unique_ptr<Route>> routes;
         std::vector<Route*> mixModulators, volumeModulators, edgeModulators;
+        std::atomic<float> liveMix { 1.0f }, liveMove { 1.0f };   // for the window: the mix, and what the LFOs multiply the volume by
         int nextSlotId = 1, nextLfoId = 1;
         int chainLatency = 0;
         triad::StereoDelay dryDelay, alignDelay;

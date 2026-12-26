@@ -169,6 +169,41 @@ void TriadSettings::setTimeBackdrop (Backdrop mode)
     file->saveIfNeeded();
     loadedModification = options().getDefaultFile().getLastModificationTime();
 }
+float TriadSettings::getGridStrength() const { reload(); return juce::jlimit (0.0f, 1.0f, (float) file->getDoubleValue ("gridStrength", 0.5)); }
+void TriadSettings::setGridStrength (float v)
+{
+    reload();
+    file->setValue ("gridStrength", (double) juce::jlimit (0.0f, 1.0f, v));
+    file->saveIfNeeded();
+    loadedModification = options().getDefaultFile().getLastModificationTime();
+}
+float TriadSettings::getSoundStrength() const { reload(); return juce::jlimit (0.0f, 1.0f, (float) file->getDoubleValue ("soundStrength", 0.5)); }
+void TriadSettings::setSoundStrength (float v)
+{
+    reload();
+    file->setValue ("soundStrength", (double) juce::jlimit (0.0f, 1.0f, v));
+    file->saveIfNeeded();
+    loadedModification = options().getDefaultFile().getLastModificationTime();
+}
+TriadSettings::TimeStart TriadSettings::getTimeStart() const { return startOf ("timeStart", {}); }
+void TriadSettings::setTimeStart (TimeStart s) { setStart ("timeStart", s); }
+TriadSettings::TimeStart TriadSettings::getLfoStart() const { return startOf ("lfoStart", { 11, 16, false }); }
+void TriadSettings::setLfoStart (TimeStart s) { setStart ("lfoStart", s); }
+TriadSettings::TimeStart TriadSettings::startOf (const juce::String& name, TimeStart made) const
+{
+    reload();
+    const int grid = file->getIntValue (name + "Grid", made.grid);
+    return { file->getIntValue (name + "Length", made.length), grid == 4 || grid == 8 || grid == 32 || grid == 64 ? grid : 16, file->getBoolValue (name + "Triplet", made.triplet) };
+}
+void TriadSettings::setStart (const juce::String& name, TimeStart s)
+{
+    reload();
+    file->setValue (name + "Length", s.length);
+    file->setValue (name + "Grid", s.grid);
+    file->setValue (name + "Triplet", s.triplet);
+    file->saveIfNeeded();
+    loadedModification = options().getDefaultFile().getLastModificationTime();
+}
 juce::String TriadSettings::favouriteKey (const juce::String& format, const juce::String& name)
 {
     return (format == "AudioUnit" ? juce::String ("AU") : format) + "|" + name.trim().toLowerCase();
