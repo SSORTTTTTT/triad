@@ -17,6 +17,7 @@ public:
     juce::String shown() const { return word; }
     float strength() const { return on; }
     void mouseForTests (juce::Point<int> p) { mouse = p; }
+    bool stepped = false;                                // (the tests: only look() moves it)
 private:
     void timerCallback() override;
     juce::String wordOf (juce::Component&) const;

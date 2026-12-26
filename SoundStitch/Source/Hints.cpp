@@ -41,7 +41,7 @@ juce::String Hints::wordOf (juce::Component& c) const
 }
 void Hints::timerCallback()
 {
-    const double now = juce::Time::getMillisecondCounterHiRes(), dt = juce::jlimit (0.0, 0.1, (now - last) * 0.001); last = now; if (! night() || ! isShowing()) return;
+    const double now = juce::Time::getMillisecondCounterHiRes(), dt = juce::jlimit (0.0, 0.1, (now - last) * 0.001); last = now; if (! night() || ! isShowing() || stepped) return;
     const auto m = juce::Desktop::getInstance().getMainMouseSource(); mouse = getLocalPoint (nullptr, m.getScreenPosition()).roundToInt(); look (m.isDragging() ? nullptr : m.getComponentUnderMouse(), dt);
     const bool busy = leaving || (on > 0.0f && on < 1.0f) || (at != nullptr && on < 1.0f && rest < 1.2); if (const int hz = busy ? 60 : 15; std::abs (getTimerInterval() - 1000 / hz) > 2) startTimerHz (hz);
 }
