@@ -2227,7 +2227,7 @@ void ShapePanel::setOneRow (bool on, int end)
     resized();
     layoutBrowser();
 }
-juce::Rectangle<int> ShapePanel::getToolbarEnd() const { return getLocalBounds().removeFromBottom (browserToolbarHeight).removeFromRight (toolbarEnd); }
+juce::Rectangle<int> ShapePanel::getToolbarEnd() const { auto r = getLocalBounds().removeFromBottom (browserToolbarHeight).removeFromRight (toolbarEnd); return r.withSizeKeepingCentre (r.getWidth(), triad::signs::signHeight).withHeight (30).translated (0, -1); }   // (level with what has no word under it)
 void ShapePanel::paintOverChildren (juce::Graphics& g) { if (oneRow) paintGlass (g); }
 void ShapePanel::paintGlass (juce::Graphics& g) const
 {

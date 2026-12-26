@@ -149,9 +149,10 @@ inline void time()
     for (auto* d : drawers) line.push_back (&d->getButton());
     check (line.size() >= 23, "The folder, the search, the pages and the tools are on the line (" + juce::String ((int) line.size()) + ")");
     const auto where = [&] (juce::Component* c) { return w->getLocalArea (c, c->getLocalBounds()); };
+    const auto level = [&] (juce::Component* c) { const auto r = where (c); return c->getProperties().contains ("triadSign") ? r.getY() + 14 : r.getCentreY(); };   // (a sign has its word under it: its picture is level with the others)
     for (size_t i = 0; i < line.size(); ++i)
     {
-        check (inside (*w, *line[i]) && std::abs (where (line[i]).getCentreY() - where (line[0]).getCentreY()) <= 1, "On one line, in the window: " + line[i]->getName());
+        check (inside (*w, *line[i]) && std::abs (level (line[i]) - level (line[0])) <= 1, "On one line, in the window: " + line[i]->getName());
         for (size_t k = 0; k < i; ++k) check (! where (line[i]).intersects (where (line[k])), "...and beside each other: " + line[i]->getName() + " / " + line[k]->getName());
     }
     const auto tiles = panel.getBrowser().getLocalBounds(); for (int i = 0; i < panel.getNumPaletteButtons(); ++i) check (tiles.contains (panel.getPaletteButton (i)->getBounds()) && panel.getPaletteButton (i)->getHeight() >= 53, "The presets are a tenth taller and whole");

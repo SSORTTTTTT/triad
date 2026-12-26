@@ -629,7 +629,7 @@ public:
         threshold.onValueChange = [this] { auto t = page.processor.getTrigger (page.band); t.thresholdDb = (float) threshold.getValue(); page.processor.setTrigger (page.band, t); repaint(); }; addAndMakeVisible (threshold); startTimerHz (60);
     }
     ~TriggerPanel() override { stopTimer(); for (auto& b : buttons) b.setLookAndFeel (nullptr); }
-    int neededHeight() const { return page.processor.getTrigger (page.band).audio ? 136 : 66; }
+    int neededHeight() const { return page.processor.getTrigger (page.band).audio ? 130 : 64; }
     juce::Button& getChoice (int i) { return buttons[(size_t) juce::jlimit (0, (int) numChoices - 1, i)]; }
     juce::Slider& getThreshold() { return threshold; }
     void refresh()
@@ -641,9 +641,9 @@ public:
     }
     void resized() override
     {
-        int x = 0; for (int i : { 0, 1 }) { buttons[(size_t) i].setBounds (x, 26, 58, triad::signs::signHeight); x += 62; } x = 0;
-        for (int i = thisBand; i < numChoices; ++i) { const int w = i == afterPause ? 78 : i == fullSound ? 62 : 56; buttons[(size_t) i].setBounds (x, 70, w, triad::signs::signHeight); x += w; }
-        threshold.setBounds (62, 111, juce::jmax (20, getWidth() - 62 - 52), 22);
+        int x = 0; for (int i : { 0, 1 }) { buttons[(size_t) i].setBounds (x, 24, 58, triad::signs::signHeight); x += 62; } x = 0;
+        for (int i = thisBand; i < numChoices; ++i) { const int w = i == afterPause ? 78 : i == fullSound ? 62 : 56; buttons[(size_t) i].setBounds (x, 65, w, triad::signs::signHeight); x += w; }
+        threshold.setBounds (62, 105, juce::jmax (20, getWidth() - 62 - 52), 22);
     }
     void paint (juce::Graphics& g) override
     {
@@ -669,7 +669,7 @@ private:
         const auto now = page.processor.getTrigger (page.band); if (! (now == seen) || page.band != seenBand) { const bool taller = now.audio != seen.audio || page.band != seenBand; seen = now; seenBand = page.band; refresh(); if (taller) page.resized(); }   // (undone, a preset, another band)
         const auto status = page.processor.getTriggerStatus (page.band); const float before = shownLevel; shownLevel = juce::jmax (status.levelDb, shownLevel - 1.0f);   // (falls back smoothly)
         if (status.count != lastCount) { lastCount = status.count; lastHit = juce::Time::getMillisecondCounterHiRes(); } waiting = status.waiting;
-        if (now.audio && (! juce::approximatelyEqual (before, juce::jmax (-100.0f, shownLevel)) || juce::Time::getMillisecondCounterHiRes() - lastHit < 400.0)) repaint (0, 108, getWidth(), 30);
+        if (now.audio && (! juce::approximatelyEqual (before, juce::jmax (-100.0f, shownLevel)) || juce::Time::getMillisecondCounterHiRes() - lastHit < 400.0)) repaint (0, 102, getWidth(), 28);
     }
     LfoPage& page; std::array<juce::TextButton, numChoices> buttons; triad::stitch::ValueSlider threshold; TriadProcessor::TriggerSettings seen; int seenBand = -100;
     float shownLevel = -100.0f; int lastCount = 0; double lastHit = 0.0; bool waiting = true;
@@ -917,7 +917,7 @@ void LfoPage::updateSlopeButton()
     if (dividers.empty()) return;
     std::set<int> orders;
     for (int j : dividers) orders.insert (processor.getCrossoverSlope (j));
-    const auto text = orders.size() == 1 ? "SLOPE " + juce::String (triad::CrossoverFilter::dbPerOctave (*orders.begin())) + " dB" : juce::String ("SLOPE MIXED");
+    const auto text = orders.size() == 1 ? "Slope " + juce::String (triad::CrossoverFilter::dbPerOctave (*orders.begin())) + " dB" : juce::String ("Slopes differ");
     if (slopeButton.getButtonText() != text) slopeButton.setButtonText (text);
 }
 void LfoPage::showSlopeMenu()
@@ -1142,7 +1142,7 @@ void LfoPage::resized()
         learnButton.setBounds (buttons.removeFromLeft (triad::signs::signWidth (learnButton) + 16));
         panel.removeFromBottom (2);
         routeView.setBounds (panel);
-        const int cardHeight = 64, cardGap = 5; const bool scrolls = (int) routeRows.size() * (cardHeight + cardGap) - cardGap > panel.getHeight();
+        const int cardHeight = 50, cardGap = 5; const bool scrolls = (int) routeRows.size() * (cardHeight + cardGap) - cardGap > panel.getHeight();
         int y = 0;
         for (auto& row : routeRows) { row->setBounds (0, y, panel.getWidth() - (scrolls ? 7 : 0), cardHeight); y += cardHeight + cardGap; }
         routeHolder.setSize (panel.getWidth() - (scrolls ? 7 : 0), juce::jmax (y - cardGap, 1));
@@ -1154,7 +1154,7 @@ void LfoPage::resized()
         if (slopeButton.isVisible()) { slopeButton.setBounds (bx, by + 3, widthOf (slopeButton), 30); bx = slopeButton.getRight() + 4; }
         spectrumButton.setBounds (bx, by, triad::signs::signWidth (spectrumButton) + 4, triad::signs::signHeight);
         fullSpectrumButton.setBounds (spectrumButton.getRight() + 6, by, triad::signs::signWidth (fullSpectrumButton) + 4, triad::signs::signHeight);
-        for (auto* b : { &spectrumButton, &fullSpectrumButton }) triad::signs::setSignBand (*b, TriadProcessor::isExtraChain (band) ? -1 : band);
+        for (auto* b : { &spectrumButton, &fullSpectrumButton }) { triad::signs::setSignBand (*b, TriadProcessor::isExtraChain (band) ? -1 : band); b->setColour (juce::TextButton::buttonOnColourId, bandChooser.colour); }
         drawer.toFront (false); drawer.getButton().toFront (false);
         routingDrawer.toFront (false);
         return;

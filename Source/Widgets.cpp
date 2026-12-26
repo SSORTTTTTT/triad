@@ -170,6 +170,12 @@ void RouteRow::resized()
         return;
     }
     // A ROUTING card (0.16.1): the light, where it goes and remove on top; the amount box and INV under them.
+    if (triad::stitch::enabled())   // (0.26.0: Lock and Invert as signs with their words, as high as the card; the light, where it goes and how far beside them)
+    {
+        auto card = getLocalBounds().reduced (8, 5); remove.setBounds (card.removeFromRight (16).removeFromTop (18)); card.removeFromRight (2);
+        auto signs = card.withSizeKeepingCentre (card.getWidth(), triad::signs::signHeight); invert.setBounds (signs.removeFromRight (42)); if (lock.isVisible()) lock.setBounds (signs.removeFromRight (38)); card.setRight (signs.getRight() - 8);
+        auto name = card.removeFromTop (18); light.setBounds (name.removeFromLeft (16).withSizeKeepingCentre (16, 16)); name.removeFromLeft (4); destination.setBounds (name); amount.setBounds (card.withTrimmedLeft (4)); return;
+    }
     auto r = getLocalBounds().reduced (8, 5);
     auto top = r.removeFromTop (18);
     light.setBounds (top.removeFromLeft (16).withSizeKeepingCentre (16, 16));
@@ -177,11 +183,6 @@ void RouteRow::resized()
     remove.setBounds (top.removeFromRight (18));
     top.removeFromRight (4);
     destination.setBounds (top);
-    if (getHeight() >= 60 && triad::stitch::enabled())   // (0.26.0: the signs Lock and Invert as high as they need, how far it moves beside them)
-    {
-        r.removeFromTop (1); auto row = r.removeFromTop (triad::signs::signHeight); invert.setBounds (row.removeFromRight (44)); if (lock.isVisible()) lock.setBounds (row.removeFromRight (42)); row.removeFromRight (10);
-        amount.setBounds (row.withTrimmedLeft (4).withSizeKeepingCentre (row.getWidth() - 4, 24)); return;
-    }
     r.removeFromTop (3);
     if (getHeight() >= 70)
     {
