@@ -1,7 +1,7 @@
 #pragma once
 #include "Stitch/StitchWidgets.h"
 
-// Triad's own signs (0.26.0, Thomas's picks of 26 December): the mark (164: one white mound becomes three, in the bands' colours, their light adds up where
+// Triad's official mark and signs (Thomas, 26 December 2026: "keep these three as the official logos and icons"; always green, blue and purple). (0.26.0, Thomas's picks of 26 December): the mark (164: one white mound becomes three, in the bands' colours, their light adds up where
 // they cross), the pages' signs (Bands 1, LFO 140, Matrix 181), and the mountains the settings' Bands page is made of (103).
 namespace triad::signs
 {

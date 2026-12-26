@@ -3,10 +3,12 @@
 
 namespace triad::signs
 {
-using triad::ui::bandColour; using P = juce::Point<float>; using R = juce::Rectangle<float>;
+using P = juce::Point<float>; using R = juce::Rectangle<float>;
 namespace
 {
 constexpr double tau = juce::MathConstants<double>::twoPi;
+// Green, blue, purple, whatever colours the bands are given (Thomas: "keep that green blue and purple coloring for the logo", "the official logos and icons").
+juce::Colour official (int i) { return triad::ui::standardBandColours()[(size_t) juce::jlimit (0, 2, i)]; }
 float mix (float a, float b, float t) { return a + (b - a) * t; }
 float ease (float t) { t = juce::jlimit (0.0f, 1.0f, t); return t * t * (3.0f - 2.0f * t); }
 }
@@ -55,7 +57,7 @@ void drawMark (juce::Graphics& g, P c, float s, float open, const std::array<flo
     for (int i = 0; i < 3; ++i)
     {
         const bool middle = i == 1; const float light = middle ? mix (0.96f, 0.86f, tint) : 0.86f * std::pow (juce::jlimit (0.0f, 1.0f, wide), 1.35f); if (light < 0.01f) continue;
-        m.push_back ({ c.x + (float) (i - 1) * 9.6f * wide * s, mix (10.4f, 9.8f, wide) * s, (middle ? 24.0f : mix (20.0f, 17.5f, wide)) * s * (1.0f + 0.30f * lift[(size_t) i]), white.interpolatedWith (bandColour (i), middle ? tint : 0.55f + 0.45f * tint), light, light * (middle ? mix (0.20f, 0.10f, tint) : 0.10f) });
+        m.push_back ({ c.x + (float) (i - 1) * 9.6f * wide * s, mix (10.4f, 9.8f, wide) * s, (middle ? 24.0f : mix (20.0f, 17.5f, wide)) * s * (1.0f + 0.30f * lift[(size_t) i]), white.interpolatedWith (official (i), middle ? tint : 0.55f + 0.45f * tint), light, light * (middle ? mix (0.20f, 0.10f, tint) : 0.10f) });
     }
     drawMounds (g, { c.x - 21.0f * s, c.y - 21.0f * s, 42.0f * s, 33.0f * s }, m);
 }
@@ -67,14 +69,14 @@ void drawPage (juce::Graphics& g, int page, P c, float s, float light, float ene
         {
             const float up = 1.0f + 0.32f * energy * (float) std::sin (t * 4.2 - i * 1.15), high = (i == 1 ? 17.0f : 14.0f) * up, x = -11.0f + 11.0f * (float) i; juce::Path line, fill; fill.startNewSubPath (at (x - 10.5f, 9.0f));
             for (int k = 0; k <= 48; ++k) { const float u = -1.0f + 2.0f * (float) k / 48.0f; const auto z = at (x + u * 10.5f, 9.0f - high * std::pow (juce::jmax (0.0f, std::cos (u * juce::MathConstants<float>::halfPi)), 1.35f)); if (k) line.lineTo (z); else line.startNewSubPath (z); fill.lineTo (z); }
-            fill.lineTo (at (x + 10.5f, 9.0f)); fill.closeSubPath(); const auto colour = bandColour (i).withMultipliedAlpha (light);
+            fill.lineTo (at (x + 10.5f, 9.0f)); fill.closeSubPath(); const auto colour = official (i).withMultipliedAlpha (light);
             g.setGradientFill (juce::ColourGradient (colour.withMultipliedAlpha (0.60f), 0, at (0, 9.0f - high).y, colour.withMultipliedAlpha (0.06f), 0, at (0, 9.0f).y, false)); g.fillPath (fill); g.setColour (colour); g.strokePath (line, juce::PathStrokeType (1.7f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         }
     if (page == 1)   // LFO (140): three slopes, each in turn taller and brighter
         for (int i = 0; i < 3; ++i)
         {
             const float turn = (float) std::pow (0.5 + 0.5 * std::cos (tau * (t * 0.5 - i / 3.0)), 2.0), hit = mix (0.45f, turn, energy), x = -19.0f + 11.0f * (float) i, high = 12.0f + 5.0f * hit; juce::Path o; o.startNewSubPath (at (x, 9.0f)); o.lineTo (at (x + 16.0f, 9.0f - high)); o.lineTo (at (x + 16.0f, 9.0f)); o.closeSubPath();
-            const auto colour = bandColour (i).withMultipliedAlpha (light); g.setGradientFill (juce::ColourGradient (colour.withAlpha (0.0f), at (x, 9.0f), colour.withMultipliedAlpha (0.62f + 0.38f * hit), at (x + 16.0f, 9.0f - high), false)); g.fillPath (o);
+            const auto colour = official (i).withMultipliedAlpha (light); g.setGradientFill (juce::ColourGradient (colour.withAlpha (0.0f), at (x, 9.0f), colour.withMultipliedAlpha (0.62f + 0.38f * hit), at (x + 16.0f, 9.0f - high), false)); g.fillPath (o);
         }
     if (page == 2)   // Matrix (181): one becomes three, and light runs out along each in turn
         for (int i = 0; i < 3; ++i)
@@ -82,7 +84,7 @@ void drawPage (juce::Graphics& g, int page, P c, float s, float light, float ene
             const float y = (float) (i - 1) * 9.5f; juce::Path o; const int n = 36;
             const auto mid = [&] (float x) { return y * ease ((x + 14.0f) / 26.0f); }; const auto half = [] (float x) { return 3.8f * ease ((x + 18.0f) / 30.0f) + 0.45f; };
             for (int k = 0; k <= n; ++k) { const float x = -18.0f + 36.0f * (float) k / (float) n; const auto z = at (x, mid (x) - half (x)); if (k) o.lineTo (z); else o.startNewSubPath (z); } for (int k = n; k >= 0; --k) { const float x = -18.0f + 36.0f * (float) k / (float) n; o.lineTo (at (x, mid (x) + half (x))); } o.closeSubPath();
-            const auto colour = bandColour (i).withMultipliedAlpha (light); double turn = t * 0.5 - i / 3.0; turn -= std::floor (turn); const float where = (float) turn * 1.5f - 0.25f;
+            const auto colour = official (i).withMultipliedAlpha (light); double turn = t * 0.5 - i / 3.0; turn -= std::floor (turn); const float where = (float) turn * 1.5f - 0.25f;
             juce::ColourGradient z (colour, at (-18.0f, 0), colour, at (18.0f, 0), false); z.clearColours(); for (int k = 0; k <= 14; ++k) { const float q = (float) k / 14.0f, d = (q - where) / 0.16f, still = 0.18f + 0.70f * q, moving = 0.38f * (0.25f + 0.75f * q) + 0.75f * std::exp (-d * d); z.addColour (q, colour.withMultipliedAlpha (juce::jlimit (0.0f, 1.0f, mix (still, moving, energy)))); }
             g.setGradientFill (z); g.fillPath (o);
         }

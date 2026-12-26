@@ -9,7 +9,7 @@
 #include "../Source/Stitch/StitchBridge.h"
 #include "../Source/ViewPanel.h"
 #include "Mock26c.h"
-#include "Mock29.h"
+#include "Mock30.h"
 #include <iostream>
 
 namespace mockpointer { bool available(); void moveTo (int x, int y); void button (bool down); }
@@ -498,6 +498,7 @@ int main (int argc, char** argv)
         }
         for (const auto& f : made) f.deleteFile();
     }
+    if (what.startsWith ("30")) { triad::stitch::enabled() = true; triad::stitch::applyPalette(); mock30::make (dir, what.fromFirstOccurrenceOf (":", false, false)); }
     if (what.startsWith ("29")) { triad::stitch::enabled() = true; triad::stitch::applyPalette(); mock29::make (dir, what.fromFirstOccurrenceOf (":", false, false)); }
     if (what.startsWith ("28")) { triad::stitch::enabled() = true; triad::stitch::applyPalette(); mock28::make (dir, what.fromFirstOccurrenceOf (":", false, false)); }
     if (what.startsWith ("27")) { triad::stitch::enabled() = true; triad::stitch::applyPalette(); mock27::make (dir, what.fromFirstOccurrenceOf (":", false, false)); }
@@ -544,6 +545,13 @@ int main (int argc, char** argv)
             if (auto* x = findIn<GenerateDrawer> (e, [] (GenerateDrawer& g) { return g.getIcon() == GenerateDrawer::Icon::dice; })) { x->setOpen (true, false); wait (60); shot (e, "26 The drawer"); x->setOpen (false, false); }
             TriadTime t; std::unique_ptr<juce::AudioProcessorEditor> w (t.createEditorIfNeeded()); w->setTopLeftPosition (0, 0); w->addToDesktop (0); w->setVisible (true); wait (100); if (auto* tp = findIn<ShapePanel> (*w, [] (ShapePanel&) { return true; })) { tp->showCategoryMenu(); wait (60); shot (*w, "27 Triad Time"); tp->closeMenu(); }
             for (const auto& f : made) f.deleteFile(); e.setTab (TriadEditor::Tab::bands);
+        }
+        if (want ("windows"))
+        {
+            e.setTab (TriadEditor::Tab::lfo); wait (80); if (auto* x = findIn<GenerateDrawer> (e, [] (GenerateDrawer& g) { return g.getIcon() == GenerateDrawer::Icon::routing; })) { x->setOpen (true, false); p.setLfoOn (0, 0, true); wait (80); e.refreshNow(); wait (40); shot (e, "51 Routing"); x->setOpen (false, false); }
+            e.setTab (TriadEditor::Tab::matrix); wait (80); shot (e, "52 Matrix"); e.setTab (TriadEditor::Tab::bands); e.togglePre(); e.togglePost(); wait (100); e.refreshNow(); shot (e, "53 Pre and post"); e.togglePre(); e.togglePost();
+            TriadTime t; std::unique_ptr<juce::AudioProcessorEditor> w (t.createEditorIfNeeded()); w->setTopLeftPosition (0, 0); w->addToDesktop (0); w->setVisible (true); wait (100); if (auto* x = findIn<GenerateDrawer> (*w, [] (GenerateDrawer& g) { return g.getIcon() == GenerateDrawer::Icon::mix; })) { x->setOpen (true, false); wait (60); shot (*w, "54 Triad Time"); }
+            TriadSplit sp; std::unique_ptr<juce::AudioProcessorEditor> sw (sp.createEditorIfNeeded()); sw->setTopLeftPosition (0, 0); sw->addToDesktop (0); sw->setVisible (true); wait (100); shot (*sw, "55 Triad Split");
         }
         if (want ("header"))
         {
