@@ -124,6 +124,6 @@ void PageTab::paintButton (juce::Graphics& g, bool over, bool)
 {
     const bool on = getToggleState(); const float cy = (float) getHeight() * 0.5f, lit = ease (energy);
     drawPage (g, page, { signWide * 0.5f, cy + 0.5f }, signSize, juce::jmax (on ? 1.0f : 0.52f, 0.52f + 0.48f * lit), lit, time);
-    words.draw (g, 0, { signWide + 7.0f, 0.0f, (float) getWidth() - signWide - 7.0f, (float) getHeight() }, getName(), stitch::body (wordSize, true), juce::Justification::centredLeft, on ? stitch::accent() : triad::stitch::quiet (over ? 0.95f : 0.55f), stitch::accent().brighter (0.15f), -1);
+    words.draw (g, 0, { signWide + 7.0f, 0.0f, (float) getWidth() - signWide - 7.0f, (float) getHeight() }, getName(), stitch::body (wordSize, true), juce::Justification::centredLeft, on ? stitch::accent() : triad::stitch::quiet (over ? 0.95f : 0.55f), stitch::accent().brighter (0.15f), 1);   // (away from its sign)
 }
 }

@@ -151,7 +151,7 @@ void GrowList::paint (juce::Graphics& g)
         const auto r = row (i); const float up = grown[(size_t) i], z = size * (1.0f + (ratio - 1.0f) * up); const auto& it = items[(size_t) i]; float x = r.getX();
         if (! it.heart.isTransparent()) { const float s = z * 0.36f; triad::ui::drawHeart (g, juce::Rectangle<float> (s * 2.2f, s * 2.0f).withCentre ({ x + s * 1.1f, r.getCentreY() }), true, false, quiet (0.5f)); x += s * 2.2f + z * 0.42f; }
         const auto f = light (z); const float w = juce::GlyphArrangement::getStringWidth (f, it.name);
-        lights->draw (g, i, { x, r.getY(), w + 6.0f, r.getHeight() }, it.name, f, juce::Justification::centredLeft, quiet (0.62f).interpolatedWith (lit, up), lit, -1);
+        lights->draw (g, i, { x, r.getY(), w + 6.0f, r.getHeight() }, it.name, f, juce::Justification::centredLeft, quiet (0.62f).interpolatedWith (lit, up), lit, 1);   // (to the right: they all begin on one line)
         const float shown = juce::jmax (up, lights->strength (i));
         if (it.count.isNotEmpty() && shown > 0.01f && x + w + 12.0f + juce::GlyphArrangement::getStringWidth (body (12.0f), it.count) < r.getRight()) { g.setColour (quiet (0.42f).withMultipliedAlpha (shown)); g.setFont (body (12.0f)); g.drawText (it.count, r.withTrimmedRight (2.0f), juce::Justification::centredRight, false); }
     }
