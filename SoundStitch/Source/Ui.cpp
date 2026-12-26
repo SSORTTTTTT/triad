@@ -993,6 +993,15 @@ void FlatButton::paintButton (juce::Graphics& g, bool over, bool down)
             {
                 turn.to (over && isEnabled() ? 1.0f : 0.0f); const float v = turn.value, a = over ? (v >= 1.0f ? 1.0f : 1.0f - std::exp (-5.2f * v) * std::cos (5.0f * v)) : turn.shaped(); juce::Graphics::ScopedSaveState keep (g); g.addTransform (juce::AffineTransform::rotation (a * juce::MathConstants<float>::pi * 0.25f, r.getCentreX(), r.getCentreY())); drawIcon (g, r.reduced (r.getHeight() * 0.12f), icon, c); return;
             }
+            if (icon == floppy)   // V15 (891): it rises a little and slides down onto a line
+            {
+                if (over && isEnabled()) land.to (1.0f); else if (land.goal() > 0.0f) land.jump (0.0f); const float q = land.value * 0.95f, k = r.getHeight() * 0.031f; auto ease = [] (float u) { u = juce::jlimit (0.0f, 1.0f, u); return u * u * (3.0f - 2.0f * u); };
+                const float dy = ! over ? 0.0f : q < 0.25f ? -5.0f * ease (q / 0.25f) : -5.0f * (1.0f - ease ((q - 0.30f) / 0.18f)), hit = std::exp (-std::pow ((q - 0.52f) / 0.20f, 2.0f)); auto at = [&] (float x, float y) { return juce::Point<float> (r.getCentreX() + x * k, r.getCentreY() + (y + dy) * k); }; const juce::PathStrokeType pen (2.0f * k, juce::PathStrokeType::curved, juce::PathStrokeType::rounded), fine (1.8f * k, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+                juce::Path f; f.startNewSubPath (at (-10, -8)); f.quadraticTo (at (-10, -10), at (-8, -10)); f.lineTo (at (6, -10)); f.lineTo (at (10, -6)); f.lineTo (at (10, 8)); f.quadraticTo (at (10, 10), at (8, 10)); f.lineTo (at (-8, 10)); f.quadraticTo (at (-10, 10), at (-10, 8)); f.closeSubPath(); g.setColour (c); g.strokePath (f, pen);
+                juce::Path in; in.startNewSubPath (at (-5, -10)); in.lineTo (at (-5, -4.6f)); in.lineTo (at (4, -4.6f)); in.lineTo (at (4, -10)); in.startNewSubPath (at (-6, 10)); in.lineTo (at (-6, 2.4f)); in.lineTo (at (6, 2.4f)); in.lineTo (at (6, 10)); g.strokePath (in, fine);
+                if (over) { const float y = r.getCentreY() + 14.5f * k; juce::Path l; l.startNewSubPath (r.getCentreX() - 12.0f * k, y); l.lineTo (r.getCentreX() + 12.0f * k, y); g.setColour (c.withMultipliedAlpha (ease (q / 0.12f) * (0.30f + 0.70f * hit))); g.strokePath (l, pen); }
+                return;
+            }
             drawIcon (g, r.reduced (r.getHeight() * 0.12f), icon, c);
             return;
         }
@@ -1136,6 +1145,7 @@ void Segmented::paint (juce::Graphics& g)
             }
             return;
         }
+        if (! signs.empty()) { for (int i = 0; i < juce::jmin (options.size(), (int) signs.size()); ++i) { const auto s = nightSegment (i); drawSignWord (g, signs[(size_t) i], s, i < shown.size() ? shown[i] : lookText (options[i]), nightFont, i == selected ? lookColour (colour).brighter (0.4f) : paper().withAlpha (0.48f), menuLit (colour), wordSide (*this, s.getCentreX()), light[i]); } return; }
         for (int i = 0; i < options.size(); ++i)
             { const auto s = nightSegment (i); drawLitWord (g, s, i < shown.size() ? shown[i] : lookText (options[i]), body (nightFont, true), juce::Justification::centred, i == selected ? lookColour (colour).brighter (0.35f) : paper().withAlpha (0.5f), menuLit (colour), wordSide (*this, s.getCentreX()), light[i]); }
         return;
@@ -1309,9 +1319,9 @@ struct WaveView::EditBar final : public juce::Component, public juce::SettableTo
     void place()   // the names as large as they fit (18 at most), the middle of the row over the middle of the selection
     {
         const auto r = owner.plotArea(); const float room = r.getWidth() - 24.0f; float w[count] {}, all = 0; size = 18.0f; gap = 26.0f; auto measure = [&] { all = 0; for (int i = 0; i < count; ++i) { w[i] = juce::jmax (size * 1.9f, juce::GlyphArrangement::getStringWidth (font(), name (i))); all += w[i]; } };
-        for (measure(); all + gap * (count - 1) > room && size > 11.0f; measure()) { if (gap > 14.0f) gap -= 2.0f; else size -= 0.5f; } if (all + gap * (count - 1) > room) gap = juce::jmax (4.0f, (room - all) / (count - 1)); if (all + 44.0f * (count - 1) < room * 0.92f) gap = 44.0f;
-        const float wide = all + gap * (count - 1), mid = 0.5f * (juce::jmax (0.0f, owner.sampleToX (owner.selStart)) + juce::jmin (r.getWidth(), owner.sampleToX (owner.selEnd))), small = juce::jlimit (0.62f, 1.0f, r.getHeight() / 190.0f); sign = juce::jmin (34.0f, size * 1.95f) * small; const float top = r.getY() + 14.0f * small;
-        float x = juce::jlimit (12.0f, juce::jmax (12.0f, r.getWidth() - 12.0f - wide), mid - wide * 0.5f); for (int i = 0; i < count; ++i) { cell[i] = { x - gap * 0.5f, top - 6.0f, w[i] + gap, sign + size * 1.45f + 18.0f * small }; x += w[i] + gap; } rows = cell[0].getUnion (cell[count - 1]);
+        for (measure(); all + gap * (count - 1) > room && size > 11.0f; measure()) { if (gap > 14.0f) gap -= 2.0f; else size -= 0.5f; } if (all + gap * (count - 1) > room) gap = juce::jmax (4.0f, (room - all) / (count - 1)); if (editBarSize >= 1.0f && all + 44.0f * (count - 1) < room * 0.92f) gap = 44.0f; const float k = editBarSize; if (k < 1.0f) { size *= k; gap *= k; measure(); }   // (he picks how large: 971 to 980)
+        const float wide = all + gap * (count - 1), mid = 0.5f * (juce::jmax (0.0f, owner.sampleToX (owner.selStart)) + juce::jmin (r.getWidth(), owner.sampleToX (owner.selEnd))), small = juce::jlimit (0.62f, 1.0f, r.getHeight() / 190.0f); sign = juce::jmin (34.0f * k, size * 1.95f) * small; const float top = r.getY() + 14.0f * small;
+        float x = juce::jlimit (12.0f, juce::jmax (12.0f, r.getWidth() - 12.0f - wide), mid - wide * 0.5f); for (int i = 0; i < count; ++i) { cell[i] = { x - gap * 0.5f, top - 6.0f, w[i] + gap, sign + size * 1.45f + 18.0f * small * k }; x += w[i] + gap; } rows = cell[0].getUnion (cell[count - 1]);
     }
     juce::Font font() const { return body (size, true); }
     void appear (bool now) { if (now == shown) return; shown = now; if (now) { setVisible (true); over = -1; } else { setOver (-1); } last = juce::Time::getMillisecondCounterHiRes(); startTimerHz (60); }
@@ -1322,6 +1332,7 @@ struct WaveView::EditBar final : public juce::Component, public juce::SettableTo
     {
         const auto r = owner.plotArea(); const float a = in * in * (3.0f - 2.0f * in); const auto dark = display(); const float solid = rows.getBottom() - 4.0f, soft = juce::jmin (46.0f, juce::jmax (12.0f, r.getBottom() - solid));
         g.setColour (dark.withAlpha (0.34f * a)); g.fillRect (r.withTop (solid + soft)); { juce::ColourGradient z (dark.withAlpha (0.965f * a), 0, solid, dark.withAlpha (0.34f * a), 0, solid + soft, false); g.setGradientFill (z); g.fillRect (r.withTop (solid).withHeight (soft)); } g.setColour (dark.withAlpha (0.965f * a)); g.fillRect (r.withBottom (solid));
+        owner.drawSelected (g, a);
         const auto part = menuLit (tint()); for (int i = 0; i < count; ++i)
         {
             const float t = juce::jlimit (0.0f, 1.0f, in * 1.5f - 0.07f * (float) i), late = shown ? t * t * (3.0f - 2.0f * t) : a; if (late <= 0.0f) continue; const auto& l = lights[i]; const bool ok = can (i); const auto c = cell[i]; const float o = ok ? l.on * l.on * (3.0f - 2.0f * l.on) : 0.0f, flash = ok ? std::exp ((float) -sinceClick (l) / 0.40f) : 0.0f;
@@ -1341,7 +1352,18 @@ struct WaveView::EditBar final : public juce::Component, public juce::SettableTo
     void mouseMagnify (const juce::MouseEvent& e, float s) override { owner.mouseMagnify (e.getEventRelativeTo (&owner), s); }
     WaveView& owner; WordLights lights { *this, count }; juce::Rectangle<float> cell[count], rows; float size = 18.0f, gap = 26.0f, sign = 34.0f, in = 0.0f; bool shown = false; int over = -1, pressed = -1; double last = 0.0;
 };
-juce::Component& WaveView::editBarForTests() { editBar->settle(); return *editBar; }
+// (903) four small columns under what is selected: From, To, Length (in the sound's colour) and Samples, on the foot of the waveform, which steps back for them
+void WaveView::drawSelected (juce::Graphics& g, float a) const
+{
+    if (! hasSelection() || a <= 0.0f) return; const auto r = plotArea(); if (r.getHeight() < 90.0f) return; const auto dark = display(); const float top = r.getBottom() - 54.0f; { juce::ColourGradient z (dark.withAlpha (0.0f), 0, top - 24.0f, dark.withAlpha (0.95f * a), 0, top + 8.0f, false); g.setGradientFill (z); g.fillRect (r.withTop (top - 24.0f)); }
+    const float x0 = sampleToX (selStart), x1 = sampleToX (selEnd);
+    const char* const head[] { "From", "To", "Length", "Samples" }; const juce::String what[] { msLabel (selStart / rate * 1000.0), msLabel (selEnd / rate * 1000.0), msLabel ((selEnd - selStart) / rate * 1000.0), juce::String (juce::roundToInt (selEnd - selStart)) }; const auto small = body (13.0f), big = body (14.5f, true); float w[4], all = 0.0f;
+    for (int i = 0; i < 4; ++i) { w[i] = juce::jmax (i < 3 ? 56.0f : 46.0f, juce::jmax (juce::GlyphArrangement::getStringWidth (small, head[i]), juce::GlyphArrangement::getStringWidth (big, what[i]))); all += w[i]; } const float gap = juce::jlimit (8.0f, 22.0f, (r.getWidth() - 24.0f - all) / 3.0f), wide = all + 3.0f * gap;
+    float x = juce::jlimit (12.0f, juce::jmax (12.0f, r.getWidth() - 12.0f - wide), 0.5f * (juce::jmax (0.0f, x0) + juce::jmin (r.getWidth(), x1)) - 0.5f * wide); const auto own = menuLit (signColour.isTransparent() ? colour : signColour);
+    for (const float e : { x0, x1 }) { const bool through = e > x - 8.0f && e < x + wide + 8.0f; g.setColour (paper().withAlpha (0.95f * a)); g.fillRect (juce::Rectangle<float> (e - 1.0f, top - 24.0f, 2.0f, (through ? r.getBottom() - 50.0f : r.getBottom()) - top + 24.0f).getIntersection (r)); }   // (its two edges stop over the words where they would run through them)
+    for (int i = 0; i < 4; ++i) { g.setFont (small); g.setColour (paper().withAlpha (0.50f * a)); g.drawText (head[i], juce::Rectangle<float> (x, r.getBottom() - 45.0f, w[i] + 6.0f, 18.0f), juce::Justification::centredLeft, false); g.setFont (big); g.setColour ((i == 2 ? own : paper().withAlpha (0.95f)).withMultipliedAlpha (a)); g.drawText (what[i], juce::Rectangle<float> (x, r.getBottom() - 27.0f, w[i] + 8.0f, 21.0f), juce::Justification::centredLeft, false); x += w[i] + gap; }
+}
+float WaveView::editBarSize = 1.0f; juce::Component& WaveView::editBarForTests() { editBar->place(); editBar->settle(); return *editBar; }
 juce::Rectangle<float> WaveView::editSignForTests (int i) const { return editBar->cell[juce::jlimit (0, 7, i)]; }
 
 WaveView::WaveView()
@@ -2173,15 +2195,19 @@ void WaveView::paint (juce::Graphics& g)
         g.setColour (text());
         g.fillRect (x0 - 1.0f, r.getY(), 2.0f, r.getHeight());
         g.fillRect (x1 - 1.0f, r.getY(), 2.0f, r.getHeight());
-        const juce::String t = "selected " + msLabel (selStart / rate * 1000.0).upToLastOccurrenceOf (" ms", false, false) + " - " + msLabel (selEnd / rate * 1000.0)
-                             + "  |  " + msLabel ((selEnd - selStart) / rate * 1000.0) + "  |  " + juce::String (juce::roundToInt (selEnd - selStart)) + " samples";
-        g.setFont (mono (11.0f));
-        const float w = (float) juce::GlyphArrangement::getStringWidthInt (mono (11.0f), t) + 10.0f;
-        auto box = juce::Rectangle<float> (juce::jlimit (2.0f, juce::jmax (2.0f, r.getWidth() - w - 2.0f), x0 + 4.0f), r.getBottom() - 20.0f, w, 16.0f);
-        g.setColour (field().withAlpha (0.85f));
-        g.fillRoundedRectangle (box, 3.0f);
-        g.setColour (text());
-        g.drawText (t, box, juce::Justification::centred);
+        if (night()) drawSelected (g, 1.0f);
+        else
+        {
+            const juce::String t = "selected " + msLabel (selStart / rate * 1000.0).upToLastOccurrenceOf (" ms", false, false) + " - " + msLabel (selEnd / rate * 1000.0)
+                                 + "  |  " + msLabel ((selEnd - selStart) / rate * 1000.0) + "  |  " + juce::String (juce::roundToInt (selEnd - selStart)) + " samples";
+            g.setFont (mono (11.0f));
+            const float w = (float) juce::GlyphArrangement::getStringWidthInt (mono (11.0f), t) + 10.0f;
+            auto box = juce::Rectangle<float> (juce::jlimit (2.0f, juce::jmax (2.0f, r.getWidth() - w - 2.0f), x0 + 4.0f), r.getBottom() - 20.0f, w, 16.0f);
+            g.setColour (field().withAlpha (0.85f));
+            g.fillRoundedRectangle (box, 3.0f);
+            g.setColour (text());
+            g.drawText (t, box, juce::Justification::centred);
+        }
     }
     else if (cursorPos >= 0 && editable)
     {
@@ -3022,7 +3048,7 @@ float Segmented::idealNightWidth() const
         return w + 4.0f;
     }
     float w = 0.0f;
-    if (tight > 0.0f) { for (int i = 0; i < options.size(); ++i) w += juce::GlyphArrangement::getStringWidth (body (nightFont, true), i < shown.size() ? shown[i] : lookText (options[i])) + (i > 0 ? tight : 0.0f); return w + 2.0f; }
+    const float least = signs.empty() ? 0.0f : 38.0f * nightFont / 18.0f; if (tight > 0.0f) { for (int i = 0; i < options.size(); ++i) w += juce::jmax (least, juce::GlyphArrangement::getStringWidth (body (nightFont, true), i < shown.size() ? shown[i] : lookText (options[i]))) + (i > 0 ? tight : 0.0f); return w + 2.0f; }
     for (int i = 0; i < options.size(); ++i) w += nightui::choiceWidth (i < shown.size() ? shown[i] : lookText (options[i]), nightFont) + (i > 0 ? 6.0f : 0.0f);
     return w;
 }
@@ -3035,7 +3061,7 @@ juce::Rectangle<float> Segmented::nightSegment (int index) const
     }
     if (tight > 0.0f)
     {
-        float x = 0.0f; for (int i = 0; i < options.size(); ++i) { const float w = juce::GlyphArrangement::getStringWidth (body (nightFont, true), i < shown.size() ? shown[i] : lookText (options[i])) + 2.0f; if (i == index) return { x, 0.0f, w, (float) getHeight() }; x += w - 2.0f + tight; } return {};
+        const float least = signs.empty() ? 0.0f : 38.0f * nightFont / 18.0f; float x = 0.0f; for (int i = 0; i < options.size(); ++i) { const float w = juce::jmax (least, juce::GlyphArrangement::getStringWidth (body (nightFont, true), i < shown.size() ? shown[i] : lookText (options[i]))) + 2.0f; if (i == index) return { x, 0.0f, w, (float) getHeight() }; x += w - 2.0f + tight; } return {};
     }
     const float ideal = idealNightWidth(), k = ideal > (float) getWidth() ? (float) getWidth() / ideal : 1.0f;
     float x = 0.0f;
@@ -3203,7 +3229,7 @@ void Fader::finishTyping (bool apply)
 
 // ---- MarqueeLabel ----
 double MarqueeLabel::now() const { return nowSeconds() + clockOffset; }
-float MarqueeLabel::overflow() const { return juce::jmax (0.0f, juce::GlyphArrangement::getStringWidth (font, text) - (float) getWidth()); }
+float MarqueeLabel::overflow() const { return juce::jmax (0.0f, juce::GlyphArrangement::getStringWidth (font, text) - ((float) getWidth() - lead)); }
 void MarqueeLabel::setText (const juce::String& t)
 {
     if (t == text) return;
@@ -3246,10 +3272,10 @@ void MarqueeLabel::paint (juce::Graphics& g)
     const float over = overflow(), w = (float) getWidth(), h = (float) getHeight();
     g.setFont (font);
     g.setColour (colour);
-    auto put = [&] (juce::Rectangle<float> at, juce::Justification j) { if (night()) drawLitWordAt (g, at, text, font, j, colour, colour, 1, 0.0f, 0.0, 99.0); else g.drawText (text, at, j, false); };   // (V15: as letters drawn by hand, as fine as Prev, Next and Swap)
-    if (over <= 0.0f) { put (getLocalBounds().toFloat(), fitJustification); return; }
+    auto put = [&] (juce::Rectangle<float> at, juce::Justification j) { if (night()) drawLitWordAt (g, at, text, font, j, colour, colour, glow > 0.0f ? wordSide (*this, at.getCentreX()) : 1, glow, glowSince, 99.0); else g.drawText (text, at, j, false); };   // (V15: as letters drawn by hand, as fine as Prev, Next and Swap)
+    if (over <= 0.0f) { put (getLocalBounds().toFloat().withTrimmedLeft (lead), fitJustification); return; }
     const float tw = juce::GlyphArrangement::getStringWidth (font, text);
-    put (juce::Rectangle<float> (-offset, 0.0f, tw + 4.0f, h), juce::Justification::centredLeft);
+    put (juce::Rectangle<float> (lead - offset, 0.0f, tw + 4.0f, h), juce::Justification::centredLeft);
     // the fades: on the right while more is hidden there, on the left once it has moved (the page is flat black under it)
     const float fw = juce::jmin (34.0f, w * 0.25f);
     const auto bg = page();

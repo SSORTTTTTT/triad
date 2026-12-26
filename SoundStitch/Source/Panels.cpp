@@ -2070,10 +2070,10 @@ bool SoundPanel::isInterestedInFileDrag (const juce::StringArray& files)
         if (juce::File (f).hasFileExtension ("wav;aif;aiff;flac;mp3;ogg;m4a")) return true;
     return false;
 }
-// how a sound that has just been loaded is treated (the settings: Tune to the key, As loaded, Percussive)
+// how a sound that has just been loaded is treated (the settings: Auto tuning, As loaded)
 static void newSoundArrived (Context& ctx)
 {
-    const auto& s = ctx.proc.getSettings(); const int how = newSounds(); if (how == 1 && (s.keyAuto || s.percussive)) ctx.edit ([] (Settings& x) { x.keyAuto = false; x.percussive = false; }); else if (how == 2 && ! s.percussive) ctx.edit ([] (Settings& x) { x.keyAuto = false; x.percussive = true; });
+    const auto& s = ctx.proc.getSettings(); const int how = newSounds(); if (how == 1 && (s.keyAuto || s.percussive)) ctx.edit ([] (Settings& x) { x.keyAuto = false; x.percussive = false; }); 
 }
 void SoundPanel::filesDropped (const juce::StringArray& files, int, int)
 {
@@ -3198,27 +3198,20 @@ void EffectsPage::resized()
 
 // ---- ExportBar -------------------------------------------------------------------------------------------------------------------------
 // ---- InstrumentStrip -----------------------------------------------------------------------------------------------------------
-// Poly, Mono and Legato: three small drawings of what the notes do, each with its name
+// Poly, Mono and Legato: three small drawings of what the notes do, each with its name (V15: 1017, a light runs through them, Legato runs by like notes)
 struct InstrumentStrip::VoicePick final : public juce::Component, public juce::SettableTooltipClient
 {
     VoicePick() { setMouseCursor (juce::MouseCursor::PointingHandCursor); setTooltip ("POLY: every note sounds.  MONO: one note at a time, a new one restarts the sound.  LEGATO: one at a time, an overlapping note doesn't restart it, the pitch moves"); }
     std::function<void (int)> onPick; juce::Colour colour; int chosen = 0, over = -1; WordLights light { *this, 3 };
-    static float at (int k) { return k == 0 ? 0.0f : k == 1 ? 74.0f : 152.0f; }
-    int which (juce::Point<float> p) const { for (int k = 2; k >= 0; --k) if (p.x >= at (k) - 10.0f) return k; return 0; }
+    static juce::Rectangle<float> cell (int k) { static const char* const n[] { "Poly", "Mono", "Legato" }; float x = 0.0f; for (int i = 0;; ++i) { const float w = juce::jmax (40.0f, juce::GlyphArrangement::getStringWidth (body (18.0f, true), n[i]) + 2.0f); if (i == k) return { x, 0.0f, w, 62.0f }; x += w + 28.0f; } }
+    int which (juce::Point<float> p) const { for (int k = 2; k >= 0; --k) if (p.x >= cell (k).getX() - 14.0f) return k; return 0; }
     void mouseMove (const juce::MouseEvent& e) override { const int o = which (e.position); if (o != over) { over = o; light.over (o); repaint(); } }
     void mouseExit (const juce::MouseEvent&) override { over = -1; light.over (-1); repaint(); }
     void mouseDown (const juce::MouseEvent& e) override { light.press (which (e.position)); if (onPick) onPick (which (e.position)); }
     void paint (juce::Graphics& g) override
     {
-        const char* names[] { "Poly", "Mono", "Legato" };
-        for (int k = 0; k < 3; ++k)
-        {
-            const auto c = k == chosen ? colour.brighter (0.4f) : paper().withAlpha (k == over ? 0.85f : 0.48f); const float x = at (k), y = 5.0f, s = 0.9f;
-            auto bar = [&] (float x0, float y0, float w, float al) { g.setColour (c.withMultipliedAlpha (al)); g.fillRoundedRectangle (x + x0 * s, y + y0 * s, w * s, 4.6f * s, 2.3f * s); };
-            if (k == 0) { bar (0, 0, 40, 1); bar (0, 8, 40, 0.75f); bar (0, 16, 40, 0.5f); } else if (k == 1) { bar (0, 8, 17, 1); bar (22, 8, 18, 0.75f); }
-            else { bar (0, 15, 18, 1); bar (22, 1, 18, 0.9f); juce::Path q; q.startNewSubPath (x + 15 * s, y + 17 * s); q.cubicTo (x + 22 * s, y + 17 * s, x + 17 * s, y + 3.5f * s, x + 25 * s, y + 3.5f * s); g.setColour (c.withMultipliedAlpha (0.75f)); g.strokePath (q, juce::PathStrokeType (3.2f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); }
-            drawLitWord (g, { x, 32.0f, 76.0f, 26.0f }, names[k], body (18.0f, true), juce::Justification::centredLeft, k == chosen ? colour.brighter (0.4f) : paper().withAlpha (0.48f), menuLit (colour), wordSide (*this, x + 30.0f), light[k]);
-        }
+        static const char* const names[] { "Poly", "Mono", "Legato" };
+        for (int k = 0; k < 3; ++k) { const auto c = cell (k); drawSignWord (g, (ChoiceSign) k, c, names[k], 18.0f, k == chosen ? colour.brighter (0.4f) : paper().withAlpha (0.48f), menuLit (colour), wordSide (*this, c.getCentreX()), light[k]); }
     }
 };
 // The played note's envelope as one small drawing: drag its points (Attack, Decay and Sustain, Sustain, Release)
@@ -3257,14 +3250,14 @@ struct EnvShape : public juce::Component, public juce::SettableTooltipClient
     void mouseDoubleClick (const juce::MouseEvent& e) override { const int k = nearest (e.position); if (auto* f = across (k)) f->setValue (f->defaultValue, juce::sendNotificationSync); if (k == 2 || k == 3) fS.setValue (fS.defaultValue, juce::sendNotificationSync); letGo(); }
 };
 struct InstrumentStrip::EnvDraw final : public EnvShape { explicit EnvDraw (InstrumentStrip& o) : EnvShape (o.fA, o.fD, o.fS, o.fR) { setTooltip ("The played note's envelope: drag the points. Double-click a point to set it back"); } };
-struct InstrumentStrip::MpeButton final : public juce::Button
+// V15: a sign with its word that can be clicked: Glide, MPE, Pitch bend (no box behind it)
+struct InstrumentStrip::SignButton final : public juce::Button
 {
-    MpeButton() : juce::Button ("MPE") { setMouseCursor (juce::MouseCursor::PointingHandCursor); setTooltip ("MPE: each note bends on its own. In Ableton Live: right-click the plugin's title, Enable MPE Mode, then turn this on"); }
-    bool on = false; juce::Colour colour;
-    void paintButton (juce::Graphics& g, bool over, bool) override
-    {
-        const auto W = paper(); g.setColour (on ? colour.withAlpha (0.22f) : W.withAlpha (over ? 0.11f : 0.07f)); g.fillRoundedRectangle (getLocalBounds().toFloat(), (float) getHeight() * 0.5f); g.setColour (on ? colour.brighter (0.4f) : W.withAlpha (over ? 0.85f : 0.55f)); g.setFont (body (12.0f, true)); g.drawText ("MPE", getLocalBounds(), juce::Justification::centred, false);
-    }
+    SignButton (const juce::String& word, ChoiceSign s, const juce::String& tip) : juce::Button (word), sign (s) { setMouseCursor (juce::MouseCursor::PointingHandCursor); setTooltip (tip); }
+    ChoiceSign sign; bool on = false; juce::Colour colour; WordLights light { *this };
+    void buttonStateChanged() override { light.over (isOver() || isDown() ? 0 : -1); } void clicked() override { light.press (0); }
+    int ideal() const { return (int) std::ceil (juce::jmax (40.0f, juce::GlyphArrangement::getStringWidth (body (18.0f, true), getButtonText()) + 2.0f)); }
+    void paintButton (juce::Graphics& g, bool, bool) override { const auto r = getLocalBounds().toFloat(); drawSignWord (g, sign, r, getButtonText(), 18.0f, on ? colour.brighter (0.4f) : paper().withAlpha (0.48f), menuLit (colour), wordSide (*this, r.getCentreX()), light[0]); }
 };
 // ---- V12, Advanced: one strip under the combined sound. Three words on the left (Sound A, Sound B, Stitch or Blended) and what belongs to
 // the chosen one on the right. The sliders move the cards' and the panel's own controls, so everything works exactly as it did ----
@@ -3367,8 +3360,8 @@ InstrumentStrip::InstrumentStrip (Context& c) : ctx (c),
     bend ("BEND RANGE", [] (double v) { return juce::String::fromUTF8 ("\xc2\xb1") + juce::String (juce::roundToInt (v)) + " st"; }),
     mpeRange ("PITCH BEND", [] (double v) { return juce::String (juce::roundToInt (v)) + " st"; }),
     fA ("ATTACK", [] (double v) { return msText (v); }), fD ("DECAY", [] (double v) { return msText (v); }), fS ("SUSTAIN", [] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + " %"; }), fR ("RELEASE", [] (double v) { return msText (v); }),
-    fGlide ("GLIDE", [] (double v) { return v < 0.5 ? juce::String ("off") : msText (v); }),
-    fBend ("PITCH BEND", [] (double v) { return juce::String::fromUTF8 ("\xc2\xb1") + juce::String (juce::roundToInt (v)) + " st"; }), fMpe ("NOTE BEND", [] (double v) { return juce::String (juce::roundToInt (v)) + " st"; })
+    fGlide ("TIME", [] (double v) { return v < 0.5 ? juce::String ("off") : msText (v); }),
+    fBend ("ALL NOTES", [] (double v) { return juce::String::fromUTF8 ("\xc2\xb1") + juce::String (juce::roundToInt (v)) + " st"; }), fMpe ("EACH NOTE", [] (double v) { return juce::String (juce::roundToInt (v)) + " st"; })
 {
     auto fader = [this] (Fader& f, double lo, double hi, double mid, double def, double step, std::function<void (Settings&, float)> set, const juce::String& tip)
     {
@@ -3387,13 +3380,15 @@ InstrumentStrip::InstrumentStrip (Context& c) : ctx (c),
     fader (fMpe, 1.0, 96.0, 0.0, 48.0, 1.0, [] (Settings& s, float v) { s.mpeRange = v; }, "MPE: how far each note's own bend reaches (Ableton Live sends 48)");
     const char* evn[] { "Attack", "Decay", "Sustain", "Release" }; int en = 0; for (auto* f : { &fA, &fD, &fS, &fR }) { f->words = true; f->setName (evn[en++]); }
     setHint (keyBox, "The key");
-    voicePick = std::make_unique<VoicePick>(); envDraw = std::make_unique<EnvDraw> (*this); mpeButton = std::make_unique<MpeButton>(); for (auto* q : std::initializer_list<juce::Component*> { voicePick.get(), envDraw.get(), mpeButton.get(), &after, &pitch, &keyBox }) addChildComponent (*q);
+    voicePick = std::make_unique<VoicePick>(); envDraw = std::make_unique<EnvDraw> (*this); mpeButton = std::make_unique<SignButton> ("MPE", ChoiceSign::mpe, "MPE: each note bends on its own. In Ableton Live: right-click the plugin's title, Enable MPE Mode, then turn this on"); bendButton = std::make_unique<SignButton> ("Pitch bend", ChoiceSign::bend, "One bend for all notes: the pitch wheel, or your DAW's pitch"); glideButton = std::make_unique<SignButton> ("Glide", ChoiceSign::glide, "Glide: the pitch slides from note to note. Click: off and on");
+    for (auto* q : std::initializer_list<juce::Component*> { voicePick.get(), envDraw.get(), mpeButton.get(), bendButton.get(), glideButton.get(), &after, &pitch, &keyBox }) addChildComponent (*q);
     voicePick->onPick = [this] (int m) { ctx.edit ([m] (Settings& s) { s.voiceMode = m; }); refresh(); };
-    mpeButton->onClick = [this] { ctx.edit ([] (Settings& s) { s.mpe = ! s.mpe; }); refresh(); };
+    mpeButton->onClick = [this] { ctx.edit ([] (Settings& s) { s.mpe = ! s.mpe; }); refresh(); }; bendButton->onClick = [this] { ctx.edit ([] (Settings& s) { s.mpe = false; }); refresh(); };
+    glideButton->onClick = [this] { const float now = ctx.proc.getSettings().glideMs, back = now > 0.0f ? 0.0f : glideWas; if (now > 0.0f) glideWas = now; ctx.edit ([back] (Settings& s) { s.glideMs = back; }); refresh(); };
     after.shown = { "Cut", "Play out" }; after.setTooltip ("When a note is let go: CUT stops its reverb and echoes with it, PLAY OUT lets them ring on");
     after.onChange = [this] (int m) { ctx.edit ([m] (Settings& s) { s.playOut = m == 1; }); };
-    pitch.shown = { "Auto", "Percussive", "As loaded" }; pitch.setTooltip ("AUTO: both sounds are tuned to the key.  PERCUSSIVE: drums and hits, no pitch is read or changed.  AS LOADED: nothing is retuned");
-    pitch.onChange = [this] (int m) { ctx.edit ([m] (Settings& s) { s.keyAuto = m == 0; s.percussive = m == 1; }); };
+    pitch.shown = { "Auto tuning", "As loaded" }; pitch.signs = { ChoiceSign::fork, ChoiceSign::asLoaded }; pitch.setTooltip ("AUTO TUNING: both sounds are tuned to the key.  AS LOADED: nothing is retuned");
+    pitch.onChange = [this] (int m) { ctx.edit ([m] (Settings& s) { s.keyAuto = m == 0; s.percussive = false; }); };
     for (int k = 0; k < 12; ++k) keyBox.addItem (juce::String ("Tune to ") + noteNames12[k], k + 1);
     keyBox.onChange = [this] { const int k = keyBox.getSelectedItemIndex(); ctx.edit ([k] (Settings& s) { s.keyNote = juce::jmax (0, k); }); };
     auto knob = [this] (ArcKnob& k, double lo, double hi, double mid, double def, double step, std::function<void (Settings&, float)> set, const juce::String& tip)
@@ -3438,7 +3433,7 @@ void InstrumentStrip::refresh()
         const auto col = soundColours().c;
         auto put = [col] (Fader& f, double v) { f.colour = col; if (! f.isMouseButtonDown() && ! f.heldForTests) { f.setValue (v, juce::dontSendNotification); f.repaint(); } };
         put (fA, s.amp.a); put (fD, s.amp.d); put (fS, s.amp.s); put (fR, s.amp.r); put (fGlide, s.glideMs); put (fBend, s.bendRange); put (fMpe, s.mpeRange);
-        voicePick->colour = mpeButton->colour = after.colour = pitch.colour = col; voicePick->chosen = s.voiceMode; mpeButton->on = s.mpe; after.setSelected (s.playOut ? 1 : 0); pitch.setSelected (s.percussive ? 1 : (s.keyAuto ? 0 : 2)); for (auto* q : std::initializer_list<juce::Component*> { voicePick.get(), envDraw.get(), mpeButton.get() }) q->repaint();
+        voicePick->colour = mpeButton->colour = bendButton->colour = glideButton->colour = after.colour = pitch.colour = col; voicePick->chosen = s.voiceMode; mpeButton->on = s.mpe; bendButton->on = ! s.mpe; glideButton->on = s.glideMs > 0.0f; after.setSelected (s.playOut ? 1 : 0); pitch.setSelected (s.keyAuto && ! s.percussive ? 0 : 1); for (auto* q : std::initializer_list<juce::Component*> { voicePick.get(), envDraw.get(), mpeButton.get(), bendButton.get(), glideButton.get() }) q->repaint();
         keyBox.setSelectedItemIndex (s.keyNote, juce::dontSendNotification); keyBox.setEnabled (s.keyAuto && ! s.percussive); if (night()) resized();
     }
     repaint();
@@ -3469,19 +3464,17 @@ void InstrumentStrip::resized()
     groups.clear();
     const bool nt = night();
     for (auto* c : std::initializer_list<juce::Component*> { &ampA, &ampD, &ampS, &ampR, &glide, &bend, &mpeRange, &mpeSel, &slide }) c->setVisible (! nt);
-    for (auto* c : std::initializer_list<juce::Component*> { &fA, &fD, &fS, &fR, &fGlide, &fBend, &fMpe, voicePick.get(), envDraw.get(), mpeButton.get(), &after, &pitch, &keyBox }) c->setVisible (nt);
-    voices.setVisible (! nt); glideMode.shown = nt ? juce::StringArray { "Always", "Legato" } : juce::StringArray(); glideMode.nightFont = nt ? 12.5f : 14.5f; glideMode.tight = nt ? 12.0f : 0.0f; after.nightFont = 14.0f; after.tight = 14.0f; pitch.nightFont = 14.5f; pitch.tight = 15.0f;
+    for (auto* c : std::initializer_list<juce::Component*> { &fA, &fD, &fS, &fR, &fGlide, &fBend, &fMpe, voicePick.get(), envDraw.get(), mpeButton.get(), bendButton.get(), glideButton.get(), &after, &pitch, &keyBox }) c->setVisible (nt);
+    voices.setVisible (! nt); glideMode.shown = nt ? juce::StringArray { "Always", "Legato" } : juce::StringArray(); glideMode.nightFont = 14.5f; glideMode.tight = nt ? 16.0f : 0.0f; after.nightFont = 14.5f; after.tight = 14.0f; pitch.nightFont = 18.0f; pitch.tight = 22.0f;
     if (nt)
     {
-        const int L = -getX();                                  // (the places are the page's, as in the drawing he picked)
+        const int L = -getX(), y = 8, low = y + 39;            // (V15: every choice as large as Poly, Mono and Legato: a sign 36 wide, a word 18 high)
         auto wide = [] (const Segmented& q) { return (int) std::ceil (q.idealNightWidth()) + 2; };
-        voicePick->setBounds (L + 34, 13, 226, 62);
-        fGlide.setBounds (L + 290, 14, 130, 36); fGlide.textSize = 11.5f; glideMode.setBounds (L + 290, 53, wide (glideMode), 20);
-        envDraw->setBounds (L + 456, 10, 250, 66);
-        int k = 0; for (auto* f : { &fA, &fD, &fS, &fR }) { f->setBounds (L + 722 + (k % 2) * 92, 12 + (k / 2) * 32, 84, 30); ++k; }
-        const bool mpe = ctx.proc.getSettings().mpe; mpeButton->setBounds (L + 930, 24, 46, 22); fBend.setVisible (! mpe); fMpe.setVisible (mpe); for (auto* f : { &fBend, &fMpe }) { f->textSize = 11.5f; f->setBounds (L + 992, 14, 96, 36); }
-        after.setBounds (L + 930, 53, wide (after), 20);
-        pitch.setBounds (L + 1130, 17, wide (pitch), 22); keyBox.setJustificationType (juce::Justification::centredLeft); keyBox.setBounds (L + 1118, 45, 112, 28);
+        voicePick->setBounds (L + 32, y, (int) std::ceil (VoicePick::cell (2).getRight()) + 6, 62);
+        int x = L + 268; glideButton->setBounds (x, y, glideButton->ideal(), 62); x += glideButton->ideal() + 18; fGlide.textSize = 12.5f; fGlide.setBounds (x, y, 132, 36); glideMode.setBounds (x, low, wide (glideMode), 22);
+        envDraw->setBounds (L + 494, y, 196, 68); int k = 0; for (auto* f : { &fA, &fD, &fS, &fR }) { f->setBounds (L + 706 + (k % 2) * 86, y + 2 + (k / 2) * 34, 78, 30); ++k; }
+        const bool mpe = ctx.proc.getSettings().mpe; x = L + 896; mpeButton->setBounds (x, y, mpeButton->ideal(), 62); x += mpeButton->ideal() + 20; bendButton->setBounds (x, y, bendButton->ideal(), 62); x += bendButton->ideal() + 16; fBend.setVisible (! mpe); fMpe.setVisible (mpe); for (auto* f : { &fBend, &fMpe }) { f->textSize = 12.5f; f->setBounds (x, y, 98, 36); } after.setBounds (x, low, wide (after), 22);
+        pitch.setBounds (L + 1374 - wide (pitch), y, wide (pitch), 62); keyBox.setJustificationType (juce::Justification::centred); const auto fork = pitch.nightSegment (0); keyBox.setBounds (pitch.getX() + (int) fork.getCentreX() - 58, y + 62, 116, 26);
         return;
     }
     const int cy = getHeight() / 2 + 8;
@@ -3586,9 +3579,10 @@ ExportBar::ExportBar (Context& c) : ctx (c),
     how.shown = { juce::String::fromUTF8 ("Ring A \xc3\x97 B"), "AM", juce::String::fromUTF8 ("A \xc3\x97 |B|") };
     how.setTooltip ("How the two are blended.  RING: both multiplied, metallic and wide.  AM: keeps more of A's own note.  A x |B|: grittier, an octave-up bite");
     how.onChange = [this] (int v) { ctx.edit ([v] (Settings& s) { s.ringHow = v; }); };
-    pitch.shown = { "Auto", "Percussive", "As loaded" };
-    pitch.setTooltip ("AUTO: both sounds are tuned to the key.  PERCUSSIVE: drums and hits, no pitch is read or changed.  AS LOADED: nothing is retuned");
-    pitch.onChange = [this] (int m) { ctx.edit ([m] (Settings& s) { s.keyAuto = m == 0; s.percussive = m == 1; }); };
+    how.signs = { ChoiceSign::ring, ChoiceSign::am, ChoiceSign::ringAbs }; level.signs = { ChoiceSign::softClip, ChoiceSign::normalize, ChoiceSign::asIs }; level.shown = { "Soft clip", "Normalize", "Export as is" };
+    pitch.shown = { "Auto tuning", "As loaded" };
+    pitch.setTooltip ("AUTO TUNING: both sounds are tuned to the key.  AS LOADED: nothing is retuned");
+    pitch.onChange = [this] (int m) { ctx.edit ([m] (Settings& s) { s.keyAuto = m == 0; s.percussive = false; }); };
     for (int i = 0; i < 12; ++i) keyBox.addItem (juce::String ("Tune to ") + noteNames12[i], i + 1);
     keyBox.onChange = [this] { const int k = keyBox.getSelectedItemIndex(); ctx.edit ([k] (Settings& s) { s.keyNote = juce::jmax (0, k); }); };
     addChildComponent (keyBox);
@@ -3598,12 +3592,17 @@ ExportBar::ExportBar (Context& c) : ctx (c),
     name.setColour (juce::TextEditor::backgroundColourId, field());
     name.setColour (juce::TextEditor::outlineColourId, line());
     name.setColour (juce::TextEditor::textColourId, text());
-    name.onTextChange = [this] { ctx.proc.exportName = name.getText(); nameLabel.setText (name.getText()); };
+    name.onTextChange = [this] { ctx.proc.exportName = name.getText(); showName(); repaint (name.getBounds().expanded (30, 6)); };
     addAndMakeVisible (name);
     // night: the name is shown by a label over the box (it slides when long); typing in the box shows the box's own text
     addChildComponent (nameLabel);
     name.addMouseListener (this, true);
-    name.onFocus = [this] (bool on) { nameLabel.setVisible (night() && ! on); name.applyColourToAllText (night() && ! on ? juce::Colours::transparentBlack : text()); };
+    name.onFocus = [this] (bool on)
+    {
+        if (night() && on && ! named()) name.setText ({}, false);                                  // (862: "Name this sound" gives way to what he types)
+        if (! on && ctx.proc.exportName.trim().isEmpty()) { ctx.proc.exportName = unnamed(); name.setText (ctx.proc.exportName, false); }
+        nameLabel.setVisible (night() && ! on); name.applyColourToAllText (night() && ! on ? juce::Colours::transparentBlack : text()); showName(); repaint();
+    };
     addChildComponent (exportN);
     exportN.lit = true; exportN.fontSize = 14.0f; exportN.iconW = 60.0f; exportN.iconH = 34.0f; exportN.gap = 6.0f;
     exportN.setTooltip ("Export the sound as a WAV (the quality is set in the settings)");
@@ -3618,8 +3617,8 @@ ExportBar::ExportBar (Context& c) : ctx (c),
         if (n.isEmpty()) return;
         ctx.proc.exportName = n;
         name.setText (ctx.proc.exportName, juce::dontSendNotification);
-        nameLabel.setText (n);   // (V11 fix: the night label shows the new name at once, not on the next click)
-        nameLabel.repaint();
+        showName();   // (V11 fix: the night label shows the new name at once, not on the next click)
+        nameLabel.repaint(); repaint();
     };
     addAndMakeVisible (autoName);
     format.addItem ("WAV  24-bit  project rate", 1);
@@ -3633,7 +3632,7 @@ ExportBar::ExportBar (Context& c) : ctx (c),
     if (const int saved = prefs().getIntValue ("exportFormat", 0); saved >= 1 && saved <= 6) applyExportFormat (ctx.proc, saved);   // the standard quality
     level.onChange = [this] (int m) { ctx.edit ([m] (Settings& s) { s.level = m; }); };
     level.setTooltip ("The last stage, on what you hear and what you export.  SOFT CLIP: untouched up to -6 dB, then rounded off so nothing passes -0.1 dB.  "
-                      "NORMALIZE: one volume change that puts the peak at -0.3 dB.  OFF: nothing (a 24-bit file cuts off anything over 0 dB)");
+                      "NORMALIZE: one volume change that puts the peak at -0.3 dB.  EXPORT AS IS: nothing is changed (a 24-bit file cuts off anything over 0 dB)");
     addAndMakeVisible (level);
     for (auto* b : { &savePreset, &saveSound }) addAndMakeVisible (*b);
     saveSound.lit = true;
@@ -3762,7 +3761,7 @@ void ExportBar::refresh()
         else    fadL.onValueChange = [this] { const float v = (float) fadL.getValue(); ctx.edit ([v] (Settings& st) { st.balance = v; }); };
         how.colour = pitch.colour = C.c;
         how.setSelected (s.ringHow);
-        pitch.setSelected (s.percussive ? 1 : (s.keyAuto ? 0 : 2));
+        pitch.setSelected (s.keyAuto && ! s.percussive ? 0 : 1);
         keyBox.setSelectedItemIndex (s.keyNote, juce::dontSendNotification);
         keyBox.setEnabled (s.keyAuto && ! s.percussive);
     }
@@ -3786,7 +3785,7 @@ void ExportBar::refresh()
         setKnob (knobL, bl ? s.ringMix : s.balance);
         setKnob (knobR, s.outputDb);
         for (auto* k : { &knobL, &knobR }) k->colour = soundColours().c;
-        nameLabel.setText (ctx.proc.exportName.isNotEmpty() ? ctx.proc.exportName : juce::String ("Sound Stitch"));
+        showName();
         if (night() && ! name.hasKeyboardFocus (true)) name.applyColourToAllText (juce::Colours::transparentBlack);
     }
     int id = 1;
@@ -3796,23 +3795,36 @@ void ExportBar::refresh()
     format.setSelectedId (id, juce::dontSendNotification);
     repaint();
 }
+static double nowS() { return juce::Time::getMillisecondCounterHiRes() * 0.001; }
+juce::String ExportBar::unnamed() { return "Sound Stitch 01"; }
+bool ExportBar::named() const { const auto n = ctx.proc.exportName.trim(); return n.isNotEmpty() && n != unnamed(); }
+void ExportBar::showName()
+{
+    if (! night()) { nameLabel.setText (ctx.proc.exportName.isNotEmpty() ? ctx.proc.exportName : juce::String ("Sound Stitch")); return; }
+    const bool has = named(); nameLabel.setText (has ? ctx.proc.exportName : juce::String ("Name this sound")); nameLabel.colour = paper().withAlpha (has ? 0.92f : 0.44f + 0.30f * over.shaped()); nameLabel.glow = over.shaped(); nameLabel.glowSince = nowS() - overAt; nameLabel.repaint();
+}
+void ExportBar::hoverName (bool in)
+{
+    nameLabel.setHovered (nameLabel.isVisible() && in); if (in == (over.goal() > 0.5f)) return; if (in) { overAt = nowS(); startTimerHz (60); } over.to (in ? 1.0f : 0.0f);
+}
+void ExportBar::timerCallback() { if (over.goal() < 0.5f && over.value <= 0.0f) stopTimer(); showName(); repaint (name.getBounds().expanded (30, 6)); }   // (the light in its letters and the pen)
 void ExportBar::mouseMove (const juce::MouseEvent& e)
 {
     const auto p = e.getEventRelativeTo (this).getPosition();
-    nameLabel.setHovered (nameLabel.isVisible() && name.getBounds().contains (p));
+    hoverName (name.getBounds().contains (p));
 }
 void ExportBar::mouseExit (const juce::MouseEvent& e)
 {
     const auto p = e.getEventRelativeTo (this).getPosition();
-    if (! name.getBounds().contains (p)) nameLabel.setHovered (false);
+    if (! name.getBounds().contains (p)) hoverName (false);
 }
 void ExportBar::paint (juce::Graphics& g)
 {
-    if (night())   // the same black as the top bar; only the name has a quiet box
+    if (night())   // the same black as the top bar, and no box behind the name (862): under the mouse a pen comes up behind it
     {
-        g.setColour (gridInk().withAlpha (0.065f));
-        g.fillRoundedRectangle (name.getBounds().toFloat(), 8.0f);
-        return;
+        const bool typing = name.hasKeyboardFocus (true); const float a = typing ? 1.0f : over.shaped(); if (a <= 0.0f) return; const auto r = name.getBounds().toFloat(); const float w = juce::jmin (r.getWidth() - 34.0f, typing ? juce::GlyphArrangement::getStringWidth (nameLabel.font, name.getText()) : nameLabel.textWidth());
+        const double t = nowS() - overAt; const float dy = typing ? 0.0f : (float) (2.4 * std::sin (juce::MathConstants<double>::twoPi * t * 1.1) * std::exp (-t * 1.2)); const juce::Point<float> c (r.getX() + w + 17.0f + 6.0f * (1.0f - a), r.getCentreY() - dy); const float k = 0.74f; auto at = [&] (float x, float y) { return juce::Point<float> (c.x + x * k, c.y + y * k); };
+        juce::Path q; q.startNewSubPath (at (-8, 8)); q.lineTo (at (-6, 2)); q.lineTo (at (4, -8)); q.lineTo (at (8, -4)); q.lineTo (at (-2, 6)); q.closeSubPath(); g.setColour ((typing ? menuLit (soundColours().c) : paper()).withAlpha (0.92f * a)); g.strokePath (q, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); return;
     }
     if (nightMode())
     {
@@ -3861,12 +3873,12 @@ void ExportBar::resizedNight()
     exportN.setVisible (true); fadR.setVisible (true);
     fadL.setVisible (! inst); how.setVisible (! inst && bl); pitch.setVisible (false); keyBox.setVisible (false);   // (the tuning is on the Instrument page now)
     nameLabel.setVisible (! name.hasKeyboardFocus (true));
-    level.column = false; level.tight = 24.0f; level.nightFont = 15.5f; how.column = false; how.tight = 20.0f; how.nightFont = 15.5f;
+    const float word = ! inst && bl ? 16.5f : 18.0f; level.column = false; level.tight = ! inst && bl ? 18.0f : 22.0f; level.nightFont = word; how.column = false; how.tight = 18.0f; how.nightFont = word;   // (V15: as large as Poly, Mono and Legato; in Blend there is more to show)
     const int cy = getHeight() / 2;
     // the groups, spread over the bar with the same room between them
     struct Group { int w; std::function<void (int)> place; };
     std::vector<Group> gs;
-    const int nameW = ! inst && bl ? 180 : 190;
+    const int nameW = ! inst && bl ? 164 : 182;
     gs.push_back ({ nameW + 58, [&, nameW] (int x)
     {
         name.setBounds (x, cy - 17, nameW, 34);
@@ -3874,9 +3886,9 @@ void ExportBar::resizedNight()
     } });
     auto fader = [&] (Fader& f, int w) { gs.push_back ({ w, [&f, w, cy] (int x) { f.setBounds (x, cy - 23, w, 44); } }); };
     if (inst) fader (fadR, 300);
-    else if (bl) { fader (fadL, 270); fader (fadR, 170); }
-    else { fader (fadL, 316); fader (fadR, 220); }
-    auto col = [&] (Segmented& sg) { const int w = (int) std::ceil (sg.idealNightWidth()) + 2; gs.push_back ({ w, [&sg, w, cy] (int x) { sg.setBounds (x, cy - 13, w, 26); } }); };
+    else if (bl) { fader (fadL, 176); fader (fadR, 150); }
+    else { fader (fadL, 276); fader (fadR, 190); }
+    auto col = [&] (Segmented& sg) { const int w = (int) std::ceil (sg.idealNightWidth()) + 2; gs.push_back ({ w, [&sg, w, cy] (int x) { sg.setBounds (x, cy - 31, w, 62); } }); };
     if (! inst && bl) col (how);
     col (level);
     const int dragW = 34 + juce::GlyphArrangement::getStringWidthInt (body (14.0f, true), "Drag to DAW") + 4, expW = 72 + juce::GlyphArrangement::getStringWidthInt (body (14.0f, true), "Export") + 4;
@@ -3893,12 +3905,11 @@ void ExportBar::resizedNight()
         float x = (float) x0;
         for (auto& q : gs) { q.place (juce::roundToInt (x)); x += (float) q.w + gap; }
     }
-    name.setJustification (juce::Justification::centred);
+    name.setJustification (juce::Justification::centredLeft); name.setBorder ({}); name.setIndents (0, 0);
     for (auto id : { juce::TextEditor::backgroundColourId, juce::TextEditor::outlineColourId, juce::TextEditor::focusedOutlineColourId }) name.setColour (id, juce::Colours::transparentBlack);
-    nameLabel.font = body (14.0f, true);
-    nameLabel.colour = paper().withAlpha (0.95f);
-    nameLabel.fitJustification = juce::Justification::centred;
-    nameLabel.setBounds (name.getBounds().reduced (12, 0));
+    nameLabel.font = body (! inst && bl ? 17.0f : 18.0f, true); name.applyFontToAllText (nameLabel.font); name.setColour (juce::CaretComponent::caretColourId, menuLit (soundColours().c)); showName();
+    nameLabel.fitJustification = juce::Justification::centredLeft;
+    nameLabel.lead = 16.0f; nameLabel.setBounds (name.getBounds().withLeft (name.getX() - 16));
     nameLabel.toFront (false);
 }
 void ExportBar::resized()

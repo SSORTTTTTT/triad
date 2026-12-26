@@ -2,6 +2,7 @@
 #include "NightIcons.h"
 #include "Ui.h"
 #include "WordLight.h"
+#include "SignPen.h"
 
 namespace ss::ui::nightui
 {
@@ -101,4 +102,57 @@ bool WordLights::move (double dt)
     bool busy = false; for (auto& l : v) busy = l.step (dt) || busy; const auto r = area != nullptr ? area() : owner.getLocalBounds(); if (auto* p = owner.getParentComponent(); p != nullptr && ! owner.isTransformed()) p->repaint (r.expanded (16, 5) + owner.getPosition()); else owner.repaint (r.expanded (16, 5)); return busy;
 }
 void WordLights::timerCallback() { const double now = wordClock(), dt = juce::jlimit (0.0, 0.1, now - last); last = now; if (! owner.isShowing()) { for (auto& l : v) { l.hover (false); l.on = 0.0f; l.click = -1.0; } stopTimer(); return; } if (! move (dt)) stopTimer(); }
+}
+// ---- V15: the signs over the words that are a choice (26 Dec): Poly, Mono, Legato, Auto tuning, As loaded, Soft clip, Normalize, Export as is, Glide, MPE, Pitch bend, Ring A x B, AM, A x |B| ----
+namespace ss::ui
+{
+namespace
+{
+using namespace sign;
+void voiceSign (const Pen& p, int i)   // 851 (a light runs through all three), Mono one line with the same light, Legato runs by like notes (860) with that light in it: 1017
+{
+    const d al[] { 1, .75, .5 }, lp = p.t < 0 ? 0 : fr (p.t / 1.3); auto L = [] (d x) { return x < -2 ? 7.0 : x > 4 ? -7.0 : 7 - 14 * sm ((x + 2) / 6); };
+    if (i < 2) { const int n = i == 0 ? 3 : 1; for (int k = 0; k < n; ++k) { const d y = i == 0 ? -8 + 8 * k : 0; if (p.t < 0) { p.bar (-20, y - 2.3, 40, 4.6, al[k]); continue; } p.bar (-20, y - 2.3, 40, 4.6, .34); juce::ColourGradient z (p.col (0), p.at (-20, 0), p.col (0), p.at (20, 0), false); for (int q = 0; q <= 24; ++q) z.addColour (q / 24.0, p.col (gau (q / 24.0 - lp * 1.6 + .2 + .12 * k, .20))); p.g.setGradientFill (z); const P a = p.at (-20, y - 2.3); p.g.fillRoundedRectangle (a.x, a.y, (float) (40 * p.s), (float) (4.6 * p.s), (float) (2.3 * p.s)); } return; }
+    if (p.t < 0) { p.fn (-18, 18, L, 4.4, .95); return; } juce::Graphics::ScopedSaveState keep (p.g); p.g.reduceClipRegion (R (p.at (-20.5, -13), p.at (20.5, 13)).toNearestInt()); const d sh = p.t / 1.8 * 40; auto f = [=] (d x) { const d v = fr ((x + sh + 22) / 40) * 40 - 20; return v < -2 ? 7.0 : v < 4 ? 7 - 14 * sm ((v + 2) / 6) : v < 14 ? -7.0 : -7 + 14 * sm ((v - 14) / 6); }; p.fn (-21, 21, f, 4.4, .34); p.lit (-21, 21, f, 4.4, 1, lp * 1.6 - .2, .20);
+}
+void forkSign (const Pen& p)   // 811
+{
+    const d sh = p.t < 0 ? 0 : 1.5 * std::exp (-p.t / 1.1) * std::sin (TAU * 9 * p.t); juce::Path q; q.startNewSubPath (p.at (-5.5 - sh, -12)); q.lineTo (p.at (-5.5, -1)); q.quadraticTo (p.at (-5.5, 4), p.at (0, 4)); q.quadraticTo (p.at (5.5, 4), p.at (5.5, -1)); q.lineTo (p.at (5.5 + sh, -12)); p.stroke (q, 3.2, .95); p.line ({ { 0, 4 }, { 0, 12 } }, 3.2, .95);
+    for (int s = -1; s <= 1; s += 2) for (int k = 0; k < 2; ++k) { const d v = p.t < 0 ? (k ? .22 : .42) : std::exp (-p.t / 1.6) * (.35 + .65 * (.5 + .5 * std::sin (TAU * (1.6 * p.t - .22 * k)))) + (1 - std::exp (-p.t / 1.6)) * (k ? .22 : .42), m = s < 0 ? PI : 0; p.ring (s * 6, -7, 6.5 + 4.5 * k, 2, v, m - .75, m + .75); }
+}
+void loadedSign (const Pen& p)   // (to be picked: 981 to 990)
+{
+    const d q = p.t < 0 ? 9 : fr (p.t / 1.9) * 1.9, in = p.t < 0 ? 1 : sm (cl (q / .55)) * (1 - sm (cl ((q - 1.7) / .2))), drop = p.t < 0 ? 1 : cl (q / .45); auto own = [] (d x) { const d u = cl ((x + 20) / 40); return std::exp (-1.7 * u) * std::sin (TAU * 2.35 * std::pow (u, .88)); };
+    p.line ({ { -19, 3 }, { -19, 11 }, { 19, 11 }, { 19, 3 } }, 2.4, .85); p.look (-14.5, 14.5, mix (-14, 1.4, drop * drop), [&] (d x) { return 10.6 * own (x * 1.38); }, cl (.3 + in), 1.9);
+}
+void levelSign (const Pen& p, int i)   // (to be picked: 961 to 970)
+{
+    const d a = p.act (.02, .60); auto both = [&] (d y, d w, d al) { p.line ({ pt (-20, -y), pt (20, -y) }, w, al); p.line ({ pt (-20, y), pt (20, y) }, w, al); }; auto wav = [] (d x, d c, d f0) { const d u = (x + 20) / 40; return (1 - .35 * u) * std::sin (TAU * (c * u + f0)); };
+    if (i == 0) { const d r = mix (15, 8.2, a), A = mix (11, 15, a); both (r, 2, .75); p.look (-20, 20, 0, [&] (d x) { return r * .96 * std::tanh (A * wav (x, 2.4, 0) / r * 1.15); }); }
+    else if (i == 1) { both (11, 1.6, .5 + .4 * p.bell (.55, .15)); const d A = mix (2.8, 11.6, a); p.look (-20, 20, 0, [&] (d x) { return A * wav (x, 3.4, .02); }); }
+    else { const d out = p.t < 0 ? 0 : 3.2 * std::abs (std::sin (PI * p.t / .9)) * std::exp (-p.t / 2.4); juce::Path q; q.startNewSubPath (p.at (3, -10)); q.lineTo (p.at (-14, -10)); q.lineTo (p.at (-14, 10)); q.lineTo (p.at (3, 10)); p.stroke (q, 2.4, .95); p.line ({ pt (-5 + out, 0), pt (15 + out, 0) }, 2.6); p.tip (17 + out, 0, 0, 7, 2.6); }
+}
+void glideSign (const Pen& p)   // (to be picked: 821, 829, 991 to 1000)
+{
+    const d u = p.t < 0 ? 1 : sm (cl (fr (p.t / 1.35) * 1.35 / .85)); auto S = [] (d x) { return x < -7 ? 8.0 : x > 7 ? -8.0 : 8 - 16 * sm ((x + 7) / 14); }; p.bar (-20, 6.5, 13, 3.2, .5); p.bar (7, -9.5, 13, 3.2, .5); p.fn (-9, 9, [&] (d x) { return S (x * .8); }, 2.2, .5); const d x = mix (-15, 15, u); p.dot (x, S (x), 4.2);
+}
+void bendSign (const Pen& p, bool each)   // MPE (to be picked: 1011 to 1016); Pitch bend: 831
+{
+    if (! each) { const d one = p.t < 0 ? .8 : std::sin (TAU * p.t / 1.7 + .9); p.fn (-19, 19, [=] (d x) { return 6 - 13 * one * std::exp (-std::pow ((x - 3) / 9, 2.0)); }, 3.2, .95); return; }
+    const d go = p.t < 0 ? 1 : sm (cl (p.t / .5)); for (int n = 0; n < 5; ++n) { const d own = p.t < 0 ? std::sin (n * 2.4 + .8) : std::sin (TAU * (p.t / (1.5 + .23 * n) + .17 * n) + .8), y0 = -10 + 5 * n, y1 = (n % 2 ? 1 : -1) * (10 - 4.4 * n) * .9 + 1.6 * own; p.fn (-20, 20, [=] (d x) { const d u = (x + 20) / 40; return mix (y0, mix (y0, y1, go), sm (cl ((u - .22) / .62))); }, 1.35, .95 - .06 * n); }
+}
+void ringSign (const Pen& p, int i)   // 844: what comes out, as bars (still in the running: 1001 to 1010)
+{
+    const d T = p.t < 0 ? .12 : .12 + p.t / 2.4; for (int k = 0; k < 9; ++k) { const d u = (k + .5) / 9, b = std::sin (TAU * (u - T)), e = i == 0 ? b : i == 1 ? .56 + .44 * b : std::abs (b), h = 21 * mx (.10, std::abs (e)); if (i == 0) p.bar (-19 + 4.4 * k, b > 0 ? -h * .55 : 0, 2.9, h * .55, .95); else p.bar (-19 + 4.4 * k, i == 2 ? 10.5 - h : -h / 2, 2.9, h, .95); }
+}
+}
+void drawChoiceSign (juce::Graphics& g, ChoiceSign w, juce::Point<float> centre, float scale, juce::Colour ink, juce::Colour warm, double t)
+{
+    const Pen p { g, centre, scale, ink, warm, t }; const int k = (int) w; if (k <= 2) voiceSign (p, k); else if (w == ChoiceSign::fork) forkSign (p); else if (w == ChoiceSign::asLoaded) loadedSign (p); else if (k <= (int) ChoiceSign::asIs) levelSign (p, k - (int) ChoiceSign::softClip); else if (w == ChoiceSign::glide) glideSign (p); else if (w == ChoiceSign::mpe || w == ChoiceSign::bend) bendSign (p, w == ChoiceSign::mpe); else ringSign (p, k - (int) ChoiceSign::ring);
+}
+void drawSignWord (juce::Graphics& g, ChoiceSign w, juce::Rectangle<float> cell, const juce::String& word, float size, juce::Colour rest, juce::Colour lit, int side, const WordLight& l)
+{
+    const float o = l.on * l.on * (3.0f - 2.0f * l.on); const auto ink = rest.interpolatedWith (rest.getSaturation() > 0.15f ? rest.brighter (0.25f) : paper().withAlpha (0.95f), o);
+    drawChoiceSign (g, w, { cell.getCentreX(), cell.getY() + 14.0f }, 0.9f * size / 18.0f * (1.0f + 0.07f * o), ink, lit, l.over ? sinceOver (l) : -1.0); drawLitWord (g, cell.withTop (cell.getBottom() - size * 1.55f), word, body (size, true), juce::Justification::centred, rest, lit, side, l);
+}
 }

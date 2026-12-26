@@ -1,5 +1,6 @@
 // V15 mockups, third round (26 Dec, 18:08): the title, the Stitch sign (the front and the back of a wave come together), what stands in the folder, how Save moves, how what is selected is read, the new logo in the header
 #include "v15.h"
+#include "v15pen.h"
 #include "../../Source/WordLight.h"
 #include "../../Source/NightIcons.h"
 namespace v15
@@ -155,6 +156,9 @@ void headTile (Graphics& g, R b, int k, d t)
     if (k == 4) { const d v = sm (cl ((t - .5) / .5)) * (1 - sm (cl ((t - 3.5) / .5))); v12::cursor (g, mix (b.getRight() - 60, b.getX() + 230, v), mix (b.getBottom() - 12, cy + 14, v), 1); } juce::ignoreUnused (f);
 }
 }
+void folderAgain (Graphics& g, P c, d s, int k, d t, juce::Colour q) { folderSign (g, c, s, k, t, q); }
+void stitchAgain (Graphics& g, P c, d s, int k, d t, juce::Colour a, juce::Colour b) { stitchSign (g, c, s, k, t, a, b); }
+void logoMark (Graphics& g, R r, d thick) { mark (g, r, thick); }
 int places (const juce::File& out, const juce::StringArray& args)   // v15place|title, stitch, folder, save, read or head|film or a time
 {
     const juce::String key = args[1]; const bool film = args[2] == "film"; const int which = key == "title" ? 0 : key == "stitch" ? 1 : key == "folder" ? 2 : key == "save" ? 3 : key == "read" ? 4 : 5; const int cols[] { 2, 2, 5, 4, 1, 1 }, count[] { 10, 10, 10, 8, 5, 4 }, tw[] { 466, 466, 184, 232, 700, 700 }, th[] { 98, 92, 104, 112, 178, 86 }, first[] { 861, 871, 881, 891, 901, 911 }; const d secs[] { titleSecs, stitchSecs, smallSecs, smallSecs, .1, 4.6 }; const char* const names[] { "Title", "Stitch icon", "Folder icon", "Save hover", "Selection text", "Header with the logo" };

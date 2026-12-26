@@ -235,9 +235,8 @@ int v11UiTests()
     e.showTab (3); sync(); tune->pitchForTests().onChange (0); sync();
     const float autoShift = p.getRenderedResult()->info.shiftA;
     tune->pitchForTests().onChange (1); sync();
-    check (S().percussive && ! S().keyAuto && std::abs (p.getRenderedResult()->info.shiftA) < 0.001f && std::abs (p.getRenderedResult()->info.shiftB) < 0.001f, "Percussive: no pitch is moved (Auto moved A by " + juce::String (autoShift, 2) + " st)");
-    check (tune->pitchForTests().getSelected() == 1 && ! tune->keyBoxForTests().isEnabled(), "Percussive is lit, the key is greyed out");
-    tune->pitchForTests().onChange (2); sync(); check (! S().percussive && ! S().keyAuto && tune->pitchForTests().getSelected() == 2, "As loaded");
+    check (! S().percussive && ! S().keyAuto && std::abs (p.getRenderedResult()->info.shiftA) < 0.001f && std::abs (p.getRenderedResult()->info.shiftB) < 0.001f, "As loaded: no pitch is moved (Auto tuning moved A by " + juce::String (autoShift, 2) + " st)");
+    check (tune->pitchForTests().getSelected() == 1 && ! tune->keyBoxForTests().isEnabled(), "As loaded is lit, the key is greyed out");
     tune->pitchForTests().onChange (0); sync(); check (S().keyAuto && ! S().percussive, "Auto again"); e.showTab (0); sync();
 
     // ---- the strips
@@ -290,7 +289,7 @@ int v11UiTests()
         auto ev = [&] (juce::Point<float> at, juce::Point<float> down, bool pressed) { return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, pressed ? juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier) : juce::ModifierKeys(), 1, 0, 0, 0, 0, &st, &st, juce::Time(), down, juce::Time(), 1, at != down); };
         auto click = [&] (const juce::String& id) { const auto c = st.spotForTests (id).toFloat().getCentre(); if (c.isOrigin()) { check (false, "no " + id); return; } st.mouseMove (ev (c, c, false)); st.mouseDown (ev (c, c, true)); st.mouseUp (ev (c, c, false)); sync(); };
         click ("key:next"); const int k1 = S().keyNote; click ("key:back"); check (k1 == (S().keyNote + 1) % 12, "the key steps on and back"); click ("octave:2"); check (S().octave == 2, "Octave C2"); click ("octave:0"); click ("tuning:1"); check (S().wholeSemis, "whole semitones"); click ("tuning:0"); const bool z = S().snapZero; click (z ? "cuts:1" : "cuts:0"); check (S().snapZero != z, "cuts: snap or free"); click (z ? "cuts:0" : "cuts:1"); click ("note:1"); check (! p.gate.load(), "a note plays to the end"); click ("note:0"); check (p.gate.load(), "or while it is held");
-        click ("new:2"); check (newSounds() == 2, "new sounds: percussive"); click ("new:0"); check (newSounds() == 0, "new sounds: tuned to the key");
+        click ("new:1"); check (newSounds() == 1, "new sounds: as loaded"); click ("new:0"); check (newSounds() == 0, "new sounds: tuned to the key");
         click ("colour:1"); { const auto r = st.spotForTests ("bar:0").toFloat(); const juce::Point<float> a (r.getX() + r.getWidth() * 0.2f, r.getCentreY()), b (r.getX() + r.getWidth() * 0.35f, r.getCentreY()); st.mouseDown (ev (a, a, true)); st.mouseDrag (ev (b, a, true)); st.mouseUp (ev (b, a, false)); sync(); } check (soundColours().b != keepS.b && soundColours().a == keepS.a, "the slider changes Sound B's colour only"); click ("undo"); check (soundColours().b == keepS.b, "and the arrow brings it back");
         click ("random"); check (soundColours().a != keepS.a, "Randomize"); click ("tab:1"); check (st.spotsForTests().contains ("colour:6"), "Additional colours: seven of them"); click ("random"); check (! (nightColours() == keepN), "Randomize changes the page");
         { auto n = nightColours(); n[NightColours::text] = n[NightColours::background].brighter (0.05f); applyNight (n, false); click ("legible"); check (contrastOf (nightColours()[NightColours::text], nightColours()[NightColours::background]) >= 6.9f, "Make legible: the words can be read again"); }

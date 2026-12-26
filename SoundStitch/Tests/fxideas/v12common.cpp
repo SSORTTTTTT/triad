@@ -70,12 +70,13 @@ void inBox (juce::Graphics& g, R b, juce::Colour c, const std::function<void()>&
     G = &g; col = c.brighter (0.12f); g.addTransform (juce::AffineTransform::scale ((float) (juce::jmax (b.getWidth() / 246.0f, b.getHeight() / 138.0f) * zoom)).translated (b.getCentreX(), b.getCentreY())); draw();
 }
 }
-namespace v15 { int films (const juce::File& out, const juce::String& what); int others (const juce::File& out, const juce::String& what); int signs (const juce::File&, const juce::StringArray&), places (const juce::File&, const juce::StringArray&); int icons (const juce::File&, const juce::StringArray&), plumes (const juce::File&, const juce::StringArray&), louder (const juce::File&, const juce::StringArray&); }
+namespace v15 { int films (const juce::File& out, const juce::String& what); int others (const juce::File& out, const juce::String& what); int more (const juce::File&, const juce::StringArray&); int signs (const juce::File&, const juce::StringArray&), places (const juce::File&, const juce::StringArray&); int icons (const juce::File&, const juce::StringArray&), plumes (const juce::File&, const juce::StringArray&), louder (const juce::File&, const juce::StringArray&); }
 int v12Mock (const juce::String& outDir, const juce::String& what)
 {
     juce::ScopedJuceInitialiser_GUI gui; ss::ui::nightMode() = true; ss::ui::nightOldWidgetsForMockups() = false; ss::ui::setLook (4);
     const juce::File out (outDir); out.createDirectory();
     if (what.startsWith ("v15edit|") || what.startsWith ("v15names|")) return v15::others (out, what);
+    if (what.startsWith ("v15more|")) return v15::more (out, juce::StringArray::fromTokens (what, "|", ""));
     if (what.startsWith ("v15signs|")) return v15::signs (out, juce::StringArray::fromTokens (what, "|", "")); if (what.startsWith ("v15place|")) return v15::places (out, juce::StringArray::fromTokens (what, "|", ""));
     if (what.startsWith ("v15icons|")) return v15::icons (out, juce::StringArray::fromTokens (what, "|", "")); if (what.startsWith ("v15filter|")) return v15::plumes (out, juce::StringArray::fromTokens (what, "|", "")); if (what.startsWith ("v15loud|")) return v15::louder (out, juce::StringArray::fromTokens (what, "|", ""));
     if (what.startsWith ("v15|")) return v15::films (out, what);

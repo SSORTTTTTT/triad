@@ -241,6 +241,7 @@ public:
     bool bare = false;
     Ease hover { [this] { repaint(); }, 0.22f };   // night: the folder's copies stack out behind it
     Ease turn { [this] { repaint(); }, 0.50f };    // V15: the gear turns
+    Ease land { [this] { repaint(); }, 0.95f };    // V15 (891): Save rises and slides down onto a line
     bool glowPill = false;   // night: always drawn lit (a soft halo, a quiet fill, its word in colour): the card's Auto / Set by hand
     void buttonStateChanged() override; void clicked() override;
 private:
@@ -277,6 +278,7 @@ public:
     float nightFont = 14.5f;
     bool column = false;              // night: the words under each other, left-aligned, no padding
     float columnStep = 16.0f;
+    std::vector<ChoiceSign> signs;   // V15: a sign over each word, as large as Poly, Mono and Legato (they stand 'tight' apart)
     float tight = 0.0f;              // V12: over 0: side by side with this much room between the words, starting at the very left
     float idealNightWidth() const;    // night: each choice as wide as its word, side by side
     juce::Rectangle<float> nightSegment (int index) const;
@@ -375,6 +377,9 @@ public:
     juce::Font font { juce::FontOptions (16.5f) };
     juce::Colour colour { 0xffe8e8ee };
     juce::Justification fitJustification { juce::Justification::centredRight };   // where a name that fits sits
+    float lead = 0.0f;   // V15: room before the first letter (lit, the word slides that way a little)
+    float glow = 0.0f; double glowSince = 0.0;   // V15 (862): the title, with a light in its letters under the mouse
+    float textWidth() const { return juce::GlyphArrangement::getStringWidth (font, text); }
     float offsetForTests() const noexcept { return offset; }
     void advanceForTests (double seconds) { clockOffset += seconds; timerCallback(); }
 private:
@@ -559,6 +564,8 @@ private:
 public:
     std::function<void()> onZoomToSeam;              // the combined sound: in the right-click menu
     void showMenuForTests() { showMenu(); }
+    void drawSelected (juce::Graphics&, float alpha) const;   // V15 (903): From, To, Length and Samples at the foot of what is selected
+    static float editBarSize;   // the signs over a selection: 1 as in the first V15 build
     juce::Component& editBarForTests(); juce::Rectangle<float> editSignForTests (int) const;   // V15: the signs over a selection
 private:
     void showMenu();

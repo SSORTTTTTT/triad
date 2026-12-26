@@ -431,7 +431,7 @@ void Settings::fromTree (const juce::ValueTree& t)
     bodyLengthS = t.getProperty ("bodyLengthS", d.bodyLengthS);
     keyAuto = t.getProperty ("keyAuto", d.keyAuto);
     percussive = t.getProperty ("percussive", d.percussive);
-    if (percussive) keyAuto = false;
+    if (percussive) { keyAuto = false; percussive = false; }   // (V15: Percussive is gone, such a song opens As loaded: it sounds the same)
     keyNote = juce::jlimit (0, 11, (int) t.getProperty ("keyNote", d.keyNote));
     semisA = t.getProperty ("semisA", d.semisA);
     semisB = t.getProperty ("semisB", d.semisB);

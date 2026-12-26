@@ -453,9 +453,9 @@ private:
     // V11, night: faders, and one Off / Slide / MPE choice
     Fader fA, fD, fS, fR, fGlide, fBend, fMpe;
     // V12 (his pick 3): Poly / Mono / Legato with their drawings, Glide, the envelope as one small drawing, its four values, MPE, the bend, Cut / Play out, the tuning
-    struct VoicePick; struct EnvDraw; struct MpeButton;
-    std::unique_ptr<VoicePick> voicePick; std::unique_ptr<EnvDraw> envDraw; std::unique_ptr<MpeButton> mpeButton;
-    Segmented after { { "CUT", "PLAY OUT" }, juce::Colour (0xffe8b15c) }, pitch { { "AUTO", "PERCUSSIVE", "AS LOADED" }, juce::Colour (0xffe8b15c) }; juce::ComboBox keyBox;
+    struct VoicePick; struct EnvDraw; struct SignButton;
+    std::unique_ptr<VoicePick> voicePick; std::unique_ptr<EnvDraw> envDraw; std::unique_ptr<SignButton> mpeButton, bendButton, glideButton; float glideWas = 80.0f;
+    Segmented after { { "CUT", "PLAY OUT" }, juce::Colour (0xffe8b15c) }, pitch { { "AUTO TUNING", "AS LOADED" }, juce::Colour (0xffe8b15c) }; juce::ComboBox keyBox;
 public:
     ~InstrumentStrip() override;
     Segmented& voicesForTests() { return voices; }
@@ -531,7 +531,7 @@ private:
 };
 
 // ---- Export ----
-class ExportBar final : public juce::Component
+class ExportBar final : public juce::Component, private juce::Timer
 {
 public:
     explicit ExportBar (Context&);
@@ -541,8 +541,9 @@ public:
     void resized() override;
     void mouseMove (const juce::MouseEvent&) override;
     void mouseExit (const juce::MouseEvent&) override;
-    MarqueeLabel& nameLabelForTests() { return nameLabel; }
+    MarqueeLabel& nameLabelForTests() { return nameLabel; } void hoverNameForTests (bool in) { hoverName (in); } juce::TextEditor& nameBoxForTests() { return name; }
 private:
+    Ease over { [] {}, 0.18f }; double overAt = 0.0; void timerCallback() override; void hoverName (bool); void showName(); bool named() const; static juce::String unnamed();   // V15 (862): the title
     struct DragTile;
     struct NameBox final : public juce::TextEditor
     {
@@ -559,11 +560,11 @@ private:
     // V11, night: Balance or Mix and Output as faders; how the two are blended; the pitch: Auto / Percussive / As loaded, and the key
     Fader fadL, fadR;
     int fadLMode = -1;
-    Segmented how { { "RING  A x B", "AM", "A x |B|" }, juce::Colour (0xffe8b15c) }, pitch { { "AUTO", "PERCUSSIVE", "AS LOADED" }, juce::Colour (0xffe8b15c) };
+    Segmented how { { "RING  A x B", "AM", "A x |B|" }, juce::Colour (0xffe8b15c) }, pitch { { "AUTO TUNING", "AS LOADED" }, juce::Colour (0xffe8b15c) };
     juce::ComboBox keyBox;
     void resizedNight();
     juce::ComboBox format;
-    Segmented level { { "SOFT CLIP", "NORMALIZE", "OFF" }, juce::Colour (0xffe8b15c) };
+    Segmented level { { "SOFT CLIP", "NORMALIZE", "EXPORT AS IS" }, juce::Colour (0xffe8b15c) };
     FlatButton savePreset { "Save preset" }, saveSound { "Save sound..." }, autoName { "Auto" };
     std::unique_ptr<DragTile> dragTile;
 public:
@@ -640,7 +641,7 @@ juce::File uniqueFileForTests (const juce::File& folder, const juce::String& nam
 // V12: the settings as a box in front of the plug-in (his pick: 3 and 5 together): the three sounds as waves, one colour editor for the
 // one that is chosen, "Additional colours" for the rest of the page, presets, and the options in three columns
 juce::File saveFolder(); juce::String signedName (juce::String); void applyExportFormat (SoundStitchProcessor&, int formatId); int exportFormatId (const SoundStitchProcessor&); extern const char* const exportFormatNames[6];
-int newSounds();          // 0 tune to the key, 1 as loaded, 2 percussive
+int newSounds();          // 0 tuned to the key, 1 as loaded
 class SettingsOverlay final : public Overlay, public juce::SettableTooltipClient, private juce::Timer
 {
 public:

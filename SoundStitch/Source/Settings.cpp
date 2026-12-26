@@ -17,7 +17,7 @@ int sizeNow() { const int p = juce::roundToInt (prefs().getDoubleValue ("scale",
 void pref (const char* name, const juce::var& v) { prefs().setValue (name, v); prefs().saveIfNeeded(); }
 juce::Colour hsvC (float h, float s, float v) { return juce::Colour::fromHSV (h, s, v, 1.0f); }
 }
-int newSounds() { return prefs().getBoolValue ("tuneNew", true) ? 0 : prefs().getBoolValue ("newPercussive", false) ? 2 : 1; }
+int newSounds() { return prefs().getBoolValue ("tuneNew", true) ? 0 : 1; }
 
 SettingsOverlay::SettingsOverlay (Context& c, std::function<void (float)> s) : ctx (c), setScale (std::move (s))
 {
@@ -98,13 +98,13 @@ void SettingsOverlay::layout()
     }
     // ---- the options ----
     auto& pr = ctx.proc; const auto& st = pr.getSettings(); auto row = [&] (int i, float off = 0) { return top + 504.0f + 74.0f * (float) i + off - 4.0f; }; const float c1 = x, c2 = x + col, c3 = x + col * 2.0f, dy = 21.0f;
-    name ("New sounds", c1, row (0)); { static const char* nn[] { "Tune to the key", "As loaded", "Percussive" }; static const char* nt[] { "Every sound you load is tuned to the key (808s, basses)", "Sounds load as they are", "Drums and hits: no pitch is read or changed" }; for (int i = 0; i < 3; ++i) { const float y = row (0, dy + 25.0f * (float) i), ww = width (nn[i], 15.0f); say_ (nn[i], c1, y, 15.0f, newSounds() == i ? 2 : 1, spot ("new:" + S (i), R (c1 - 7, y - 12, ww + 14, 25), [this, i] { pref ("tuneNew", i == 0); pref ("newPercussive", i == 2); layout(); repaint(); }, nt[i])); } }
+    name ("New sounds", c1, row (0)); { static const char* nn[] { "Auto tuning", "As loaded" }; static const char* nt[] { "Every sound you load is tuned to the key", "Sounds load as they are" }; for (int i = 0; i < 2; ++i) { const float y = row (0, dy + 25.0f * (float) i), ww = width (nn[i], 15.0f); say_ (nn[i], c1, y, 15.0f, newSounds() == i ? 2 : 1, spot ("new:" + S (i), R (c1 - 7, y - 12, ww + 14, 25), [this, i] { pref ("tuneNew", i == 0); layout(); repaint(); }, nt[i])); } }
     name ("Key", c1, row (2)); stepper ("key", c1 - 8, row (2, dy), 110, keys, st.keyNote, [this] (int k) { ctx.edit ([k] (Settings& q) { q.keyNote = k; }); }, "The key sounds are tuned to");
     name ("Octave", c1, row (3)); choice ("octave", c1, row (3, dy), { "Nearest", "C1", "C2" }, st.octave, [this] (int k) { ctx.edit ([k] (Settings& q) { q.octave = k; }); }, { "The octave nearest to the sound", "Always round C1", "Always round C2" });
     name ("Tuning", c1, row (4)); choice ("tuning", c1, row (4, dy), { "To the cent", "Whole semitones" }, st.wholeSemis ? 1 : 0, [this] (int k) { ctx.edit ([k] (Settings& q) { q.wholeSemis = k == 1; }); });
     name ("A note plays", c2, row (0)); choice ("note", c2, row (0, dy), { "While held", "To the end" }, pr.gate.load() ? 0 : 1, [this] (int k) { ctx.proc.gate = k == 0; });
     name ("Cuts", c2, row (1)); choice ("cuts", c2, row (1, dy), { "Snap to zero", "Free" }, st.snapZero ? 0 : 1, [this] (int k) { ctx.edit ([k] (Settings& q) { q.snapZero = k == 0; }); }, { "Cuts land where the wave crosses zero: no clicks", "Cuts land exactly where you put them" });
-    name ("Output of a new sound", c2, row (2)); choice ("output", c2, row (2, dy), { "Soft clip", "Normalize", "Off" }, juce::jlimit (0, 2, prefs().getIntValue ("defaultLevel", 2)), [] (int k) { pref ("defaultLevel", k); }, { "Peaks are rounded off below 0 dB", "The loudest point is put just below 0 dB", "Nothing is changed" });
+    name ("Output of a new sound", c2, row (2)); choice ("output", c2, row (2, dy), { "Soft clip", "Normalize", "Export as is" }, juce::jlimit (0, 2, prefs().getIntValue ("defaultLevel", 2)), [] (int k) { pref ("defaultLevel", k); }, { "Peaks are rounded off below 0 dB", "The loudest point is put just below 0 dB", "Nothing is changed" });
     name ("Opens in", c2, row (3)); choice ("opens", c2, row (3, dy), { "Simple", "Advanced" }, prefs().getBoolValue ("simpleDefault", true) ? 0 : 1, [this] (int k) { pref ("simpleDefault", k == 0); if (ctx.setSimple) ctx.setSimple (k == 0); });
     { juce::StringArray sz; for (int z : sizesPct) sz.add (S (z) + " %"); name ("Window", c2, row (4)); stepper ("window", c2 - 8, row (4, dy), 120, sz, sizeNow(), [this] (int k) { pref ("scale", sizesPct[k] / 100.0); if (setScale) setScale ((float) sizesPct[k] / 100.0f); }, "How big the window is"); }
     {
