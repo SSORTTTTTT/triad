@@ -32,7 +32,7 @@ private:
     juce::String type;
     juce::Colour colour;
     fxart::State state;
-    fxart::Live live; std::vector<double> liveTo; bool isLive = false; double speed = 1.0, every = 0.0, loudTop = 0.0, shownLoud = 0.0; int heard = -1; bool pretend = true;   // pretend: the last hit was not a note, only the picture showing what it does
+    fxart::Live live; std::vector<double> liveTo; bool isLive = false; double speed = 1.0, every = 0.0, loudTop = 0.0, shownLoud = 0.0; fxart::LoudLight light; bool moves = false; double quietFor = 9.0; int heard = -1; bool pretend = true;   // pretend: the last hit was not a note, only the picture showing what it does
     double shownAmount = -1.0, phase = 0.0, last = 0.0, paintMs = 0.0;
     juce::Point<float> lastDraw;
 };

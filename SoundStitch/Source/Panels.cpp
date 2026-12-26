@@ -533,7 +533,7 @@ EffectCard::EffectCard (Context& c, juce::Colour col) : colour (col), space (c),
     anim.notesPlayed = [this] { return ctx.proc.notesPlayed.load(); }; anim.loudness = [this] { return ctx.proc.loudness.load(); };
     for (auto* v : std::initializer_list<LiveView*> { &bands, &splitView, &shaper, &eqView })
     {
-        v->playing = [this] { return ctx.proc.getPlayPosition(); };
+        v->playing = [this] { return ctx.proc.getPlayPosition(); }; v->loudness = [this] { return ctx.proc.loudness.load(); };
         v->edit = [this] (const std::function<void()>& f) { ctx.edit ([&f] (Settings&) { f(); }); };
         v->onChange = [this] { refreshPictures(); };
     }
@@ -2962,7 +2962,7 @@ EffectsPage::EffectsPage (Context& c) : ctx (c), card (c, juce::Colour (0xff9bd8
     shelf.onLanded = [this] (ChainView& v) { for (int i = 0; i < 3; ++i) if (chains[(size_t) i].get() == &v) { active = i; openPage (true); } };   // V15: it floats in, and its page opens: no click more
     for (int i = 0; i < 3; ++i)
     {
-        auto& n = names[(size_t) i]; auto& q = resets[(size_t) i]; auto* v = chains[(size_t) i].get(); for (auto* b : { &n, &q }) addChildComponent (*b); n.font = heading (21.0f); q.font = body (12.0f); q.just = juce::Justification::centredRight;
+        auto& n = names[(size_t) i]; auto& q = resets[(size_t) i]; auto* v = chains[(size_t) i].get(); for (auto* b : { &n, &q }) addChildComponent (*b); n.font = heading (30.0f); q.font = body (12.0f); q.just = juce::Justification::centredRight;
         n.onClick = n.onMenu = [v] { v->showListMenu(); }; q.onClick = [v] { v->clearEffects(); }; setHint (n, "Reset or paste"); setHint (q, "Takes all its effects off");
     }
     addAndMakeVisible (shelf); shelf.toBack(); cardView.addMouseListener (this, true); cardView.setVisible (! night());
@@ -3074,8 +3074,8 @@ void EffectsPage::paint (juce::Graphics& g)
         const char* roles[] { blend ? (s.blendSwapped ? "The modulator" : "The carrier") : (s.swapped ? "The body" : "The hit"), blend ? (s.blendSwapped ? "The carrier" : "The modulator") : (s.swapped ? "The hit" : "The body"), blend ? "After the blend" : "After the stitch" }; const size_t counts[] { s.chainA.effects.size(), s.chainB.effects.size(), s.chainC.effects.size() };
         for (int i = 0; i < 3; ++i)
         {
-            const auto c = columns[(size_t) i].toFloat().withHeight (34.0f); const float nw = names[(size_t) i].idealWidth();
-            g.setColour (W.withAlpha (0.45f)); g.setFont (body (12.0f)); g.drawText (roles[i], c.withTrimmedLeft (nw + 14.0f).translated (0, 1.5f), juce::Justification::centredLeft); if (counts[i] > 0) g.drawText (juce::String ((int) counts[i]) + (counts[i] == 1 ? " effect" : " effects"), c.translated (0, 1.5f), juce::Justification::centredRight);
+            const auto c = columns[(size_t) i].toFloat().withHeight (34.0f); const float nw = names[(size_t) i].idealWidth(), roleW = juce::GlyphArrangement::getStringWidth (body (12.0f), roles[i]), roleTo = counts[i] > 0 ? (float) resets[(size_t) i].getX() : c.getRight();
+            g.setColour (W.withAlpha (0.45f)); g.setFont (body (12.0f)); if (c.getX() + nw + 14.0f + roleW + 10.0f < roleTo) g.drawText (roles[i], c.withTrimmedLeft (nw + 14.0f).translated (0, 3.5f), juce::Justification::centredLeft); if (counts[i] > 0) g.drawText (juce::String ((int) counts[i]) + (counts[i] == 1 ? " effect" : " effects"), c.translated (0, 1.5f), juce::Justification::centredRight);
         }
         return;
     }
@@ -3319,7 +3319,7 @@ AdvancedStrip::AdvancedStrip (Context& c, SoundPanel& a, SoundPanel& b, Combined
     }
     dot ("Loop", "Play it round and round", [this] { return ctx.proc.loop.load(); }, [this] { ctx.proc.loop = ! ctx.proc.loop.load(); if (ctx.refresh) ctx.refresh(); });
 }
-juce::Rectangle<int> AdvancedStrip::word (int i) const { return { 26, 13 + 36 * i, 150, 34 }; }   // V15: definitely larger (24 instead of 17)
+juce::Rectangle<int> AdvancedStrip::word (int i) const { return { 26, 6 + 41 * i, 164, 41 }; }   // V15 (396, and even larger): thin letters, 38 instead of 17
 void AdvancedStrip::choose (int i)
 {
     if (i == chosen) return; chosen = i; in.jump (0.0f); in.to (1.0f); resized(); refresh(); repaint();
@@ -3338,18 +3338,18 @@ void AdvancedStrip::refresh()
 void AdvancedStrip::resized()
 {
     const int y = 34, h = 44, top = y + 14 - 30; std::vector<Fader*> fs; for (auto& m : sliders) { m.fader->setVisible (m.page == chosen); if (m.page == chosen) fs.push_back (m.fader.get()); }
-    auto place = [&] (juce::Component& c, float x, int yy, float w) { c.setVisible (true); c.setBounds (juce::roundToInt (x), yy, juce::roundToInt (w), h); }; const bool last = chosen == 2, bl = blend != nullptr; const float x0 = 220.0f, w0 = (float) getWidth() - 254.0f;
+    auto place = [&] (juce::Component& c, float x, int yy, float w) { c.setVisible (true); c.setBounds (juce::roundToInt (x), yy, juce::roundToInt (w), h); }; const bool last = chosen == 2, bl = blend != nullptr; const float x0 = 228.0f, w0 = (float) getWidth() - 262.0f;
     for (juce::Component* c : { (juce::Component*) &low, (juce::Component*) &mids }) c->setVisible (last && ! bl); for (auto& d : dots) d->setVisible (last); if (shape != nullptr) shape->setVisible (last);
     if (! last) { const int per = bl ? 3 : 4; const float gap = bl ? 50.0f : 40.0f, w = (w0 - gap * (float) (per - 1)) / (float) per; for (size_t i = 0; i < fs.size(); ++i) place (*fs[i], x0 + (w + gap) * (float) (i % (size_t) per), top + 56 * (int) (i / (size_t) per), w); }
-    else if (bl) { shape->setBounds (214, 16, 330, 110); for (size_t i = 0; i < fs.size(); ++i) place (*fs[i], 590.0f + 236.0f * (float) (i % 3), top + 56 * (int) (i / 3), 200.0f); for (size_t i = 0; i < dots.size(); ++i) dots[i]->setBounds (1286, y - 4 + 36 * (int) i, dots[i]->ideal(), 28); }
-    else { const float w = (w0 - 130.0f) / 3.0f; place (*fs[0], x0, top, w); place (low, x0 + w + 65.0f, top, w); place (mids, x0 + (w + 65.0f) * 2.0f, top, w); for (size_t i = 0; i < dots.size(); ++i) dots[i]->setBounds (222 + 200 * (int) i, y + 52, dots[i]->ideal(), 28); }
+    else if (bl) { shape->setBounds (220, 16, 326, 110); for (size_t i = 0; i < fs.size(); ++i) place (*fs[i], 590.0f + 236.0f * (float) (i % 3), top + 56 * (int) (i / 3), 200.0f); for (size_t i = 0; i < dots.size(); ++i) dots[i]->setBounds (1286, y - 4 + 36 * (int) i, dots[i]->ideal(), 28); }
+    else { const float w = (w0 - 130.0f) / 3.0f; place (*fs[0], x0, top, w); place (low, x0 + w + 65.0f, top, w); place (mids, x0 + (w + 65.0f) * 2.0f, top, w); for (size_t i = 0; i < dots.size(); ++i) dots[i]->setBounds (230 + 200 * (int) i, y + 52, dots[i]->ideal(), 28); }
     fade();
 }
 void AdvancedStrip::fade() { const float a = in.shaped(); for (auto* c : getChildren()) c->setAlpha (a); }
 void AdvancedStrip::paint (juce::Graphics& g)
 {
-    const auto C = soundColours(); for (int i = 0; i < 3; ++i) { const int idx = i < 2 ? cards[i]->soundIndex() : 2; const juce::String n = i == 2 ? (blend != nullptr ? "Blended" : "Stitch") : idx == 0 ? "Sound A" : "Sound B"; const auto c = (i < 2 ? C[idx] : C.c).brighter (0.25f); drawLitWord (g, word (i).withTrimmedLeft (8).toFloat(), n, body (24.0f, true), juce::Justification::centredLeft, i == chosen ? c : paper().withAlpha (0.42f), menuLit (i < 2 ? C[idx] : C.c), wordSide (*this, (float) word (i).getCentreX()), lights[i]); }
-    g.setColour (gridInk().withAlpha (0.08f)); g.fillRect (184, 20, 1, 98);
+    const auto C = soundColours(); for (int i = 0; i < 3; ++i) { const int idx = i < 2 ? cards[i]->soundIndex() : 2; const juce::String n = i == 2 ? (blend != nullptr ? "Blended" : "Stitch") : idx == 0 ? "Sound A" : "Sound B"; const auto c = (i < 2 ? C[idx] : C.c).brighter (0.25f); drawLitWord (g, word (i).withTrimmedLeft (8).toFloat(), n, heading (38.0f), juce::Justification::centredLeft, i == chosen ? c : paper().withAlpha (0.42f), menuLit (i < 2 ? C[idx] : C.c), wordSide (*this, (float) word (i).getCentreX()), lights[i]); }
+    g.setColour (gridInk().withAlpha (0.08f)); g.fillRect (196, 20, 1, 98);
 }
 void AdvancedStrip::mouseMove (const juce::MouseEvent& e) { int o = -1; for (int i = 0; i < 3; ++i) if (word (i).contains (e.getPosition())) o = i; setMouseCursor (o >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor); if (o != over) { over = o; lights.over (o); } }
 void AdvancedStrip::mouseExit (const juce::MouseEvent&) { if (over >= 0) { over = -1; lights.over (-1); } }

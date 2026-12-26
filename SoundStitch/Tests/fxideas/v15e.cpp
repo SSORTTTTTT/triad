@@ -7,13 +7,6 @@ namespace v15
 namespace
 {
 using juce::Graphics; const juce::Colour ground (0xff050506); d ease (d u) { u = 1 - cl (u); return 1 - u * u * u; }
-struct Out   // frames to a GIF, or stills
-{
-    juce::File dir; juce::String name; int W0, H0; FILE* ff = nullptr; std::vector<unsigned char> raw; juce::Image im; int n = 0;
-    Out (const juce::File& o, const juce::String& nm, int w, int h, int delay, bool film) : dir (o), name (nm), W0 (w), H0 (h), raw ((size_t) (w * h * 3)), im (juce::Image::RGB, w, h, true) { o.createDirectory(); if (film) ff = popen (("ffmpeg -v error -y -f rawvideo -pix_fmt rgb24 -s " + juce::String (w) + "x" + juce::String (h) + " -r 100/" + juce::String (delay) + " -i - -filter_complex \"split[a][b];[a]palettegen=max_colors=128:stats_mode=full[p];[b][p]paletteuse=dither=none:diff_mode=rectangle\" '" + o.getChildFile (nm + ".gif").getFullPathName() + "'").toRawUTF8(), "w"); }
-    void add() { if (ff == nullptr) { v12::savePng (im, dir.getChildFile (name + "_" + juce::String (n++) + ".png")); return; } const juce::Image::BitmapData b (im, juce::Image::BitmapData::readOnly); size_t o = 0; for (int y = 0; y < H0; ++y) { const auto* s = b.getLinePointer (y); for (int x = 0; x < W0; ++x, s += b.pixelStride) { raw[o++] = s[2]; raw[o++] = s[1]; raw[o++] = s[0]; } } fwrite (raw.data(), 1, raw.size(), ff); }
-    ~Out() { if (ff) pclose (ff); }
-};
 const char* const words[] { "Cut", "Copy", "Paste", "Duplicate", "Delete", "Silence", "Fade in", "Fade out" }; const char* const editNames[] { "Only the words, the wave steps back behind them", "At the top edge, a fine line down to the selection", "Every word on its own black, like the hints", "Under the wave, where the times are", "In a column beside the selection",
     "The words come out of the edge, one after the other", "Small signs, the word only under the mouse", "In the selection itself", "In the sound's colour, thin line under them", "Three first, the rest when you go on" };
 void sign (Graphics& g, int k, P c, d s, juce::Colour ink)

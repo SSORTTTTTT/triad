@@ -22,7 +22,9 @@ inline d S (d k, d ph = 0) { return sin (TAU * (k * p + ph)); }      // whole k 
 inline d F (d k, d ph = 0) { return fr (k * p + ph); }
 inline d N (d rate, d i) { return hs (i * 7.13 + floor (p * rate) * 3.77); }   // random, changing rate times a loop
 inline P pt (d x, d y) { return { (float) x, (float) y }; }  inline P pol (d r, d th, d sx = 1, d sy = 1) { return pt (cos (th) * r * sx, sin (th) * r * sy); }
-inline juce::Colour C (d al, int w) { return (w == 1 ? juce::Colours::white : w == 2 ? juce::Colour (0xff0b0b0e) : col).withAlpha ((float) cl (al)); }
+// V15: how much brighter than drawn (1 and more): the louder the sound and the further the knobs are up. What is already full goes on towards white
+inline d shine = 1, pale = 0; inline d over (d al) { return cl ((al * shine - 1) * .9 + (shine - 1) * .35 * cl (al)); }
+inline juce::Colour C (d al, int w) { if (w == 2) return juce::Colour (0xff0b0b0e).withAlpha ((float) cl (al)); const auto c = w == 1 ? (pale > 0 ? juce::Colours::white.interpolatedWith (col.brighter (.45f), (float) (.85 * pale)) : juce::Colours::white) : shine > 1 ? col.interpolatedWith (juce::Colours::white, (float) over (al)) : col; return c.withAlpha ((float) cl (al * shine)); }
 inline void stk (const juce::Path& q, d al, d w, int wh, bool glow)
 {
     const auto j = juce::PathStrokeType::curved; const auto e = juce::PathStrokeType::rounded;

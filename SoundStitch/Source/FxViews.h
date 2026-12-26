@@ -1,6 +1,7 @@
 #pragma once
 #include "Ui.h"
 #include "Effects.h"
+#include "FxLive.h"
 // V12: the big pictures on the FX page you work in with the mouse: Multiband's three bands, the splitter with the sound moving through it, the waveshaper's
 // curve, and the sound behind the EQ. And the menu that sets a time in milliseconds or as a note value.
 namespace ss::ui
@@ -28,14 +29,17 @@ public:
     std::function<void()> onChange;                                 // after the mouse changed something (inside: onEdit)
     std::function<void (const std::function<void()>&)> edit;        // changes go through this (undo, the render thread kept out)
     juce::Colour colour;
+    std::function<float()> loudness;                                // V15: how loud it comes out: the louder, the brighter the sound is drawn
+    double light = 0.72;
     bool stillForTests = false;
     void visibilityChanged() override { if (isVisible()) { last = juce::Time::getMillisecondCounterHiRes(); startTimerHz (30); } else stopTimer(); }
     virtual void tick (double dt) = 0;
 protected:
+    juce::Colour shineOn (juce::Colour c, float a) const { const float k = (float) light, v = a * c.getFloatAlpha() * k; return c.interpolatedWith (juce::Colours::white, juce::jlimit (0.0f, 1.0f, (v - 1.0f) * 0.8f + juce::jmax (0.0f, k - 1.0f) * 0.4f)).withAlpha (juce::jlimit (0.0f, 1.0f, v)); }
     void change (const std::function<void()>& f) { if (edit) edit (f); else f(); if (onChange) onChange(); repaint(); }
 private:
-    void timerCallback() override { const double n = juce::Time::getMillisecondCounterHiRes(), dt = juce::jlimit (0.0, 0.2, (n - last) * 0.001); last = n; if (isShowing() && ! stillForTests) tick (dt); }
-    double last = 0;
+    void timerCallback() override { const double n = juce::Time::getMillisecondCounterHiRes(), dt = juce::jlimit (0.0, 0.2, (n - last) * 0.001); last = n; if (! isShowing() || stillForTests) return; const double loud = loudness ? (double) loudness() : 0.0; quietFor = loud > 0.003 ? 0.0 : quietFor + dt; lamp.step (loud, dt, quietFor > 1.2); const double was = light; light = lamp.light (0.6); if (std::abs (light - was) > 0.004) repaint(); tick (dt); }
+    double last = 0, quietFor = 9; fxart::LoudLight lamp;
 };
 
 // Multiband: three wide bands with the sound running through them. White line: louder is held down. Dashed line: quieter is lifted. Both are dragged
@@ -53,6 +57,8 @@ private:
     float yOf (int b, double db) const;
     void levels();                                                   // the sound's level in each band, column by column
     Effect* fx = nullptr; std::shared_ptr<const juce::AudioBuffer<float>> buf; double sr = 44100.0; std::vector<float> level[3]; int hot = -1, held = -1;
+    // V15 (581): what has run by, newest at the right: the sound itself where a note plays it, otherwise the sound going round
+    static constexpr long kept = 1024; std::vector<float> run[3]; long newest = 0; float loop (int b, long column) const; float ran (int b, long column) const; void fill();
 };
 
 // The splitter: the bands' curves with the sound's spectrum moving through them. A divider is dragged left and right; its dot up and down makes it softer or harder (V13, as in Triad), a click on the words beside it lists them all

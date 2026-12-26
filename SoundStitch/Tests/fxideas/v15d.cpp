@@ -2,7 +2,7 @@
 #include "v15.h"
 namespace v15
 {
-d lev (d ago, d decay);
+d lev (d ago, d decay); int satField = 0;
 namespace
 {
 // ---- Saturation: the long tape folded to and fro (the plugin's own picture of its first type), drive 0.4, warmth 0.55 ----
@@ -15,15 +15,35 @@ d tape (d drive, d warm, d T, d x, d y)
     for (int e = 0; e < 7; ++e) { const d yc = -62 + 15.5 * (e + 1); if (abs (Y - yc) > 18) continue; const int sd = e % 2 ? -1 : 1; const d xs = sd * (92 + 5 * sin (T + k)); if ((X - xs) * sd > 0) h = mx (h, .75 * gau (hypot (X - xs, Y - yc) - 7.7, 3.4 * s)); }
     return h;
 }
+// Tube: five warm spots. Transformer: the field between two coils. The plugin's own pictures, with what a hit can do to them
+struct Hit { d one = 0, big = 0, burst = 0, after = 0, gap = 0, reach = 0, thick = 0; };
+d tubeField (d drive, d warm, d T, d x, d y, const Hit& q)
+{
+    static const d X0[] { -68, 6, 64, -22, 86 }, Y0[] { -16, 24, -24, -34, 30 }; d h = 0;
+    for (int k = 0; k < 5; ++k)
+    {
+        const d px = (X0[k] + 8 * sin (TAU * (T * .14 + hs (k)))) * (1 - .86 * q.one), py = (Y0[k] + 7 * sin (TAU * (T * .14 + hs (k + 7)))) * (1 - .86 * q.one), dx = x - px, dy = y - py, r0 = (13 + 17 * warm) * (1 + 1.0 * q.big), th = atan2 (dy, dx), c = k * 2.1, rr = hypot (dx, dy);
+        const d shape = 1 + drive * (.42 * sin (2 * th + c + TAU * T * .10) + .30 * sin (3 * th - c * 1.7 - TAU * T * .15) + .20 * sin (5 * th + c * .6 + TAU * T * .21)), r = r0 * mx (.22, shape); d on = 1; if (q.after > 0) { on = .55; for (d t : now.age) { const d s = t - .075 * k; if (s > 0) on += 1.5 * (1 - exp (-s / .012)) * exp (-s / .22); } }
+        h += on * exp (-rr * rr / (r * r)); if (q.burst > 0) for (d t : now.age) h += 1.1 * gau (rr - r0 * .5 - 105 * t, 7) * exp (-t * 3.4) * sm (cl (t / .03));
+    }
+    return h * mix (.50, 1.30, warm);
+}
+d coilsField (d drive, d warm, d T, d x, d y, const Hit& q)
+{
+    const d half = 24 + 30 * q.gap, away = mn (1, hypot (x, y) / 40), s = mix (.82, 1.14, warm), X = x + 17 * away * wob (drive, T, x, y), Y = y + 17 * away * wob (drive, T, y, x, 1); d h = 0; for (int k = -1; k <= 1; k += 2) h = mx (h, .95 * edge (9 * s * (1 + .5 * q.big) - hypot (X - k * half, Y * .55)));
+    const d r1 = hypot (X - half, Y), r2 = hypot (X + half, Y), u = (atan2 (Y, X - half) - atan2 (Y, X + half)) / TAU * 14 - T * .5; h = mx (h, mix (.70, 1.05, drive) * (1 + .5 * q.reach) * pow (.5 + .5 * cos (TAU * u), mix (mix (3.6, 2.2, drive), .22, cl (1.3 * q.thick))) * exp (-mn (r1, r2) / (mix (55, 100, warm) * (1 + 2.2 * q.reach))));
+    if (q.burst > 0) for (d t : now.age) h += 1.0 * gau (mn (r1, r2) - 8 - 120 * t, 7) * exp (-t * 3.0) * sm (cl (t / .03)); return h;
+}
 void saturation (int k, d T)
 {
+    Hit q; if (satField == 1) { if (k == 12) q.one = A1 (.03, .26); if (k == 13) q.burst = 1; if (k == 16) q.after = 1; if (k == 20) q.big = A1 (.012, .22); } if (satField == 2) { if (k == 12) q.gap = 1.1 * A1 (.02, .24); if (k == 13) q.burst = 1; if (k == 16) q.reach = A1 (.012, .28); if (k == 20) { q.thick = A1 (.012, .24); q.big = .5 * q.thick; } } const int way = k; if (satField > 0 && (k == 12 || k == 13 || k == 16 || k == 20)) k = 0; juce::ignoreUnused (way);
     const d A = A1(), L = now.level, hit = now.count, warm = .55; d drive = .40; if (k == 4) T += now.rush * 1.5; if (k == 5) drive += 1.7 * A1 (.02, .26); const d step = k == 16 ? 4.1 : 4.1;
     std::unique_ptr<Mv> mv; if (k == 18) mv = std::make_unique<Mv> (0, 0, .07 * Spr (1.6, .3), 1 + .62 * A1 (.02, .20));
     for (int i = -30; i <= 30; ++i) for (int j = -17; j <= 17; ++j)
     {
         d x = i * step, y = j * step; const d r = hypot (x / 124, y / 80); d sx = x, sy = y; if (k == 19) { const d th = 2.4 * Spr (.95, .36) * gau (r, .70), c = cos (th), s = sin (th); sx = x * c - y * s; sy = x * s + y * c; }
         if (k == 15) { sx = x + 17 * Spr (2.1, .30) * sin (y / 13); sy = y + 7 * Spr (2.1, .30) * sin (x / 21); }
-        d h = tape (drive, warm, T, sx, sy) * 1.02, R0 = 1.5, white = 0; const d h1 = hs (i * 3.7 + j * 11.3 + hit), h2 = hs (i * 7.1 + j * 5.9 + hit * 3);
+        d h = (satField == 1 ? tubeField (drive, warm, T, sx, sy, q) : satField == 2 ? coilsField (drive, warm, T, sx, sy, q) : tape (drive, warm, T, sx, sy)) * 1.02, R0 = 1.5, white = 0; const d h1 = hs (i * 3.7 + j * 11.3 + hit), h2 = hs (i * 7.1 + j * 5.9 + hit * 3);
         switch (k)
         {
             case 1: { const d q = Ring (r, 1.7, .15, .8); h = h * (1 + 1.3 * q) + .34 * q; white = q * h; break; }
@@ -115,6 +135,8 @@ void filterLight (int k, d)
 }
 }
 Look saturationLook() { return { "Saturation", 601, { "A ring of light", "Swells with the loudness", "Pushed apart", "The tape rushes on", "Bends out of shape", "Dots become streaks", "Every dot shoots up", "Flares white", "Falls and bounces", "Two rings", "Light from left to right", "Crackles", "A sheet with a ring in it", "Heat from below", "Wobbles like jelly", "Melts together", "Dark, comes back from the middle", "Punches in", "Whirled round", "Sparks" }, saturation, .55, 246.0 / 138 }; }
+Look tubeLook() { return { "Saturation Tube", 651, { "A ring of light", "Swells with the loudness", "Pushed apart", "The spots churn on", "Bends out of shape", "Dots become streaks", "Every dot shoots up", "Flares white", "Falls and bounces", "Two rings", "Light from left to right", "The spots flow into one", "A ring out of every spot", "Heat from below", "Wobbles like jelly", "One spot after the other", "Dark, comes back from the middle", "Punches in", "Whirled round", "The spots bulge" }, saturation, .55, 246.0 / 138 }; }
+Look transformerLook() { return { "Saturation Transformer", 671, { "A ring of light", "Swells with the loudness", "Pushed apart", "The field runs on", "Bends out of shape", "Dots become streaks", "Every dot shoots up", "Flares white", "Falls and bounces", "Two rings", "Light from left to right", "The coils spring apart", "A ring out of each coil", "Heat from below", "Wobbles like jelly", "The field reaches further", "Dark, comes back from the middle", "Punches in", "Whirled round", "The lines grow thick" }, saturation, .55, 246.0 / 138 }; }
 Look clipperLook() { return { "Clipper", 621, { "The sound runs through, cut flat", "Bars, white where they are cut", "Out from the middle", "What is cut off flies away", "The ceiling lights up where it hits", "The ceiling gives way", "Through a gate", "Its older selves behind it", "One wave, pressed flat", "Rows, cut flat", "Dots", "Little blocks", "Sparks from the ceiling", "Round", "Ceiling and floor come down", "Splinters", "The ceiling cracks", "Follows the loudness", "Sharp thorns, cut flat", "Before and after in one" }, clipper, 1, 246.0 / 138 }; }
 Look filterLook() { return { "Filter", 641, { "Slow clouds, as it is now", "Deeper clouds", "Light from below, breathing", "Soft pools of light drift", "Light gathers at the bend", "A slow swell from left to right", "Light through water", "Light hangs under the line", "Layers of fog", "Dust in the light" }, filterLight, 1, 246.0 / 138 }; }
 }
