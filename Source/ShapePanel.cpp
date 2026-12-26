@@ -2340,9 +2340,10 @@ GeneratorPanel::GeneratorPanel()
         s.slider->setColour (juce::Slider::trackColourId, s.colour);
         stitch::setHint (*s.slider, s.tip);
         s.slider->typeArea = [this, slider = s.slider] { return juce::Rectangle<int> (getWidth() - 62, slider->getBounds().getCentreY() - 11, 62, 22); };   // over its value
+        s.slider->onDragStart = [this, slider = s.slider] { for (size_t i = 0; i < 3; ++i) if (faders()[i] == slider) { motors[i].stop(); triad::stitch::drawAt (*slider, -1.0); } };
         s.slider->onValueChange = [this, slider = s.slider]
         {
-            repaint();
+            slider->onDragStart(); repaint();
             if (! slider->isMouseButtonDown()) saveStyle();
         };
         s.slider->onDragEnd = [this] { saveStyle(); };
@@ -2498,11 +2499,24 @@ triad::mod::Style GeneratorPanel::getStyle() const
 }
 void GeneratorPanel::setStyle (float angular, float soft, float chaos)
 {
-    angularSlider.setValue (juce::jlimit (0.0f, 1.0f, angular) * 100.0, juce::dontSendNotification);
-    softSlider.setValue (juce::jlimit (0.0f, 1.0f, soft) * 100.0, juce::dontSendNotification);
-    chaosSlider.setValue (juce::jlimit (0.0f, 1.0f, chaos) * 100.0, juce::dontSendNotification);
+    // The values are there at once (the next roll of the dice uses them); what one sees drives there.
+    const float to[] { angular, soft, chaos }; const bool seen = isShowing();
+    for (size_t i = 0; i < 3; ++i)
+    {
+        auto& s = *faders()[i]; const double from = triad::stitch::drawnAt (s); s.setValue (juce::jlimit (0.0f, 1.0f, to[i]) * 100.0, juce::dontSendNotification);
+        const double place = s.valueToProportionOfLength (s.getValue()); if (seen && std::abs (place - from) > 0.001) { motors[i].send (from, place); triad::stitch::drawAt (s, from); } else { motors[i].stop(); triad::stitch::drawAt (s, -1.0); }
+    }
     saveStyle();
     repaint();
+}
+void GeneratorPanel::drive()
+{
+    for (size_t i = 0; i < 3; ++i)
+    {
+        if (! motors[i].wasSent()) continue; auto& s = *faders()[i];
+        if (motors[i].isDriving()) triad::stitch::drawAt (s, motors[i].at()); else { motors[i].stop(); triad::stitch::drawAt (s, -1.0); }
+        repaint (s.getBounds().withX (s.getRight()).withRight (getWidth()));   // its number goes with it
+    }
 }
 void GeneratorPanel::saveStyle()
 {
@@ -2555,7 +2569,7 @@ void GeneratorPanel::paint (juce::Graphics& g)
         g.setColour (triad::stitch::quiet (0.5f));
         g.drawText (name, line.removeFromLeft (56), juce::Justification::centredLeft, false);
         g.setColour (triad::stitch::quiet (0.95f));
-        g.drawText (juce::String (juce::roundToInt (slider->getValue())) + "%", line.removeFromRight (40), juce::Justification::centredRight, false);
+        g.drawText (juce::String (juce::roundToInt (slider->proportionOfLengthToValue (triad::stitch::drawnAt (*slider)))) + "%", line.removeFromRight (40), juce::Justification::centredRight, false);
     }
 }
 

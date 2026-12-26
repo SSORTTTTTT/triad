@@ -250,6 +250,35 @@ inline void ownColours()
     { { const LookScope scope (LookOwner::time); applyLook (lookPreset ("Triad test colours"), true); } const auto t0 = juce::Time::getMillisecondCounterHiRes(); for (int k = 0; k < 1000; ++k) { const LookScope scope (LookOwner::time); } const double each = (juce::Time::getMillisecondCounterHiRes() - t0) / 1000.0; std::cout << "  to put on another window's colours and take them off: " << juce::String (each * 1000.0, 1) << " microseconds" << std::endl; check (each < 0.2, "Cheap"); shareLook (LookOwner::time); }
     removeLookPreset ("Triad test colours"); applyLook (look, true); window.removeChildComponent (w.get()); w.reset(); std::cout << "PASS: Triad and Triad Time in their own colours" << std::endl;
 }
+// Faders with motors: Hard, Mix and Soft, and chance, presets and other colours in the settings, drive them there; the values are there at once.
+inline void motors (const juce::File& pictures)
+{
+    using triad::stitch::Motor; double now = 100.0; Motor::clockForFilms = [&now] { return now; };
+    for (double from : { 0.0, 0.2, 0.55, 1.0 }) for (double to : { 0.0, 0.03, 0.3, 0.6, 0.97, 1.0 })
+    {
+        Motor m; m.send (from, to); const double way = std::abs (to - from), whole = Motor::seconds (way); double before = from, most = 0.0, fastest = 0.0; const double begun = now; int steps = 0; check (std::abs (m.at() - from) < 1.0e-9, "It begins where it was");
+        while (m.isDriving()) { now = begun + 0.001 * ++steps; const double at = m.at(); check (at >= 0.0 && at <= 1.0, "On the fader"); fastest = juce::jmax (fastest, std::abs (at - before) / 0.001); if (0.001 * steps < whole) check ((at - before) * (to - from) >= -1.0e-9, "Straight there"); most = juce::jmax (most, (at - to) * (to >= from ? 1.0 : -1.0)); before = at; check (steps < 700, "In time"); }
+        check (std::abs (m.at() - to) < 1.0e-9 && most <= 0.0121, "It ends right there, over by a hair at most (" + juce::String (most, 4) + ")"); if (way > 0.3) check (fastest > 2.0 && fastest < 3.0, "At its motor's speed: " + juce::String (fastest, 2)); now = begun + whole * 0.5; if (way > 0.0) { m.send (from, to); now += whole * 0.5; const double half = std::abs (m.at() - from) / way; check (half > 0.3 && half < 0.7, "Half way at half time: " + juce::String (half, 2)); } now += 1.0;
+    }
+    check (Motor::seconds (1.0) > 0.40 && Motor::seconds (1.0) < 0.52 && Motor::seconds (0.05) < 0.18, "Just under half a second for all of it");
+    // In the dice's panel.
+    TriadProcessor p; p.prepareToPlay (48000.0, 512); TriadEditor e (p); e.addToDesktop (0); e.setVisible (true); e.setTab (TriadEditor::Tab::lfo); pump (120); std::vector<GenerateDrawer*> drawers; findAll (e, drawers); GeneratorPanel* dice = nullptr; for (auto* d : drawers) if (d->getIcon() == GenerateDrawer::Icon::dice) { d->setOpen (true, false); std::vector<GeneratorPanel*> g; findAll (*d, g); if (! g.empty()) dice = g[0]; } check (dice != nullptr, "The dice's panel"); pump (60);
+    const auto was = dice->getStyle(); std::vector<juce::Button*> all; findAll (*dice, all); const auto button = [&] (const char* hint) { for (auto* b : all) if (stitch::hintOf (*b) == hint) return b; return (juce::Button*) nullptr; }; auto *hard = button ("Only corners"), *soft = button ("Only curves"), *mix = button ("Corners into curves"); check (hard && soft && mix, "Hard, Mix, Soft"); std::vector<triad::stitch::ValueSlider*> faders; findAll (*dice, faders); check (faders.size() == 3, "Three faders");
+    const auto at = [&] (int i) { return triad::stitch::drawnAt (*faders[(size_t) i]); }; hard->onClick(); now += 2.0; pump (60); check (at (0) == 1.0 && at (1) == 0.0, "Hard");
+    soft->onClick(); { const auto s = dice->getStyle(); check (s.angular == 0.0f && s.soft == 1.0f, "Soft: the dice has it at once"); } check (at (0) == 1.0 && at (1) == 0.0, "...the faders have not left yet"); now += 0.24; pump (60); check (at (0) > 0.3 && at (0) < 0.7 && at (1) > 0.3 && at (1) < 0.7, "...then they are on their way: " + juce::String (at (0), 2) + ", " + juce::String (at (1), 2)); if (pictures != juce::File()) themeTests::snapshot (pictures, "Faders-on-their-way.png", *dice);
+    const double here = at (0); hard->onClick(); check (std::abs (at (0) - here) < 1.0e-6, "Sent back on the way: from where they are"); now += 0.08; pump (60); check (at (0) > here, "...and back"); faders[0]->onDragStart(); check (at (0) == 1.0, "A hand on it: its motor lets go"); now += 2.0; pump (60); check (at (0) == 1.0 && at (1) == 0.0 && ! faders[1]->getProperties().contains ("motorAt"), "There");
+    mix->onClick(); now += 0.1; pump (40); faders[1]->setValue (30.0, juce::sendNotificationSync); check (std::abs (at (1) - 0.3) < 1.0e-6 && std::abs (dice->getStyle().soft - 0.3f) < 1.0e-4f, "Moved by hand on the way: where the hand is"); dice->setStyle (was.angular, was.soft, was.chaos); now += 2.0; pump (60);
+    // In the settings.
+    const auto look = triad::ui::currentLook(); e.openSettings(); auto& panel = e.getSettingsPanel(); panel.press ("page:0"); panel.press ("preset:Triad"); now += 2.0; pump (60); const auto bars = [&] { pump (30); return shot (panel).getClippedImage ({ 0, juce::roundToInt (panel.spot ("hex").getY()) + 25, panel.getWidth(), 14 }).createCopy(); };   // (the line and its caps alone: the dice beside them rolls)
+    const auto unlike = [] (const juce::Image& a, const juce::Image& b) { int n = 0; for (int y = 0; y < a.getHeight(); ++y) for (int x = 0; x < a.getWidth(); ++x) n += std::abs (a.getPixelAt (x, y).getBrightness() - b.getPixelAt (x, y).getBrightness()) > 0.05f; return n; };
+    int moved = 0; for (int k = 0; k < 6; ++k) { panel.press ("random"); now += 0.12; const auto first = bars(); now += 0.12; const auto second = bars(); now += 2.0; const auto last = bars(); check (unlike (last, bars()) == 0, "They stand"); if (unlike (first, second) > 40 && unlike (second, last) > 40) ++moved; } check (moved >= 4, "Randomize: the faders are seen on their way (" + juce::String (moved) + " of 6)"); 
+    // Every preset too, and going back to Triad's colours in Triad Time.
+    moved = 0; for (const char* n : { "preset:Neon", "preset:Ember", "preset:Triad", "preset:Ice", "preset:Triad" }) { panel.press (n); now += 0.12; const auto first = bars(); now += 2.0; if (unlike (first, bars()) > 40) ++moved; } check (moved == 5, "A preset: on their way (" + juce::String (moved) + " of 5)");
+    panel.press ("colour:2"); now += 2.0; bars(); panel.press ("colour:0"); now += 0.1; { const auto first = bars(); now += 2.0; check (unlike (first, bars()) > 40, "Another band's colour: they drive to it"); }
+    { TriadTime t; std::unique_ptr<juce::AudioProcessorEditor> w (t.createEditorIfNeeded()); w->addToDesktop (0); w->setVisible (true); pump (60); std::vector<SettingsPanel*> found; findAll (*w, found); auto& tp = *found[0]; tp.open (SettingsPanel::colours); pump (60); const auto line = [&] { pump (30); return shot (tp).getClippedImage ({ 0, juce::roundToInt (tp.spot ("hex").getY()) + 25, tp.getWidth(), 14 }).createCopy(); }; for (const char* n : { "preset:Neon", "preset:Ember", "same" }) { tp.press (n); now += 0.12; const auto first = line(); now += 2.0; check (unlike (first, line()) > 30, "In Triad Time: " + juce::String (n)); } }
+    panel.press ("page:2"); panel.press ("page:0"); panel.close();
+    triad::ui::applyLook (look, true); Motor::clockForFilms = nullptr; std::cout << "PASS: faders with motors" << std::endl;
+}
 // Names one chooses between: thin letters, the chosen one grows; every name lights up under the mouse; a pen beside a name that is typed; the louder, the brighter.
 inline void names()
 {
@@ -263,5 +292,5 @@ inline void names()
     float last = 0.0f; for (float v = 0.0f; v <= 1.0f; v += 0.05f) { const float light = CrossoverDisplay::soundLight (v); check (light >= last && light >= 0.5f && light <= 1.45f, "The louder, the brighter"); last = light; } check (CrossoverDisplay::soundLight (0.9f) > CrossoverDisplay::soundLight (0.2f) + 0.4f, "...plainly");
     std::cout << "PASS: names that grow, the pen, brighter with loudness" << std::endl;
 }
-inline void run (const juce::File& pictures) { splitAlone (pictures); choices(); rings(); ownColours(); names(); marks(); settings (pictures); shapes (pictures); routed(); signs(); heard(); }
+inline void run (const juce::File& pictures) { splitAlone (pictures); choices(); rings(); ownColours(); motors (pictures); names(); marks(); settings (pictures); shapes (pictures); routed(); signs(); heard(); }
 }

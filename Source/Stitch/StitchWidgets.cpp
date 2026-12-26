@@ -126,6 +126,20 @@ bool typedNumber (const juce::String& text, double& number)
     number = digits.getDoubleValue() * (t.contains ("k") ? 1000.0 : 1.0);
     return true;
 }
+double Motor::seconds (double way) { const double least = fastest * (start + brake) * 0.5; return start + brake + juce::jmax (0.0, way - least) / fastest; }
+double Motor::at() const
+{
+    if (begun < 0.0) return b;
+    const double t = clock() - begun, way = std::abs (b - a), whole = seconds (way), over = juce::jmin (0.012, way * 0.05); if (way <= 0.0 || t >= whole + settle) return b;
+    const double sign = b > a ? 1.0 : -1.0; const auto ease = [] (double x) { x = juce::jlimit (0.0, 1.0, x); return x * x * (3.0 - 2.0 * x); };
+    if (t >= whole) return juce::jlimit (0.0, 1.0, b + sign * over * (1.0 - ease ((t - whole) / settle)));
+    // Faster and faster, at full speed, slower and slower: the area under its speed is the way.
+    const double far_ = way + over, cruise = whole - start - brake, speed = far_ / (0.5 * start + cruise + 0.5 * brake), left = whole - t;
+    const double gone = t < start ? speed * t * t / (2.0 * start) : left > brake ? speed * (0.5 * start + t - start) : far_ - speed * left * left / (2.0 * brake);
+    return juce::jlimit (0.0, 1.0, a + sign * gone);
+}
+double drawnAt (juce::Slider& s) { if (const auto* v = s.getProperties().getVarPointer ("motorAt")) return (double) *v; return s.valueToProportionOfLength (s.getValue()); }
+void drawAt (juce::Slider& s, double place) { if (place < 0.0) { if (! s.getProperties().contains ("motorAt")) return; s.getProperties().remove ("motorAt"); } else s.getProperties().set ("motorAt", place); s.repaint(); }
 void ValueSlider::startTyping()
 {
     auto* parent = getParentComponent();

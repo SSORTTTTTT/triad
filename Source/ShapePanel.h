@@ -420,6 +420,11 @@ private:
     juce::String tasteKey { "lfo" };
     std::unique_ptr<juce::Button> likeButton, dislikeButton, keepButton;
     triad::stitch::ValueSlider angularSlider, softSlider, chaosSlider;
+    // Hard, Mix and Soft: the faders drive there, as a mixing desk's motorised ones; a hand on one stops its motor.
+    std::array<triad::stitch::ValueSlider*, 3> faders() { return { &angularSlider, &softSlider, &chaosSlider }; }
+    std::array<triad::stitch::Motor, 3> motors;
+    void drive();
+    juce::VBlankAttachment frames { this, [this] (double) { drive(); } };
     juce::TextButton hardStyleButton { "HARD" }, mixStyleButton { "MIX" }, softStyleButton { "SOFT" };
     std::vector<triad::mod::Source> sources { triad::mod::Source::infiltrator };
     triad::mod::Source source = triad::mod::Source::infiltrator;

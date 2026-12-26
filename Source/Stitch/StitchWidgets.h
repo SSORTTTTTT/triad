@@ -109,6 +109,27 @@ private:
     TypeBox box;
     bool typing = false;
 };
+// A fader's motor (27 December, Thomas: "slide into place not like teleport into place like a motorized or flying fader"): sent somewhere it is off at once, drives as fast
+// as its motor goes however far it is, brakes, runs over by a hair and settles; at an end it just stands. Places are 0..1 along the fader.
+class Motor
+{
+public:
+    void send (double from, double to) { a = from; b = juce::jlimit (0.0, 1.0, to); begun = clock(); }
+    void stop() { begun = -1.0; }
+    bool isDriving() const { return begun >= 0.0 && clock() - begun < seconds (std::abs (b - a)) + settle; }
+    bool wasSent() const { return begun >= 0.0; }
+    double at() const;
+    static double seconds (double way);                          // until it is there: a sixth of a second for a short way, just under half a second for all of it
+    static constexpr double settle = 0.10;
+    static inline std::function<double()> clockForFilms;
+    static double clock() { return clockForFilms ? clockForFilms() : juce::Time::getMillisecondCounterHiRes() * 0.001; }
+private:
+    static constexpr double fastest = 2.6, start = 0.07, brake = 0.10;   // lengths a second; seconds
+    double a = 0.0, b = 0.0, begun = -1.0;
+};
+// A slider whose picture its motor moves (its value is there at once): where it is drawn, 0..1.
+double drawnAt (juce::Slider&);
+void drawAt (juce::Slider&, double place);                       // below 0: where its value is
 // The number in what was typed ("1.5 k": 1500; a comma counts as a point). False: there is none.
 bool typedNumber (const juce::String&, double& number);
 

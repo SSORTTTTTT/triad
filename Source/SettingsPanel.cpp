@@ -83,7 +83,7 @@ void SettingsPanel::layout()
     float at = x + 136.0f; static const char* const pages[] { "Bands", "Additional colours", "More settings" }; static const char* const what[] { "A colour for each band", "The page and Triad Time", "Everything else" };
     for (int i = forTime && ! forSplit ? 1 : 0; i < numPages; ++i) { const float w = widthOf (pages[i], 15.0f); spots.push_back ({ "page:" + S (i), { at - 8.0f, top + 28.0f, w + 16.0f, 30.0f }, [this, i] { setPage ((Page) i); }, what[i] }); words.push_back ({ pages[i], { at, top + 28.0f, w + 4.0f, 30.0f }, 15.0f, i == page ? 2 : 1, (int) spots.size() - 1, false }); at += w + 30.0f; }
     { const float w = widthOf ("Done", 15.0f); spots.push_back ({ "done", { x + inner - w - 8.0f, top + 28.0f, w + 16.0f, 30.0f }, [this] { close(); }, forSplit ? "Back to Triad Split" : forTime ? "Back to Triad Time" : "Back to Triad" }); words.push_back ({ "Done", { x + inner - w - 4.0f, top + 28.0f, w + 4.0f, 30.0f }, 15.0f, 2, (int) spots.size() - 1, true }); }
-    ruleY = top + 370.0f; hexArea = {}; if (page == more) layoutMore (x, top); else layoutColours (x, top);
+    ruleY = top + 370.0f; hexArea = {}; if (page == more) layoutMore (x, top); else layoutColours (x, top); sendBars();
     die.setVisible (page != more); folderSign->setVisible (page == more && ! forTime); if (hot >= (int) spots.size()) hot = -1;
 }
 void SettingsPanel::layoutColours (float x, float top)
@@ -230,7 +230,7 @@ void SettingsPanel::paint (juce::Graphics& g)
         }
     for (int i = 0; i < (int) bars.size(); ++i)
     {
-        const auto& b = bars[(size_t) i]; const float x = b.line.getX(), y = b.line.getY(), w = b.line.getWidth(), cx = x + w * (float) b.value; g.setColour (ink (0.42f)); g.setFont (stitch::body (12.0f, true)); g.drawText (b.name, R (x, y - 33.0f, 200.0f, 24.0f), juce::Justification::centredLeft, false);
+        const auto& b = bars[(size_t) i]; const float x = b.line.getX(), y = b.line.getY(), w = b.line.getWidth(), cx = x + w * (float) (i < 3 && motors[(size_t) i].wasSent() ? places[(size_t) i] : b.value); g.setColour (ink (0.42f)); g.setFont (stitch::body (12.0f, true)); g.drawText (b.name, R (x, y - 33.0f, 200.0f, 24.0f), juce::Justification::centredLeft, false);
         auto c = b.colours; c.point1 = { x, y }; c.point2 = { x + w, y }; g.setGradientFill (c); if (cx - 15.0f > x + 2.0f) g.fillRoundedRectangle (x, y - 1.5f, cx - 15.0f - x, 3.0f, 1.5f); if (cx + 15.0f < x + w - 2.0f) g.fillRoundedRectangle (cx + 15.0f, y - 1.5f, x + w - cx - 15.0f, 3.0f, 1.5f); stitch::drawFaderCap (g, { cx, y }, 1.0f, held == i ? 1.0f : 0.0f);
     }
     g.setColour (ink (0.09f)); g.fillRect (f.getCentreX() - inner * 0.5f, ruleY, inner, 1.0f);
@@ -324,6 +324,20 @@ void SettingsPanel::typeHex()
     const LookScope scope (owner);
     naming = false;
     typing.open (*this, hexArea.expanded (6.0f, 0.0f).toNearestInt(), chosenColour().toDisplayString (false), lit(), juce::Justification::centredRight, [this] (const S& t) { const auto h = t.retainCharacters ("0123456789abcdefABCDEF"); if (h.length() == 6) { setColour (juce::Colour::fromString ("ff" + h), true); chooseColour (getChosen()); } });
+}
+void SettingsPanel::sendBars()
+{
+    S which; for (const auto& b : bars) which << b.name << "/"; const bool same = which == goalsOf && isShowing(); goalsOf = which;
+    for (size_t i = 0; i < 3 && i < bars.size(); ++i)
+    {
+        const double to = bars[i].value; if (! same || held >= 0) { motors[i].stop(); goals[i] = places[i] = to; continue; }   // (another page, or in the hand)
+        if (std::abs (to - goals[i]) < 1.0e-4) continue; const double from = motors[i].wasSent() ? places[i] : goals[i]; goals[i] = to; places[i] = from; motors[i].send (from, to);
+    }
+}
+void SettingsPanel::drive()
+{
+    bool any = false; for (size_t i = 0; i < 3; ++i) if (motors[i].wasSent()) { any = true; if (motors[i].isDriving()) places[i] = motors[i].at(); else { motors[i].stop(); places[i] = goals[i]; } }
+    if (any && ! bars.empty()) { const float y = bars[0].line.getY(); const auto f = frame(); repaint (f.withTop (y - 18.0f).withBottom (y + 18.0f).getSmallestIntegerContainer()); }
 }
 void SettingsPanel::timerCallback()
 {

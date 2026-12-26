@@ -388,7 +388,7 @@ void TriadLook::drawLinearSlider (juce::Graphics& g, int x, int y, int w, int h,
         // Sound Stitch's fader: a mixing-board cap over a thin line of light.
         const float hover = slider.isMouseOverOrDragging() && slider.isEnabled() ? 1.0f : 0.0f, scale = 0.72f;
         const auto colour = slider.findColour (juce::Slider::trackColourId).withMultipliedAlpha (slider.isEnabled() ? 1.0f : 0.45f);
-        const float value = (float) slider.valueToProportionOfLength (slider.getValue());
+        const float value = (float) triad::stitch::drawnAt (slider);   // (on its way there, when its motor moves it)
         const auto track = r.withSizeKeepingCentre (juce::jmax (10.0f, r.getWidth() - 4.0f), 4.0f);
         stitch::drawFaderLine (g, track, value, colour, hover, scale);
         stitch::drawFaderCap (g, { track.getX() + track.getWidth() * value, track.getCentreY() }, scale, hover);
