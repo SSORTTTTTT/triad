@@ -9,6 +9,25 @@ Delivery (Thomas, 2026-12-26): "every time that there's a new version of an inst
 move all the oldest ones." The newest installers in his Documents/Triad-Mac-Build, all older ones moved (never deleted) into its
 PAST VERSIONS, for every version.
 
+## In work — 0.26.0 ("Triad v26", 26 and 27 December 2026)
+
+Everything from Sound Stitch V15 (merged from `sound-stitch`, 179469a) and Thomas's picks. His words and numbers: Tests/Mock27.h to Mock39.h.
+- **Triad's official logo and icons** ("keep these three as the official logos and icons"): the logo 164 (one white mound becomes three, seven seconds a round,
+  each rising with its band), Bands 1, LFO 140, Matrix 181 (TriadSigns.cpp), always green, blue and purple. Under the mouse Thomas's own figure pops up in the
+  logo's place and the name makes room, as in Sound Stitch's header.
+- **The settings**: one menu of three pages (Bands 103, Additional colours, More settings) in Triad, Triad Time and Triad Split. Waveform view: Short
+  (as in the splitter) or Tall.
+- **Choose an effect** (48) and **the shapes' folders** (52, "Generated" for what the dice's check keeps); the dots beside an LFO's name show what it moves (31).
+- **Signs with their word under them** (Stitch/ChoiceSigns.cpp): Song 294, Audio 293, This band 302, Full sound 306, Every hit 307, After a pause 311, Route to 318,
+  Learn 322, Invert 323, Lock 327, Spectrum 356, Full spectrum 360, Snap 366, 2x 367, 1/2 371, Hard / Mix / Soft 377, Triad Split's Play 379 and Link 382.
+  Spectrum and This band have the band's place and colour (band 3's place for every later one). On the bar under the grid they are as large as the arrows
+  (`barScale`), and stand where Thomas put them. Mute, Solo, + Band, Pre, Post and Live stay words.
+- **Trigger** in the LFO page's side menu: every choice in sight, with its threshold (no menu any more).
+- **Triad Time's drawer** is 247: two sails in the colours of Time and Volume. The two names grow and shrink as they are chosen.
+- **Over points selected**: Cut, Copy, Paste, Duplicate, Delete, Fade in, Fade out; From, To, Length, Points; labels step aside.
+- Every word one can click lights up; names that are typed have a pen, no box; a folder sign where files are loaded; the louder, the brighter (Bands, Filter, EQ, Waveshaper).
+- **Triad Split** has the look of the others, also when it is opened alone.
+
 ## Current testing version — 0.25.0 ("Triad v25", delivered 2026-12-26)
 
 0.25.0 (2026-12-26), from Thomas's three screen recordings of v24 and his drawings on the pictures.
