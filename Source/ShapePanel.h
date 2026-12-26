@@ -248,7 +248,9 @@ public:
     // 0.25.0 (Thomas, Triad Time): the folder, FAVORITES, the search and the pages in the toolbar too, so the browser is
     // only its tiles; `end`: room at the toolbar's right end for the window's own buttons.
     void setOneRow (bool, int end);
-    juce::Rectangle<int> getToolbarEnd() const;            // (in this panel) that room
+    juce::Rectangle<int> getToolbarEnd() const;
+    // Room on the bar for the window's own signs (the LFO page's spectrum), a group of its own between the others.
+    juce::Rectangle<int> placeGuest (int width) { if (width != guestWidth) { guestWidth = width; resized(); } return guestArea; }            // (in this panel) that room
     void setGridInsetRight (int width);                    // room beside the grid for the window's own panel (LFO: ROUTING)
     // The browser's search: the shapes whose names have every word typed (from every folder and USER); "" = the folder.
     void setSearch (const juce::String&);
@@ -366,6 +368,7 @@ private:
     int searchCount() const;
     Layout layout = Layout::strip;
     std::unique_ptr<Browser> browser;
+    int guestWidth = 0; juce::Rectangle<int> guestArea;
     bool oneRow = false;
     int toolbarEnd = 0, gridInsetRight = 0;
     juce::String search;

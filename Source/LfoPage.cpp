@@ -1148,12 +1148,11 @@ void LfoPage::resized()
         routeHolder.setSize (panel.getWidth() - (scrolls ? 7 : 0), juce::jmax (y - cardGap, 1));
         removeLfoButton.setButtonText ("Remove LFO");
         removeLfoButton.setBounds (w - 90, routingTop - 1, 90, 22);
-        const int by = shapes.getBottom() - ShapePanel::browserToolbarHeight + 8;
-        auto widthOf = [] (juce::Button& b) { return juce::roundToInt (juce::GlyphArrangement::getStringWidth (stitch::body (13.0f, true), b.getButtonText())) + 6; };
-        int bx = shapes.getX() + shapes.getSaveButton().getRight() + 6;
-        if (slopeButton.isVisible()) { slopeButton.setBounds (bx, by - 7, widthOf (slopeButton), 30); bx = slopeButton.getRight() + 4; }
-        spectrumButton.setBounds (bx, by, triad::signs::signWidth (spectrumButton) + 2, triad::signs::barHeight);
-        fullSpectrumButton.setBounds (spectrumButton.getRight() + 6, by, triad::signs::signWidth (fullSpectrumButton) + 2, triad::signs::barHeight);
+        // The spectrum's signs, and the slope for an LFO on the band's edges, in an area of their own on the bar.
+        const auto widthOf = [] (juce::Button& b) { return juce::roundToInt (juce::GlyphArrangement::getStringWidth (stitch::body (13.0f, true), b.getButtonText())) + 6; };
+        const int slope = slopeButton.isVisible() ? widthOf (slopeButton) + 12 : 0, one = triad::signs::signWidth (spectrumButton) + 2, full = triad::signs::signWidth (fullSpectrumButton) + 2; auto own = shapes.placeGuest (slope + one + 10 + full).translated (shapes.getX(), shapes.getY());
+        if (slope > 0) slopeButton.setBounds (own.removeFromLeft (slope).withTrimmedRight (12).withHeight (30).translated (0, -7));
+        spectrumButton.setBounds (own.removeFromLeft (one)); own.removeFromLeft (10); fullSpectrumButton.setBounds (own);
         for (auto* b : { &spectrumButton, &fullSpectrumButton }) { triad::signs::setSignBand (*b, TriadProcessor::isExtraChain (band) ? -1 : band); b->setColour (juce::TextButton::buttonOnColourId, bandChooser.colour); }
         drawer.toFront (false); drawer.getButton().toFront (false);
         routingDrawer.toFront (false);

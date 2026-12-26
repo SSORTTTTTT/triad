@@ -2092,41 +2092,25 @@ void ShapePanel::resized()
         // The signs with a word under them as high as they need, the others beside their pictures.
         auto row = toolbar.withTrimmedTop (8).withHeight (triad::signs::barHeight);
         const auto put = [] (juce::Component& c, juce::Rectangle<int> b) { c.setBounds (c.getProperties().contains ("triadSign") ? b : b.withHeight (30).translated (0, -7)); };
-        const auto left = [&row, &put] (juce::Component& c, int w, int gap) { put (c, row.removeFromLeft (w)); row.removeFromLeft (gap); };
-        if (oneRow)
+        // In groups, each in an area of its own, with the same room between any two (0.26.0, Thomas: "the whole taskbar being more evenly spaced").
+        struct Item { juce::Component* c; int w, gap; }; using Group = std::vector<Item>;   // (no component: the window's own signs, `guest`)
+        const auto spread = [&row, &put, this] (const std::vector<Group>& groups, bool toTheEnd)
         {
-            // Everything on one line (0.25.0), in groups with the room left shared between them.
-            row.removeFromLeft (10);
-            row.removeFromRight (toolbarEnd);
-            struct Item { juce::Component* c; int w, gap; };
+            int used = 0; for (const auto& group : groups) for (const auto& i : group) used += i.w + (&i == &group.back() ? 0 : i.gap);
+            const int gaps = juce::jmax (1, (int) groups.size() - (toTheEnd ? 1 : 0)); const float between = juce::jmax (4.0f, (float) (row.getWidth() - used) / (float) gaps); float x = (float) row.getX();
+            for (const auto& group : groups) { for (const auto& i : group) { const auto area = row.withX (juce::roundToInt (x)).withWidth (i.w); if (i.c != nullptr) put (*i.c, area); else guestArea = area; x += (float) (i.w + (&i == &group.back() ? 0 : i.gap)); } x += between; }
+        };
+        const Group length { { &lengthButton, 58, 0 }, { &prevLength, 26, 0 }, { &nextLength, 26, 0 } }, grid { { &gridButton, 72, 8 }, { &snapButton, 38, 8 }, { &saveButton, 34, 0 } }, change { { &clearButton, 30, 6 }, { &doubleButton, 28, 10 }, { &halfButton, 28, 0 } },
+                    move { { &moveLeftButton, 30, 2 }, { &moveRightButton, 30, 4 }, { &reverseButton, 30, 2 }, { &flipButton, 30, 0 } }, back { { &undoButton, 30, 2 }, { &redoButton, 30, 0 } };
+        if (oneRow)   // Everything on one line (0.25.0)
+        {
+            row.removeFromLeft (10); row.removeFromRight (toolbarEnd);
             const int folder = juce::jlimit (70, 150, juce::roundToInt (juce::GlyphArrangement::getStringWidth (stitch::body (13.0f, true), categoryButton.getButtonText())) + 14);
-            const std::vector<std::vector<Item>> groups {
-                { { &categoryButton, folder, 6 }, { &favouritesButton, 88, 2 }, { &searchBox, 104, 0 } },
-                { { &lengthButton, 62, 0 }, { &prevLength, 26, 0 }, { &nextLength, 26, 4 }, { &gridButton, 82, 2 }, { &snapButton, 38, 4 }, { &saveButton, 34, 0 } },
-                { { &clearButton, 30, 4 }, { &doubleButton, 28, 4 }, { &halfButton, 28, 4 }, { &moveLeftButton, 30, 0 }, { &moveRightButton, 30, 4 }, { &reverseButton, 30, 0 }, { &flipButton, 30, 4 }, { &undoButton, 30, 0 }, { &redoButton, 30, 0 } },
-                { { &prevPage, triad::stitch::StepWord::width, 0 }, { &pageLabel, 64, 0 }, { &nextPage, triad::stitch::StepWord::width, 0 } } };
-            int used = 0;
-            for (const auto& group : groups) for (const auto& i : group) used += i.w + i.gap;
-            const int between = juce::jmax (4, (row.getWidth() - used) / (int) groups.size());
-            for (const auto& group : groups) { for (const auto& i : group) left (*i.c, i.w, i.gap); row.removeFromLeft (between); }
+            spread ({ { { &categoryButton, folder, 6 }, { &favouritesButton, 88, 2 }, { &searchBox, 88, 0 } }, length, grid, change, move, back, { { &prevPage, triad::stitch::StepWord::width, 0 }, { &pageLabel, 64, 0 }, { &nextPage, triad::stitch::StepWord::width, 0 } } }, false);
             return;
         }
-        const auto right = [&row, &put] (juce::Component& c, int w, int gap) { put (c, row.removeFromRight (w)); row.removeFromRight (gap); };
-        left (lengthButton, 84, 4);
-        left (prevLength, 30, 3);
-        left (nextLength, 30, 10);
-        left (gridButton, 96, 6);
-        left (snapButton, 38, 8);
-        left (saveButton, 34, 8);
-        right (redoButton, 32, 4);
-        right (undoButton, 32, 10);
-        right (flipButton, 32, 4);
-        right (reverseButton, 32, 10);
-        right (moveRightButton, 32, 4);
-        right (moveLeftButton, 32, 10);
-        right (halfButton, 30, 8);
-        right (doubleButton, 30, 8);
-        right (clearButton, 32, 12);
+        row.removeFromLeft (10); row.removeFromRight (6);
+        if (guestWidth > 0) spread ({ length, grid, { { nullptr, guestWidth, 0 } }, change, move, back }, true); else spread ({ length, grid, change, move, back }, true);
         return;
     }
     auto palette = r.removeFromBottom (30);
