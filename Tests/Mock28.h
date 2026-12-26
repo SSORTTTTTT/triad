@@ -39,7 +39,6 @@ inline juce::ColourGradient lightAt (const Pen& p, C c, d where, d rest, d peak,
 inline void matrix (const Pen& p, int k, d u)
 {
     const C white = p.ink; const auto dot = [&] (P z, d r, C c, d al = 1) { tinted (p, c).dot (z.x, z.y, r, al); }; const auto wide = [&] (int i, d a = 3.6, d b = 1.2) { return a + b * wave (u, 2, i / 3.0); }; const d ys[] { -9.5, 0, 9.5 };
-    const auto run = [&] (int i, d late = 0) { return fr (u * 2 - late * i) * 1.5 - .2; };
     const auto fill = [&] (const juce::Path& o, juce::ColourGradient z) { p.g.setGradientFill (z); p.g.fillPath (o); };
     // 142 in the bands' colours: a quiet line, its band's light through it, a ring that fills
     const auto line = [&] (int i, d at_, d w, C rest, d restAl, d lightW, bool ring_, d r = 3.0, C end = {}) { const auto f = [&, i] (d x) { return (i - 1) * 9.0 * sm ((x + 12) / 22); }; tinted (p, rest).fn (-12, 10, f, w, restAl); tinted (p, band (i)).lit (-12, 10, f, lightW, 1, at_, .2); const d hit = gau (at_ - 1, .18); if (ring_) { tinted (p, end.isTransparent() ? white : end).ring (14, (i - 1) * 9.0, r, 1.5, .75); dot (pt (14, (i - 1) * 9.0), r * .74 + .7 * hit, band (i), .12 + .88 * hit); } return hit; };
@@ -83,12 +82,13 @@ inline void sheet (G& g, bool isLfo, int from, d u)   // the liked ones at the t
 inline void mark164 (G& g, P c, float s, d u, float pixels)
 {
     const d open = sm (cl ((u - .14) / .28)) * (1 - sm (cl ((u - .80) / .17))), tint = sm (cl ((u - .17) / .26)) * (1 - sm (cl ((u - .80) / .14))); const auto X = [&] (d x) { return c.x + (float) x * s; }; const auto Y = [&] (d y) { return c.y + (float) y * s; }; std::vector<std::function<void (G&)>> l;
-    for (int i = 0; i < 3; ++i) l.push_back ([=] (G& q) { const C col = C (0xfff4f4f8).interpolatedWith (band (i), (float) tint); const d h = i == 1 ? 24 : mix (22, 17.5, open), al = i == 1 ? mix (.96, .86, tint) : .86 * sm (cl (open / .22)); if (al < .01) return; q.setGradientFill (juce::ColourGradient (col.withAlpha ((float) al), 0, Y (11 - h), col.withAlpha ((float) (al * mix (.20, .10, tint))), 0, Y (11), false)); q.fillPath (mountain (X ((i - 1) * 9.6 * open), Y (11), (float) mix (10.4, 9.8, open) * s, (float) h * s)); });
+    for (int i = 0; i < 3; ++i) l.push_back ([=] (G& q) { const C col = C (0xfff4f4f8).interpolatedWith (band (i), (float) (i == 1 ? tint : .55 + .45 * tint)); const d h = i == 1 ? 24 : mix (20, 17.5, open), al = i == 1 ? mix (.96, .86, tint) : .86 * std::pow (cl (open), 1.35); if (al < .01) return; q.setGradientFill (juce::ColourGradient (col.withAlpha ((float) al), 0, Y (11 - h), col.withAlpha ((float) (al * mix (.20, .10, tint))), 0, Y (11), false)); q.fillPath (mountain (X ((i - 1) * 9.6 * open), Y (11), (float) mix (10.4, 9.8, open) * s, (float) h * s)); });
     addLights (g, R (52 * s, 52 * s).withCentre (c), pixels, l);
 }
 inline void logoFrame (G& g, d u) { mark164 (g, { 300, 236 }, 8.2f, u, 1); const float w = textWidth ("Triad", stitch::light (34.0f)), a = 300 - (w + 74) * 0.5f; mark164 (g, { a + 28, 518 }, 1.5f, u, 2); say (g, "Triad", a + 74, 522, 34, W (0.95f), J::centredLeft, true); say (g, "164", 34, 32, 16, W (0.45f), J::centred); }
 inline void make (const juce::File& dir, const S& part)
 {
+    if (part.contains ("logo")) gif (dir, "164 Logo, white first", 600, 600, [] (G& g, double u) { logoFrame (g, u); });
     if (part.contains ("gifs")) { gif (dir, "171 to 180 LFO with points", 760, 1330, [] (G& g, double u) { sheet (g, true, 171, u); }); gif (dir, "181 to 190 Matrix", 760, 1330, [] (G& g, double u) { sheet (g, false, 181, u); }); gif (dir, "191 to 200 Matrix", 760, 1330, [] (G& g, double u) { sheet (g, false, 191, u); }); gif (dir, "164 Logo, white first", 600, 600, [] (G& g, double u) { logoFrame (g, u); }); }
     if (part.contains ("check")) { for (double u : { 0.08, 0.3, 0.62 }) still (dir, "check " + S (u, 2), 2280, 1330, [&] (G& g) { g.fillAll (juce::Colours::black); for (int k = 0; k < 3; ++k) { G::ScopedSaveState s (g); g.addTransform (juce::AffineTransform::translation (760.0f * (float) k, 0)); sheet (g, k == 0, k == 0 ? 171 : k == 1 ? 181 : 191, u); } }, 1.0f); still (dir, "check logo", 1500, 300, [&] (G& g) { g.fillAll (juce::Colours::black); for (int i = 0; i < 5; ++i) { G::ScopedSaveState s (g); g.addTransform (juce::AffineTransform::scale (0.5f).translated (300.0f * (float) i, 0)); logoFrame (g, 0.06 + 0.1 * i); } }, 1.0f); }
 }
