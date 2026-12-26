@@ -3,6 +3,7 @@
 #include "PluginCatalog.h"
 #include "UiCommon.h"
 #include "Look.h"
+#include "Stitch/StitchBridge.h"
 
 // Plug-in search (Thomas, 0.14.0: "a little search bar where we can search just the plugin name ... similar ... like at
 // Ableton when you press Command F"). The magnifying glass at the top of the add / replace effect menu (or just typing

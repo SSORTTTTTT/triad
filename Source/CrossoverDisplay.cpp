@@ -13,27 +13,24 @@ CrossoverDisplay::CrossoverDisplay (CrossoverHost& h) : host (h)
 {
     setComponentID ("frequencyDisplay");
     setTitle ("Band crossover display");
-    addButton.setTooltip ("Add a band (up to 10). Tip: double-click the display to split a band right there.");
+    stitch::setHint (addButton, "Another band");
     addButton.onClick = [this] { host.addBand(); refresh(); };
     addAndMakeVisible (addButton);
     preButton.setClickingTogglesState (false);
-    preButton.setTooltip ("PRE: effects on the full sound before it is split into bands (Auto-Tune, a de-esser, a gate...). "
-                          "Click to show or hide its strip.");
+    stitch::setHint (preButton, "Effects before the split");
     preButton.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffd9dcd6));
     preButton.setColour (juce::TextButton::textColourOnId, juce::Colour (0xff111312));
     preButton.onClick = [this] { if (onTogglePre) onTogglePre(); };
     addChildComponent (preButton);
     preButton.setVisible (host.hasChains());
-    postButton.setTooltip ("POST: effects on the whole sound after the bands come back together (a limiter, glue compression, a final EQ...). "
-                           "Click to show or hide its strip.");
+    stitch::setHint (postButton, "Effects after the bands");
     postButton.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffc3cde0));
     postButton.setColour (juce::TextButton::textColourOnId, juce::Colour (0xff111312));
     postButton.onClick = [this] { if (onTogglePost) onTogglePost(); };
     addChildComponent (postButton);
     postButton.setVisible (host.hasChains());
     liveButton.setClickingTogglesState (true);
-    liveButton.setTooltip ("LIVE, for recording through Triad: effects that add latency are passed by, so Triad adds none. "
-                           "Switch it off again for mixing.");
+    stitch::setHint (liveButton, "No delay, for recording");
     liveButton.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffc0392b));
     liveButton.onClick = [this] { host.setLiveMode (liveButton.getToggleState()); };
     addChildComponent (liveButton);
@@ -211,7 +208,9 @@ void CrossoverDisplay::addAllDividerItems (juce::PopupMenu& menu, int idBase)
 }
 void CrossoverDisplay::applyStitchLook()
 {
-    for (auto* b : { &addButton, &preButton, &postButton, &liveButton }) b->setLookAndFeel (&triad::stitch::words());
+    for (auto* b : { &addButton, &preButton, &postButton, &liveButton }) { b->setLookAndFeel (&triad::stitch::words()); stitch::setSurface (*b, stitch::page()); }
+    stitch::setSurface (*this, stitch::display());   // (the hints and what is typed lie on the picture's black)
+    stitch::setSurface (meterTip, stitch::page());
     addButton.setButtonText ("+ Band");
     liveButton.setButtonText ("Live");
     preButton.setColour (juce::TextButton::buttonOnColourId, bandColour (10));
@@ -478,9 +477,9 @@ int CrossoverDisplay::bandAt (float x) const
 }
 void CrossoverDisplay::mouseDown (const juce::MouseEvent& e)
 {
-    // A slope readout: pick the slope from a list.
-    for (int i = 0; i < (int) cuts.size(); ++i)
-        if (slopeReadoutBounds (i).contains (e.position)) { showSlopeMenu (i); return; }
+    // A slope readout: pick the slope from a list, or type it (a right-click); a frequency's tag: type it.
+    if (const int i = slopeReadoutAt (e.position); i >= 0) { if (e.mods.isPopupMenu()) typeSlope (i); else showSlopeMenu (i); return; }
+    if (const int i = frequencyTagAt (e.position); i >= 0 && e.mods.isPopupMenu()) { typeFrequency (i); return; }
     // Right-click a band's area: remove it (or add a band right there).
     if (e.mods.isPopupMenu() && plotBounds().contains (e.position)) { showBandMenu (bandAt (e.position.x), frequencyForX (e.position.x)); return; }
     // An end of a range on the lane: drag it to change where the LFO takes the divider (0.21.0).
@@ -526,10 +525,54 @@ void CrossoverDisplay::mouseExit (const juce::MouseEvent&)
 }
 juce::String CrossoverDisplay::getTooltip()
 {
-    if (laneHover.divider < 0) return {};
-    const auto who = host.sweepDescription (laneHover.divider);
-    return juce::String (laneHover.high ? "The top" : "The bottom") + " of where " + (who.isEmpty() ? juce::String ("its LFO") : who)
-         + " takes divider " + juce::String (laneHover.divider + 1) + ". Drag left or right to change it (the LFO's wave stretches to match).";
+    // The words for what the mouse is on (a hint: SoundStitch/STYLE.md, 304).
+    if (laneHover.divider >= 0)
+    {
+        const auto who = host.sweepDescription (laneHover.divider).upToFirstOccurrenceOf (" of ", false, false);
+        return (who.isEmpty() ? juce::String ("Its LFO") : who) + (laneHover.high ? " takes it up to here" : " takes it down to here");
+    }
+    const auto p = getMouseXYRelative().toFloat();
+    if (slopeReadoutAt (p) >= 0) return "How steep, right-click to type";
+    if (frequencyTagAt (p) >= 0) return "Right-click to type";
+    return plotBounds().contains (p) ? "Double-click for another band" : juce::String();
+}
+juce::Rectangle<float> CrossoverDisplay::frequencyTag (int i) const
+{
+    const auto pills = pillRects();
+    return i >= 0 && i < (int) pills.size() ? juce::Rectangle<float> (70.0f, 22.0f).withCentre (pills[(size_t) i].getCentre()) : juce::Rectangle<float>();
+}
+int CrossoverDisplay::frequencyTagAt (juce::Point<float> p) const { for (int i = 0; i < (int) cuts.size(); ++i) if (frequencyTag (i).contains (p)) return i; return -1; }
+int CrossoverDisplay::slopeReadoutAt (juce::Point<float> p) const { for (int i = 0; i < (int) cuts.size(); ++i) if (slopeReadoutBounds (i).contains (p)) return i; return -1; }
+void CrossoverDisplay::typeFrequency (int i)
+{
+    if (i < 0 || i >= (int) cuts.size()) return;
+    typing.open (*this, frequencyTag (i).toNearestInt(), formatHz (cuts[(size_t) i]), bandColour (i), juce::Justification::centred, [this, i] (const juce::String& text)
+    {
+        if (const float hz = parseHz (text); hz > 0.0f && i < (int) cuts.size()) { setCrossoverValue (i, hz); refresh(); }
+    });
+}
+void CrossoverDisplay::typeSlope (int i)
+{
+    if (i < 0 || i >= (int) cuts.size()) return;
+    typing.open (*this, slopeReadoutBounds (i).expanded (2.0f, 2.0f).toNearestInt(), juce::String (triad::CrossoverFilter::dbPerOctave (host.getCrossoverSlope (i))), bandColour (i), juce::Justification::centred, [this, i] (const juce::String& text)
+    {
+        double db = 0.0;   // (to the nearest there is: every 6 dB)
+        if (triad::stitch::typedNumber (text, db) && i < (int) cuts.size())
+            setSlope (i, juce::jlimit (triad::CrossoverFilter::minOrder, triad::CrossoverFilter::maxOrder, juce::roundToInt (std::abs (db) / 6.0)));
+    });
+}
+juce::String CrossoverDisplay::Tip::getTooltip()
+{
+    if (! CrossoverDisplay::splitterLook()) return "Delay and computer load";
+    static const char* const words[] { "How loud it comes in", "How loud it goes out", "The delay it adds", "How busy the computer is" };
+    return cell() == 2 && owner.latencyList.isNotEmpty() ? juce::String ("Its delay, click for which") : juce::String (words[cell()]);
+}
+void CrossoverDisplay::Tip::mouseUp (const juce::MouseEvent& e)
+{
+    if (! e.mouseWasClicked() || owner.latencyList.isEmpty() || (CrossoverDisplay::splitterLook() && cell() != 2)) return;
+    juce::PopupMenu menu; int id = 1;
+    for (const auto& line : juce::StringArray::fromLines (owner.latencyList)) menu.addItem (id++, line);
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
 }
 juce::Rectangle<float> CrossoverDisplay::laneLabelBounds (const LaneRange& lane) const
 {
@@ -727,10 +770,7 @@ void CrossoverDisplay::setLatency (int latency, double sampleRate, const juce::S
     if (latency != latencySamples || ! juce::exactlyEqual (sampleRate, latencyRate)) repaint();
     latencySamples = latency;
     latencyRate = sampleRate > 0.0 ? sampleRate : 48000.0;
-    const auto name = host.getProductName();
-    meterTip.setTooltip ("Latency: " + getLatencyText() + (latency == 0 ? " - " + name + " adds none, safe to sing or play through."
-                                                                         : " (" + juce::String (latency) + " samples) - the effects' own latency; " + name + " adds none.\n" + breakdown)
-                         + "\nCPU: the share of each audio buffer's time " + name + " needs (" + juce::String (juce::roundToInt (cpuShown * 100.0f)) + "% now).");
+    latencyList = breakdown;
 }
 juce::String CrossoverDisplay::getLatencyText() const
 {
@@ -1440,6 +1480,7 @@ CrossoverDisplay::Handle::Handle (CrossoverDisplay& display, int which) : owner 
     setTitle ("Crossover " + juce::String (which + 1));
     setWantsKeyboardFocus (true);
     setMouseCursor (juce::MouseCursor::LeftRightResizeCursor);
+    stitch::setHint (*this, "Drag to move the split");
 }
 void CrossoverDisplay::Handle::paint (juce::Graphics& g)
 {
@@ -1525,7 +1566,9 @@ bool CrossoverDisplay::Handle::isOverSlopeDot (juce::Point<float> local) const
 }
 void CrossoverDisplay::Handle::mouseMove (const juce::MouseEvent& event)
 {
-    setMouseCursor (isOverSlopeDot (event.position) ? juce::MouseCursor::UpDownResizeCursor : juce::MouseCursor::LeftRightResizeCursor);
+    const bool slope = isOverSlopeDot (event.position);
+    setMouseCursor (slope ? juce::MouseCursor::UpDownResizeCursor : juce::MouseCursor::LeftRightResizeCursor);
+    stitch::setHint (*this, slope ? "Drag: soft or steep" : owner.frequencyTagAt (event.getEventRelativeTo (&owner).position) >= 0 ? "Drag, right-click to type" : "Drag to move the split");
 }
 bool CrossoverDisplay::Handle::hitTest (int x, int y)
 {
@@ -1545,7 +1588,11 @@ bool CrossoverDisplay::Handle::hitTest (int x, int y)
 }
 void CrossoverDisplay::Handle::mouseDown (const juce::MouseEvent& event)
 {
-    if (event.mods.isPopupMenu()) { owner.showCrossoverMenu (index); return; }
+    if (event.mods.isPopupMenu())
+    {
+        if (const int tag = owner.frequencyTagAt (event.getEventRelativeTo (&owner).position); tag >= 0) owner.typeFrequency (tag); else owner.showCrossoverMenu (index);
+        return;
+    }
     if (! event.mods.isLeftButtonDown()) return;
     if (isOverSlopeDot (event.position))
     {

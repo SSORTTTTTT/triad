@@ -2,6 +2,7 @@
 #include "PluginProcessor.h"
 #include "UiCommon.h"
 #include "Look.h"
+#include "Stitch/StitchWidgets.h"
 
 namespace triad::ui
 {
@@ -30,13 +31,13 @@ public:
     void paintOverChildren (juce::Graphics&) override;
     void lookAndFeelChanged() override;   // the pills' colours follow the theme
     std::function<void (int band, int lfo)> onEditLfo;
-    juce::Slider amount;
+    triad::stitch::ValueSlider amount;
 private:
     TriadProcessor& processor;
     int band, route;
     bool showSource;
     juce::Colour colour;
-    Led light { "Route on/off" };
+    Led light { "On or off" };
     juce::TextButton source, invert { "INV" }, destination, remove { "x" };
     juce::TextButton lock { "LOCK" };   // 0.19.0: a band-edge LFO kept inside its band (LFO cards only)
     TriadProcessor::RouteInfo info;

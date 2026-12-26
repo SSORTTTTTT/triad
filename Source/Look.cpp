@@ -41,9 +41,9 @@ juce::Colour litColourOf (juce::Button& b)
 }
 }
 // ---- Icons -----------------------------------------------------------------------------------------
-IconButton::IconButton (Icon i, const juce::String& tip) : Button (tip), icon (i)
+IconButton::IconButton (Icon i, const juce::String& hint, const juce::String& keys) : Button (hint), icon (i)
 {
-    setTooltip (tip);
+    stitch::setHint (*this, hint, keys);
     setMouseCursor (juce::MouseCursor::PointingHandCursor);
 }
 void IconButton::paintButton (juce::Graphics& g, bool over, bool down)
@@ -78,6 +78,7 @@ void IconButton::drawIcon (juce::Graphics& g, Icon icon, juce::Rectangle<float> 
         case Icon::undo: case Icon::redo:
         {
             const bool redo = icon == Icon::redo;
+            if (stitchLook()) { stitch::drawSign (g, b.expanded (w * 0.25f, h * 0.25f), redo, c.getPerceivedBrightness() > 0.8f, c.getFloatAlpha()); return; }   // (his pick 350, wherever the sign stands)
             p.addCentredArc (x + w * 0.5f, y + h * 0.58f, w * 0.36f, h * 0.34f, 0.0f, redo ? -2.2f : 2.2f, redo ? 1.2f : -1.2f, true);
             g.strokePath (p, stroke);
             juce::Path head;
@@ -163,9 +164,9 @@ void IconButton::drawIcon (juce::Graphics& g, Icon icon, juce::Rectangle<float> 
 }
 
 // ---- Light ------------------------------------------------------------------------------------------
-Led::Led (const juce::String& tip) : Button (tip)
+Led::Led (const juce::String& hint) : Button (hint)
 {
-    setTooltip (tip);
+    stitch::setHint (*this, hint);
     setClickingTogglesState (true);
     setMouseCursor (juce::MouseCursor::PointingHandCursor);
 }
@@ -882,12 +883,7 @@ juce::TextLayout tooltipLayout (const juce::String& text, juce::Colour colour)
 {
     juce::AttributedString s;
     s.setJustification (juce::Justification::centredLeft);
-    if (stitchLook() && text.containsChar ('\n'))   // (0.25.0) a name, then what it does
-    {
-        s.append (text.upToFirstOccurrenceOf ("\n", true, false), stitch::body (13.5f, true), colour);
-        s.append (text.fromFirstOccurrenceOf ("\n", false, false), stitch::body (12.0f), quiet (0.68f));
-    }
-    else s.append (text, juce::FontOptions (12.0f, juce::Font::bold), colour);
+    s.append (text, juce::FontOptions (12.0f, juce::Font::bold), colour);
     juce::TextLayout layout;
     layout.createLayoutWithBalancedLineLengths (s, 300.0f);
     return layout;
@@ -897,17 +893,6 @@ juce::Rectangle<int> TriadLook::getTooltipBounds (const juce::String& tipText, j
 {
     const auto layout = tooltipLayout (tipText, textColour);
     const int w = (int) std::ceil (layout.getWidth()) + 22, h = (int) std::ceil (layout.getHeight()) + 14;
-    // (0.25.0) Over the control under the mouse in the window's lower half, under it in the upper: never on the control
-    // itself. (Large ones, a grid or a picture: near the mouse, as before.)
-    if (auto* over = juce::Desktop::getInstance().getMainMouseSource().getComponentUnderMouse())
-        for (auto* window = over->getParentComponent(); window != nullptr; window = window->getParentComponent())
-        {
-            bool holdsIt = false; for (auto* c : window->getChildren()) holdsIt = holdsIt || dynamic_cast<juce::TooltipWindow*> (c) != nullptr;
-            if (! holdsIt || window->getLocalBounds() != parentArea) continue;
-            const auto me = window->getLocalArea (over, over->getLocalBounds());
-            if (me.getHeight() > 100 || me.getWidth() > 420 || ! me.expanded (2).contains (screenPos)) break;
-            return juce::Rectangle<int> (me.getCentreX() - w / 2, me.getCentreY() > parentArea.getCentreY() ? me.getY() - h - 4 : me.getBottom() + 4, w, h).constrainedWithin (parentArea.reduced (4));
-        }
     return juce::Rectangle<int> (screenPos.x > parentArea.getCentreX() ? screenPos.x - (w + 12) : screenPos.x + 24,
                                  screenPos.y > parentArea.getCentreY() ? screenPos.y - (h + 6) : screenPos.y + 6, w, h)
         .constrainedWithin (parentArea);

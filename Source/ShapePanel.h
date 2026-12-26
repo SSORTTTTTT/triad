@@ -5,6 +5,7 @@
 #include "AudioEngine.h"
 #include "SoundPicture.h"
 #include "MovingIcons.h"
+#include "Stitch/StitchWidgets.h"
 
 // Triad's shape editing, shared by the LFO tab and Triad Time: the grid editor, its toolbar (length, grid,
 // snap, 2x, 1/2, flip, undo...), the preset palette (every folder, the USER folder) and the shape generator.
@@ -100,10 +101,11 @@ private:
 //   Add a point: double-click.        Move: drag a point (Alt / Cmd: no snapping).
 //   Delete: double-click a point.     Curve: drag the small dot in the middle of a line.
 //   Select: drag in empty space.      Right-click: flip, copy, paste, grid options.
-class ShapeEditor final : public juce::Component
+class ShapeEditor final : public juce::Component, public juce::TooltipClient
 {
 public:
-    ShapeEditor() { setWantsKeyboardFocus (true); setTitle ("Shape"); }
+    ShapeEditor() { setWantsKeyboardFocus (true); setTitle ("Shape"); if (triad::stitch::enabled()) stitch::setSurface (*this, stitch::display()); }
+    juce::String getTooltip() override;              // the hint: what the mouse can do where it is
     static inline const juce::Component* drawing = nullptr;   // the grid being painted (what is behind it is drawn on its pixels)
     void setHost (ShapeHost*);
     ShapeHost* getHost() const noexcept { return host; }
@@ -264,7 +266,16 @@ public:
     juce::Button& getSaveButton() noexcept { return saveButton; }
     void showUserShapeMenu (const juce::File&);
     std::function<void()> onChange;           // the shape or the length changed
-    juce::String lengthTooltip { "Length: one cycle of the shape (synced to your song's tempo)" };
+    // A value typed over its button (a right-click on it, or on the arrows beside it).
+    void typeLength();
+    void typeGrid();
+    static int lengthFromText (const juce::String&);   // "2 bars", "1/8", "1/8T", "3 bars d", "0.5 Hz", "4" (bars); -1: none
+    juce::TextEditor* getTypingBox() const { return typing.box(); }
+    juce::Button& getLengthButton() noexcept { return lengthButton; }
+    juce::Button& getUndoButton() noexcept { return undoButton; }
+    juce::Button& getRedoButton() noexcept { return redoButton; }
+    juce::Button& getPrevPage() noexcept { return prevPage; }
+    juce::Button& getNextPage() noexcept { return nextPage; }
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     void mouseUp (const juce::MouseEvent&) override;   // on the page number: jump to a page (or, in ALL, to a folder)
     void showPageMenu();
@@ -293,19 +304,20 @@ private:
     ShapeHost* host = nullptr;
     ShapeEditor editor;
     juce::TextButton saveButton { "SAVE" };
-    juce::TextButton lengthButton, gridButton, snapButton { "SNAP" }, doubleButton { "2x" }, halfButton { "1/2" };
+    triad::stitch::TypeButton lengthButton, gridButton;
+    juce::TextButton snapButton { "SNAP" }, doubleButton { "2x" }, halfButton { "1/2" };
+    stitch::TypeBox typing;
     triad::ui::IconButton prevLength { triad::ui::IconButton::Icon::left, "Shorter" },
                           nextLength { triad::ui::IconButton::Icon::right, "Longer" },
-                          clearButton { triad::ui::IconButton::Icon::trash, "Reset to a flat line at 100%" },
-                          reverseButton { triad::ui::IconButton::Icon::reverse, "Reverse (flip horizontally)" },
-                          flipButton { triad::ui::IconButton::Icon::flipVertical, "Flip vertically" },
-                          undoButton { triad::ui::IconButton::Icon::undo, "Undo" },
-                          redoButton { triad::ui::IconButton::Icon::redo, "Redo" };
+                          clearButton { triad::ui::IconButton::Icon::trash, "Start over, a flat line" },
+                          reverseButton { triad::ui::IconButton::Icon::reverse, "Back to front" },
+                          flipButton { triad::ui::IconButton::Icon::flipVertical, "Upside down" };
+    std::unique_ptr<juce::Button> undoOwner { stitch::makeUndo (false) }, redoOwner { stitch::makeUndo (true) };   // his pick 350
+    juce::Button &undoButton { *undoOwner }, &redoButton { *redoOwner };
     std::vector<std::unique_ptr<juce::Button>> presetButtons;
     int paletteCategory = 0, palettePage = 0;
     juce::TextButton categoryButton;
-    triad::ui::IconButton prevPage { triad::ui::IconButton::Icon::left, "Previous page" },
-                          nextPage { triad::ui::IconButton::Icon::right, "Next page" };
+    triad::stitch::StepWord prevPage { -1, "The page before" }, nextPage { 1, "The page after" };   // his pick 372
     juce::Label pageLabel;
     int browserColumns = 5, browserTopInset = 0;
     juce::Rectangle<int> paletteArea;
@@ -325,8 +337,8 @@ private:
     juce::String search;
     int folderBeforeFavourites = 0;
     juce::Colour builtColour;
-    triad::ui::IconButton moveLeftButton { triad::ui::IconButton::Icon::moveLeft, "Move wave or selection left. Shift-click for fine adjustment." },
-                          moveRightButton { triad::ui::IconButton::Icon::moveRight, "Move wave or selection right. Shift-click for fine adjustment." };
+    triad::ui::IconButton moveLeftButton { triad::ui::IconButton::Icon::moveLeft, "Move it left", "Shift: a little" },
+                          moveRightButton { triad::ui::IconButton::Icon::moveRight, "Move it right", "Shift: a little" };
     juce::TextButton favouritesButton;
     juce::TextEditor searchBox;
 };
@@ -370,7 +382,7 @@ private:
     ShapeEditor* target = nullptr;
     juce::String tasteKey { "lfo" };
     std::unique_ptr<juce::Button> likeButton, dislikeButton;
-    juce::Slider angularSlider, softSlider, chaosSlider;
+    triad::stitch::ValueSlider angularSlider, softSlider, chaosSlider;
     juce::TextButton hardStyleButton { "HARD" }, mixStyleButton { "MIX" }, softStyleButton { "SOFT" };
     std::vector<triad::mod::Source> sources { triad::mod::Source::infiltrator };
     triad::mod::Source source = triad::mod::Source::infiltrator;
@@ -394,7 +406,7 @@ public:
     juce::Button& getButton() noexcept { return button; }
     enum class Icon { dice, routing, mix };   // mix (0.25.0): Triad Time's Time, Volume, Smooth, Attack and Release
     std::function<void()> onOpen;           // (one drawer at a time: the window closes the other)
-    void setIcon (Icon i, const juce::String& tooltip) { icon = i; button.setTooltip (tooltip); button.repaint(); }
+    void setIcon (Icon i, const juce::String& hint) { icon = i; stitch::setHint (button, hint); button.repaint(); }
     Icon getIcon() const noexcept { return icon; }
     void setOpenArea (juce::Rectangle<int>);   // where it sits when open, in its parent
     void setOpen (bool open, bool animate = true);
@@ -415,7 +427,7 @@ private:
     class Toggle final : public triad::moving::DiceButton
     {
     public:
-        explicit Toggle (GenerateDrawer& d) : DiceButton ("Generate"), drawer (d) { setTooltip ("Generate\nDraws a new shape for you, in the style you set."); }
+        explicit Toggle (GenerateDrawer& d) : DiceButton ("Generate"), drawer (d) { stitch::setHint (*this, "Draw a shape for me"); }
         void paintButton (juce::Graphics&, bool over, bool down) override;
     protected:
         double period() const override;

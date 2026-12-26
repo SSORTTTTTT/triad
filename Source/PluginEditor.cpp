@@ -1,6 +1,7 @@
 #include "PluginEditor.h"
 #include "TriadTime.h"
 #include "Stitch/StitchFx.h"
+#include <map>
 
 using namespace triad::ui;
 
@@ -79,8 +80,6 @@ std::unique_ptr<CrossoverHost> makeCrossoverHost (TriadProcessor& p) { return st
 NamePrompt::NamePrompt()
 {
     setInterceptsMouseClicks (true, true);
-    text.setFont (juce::FontOptions (15.0f));
-    text.setJustification (juce::Justification::centredLeft);
     text.onReturnKey = [this] { finish (true); };
     text.onEscapeKey = [this] { finish (false); };
     addAndMakeVisible (text);
@@ -88,6 +87,7 @@ NamePrompt::NamePrompt()
     cancelButton.onClick = [this] { finish (false); };
     addAndMakeVisible (saveButton);
     addAndMakeVisible (cancelButton);
+    stitch::setHint (saveButton, "Keep it"); stitch::setHint (cancelButton, "Leave it");
 }
 void NamePrompt::show (const juce::String& t, const juce::String& initial, std::function<void (const juce::String&)> onSave)
 {
@@ -108,35 +108,30 @@ void NamePrompt::finish (bool save)
 }
 void NamePrompt::paint (juce::Graphics& g)
 {
-    // In the menus' look (0.16.0): the title in the accent colour, a dark field, SAVE filled.
+    // As Sound Stitch's questions (0.25.0): the menus' box, the title in light type, the name typed with no field round it.
     g.fillAll (juce::Colours::black.withAlpha (0.55f));
-    const auto m = triad::ui::menuColours();
-    const auto box = getLocalBounds().withSizeKeepingCentre (400, 154).toFloat();
-    g.setColour (m.back); g.fillRoundedRectangle (box, 12.0f);
-    g.setColour (m.edge); g.drawRoundedRectangle (box.reduced (0.5f), 12.0f, 1.0f);
-    g.setColour (m.header);
-    g.setFont (juce::FontOptions (10.5f, juce::Font::bold).withKerningFactor (0.06f));
-    g.drawText (title.toUpperCase(), box.reduced (20.0f, 16.0f).removeFromTop (18.0f), juce::Justification::centredLeft);
+    const auto box = getLocalBounds().withSizeKeepingCentre (400, 150).toFloat();
+    g.setColour (stitch::menuBack()); g.fillRoundedRectangle (box, 14.0f);
+    g.setColour (triad::stitch::quiet (0.95f)); g.setFont (stitch::light (19.0f));
+    g.drawText (title, box.reduced (22.0f, 16.0f).removeFromTop (26.0f), juce::Justification::centredLeft, false);
 }
 void NamePrompt::resized()
 {
-    auto box = getLocalBounds().withSizeKeepingCentre (400, 154).reduced (20, 16);
-    box.removeFromTop (28);
-    text.setBounds (box.removeFromTop (36));
-    box.removeFromTop (16);
-    auto buttons = box.removeFromTop (32);
-    saveButton.setBounds (buttons.removeFromRight (92));
-    buttons.removeFromRight (10);
-    cancelButton.setBounds (buttons.removeFromRight (92));
+    auto box = getLocalBounds().withSizeKeepingCentre (400, 150).reduced (22, 16);
+    box.removeFromTop (38);
+    text.setBounds (box.removeFromTop (28).withTrimmedLeft (-2));
+    box.removeFromTop (18);
+    auto buttons = box.removeFromTop (30);
+    saveButton.setBounds (buttons.removeFromRight (56));
+    buttons.removeFromRight (8);
+    cancelButton.setBounds (buttons.removeFromRight (64));
 }
 void NamePrompt::lookAndFeelChanged()
 {
-    const auto m = triad::ui::menuColours();
-    saveButton.setColour (juce::TextButton::buttonColourId, m.chosen);
-    saveButton.setColour (juce::TextButton::textColourOffId, m.chosenInk);
-    text.setColour (juce::TextEditor::focusedOutlineColourId, m.chosen);
-    text.setFont (juce::FontOptions (15.0f, juce::Font::bold));
-    text.setIndents (10, 0);
+    stitch::setSurface (*this, stitch::menuBack());
+    for (auto* b : { &saveButton, &cancelButton }) { b->setLookAndFeel (&triad::stitch::words()); b->setColour (juce::TextButton::buttonOnColourId, stitch::accent()); }
+    saveButton.setToggleState (true, juce::dontSendNotification);   // (the one Return presses: lit)
+    stitch::typeLook (text, stitch::accent(), juce::Justification::centredLeft);
 }
 
 // ---- Header buttons ---------------------------------------------------------------------------------
@@ -183,14 +178,18 @@ TriadEditor::TriadEditor (TriadProcessor& p)
         tabButtons[(size_t) i]->onClick = [this, i] { setTab ((Tab) i); };
         content.addAndMakeVisible (*tabButtons[(size_t) i]);
     }
-    tabButtons[0]->setTooltip ("Bands: crossovers, effects, mixes and volumes");
-    tabButtons[1]->setTooltip ("LFO: draw how each mix knob moves over time");
-    tabButtons[2]->setTooltip ("Matrix: which LFO moves which knob, and how much");
+    stitch::setHint (*tabButtons[0], "Split it, add effects");
+    stitch::setHint (*tabButtons[1], "Draw how knobs move");
+    stitch::setHint (*tabButtons[2], "Which LFO moves what");
     presetButton.onClick = [this] { showPresetMenu(); };
     content.addChildComponent (presetButton);
     presetBar = stitch::makePresetBar ([this] (int step) { stepPreset (step); }, [this] { showPresetMenu(); });
     presetBar->setTitle ("Presets");
     content.addAndMakeVisible (*presetBar);
+    stitch::setHint (*presetBar, "All presets");
+    presetMenu = stitch::makePresetMenu (*presetBar, [this] (int id) { presetPicked (id); });
+    stitch::setHint (undoButton, "Undo");
+    stitch::setHint (redoButton, "Redo");
     saveButton.onClick = [this]
     {
         const auto current = processor.getPresetName();
@@ -232,6 +231,8 @@ TriadEditor::TriadEditor (TriadProcessor& p)
     view.onChange = [this] { lfoPage.repaint(); };
     content.addChildComponent (view);
     content.addChildComponent (pluginSearch);
+    content.addChildComponent (*presetMenu);
+    hints = stitch::makeHints (content);   // (the last: over everything)
     catalog->addChangeListener (this);
     rebuildStrips();
     setTab (Tab::bands);
@@ -286,12 +287,12 @@ void TriadEditor::layoutContent()
 {
     int x = 150;
     for (auto* t : tabButtons) { t->setBounds (x, 12, 70, 30); x += 74; }
-    presetBar->setBounds (logicalWidth / 2 + 40, 9, 230, 38);
+    presetBar->setBounds (logicalWidth / 2 + 54, 3, 288, 50);   // as wide as in Sound Stitch
     presetButton.setBounds (presetBar->getBounds());
     gearButton.setBounds (logicalWidth - margin - 26, 14, 26, 26);
     saveButton.setBounds (gearButton.getX() - 36, 14, 26, 26);
-    redoButton.setBounds (presetBar->getX() - 44, 14, 26, 26);
-    undoButton.setBounds (redoButton.getX() - 34, 14, 26, 26);
+    redoButton.setBounds (presetBar->getX() - 46, 11, 34, 32);
+    undoButton.setBounds (redoButton.getX() - 38, 11, 34, 32);
     const auto page = juce::Rectangle<int> (margin, headerHeight + 8, logicalWidth - 2 * margin, logicalHeight - headerHeight - 8 - 30);
     bandsPage.setBounds (page);
     lfoPage.setBounds (page);
@@ -305,6 +306,8 @@ void TriadEditor::layoutContent()
     themePanel.setBounds (0, 0, logicalWidth, logicalHeight);
     view.setBounds (0, 0, logicalWidth, logicalHeight);
     pluginSearch.setBounds (0, 0, logicalWidth, logicalHeight);
+    presetMenu->setBounds (0, headerHeight, logicalWidth, logicalHeight - headerHeight);
+    hints->setBounds (0, 0, logicalWidth, logicalHeight);
     layoutStrips();
 }
 void TriadEditor::setTab (Tab t)
@@ -397,12 +400,11 @@ void TriadEditor::timerCallback()
 {
     if (processor.getBandCount() != builtCount) rebuildStrips();
     {
-        // The latency meter's tooltip: each band's latency and the effects in it, and all of them added up.
-        // Bands play side by side, so the slowest band sets Triad's delay (the others wait for it).
+        // What a click on the latency lists: each band's and the effects in it. Bands play side by side, so the slowest one
+        // sets Triad's delay (the others wait for it).
         juce::StringArray lines;
         const double sr = juce::jmax (1.0, processor.getSampleRateForDisplay());
         auto ms = [sr] (int samples) { return triad::ui::formatMs (1000.0 * samples / sr); };
-        int all = 0;
         for (int b = -1; b <= builtCount; ++b)
         {
             const int index = b < 0 ? TriadProcessor::preBand : b == builtCount ? TriadProcessor::postBand : b;
@@ -410,15 +412,9 @@ void TriadEditor::timerCallback()
             int chain = 0;
             for (int s = 0; s < processor.getSlotCount (index); ++s)
                 if (const auto info = processor.getSlotInfo (index, s); info.latency > 0) { effects.add (info.name + " " + ms (info.latency)); chain += info.latency; }
-            all += chain;
             if (chain > 0)
-                lines.add ((TriadProcessor::isExtraChain (index) ? TriadProcessor::chainName (index) + " (adds to every band)" : "Band " + juce::String (b + 1)) + ": " + ms (chain)
-                           + " (" + effects.joinIntoString (" + ") + ")");
+                lines.add ((TriadProcessor::isExtraChain (index) ? juce::String (b < 0 ? "Pre" : "Post") : "Band " + juce::String (b + 1)) + "  " + ms (chain) + "  (" + effects.joinIntoString (", ") + ")");
         }
-        if (! lines.isEmpty())
-            lines.add ("All effects added up: " + ms (all) + ". Bands play side by side, so the slowest band sets the delay you hear"
-                       + (processor.getPreLatencySamples() + processor.getPostLatencySamples() > 0 ? juce::String (", plus PRE before them and POST after.")
-                                                                                                    : juce::String (".")));
         frequencyDisplay.setLatency (processor.getLatencySamples(), sr, lines.joinIntoString ("\n"));
     }
     if (tab == Tab::bands)
@@ -438,19 +434,12 @@ void TriadEditor::timerCallback()
     {
         shownPreset = name;
         presetScan = 0;
-        const auto files = filesIn (TriadSettings::presetFolder(), "*.triadpreset");
-        int index = 0;
-        for (int i = 0; i < files.size(); ++i) if (files[i].getFileNameWithoutExtension() == name) index = i + 1;
-        stitch::setPresetBar (*presetBar, name, files.size() + 1, index);   // Init first, then the folder's presets
+        stitch::setPresetBar (*presetBar, name, presetIndex());   // Init first, then the presets in the menu's order
+        if (stitch::isPresetMenuOpen (*presetMenu)) stitch::setPresetMenuCurrent (*presetMenu, name == "Init" ? juce::String() : name);
     }
     {
-        const int back = processor.getUndoSteps(), forward = processor.getRedoSteps();
         undoButton.setEnabled (processor.canUndo());
         redoButton.setEnabled (processor.canRedo());
-        undoButton.setTooltip (back > 0 ? "Undo the last change (" + juce::String (back) + " step" + (back == 1 ? "" : "s") + " back)"
-                                        : juce::String ("Undo: nothing to undo yet"));
-        redoButton.setTooltip (forward > 0 ? "Redo (" + juce::String (forward) + " step" + (forward == 1 ? "" : "s") + " forward)"
-                                           : juce::String ("Redo: nothing to redo"));
     }
     juce::String text;
     for (int b = -1; b <= builtCount && text.isEmpty(); ++b)
@@ -812,7 +801,8 @@ bool TriadEditor::savePreset (const juce::String& name)
     const auto folder = TriadSettings::presetFolder();
     folder.createDirectory();
     processor.setPresetName (name);
-    const bool ok = processor.createPresetXml()->writeTo (folder.getChildFile (name + ".triadpreset"));
+    lastPreset = folder.getChildFile (name + ".triadpreset");
+    const bool ok = processor.createPresetXml()->writeTo (lastPreset);
     processor.setStatus (ok ? "Saved preset " + name : "Could not save the preset in " + folder.getFullPathName());
     return ok;
 }
@@ -839,6 +829,7 @@ bool TriadEditor::loadPreset (const juce::File& file)
     if (xml == nullptr || ! xml->hasTagName ("TriadState")) { processor.setStatus ("This is not a Triad preset."); return false; }
     xml->setAttribute ("preset", file.getFileNameWithoutExtension());
     processor.loadPresetXml (*xml);
+    lastPreset = file; shownPreset.clear();
     rebuildStrips();
     return true;
 }
@@ -860,45 +851,85 @@ bool TriadEditor::loadChain (int band, const juce::File& file)
     processor.setStatus (error.isEmpty() ? "Loaded chain " + file.getFileNameWithoutExtension() + " into band " + juce::String (band + 1) : error);
     return error.isEmpty();
 }
+// The menu (his pick 300): the folders inside the presets folder, each with its presets, then one's own.
+juce::Array<juce::File> TriadEditor::presetFiles() const
+{
+    const auto root = TriadSettings::presetFolder();
+    juce::Array<juce::File> all;
+    auto folders = root.findChildFiles (juce::File::findDirectories, false);
+    folders.sort();
+    for (const auto& f : folders) all.addArray (filesIn (f, "*.triadpreset"));
+    all.addArray (filesIn (root, "*.triadpreset"));
+    return all;
+}
+namespace
+{
+// The built-in effects in a preset, for its icons: read once for as long as the file stays as it is.
+std::vector<juce::String> effectsIn (const juce::File& file)
+{
+    struct Read { juce::int64 when = 0; std::vector<juce::String> effects; };
+    static std::map<juce::String, Read> known;
+    auto& r = known[file.getFullPathName()];
+    const auto when = file.getLastModificationTime().toMilliseconds();
+    if (r.when == when) return r.effects;
+    r = { when, {} };
+    if (const auto xml = juce::XmlDocument::parse (file))
+        for (auto* band : xml->getChildIterator())
+            for (auto* slot : band->getChildWithTagNameIterator ("Slot"))
+                if (auto* d = slot->getChildByName ("PLUGIN"))
+                    if (const auto type = StitchFx::typeOf (d->getStringAttribute ("file")); type.isNotEmpty() && std::find (r.effects.begin(), r.effects.end(), type) == r.effects.end()) r.effects.push_back (type);
+    return r.effects;
+}
+}
+std::vector<stitch::PresetFolder> TriadEditor::presetFolders()
+{
+    const auto root = TriadSettings::presetFolder();
+    const auto files = presetFiles();
+    std::vector<stitch::PresetFolder> list;
+    stitch::PresetFolder mine; mine.name = "Mine";
+    for (int i = 0; i < files.size(); ++i)
+    {
+        const auto folder = files[i].getParentDirectory();
+        auto* to = &mine;
+        if (folder != root)
+        {
+            if (list.empty() || list.back().name != folder.getFileName()) list.push_back ({ folder.getFileName(), {} });
+            to = &list.back();
+        }
+        to->items.push_back ({ files[i].getFileNameWithoutExtension(), effectsIn (files[i]), 1000 + i });
+    }
+    list.push_back (std::move (mine));
+    return list;
+}
 void TriadEditor::showPresetMenu()
 {
-    enum { saveId = 1, saveAsId, folderId, initId, firstPreset = 100 };
-    const auto files = filesIn (TriadSettings::presetFolder(), "*.triadpreset");
-    const auto current = processor.getPresetName();
-    juce::PopupMenu menu;
-    menu.addSectionHeader ("TRIAD PRESETS");
-    if (current.isNotEmpty() && current != "Init") menu.addItem (saveId, "Save \"" + current + "\"");
-    menu.addItem (saveAsId, "Save as new preset...");
-    menu.addItem (initId, "Initialize (an empty Triad)");
-    menu.addSeparator();
-    for (int i = 0; i < files.size(); ++i) menu.addItem (firstPreset + i, files[i].getFileNameWithoutExtension(), true, files[i].getFileNameWithoutExtension() == current);
-    if (files.isEmpty()) menu.addItem (-1, "No presets saved yet", false);
-    menu.addSeparator();
-    menu.addItem (folderId, "Show presets folder");
-    juce::Component::SafePointer<TriadEditor> safe (this);
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (presetBar.get()), [safe, files, current] (int choice)
-    {
-        if (safe == nullptr || choice == 0) return;
-        auto& self = *safe;
-        if (choice == saveId) self.savePreset (current);
-        else if (choice == saveAsId)
-            self.prompt.show ("Save Triad preset", current.isNotEmpty() ? current : "My preset",
-                              [safe] (const juce::String& name) { if (safe != nullptr) safe->savePreset (name); });
-        else if (choice == folderId) { TriadSettings::presetFolder().createDirectory(); TriadSettings::presetFolder().revealToUser(); }
-        else if (choice == initId) { self.processor.initialize(); self.rebuildStrips(); }
-        else if (choice >= firstPreset && choice - firstPreset < files.size()) self.loadPreset (files[choice - firstPreset]);
-    });
+    if (stitch::isPresetMenuOpen (*presetMenu)) { stitch::closePresetMenu (*presetMenu); return; }
+    const auto name = processor.getPresetName();
+    stitch::openPresetMenu (*presetMenu, presetFolders(), name == "Init" ? juce::String() : name);
+}
+void TriadEditor::presetPicked (int id)
+{
+    const auto files = presetFiles();
+    if (id == 1 || id == 3) { processor.initialize(); rebuildStrips(); }
+    else if (id == 2) { TriadSettings::presetFolder().createDirectory(); TriadSettings::presetFolder().revealToUser(); }
+    else if (id >= 1000 && id - 1000 < files.size()) loadPreset (files[id - 1000]);
+    timerCallback();
+}
+int TriadEditor::presetIndex() const
+{
+    const auto files = presetFiles(); const auto name = processor.getPresetName(); int index = 0;
+    for (int i = 0; i < files.size(); ++i) if (files[i].getFileNameWithoutExtension() == name && (index == 0 || files[i] == lastPreset)) index = i + 1;
+    return index;
 }
 void TriadEditor::stepPreset (int step)
 {
-    // Init, then the folder's presets in order; the chevrons step through them and round.
-    const auto files = filesIn (TriadSettings::presetFolder(), "*.triadpreset");
-    const auto current = processor.getPresetName();
-    int index = 0;
-    for (int i = 0; i < files.size(); ++i) if (files[i].getFileNameWithoutExtension() == current) index = i + 1;
+    // Init, then every preset in the menu's order; Prev and Next step through them and round.
+    const auto files = presetFiles();
+    const int index = presetIndex();
     const int count = files.size() + 1, next = ((index + step) % count + count) % count;
     if (next == 0) { processor.initialize(); rebuildStrips(); }
     else loadPreset (files[next - 1]);
+    timerCallback();
 }
 void TriadEditor::showChainMenu (int band, juce::Component& target, bool atMouse)
 {

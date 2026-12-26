@@ -20,8 +20,9 @@ public:
             stitch::styleFader (*f, style);
             addAndMakeVisible (*f);
         }
-        grid->setTooltip ("How sharp the grid's lines are (double-click: as made)");
-        sound->setTooltip ("How bright the waveform or the spectrum behind the grid is (double-click: as made)");
+        stitch::setSurface (*this, juce::Colour (0xff141414));
+        for (auto* f : { grid.get(), sound.get() }) stitch::setSurface (*f, juce::Colour (0xff141414));
+        stitch::setHint (*grid, "How sharp the lines are"); stitch::setHint (*sound, "How bright the sound is");
         grid->onValueChange = [this] { settings->setGridStrength ((float) grid->getValue() * 0.01f); follow(); };
         sound->onValueChange = [this] { settings->setSoundStrength ((float) sound->getValue() * 0.01f); follow(); };
         setVisible (false);
@@ -83,7 +84,7 @@ public:
             }
         }
     }
-    void mouseMove (const juce::MouseEvent& e) override { const int h = hit (e.getPosition()); if (h != hover) { hover = h; repaint(); } setMouseCursor (h >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor); }
+    void mouseMove (const juce::MouseEvent& e) override { const int h = hit (e.getPosition()); if (h != hover) { hover = h; repaint(); stitch::setHint (*this, h < 0 ? "" : h < 100 ? "Colour of Time" : "Colour of Volume"); } setMouseCursor (h >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor); }
     void mouseDown (const juce::MouseEvent& e) override
     {
         if (! box().contains (e.getPosition())) { setVisible (false); return; }

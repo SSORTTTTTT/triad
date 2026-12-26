@@ -155,9 +155,6 @@ Panel::Panel()
 {
     setInterceptsMouseClicks (true, true);
     setWantsKeyboardFocus (false);
-    box.setFont (juce::FontOptions (16.0f));
-    box.setIndents (34, 0);
-    box.setJustification (juce::Justification::centredLeft);
     box.setTextToShowWhenEmpty ("Search plug-ins by name or maker", dimTextColour);
     box.setSelectAllWhenFocused (false);
     box.onTextChange = [this] { update(); };
@@ -173,9 +170,10 @@ Panel::Panel()
     addAndMakeVisible (rows);
     closeButton.onClick = [this] { close(); };
     addAndMakeVisible (closeButton);
+    ::stitch::setHint (closeButton, "Close", "Esc");
     favouritesButton.setButtonText (u8 ("\xe2\x99\xa5 FAVORITES"));
     favouritesButton.setClickingTogglesState (true);
-    favouritesButton.setTooltip ("Show only your favourites (the hearts)");
+    ::stitch::setHint (favouritesButton, "Only your favorites");
     favouritesButton.setColour (juce::TextButton::buttonOnColourId, heartColour.withAlpha (0.55f));
     favouritesButton.onClick = [this] { update(); box.grabKeyboardFocus(); };
     addAndMakeVisible (favouritesButton);
@@ -193,6 +191,9 @@ void Panel::open (std::shared_ptr<std::vector<EffectEntry>> entries, const juce:
     markFavourite = std::move (setFavourite);
     favouritesButton.setToggleState (false, juce::dontSendNotification);
     if (auto* parent = getParentComponent()) setBounds (parent->getLocalBounds());
+    ::stitch::setSurface (*this, panel);
+    ::stitch::typeLook (box, accent, juce::Justification::centredLeft, panel);   // (the hints' letters, no field)
+    box.setIndents (34, 0);
     box.setTextToShowWhenEmpty ("Search plug-ins by name or maker", dimTextColour);
     box.setText (initialText, false);
     box.moveCaretToEnd();

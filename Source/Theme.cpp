@@ -1,5 +1,6 @@
 #include "Theme.h"
 #include "Look.h"
+#include "Stitch/StitchWidgets.h"
 
 namespace triad::ui
 {
@@ -409,7 +410,7 @@ bool handleThemeChoice (int choice, int firstId, const std::function<void()>& op
 // RANDOM COLOURWAY: a dice and the words.
 struct ThemePanel::RandomButton final : public juce::Button
 {
-    RandomButton() : Button ("Random colourway") { setTooltip ("A random colour scheme: clear of the band colours, readable. Roll again, change any colour, or SAVE AS to keep it"); }
+    RandomButton() : Button ("Random colourway") { ::stitch::setHint (*this, "New colours by chance"); }
     void paintButton (juce::Graphics& g, bool over, bool down) override
     {
         const auto r = getLocalBounds().toFloat().reduced (0.5f);
@@ -431,7 +432,7 @@ struct ThemePanel::StartFrom final : public juce::Button
 {
     StartFrom() : Button ("Start from")
     {
-        setTooltip ("Start from a ready-made or saved theme");
+        ::stitch::setHint (*this, "Start from another theme");
         setMouseCursor (juce::MouseCursor::PointingHandCursor);
     }
     void paintButton (juce::Graphics& g, bool over, bool down) override
@@ -490,7 +491,7 @@ struct ThemePanel::Picker final : public juce::Component, public juce::ChangeBro
             s.getProperties().set ("triadLabel", names[i]);
             s.getProperties().set ("triadUnit", "raw");
             s.setColour (juce::Slider::rotarySliderFillColourId, juce::Colour (tints[i]));
-            s.setTooltip (juce::String (names[i]).toLowerCase() + " (0-255): drag left or right");
+            ::stitch::setHint (s, "Drag, or right-click to type");
             s.onValueChange = [this] { if (! updating) fromChannels(); };
             addAndMakeVisible (s);
         }
@@ -581,7 +582,7 @@ struct ThemePanel::Picker final : public juce::Component, public juce::ChangeBro
         sendChangeMessage();
     }
     void mouseUp (const juce::MouseEvent&) override { dragging = 0; }
-    std::array<juce::Slider, 3> channels;
+    std::array<triad::stitch::ValueSlider, 3> channels;
 private:
     void showChannels()
     {
@@ -623,14 +624,9 @@ struct ThemePanel::Row final : public juce::Component
     Row (ThemePanel& p, int r) : owner (p), role (r)
     {
         hex.setInputRestrictions (7, "#0123456789abcdefABCDEF");
-        hex.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 12.5f, juce::Font::bold));
-        hex.setIndents (8, 0);
-        hex.setJustification (juce::Justification::centredLeft);
-        hex.setTooltip ("The colour as a hex code (#RRGGBB): type one and press Return");
         hex.onReturnKey = [this] { typed(); };
         hex.onFocusLost = [this] { typed(); };
         addAndMakeVisible (hex);
-        reset.setTooltip ("Back to Triad's own colour for this");
         reset.onClick = [this] { owner.setRoleColour (role, defaultTheme()[role]); };
         addAndMakeVisible (reset);
         setMouseCursor (juce::MouseCursor::PointingHandCursor);
@@ -647,7 +643,9 @@ struct ThemePanel::Row final : public juce::Component
         colour = c;
         chosen = isChosen;
         if (! hex.hasKeyboardFocus (true)) hex.setText ("#" + c.toDisplayString (false), false);
-        hex.setColour (juce::TextEditor::outlineColourId, isChosen ? menuColours().chosenInk.withAlpha (0.6f) : currentPalette.fieldOutline);
+        const auto m = menuColours();   // (typed in the hints' letters, on the row's own colour)
+        ::stitch::typeLook (hex, isChosen ? m.chosenInk : m.chosen, juce::Justification::centredLeft, isChosen ? m.chosen : m.back);
+        hex.applyColourToAllText (isChosen ? m.chosenInk : textColour);
         repaint();
     }
     void paint (juce::Graphics& g) override
@@ -682,7 +680,7 @@ struct ThemePanel::Row final : public juce::Component
     juce::Colour colour;
     bool chosen = false;
     juce::TextEditor hex;
-    IconButton reset { IconButton::Icon::undo, "Back to Triad's own colour for this" };
+    IconButton reset { IconButton::Icon::undo, "Back to Triad's own" };
 };
 ThemePanel::ThemePanel()
 {
@@ -700,12 +698,10 @@ ThemePanel::ThemePanel()
     startFrom->onClick = [this] { showStartFromMenu(); };
     addAndMakeVisible (*startFrom);
     saveName.setTextToShowWhenEmpty ("Name", dimTextColour);
-    saveName.setFont (juce::FontOptions (13.0f, juce::Font::bold));
-    saveName.setIndents (10, 0);
-    saveName.setJustification (juce::Justification::centredLeft);
+    ::stitch::typeLook (saveName, menuColours().chosen, juce::Justification::centredLeft, menuColours().back);
     saveName.onReturnKey = [this] { saveButton.triggerClick(); };
     addAndMakeVisible (saveName);
-    saveButton.setTooltip ("Keep these colours as a theme of your own (in Music/Triad/Themes; every Triad lists it)");
+    ::stitch::setHint (saveButton, "Keep these colours");
     saveButton.onClick = [this]
     {
         const auto name = juce::File::createLegalFileName (saveName.getText().trim());
@@ -718,13 +714,13 @@ ThemePanel::ThemePanel()
         problems.setText ("Saved as \"" + name + "\" (gear menu > Theme > My themes)", juce::dontSendNotification);
     };
     addAndMakeVisible (saveButton);
-    fixButton.setTooltip ("Pick text, line and accent colours that can be read on these backgrounds");
+    ::stitch::setHint (fixButton, "Easier to read");
     fixButton.onClick = [this] { auto t = makeReadable (edited); t.name = "Custom"; note = {}; edit (t, false); };
     addAndMakeVisible (fixButton);
-    doneButton.setTooltip ("Keep this theme: every Triad, Triad Time and Triad Split uses it from now on");
+    ::stitch::setHint (doneButton, "Use it everywhere");
     doneButton.onClick = [this] { close(); };
     addAndMakeVisible (doneButton);
-    cancelButton.setTooltip ("Back to the theme you had when you opened this");
+    ::stitch::setHint (cancelButton, "As it was before");
     cancelButton.onClick = [this] { cancel(); };
     addAndMakeVisible (cancelButton);
     randomButton = std::make_unique<RandomButton>();

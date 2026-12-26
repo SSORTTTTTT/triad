@@ -220,8 +220,6 @@ inline void triadWindow()
             check (! e.getLocalArea (&icon, icon.getLocalBounds()).intersects (e.getLocalArea (routing, routing->getLocalBounds())), "...beside the menu, not under it");
             icon.onClick(); pump (900); const auto again = shot(); check (! routing->isOpen() && ! routing->isVisible() && icon.isVisible(), "The next click closes it");
             check (apart (closed, opened) > 0.15 * light (closed) && apart (closed, again) < 0.02 * light (closed), "The icon shows whether it is open (" + juce::String (apart (closed, opened) / light (closed), 2) + ", " + juce::String (apart (closed, again) / light (closed), 3) + ")");
-            // Its hover text finds its window, also when that lies in another one, as in a DAW.
-            juce::Component host; host.setSize (1200, 900); host.addAndMakeVisible (e); check (dynamic_cast<triad::moving::MovingButton*> (&icon)->hoverText() != nullptr, "The hover text is found inside a DAW's window"); host.removeChildComponent (&e); e.addToDesktop (0);
         }
         check (page.getEditor().gridDivision == 16 && ! page.getEditor().triplet && p.getLfoInfo (0, 0).length == 11, "As made: 1 bar and 1/16");
     }

@@ -79,7 +79,7 @@ StitchFx::StitchFx (const juce::String& type)
     mode = shown->mode();
     for (auto& r : ring) { r = std::make_unique<std::atomic<float>[]> (ringSize); for (int i = 0; i < ringSize; ++i) r[(size_t) i] = 0.0f; }
     moment.setSize (2, 4096); moment.clear();
-    shown->notesHeard = [this] { return notesHeard.load(); };
+    shown->notesHeard = [this] { return notesHeard.load(); }; shown->loudness = [this] { return loudness.load(); };
     options (*shown); keep();
     live->setTree (kept.createCopy()); serve();
     if (kind == "Convolve") startTimerHz (8);                   // only its spaces are made outside the audio thread
@@ -128,6 +128,7 @@ void StitchFx::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&
             if (now > 0.02f && now > loud * 1.7f && sinceNote > (int) (rate * 0.09)) { sinceNote = 0; notesHeard.fetch_add (1, std::memory_order_relaxed); }
             loud = now > loud ? now : now + (loud - now) * (float) std::exp (-m / (0.12 * rate));
         }
+        loudness.store (juce::jmax (buffer.getMagnitude (0, n), loudness.load (std::memory_order_relaxed) * (float) std::exp (-12.0 * n / rate)), std::memory_order_relaxed);   // (as Sound Stitch measures it)
     }
     const double tempo = bpm.load (std::memory_order_relaxed);
     live->setMode (mode.load (std::memory_order_relaxed)); live->setOffline (isNonRealtime());
@@ -340,6 +341,11 @@ public:
             b->onClick = [this, k] { fx.chooseExtra (k); refresh(); }; addAndMakeVisible (*b);
         }
         fx.listen (true);
+        for (auto& i : items) if (i.knob != nullptr) stitch::setHint (*i.knob, "Drag, right-click to type"); else stitch::setHint (*i.word, "On or off");
+        stitch::setHint (type, "Another type"); stitch::setHint (space, "Another space");
+        for (auto* w : words) stitch::setHint (*w, fx.type() == "EQ" ? "What this band does" : "Start from this one");
+        if (picture != nullptr && (fx.type() == "EQ" || fx.type() == "Waveshaper")) { stitch::setHint (*picture, fx.type() == "EQ" ? "Drag its points" : "Draw the curve"); stitch::setSurface (*picture, stitch::display()); }
+        hints = stitch::makeHints (*this);
         // Room for the type with the most knobs.
         int knobCount = 0, toggles = 0; const auto each = Face::make (fx.type());
         for (int m = 0; m < juce::jmax (1, each->modes().size()); ++m)
@@ -377,6 +383,7 @@ public:
     }
     void resized() override
     {
+        hints->setBounds (getLocalBounds());
         int x = margin + 46 + nameWidth() + 18;
         if (type.isVisible()) { type.setBounds (x, 18, juce::jmin (type.width(), getWidth() - x - margin), 32); x = type.getRight() + 14; }
         if (space.isVisible()) space.setBounds (x, 18, juce::jmin (space.width(), getWidth() - x - margin), 32);
@@ -490,7 +497,7 @@ private:
     DropWord type, space;
     juce::OwnedArray<juce::TextButton> words;
     std::unique_ptr<juce::FileChooser> chooser;
-    juce::TooltipWindow tooltips { this };
+    std::unique_ptr<stitch::Hints> hints;   // only the word (his pick 304)
     int columns = 3, held = -1, shownMode = -1;
 };
 }

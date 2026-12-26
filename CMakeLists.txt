@@ -55,6 +55,7 @@ target_link_libraries(Triad PRIVATE juce::juce_audio_processors PUBLIC juce::juc
 # SoundStitch/Source as they are, not copied. Its copy of Triad's Look / Theme / Settings is Triad's own files here.
 set(TRIAD_SS "${CMAKE_CURRENT_SOURCE_DIR}/SoundStitch")
 set(TRIAD_STITCH_SOURCES "${TRIAD_SS}/Source/Ui.cpp" "${TRIAD_SS}/Source/Caps.cpp" "${TRIAD_SS}/Source/NightIcons.cpp"
+    "${TRIAD_SS}/Source/Signs.cpp" "${TRIAD_SS}/Source/Hints.cpp"   # (0.25.0) undo and redo, Prev and Next; the hints and typing in values
     "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/LiveFx.cpp" "${TRIAD_SS}/Source/Impulse.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/LiveVerb.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/LiveFilter.cpp" "${TRIAD_SS}/Source/Engine.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/StitchBridge.cpp")
 set_source_files_properties(${TRIAD_STITCH_SOURCES} PROPERTIES INCLUDE_DIRECTORIES "${TRIAD_SS}/Source;${TRIAD_SS}/Source/Triad")
@@ -74,7 +75,8 @@ triad_add_stitch(Triad)
 # Sound Stitch's effects, built in (0.24.0): LiveFx plays them, StitchFace has their knobs and pictures (Sound Stitch's own
 # files, unchanged), StitchFx is the plug-in Triad loads.
 set(TRIAD_FX_FACES "${TRIAD_SS}/Source/FxArt.cpp" "${TRIAD_SS}/Source/FxLive.cpp" "${TRIAD_SS}/Source/FxEditor.cpp" "${TRIAD_SS}/Source/FxViews.cpp"
-    "${TRIAD_SS}/Source/FxSpaces.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/StitchFace.cpp")
+    "${TRIAD_SS}/Source/FxSpaces.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/StitchFace.cpp"
+    "${TRIAD_SS}/Source/PresetBox.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/StitchPresets.cpp")   # (0.25.0) the preset menu: folders beside the presets
 set_source_files_properties(${TRIAD_FX_FACES} PROPERTIES INCLUDE_DIRECTORIES "${TRIAD_SS}/Source;${TRIAD_SS}/Source/Triad")
 if(NOT MSVC)   # (as SoundStitch/CMakeLists.txt) the pictures' square roots: several points at once; at full speed also in the small build
     set_source_files_properties("${TRIAD_SS}/Source/FxLive.cpp" "${TRIAD_SS}/Source/FxSpaces.cpp" PROPERTIES COMPILE_OPTIONS "-fno-math-errno;$<$<CONFIG:Release>:-O3>")

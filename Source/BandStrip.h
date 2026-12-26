@@ -1,5 +1,6 @@
 #pragma once
 #include "Widgets.h"
+#include "Stitch/StitchWidgets.h"
 
 // Implemented by the editor: the plug-in chooser, menus and crossover edits live there.
 class StripHost
@@ -25,7 +26,7 @@ public:
 // Click the name: open the loaded effect's window, or choose an effect for an empty slot.
 // Click the arrow (or right-click): replace, copy / paste plugin state, move, bypass, LFO, favourite or remove.
 // Press and drag a row up or down to move the effect to another slot of its band.
-class SlotRow final : public juce::Component, public juce::SettableTooltipClient
+class SlotRow final : public juce::Component
 {
 public:
     SlotRow (TriadProcessor&, StripHost&, int band, int slot, juce::Colour);
@@ -44,7 +45,7 @@ public:
     void animate (double dt = 1.0 / 60.0);   // every frame: an LFO turns the knob (it glides between audio blocks)
     double shownValue() const;               // what the knob and its number show: where the LFO has it; in the hand, what is being set
     juce::String latencyText (int samples) const;
-    juce::Slider knob;
+    triad::stitch::ValueSlider knob;
     // Sound Stitch's look: the on / off dot on the left, the grip (menu) on the right, the LFO wave before the mix value.
     juce::Rectangle<int> ledArea() const { return { 2, 0, 28, getHeight() }; }
     juce::Rectangle<int> arrowArea() const { return { getWidth() - 22, 0, 22, getHeight() }; }
@@ -63,17 +64,28 @@ private:
     struct KnobWatch final : public juce::MouseListener
     {
         explicit KnobWatch (SlotRow& r) : row (r) {}
-        void mouseEnter (const juce::MouseEvent&) override { row.knobTip(); row.repaint(); }
+        void mouseEnter (const juce::MouseEvent&) override { row.repaint(); }
         void mouseExit (const juce::MouseEvent&) override { row.repaint(); }
         void mouseDown (const juce::MouseEvent&) override { row.repaint(); }
         void mouseUp (const juce::MouseEvent&) override { row.repaint(); }
         SlotRow& row;
     } knobWatch { *this };
-    void knobTip();
+    // The row's parts, each with its own hint (0.25.0): what is pressed in them the row takes, as ever.
+    struct Part final : public juce::Component
+    {
+        explicit Part (SlotRow& r) : row (r) { setAccessible (false); }
+        void mouseDown (const juce::MouseEvent& e) override { row.mouseDown (e.getEventRelativeTo (&row)); }
+        void mouseDrag (const juce::MouseEvent& e) override { row.mouseDrag (e.getEventRelativeTo (&row)); }
+        void mouseUp (const juce::MouseEvent& e) override { row.mouseUp (e.getEventRelativeTo (&row)); }
+        void mouseEnter (const juce::MouseEvent& e) override { row.mouseEnter (e.getEventRelativeTo (&row)); }
+        void mouseExit (const juce::MouseEvent& e) override { row.mouseExit (e.getEventRelativeTo (&row)); }
+        SlotRow& row;
+    };
+    Part lightPart { *this }, namePart { *this }, wavePart { *this }, gripPart { *this };
 };
 
 // The "+" under the last slot: adds a slot and picks its effect in one go.
-class AddSlotButton final : public juce::Component, public juce::SettableTooltipClient
+class AddSlotButton final : public juce::Component
 {
 public:
     AddSlotButton (StripHost&, int band, juce::Colour);
@@ -106,6 +118,7 @@ public:
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
+    void mouseMove (const juce::MouseEvent&) override;   // (its hint: the header can be dragged)
     void setLifted (bool);   // drawn as picked up while being dragged
     // A slot row pressed and dragged (phase 0 down, 1 drag, 2 up): the effect moves to where it is dropped.
     // Returns true while (and when) a drag is under way, so the row does not also take it as a click.

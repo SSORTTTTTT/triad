@@ -24,6 +24,7 @@ void require (bool b, const char* message) { if (! b) throw std::runtime_error (
 #include "KnobTests.h"
 #include "EditTests.h"
 #include "LookTests.h"
+#include "PickTests.h"
 #include "SplitTests.h"
 #include "FrameTests.h"
 #include "ThemeTests.h"
@@ -395,7 +396,7 @@ int main (int argc, char** argv)
         const juce::File splitVst3 = argc >= 8 ? juce::File (juce::String::fromUTF8 (argv[7])) : juce::File();
         if (juce::SystemStats::getEnvironmentVariable ("TRIAD_TESTS_ONLY", {}) == "looks") { testStage = "the look"; lookTests::run(); return 0; }   // (how long the pictures take)
         require (crashFixture.exists() && scannerHelper.existsAsFile(), "Crash fixture and scanner helper are built");
-        if (juce::SystemStats::getEnvironmentVariable ("TRIAD_TESTS_ONLY", {}) == "effects") { testStage = "built-in effects"; lookTests::run(); editTests::run(); knobTests::run(); fxTests::run(); return 0; }   // (while working on them)
+        if (juce::SystemStats::getEnvironmentVariable ("TRIAD_TESTS_ONLY", {}) == "effects") { testStage = "built-in effects"; pickTests::run(); lookTests::run(); editTests::run(); knobTests::run(); fxTests::run(); return 0; }   // (while working on them)
         runCrossoverTests();
         generatorTests::run();
         testStage = "Triad Time and band mute";
@@ -408,6 +409,7 @@ int main (int argc, char** argv)
         editTests::run();
         testStage = "the look of 0.25.0";
         lookTests::run();
+        pickTests::run();
         testStage = "Triad Split";
         splitTests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File());
         if (splitVst3.exists()) splitTests::runHosted (splitVst3);

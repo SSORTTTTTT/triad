@@ -46,7 +46,7 @@ KnobLook& knobLook();
 class IconButton final : public juce::Button
 {
 public:
-    IconButton (Icon i, const juce::String& tooltip) : juce::Button (tooltip), icon (i) { setTooltip (tooltip); setMouseCursor (juce::MouseCursor::PointingHandCursor); }
+    IconButton (Icon i, const juce::String& hint) : juce::Button (hint), icon (i) { setHint (*this, hint); setMouseCursor (juce::MouseCursor::PointingHandCursor); }
     void paintButton (juce::Graphics&, bool over, bool down) override;
     Icon icon;
 };
@@ -55,9 +55,62 @@ public:
 class PlusButton final : public juce::Button
 {
 public:
-    explicit PlusButton (const juce::String& tooltip) : juce::Button (tooltip) { setTooltip (tooltip); setMouseCursor (juce::MouseCursor::PointingHandCursor); }
+    explicit PlusButton (const juce::String& hint) : juce::Button (hint) { setHint (*this, hint); setMouseCursor (juce::MouseCursor::PointingHandCursor); }
     void paintButton (juce::Graphics&, bool over, bool down) override;
 };
+
+// Prev or Next (0.25.0, his pick 372): the word alone, no arrow. Under the mouse it slides a little its way and a light runs
+// through its letters; clicked, it runs through once in purple.
+class StepWord final : public juce::Button, private juce::Timer
+{
+public:
+    StepWord (int direction, const juce::String& hint, float fontSize = 12.5f);
+    void paintButton (juce::Graphics&, bool over, bool down) override;
+    void mouseEnter (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
+    void enablementChanged() override { repaint(); }
+    void clicked() override;
+    static constexpr int width = 44;
+private:
+    void timerCallback() override;
+    static double now() { return juce::Time::getMillisecondCounterHiRes() * 0.001; }
+    int dir;
+    float size, hover = 0.0f;
+    bool over = false;
+    double came = -1.0, pressed = -1.0;
+};
+
+// A button whose value can also be typed (his pick: "on every knob and every arrow"): right-click.
+class TypeButton final : public juce::TextButton
+{
+public:
+    using juce::TextButton::TextButton;
+    std::function<void()> onType;
+    void mouseDown (const juce::MouseEvent& e) override { typing = e.mods.isPopupMenu() && onType != nullptr; if (typing) onType(); else juce::TextButton::mouseDown (e); }
+    void mouseDrag (const juce::MouseEvent& e) override { if (! typing) juce::TextButton::mouseDrag (e); }
+    void mouseUp (const juce::MouseEvent& e) override { if (! typing) juce::TextButton::mouseUp (e); }
+private:
+    bool typing = false;
+};
+
+// A plain slider whose value can be typed, as on Sound Stitch's knobs and faders: right-click. `typeArea` is where its value
+// is written, in its parent.
+class ValueSlider final : public juce::Slider
+{
+public:
+    std::function<juce::Rectangle<int>()> typeArea;
+    juce::Justification typeSide { juce::Justification::centredRight };
+    void startTyping();
+    juce::TextEditor* typingBox() const { return box.box(); }
+    void mouseDown (const juce::MouseEvent& e) override { typing = e.mods.isPopupMenu(); if (typing) startTyping(); else juce::Slider::mouseDown (e); }
+    void mouseDrag (const juce::MouseEvent& e) override { if (! typing) juce::Slider::mouseDrag (e); }
+    void mouseUp (const juce::MouseEvent& e) override { if (! typing) juce::Slider::mouseUp (e); }
+private:
+    TypeBox box;
+    bool typing = false;
+};
+// The number in what was typed ("1.5 k": 1500; a comma counts as a point). False: there is none.
+bool typedNumber (const juce::String&, double& number);
 
 // The six dots to drag a row by.
 void drawGrip (juce::Graphics&, juce::Point<float> centre, juce::Colour);

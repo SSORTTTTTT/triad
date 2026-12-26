@@ -30,6 +30,10 @@ SlotRow::SlotRow (TriadProcessor& p, StripHost& h, int b, int s, juce::Colour c)
     knob.setPopupDisplayEnabled (false, false, nullptr);
     // The slot mix is saved with the project (it is not a DAW automation parameter).
     knob.onValueChange = [this] { processor.setSlotMix (band, slot, (float) knob.getValue()); repaint(); };
+    for (auto* p : { &lightPart, &namePart, &wavePart, &gripPart }) addAndMakeVisible (*p);
+    stitch::setHint (lightPart, "On or off"); stitch::setHint (wavePart, "Its LFO"); stitch::setHint (gripPart, "Drag to move, click for more"); stitch::setHint (knob, "How much of it you hear");
+    knob.typeSide = juce::Justification::centredRight;
+    knob.typeArea = [this] { return juce::Rectangle<int> (knob.getX() - 50, (getHeight() - 22) / 2, 50, 22); };   // over its value
     addAndMakeVisible (knob);
     setTitle ("Band " + juce::String (band + 1) + " slot " + juce::String (slot + 1));
 }
@@ -54,22 +58,9 @@ void SlotRow::update (const TriadProcessor::SlotInfo& next, int slotCount)
     first = false;
     count = slotCount;
     info = next;
-    const auto label = info.name.isNotEmpty() ? info.name : "Slot " + juce::String (slot + 1);
-    const auto latencyNote = info.reportedLatency <= 0 ? juce::String()
-                           : info.liveBypassed ? "\nLIVE is on: passed by, because it adds " + latencyText (info.reportedLatency) + " of latency"
-                                               : "\nAdds " + latencyText (info.reportedLatency) + " of latency (" + juce::String (info.reportedLatency) + " samples)";
-    setTooltip (info.loaded ? label + " (" + info.format + ")  -  click to open, arrow for options, drag to move" + latencyNote
-                            : info.hasContent ? label + "  -  " + (info.pending ? juce::String ("loading...") : info.status)
-                                              : "Slot " + juce::String (slot + 1) + "  -  click to load an effect");
-    knobTip();
+    stitch::setHint (namePart, info.liveBypassed ? "Off while Live is on" : info.loaded ? "Open its window" : info.pending ? "Still loading" : info.hasContent ? "Did not load" : "Choose an effect");
     knob.setAlpha (info.loaded && info.enabled ? 1.0f : 0.55f);
     repaint();
-}
-void SlotRow::knobTip()
-{
-    const auto label = info.name.isNotEmpty() ? info.name : "Slot " + juce::String (slot + 1);
-    knob.setTooltip (label + (info.modulated ? " mix (dry/wet): an LFO moves it. Set to " + juce::String (juce::roundToInt (knob.getValue())) + "%."
-                                             : juce::String (" mix (dry/wet).")) + " Double-click for 100%.");
 }
 double SlotRow::shownValue() const
 {
@@ -79,6 +70,8 @@ void SlotRow::resized()
 {
     // From the right: the grip (drag; click for the menu), the mix knob, its value, the LFO wave, the latency.
     knob.setBounds (getWidth() - 24 - 26, (getHeight() - 26) / 2, 26, 26);
+    lightPart.setBounds (ledArea()); gripPart.setBounds (arrowArea()); wavePart.setBounds (lfoArea());
+    namePart.setBounds (ledArea().getRight(), 0, juce::jmax (0, lfoArea().getX() - ledArea().getRight()), getHeight());
 }
 void SlotRow::paint (juce::Graphics& g)
 {
@@ -236,7 +229,7 @@ void SlotRow::showMenu()
 AddSlotButton::AddSlotButton (StripHost& h, int b, juce::Colour c) : host (h), band (b), colour (c)
 {
     setTitle ("Add a slot to band " + juce::String (band + 1));
-    setTooltip ("Add an effect slot to this band");
+    stitch::setHint (*this, "Add an effect");
     setMouseCursor (juce::MouseCursor::PointingHandCursor);
 }
 void AddSlotButton::paint (juce::Graphics& g)
@@ -271,12 +264,11 @@ BandStrip::BandStrip (TriadProcessor& p, StripHost& h, int b)
     soloButton.setButtonText ("Solo");
     setTitle (isPre() ? juce::String ("PRE") : isPost() ? juce::String ("POST") : "Band " + juce::String (band + 1));
     removeButton.setButtonText (juce::String::fromUTF8 ("\xc3\x97"));
-    removeButton.setTooltip ("Remove this band (its range joins the neighbouring band)");
+    stitch::setHint (removeButton, "Remove this band");
     // The editor rebuilds strips from its timer, so this strip is not deleted inside its own callback.
     removeButton.onClick = [this] { processor.removeBand (band); };
     if (! isExtra()) addAndMakeVisible (removeButton);
-    menuButton.setTooltip (isExtra() ? (isPre() ? "PRE" : "POST") + juce::String (": paste a plug-in, remove its effects, hide it")
-                                   : "Copy / paste band state, chain presets, LFOs, move or remove this band (or right-click the band)");
+    stitch::setHint (menuButton, "Copy, save, remove and more");
     menuButton.onClick = [this] { host.showBandMenu (band, menuButton); };
     addAndMakeVisible (menuButton);
     for (auto* label : { &startLabel, &endLabel })
@@ -285,6 +277,17 @@ BandStrip::BandStrip (TriadProcessor& p, StripHost& h, int b)
         if (! isExtra()) addAndMakeVisible (*label);
     }
     lookAndFeelChanged();
+    for (auto* label : { &startLabel, &endLabel })   // typed in the hints' letters, no box
+        label->onEditorShow = [this, label]
+        {
+            if (auto* t = label->getCurrentTextEditor())
+            {
+                stitch::typeLook (*t, colour, juce::Justification::centredLeft);
+                label->setSize (juce::jmax (72, label->getWidth()), label->getHeight());   // (room to type; placeRange puts it back)
+                t->setBounds (label->getLocalBounds().withTrimmedLeft (-2)); t->selectAll();
+            }
+        };
+    for (auto* label : { &startLabel, &endLabel }) label->onEditorHide = [this] { if (streamlined) placeRange(); };
     startLabel.setJustificationType (juce::Justification::centredLeft);
     endLabel.setJustificationType (juce::Justification::centredRight);
     startLabel.onTextChange = [this] { if (auto hz = parseHz (startLabel.getText()); hz > 0.0f && band > 0) host.setCrossoverFrequency (band - 1, hz); };
@@ -307,7 +310,7 @@ BandStrip::BandStrip (TriadProcessor& p, StripHost& h, int b)
     }
     mix.setTitle ("Band " + juce::String (band + 1) + " mix");
     mix.getProperties().set ("triadLabel", "BAND MIX");   // drawn in its box
-    mix.setTooltip ("Band mix: 0% is the unprocessed band, 100% is the band's full effect chain.");
+    stitch::setHint (mix, "How much of its effects");
     addAndMakeVisible (mix);
     mixAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (p.parameters, TriadProcessor::bandMixID (band), mix);
     {
@@ -316,7 +319,7 @@ BandStrip::BandStrip (TriadProcessor& p, StripHost& h, int b)
         stitch::styleFader (volume, f); stitch::styleFader (*volumeShown, f);
     }
     volume.setTitle ("Band " + juce::String (band + 1) + " volume");
-    volume.setTooltip ("Band volume. Double-click for 0 dB.");
+    stitch::setHint (volume, "How loud this band is");
     addAndMakeVisible (volume);
     volumeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (p.parameters, TriadProcessor::bandGainID (band), volume);
     for (auto [real, shown] : { std::pair { &mix, mixShown.get() }, std::pair { &volume, volumeShown.get() } })
@@ -329,7 +332,7 @@ BandStrip::BandStrip (TriadProcessor& p, StripHost& h, int b)
     {
         // MUTE: hear only the bands you want (the band's effects keep playing, so unmuting is instant).
         muteButton.setClickingTogglesState (true);
-        muteButton.setTooltip ("Mute this band: you hear only the other bands. Its effects keep running, so unmuting is instant.");
+        stitch::setHint (muteButton, "Silence this band");
         muteButton.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffe8705c));
         muteButton.setColour (juce::TextButton::textColourOnId, juce::Colour (0xff111312));
         muteButton.onStateChange = [this] { repaint(); };
@@ -337,7 +340,7 @@ BandStrip::BandStrip (TriadProcessor& p, StripHost& h, int b)
         muteAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (p.parameters, TriadProcessor::bandMuteID (band), muteButton);
         // SOLO (0.18.0, Thomas): hear only this band (and any other soloed one).
         soloButton.setClickingTogglesState (true);
-        soloButton.setTooltip ("Solo this band: you hear only this band (Cmd-click: add it to the bands soloed). The others keep running, so it is instant both ways.");
+        stitch::setHint (soloButton, "Hear only this band", "Cmd: and others");
         // 0.20.0 (Thomas): a click solos this band alone; Cmd / Ctrl-click keeps the others soloed too.
         soloButton.onClick = [this]
         {
@@ -465,8 +468,8 @@ void BandStrip::updateEdges (const std::vector<float>& crossovers, int bandCount
     if (! startLabel.isBeingEdited()) startLabel.setText (formatHz (startHz), juce::dontSendNotification);
     if (! endLabel.isBeingEdited()) endLabel.setText (formatHz (endHz), juce::dontSendNotification);
     if (streamlined && changed) placeRange();
-    startLabel.setTooltip (band > 0 ? "Click to type the band's lower edge (e.g. 250 or 2.5k)" : "The lowest band starts at 0 Hz");
-    endLabel.setTooltip (band < bandCount - 1 ? "Click to type the band's upper edge" : "The highest band ends at Nyquist (half the sample rate)");
+    stitch::setHint (startLabel, band > 0 ? "Type where it starts" : "It starts at the bottom");
+    stitch::setHint (endLabel, band < bandCount - 1 ? "Type where it ends" : "It ends at the top");
 }
 void BandStrip::follow (juce::Slider& real, juce::Slider& shown, bool moved, double value, double dt)
 {
@@ -553,6 +556,7 @@ void BandStrip::placeRange()
     for (auto* l : { &startLabel, &endLabel }) l->setBorderSize ({ 1, 0, 1, 0 });
     // 0.25.0 (Thomas): beside the name, on its line, when there is room (else under it).
     const auto at = rangeAt();
+    if (startLabel.isBeingEdited() || endLabel.isBeingEdited()) return;   // (a value is being typed: it stays where it is)
     startLabel.setBounds (at.x, at.y, widthOf (startLabel), 20);
     endLabel.setBounds (startLabel.getRight() + 16, at.y, widthOf (endLabel), 20);
     repaint (0, 0, getWidth(), headerHeight());
@@ -639,6 +643,7 @@ void BandStrip::mouseDown (const juce::MouseEvent& e)
     if (e.mods.isPopupMenu()) { host.showBandMenu (band, *this, true); return; }
     if (! isExtra() && e.eventComponent == this && e.y < headerHeight() && e.mods.isLeftButtonDown()) host.bandDrag (band, e, 0);
 }
+void BandStrip::mouseMove (const juce::MouseEvent& e) { stitch::setHint (*this, ! isExtra() && e.eventComponent == this && e.y < headerHeight() ? "Drag onto another band" : ""); }
 void BandStrip::mouseDrag (const juce::MouseEvent& e)
 {
     if (! isExtra() && e.eventComponent == this && e.mouseDownPosition.y < headerHeight() && ! e.mods.isPopupMenu()) host.bandDrag (band, e, 1);

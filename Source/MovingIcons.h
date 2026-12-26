@@ -66,7 +66,6 @@ public:
     void clicked() override { if (seconds() < 0.0 || restarts()) play(); juce::Button::clicked(); }
     void play() { if (seconds() < 0.0 || seconds() > 0.12) begun = now; started(); repaint(); }
     void frame (double time);            // (called with every frame of the screen)
-    juce::TooltipWindow* hoverText() const;   // the one its plug-in's window holds
 protected:
     virtual void started() {}
     virtual bool busy() const { return false; }
@@ -77,8 +76,8 @@ protected:
     double now = 1.0;
     float lit = 0.0f;                    // 0..1, a tenth of a second behind the mouse
 private:
-    double begun = -1.0, overFor = 0.0;
-    bool told = false, wasMoving = false;
+    double begun = -1.0;
+    bool wasMoving = false;
     juce::VBlankAttachment frames { this, [this] (double t) { if (! filming) frame (t); } };
 };
 

@@ -356,26 +356,11 @@ void drawRouting (juce::Graphics& g, R area, const RoutingIcon& now, juce::Colou
 
 namespace triad::moving
 {
-juce::TooltipWindow* MovingButton::hoverText() const
-{
-    // The plug-in's window holds it; in a DAW that window lies in another one, so not simply the outermost.
-    for (auto* window = getParentComponent(); window != nullptr; window = window->getParentComponent())
-        for (auto* c : window->getChildren()) if (auto* tips = dynamic_cast<juce::TooltipWindow*> (c)) return tips;
-    return nullptr;
-}
 void MovingButton::frame (double time)
 {
     const double dt = juce::jlimit (0.0, 0.1, time - now);
     now = time;
     if (! isShowing()) return;
-    // Under the mouse for a moment: what it does (sooner than the other hover texts).
-    overFor = isOver() && ! isDown() ? overFor + dt : 0.0;
-    if (overFor > 0.35 && ! told)
-    {
-        told = true;
-        if (auto* tips = hoverText(); tips != nullptr && getTooltip().isNotEmpty()) tips->displayTip (localPointToGlobal (getLocalBounds().getCentre()), getTooltip());   // (TriadLook puts it beside the icon)
-    }
-    if (told && ! isOver()) { told = false; if (auto* tips = hoverText()) tips->hideTip(); }
     step();
     const bool over = isEnabled() && (isOver() || isDown()), working = busy();
     const float target = over || working ? 1.0f : 0.0f, before = lit;   // (lit until it has done what it was asked)

@@ -265,9 +265,6 @@ struct Film
         frameDir.deleteRecursively();
         frameDir.createDirectory();
         put (mouse);
-        // No tooltips in the films (they would cover what the film shows).
-        for (auto* c : w.editor().getChildren())
-            if (auto* tips = dynamic_cast<juce::TooltipWindow*> (c)) tips->setMillisecondsBeforeTipAppears (600000);
     }
     void put (juce::Point<float> p)
     {
@@ -396,7 +393,7 @@ int main (int argc, char** argv)
             for (auto* d : drawersIn (e)) d->setOpen (false, false);
             {
                 triad::ui::menusInsideWindow = true; e.toFront (true);
-                juce::Button* gear = nullptr; std::function<void (juce::Component&)> find = [&] (juce::Component& c) { for (auto* k : c.getChildren()) { if (auto* b = dynamic_cast<juce::Button*> (k); b != nullptr && b->getTooltip().startsWith ("Settings")) gear = b; find (*k); } }; find (e);
+                juce::Button* gear = nullptr; std::function<void (juce::Component&)> find = [&] (juce::Component& c) { for (auto* k : c.getChildren()) { if (auto* b = dynamic_cast<juce::Button*> (k); b != nullptr && stitch::hintOf (*b) == "Settings") gear = b; find (*k); } }; find (e);
                 if (gear != nullptr) { gear->onClick(); juce::MessageManager::getInstance()->runDispatchLoopUntil (200); shot ("2c Triad settings"); }
                 juce::PopupMenu::dismissAllActiveMenus(); triad::ui::menusInsideWindow = false;
             }
@@ -563,7 +560,7 @@ int main (int argc, char** argv)
         triad::ui::menusInsideWindow = true;
         settings->setTimeStart ({});
         TriadTime t; std::unique_ptr<juce::AudioProcessorEditor> w (t.createEditorIfNeeded()); w->setTopLeftPosition (0, 0); w->addToDesktop (0); w->setVisible (true); w->toFront (true);
-        juce::Button* gear = nullptr; std::function<void (juce::Component&)> find = [&] (juce::Component& c) { for (auto* k : c.getChildren()) { if (auto* b = dynamic_cast<juce::Button*> (k); b != nullptr && b->getTooltip().startsWith ("Settings")) gear = b; find (*k); } }; find (*w);
+        juce::Button* gear = nullptr; std::function<void (juce::Component&)> find = [&] (juce::Component& c) { for (auto* k : c.getChildren()) { if (auto* b = dynamic_cast<juce::Button*> (k); b != nullptr && stitch::hintOf (*b) == "Settings") gear = b; find (*k); } }; find (*w);
         if (gear != nullptr) { juce::MessageManager::getInstance()->runDispatchLoopUntil (300); gear->onClick(); juce::MessageManager::getInstance()->runDispatchLoopUntil (120); }
         savePng (w->createComponentSnapshot (w->getLocalBounds(), true, 2.0f), dir.getChildFile ("time menu.png"));
         juce::PopupMenu::dismissAllActiveMenus(); triad::ui::menusInsideWindow = false;
@@ -728,7 +725,7 @@ int main (int argc, char** argv)
             f.click(); f.frame (12);                                                              // a new shape
             f.click(); f.frame (12);
         }
-        if (auto* length = findIn<juce::TextButton> (shapes, [&] (juce::TextButton& b) { return b.getTooltip() == shapes.lengthTooltip && b.isShowing(); }))
+        if (auto* length = findIn<juce::TextButton> (shapes, [&] (juce::TextButton& b) { return stitch::hintOf (b).startsWith ("How long, ") && b.isShowing(); }))
         {
             f.glide (w.centre (*length), 14); f.frame (3);
             f.click(); f.frame (6);
@@ -953,8 +950,8 @@ int main (int argc, char** argv)
             Film f (w, dir, "9 LFO - routing drawer");
             f.frame (10);
             // The band and the LFO: two drop-downs.
-            auto* bandWord = findIn<juce::Button> (*w.e, [] (juce::Button& b) { return b.getTooltip().startsWith ("The band (or PRE"); });
-            auto* lfoWord = findIn<juce::Button> (*w.e, [] (juce::Button& b) { return b.getTooltip().startsWith ("This band's LFOs"); });
+            auto* bandWord = findIn<juce::Button> (*w.e, [] (juce::Button& b) { return stitch::hintOf (b) == "Which band"; });
+            auto* lfoWord = findIn<juce::Button> (*w.e, [] (juce::Button& b) { return stitch::hintOf (b).startsWith ("Which LFO"); });
             if (bandWord != nullptr && lfoWord != nullptr)
             {
                 f.glide (w.centre (*bandWord), 14); f.frame (3);
@@ -1001,7 +998,7 @@ int main (int argc, char** argv)
         TimeWindow w;
         const bool film = what == "films" || what == "filmtime";
         if (! film) savePng (w.shot(), dir.getChildFile ("5 Triad Time.png"));
-        auto* length = findIn<juce::TextButton> (*w.e, [] (juce::TextButton& b) { return b.getTooltip().startsWith ("TIME length"); });
+        auto* length = findIn<juce::TextButton> (*w.e, [] (juce::TextButton& b) { return stitch::hintOf (b).startsWith ("How long, "); });
         if (! film && length != nullptr)
         {
             // A real click (the X pointer), so the window has the focus a menu needs to stay open.

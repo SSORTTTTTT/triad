@@ -688,7 +688,7 @@ inline void v21Tests (const juce::File& screenshots)
     };
     const float to = display.xForFrequency (8000.0f);
     display.mouseMove (mouse ({ lane.x2, lane.y }, false));
-    require (display.getTooltip().contains ("LFO " + juce::String (lfo + 1)), "Its tooltip says which LFO it is");
+    require (display.getTooltip().contains ("LFO " + juce::String (lfo + 1)), "Its hint says which LFO it is");
     display.mouseDown (mouse ({ lane.x2, lane.y }, false));
     require (display.getLaneDrag().divider == 1 && display.getLaneDrag().high, "Mouse down on the top end grabs it");
     display.mouseDrag (mouse ({ to, lane.y }, true));

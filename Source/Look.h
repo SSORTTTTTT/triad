@@ -9,11 +9,16 @@ class IconButton final : public juce::Button
 {
 public:
     enum class Icon { trash, undo, redo, reverse, flipVertical, left, right, gear, menu, plus, close, lfo, dice, moveLeft, moveRight };
-    IconButton (Icon, const juce::String& tooltip);
+    IconButton (Icon, const juce::String& hint, const juce::String& keys = {});
     void paintButton (juce::Graphics&, bool over, bool down) override;
+    std::function<void()> onType;   // a right-click: type the value this arrow steps through
+    void mouseDown (const juce::MouseEvent& e) override { typing = e.mods.isPopupMenu() && onType != nullptr; if (typing) onType(); else Button::mouseDown (e); }
+    void mouseDrag (const juce::MouseEvent& e) override { if (! typing) Button::mouseDrag (e); }
+    void mouseUp (const juce::MouseEvent& e) override { if (! typing) Button::mouseUp (e); }
     static void drawIcon (juce::Graphics&, Icon, juce::Rectangle<float>, juce::Colour);
 private:
     Icon icon;
+    bool typing = false;
 };
 
 // The light that says something is on: a soft point in its colour; off, a faint grey one. (size 1: about 10 points across.)
@@ -21,7 +26,7 @@ void drawOnLight (juce::Graphics&, juce::Point<float> centre, juce::Colour, bool
 class Led final : public juce::Button
 {
 public:
-    explicit Led (const juce::String& tooltip);
+    explicit Led (const juce::String& hint);
     void paintButton (juce::Graphics&, bool over, bool down) override;
 };
 

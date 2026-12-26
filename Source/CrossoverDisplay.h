@@ -139,6 +139,9 @@ public:
     void applyStitchLook();
     juce::Rectangle<float> pictureBox() const;   // (Sound Stitch's look) the dark box round the spectrum and the bands
     juce::Button& getPostButton() noexcept { return postButton; }
+    void typeFrequency (int divider);
+    void typeSlope (int divider);
+    juce::TextEditor* getTypingBox() const { return typing.box(); }
     juce::Rectangle<float> slopeReadoutBounds (int index) const;
     int getActiveSlope() const noexcept { return activeSlope; }
     void updateSpectrum (double dt = 1.0 / 30.0);
@@ -225,7 +228,21 @@ private:
     double lastFrame = 0.0;
     juce::SharedResourcePointer<triad::ui::FramePacer> pacer;
     juce::VBlankAttachment frames { this, [this] (double t) { frame (t); } };
-    struct Tip final : juce::Component, juce::SettableTooltipClient {} meterTip;
+    // In, Out, the latency and the CPU: each its own hint; a click on the latency lists which effects add it.
+    struct Tip final : juce::Component, juce::TooltipClient
+    {
+        explicit Tip (CrossoverDisplay& o) : owner (o) {}
+        int cell() const { return juce::jlimit (0, 3, getMouseXYRelative().x * 4 / juce::jmax (1, getWidth())); }
+        juce::String getTooltip() override;
+        void mouseUp (const juce::MouseEvent&) override;
+        CrossoverDisplay& owner;
+    } meterTip { *this };
+    juce::String latencyList;
+    // The frequency on a divider and its slope, typed (0.25.0: a right-click on either).
+    stitch::TypeBox typing;
+    juce::Rectangle<float> frequencyTag (int index) const;
+    int frequencyTagAt (juce::Point<float>) const;
+    int slopeReadoutAt (juce::Point<float>) const;
 
     static constexpr int fftSize = 8192;   // 0.20.0: twice the detail (5.9 Hz steps at 48 kHz)
     std::vector<float> samples, window, levels;

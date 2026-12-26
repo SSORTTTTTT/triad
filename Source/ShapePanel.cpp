@@ -19,10 +19,14 @@ class ShapeButton final : public juce::Button
 public:
     ShapeButton (const juce::String& name, mod::Shape s, juce::Colour c) : Button (name), shape (std::move (s)), colour (c)
     {
-        setTooltip (name + " (replaces the shape; the heart: FAVORITES)");
     }
     std::function<void()> onMenu;
     std::function<void()> onHeart;   // the heart in the lower left corner (FAVORITES)
+    juce::String getTooltip() override
+    {
+        if (overHeart) return favourite ? "Not a favorite any more" : "A favorite";
+        return onMenu ? "Use it, right-click to rename" : "Use this shape";
+    }
     bool favourite = false;
     bool showName = false;           // the browser's tiles (0.16.1): the name under the shape, the heart beside it
     bool current = false;            // the shape on the grid: outlined
@@ -106,7 +110,7 @@ class GenerateButton final : public triad::moving::DiceButton
 public:
     GenerateButton() : DiceButton ("New shape")
     {
-        setTooltip ("New shape\nDraws one in the style below. Undo brings the old one back.");
+        stitch::setHint (*this, "New shape");
     }
     void paintButton (juce::Graphics& g, bool, bool) override { paintDice (g, getLocalBounds().toFloat().withSizeKeepingCentre (56.0f, 56.0f).translated (0.0f, 2.0f)); }
 };
@@ -605,6 +609,11 @@ void ShapeEditor::mouseMove (const juce::MouseEvent& e)
     if (p != hoverPoint || c != hoverCurve) { hoverPoint = p; hoverCurve = c; repaint(); }
     setMouseCursor (p >= 0 ? juce::MouseCursor::DraggingHandCursor : c >= 0 ? juce::MouseCursor::UpDownResizeCursor
                                                                          : juce::MouseCursor::CrosshairCursor);
+}
+juce::String ShapeEditor::getTooltip()
+{
+    if (hoverPoint >= 0) return hoverPoint == 0 || hoverPoint == (int) shape.size() - 1 ? "Drag it up or down" : "Drag, double-click to remove";
+    return hoverCurve >= 0 ? "Drag to bend the line" : "Double-click for a point";
 }
 void ShapeEditor::mouseDown (const juce::MouseEvent& e)
 {
@@ -1220,22 +1229,26 @@ ShapePanel::ShapePanel()
 {
     addAndMakeVisible (editor);
     editor.onChange = [this] { updateToolbar(); refreshCurrent(); if (onChange) onChange(); };
-    lengthButton.setTooltip (lengthTooltip);
+    stitch::setHint (lengthButton, "How long, right-click to type");
+    for (auto* b : { &prevLength, &nextLength }) b->onType = [this] { typeLength(); };
+    lengthButton.onType = [this] { typeLength(); };
+    gridButton.onType = [this] { typeGrid(); };
+    stitch::setHint (undoButton, "Undo"); stitch::setHint (redoButton, "Redo");
     lengthButton.onClick = [this] { showLengthMenu(); };
     prevLength.onClick = [this] { stepLength (-1); };
     nextLength.onClick = [this] { stepLength (1); };
-    gridButton.setTooltip ("Grid size (right-click the grid for triplets)");
+    stitch::setHint (gridButton, "How fine, right-click to type");
     gridButton.onClick = [this] { showGridMenu(); };
     snapButton.setClickingTogglesState (true);
-    snapButton.setTooltip ("Snap points to the grid (hold Alt or Cmd while dragging to place freely)");
+    stitch::setHint (snapButton, "Points stick to the grid", "Cmd: free");
     snapButton.onClick = [this] { editor.snap = snapButton.getToggleState(); };
-    doubleButton.setTooltip ("2x: repeat the pattern twice in the same length (Shift-click: 3x)");
+    stitch::setHint (doubleButton, "Twice in the same time", "Shift: 3x");
     doubleButton.onClick = [this]
     {
         const int times = juce::ModifierKeys::currentModifiers.isShiftDown() ? 3 : 2;
         editor.apply ([times] (const mod::Shape& s) { return mod::repeated (s, times); });
     };
-    halfButton.setTooltip ("1/2: stretch the first half over the whole length (undoes 2x)");
+    stitch::setHint (halfButton, "Only its first half");
     halfButton.onClick = [this] { editor.apply (mod::halved); };
     clearButton.onClick = [this] { editor.apply ([] (const mod::Shape&) { return mod::flat (1.0f); }); };
     reverseButton.onClick = [this] { editor.apply (mod::reversed); };
@@ -1251,30 +1264,22 @@ ShapePanel::ShapePanel()
         addAndMakeVisible (*c);
     // The browser's FAVORITES and search (shown in the browser layout).
     favouritesButton.setButtonText (u8 ("\xe2\x99\xa5 FAVORITES"));
-    favouritesButton.setTooltip ("The shapes and patterns you marked with the heart (click again: back to the folder)");
+    stitch::setHint (favouritesButton, "The ones you liked");
     favouritesButton.onClick = [this] { toggleFavouritesFolder(); };
     searchBox.setTextToShowWhenEmpty ("Search", dimTextColour);
-    if (triad::stitch::enabled())   // Sound Stitch's look: no box round the field, the magnifier and the word
-    {
-        searchBox.setColour (juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack);
-        searchBox.setColour (juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
-        searchBox.setColour (juce::TextEditor::focusedOutlineColourId, juce::Colours::transparentBlack);
-    }
-    searchBox.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+    if (triad::stitch::enabled()) stitch::typeLook (searchBox, accent, juce::Justification::centredLeft);   // typed in the hints' letters, no box
     searchBox.setIndents (34, 0);
-    searchBox.setJustification (juce::Justification::centredLeft);
-    searchBox.setTooltip ("Search every folder by name (a folder's name works too: \"octave down 12\"); Esc clears it");
     searchBox.onTextChange = [this] { setSearch (searchBox.getText()); };
     searchBox.onEscapeKey = [this] { searchBox.clear(); setSearch ({}); };
     // Preset palette: one category at a time.
-    categoryButton.setTooltip ("Preset shapes: choose a category");
+    stitch::setHint (categoryButton, "Another folder");
     categoryButton.onClick = [this] { showCategoryMenu(); };
     addAndMakeVisible (categoryButton);
     {
         const int saved = settings->getPaletteCategory();
         paletteCategory = saved == userFolder ? userFolder : juce::jlimit (0, mod::numPresetCategories() - 1, saved);
     }
-    saveButton.setTooltip ("Save this shape to the USER folder (it is kept for every project, in Triad and Triad Time)");
+    stitch::setHint (saveButton, "Keep this shape");
     saveButton.onClick = [this]
     {
         const auto initial = "My shape " + juce::String ((int) triad::userShapes::load().size() + 1);
@@ -1287,7 +1292,7 @@ ShapePanel::ShapePanel()
     nextPage.onClick = [this] { setPalettePage (palettePage + 1); };
     pageLabel.setJustificationType (juce::Justification::centred);
     pageLabel.setFont (juce::FontOptions (11.0f, juce::Font::bold));
-    pageLabel.setTooltip ("Page: click to jump to a page (in ALL, to a folder); the mouse wheel over the shapes turns the pages");
+    stitch::setHint (pageLabel, "Another page");
     pageLabel.setMouseCursor (juce::MouseCursor::PointingHandCursor);
     pageLabel.addMouseListener (this, false);
     // In the browser: click the page number and type one (Thomas: "click where it has 1/200 and you can just pick a page").
@@ -1295,6 +1300,7 @@ ShapePanel::ShapePanel()
     {
         if (auto* typing = pageLabel.getCurrentTextEditor())
         {
+            stitch::typeLook (*typing, stitch::accent());
             typing->setInputRestrictions (5, "0123456789");
             typing->setText (juce::String (palettePage + 1), false);
             typing->setJustification (juce::Justification::centred);
@@ -1476,7 +1482,6 @@ void ShapePanel::rebuildPalette()
         };
         if (entry.file != juce::File())
         {
-            b->setTooltip (entry.name + " (replaces the shape; right-click to rename or delete)");
             b->onMenu = [this, file = entry.file] { showUserShapeMenu (file); };
         }
         paletteParent().addAndMakeVisible (*b);
@@ -1687,7 +1692,6 @@ void ShapePanel::updateToolbar()
     const auto& list = mod::lengths();
     const int length = host != nullptr ? juce::jlimit (0, (int) list.size() - 1, host->getLength()) : mod::defaultLength();
     lengthButton.setButtonText (juce::String (list[(size_t) length].label));
-    lengthButton.setTooltip (lengthTooltip);
     gridButton.setButtonText ("GRID 1/" + juce::String (editor.gridDivision) + (editor.triplet ? "T" : ""));
     snapButton.setToggleState (editor.snap, juce::dontSendNotification);
     undoButton.setEnabled (host != nullptr && host->canUndo());
@@ -1835,6 +1839,43 @@ void ShapePanel::stepLength (int direction)
     if (onChange) onChange();
 }
 std::unique_ptr<juce::PopupMenu::CustomComponent> ShapePanel::makeLengthChooser (ShapeHost& h, std::shared_ptr<int> picked) { return std::make_unique<LengthChooser> (h, std::move (picked)); }
+int ShapePanel::lengthFromText (const juce::String& text)
+{
+    // As the names are written, without minding spaces, capitals or "bar" and "bars"; a number alone: bars.
+    const auto plain = [] (juce::String t) { return t.toLowerCase().removeCharacters (" ").replace ("bars", "bar").replaceCharacter (',', '.'); };
+    auto wanted = plain (text);
+    if (wanted.isEmpty()) return -1;
+    if (wanted.containsOnly ("0123456789.")) wanted << "bar";
+    if (wanted.endsWith (".") && wanted.contains ("/")) wanted = wanted.dropLastCharacters (1) + "d";   // "1/8.": dotted
+    const auto& list = mod::lengths();
+    for (int pass = 0; pass < 2; ++pass)   // (the straight ones first: "3 bars" is there twice)
+        for (int i = 0; i < (int) list.size(); ++i) if ((list[(size_t) i].column == 1) == (pass == 0) && plain (list[(size_t) i].label) == wanted) return i;
+    return -1;
+}
+void ShapePanel::typeLength()
+{
+    if (host == nullptr) return;
+    typing.open (*this, lengthButton.getBounds().withSizeKeepingCentre (juce::jmax (76, lengthButton.getWidth()), 24), juce::String (mod::lengths()[(size_t) juce::jlimit (0, (int) mod::lengths().size() - 1, host->getLength())].label), stitch::accent(), juce::Justification::centred,
+                 [this] (const juce::String& text)
+    {
+        const int i = lengthFromText (text);
+        if (i < 0 || host == nullptr || ! host->allowsLength (i)) return;
+        host->setLength (i); editor.repaint(); updateToolbar(); if (onChange) onChange();
+    });
+}
+void ShapePanel::typeGrid()
+{
+    typing.open (*this, gridButton.getBounds().withSizeKeepingCentre (juce::jmax (76, gridButton.getWidth()), 24), "1/" + juce::String (editor.gridDivision) + (editor.triplet ? "T" : ""), stitch::accent(), juce::Justification::centred,
+                 [this] (const juce::String& text)
+    {
+        // "1/16", "16", "1/16T": to the nearest there is
+        const int d = text.fromLastOccurrenceOf ("/", false, false).retainCharacters ("0123456789").getIntValue();
+        if (d <= 0) return;
+        int best = 4; for (int k : { 4, 8, 16, 32, 64 }) if (std::abs (std::log2 ((double) d / k)) < std::abs (std::log2 ((double) d / best))) best = k;
+        editor.gridDivision = best; editor.triplet = text.containsIgnoreCase ("t");
+        editor.repaint(); updateToolbar();
+    });
+}
 void ShapePanel::showLengthMenu()
 {
     if (host == nullptr) return;
@@ -1893,7 +1934,7 @@ void ShapePanel::resized()
                 { { &categoryButton, folder, 6 }, { &favouritesButton, 88, 2 }, { &searchBox, 104, 0 } },
                 { { &lengthButton, 62, 0 }, { &prevLength, 26, 0 }, { &nextLength, 26, 4 }, { &gridButton, 82, 2 }, { &snapButton, 48, 2 }, { &saveButton, 46, 0 } },
                 { { &clearButton, 30, 2 }, { &doubleButton, 32, 0 }, { &halfButton, 34, 4 }, { &moveLeftButton, 30, 0 }, { &moveRightButton, 30, 4 }, { &reverseButton, 30, 0 }, { &flipButton, 30, 4 }, { &undoButton, 30, 0 }, { &redoButton, 30, 0 } },
-                { { &prevPage, 26, 0 }, { &pageLabel, 66, 0 }, { &nextPage, 26, 0 } } };
+                { { &prevPage, triad::stitch::StepWord::width, 0 }, { &pageLabel, 64, 0 }, { &nextPage, triad::stitch::StepWord::width, 0 } } };
             int used = 0;
             for (const auto& group : groups) for (const auto& i : group) used += i.w + i.gap;
             const int between = juce::jmax (4, (row.getWidth() - used) / (int) groups.size());
@@ -1994,7 +2035,7 @@ void ShapePanel::setLayout (Layout l)
         browser->addAndMakeVisible (searchBox);
         pageLabel.setEditable (true, false, false);
         pageLabel.setFont (juce::FontOptions (13.5f, juce::Font::bold));
-        pageLabel.setTooltip ("Page: click it and type a page number (the arrows or the mouse wheel step through)");
+        stitch::setHint (pageLabel, "Click to type a page");
     }
     else
     {
@@ -2049,11 +2090,9 @@ void ShapePanel::layoutBrowser()
     top.removeFromLeft (10);
     favouritesButton.setBounds (top.removeFromLeft (140));
     top.removeFromLeft (10);
-    nextPage.setBounds (top.removeFromRight (34));
-    top.removeFromRight (4);
-    pageLabel.setBounds (top.removeFromRight (92));
-    top.removeFromRight (4);
-    prevPage.setBounds (top.removeFromRight (34));
+    nextPage.setBounds (top.removeFromRight (triad::stitch::StepWord::width));
+    pageLabel.setBounds (top.removeFromRight (84));
+    prevPage.setBounds (top.removeFromRight (triad::stitch::StepWord::width));
     top.removeFromRight (14);
     searchBox.setBounds (top.withWidth (juce::jmin (340, top.getWidth())));
     r.removeFromTop (8);
@@ -2112,20 +2151,21 @@ void ShapePanel::refreshCurrent()
 // ---- Generator ----------------------------------------------------------------------------------------------
 GeneratorPanel::GeneratorPanel()
 {
-    struct SliderSetup { juce::Slider* slider; double reset; juce::Colour colour; const char* tip; };
+    struct SliderSetup { triad::stitch::ValueSlider* slider; double reset; juce::Colour colour; const char* tip; };
     for (const auto& s : { SliderSetup { &angularSlider, 100.0, accent,
-                                         "Angular: hard corners - vertical steps, squares, triangles and straight lines at 30, 45 and 60 degrees" },
+                                         "Hard corners" },
                            SliderSetup { &softSlider, 0.0, juce::Colour (0xff67c6b8),
-                                         "Soft: curves and waves. With Angular up too: hard jumps into curves and waves" },
+                                         "Curves and waves" },
                            SliderSetup { &chaosSlider, 35.0, juce::Colour (0xffe0a85a),
-                                         "Chaos: more points, faster and less regular rhythms, more levels. Low chaos repeats a simple pattern" } })
+                                         "More points, less regular" } })
     {
         s.slider->setSliderStyle (juce::Slider::LinearHorizontal);
         s.slider->setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
         s.slider->setRange (0.0, 100.0, 1.0);
         s.slider->setDoubleClickReturnValue (true, s.reset);
         s.slider->setColour (juce::Slider::trackColourId, s.colour);
-        s.slider->setTooltip (s.tip);
+        stitch::setHint (*s.slider, s.tip);
+        s.slider->typeArea = [this, slider = s.slider] { return juce::Rectangle<int> (getWidth() - 62, slider->getBounds().getCentreY() - 11, 62, 22); };   // over its value
         s.slider->onValueChange = [this, slider = s.slider]
         {
             repaint();
@@ -2141,9 +2181,7 @@ GeneratorPanel::GeneratorPanel()
         softSlider.setValue (soft * 100.0, juce::dontSendNotification);
         chaosSlider.setValue (chaos * 100.0, juce::dontSendNotification);
     }
-    hardStyleButton.setTooltip ("Hard angles only: Angular 100%, Soft 0%");
-    mixStyleButton.setTooltip ("Hard angles into curves: Angular 100%, Soft 60%");
-    softStyleButton.setTooltip ("Soft curves only: Angular 0%, Soft 100%");
+    stitch::setHint (hardStyleButton, "Only corners"); stitch::setHint (mixStyleButton, "Corners into curves"); stitch::setHint (softStyleButton, "Only curves");
     hardStyleButton.onClick = [this] { setStyle (1.0f, 0.0f, (float) chaosSlider.getValue() * 0.01f); };
     mixStyleButton.onClick = [this] { setStyle (1.0f, 0.6f, (float) chaosSlider.getValue() * 0.01f); };
     softStyleButton.onClick = [this] { setStyle (0.0f, 1.0f, (float) chaosSlider.getValue() * 0.01f); };
@@ -2153,8 +2191,8 @@ GeneratorPanel::GeneratorPanel()
     addAndMakeVisible (*generateButton);
     likeButton = std::make_unique<RateButton> (true);
     dislikeButton = std::make_unique<RateButton> (false);
-    likeButton->setTooltip ("I like it\nThe dice leans towards shapes like this one. Right-click: forget.");
-    dislikeButton->setTooltip ("Not this one\nDraws a new one, and stays away from shapes like it. Right-click: forget.");
+    stitch::setHint (*likeButton, "More like this", "right-click: forget");
+    stitch::setHint (*dislikeButton, "Not like this", "right-click: forget");
     likeButton->onClick = [this] { rate (true); };
     dislikeButton->onClick = [this] { rate (false); };
     for (auto* b : { likeButton.get(), dislikeButton.get() })
@@ -2195,12 +2233,8 @@ void GeneratorPanel::setSources (const std::vector<mod::Source>& list)
         const bool first = sourceButtons.empty();
         auto b = std::make_unique<juce::TextButton> (first ? "Set A" : "Set B");
         b->setClickingTogglesState (false);
-        b->setTooltip (juce::String (first ? "Set A: " : "Set B: ")
-                       + (s == mod::Source::infiltrator ? "hard gates, steps, stairs and angles"
-                          : s == mod::Source::shaperBox ? "motifs and how they repeat (AAAB, ABAB ...)"
-                          : s == mod::Source::grossBeatTime ? "octave and reverse lines, tape stops and chops"
-                          : s == mod::Source::timePresets ? "Triad Time's 10,000 TIME patterns; Chaos splices in parts of others"
-                                                          : "gates and how they repeat"));
+        stitch::setHint (*b, s == mod::Source::infiltrator ? "Gates, steps and stairs" : s == mod::Source::shaperBox ? "Motifs that repeat" : s == mod::Source::grossBeatTime ? "Octaves, reverse, tape stops"
+                              : s == mod::Source::timePresets ? "Parts of the Time presets" : "Gates that repeat");
         b->onClick = [this, s] { setSource (s); };
         addAndMakeVisible (*b);
         sourceButtons.push_back (std::move (b));

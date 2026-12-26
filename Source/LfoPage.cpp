@@ -17,7 +17,7 @@ public:
     {
         setRadioGroupId (4711);
         setClickingTogglesState (false);
-        setTooltip (line1 + ": " + line2 + (active ? " (on)" : " (off)") + ". Click the light: on / off. Right-click: more.");
+        stitch::setHint (*this, "Which LFO, right-click for more");
     }
     // 0.20.0 (Thomas): the light switches the LFO on and off; right-click for its menu.
     std::function<void()> onLight, onMenu;
@@ -615,8 +615,7 @@ class LfoPage::TriggerButton final : public juce::Button, private juce::Timer
 public:
     explicit TriggerButton (LfoPage& p) : Button ("Trigger"), page (p)
     {
-        setTooltip ("TRIGGER: SONG (the LFOs follow the song) or AUDIO (they start from their start when sound comes in, at the "
-                    "song's tempo, for their length)");
+        stitch::setHint (*this, "What starts this LFO");
         startTimerHz (60);
     }
     void paintButton (juce::Graphics& g, bool over, bool) override
@@ -701,7 +700,6 @@ LfoPage::LfoPage (TriadProcessor& p) : processor (p)
         if (index >= 0) select (band, index);
     };
     addAndMakeVisible (addLfoButton);
-    shapes.lengthTooltip = "LFO length: one cycle of the shape (synced to your song's tempo)";
     shapes.onChange = [this] { refresh(); };
     shapes.askName = [this] (const juce::String& title, const juce::String& initial, std::function<void (const juce::String&)> done)
     {
@@ -720,8 +718,7 @@ LfoPage::LfoPage (TriadProcessor& p) : processor (p)
         addChildComponent (drawer);
         addAndMakeVisible (drawer.getButton());
     }
-    addRouteButton.setTooltip ("Send this LFO to another knob in this band: a mix, the band's volume, or a knob inside one of its effects "
-                               "(from the list, or LEARN: move the knob in the effect's window)");
+    stitch::setHint (addRouteButton, "Another knob it moves");
     addRouteButton.onClick = [this]
     {
         if (processor.isLearningParameter()) { processor.cancelParameterLearn(); updateToolbar(); return; }
@@ -764,7 +761,7 @@ LfoPage::LfoPage (TriadProcessor& p) : processor (p)
         });
     };
     addAndMakeVisible (addRouteButton);
-    learnButton.setTooltip ("LEARN: opens the effect's window (left as it is when it is open already); move a knob there and it is linked to this LFO");
+    stitch::setHint (learnButton, "Turn a knob to link it");
     learnButton.onClick = [this] { showLearnMenu(); };
     addAndMakeVisible (learnButton);
     routeView.setViewedComponent (&routeHolder, false);
@@ -773,14 +770,13 @@ LfoPage::LfoPage (TriadProcessor& p) : processor (p)
     addAndMakeVisible (routeView);
     spectrumButton.setClickingTogglesState (true);
     spectrumButton.setToggleState (edgeSpectrum, juce::dontSendNotification);
-    spectrumButton.setTooltip ("The sound's spectrum behind the grid (on / off)");
+    stitch::setHint (spectrumButton, "See the sound behind it");
     spectrumButton.onClick = [this] { setSpectrumShown (spectrumButton.getToggleState()); };
     spectrumButton.setColour (juce::TextButton::buttonOnColourId, accent.withAlpha (0.85f));
     spectrumButton.setColour (juce::TextButton::textColourOnId, inkColour);
     addAndMakeVisible (spectrumButton);
     fullSpectrumButton.setClickingTogglesState (true);
-    fullSpectrumButton.setTooltip ("FULL SPECTRUM: 20 Hz to 20 kHz behind the grid. Off: just the range this LFO works in (its band, or where it takes "
-                                   "the band's edges), as large as the grid");
+    stitch::setHint (fullSpectrumButton, "The whole sound behind it");
     fullSpectrumButton.onClick = [this]
     {
         fullSpectrum = fullSpectrumButton.getToggleState();
@@ -794,7 +790,21 @@ LfoPage::LfoPage (TriadProcessor& p) : processor (p)
     addAndMakeVisible (fullSpectrumButton);
     fullSpectrum = settings->getLfoFullSpectrum();
     { const auto start = settings->getLfoStart(); shapes.getEditor().gridDivision = start.grid; shapes.getEditor().triplet = start.triplet; }   // (0.25.0: the grid it opens with)
-    slopeButton.setTooltip ("How soft the edges this LFO moves are: 6 dB/oct blends the bands, 96 dB/oct is a hard wall (the slope of those dividers, as on the BANDS tab)");
+    stitch::setHint (slopeButton, "How steep, right-click to type");
+    slopeButton.onType = [this]
+    {
+        const auto dividers = movedDividers(); if (dividers.empty()) return;
+        slopeTyping.open (*this, slopeButton.getBounds().withSizeKeepingCentre (juce::jmax (60, slopeButton.getWidth()), 24), juce::String (triad::CrossoverFilter::dbPerOctave (processor.getCrossoverSlope (dividers.front()))), accent, juce::Justification::centred,
+                          [this] (const juce::String& text)
+        {
+            double db = 0.0;
+            if (! triad::stitch::typedNumber (text, db)) return;
+            const int order = juce::jlimit (triad::CrossoverFilter::minOrder, triad::CrossoverFilter::maxOrder, juce::roundToInt (std::abs (db) / 6.0));
+            for (int d : movedDividers()) processor.setCrossoverSlope (d, order);
+            updateSlopeButton();
+            getEditor().repaint();
+        });
+    };
     slopeButton.onClick = [this] { showSlopeMenu(); };
     addChildComponent (slopeButton);
     EdgeNow::large = GenerateDrawer::enabled;   // (the mock-up)
@@ -814,14 +824,15 @@ LfoPage::LfoPage (TriadProcessor& p) : processor (p)
         routingHolder.addChildComponent (removeLfoButton);
         routingDrawer.onOpen = [this] { drawer.setOpen (false); };
         drawer.onOpen = [this] { routingDrawer.setOpen (false); };
-        routingDrawer.setIcon (GenerateDrawer::Icon::routing, "Trigger and routing\nTrigger: what starts this LFO, your song or a sound.\nRouting: which knobs this LFO moves.");
+        routingDrawer.setIcon (GenerateDrawer::Icon::routing, "Trigger and routing");
         routingDrawer.setContent (routingHolder);
         addChildComponent (routingDrawer);
         addAndMakeVisible (routingDrawer.getButton());
-        bandChooser.setTooltip ("The band (or PRE / POST) whose LFOs these are");
+        stitch::setHint (bandChooser, "Which band");
         bandChooser.onClick = [this] { showBandChooserMenu(); };
         addAndMakeVisible (bandChooser);
-        lfoChooser.setTooltip ("This band's LFOs: pick one. Click the light: on / off. Right-click: more.");
+        stitch::setHint (lfoChooser, "Which LFO, right-click for more");
+        stitch::setHint (removeLfoButton, "Remove this LFO");
         juce::Component::SafePointer<LfoPage> safe (this);
         lfoChooser.onLight = [safe] { if (safe != nullptr) { safe->processor.setLfoOn (safe->band, safe->lfo, ! safe->processor.isLfoOn (safe->band, safe->lfo)); safe->refresh(); } };
         lfoChooser.onMenu = [safe] { if (safe != nullptr) safe->showLfoMenu (safe->lfo); };
@@ -1044,6 +1055,7 @@ void LfoPage::rebuild()
                                                                                               : count > 8 ? "B" + juce::String (b + 1) : "BAND " + juce::String (b + 1));
         button->onClick = [this, index] { select (index, juce::jmax (0, processor.getBandLfo (index))); };
         addAndMakeVisible (*button);
+        stitch::setHint (*button, "Its LFOs");
         bandButtons.push_back (std::move (button));
         bandButtonIndex.push_back (index);
     }
