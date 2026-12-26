@@ -15,7 +15,7 @@ inline int near (const juce::Image& im, juce::Colour c)   // how many pixels are
 }
 inline void settings (const juce::File& pictures)
 {
-    juce::SharedResourcePointer<TriadSettings> s; const auto look = triad::ui::currentLook(); const auto start = s->getStartupPreset(); const auto lfo = s->getLfoStart(); const auto sort = s->getSort();
+    juce::SharedResourcePointer<TriadSettings> s; const auto look = triad::ui::currentLook(); const auto start = s->getStartupPreset(); const auto lfo = s->getLfoStart(); const auto sort = s->getSort(); const auto song = s->getLfoBackdrop (false), audio = s->getLfoBackdrop (true), time = s->getTimeBackdrop(); const auto pitch = s->getPitchLabels(); const auto size = s->getScale();
     TriadProcessor p; p.prepareToPlay (48000.0, 512); TriadEditor e (p); e.addToDesktop (0); e.setVisible (true); pump (80); e.refreshNow(); auto& panel = e.getSettingsPanel(); panel.clockForFilms = [] { return 0.4; };
     TriadSplit split; std::unique_ptr<juce::AudioProcessorEditor> other (split.createEditorIfNeeded()); other->addToDesktop (0); other->setVisible (true); pump (60);
     e.openSettings(); check (panel.isVisible() && panel.getPage() == SettingsPanel::bands && panel.getBounds() == panel.getParentComponent()->getLocalBounds(), "The gear opens the settings, over the whole window");
@@ -60,7 +60,7 @@ inline void settings (const juce::File& pictures)
     // Triad Time has what belongs to it.
     TriadTime t; std::unique_ptr<juce::AudioProcessorEditor> w (t.createEditorIfNeeded()); w->addToDesktop (0); w->setVisible (true); pump (60); std::vector<SettingsPanel*> found; findAll (*w, found); check (found.size() == 1, "Triad Time's settings"); auto& tp = *found.front(); tp.open();
     check (tp.getPage() == SettingsPanel::colours && ! tp.spotNames().contains ("page:0") && ! tp.spotNames().contains ("window"), "Only what Triad Time has"); tp.press ("behindTime:1"); check (s->getTimeBackdrop() == TriadSettings::Backdrop::waveform, "Behind the grid"); tp.press ("page:2"); check (! tp.spotNames().contains ("rescan") && tp.spotNames().contains ("hints:0"), "...no plug-in list there"); tp.close();
-    triad::ui::applyLook (look, true); s->setStartupPreset (start); s->setLfoStart (lfo); s->setSort (sort); std::cout << "PASS: the settings" << std::endl;
+    triad::ui::applyLook (look, true); s->setStartupPreset (start); s->setLfoStart (lfo); s->setSort (sort); s->setLfoBackdrop (false, song); s->setLfoBackdrop (true, audio); s->setTimeBackdrop (time); s->setPitchLabels (pitch); s->setScale (size); std::cout << "PASS: the settings" << std::endl;
 }
 inline void shapes (const juce::File& pictures)
 {
