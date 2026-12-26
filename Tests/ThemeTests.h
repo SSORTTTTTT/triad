@@ -139,7 +139,7 @@ inline void run (const juce::File& screenshots)
         TriadSplit split;
         std::unique_ptr<juce::AudioProcessorEditor> splitEditor (split.createEditor());
         juce::MessageManager::getInstance()->runDispatchLoopUntil (200);
-        // Themes belong to the earlier look (Triad Split keeps it); Sound Stitch's look (0.23.0) keeps its own colours,
+        // Themes belong to the earlier look; Sound Stitch's look (0.23.0) keeps its own colours,
         // so the windows here are tested with it off.
         const bool stitchWas = triad::stitch::enabled();
         triad::stitch::enabled() = false;

@@ -746,7 +746,7 @@ private:
     void surfaces() { stitch::setSurface (*this, background); stitch::setSurface (display, currentPalette.grid); }   // what the hints and typed values lie on
     void themeChanged()
     {
-        triad::stitch::applyPalette();   // (the look's own colours over a theme's)
+        if (triad::stitch::enabled()) triad::stitch::applyPalette();   // (the look's own colours over a theme's)
         look.applyTheme();
         surfaces();
         refresh();
