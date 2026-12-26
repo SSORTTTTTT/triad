@@ -760,7 +760,7 @@ public:
         for (auto* tab : { &timeTab, &volumeTab })
         {
             tab->setClickingTogglesState (false);
-            tab->getProperties().set ("stitchFontSize", 16.0);
+            tab->onGrow = [this] { layoutNames(); };
             addAndMakeVisible (*tab);
         }
         stitch::setHint (timeTab, "How far back it plays", "drag: which comes first");
@@ -857,7 +857,7 @@ public:
         volumeTab.setToggleState (e == TriadTime::volumeEnvelope, juce::dontSendNotification);
         for (auto* tab : { &timeTab, &volumeTab })
         {
-            const auto c = tab == &timeTab ? timeColour : volumeColour;
+            const auto c = tab == &timeTab ? timeColour : volumeColour; tab->colour = c;
             tab->setColour (juce::TextButton::buttonColourId, tab->getToggleState() ? c.withAlpha (0.85f) : slotRow);
             tab->setColour (juce::TextButton::buttonOnColourId, c.withAlpha (0.85f));
             tab->setColour (juce::TextButton::textColourOnId, inkColour);
@@ -875,7 +875,7 @@ public:
         {
             // Sound Stitch's look: the name is the mark's (0.26.0), no tips (the hints say them).
             const auto& left = processor.isVolumeFirst() ? volumeTab : timeTab;
-            const float x = (float) left.getRight() + 3.0f, y = (float) left.getBounds().getCentreY();
+            const float x = (float) left.getRight() + 5.0f, y = (float) left.getBounds().getCentreY();
             juce::Path arrow;
             arrow.startNewSubPath (x, y - 4.0f); arrow.lineTo (x + 4.0f, y); arrow.lineTo (x, y + 4.0f);
             g.setColour (triad::stitch::quiet (0.35f));
@@ -964,6 +964,13 @@ private:
     }
     // 0.25.0 (Thomas): the header, the grid as large as the window lets it, everything to press on one line, the presets.
     static constexpr int windowWidth = 1300, windowHeight = 687, headerHeight = 54, presetsHeight = 130, bottomMargin = 8;
+    // Time and Volume, in the order the sound goes through them, left first: the one shown is larger, the other makes room.
+    void layoutNames()
+    {
+        auto& first = processor.isVolumeFirst() ? volumeTab : timeTab; auto& second = processor.isVolumeFirst() ? timeTab : volumeTab;
+        first.setBounds (namesArea.withWidth (first.width())); second.setBounds (namesArea.withX (first.getRight() + 20).withWidth (second.width())); repaint (namesArea);
+    }
+    juce::Rectangle<int> namesArea;
     void resized() override
     {
         auto r = getLocalBounds().reduced (16, 0);
@@ -971,15 +978,9 @@ private:
         gearButton.setBounds (header.removeFromRight (32).withSizeKeepingCentre (32, 30));
         settingsPanel.setBounds (getLocalBounds());
         const bool words = triad::stitch::enabled();   // Sound Stitch's look: the tabs are words
-        mark.setBounds (header.removeFromLeft (words ? 284 : 290).withTrimmedRight (10).translated (-4, 0));   // Triad Time by Thomas Ross
+        mark.setBounds (header.removeFromLeft (words ? 284 : 290).withTrimmedRight (1).translated (-13, 0));   // Triad Time by Thomas Ross
         auto tabs = header.withSizeKeepingCentre (header.getWidth(), 36);
-        // In the order the sound goes through them, left first.
-        auto& first = processor.isVolumeFirst() ? volumeTab : timeTab;
-        auto& second = processor.isVolumeFirst() ? timeTab : volumeTab;
-        first.setBounds (tabs.removeFromLeft (words ? 66 : 112));
-        tabs.removeFromLeft (words ? 12 : 14);
-        second.setBounds (tabs.removeFromLeft (words ? 78 : 112));
-        tabs.removeFromLeft (words ? 18 : 12);
+        namesArea = tabs.removeFromLeft (174).withTrimmedRight (12); layoutNames();
         patternButton.setBounds (tabs.removeFromLeft (124).reduced (0, 3));
         tabs.removeFromLeft (4);
         patternHeart.setBounds (tabs.removeFromLeft (30).reduced (0, 3));
@@ -1101,7 +1102,7 @@ private:
     int envelope = TriadTime::timeEnvelope;
     int shown[2] { -1, -1 };
     EnvelopeHost timeHost { processor, TriadTime::timeEnvelope }, volumeHost { processor, TriadTime::volumeEnvelope };
-    juce::TextButton timeTab { "TIME" }, volumeTab { "VOLUME" };
+    triad::stitch::NameWord timeTab { "TIME" }, volumeTab { "VOLUME" };
     std::unique_ptr<juce::Button> gearOwner { stitch::makeSignButton (stitch::SignButton::gear, "Settings") }; juce::Button& gearButton { *gearOwner };
     juce::SharedResourcePointer<TriadSettings> settings;
     int settingsTicks = 0;

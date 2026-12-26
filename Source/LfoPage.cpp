@@ -128,7 +128,7 @@ EdgeMap edgeMap (TriadProcessor& p, int band, int lfo)
 }
 juce::String hzText (float hz) { return triad::ui::formatHz (hz); }
 // The frequencies at the spectrum's two ends, small, in the grid's bottom corners (0.21.0).
-void paintSpectrumEnds (juce::Graphics& g, juce::Rectangle<float> plot, std::pair<float, float> view)
+void paintSpectrumEnds (juce::Graphics& g, juce::Rectangle<float> plot, std::pair<float, float> view, const stitch::EditSigns& signs)
 {
     g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
     for (const bool right : { false, true })
@@ -136,6 +136,7 @@ void paintSpectrumEnds (juce::Graphics& g, juce::Rectangle<float> plot, std::pai
         const auto text = triad::ui::formatHz (right ? view.second : view.first);
         const float w = juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), text) + 10.0f;
         const auto tag = juce::Rectangle<float> (right ? plot.getRight() - w - 4.0f : plot.getX() + 4.0f, plot.getBottom() - 18.0f, w, 14.0f);
+        if (signs.covers (tag)) continue;   // aside for the signs over a selection
         if (! triad::stitch::enabled()) { g.setColour (juce::Colours::black.withAlpha (0.45f)); g.fillRoundedRectangle (tag, 3.0f); }
         else g.setFont (stitch::body (10.5f));   // Sound Stitch's look: the word alone
         g.setColour (triad::ui::dimTextColour); g.drawText (text, tag, juce::Justification::centred);
@@ -565,7 +566,7 @@ void LfoPage::paintBackdrop (juce::Graphics& g, juce::Rectangle<float> plot)
             const auto view = spectrumView (m.locked ? m.uL : travelLow, m.locked ? m.uH : travelHigh);
             backdrop->spectrum.paint (g, plot, processor.getSpectrumTap(), processor.getSampleRateForDisplay(), lowHz, highHz, colour, lowOrder, highOrder,
                                       view.first, view.second);
-            paintSpectrumEnds (g, plot, view);
+            paintSpectrumEnds (g, plot, view, shapes.getEditor().getSigns());
         }
         if (m.locked)
         {
@@ -605,7 +606,7 @@ void LfoPage::paintBackdrop (juce::Graphics& g, juce::Rectangle<float> plot)
     const auto view = spectrumView (viewLow, viewHigh);
     backdrop->spectrum.paint (g, plot, processor.getSpectrumTap(), processor.getSampleRateForDisplay(), low, high, colour, lowOrder, highOrder,
                               view.first, view.second);
-    paintSpectrumEnds (g, plot, view);
+    paintSpectrumEnds (g, plot, view, shapes.getEditor().getSigns());
 }
 
 // TRIGGER: SONG / AUDIO for the band's LFOs. With AUDIO: a level meter, the threshold on it, and a light that flashes
@@ -1406,23 +1407,36 @@ float LfoPage::drawMoved (juce::Graphics& g, juce::Point<float> left, float size
 }
 namespace
 {
+// Names one chooses between: thin letters, the chosen one grown (46 to 32).
+juce::Font nameOf (bool chosen) { return stitch::light (chosen ? 17.0f * triad::stitch::GrowList::ratio : 17.0f); }
+struct RowLight { explicit RowLight (juce::Component& c) : words (c, 1) {} void follow (bool over) { if (over != lit) { lit = over; words.over (over ? 0 : -1); } } stitch::LitWords words; bool lit = false; };   // a menu's row lights up while it is the one under the mouse
 // One LFO in the menu: its name, the dots, what it moves.
 class LfoRow final : public juce::PopupMenu::CustomComponent, private juce::Timer
 {
 public:
     LfoRow (TriadProcessor& pr, int b, int l, bool c) : p (pr), band (b), lfo (l), chosen (c) { if (LfoPage::whatItMoves (p, band, lfo).on > 0) startTimerHz (30); }
     ~LfoRow() override { stopTimer(); }
-    void getIdealSize (int& w, int& h) override { h = 36; w = 150 + juce::jmin (260, juce::roundToInt (juce::GlyphArrangement::getStringWidth (stitch::body (13.0f, true), LfoPage::whatItMoves (p, band, lfo).words))); }
+    void getIdealSize (int& w, int& h) override { h = 38; w = 170 + juce::jmin (260, juce::roundToInt (juce::GlyphArrangement::getStringWidth (stitch::body (13.0f, true), LfoPage::whatItMoves (p, band, lfo).words))); }
     void paint (juce::Graphics& g) override
     {
         const auto m = LfoPage::whatItMoves (p, band, lfo); const auto colour = TriadProcessor::isExtraChain (band) ? accent : bandColour (band); const bool over = isItemHighlighted(); const auto r = getLocalBounds().toFloat().withTrimmedLeft (18.0f).withTrimmedRight (16.0f);
-        g.setFont (stitch::body (15.0f, true)); g.setColour (chosen ? colour : over ? colour.brighter (0.3f) : triad::stitch::quiet (m.on > 0 ? 0.92f : 0.45f)); g.drawText (p.getLfoInfo (band, lfo).name, r.withWidth (56.0f), juce::Justification::centredLeft, false);
-        const float x = LfoPage::drawMoved (g, { r.getX() + 60.0f, r.getCentreY() + 0.5f }, 15.5f, m, colour);
+        light.follow (over); light.words.draw (g, 0, r.withWidth (72.0f), p.getLfoInfo (band, lfo).name, nameOf (chosen), juce::Justification::centredLeft, chosen ? colour : triad::stitch::quiet (m.on > 0 || over ? 0.92f : 0.45f), colour, 1);
+        const float x = LfoPage::drawMoved (g, { r.getX() + 80.0f, r.getCentreY() + 0.5f }, 15.5f, m, colour);
         g.setFont (stitch::body (13.0f, true)); g.setColour (triad::stitch::quiet (over ? 0.85f : m.on > 0 ? 0.62f : 0.32f)); g.drawText (m.words, r.withLeft (x + 6.0f), juce::Justification::centredLeft, true);
     }
 private:
-    void timerCallback() override { repaint (74, 0, 40, getHeight()); }
-    TriadProcessor& p; int band, lfo; bool chosen;
+    void timerCallback() override { repaint (94, 0, 40, getHeight()); }
+    TriadProcessor& p; int band, lfo; bool chosen; RowLight light { *this };
+};
+// A band in the menu: its name in thin letters, the chosen one grown, in its colour.
+class BandRow final : public juce::PopupMenu::CustomComponent
+{
+public:
+    BandRow (juce::String n, juce::Colour c, bool on) : name (std::move (n)), colour (c), chosen (on) {}
+    void getIdealSize (int& w, int& h) override { h = chosen ? 40 : 34; w = 128; }
+    void paint (juce::Graphics& g) override { const bool over = isItemHighlighted(); light.follow (over); light.words.draw (g, 0, getLocalBounds().toFloat().withTrimmedLeft (18.0f), name, nameOf (chosen), juce::Justification::centredLeft, chosen ? colour : triad::stitch::quiet (over ? 0.95f : 0.75f), colour, 1); }
+private:
+    juce::String name; juce::Colour colour; bool chosen; RowLight light { *this };
 };
 }
 // ---- (mock-up) the band and LFO drop-downs ------------------------------------------------------------------------------
@@ -1436,11 +1450,9 @@ void LfoPage::Chooser::paintButton (juce::Graphics& g, bool over, bool down)
         g.fillEllipse (dot);
         r.removeFromLeft (6.0f);
     }
-    const auto nameFont = stitch::light (20.0f), detailFont = stitch::body (13.0f);
+    const auto nameFont = stitch::light (23.0f), detailFont = stitch::body (13.0f);
     const float nameWidth = juce::GlyphArrangement::getStringWidth (nameFont, name);
-    g.setColour (over || down ? colour.brighter (0.25f) : colour);
-    g.setFont (nameFont);
-    g.drawText (name, r.removeFromLeft (nameWidth + 2.0f), juce::Justification::centredLeft, false);
+    juce::ignoreUnused (down); triad::stitch::drawLitName (g, triad::stitch::lightOf (*this), r.removeFromLeft (nameWidth + 2.0f), name, nameFont, colour, colour.brighter (0.6f)); r.removeFromLeft (4.0f);
     if (detail.isNotEmpty())
     {
         const auto what = moved ? moved() : Moved();
@@ -1466,11 +1478,7 @@ void LfoPage::showBandChooserMenu()
         const int index = b < 0 ? TriadProcessor::preBand : b == count ? TriadProcessor::postBand : b;
         const auto name = TriadProcessor::isExtraChain (index) ? TriadProcessor::chainName (index).substring (0, 1) + TriadProcessor::chainName (index).substring (1).toLowerCase()
                                                                : "Band " + juce::String (b + 1);
-        juce::PopupMenu::Item item (name);
-        item.itemID = (int) indices.size() + 1;
-        item.colour = TriadProcessor::isExtraChain (index) ? juce::Colour() : bandColour (index);
-        item.isTicked = index == band;
-        menu.addItem (item);
+        menu.addCustomItem ((int) indices.size() + 1, std::make_unique<BandRow> (name, TriadProcessor::isExtraChain (index) ? stitch::accent() : bandColour (index), index == band), nullptr, name);
         indices.push_back (index);
     }
     juce::Component::SafePointer<LfoPage> safe (this);

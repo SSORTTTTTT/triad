@@ -280,8 +280,7 @@ public:
     DropWord() : juce::Button ({}) { setMouseCursor (juce::MouseCursor::PointingHandCursor); }
     void paintButton (juce::Graphics& g, bool over, bool) override
     {
-        g.setColour (over ? look::paper() : look::quiet (0.62f)); g.setFont (font());
-        g.drawText (getButtonText(), getLocalBounds().withTrimmedRight (14), juce::Justification::centredLeft, true);
+        look::lightOf (*this).draw (g, 0, getLocalBounds().toFloat().withTrimmedRight (14.0f), getButtonText(), font(), juce::Justification::centredLeft, look::quiet (over ? 0.80f : 0.62f), stitch::accent(), -1); g.setColour (over ? look::paper() : look::quiet (0.62f));
         const float x = juce::jmin ((float) getWidth() - 10.0f, juce::GlyphArrangement::getStringWidth (font(), getButtonText()) + 7.0f), y = (float) getHeight() * 0.5f - 1.0f;
         juce::Path p; p.startNewSubPath (x, y); p.lineTo (x + 3.5f, y + 3.5f); p.lineTo (x + 7.0f, y);
         g.strokePath (p, juce::PathStrokeType (1.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));

@@ -16,8 +16,8 @@ void drawMark (juce::Graphics&, juce::Point<float> centre, float size, float ope
 // A page's sign (0 Bands, 1 LFO, 2 Matrix), about 40 by 26 at size 1. light: how strong it is drawn; energy: how much it moves (0: at rest); t: its clock.
 void drawPage (juce::Graphics&, int page, juce::Point<float> centre, float size, float light, float energy, double t);
 
-// The mark in the header, the plug-in's name and a quiet word after it. It opens once when the window does, each mound breathes with how loud its band is; under the mouse
-// Thomas's own figure pops up in its place, as in Sound Stitch.
+// The mark in the header, the plug-in's name and a quiet word after it. It moves all the time: one white mound, the three come out of it and stay a while, then one again; each
+// breathes, and rises with how loud its band is. Under the mouse Thomas's own figure pops up in its place and the name makes room, as in Sound Stitch's header (HeaderMark there).
 class HeaderMark final : public juce::Component, private juce::Timer
 {
 public:
@@ -33,9 +33,9 @@ public:
 private:
     void timerCallback() override;
     double clock() const { return clockForFilms ? clockForFilms() : juce::Time::getMillisecondCounterHiRes() * 0.001; }
-    float pop() const, open() const;
-    juce::String title, quiet; double born, since = -1.0, left = -1.0, last = 0.0, heardAt = 0.0; std::array<float, 3> target {}, lift {}, drawn {}; float drawnOpen = -1.0f;
-    static constexpr float textAt = 47.0f;
+    float pop() const, open() const, breath (int mound) const;
+    juce::String title, quiet; double born, since = -1.0, left = -1.0, last = 0.0, heardAt = 0.0; std::array<float, 3> target {}, lift {}, drawn {}; float drawnOpen = -1.0f; stitch::LitWords word { *this, 1 };
+    static constexpr float markAt = 28.0f, textAt = 56.0f, room = 9.0f;   // (as in Sound Stitch's header)
 };
 
 // A page's word with its sign before it.

@@ -72,7 +72,8 @@ private:
     std::vector<Spot> spots; std::vector<Word> words; std::vector<Arrow> arrows; std::vector<Bar> bars; std::vector<std::pair<juce::Rectangle<float>, int>> blocks;
     juce::Rectangle<float> hexArea; float ruleY = 0.0f; bool sure = false; juce::String shownProgress;
     stitch::LitWords lights { *this, 1 };
-    stitch::TypeBox typing;
+    stitch::TypeBox typing; bool naming = false;                 // (naming: a pen beside it)
+    std::unique_ptr<juce::Button> folderSign { stitch::makeSignButton (stitch::SignButton::load, "Plug-ins kept elsewhere") };   // beside "Add a folder"
     struct Die final : triad::moving::DiceButton { Die() : DiceButton ("Randomize") {} void paintButton (juce::Graphics& g, bool, bool) override { const auto r = getLocalBounds().toFloat(); paintDice (g, r.withSizeKeepingCentre (23.0f, 23.0f)); } } die;   // (as large as the words beside it)
     double progressAt = 0.0;
 };

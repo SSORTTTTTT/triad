@@ -71,6 +71,7 @@ LitWords::~LitWords() = default;
 void LitWords::over (int i) { lights->all.over (i); }
 void LitWords::press (int i) { lights->all.press (i); }
 float LitWords::strength (int i) const { return lights->all[i].on; }
+void LitWords::drawSoftly (juce::Graphics& g, int i, juce::Rectangle<float> r, const juce::String& w, const juce::Font& f, juce::Colour rest, juce::Colour click, float share) const { const auto& l = lights->all[i]; drawLitWordAt (g, r, w, f, juce::Justification::centredLeft, rest, click, 1, share * l.on, sinceOver (l), 99.0); }
 void LitWords::advanceForTests (double dt) { lights->all.advanceForTests (dt); }
 void LitWords::draw (juce::Graphics& g, int i, juce::Rectangle<float> r, const juce::String& w, const juce::Font& f, juce::Justification j, juce::Colour rest, juce::Colour click, int side) const { drawLitWord (g, r, w, f, j, rest, click, side, lights->all[i]); }
 
@@ -130,6 +131,11 @@ std::unique_ptr<juce::Button> makeSignButton (SignButton which, const juce::Stri
     auto b = std::make_unique<FlatButton> (hint); b->icon = which == SignButton::gear ? FlatButton::gear : which == SignButton::save ? FlatButton::floppy : FlatButton::load; b->bare = true;
     b->setMouseCursor (juce::MouseCursor::PointingHandCursor); stitch::setHint (*b, hint, {}); return b;
 }
+void drawPen (juce::Graphics& g, juce::Point<float> c, juce::Colour colour, float a, double t)   // (as ExportBar::paint draws it)
+{
+    if (a <= 0.0f) return; constexpr float k = 0.74f; c = c.translated (6.0f * (1.0f - a), t < 0.0 ? 0.0f : -(float) (2.4 * std::sin (juce::MathConstants<double>::twoPi * t * 1.1) * std::exp (-t * 1.2))); const auto at = [&] (float x, float y) { return juce::Point<float> (c.x + x * k, c.y + y * k); };
+    juce::Path q; q.startNewSubPath (at (-8, 8)); q.lineTo (at (-6, 2)); q.lineTo (at (4, -8)); q.lineTo (at (8, -4)); q.lineTo (at (-2, 6)); q.closeSubPath(); g.setColour (colour.withMultipliedAlpha (0.92f * a)); g.strokePath (q, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+}
 void drawFigure (juce::Graphics& g, juce::Rectangle<float> r, float thick) { init(); nightui::drawFigure (g, r, thick); }
 // ---- Signs over what is selected ----
 namespace { const char* const editNames[] { "Cut", "Copy", "Paste", "Duplicate", "Delete", "Fade in", "Fade out" }; constexpr int editSign[] { 0, 1, 2, 3, 4, 6, 7 }; constexpr float editSize = 11.8f, editPicture = 22.0f; }
@@ -148,6 +154,7 @@ void EditSigns::show (juce::Rectangle<float> p, float x0, float x1, const std::v
     for (int i = 0; i < count; ++i) { cell[i] = { x - gap * 0.5f, y, w[i] + gap, high }; x += w[i] + gap; }
     rows = cell[0].getUnion (cell[count - 1]); plot = p; from = x0; to = x1; if (! shown) { shown = true; on = -1; setVisible (true); last = juce::Time::getMillisecondCounterHiRes(); startTimerHz (60); } repaint();
 }
+bool EditSigns::covers (juce::Rectangle<float> r) const { return shown && (rows.expanded (10.0f, 2.0f).intersects (r) || (footY >= 0.0f && ! foot.empty() && plot.getHeight() >= 150.0f && juce::Rectangle<float> (rows.getX(), footY, rows.getWidth(), 38.0f).expanded (6.0f, 2.0f).intersects (r))); }
 void EditSigns::hide() { if (! shown) return; shown = false; over (-1); pressed = -1; last = juce::Time::getMillisecondCounterHiRes(); startTimerHz (60); }
 void EditSigns::settle() { in = shown ? 1.0f : 0.0f; setVisible (shown); stopTimer(); repaint(); }
 void EditSigns::timerCallback()

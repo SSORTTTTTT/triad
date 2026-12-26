@@ -81,6 +81,7 @@ NamePrompt::NamePrompt()
     setInterceptsMouseClicks (true, true);
     text.onReturnKey = [this] { finish (true); };
     text.onEscapeKey = [this] { finish (false); };
+    text.onTextChange = [this] { repaint (text.getBounds()); };   // (the pen goes along)
     addAndMakeVisible (text);
     saveButton.onClick = [this] { finish (true); };
     cancelButton.onClick = [this] { finish (false); };
@@ -112,6 +113,21 @@ void NamePrompt::paint (juce::Graphics& g)
     g.fillAll (juce::Colours::black.withAlpha (0.88f));
     g.setColour (triad::stitch::quiet (0.5f)); g.setFont (stitch::body (14.0f, true));
     g.drawText (title, text.getBounds().translated (0, -34).withHeight (24), juce::Justification::centred, false);
+}
+// The pen (862): lit while the name is being typed, there under the mouse too; it nods when the mouse comes.
+juce::Point<float> NamePrompt::penPlace() const
+{
+    const auto r = text.getBounds().toFloat(); const float w = juce::jmin (r.getWidth() - 60.0f, juce::GlyphArrangement::getStringWidth (stitch::light (34.0f), text.getText()));
+    return { r.getCentreX() + w * 0.5f + 26.0f, r.getCentreY() };
+}
+void NamePrompt::timerCallback()
+{
+    const bool in = text.isMouseOver (true); const float was = penShown(); if (in && over <= 0.0f) overSince = juce::Time::getMillisecondCounterHiRes() * 0.001;
+    over = juce::jlimit (0.0f, 1.0f, over + (in ? 1.0f : -1.0f) / (60.0f * 0.18f)); if (over > 0.0f || ! juce::exactlyEqual (was, penShown())) repaint (text.getBounds());
+}
+void NamePrompt::paintOverChildren (juce::Graphics& g)
+{
+    const bool typing = text.hasKeyboardFocus (true); stitch::drawPen (g, penPlace(), typing ? stitch::accent() : triad::stitch::quiet (0.97f), penShown(), over > 0.0f ? juce::Time::getMillisecondCounterHiRes() * 0.001 - overSince : -1.0);
 }
 void NamePrompt::resized()
 {
@@ -271,8 +287,8 @@ void TriadEditor::paintContent (juce::Graphics& g)
 }
 void TriadEditor::layoutContent()
 {
-    mark.setBounds (margin - 6, 5, mark.width(), 44);
-    int x = 172;
+    mark.setBounds (margin - 15, 2, mark.width(), 50);
+    int x = juce::jmax (172, mark.getRight() + 2);
     for (auto* t : tabButtons) { t->setBounds (x, 11, t->width(), 32); x += t->width() + 10; }
     presetBar->setBounds (logicalWidth / 2 + 54, 3, 288, 50);   // as wide as in Sound Stitch
     presetButton.setBounds (presetBar->getBounds());

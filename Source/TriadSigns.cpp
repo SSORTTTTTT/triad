@@ -91,26 +91,27 @@ void drawPage (juce::Graphics& g, int page, P c, float s, float light, float ene
 }
 // ---- In the header -----------------------------------------------------------------------------------------------------------------
 HeaderMark::HeaderMark (const juce::String& n, const juce::String& after) : title (n), quiet (after) { born = last = clock(); setInterceptsMouseClicks (true, false); startTimerHz (30); }
-int HeaderMark::width() const { return juce::roundToInt (textAt + juce::GlyphArrangement::getStringWidth (stitch::light (24.0f), title) + 8.0f + juce::GlyphArrangement::getStringWidth (stitch::body (11.0f), quiet) + 12.0f); }
+int HeaderMark::width() const { return juce::roundToInt (textAt + juce::GlyphArrangement::getStringWidth (stitch::light (24.0f), title) + 8.0f + juce::GlyphArrangement::getStringWidth (stitch::body (11.0f), quiet) + 4.0f + room); }
 void HeaderMark::hear (const std::array<float, 3>& peaks) { const double t = clock(); const float sink = (float) juce::jlimit (0.0, 0.2, t - heardAt) * 2.6f; heardAt = t; for (size_t i = 0; i < 3; ++i) target[i] = juce::jmax (target[i] - sink, juce::jlimit (0.0f, 1.0f, (juce::Decibels::gainToDecibels (peaks[i], -60.0f) + 40.0f) / 40.0f)); }
 float HeaderMark::pop() const { if (since < 0.0) return 0.0f; const double t = clock() - since, up = 1.0 - std::exp (-6.5 * t) * std::cos (9.0 * t); if (left < 0.0) return (float) up; return (float) (up * (1.0 - (double) ease ((float) ((clock() - left) / 0.25)))); }
-// One mound first, white; a moment later the two others come out of it. The same again when the figure has gone.
-float HeaderMark::open() const { return ease ((float) ((clock() - born - 0.45) / 1.0)); }
-void HeaderMark::mouseEnter (const juce::MouseEvent&) { since = clock(); left = -1.0; startTimerHz (60); }
-void HeaderMark::mouseExit (const juce::MouseEvent&) { left = clock(); born = left + 0.05; }
+// One mound first, white; a moment later the two others come out of it, stay, and go back into it: seven seconds a round. From the start again when the figure has gone.
+float HeaderMark::open() const { const double q = std::fmod (juce::jmax (0.0, clock() - born), 7.0); return ease ((float) ((q - 0.45) / 1.0)) * (1.0f - ease ((float) ((q - 5.9) / 1.0))); }
+float HeaderMark::breath (int i) const { const auto t = (float) std::fmod (clock() / 3.5, 1.0); return juce::jlimit (0.0f, 1.0f, lift[(size_t) i] + 0.16f * (0.5f + 0.5f * std::sin (juce::MathConstants<float>::twoPi * (t - (float) i / 3.0f)))); }
+void HeaderMark::mouseEnter (const juce::MouseEvent&) { since = clock(); left = -1.0; word.over (0); startTimerHz (60); }
+void HeaderMark::mouseExit (const juce::MouseEvent&) { left = clock(); born = left + 0.05; word.over (-1); }
 void HeaderMark::timerCallback()
 {
     if (! isShowing()) return;
     const double now = clock(); const float dt = (float) juce::jlimit (0.0, 0.1, now - last); last = now; if (left >= 0.0 && now - left > 0.4) { since = left = -1.0; startTimerHz (30); }
     for (size_t i = 0; i < 3; ++i) lift[i] += (target[i] - lift[i]) * (1.0f - std::exp (-dt * (target[i] > lift[i] ? 16.0f : 6.0f)));
-    float moved = std::abs (open() - drawnOpen); for (size_t i = 0; i < 3; ++i) moved = juce::jmax (moved, std::abs (lift[i] - drawn[i])); if (moved > 0.004f || since >= 0.0) repaint();
+    float moved = std::abs (open() - drawnOpen); for (int i = 0; i < 3; ++i) moved = juce::jmax (moved, std::abs (breath (i) - drawn[(size_t) i])); if (since >= 0.0) repaint(); else if (moved > 0.004f) repaint (0, 0, (int) (textAt - 4.0f), getHeight());   // (the mark alone)
 }
 void HeaderMark::paint (juce::Graphics& g)
 {
-    const float cy = (float) getHeight() * 0.5f, p = pop(), gone = 1.0f - juce::jlimit (0.0f, 1.0f, p); drawnOpen = open(); drawn = lift;
-    if (gone > 0.02f) { const bool layer = gone < 0.99f; if (layer) g.beginTransparencyLayer (gone); drawMark (g, { 19.0f, cy + 3.0f }, 1.02f, drawnOpen, lift); if (layer) g.endTransparencyLayer(); }
-    if (p > 0.02f) { juce::Graphics::ScopedSaveState keep (g); g.addTransform (juce::AffineTransform::scale (p, p, 19.0f, cy + 14.0f)); stitch::drawFigure (g, R (38.0f, 36.0f).withCentre ({ 19.0f, cy }), 1.45f); }
-    const auto font = stitch::light (24.0f); const float x = textAt + 3.0f * p, w = juce::GlyphArrangement::getStringWidth (font, title); g.setColour (triad::stitch::quiet (0.95f)); g.setFont (font); g.drawText (title, R (x, cy - 16.0f, w + 6.0f, 32.0f), juce::Justification::centredLeft, false);
+    const float cy = (float) getHeight() * 0.5f, p = pop(), gone = 1.0f - juce::jlimit (0.0f, 1.0f, p); drawnOpen = open(); for (int i = 0; i < 3; ++i) drawn[(size_t) i] = breath (i);
+    if (gone > 0.02f) { const bool layer = gone < 0.99f; if (layer) g.beginTransparencyLayer (gone); drawMark (g, { markAt, cy + 3.0f }, 1.02f, drawnOpen, drawn); if (layer) g.endTransparencyLayer(); }
+    if (p > 0.02f) { juce::Graphics::ScopedSaveState keep (g); g.addTransform (juce::AffineTransform::scale (p, p, markAt, cy + 16.0f)); stitch::drawFigure (g, R (48.0f, 46.0f).withCentre ({ markAt, cy }), 1.55f); }
+    const auto font = stitch::light (24.0f); const float x = textAt + room * p, w = juce::GlyphArrangement::getStringWidth (font, title); word.drawSoftly (g, 0, R (x, cy - 16.0f, w + 6.0f, 32.0f), title, font, triad::stitch::quiet (0.95f), stitch::accent(), 0.35f);
     g.setColour (triad::stitch::quiet (0.40f)); g.setFont (stitch::body (11.0f)); g.drawText (quiet, R (x + w + 8.0f, cy - 7.0f, 140.0f, 18.0f), juce::Justification::centredLeft, false);
 }
 namespace { constexpr float signSize = 0.74f, signWide = 30.0f, wordSize = 15.0f; }

@@ -89,6 +89,7 @@ enum class SignButton { gear, save, load };
 class LitWords;
 std::unique_ptr<juce::Button> makeSignButton (SignButton, const juce::String& hint);
 void drawFigure (juce::Graphics&, juce::Rectangle<float>, float thick);   // Thomas's own figure
+void drawPen (juce::Graphics&, juce::Point<float> centre, juce::Colour, float shown, double sinceOver);   // beside a name that can be typed (862): it comes up and nods
 // Over the points selected in a grid: small signs that do what they stand for under the mouse, the word under each. Only they take the mouse. At the other end of the grid,
 // where the selection begins and ends (its words in `foot`: a quiet one, its value; the third in colour).
 class EditSigns final : public juce::Component, private juce::Timer
@@ -104,6 +105,8 @@ public:
     void show (juce::Rectangle<float> plot, float fromX, float toX, const std::vector<juce::Point<float>>& points);   // (they stand where the fewest points are: the top, the foot or the middle)
     void hide();
     bool isShown() const noexcept { return shown; }
+    bool covers (juce::Rectangle<float>) const;   // what is written there steps aside
+    int layout() const { return shown ? juce::roundToInt (rows.getX() * 7.0f + rows.getY() * 131.0f + footY * 17.0f) | 1 : 0; }   // (another number: they stand somewhere else)
     juce::Rectangle<float> spot (int) const;   // (tests, films)
     void settle();
     void paint (juce::Graphics&) override;
@@ -128,6 +131,7 @@ public:
     void press (int which);
     float strength (int which) const;                      // 0..1: how much the mouse is on it
     void draw (juce::Graphics&, int which, juce::Rectangle<float> area, const juce::String& word, const juce::Font&, juce::Justification, juce::Colour rest, juce::Colour click, int side) const;
+    void drawSoftly (juce::Graphics&, int which, juce::Rectangle<float> area, const juce::String& word, const juce::Font&, juce::Colour rest, juce::Colour click, float share) const;   // a name, not a button (as the one in Sound Stitch's header)
     std::function<juce::Rectangle<int>()> area;
     void advanceForTests (double seconds);
 private:

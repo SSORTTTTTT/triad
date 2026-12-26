@@ -34,9 +34,7 @@ void RouteItem::paint (juce::Graphics& g)
     triad::ui::drawOnLight (g, { 17.0f, y }, colour, on);
     const auto ink = (chosen ? colour.brighter (0.35f) : quiet (over ? 1.0f : 0.9f)).withMultipliedAlpha (dim);
     IconButton::drawIcon (g, IconButton::Icon::lfo, { 32.0f, y - 4.5f, 16.0f, 9.0f }, ink);
-    g.setColour (ink);
-    g.setFont (stitch::body (14.0f));
-    g.drawText (info.sourceName, juce::Rectangle<float> (56.0f, 0.0f, 70.0f, h), juce::Justification::centredLeft, false);
+    triad::stitch::drawLitName (g, triad::stitch::lightOf (*this), { 56.0f, 0.0f, 70.0f, h }, info.sourceName, stitch::body (14.0f), ink, colour);
     g.setColour (quiet (0.45f).withMultipliedAlpha (dim));
     g.setFont (stitch::body (11.5f));
     const auto amountText = juce::String (juce::roundToInt (info.amount * 100.0f)) + "%" + (info.invert ? juce::String (" inv") : juce::String());

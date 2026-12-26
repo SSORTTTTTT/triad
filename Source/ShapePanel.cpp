@@ -345,6 +345,7 @@ void ShapeEditor::paint (juce::Graphics& g)
     }
     const int labelMode = host != nullptr ? host->segmentLabelMode() : 0;
     mix (labelMode);
+    mix (signs.layout());   // (labels step aside for the signs over a selection)
     const bool backdrop = host != nullptr && host->hasBackdrop();
     mix (backdrop ? 11 : 13);
     mix (juce::roundToInt (gridStrength * 1000.0f));
@@ -373,7 +374,7 @@ void ShapeEditor::paint (juce::Graphics& g)
     triad::ui::drawPixelExact (g, layer, scale);
     const auto colour = shapeColour();
     // "4 points selected" under the selected points, in the grid's colour (0.16.1): the move buttons move them.
-    if (const int count = numSelected(); count >= 2 && drag != Drag::select)
+    if (const int count = numSelected(); count >= 2 && drag != Drag::select && ! signs.isShown())   // (signs over it: the count stands in their columns)
     {
         float lo = 1.0e9f, hi = -1.0e9f;
         for (size_t i = 0; i < shape.size(); ++i)
@@ -578,7 +579,7 @@ void ShapeEditor::paintLayer (juce::Graphics& g)
             const bool above = p.y - 22.0f >= r.getY();
             auto box = juce::Rectangle<float> (w, 14.0f).withCentre (p.translated (0.0f, above ? -15.0f : 15.0f));
             box = box.withX (juce::jlimit (r.getX(), r.getRight() - w, box.getX()));
-            if (box.getX() < lastRight + 2.0f) continue;   // no room next to the one before
+            if (box.getX() < lastRight + 2.0f || signs.covers (box)) continue;   // no room next to the one before, or the selection's signs are there
             lastRight = box.getRight();
             g.setColour (gridBackground.withAlpha (0.85f));
             g.fillRoundedRectangle (box, 3.5f);
@@ -617,18 +618,19 @@ bool ShapeEditor::drawSegmentLabel (juce::Graphics& g, int i, bool onlyIfRoom) c
     if (text.isEmpty()) return false;
     const auto r = plot();
     const auto a = toScreen (shape[(size_t) i]), b = toScreen (shape[(size_t) i + 1]);
-    g.setFont (juce::FontOptions (10.5f, juce::Font::bold));
+    g.setFont (triad::stitch::enabled() ? juce::Font (stitch::body (11.5f, true)) : juce::Font (juce::FontOptions (10.5f, juce::Font::bold)));
     const float w = juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), text) + 10.0f;
     if (onlyIfRoom && b.x - a.x < w + 6.0f) return false;
     // Above the middle of the line, or under it when the line runs along the top.
     const auto middle = (a + b) * 0.5f;
     const bool above = middle.y - 24.0f >= r.getY();
-    const auto box = juce::Rectangle<float> (w, 17.0f).withCentre (middle.translated (0.0f, above ? -14.0f : 14.0f)).constrainedWithin (r);
+    auto box = juce::Rectangle<float> (w, 17.0f).withCentre (middle.translated (0.0f, above ? -14.0f : 14.0f)).constrainedWithin (r);
+    if (signs.covers (box)) { box = juce::Rectangle<float> (w, 17.0f).withCentre (middle.translated (0.0f, above ? 14.0f : -14.0f)).constrainedWithin (r); if (signs.covers (box)) return false; }   // aside for the selection's signs
     const auto colour = shapeColour();
     g.setColour (gridBackground.withAlpha (0.9f));
     g.fillRoundedRectangle (box, 4.0f);
     g.setColour (colour);
-    g.drawRoundedRectangle (box.reduced (0.5f), 4.0f, 1.0f);
+    if (! triad::stitch::enabled()) g.drawRoundedRectangle (box.reduced (0.5f), 4.0f, 1.0f);   // (no box round a word)
     g.drawText (text, box, juce::Justification::centred);
     return true;
 }

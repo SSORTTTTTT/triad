@@ -142,6 +142,26 @@ private:
     std::vector<Item> items; std::vector<float> grown; int chosen = -1, over = -1; double last = 0.0;
     std::unique_ptr<LitWords> lights;
 };
+LitWords& lightOf (juce::Component&);   // the light of the one word on it (it lights up under the mouse, as Prev and Next do; made the first time it is drawn)
+// Such a word in `area`, from its left: narrower or cut short if it does not fit.
+void drawLitName (juce::Graphics&, LitWords&, juce::Rectangle<float> area, const juce::String&, juce::Font, juce::Colour rest, juce::Colour click);
+// One of a few names side by side (Triad Time's Time and Volume): thin letters, the chosen one grows, 46 to 32, and the other makes room.
+class NameWord final : public juce::TextButton, private juce::Timer
+{
+public:
+    explicit NameWord (const juce::String& name) : juce::TextButton (name) {}
+    ~NameWord() override { stopTimer(); }
+    float size = 17.0f;                                         // the letters while it is not chosen
+    juce::Colour colour;
+    std::function<void()> onGrow;                               // its width is another now
+    int width() const;
+    void settle() { grown = getToggleState() ? 1.0f : 0.0f; if (onGrow) onGrow(); repaint(); }
+    void buttonStateChanged() override { juce::TextButton::buttonStateChanged(); if (! juce::exactlyEqual (grown, getToggleState() ? 1.0f : 0.0f)) { last = juce::Time::getMillisecondCounterHiRes(); startTimerHz (60); } }
+    void paintButton (juce::Graphics&, bool over, bool down) override;
+private:
+    void timerCallback() override;
+    juce::Font font() const; juce::String word() const; float grown = 0.0f; double last = 0.0;
+};
 int sideOf (const juce::Component&, float x);                   // -1: in the left half of its window, 1: in the right half (which way a lit word slides)
 
 // The six dots to drag a row by.

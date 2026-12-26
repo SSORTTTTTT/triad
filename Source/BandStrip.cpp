@@ -103,16 +103,11 @@ void SlotRow::paint (juce::Graphics& g)
     if (info.name.isNotEmpty())
     {
         auto ink = info.status.isNotEmpty() ? juce::Colour (0xffe8a15c) : quiet (hover ? 1.0f : 0.9f);
-        g.setColour (ink.withMultipliedAlpha (dim));
-        g.setFont (stitch::body (14.0f));
-        g.drawFittedText (info.name + (info.pending ? juce::String (" ...") : juce::String()), nameArea.toNearestInt(),
-                          juce::Justification::centredLeft, 1, 0.85f);
+        triad::stitch::drawLitName (g, triad::stitch::lightOf (namePart), nameArea.withTrimmedRight (6.0f), info.name + (info.pending ? juce::String (" ...") : juce::String()), stitch::body (14.0f), ink.withMultipliedAlpha (dim), colour);
     }
     else
     {
-        g.setColour (quiet (hover ? 0.6f : 0.35f));
-        g.setFont (stitch::body (14.0f));
-        g.drawText ("Empty", nameArea, juce::Justification::centredLeft, false);
+        triad::stitch::drawLitName (g, triad::stitch::lightOf (namePart), nameArea, "Empty", stitch::body (14.0f), quiet (hover ? 0.6f : 0.35f), colour);
     }
     triad::stitch::drawGrip (g, { w - 12.0f, y }, quiet (lifted ? 0.95f : hover ? 0.8f : 0.4f));
     // The mix knob (Sound Stitch's): a little larger and brighter under the mouse.

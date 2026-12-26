@@ -17,17 +17,23 @@ using TriadLook = triad::ui::TriadLook;
 std::unique_ptr<CrossoverHost> makeCrossoverHost (TriadProcessor&);
 
 // A small "Save as" panel shown inside Triad's own window (typing works in every DAW).
-class NamePrompt final : public juce::Component
+class NamePrompt final : public juce::Component, private juce::Timer
 {
 public:
     NamePrompt();
     void show (const juce::String& title, const juce::String& initial, std::function<void (const juce::String&)> onSave);
     void paint (juce::Graphics&) override;
+    void paintOverChildren (juce::Graphics&) override;
+    void visibilityChanged() override { if (isVisible()) startTimerHz (60); else stopTimer(); }
     void resized() override;
     void lookAndFeelChanged() override;
     juce::TextEditor text;
+    juce::Point<float> penPlace() const;   // beside the name
+    float penShown() const { return text.hasKeyboardFocus (true) ? 1.0f : over; }
 private:
     void finish (bool save);
+    void timerCallback() override;
+    float over = 0.0f; double overSince = -1.0;
     juce::TextButton saveButton { "Save" }, cancelButton { "Cancel" };
     juce::String title;
     std::function<void (const juce::String&)> callback;

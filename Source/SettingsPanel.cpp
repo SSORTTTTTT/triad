@@ -58,7 +58,7 @@ void SettingsPanel::apply (const TriadSettings& s)
 SettingsPanel::SettingsPanel (bool time) : forTime (time)
 {
     setWantsKeyboardFocus (true); stitch::setSurface (*this, juce::Colours::black);
-    stitch::setHint (die, "New colours by chance"); die.onClick = [this] { press ("random"); }; addChildComponent (die);
+    stitch::setHint (die, "New colours by chance"); die.onClick = [this] { press ("random"); }; addChildComponent (die); folderSign->onClick = [this] { if (window.addFolder) window.addFolder(); if (window.changed) window.changed(); layout(); repaint(); }; addChildComponent (*folderSign);
 }
 void SettingsPanel::open (Page p) { sure = false; if (forTime && p == bands) p = colours; setVisible (true); toFront (false); setPage (p); if (isShowing()) grabKeyboardFocus(); startTimerHz (30); }
 void SettingsPanel::close() { typing.close(); stopTimer(); setVisible (false); if (window.changed) window.changed(); }
@@ -83,7 +83,7 @@ void SettingsPanel::layout()
     for (int i = forTime ? 1 : 0; i < numPages; ++i) { const float w = widthOf (pages[i], 15.0f); spots.push_back ({ "page:" + S (i), { at - 8.0f, top + 28.0f, w + 16.0f, 30.0f }, [this, i] { setPage ((Page) i); }, what[i] }); words.push_back ({ pages[i], { at, top + 28.0f, w + 4.0f, 30.0f }, 15.0f, i == page ? 2 : 1, (int) spots.size() - 1, false }); at += w + 30.0f; }
     { const float w = widthOf ("Done", 15.0f); spots.push_back ({ "done", { x + inner - w - 8.0f, top + 28.0f, w + 16.0f, 30.0f }, [this] { close(); }, forTime ? "Back to Triad Time" : "Back to Triad" }); words.push_back ({ "Done", { x + inner - w - 4.0f, top + 28.0f, w + 4.0f, 30.0f }, 15.0f, 2, (int) spots.size() - 1, true }); }
     ruleY = top + 370.0f; hexArea = {}; if (page == more) layoutMore (x, top); else layoutColours (x, top);
-    die.setVisible (page != more); if (hot >= (int) spots.size()) hot = -1;
+    die.setVisible (page != more); folderSign->setVisible (page == more && ! forTime); if (hot >= (int) spots.size()) hot = -1;
 }
 void SettingsPanel::layoutColours (float x, float top)
 {
@@ -188,7 +188,7 @@ void SettingsPanel::layoutMore (float x, float top)
     name ("Folders with plug-ins", c2, y); float at = y + 21.0f;
     word ("folder:vst3", "VST3", c2, at, 3, [] { juce::File ("/Library/Audio/Plug-Ins/VST3").revealToUser(); }, "Show the folder"); word ("folder:au", "Audio Units", c2 + widthOf ("VST3", 14.0f) + 18.0f, at, 3, [] { juce::File ("/Library/Audio/Plug-Ins/Components").revealToUser(); }, "Show the folder"); at += 25.0f;
     const auto folders = s.getFolders(); for (int i = 0; i < juce::jmin (2, folders.size()); ++i) { const auto f = folders[i]; word ("folder:" + S (i), juce::File (f).getFileName(), c2, at, 3, [this, f] { auto l = settings->getFolders(); l.removeString (f); settings->setFolders (l); if (window.configureList) window.configureList(); }, "Click: not this one any more"); at += 25.0f; }
-    word ("addFolder", "Add a folder", c2, at, 1, [this] { if (window.addFolder) window.addFolder(); }, "Plug-ins kept elsewhere");
+    word ("addFolder", "Add a folder", c2, at, 1, [this] { if (window.addFolder) window.addFolder(); }, "Plug-ins kept elsewhere"); folderSign->setBounds (juce::Rectangle<int> (38, 34).withCentre ({ juce::roundToInt (c2 + widthOf ("Add a folder", 14.0f) + 28.0f), juce::roundToInt (at - 2.0f) }));
     onOff ("pictures", c2, y + dy * 3.0f, "Pictures a second", ! s.getFastPictures(), [this] (bool sixty) { settings->setFastPictures (! sixty); apply (*settings); }, { "60", "120" });
     onOff ("check", c3, y, "A shape I check", s.getCheckKeeps(), [this] (bool on) { settings->setCheckKeeps (on); }, { "Is saved", "Only teaches the dice" });
     name ("All settings", c3, y + dy); word ("reset", sure ? "Click again to be sure" : "Back to how they came", c3, y + dy + 21.0f, sure ? 2 : 1, [this]
@@ -229,6 +229,7 @@ void SettingsPanel::paint (juce::Graphics& g)
         const auto font = w.style == 4 ? stitch::light (w.size) : stitch::body (w.size, true); const auto just = w.right ? juce::Justification::centredRight : juce::Justification::centredLeft; const auto rest = w.style == 0 ? ink (0.42f) : w.style == 1 ? ink (0.6f) : w.style == 2 ? accent_ : ink (0.92f);
         if (w.spot < 0) { g.setColour (rest); g.setFont (font); g.drawText (w.text, w.area, just, false); } else lights.draw (g, w.spot, w.area, w.text, font, just, rest, accent_, w.area.getCentreX() < (float) getWidth() * 0.5f ? -1 : 1);
     }
+    if (naming && typing.box() != nullptr) { const auto b = typing.box()->getBounds().toFloat(); stitch::drawPen (g, { b.getX() - 9.0f, b.getCentreY() }, accent_, 1.0f, -1.0); }
     for (const auto& a : arrows) { const auto c = a.area.getCentre(); const float d = (float) a.way * 2.6f; juce::Path p; p.startNewSubPath (c.x - d, c.y - 5.0f); p.lineTo (c.x + d, c.y); p.lineTo (c.x - d, c.y + 5.0f); g.setColour (ink (hot == a.spot ? 0.95f : 0.55f)); g.strokePath (p, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); }
 }
 // The first three large, side by side as they are in the window, the seven others small under them; each breathes on its own.
@@ -276,7 +277,7 @@ void SettingsPanel::mouseMove (const juce::MouseEvent& e)
 void SettingsPanel::mouseExit (const juce::MouseEvent&) { if (hot >= 0) { hot = -1; lights.over (-1); repaint(); } }
 void SettingsPanel::mouseDown (const juce::MouseEvent& e)
 {
-    typing.close(); if (const int b = barAt (e.position); b >= 0)
+    typing.close(); naming = false; if (const int b = barAt (e.position); b >= 0)
     {
         if (e.mods.isPopupMenu()) { const auto& r = bars[(size_t) b]; typing.open (*this, juce::Rectangle<int> (60, 22).withCentre ({ juce::roundToInt (r.line.getRight() - 30.0f), juce::roundToInt (r.line.getY() - 22.0f) }), S (juce::roundToInt (r.value * 100.0)), lit(), juce::Justification::centredRight, [this, b] (const S& t) { double v = 0.0; if (triad::stitch::typedNumber (t, v)) setBar (b, v / 100.0, true); }); return; }
         held = b; mouseDrag (e); return;
@@ -300,12 +301,14 @@ bool SettingsPanel::keyPressed (const juce::KeyPress& k)
 }
 void SettingsPanel::typeName()
 {
+    naming = true;
     // (right where the word was: a name, Return, saved)
     const auto now = currentLook().name; const auto r = spot ("save");
     typing.open (*this, r.withLeft (r.getX() - 40.0f).toNearestInt().reduced (0, 2), isOwnLookPreset (now) ? now : S ("My colours"), lit(), juce::Justification::centredRight, [this] (const S& t) { if (t.trim().isNotEmpty() && saveLookPreset (t.trim(), currentLook())) { auto l = currentLook(); l.name = t.trim(); use (l, true); } });
 }
 void SettingsPanel::typeHex()
 {
+    naming = false;
     typing.open (*this, hexArea.expanded (6.0f, 0.0f).toNearestInt(), chosenColour().toDisplayString (false), lit(), juce::Justification::centredRight, [this] (const S& t) { const auto h = t.retainCharacters ("0123456789abcdefABCDEF"); if (h.length() == 6) { setColour (juce::Colour::fromString ("ff" + h), true); chooseColour (getChosen()); } });
 }
 void SettingsPanel::timerCallback()

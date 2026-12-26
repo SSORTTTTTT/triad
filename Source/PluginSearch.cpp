@@ -138,7 +138,7 @@ Panel::Panel()
     ::stitch::setHint (rows, "Click to load");
     side.colour = [this] { return tint; };
     side.onPick = [this] (int i) { folder = before = i; side.choose (i); update(); box.grabKeyboardFocus(); };
-    addAndMakeVisible (side);
+    addAndMakeVisible (side); fileSign->onClick = [this] { const auto w = window; close(); if (w.browse) w.browse(); }; addChildComponent (*fileSign);
     ::stitch::setHint (side, "A folder");
 }
 Panel::~Panel() { box.removeKeyListener (this); }
@@ -305,6 +305,7 @@ void Panel::layoutWords()
         const float w = widthOf (name, 12.5f); const auto o = order; words.push_back ({ name, { x, y, w + 4.0f, 26.0f }, now == o, false, [this, o] { settings->setSort (o); update(); box.grabKeyboardFocus(); } }); x += w + 17.0f;
     }
     float e = f.getRight() - (float) margin; const auto right = [&] (const juce::String& t, std::function<void()> click) { const float w = widthOf (t, 12.5f); words.push_back ({ t, { e - w - 2.0f, y, w + 4.0f, 26.0f }, false, true, std::move (click) }); e -= w + 17.0f; };
+    fileSign->setVisible (window.browse != nullptr); if (window.browse) { fileSign->setBounds (juce::Rectangle<int> (38, 34).withCentre ({ juce::roundToInt (e - 14.0f), juce::roundToInt (y + 10.0f) })); e -= 48.0f; }
     if (window.browse || window.rescan || window.addEmptySlot) right ("More", [this] { moreMenu(); });
     if (window.lookForNew && progressShown.isEmpty()) right ("Look for new", [this] { window.lookForNew(); progressShown = window.progress ? window.progress() : juce::String(); layoutWords(); repaint(); });
 }

@@ -98,6 +98,7 @@ private:
     juce::ListBox rows { "Plug-ins", this };
     triad::stitch::GrowList side;
     triad::stitch::LitWords lights { *this, 1 };
+    std::unique_ptr<juce::Button> fileSign { stitch::makeSignButton (stitch::SignButton::load, "Choose a plug-in file") };
     struct Watch final : juce::Timer { Panel& p; explicit Watch (Panel& x) : p (x) {} void timerCallback() override; } watch { *this };   // the looking's progress
 };
 }
