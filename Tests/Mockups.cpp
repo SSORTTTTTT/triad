@@ -511,6 +511,24 @@ int main (int argc, char** argv)
         }
         for (const auto& f : made) f.deleteFile();
     }
+    if (what.startsWith ("43"))   // the real panels: the faders drive there
+    {
+        using triad::stitch::Motor; triad::stitch::enabled() = true; triad::stitch::applyPalette(); const auto look = triad::ui::currentLook(); triad::ui::applyLook (triad::ui::lookPreset ("Triad"), false); double t = 0.0; Motor::clockForFilms = [&t] { return 50.0 + t; }; const auto wait = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+        TriadProcessor p; p.prepareToPlay (48000.0, 512); TriadEditor e (p); e.setTopLeftPosition (0, 0); e.addToDesktop (0); e.setVisible (true); e.setTab (TriadEditor::Tab::lfo); wait (100); auto* d = findIn<GenerateDrawer> (e, [] (GenerateDrawer& g) { return g.getIcon() == GenerateDrawer::Icon::dice; }); d->setOpen (true, false); auto* dice = findIn<GeneratorPanel> (*d, [] (GeneratorPanel&) { return true; }); dice->setStyle (1.0f, 0.0f, 0.2f);
+        TriadTime tt; std::unique_ptr<juce::AudioProcessorEditor> w (tt.createEditorIfNeeded()); w->setTopLeftPosition (0, 0); w->addToDesktop (0); w->setVisible (true); auto* set = findIn<SettingsPanel> (*w, [] (SettingsPanel&) { return true; }); const triad::ui::LookScope alone (triad::ui::LookOwner::time); set->open (SettingsPanel::colours); t = -5.0; wait (100); t = 0.0; wait (100);
+        struct Step { double at; int what; juce::String id; }; const std::vector<Step> steps { { 0.6, 0, "Only curves" }, { 1.8, 0, "Corners into curves" }, { 3.0, 0, "Only corners" }, { 4.4, 1, "preset:Neon" }, { 5.6, 1, "preset:Ember" }, { 6.8, 1, "random" }, { 8.0, 1, "same" } };
+        const float s1 = 1.55f, s2 = 0.86f; const auto hex = set->spot ("hex"); const juce::Rectangle<int> strip { (set->getWidth() - 850) / 2, juce::roundToInt (hex.getY()) - 6, 850, 110 }; const juce::Point<float> o1 ((760.0f - (float) d->getWidth() * s1) * 0.5f, 10.0f), o2 ((760.0f - 850.0f * s2) * 0.5f, 30.0f + (float) d->getHeight() * s1);
+        std::vector<juce::Point<float>> places; for (const auto& s : steps) if (s.what == 0) { auto* b = findIn<juce::Button> (*dice, [&] (juce::Button& c) { return stitch::hintOf (c) == s.id; }); places.push_back (d->getLocalArea (b, b->getLocalBounds()).toFloat().getCentre() * s1 + o1 + juce::Point<float> (4, 4)); } else places.push_back ((set->spot (s.id).getCentre() - strip.getPosition().toFloat()) * s2 + o2 + juce::Point<float> (4, 4));
+        std::vector<bool> done (steps.size(), false);
+        mock27::gif (dir, "Flying faders", 760, juce::roundToInt (o2.y + 110.0f * s2 + 14.0f), [&] (juce::Graphics& g, double u)
+        {
+            t = u * 9.6; for (size_t i = 0; i < steps.size(); ++i) if (! done[i] && t >= steps[i].at) { done[i] = true; if (steps[i].what == 0) findIn<juce::Button> (*dice, [&] (juce::Button& c) { return stitch::hintOf (c) == steps[i].id; })->onClick(); else set->press (steps[i].id); } wait (24);
+            const auto a = d->createComponentSnapshot (d->getLocalBounds(), true, s1), b = set->createComponentSnapshot (strip, true, s2); g.setOpacity (1.0f); g.drawImageAt (a, juce::roundToInt (o1.x), juce::roundToInt (o1.y)); g.drawImageAt (b, juce::roundToInt (o2.x), juce::roundToInt (o2.y));
+            size_t k = 0; while (k + 1 < steps.size() && t > steps[k].at + 0.35) ++k; const auto from = k == 0 ? places[0].translated (120, 60) : places[k - 1]; const float v = (float) juce::jlimit (0.0, 1.0, (t - (steps[k].at - 0.5)) / 0.4), m = v * v * (3 - 2 * v); const auto at = from + (places[k] - from) * m;
+            juce::Path arrow; arrow.startNewSubPath (at.x, at.y); for (auto q : { juce::Point<float> (0, 17), { 4.2f, 13.2f }, { 7, 19.5f }, { 9.6f, 18.4f }, { 6.8f, 12.2f }, { 12.2f, 12.2f } }) arrow.lineTo (at + q); arrow.closeSubPath(); g.setColour (juce::Colours::white); g.fillPath (arrow); g.setColour (juce::Colours::black); g.strokePath (arrow, juce::PathStrokeType (1.1f));
+        }, 1.0f, 25, 9.6);
+        Motor::clockForFilms = nullptr; triad::ui::applyLook (look, false);
+    }
     if (what.startsWith ("42")) { triad::stitch::enabled() = true; triad::stitch::applyPalette(); mock42::make (dir, what.fromFirstOccurrenceOf (":", false, false)); }
     if (what.startsWith ("41")) { triad::stitch::enabled() = true; triad::stitch::applyPalette(); mock41::make (dir, what.fromFirstOccurrenceOf (":", false, false)); }
     if (what.startsWith ("40")) { triad::stitch::enabled() = true; triad::stitch::applyPalette(); mock40::make (dir, what.fromFirstOccurrenceOf (":", false, false)); }

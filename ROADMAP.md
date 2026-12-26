@@ -28,6 +28,8 @@ Everything from Sound Stitch V15 (merged from `sound-stitch`, 179469a) and Thoma
 - **Triad, Triad Time and Triad Split can each have their own colours**: another preset, or a colour changed, in Triad Time's settings is Triad Time's alone;
   "Match Triad" goes back to Triad's and follows them. Also where Triad Time's window is open inside Triad (LookScope, LookColours.cpp). Neon, Ice and Ember
   now change the accent and Triad Time's two lines as well.
+- **Faders with motors** ("like a motorized or flying fader"; Motor in Stitch/StitchWidgets): Hard, Mix and Soft in the dice's panel, and every preset, Randomize, Make legible,
+  Match Triad and another colour in the settings drive the faders into place; the values are there at once, a hand on a fader stops its motor.
 - **The bar under the grid**: Spectrum and Full spectrum exactly in its middle, the slope left of them.
 - **Over points selected**: Cut, Copy, Paste, Duplicate, Delete, Fade in, Fade out; From, To, Length, Points; labels step aside.
 - Every word one can click lights up; names that are typed have a pen, no box; a folder sign where files are loaded; the louder, the brighter (Bands, Filter, EQ, Waveshaper).
