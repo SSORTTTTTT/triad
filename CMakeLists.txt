@@ -119,9 +119,10 @@ juce_add_plugin(TriadSplit
     IS_SYNTH FALSE NEEDS_MIDI_INPUT FALSE NEEDS_MIDI_OUTPUT FALSE
     IS_MIDI_EFFECT FALSE EDITOR_WANTS_KEYBOARD_FOCUS FALSE
     COPY_PLUGIN_AFTER_BUILD FALSE VST3_CATEGORIES Fx Tools)
-target_sources(TriadSplit PRIVATE Source/TriadSplit.cpp Source/SplitLink.cpp Source/CrossoverDisplay.cpp Source/Look.cpp Source/TriadSigns.cpp
+target_sources(TriadSplit PRIVATE Source/SettingsPanel.cpp Source/ShapePanel.cpp Source/MovingIcons.cpp Source/Modulation.cpp Source/Generator.cpp Source/ShapeLibrary.cpp   # (its settings, as Triad's)
+    Source/TriadSplit.cpp Source/SplitLink.cpp Source/CrossoverDisplay.cpp Source/Look.cpp Source/TriadSigns.cpp
     Source/Settings.cpp Source/Theme.cpp Source/LookColours.cpp)
-triad_add_stitch(TriadSplit)   # the frequency panel is Triad's (in Triad Split it keeps its look until Bands' turn)
+triad_add_stitch(TriadSplit)   # Sound Stitch's look (0.26.0: Triad Split's window has it too)
 if(APPLE)
     target_sources(TriadSplit PRIVATE Source/SplitLinkMac.mm)
 endif()

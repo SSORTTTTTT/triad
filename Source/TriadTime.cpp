@@ -140,12 +140,6 @@ const std::vector<int>& TriadTime::syncedLengths()
     }();
     return list;
 }
-bool TriadTime::isTimeLength (int i)
-{
-    if (i < 0 || i >= (int) mod::lengths().size() || mod::lengths()[(size_t) i].column == 3) return false;
-    const auto beats = mod::lengthInBeats (i, 4.0);
-    return beats >= 0.25 && beats <= 32.0 * 4.0;   // 1/16 .. 32 bars (the buffer grows for the long ones)
-}
 bool TriadTime::isVolumeLength (int i)
 {
     return i >= 0 && i < (int) mod::lengths().size() && mod::lengths()[(size_t) i].column != 3;
@@ -1119,7 +1113,7 @@ private:
     double lastFrame = 0.0;
     juce::SharedResourcePointer<triad::ui::FramePacer> pacer;
     juce::VBlankAttachment frames { this, [this] (double t) { frame (t); } };
-    SettingsPanel settingsPanel { true };
+    SettingsPanel settingsPanel { SettingsPanel::For::time };
     triad::signs::HeaderMark mark { "Triad Time", "by Thomas Ross" };   // (164)
     TriadSettings::TimeStart startGrid;
     triad::ui::ThemeWatcher themeWatcher { [this] { themeChanged(); } };   // last: the window is built when it first calls

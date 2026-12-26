@@ -55,12 +55,12 @@ void SettingsPanel::apply (const TriadSettings& s)
 {
     applyDrawing (s); ViewPanel::apply (s);
 }
-SettingsPanel::SettingsPanel (bool time) : forTime (time)
+SettingsPanel::SettingsPanel (For what) : forTime (what != For::triad), forSplit (what == For::split)
 {
     setWantsKeyboardFocus (true); stitch::setSurface (*this, juce::Colours::black);
     stitch::setHint (die, "New colours by chance"); die.onClick = [this] { press ("random"); }; addChildComponent (die); folderSign->onClick = [this] { if (window.addFolder) window.addFolder(); if (window.changed) window.changed(); layout(); repaint(); }; addChildComponent (*folderSign);
 }
-void SettingsPanel::open (Page p) { sure = false; if (forTime && p == bands) p = colours; setVisible (true); toFront (false); setPage (p); if (isShowing()) grabKeyboardFocus(); startTimerHz (30); }
+void SettingsPanel::open (Page p) { sure = false; if (forTime && ! forSplit && p == bands) p = colours; setVisible (true); toFront (false); setPage (p); if (isShowing()) grabKeyboardFocus(); startTimerHz (30); }
 void SettingsPanel::close() { typing.close(); stopTimer(); setVisible (false); if (window.changed) window.changed(); }
 void SettingsPanel::setPage (Page p) { page = p; typing.close(); chooseColour (page == colours ? role : band); }
 void SettingsPanel::chooseColour (int i)
@@ -80,8 +80,8 @@ void SettingsPanel::layout()
     const auto f = frame(); const float x = f.getCentreX() - inner * 0.5f, top = f.getY();
     words.push_back ({ "Settings", { x, top + 21.0f, 150.0f, 40.0f }, 27.0f, 4, -1, false });
     float at = x + 136.0f; static const char* const pages[] { "Bands", "Additional colours", "More settings" }; static const char* const what[] { "A colour for each band", "The page and Triad Time", "Everything else" };
-    for (int i = forTime ? 1 : 0; i < numPages; ++i) { const float w = widthOf (pages[i], 15.0f); spots.push_back ({ "page:" + S (i), { at - 8.0f, top + 28.0f, w + 16.0f, 30.0f }, [this, i] { setPage ((Page) i); }, what[i] }); words.push_back ({ pages[i], { at, top + 28.0f, w + 4.0f, 30.0f }, 15.0f, i == page ? 2 : 1, (int) spots.size() - 1, false }); at += w + 30.0f; }
-    { const float w = widthOf ("Done", 15.0f); spots.push_back ({ "done", { x + inner - w - 8.0f, top + 28.0f, w + 16.0f, 30.0f }, [this] { close(); }, forTime ? "Back to Triad Time" : "Back to Triad" }); words.push_back ({ "Done", { x + inner - w - 4.0f, top + 28.0f, w + 4.0f, 30.0f }, 15.0f, 2, (int) spots.size() - 1, true }); }
+    for (int i = forTime && ! forSplit ? 1 : 0; i < numPages; ++i) { const float w = widthOf (pages[i], 15.0f); spots.push_back ({ "page:" + S (i), { at - 8.0f, top + 28.0f, w + 16.0f, 30.0f }, [this, i] { setPage ((Page) i); }, what[i] }); words.push_back ({ pages[i], { at, top + 28.0f, w + 4.0f, 30.0f }, 15.0f, i == page ? 2 : 1, (int) spots.size() - 1, false }); at += w + 30.0f; }
+    { const float w = widthOf ("Done", 15.0f); spots.push_back ({ "done", { x + inner - w - 8.0f, top + 28.0f, w + 16.0f, 30.0f }, [this] { close(); }, forSplit ? "Back to Triad Split" : forTime ? "Back to Triad Time" : "Back to Triad" }); words.push_back ({ "Done", { x + inner - w - 4.0f, top + 28.0f, w + 4.0f, 30.0f }, 15.0f, 2, (int) spots.size() - 1, true }); }
     ruleY = top + 370.0f; hexArea = {}; if (page == more) layoutMore (x, top); else layoutColours (x, top);
     die.setVisible (page != more); folderSign->setVisible (page == more && ! forTime); if (hot >= (int) spots.size()) hot = -1;
 }
@@ -127,6 +127,11 @@ void SettingsPanel::layoutOptions (float x, float y)
         for (int side : { -1, 1 }) { const R r (side < 0 ? X - 9.0f : X + ww - 17.0f, Y + 7.0f, 26.0f, 28.0f); spots.push_back ({ id + (side < 0 ? ":back" : ":next"), r, [go, side] { go (side); }, side < 0 ? "The one before" : "The one after" }); arrows.push_back ({ r, side, (int) spots.size() - 1 }); }
         const R r (X + 17.0f, Y + 7.0f, ww - 34.0f, 28.0f); spots.push_back ({ id, r, std::move (press_), tip }); const float t = widthOf (value, 14.0f); words.push_back ({ value, { r.getCentreX() - t * 0.5f, r.getY(), t + 4.0f, 28.0f }, 14.0f, 3, (int) spots.size() - 1, false });
     };
+    if (forSplit)
+    {
+        choice ("waveforms", x, y, "Waveform view", { "Tall", "Short" }, s.getTallSound() ? 0 : 1, [this] (int i) { settings->setTallSound (i == 0); apply (*settings); }, { "Tall, detailed peaks", "As in the splitter" });
+        choice ("hints", c2, y, "Hints", { "On", "Off" }, s.getHints() ? 0 : 1, [this] (int i) { settings->setHints (i == 0); apply (*settings); }); choice ("pictures", c3, y, "Pictures a second", { "60", "120" }, s.getFastPictures() ? 1 : 0, [this] (int i) { settings->setFastPictures (i == 1); apply (*settings); }); return;
+    }
     const float up = forTime ? -2.0f * dy : 0.0f;   // (Triad Time has no window size and no start preset: its rows begin here)
     if (! forTime)
     {
@@ -179,7 +184,7 @@ void SettingsPanel::layoutMore (float x, float top)
     const auto name = [&] (const S& t, float X, float Y) { words.push_back ({ t, { X, Y - 12.0f, 260.0f, 24.0f }, 12.0f, 0, -1, false }); };
     const auto word = [&] (const S& id, const S& t, float X, float Y, int style, std::function<void()> f, const S& tip) { const float ww = widthOf (t, 14.0f); spots.push_back ({ id, { X - 7.0f, Y - 14.0f, ww + 14.0f, 28.0f }, [this, f] { f(); if (window.changed) window.changed(); if (isVisible()) { layout(); repaint(); } }, tip }); words.push_back ({ t, { X, Y - 14.0f, ww + 4.0f, 28.0f }, 14.0f, style, (int) spots.size() - 1, false }); return X + ww + 18.0f; };
     const auto onOff = [&] (const S& id, float X, float Y, const S& title, bool on, std::function<void (bool)> set, const juce::StringArray& t = { "On", "Off" }) { name (title, X, Y); float at = X; for (int i = 0; i < 2; ++i) at = word (id + ":" + S (i), t[i], at, Y + 21.0f, (i == 0) == on ? 2 : 1, [set, i] { set (i == 0); }, {}); };
-    if (forTime) { onOff ("hints", x, y, "Hints", s.getHints(), [this] (bool on) { settings->setHints (on); apply (*settings); }); onOff ("pictures", c2, y, "Pictures a second", ! s.getFastPictures(), [this] (bool sixty) { settings->setFastPictures (! sixty); apply (*settings); }, { "60", "120" }); onOff ("check", c3, y, "A shape I check", s.getCheckKeeps(), [this] (bool on) { settings->setCheckKeeps (on); }, { "Is saved", "Only teaches the dice" }); return; }
+    if (forTime) { onOff ("hints", x, y, "Hints", s.getHints(), [this] (bool on) { settings->setHints (on); apply (*settings); }); onOff ("pictures", c2, y, "Pictures a second", ! s.getFastPictures(), [this] (bool sixty) { settings->setFastPictures (! sixty); apply (*settings); }, { "60", "120" }); if (! forSplit) onOff ("check", c3, y, "A shape I check", s.getCheckKeeps(), [this] (bool on) { settings->setCheckKeeps (on); }, { "Is saved", "Only teaches the dice" }); return; }
     onOff ("look", x, y, "New plug-ins", s.getAutoCheck(), [this] (bool on) { settings->setAutoCheck (on); if (on && window.configureList) window.configureList(); }, { "Look when Triad opens", "By hand" });
     name (shownProgress.isNotEmpty() ? shownProgress : S ("The list"), x, y + dy);
     word ("rescan", "Rescan everything", word ("refresh", "Look for new", x, y + dy + 21.0f, 1, [this] { if (window.lookForPlugins) window.lookForPlugins(); }, "Only what is new"), y + dy + 21.0f, 1, [this] { if (window.rescanPlugins) window.rescanPlugins(); }, "Every plug-in again");
@@ -296,7 +301,7 @@ void SettingsPanel::mouseUp (const juce::MouseEvent&) { if (held < 0) return; co
 bool SettingsPanel::keyPressed (const juce::KeyPress& k)
 {
     if (k == juce::KeyPress::escapeKey) { close(); return true; }
-    if (k == juce::KeyPress::tabKey) { setPage (page == more ? (forTime ? colours : bands) : (Page) (page + 1)); return true; }
+    if (k == juce::KeyPress::tabKey) { setPage (page == more ? (forTime && ! forSplit ? colours : bands) : (Page) (page + 1)); return true; }
     return false;
 }
 void SettingsPanel::typeName()

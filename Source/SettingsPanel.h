@@ -20,7 +20,8 @@ public:
         std::function<void()> lookForPlugins, rescanPlugins, addFolder, configureList;   // the plug-in list (none: Triad Time, which has none)
         std::function<juce::String()> progress;                  // how far the looking is
     } window;
-    explicit SettingsPanel (bool forTriadTime = false);          // (Triad Time: only what it has)
+    enum class For { triad, time, split };                       // (Triad Time and Triad Split: only what they have)
+    explicit SettingsPanel (For = For::triad);
     ~SettingsPanel() override { stopTimer(); }
     void open (Page p = bands);
     void close();
@@ -65,7 +66,7 @@ private:
     void paintBands (juce::Graphics&, double t) const;           // mountains, their light adding up where they cross (his pick 103)
     void paintRole (juce::Graphics&, juce::Rectangle<float>, int, bool on, float over, double t) const;
     juce::SharedResourcePointer<TriadSettings> settings;
-    const bool forTime;
+    const bool forTime, forSplit;                                // (forTime: not Triad itself)
     Page page = bands;
     int band = 0, role = 6, hot = -1, held = -1;
     float hue = 0.0f, strength = 0.0f, bright = 0.0f;            // of the chosen colour (kept, so a grey keeps its hue while it is dragged)

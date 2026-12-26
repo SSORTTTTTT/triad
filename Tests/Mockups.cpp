@@ -9,7 +9,7 @@
 #include "../Source/Stitch/StitchBridge.h"
 #include "../Source/ViewPanel.h"
 #include "Mock26c.h"
-#include "Mock38.h"
+#include "Mock39.h"
 #include <iostream>
 
 namespace mockpointer { bool available(); void moveTo (int x, int y); void button (bool down); }
@@ -233,6 +233,19 @@ struct TimeWindow final : public Stage
     juce::Image shot (float scale = 2.0f) override { seeThroughMenus (*e); return e->createComponentSnapshot (e->getLocalBounds(), true, scale); }
 };
 
+// Triad Split on its own.
+struct SplitWindow final : public Stage
+{
+    TriadSplit p; SongHead song; std::unique_ptr<juce::AudioProcessorEditor> e; double t = 0;
+    juce::Component& editor() override { return *e; }
+    void advance (double seconds) override
+    {
+        juce::AudioBuffer<float> b (juce::jmax (2, p.getTotalNumOutputChannels()), 512); juce::MidiBuffer midi; auto& r = juce::Random::getSystemRandom();
+        for (int block = 0; block < juce::jmax (1, (int) (seconds * 48000 / 512)); ++block) { b.clear(); for (int i = 0; i < 512; ++i) { const double beat = std::fmod (t * 2.0, 1.0); const float v = (float) (0.6 * std::exp (-beat * 14.0) * std::sin (6.2832 * 55.0 * t) + 0.12 * std::sin (6.2832 * 440.0 * t) * std::exp (-std::fmod (t * 4.0, 1.0) * 3.0)) + (r.nextFloat() - 0.5f) * 0.3f * (float) std::exp (-std::fmod (beat + 0.5, 1.0) * 30.0); b.setSample (0, i, v); b.setSample (1, i, v); t += 1.0 / 48000.0; } p.processBlock (b, midi); }
+    }
+    SplitWindow() { p.setPlayHead (&song); p.prepareToPlay (48000, 512); e.reset (p.createEditor()); e->setVisible (true); e->addToDesktop (0); pump (200); advance (1.0); pump (200); }
+    juce::Image shot (float scale = 2.0f) override { return e->createComponentSnapshot (e->getLocalBounds(), true, scale); }
+};
 template <class T> T* findIn (juce::Component& c, std::function<bool (T&)> ok)
 {
     for (auto* child : c.getChildren())
@@ -498,6 +511,7 @@ int main (int argc, char** argv)
         }
         for (const auto& f : made) f.deleteFile();
     }
+    if (what.startsWith ("39")) { triad::stitch::enabled() = true; triad::stitch::applyPalette(); mock39::make (dir, what.fromFirstOccurrenceOf (":", false, false)); }
     if (what.startsWith ("38")) { triad::stitch::enabled() = true; triad::stitch::applyPalette(); mock38::make (dir, what.fromFirstOccurrenceOf (":", false, false)); }
     if (what.startsWith ("37")) { triad::stitch::enabled() = true; triad::stitch::applyPalette(); mock37::make (dir, what.fromFirstOccurrenceOf (":", false, false)); }
     if (what.startsWith ("36")) { triad::stitch::enabled() = true; triad::stitch::applyPalette(); mock36::make (dir); }
@@ -512,10 +526,23 @@ int main (int argc, char** argv)
     if (what.startsWith ("27")) { triad::stitch::enabled() = true; triad::stitch::applyPalette(); mock27::make (dir, what.fromFirstOccurrenceOf (":", false, false)); }
     const auto fakePlugins = [] (const std::vector<EffectEntry>& base) { auto many = std::make_shared<std::vector<EffectEntry>> (base); static const char* const all[][3] { { "Pro-Q 3", "FabFilter", "Fx|EQ" }, { "Pro-L 2", "FabFilter", "Fx|Dynamics" }, { "Pro-R 2", "FabFilter", "Fx|Reverb" }, { "Pro-C 2", "FabFilter", "Fx|Dynamics" }, { "Timeless 3", "FabFilter", "Fx|Delay" }, { "Saturn 2", "FabFilter", "Fx|Distortion" }, { "EchoBoy", "Soundtoys", "Fx|Delay" }, { "Crystallizer", "Soundtoys", "Fx|Delay" }, { "Decapitator", "Soundtoys", "Fx|Distortion" }, { "Little AlterBoy", "Soundtoys", "Fx" }, { "Valhalla Room", "Valhalla DSP", "Fx|Reverb" }, { "ValhallaDelay", "Valhalla DSP", "Fx|Delay" }, { "Valhalla VintageVerb", "Valhalla DSP", "Fx|Reverb" }, { "RC-20 Retro Color", "XLN Audio", "Fx|Distortion" }, { "Portal", "Output", "Fx|Modulation" }, { "Movement", "Output", "Fx|Modulation" }, { "Replika XT", "Native Instruments", "Fx|Delay" }, { "Raum", "Native Instruments", "Fx|Reverb" }, { "Guitar Rig 7", "Native Instruments", "Fx" }, { "OTT", "Xfer Records", "Fx|Dynamics" }, { "Soothe2", "oeksound", "Fx|EQ" }, { "Gullfoss", "Soundtheory", "Fx|EQ" }, { "Ozone 11 Imager", "iZotope", "Fx|Spatial" }, { "Trash", "iZotope", "Fx|Distortion" }, { "H-Delay", "Waves", "Fx|Delay" }, { "CLA-2A", "Waves", "Fx|Dynamics" }, { "ShaperBox 3", "Cableguys", "Fx" }, { "Gross Beat", "Image-Line", "Fx" }, { "Fruity Delay 3", "Image-Line", "Fx|Delay" }, { "Echorus", "Minimal Audio", "Fx|Delay" }, { "UAD Studer A800", "Universal Audio", "Fx|Distortion" } };
                 for (const auto& q : all) for (const char* fmt : { "VST3", "AU" }) { EffectEntry x; x.name = q[0]; x.manufacturer = q[1]; x.format = fmt; x.description.category = q[2]; x.verified = true; if (fmt[0] == 'A' && many->size() % 3 != 0) continue; many->push_back (x); } return many; };
-    if (what.startsWith ("film26"))   // the real window with the real mouse, as a GIF
+    if (what == "film26:time" || what == "film26:split")
     {
-        const auto one = what.fromFirstOccurrenceOf (":", false, false); Window w; w.fakeNames = true; w.p.setLfoOn (0, 0, true); w.advance (1.0); pump (1900); auto& e = *w.e; Film f (w, dir, one == "menus" ? "Triad v26, the menus" : "Triad v26, the header", 1.0f); const auto mid = [&] (juce::Component& c) { return w.centre (c); };
+        const auto play = [&] (Stage& w, const char* name, std::function<void (Film&, juce::Component&, std::function<void (juce::Component*, int, bool)>)> script) { auto& e = w.editor(); Film f (w, dir, name, 0.8f); f.put ({ 620, 330 }); f.frame (8); script (f, e, [&] (juce::Component* c, int hold, bool press) { if (c == nullptr) return; f.glide (e.getLocalArea (c, c->getLocalBounds()).toFloat().getCentre(), 9); f.frame (hold); if (press) { f.click(); f.frame (8); } }); f.save(); };
+        const auto hinted = [] (juce::Component& in, const char* h) -> juce::Component* { return findIn<juce::Component> (in, [h] (juce::Component& c) { return c.isShowing() && stitch::hintOf (c).startsWithIgnoreCase (h); }); };
+        if (what == "film26:time") { TimeWindow w; play (w, "Triad v26 Triad Time", [&] (Film& f, juce::Component& e, auto go) { go (hinted (e, "How loud it is"), 14, true); go (hinted (e, "How far back"), 14, true); go (hinted (e, "Points stick"), 14, false); go (hinted (e, "Twice in"), 14, false); go (hinted (e, "Time and Volume"), 16, true); f.frame (20); }); }
+        else { SplitWindow w; play (w, "Triad v26 Triad Split", [&] (Film& f, juce::Component& e, auto go) { for (const char* h : { "Only band 1", "Only band 2", "Only band 3", "Only the separate", "Every band together" }) go (hinted (e, h), 14, true); go (hinted (e, "Share its bands"), 26, false); f.frame (8); }); }
+    }
+    else if (what.startsWith ("film26"))   // the real window with the real mouse, as a GIF
+    {
+        const auto one = what.fromFirstOccurrenceOf (":", false, false); Window w; w.fakeNames = true; w.p.setLfoOn (0, 0, true); w.advance (1.0); pump (1900); auto& e = *w.e; Film f (w, dir, one == "menus" ? "Triad v26 menus" : one == "bands" ? "Triad v26 Bands page" : one == "lfo" ? "Triad v26 LFO page" : one == "dice" ? "Triad v26 dice" : one == "matrix" ? "Triad v26 Matrix" : "Triad v26 header", 0.9f); const auto mid = [&] (juce::Component& c) { return w.centre (c); };
         const auto at = [&] (juce::Component& c, juce::Rectangle<float> r) { return e.getLocalArea (&c, r).getCentre(); };
+        const auto hinted = [&] (juce::Component& in, const char* h) -> juce::Component* { return findIn<juce::Component> (in, [h] (juce::Component& c) { return c.isShowing() && stitch::hintOf (c).startsWithIgnoreCase (h); }); };
+        const auto go = [&] (juce::Component* c, int hold = 10, bool press = false) { if (c == nullptr) return; f.glide (mid (*c), 9); f.frame (hold); if (press) { f.click(); f.frame (8); } };
+        if (one == "bands") { f.put ({ 620, 330 }); f.frame (16); go (hinted (e, "Effects before"), 6, true); go (hinted (e, "Another band"), 6, true); if (auto* row = e.getStrip (1)) { go (&row->getRow (0), 10); } f.glide ({ 500, 200 }, 10); f.frame (26); }
+        if (one == "lfo") { e.setTab (TriadEditor::Tab::lfo); f.put ({ 620, 330 }); f.frame (10); auto& page = e.getLfoPage(); for (const char* h : { "Points stick", "Keep this shape", "See the sound", "The whole sound", "Twice in", "Only its first" }) go (hinted (page, h), 16); go (&page.getRoutingDrawer().getButton(), 6, true); go (&page.getTriggerChoice (1), 10, true); f.frame (8); for (int i : { 0, 2, 3, 4, 5 }) go (&page.getTriggerChoice (i), 18); go (hinted (page, "Upside down"), 22, true); go (&page.getAddRouteButton(), 22); go (&page.getLearnButton(), 22); f.frame (8); }
+        if (one == "dice") { e.setTab (TriadEditor::Tab::lfo); f.put ({ 620, 330 }); f.frame (6); auto* d = findIn<GenerateDrawer> (e, [] (GenerateDrawer& g) { return g.getIcon() == GenerateDrawer::Icon::dice; }); if (d != nullptr) { go (&d->getButton(), 8, true); for (const char* h : { "Only corners", "Corners into", "Only curves" }) go (hinted (*d, h), 16, true); go (hinted (*d, "Keep this shape"), 6, true); f.frame (24); } }
+        if (one == "matrix") { e.setTab (TriadEditor::Tab::matrix); f.put ({ 620, 330 }); f.frame (10); go (hinted (e, "Choose, double"), 6, true); go (hinted (e, "Upside down"), 26, true); go (hinted (e, "How far"), 14); f.frame (10); }
         if (one == "header")
         {
             f.put ({ 560, 330 }); f.frame (6); f.glide ({ 44, 28 }, 10); f.frame (18); f.glide (mid (e.getTabButton (0)), 10); f.frame (24); f.glide (mid (e.getTabButton (1)), 8); f.frame (24); f.click(); f.frame (12); f.glide (mid (e.getTabButton (2)), 8); f.frame (26); f.click(); f.frame (12); f.glide (mid (e.getTabButton (0)), 10); f.click(); f.glide ({ 560, 330 }, 10); f.frame (16);

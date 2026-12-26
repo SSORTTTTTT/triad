@@ -35,7 +35,11 @@ public:
     // backwards), and how it reads ("-12 st", "freeze", "reverse"): the same for any length, as the depth is one length.
     static double segmentSpeed (const triad::mod::Point& from, const triad::mod::Point& to);
     static juce::String pitchText (double speed);
-    static bool isTimeLength (int lengthIndex);                // the TIME envelope: synced lengths from 1/16 (0.23.0: up to 32 bars)
+    static bool isTimeLength (int i)                           // the TIME envelope: synced lengths from 1/16 to 32 bars (0.23.0; the buffer grows for the long ones)
+    {
+        if (i < 0 || i >= (int) triad::mod::lengths().size() || triad::mod::lengths()[(size_t) i].column == 3) return false;
+        const auto beats = triad::mod::lengthInBeats (i, 4.0); return beats >= 0.25 && beats <= 32.0 * 4.0;
+    }
     static bool isVolumeLength (int lengthIndex);              // the VOLUME envelope: any synced length
 
     // Envelopes (message thread). The slot shown and played is the slot parameter's.

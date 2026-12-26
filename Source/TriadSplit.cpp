@@ -3,6 +3,7 @@
 #include "Look.h"
 #include "Stitch/StitchWidgets.h"
 #include "Theme.h"
+#include "SettingsPanel.h"
 #include "TriadSigns.h"
 #include <thread>
 
@@ -662,15 +663,16 @@ class TriadSplitEditor final : public juce::AudioProcessorEditor, private juce::
 public:
     explicit TriadSplitEditor (TriadSplit& p) : AudioProcessorEditor (p), split (p), display (std::make_unique<SplitCrossoverHost> (p))
     {
+        triad::stitch::enabled() = true; triad::stitch::applyPalette(); look.applyTheme(); look.setDefaultSansSerifTypeface (stitch::body (13.0f, true).getTypefacePtr());   // Sound Stitch's look, as Triad's and Triad Time's (0.26.0)
         setLookAndFeel (&look);
         addAndMakeVisible (display);
         stitch::setHint (linkButton, "Share its bands with others");
         linkButton.onClick = [this] { showLinkMenu(); }; linkButton.setLookAndFeel (&triad::stitch::words()); linkButton.getProperties().set ("signChoice", true);
         addAndMakeVisible (linkButton);
-        gearButton.onClick = [this] { showGearMenu(); };
+        gearButton.onClick = [this] { settingsPanel.open(); };
         addAndMakeVisible (gearButton);
         addAndMakeVisible (mark);
-        addChildComponent (themePanel);
+        SettingsPanel::apply (*settings); settingsPanel.window.changed = [this] { themeChanged(); }; addChildComponent (settingsPanel);
         for (int play = TriadSplit::playAll; play <= TriadSplit::playNone; ++play)
         {
             auto b = std::make_unique<PlayButton> (play);
@@ -721,7 +723,7 @@ public:
         header.removeFromRight (8);
         linkButton.setBounds (header.removeFromRight (110).withSizeKeepingCentre (110, triad::signs::signHeight).translated (0, 1));
         mark.setBounds (3, 0, mark.width(), 50);
-        themePanel.setBounds (getLocalBounds());
+        settingsPanel.setBounds (getLocalBounds());
         display.setBounds (r.removeFromTop (270));
         r.removeFromTop (10);
         playArea = r.removeFromTop (90);
@@ -741,17 +743,6 @@ public:
         laidOutBands = count;
     }
 private:
-    static constexpr int themeBase = 100;
-    void showGearMenu()
-    {
-        juce::PopupMenu menu;
-        triad::ui::addThemeItems (menu, themeBase);
-        juce::Component::SafePointer<TriadSplitEditor> safe (this);
-        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&gearButton), [safe] (int choice)
-        {
-            if (safe != nullptr) triad::ui::handleThemeChoice (choice, themeBase, [safe] { if (safe != nullptr) safe->themePanel.open(); });
-        });
-    }
     void surfaces() { stitch::setSurface (*this, background); stitch::setSurface (display, currentPalette.grid); }   // what the hints and typed values lie on
     void themeChanged()
     {
@@ -833,7 +824,7 @@ private:
     int laidOutBands = -1, shownPlay = -1;
     std::unique_ptr<stitch::Hints> hints;   // only the word (0.25.0)
     std::unique_ptr<juce::Button> gearOwner { stitch::makeSignButton (stitch::SignButton::gear, "Settings") }; juce::Button& gearButton { *gearOwner };
-    triad::ui::ThemePanel themePanel;
+    juce::SharedResourcePointer<TriadSettings> settings; SettingsPanel settingsPanel { SettingsPanel::For::split };
     triad::ui::ThemeWatcher themeWatcher { [this] { themeChanged(); } };   // last: the window is built when it first calls
 };
 }
