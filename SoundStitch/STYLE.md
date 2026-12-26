@@ -102,3 +102,5 @@ rather than copying it. Only one chat at a time changes it.
 - An effect dropped on a plus opens its page when it has landed. Right click: Remove this effect, Reset effects. The word Reset stands beside how many effects there are.
 - Sound A, Sound B and Stitch in the strip: 24 instead of 17 (the size is still to be picked, mockups 391 to 396).
 - To be picked: the row over a selection (401 to 410), how a hit moves every effect's picture (421 to 640), the light under the Filter's line (641 to 650). They are in `Tests/fxideas/v15*.cpp`.
+
+(The mockup films are made with `--v12 <folder> "v15|Flanger|film|0"`, `"v15edit|film|0"` and `"v15names|film"`.)
