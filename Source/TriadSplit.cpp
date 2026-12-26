@@ -878,7 +878,7 @@ private:
     juce::String infoText;
     int laidOutBands = -1, shownPlay = -1;
     std::unique_ptr<stitch::Hints> hints;   // only the word (0.25.0)
-    triad::ui::IconButton gearButton { triad::ui::IconButton::Icon::gear, "Settings" };
+    std::unique_ptr<juce::Button> gearOwner { stitch::makeSignButton (stitch::SignButton::gear, "Settings") }; juce::Button& gearButton { *gearOwner };
     triad::ui::ThemePanel themePanel;
     triad::ui::ThemeWatcher themeWatcher { [this] { themeChanged(); } };   // last: the window is built when it first calls
 };

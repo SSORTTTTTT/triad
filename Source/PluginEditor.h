@@ -174,10 +174,11 @@ private:
     juce::File lastPreset;                                    // (two folders may hold presets of the same name)
     int presetIndex() const;                                  // the shown preset among presetFiles(), from 1; 0: none of them
     int presetScan = 0;
-    triad::stitch::IconButton gearButton { stitch::Icon::gear, "Settings" };
+    std::unique_ptr<juce::Button> gearOwner { stitch::makeSignButton (stitch::SignButton::gear, "Settings") }, saveOwner { stitch::makeSignButton (stitch::SignButton::save, "Save preset") };
+    juce::Button& gearButton { *gearOwner };
     std::unique_ptr<juce::Button> undoOwner { stitch::makeUndo (false) }, redoOwner { stitch::makeUndo (true) };   // his pick 350
     juce::Button &undoButton { *undoOwner }, &redoButton { *redoOwner };
-    triad::stitch::IconButton saveButton { stitch::Icon::save, "Save preset" };
+    juce::Button& saveButton { *saveOwner };
     juce::Component bandsPage;
     CrossoverDisplay frequencyDisplay;
     juce::Component stripHolder;

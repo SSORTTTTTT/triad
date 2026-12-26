@@ -108,30 +108,23 @@ void NamePrompt::finish (bool save)
 }
 void NamePrompt::paint (juce::Graphics& g)
 {
-    // As Sound Stitch's questions (0.25.0): the menus' box, the title in light type, the name typed with no field round it.
-    g.fillAll (juce::Colours::black.withAlpha (0.55f));
-    const auto box = getLocalBounds().withSizeKeepingCentre (400, 150).toFloat();
-    g.setColour (stitch::menuBack()); g.fillRoundedRectangle (box, 14.0f);
-    g.setColour (triad::stitch::quiet (0.95f)); g.setFont (stitch::light (19.0f));
-    g.drawText (title, box.reduced (22.0f, 16.0f).removeFromTop (26.0f), juce::Justification::centredLeft, false);
+    // As Sound Stitch asks for a name (862): no box, a quiet question, the name in large thin letters.
+    g.fillAll (juce::Colours::black.withAlpha (0.88f));
+    g.setColour (triad::stitch::quiet (0.5f)); g.setFont (stitch::body (14.0f, true));
+    g.drawText (title, text.getBounds().translated (0, -34).withHeight (24), juce::Justification::centred, false);
 }
 void NamePrompt::resized()
 {
-    auto box = getLocalBounds().withSizeKeepingCentre (400, 150).reduced (22, 16);
-    box.removeFromTop (38);
-    text.setBounds (box.removeFromTop (28).withTrimmedLeft (-2));
-    box.removeFromTop (18);
-    auto buttons = box.removeFromTop (30);
-    saveButton.setBounds (buttons.removeFromRight (56));
-    buttons.removeFromRight (8);
-    cancelButton.setBounds (buttons.removeFromRight (64));
+    text.setBounds (getLocalBounds().withSizeKeepingCentre (juce::jmin (720, getWidth() - 60), 54).translated (0, -14));
+    const int y = text.getBottom() + 14, middle = getWidth() / 2; cancelButton.setBounds (middle - 76, y, 70, 30); saveButton.setBounds (middle + 10, y, 60, 30);
 }
 void NamePrompt::lookAndFeelChanged()
 {
-    stitch::setSurface (*this, stitch::menuBack());
+    stitch::setSurface (*this, juce::Colours::black);
     for (auto* b : { &saveButton, &cancelButton }) { b->setLookAndFeel (&triad::stitch::words()); b->setColour (juce::TextButton::buttonOnColourId, stitch::accent()); }
     saveButton.setToggleState (true, juce::dontSendNotification);   // (the one Return presses: lit)
-    stitch::typeLook (text, stitch::accent(), juce::Justification::centredLeft);
+    stitch::typeLook (text, stitch::accent(), juce::Justification::centred, juce::Colours::black);
+    text.applyFontToAllText (stitch::light (34.0f), true); text.setColour (juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack);
 }
 
 // ---- Header buttons ---------------------------------------------------------------------------------

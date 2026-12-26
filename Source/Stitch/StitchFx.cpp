@@ -137,6 +137,7 @@ void StitchFx::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&
     {
         juce::AudioBuffer<float> both (buffer.getArrayOfWritePointers(), 2, n);
         live->process (both);
+        if (listening.load (std::memory_order_relaxed)) shown->comesOut (both, n, rate);
         return;
     }
     for (int at = 0; at < n; at += pair.getNumSamples())
@@ -145,6 +146,7 @@ void StitchFx::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&
         for (int ch = 0; ch < 2; ++ch) pair.copyFrom (ch, 0, buffer, 0, at, m);
         juce::AudioBuffer<float> both (pair.getArrayOfWritePointers(), 2, m);
         live->process (both);
+        if (listening.load (std::memory_order_relaxed)) shown->comesOut (both, m, rate);
         buffer.copyFrom (0, at, pair.getReadPointer (0), m, 0.5f); buffer.addFrom (0, at, pair, 1, 0, m, 0.5f);
     }
 }
@@ -343,6 +345,7 @@ public:
         fx.listen (true);
         for (auto& i : items) if (i.knob != nullptr) stitch::setHint (*i.knob, "Drag, right-click to type"); else stitch::setHint (*i.word, "On or off");
         stitch::setHint (type, "Another type"); stitch::setHint (space, "Another space");
+        loadSign = stitch::makeSignButton (stitch::SignButton::load, "Your own sound as the space"); loadSign->onClick = [this] { pickFile(); }; addChildComponent (*loadSign);
         for (auto* w : words) stitch::setHint (*w, fx.type() == "EQ" ? "What this band does" : "Start from this one");
         if (picture != nullptr && (fx.type() == "EQ" || fx.type() == "Waveshaper")) { stitch::setHint (*picture, fx.type() == "EQ" ? "Drag its points" : "Draw the curve"); stitch::setSurface (*picture, stitch::display()); }
         hints = stitch::makeHints (*this);
@@ -386,7 +389,7 @@ public:
         hints->setBounds (getLocalBounds());
         int x = margin + 46 + nameWidth() + 18;
         if (type.isVisible()) { type.setBounds (x, 18, juce::jmin (type.width(), getWidth() - x - margin), 32); x = type.getRight() + 14; }
-        if (space.isVisible()) space.setBounds (x, 18, juce::jmin (space.width(), getWidth() - x - margin), 32);
+        if (space.isVisible()) { space.setBounds (x, 18, juce::jmin (space.width(), getWidth() - x - margin - 44), 32); loadSign->setBounds (space.getRight() + 6, 16, 38, 34); }
         // The knobs that this type has, in rows; words (on / off) under them.
         int n = 0; const int left = margin - 10;
         for (auto& i : items) if (i.knob != nullptr && i.knob->isVisible()) { i.knob->setBounds (left + (n % columns) * cell, top - 4 + (n / columns) * row, cell, tall); ++n; }
@@ -411,7 +414,7 @@ private:
     {
         auto& face = fx.face(); const auto modes = face.modes();
         type.setVisible (modes.size() > 1); if (type.isVisible()) type.setButtonText (modes[face.mode()]);
-        space.setVisible (! face.spaces().isEmpty()); if (space.isVisible()) space.setButtonText (face.spaceName());
+        space.setVisible (! face.spaces().isEmpty()); loadSign->setVisible (space.isVisible()); if (space.isVisible()) space.setButtonText (face.spaceName());
         for (auto& i : items)
         {
             const bool used = face.knobUsed (i.index);
@@ -467,7 +470,7 @@ private:
     {
         juce::PopupMenu m; const auto names = fx.face().spaces(); const int at = fx.face().space();
         for (int i = 0; i < names.size(); ++i) m.addItem (i + 1, names[i], true, i == at);
-        m.addSeparator(); m.addItem (1000, "Load a file ...");
+        m.addSeparator(); m.addItem (1000, "Your own sound ...");
         open (m, space, [this] (int r) { if (r < 1000) fx.chooseSpace (r - 1); else pickFile(); });
     }
     void pickFile()
@@ -495,6 +498,7 @@ private:
     juce::Component* picture = nullptr;
     std::vector<Item> items;
     DropWord type, space;
+    std::unique_ptr<juce::Button> loadSign;   // Convolve: a folder, a sound of one's own
     juce::OwnedArray<juce::TextButton> words;
     std::unique_ptr<juce::FileChooser> chooser;
     std::unique_ptr<stitch::Hints> hints;   // only the word (his pick 304)

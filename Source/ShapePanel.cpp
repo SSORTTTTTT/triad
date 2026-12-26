@@ -198,12 +198,14 @@ void ShapeEditor::reload()
     shape = host != nullptr ? host->getShape() : mod::flat();
     if (shape.size() < 2) shape = mod::flat();
     selected.assign (shape.size(), false);
+    updateSigns();
     repaint();
 }
 void ShapeEditor::commit (bool undoable)
 {
     if (host != nullptr) host->setShape (shape, undoable);
     if (selected.size() != shape.size()) selected.assign (shape.size(), false);
+    updateSigns();
     repaint();
     if (onChange) onChange();
 }
@@ -670,6 +672,7 @@ void ShapeEditor::mouseDown (const juce::MouseEvent& e)
         selectionStart = e.mods.isShiftDown() ? selected : std::vector<bool> (shape.size(), false);
         selection = {};
     }
+    updateSigns();   // (out of the way while something is dragged)
     repaint();
 }
 void ShapeEditor::mouseDrag (const juce::MouseEvent& e)
@@ -740,6 +743,7 @@ void ShapeEditor::mouseUp (const juce::MouseEvent&)
         if (onChange) onChange();
     }
     drag = Drag::none;
+    updateSigns();
     repaint();
 }
 void ShapeEditor::mouseDoubleClick (const juce::MouseEvent& e)
@@ -773,7 +777,43 @@ void ShapeEditor::mouseDoubleClick (const juce::MouseEvent& e)
     selected.assign (shape.size(), false);
     commit (false);
 }
-void ShapeEditor::selectAll() { selected.assign (shape.size(), true); repaint(); }
+void ShapeEditor::selectAll() { selected.assign (shape.size(), true); updateSigns(); repaint(); }
+// ---- The signs over what is selected (0.26.0: Sound Stitch's) ----
+std::pair<float, float> ShapeEditor::selectedStretch() const { float a = 1.0f, b = 0.0f; for (size_t i = 0; i < shape.size() && i < selected.size(); ++i) if (selected[i]) { a = juce::jmin (a, shape[i].x); b = juce::jmax (b, shape[i].x); } return { a, b }; }
+bool ShapeEditor::canDo (int sign) const
+{
+    using E = stitch::EditSigns; const auto [a, b] = selectedStretch();
+    if (sign == E::paste) return ! clipPart.points.empty() || clipboard.size() >= 2;
+    if (sign == E::duplicate) return b > a && b < 0.999f;
+    if (sign == E::fadeIn || sign == E::fadeOut) return b > a && host != nullptr && ! host->offersTimePresets();   // (Triad Time's TIME line is a place in the song, not a height)
+    return true;
+}
+void ShapeEditor::doSign (int sign)
+{
+    using E = stitch::EditSigns; const float from = selectedStretch().first;
+    if (sign == E::cut) cutShape(); if (sign == E::copy) copyShape(); if (sign == E::paste) pasteShape (from); if (sign == E::duplicate) duplicateSelected(); if (sign == E::remove) deleteSelected(); if (sign == E::fadeIn || sign == E::fadeOut) fadeSelected (sign == E::fadeIn);
+    updateSigns(); repaint();
+}
+void ShapeEditor::updateSigns()
+{
+    if (! triad::stitch::enabled() || drag != Drag::none || numSelected() < 2) { signs.hide(); return; }
+    const auto [a, b] = selectedStretch(); const auto r = plot(); std::vector<juce::Point<float>> points; for (const auto& p : shape) points.push_back (toScreen (p));
+    const auto percent = [] (float v) { return juce::String (juce::roundToInt (v * 100.0f)) + " %"; }; signs.colour = shapeColour(); signs.foot = { { "From", percent (a) }, { "To", percent (b) }, { "Length", percent (b - a) }, { "Points", juce::String (numSelected()) } };
+    signs.show (r, r.getX() + a * r.getWidth(), r.getX() + b * r.getWidth(), points);
+}
+void ShapeEditor::duplicateSelected()
+{
+    const auto [a, b] = selectedStretch(); if (b - a < 1.0e-4f || b >= 0.999f) return;
+    const float at = b; const auto piece = mod::part (shape, a, juce::jmin (b, a + 1.0f - b)); if (piece.size() < 2) return; const float width = piece.back().x - piece.front().x;
+    apply ([&] (const mod::Shape& s) { return mod::replaced (s, piece, at); });
+    selected.assign (shape.size(), false); for (size_t i = 0; i < shape.size(); ++i) selected[i] = shape[i].x >= at - 1.0e-4f && shape[i].x <= at + width + 1.0e-4f; updateSigns(); repaint();
+}
+void ShapeEditor::fadeSelected (bool in)
+{
+    const auto [a, b] = selectedStretch(); if (b - a < 1.0e-4f) return; const float from = a, wide = b - a; const auto chosen = selected;
+    apply ([&] (const mod::Shape& s) { auto n = s; for (size_t i = 0; i < n.size() && i < chosen.size(); ++i) if (n[i].x >= from - 1.0e-6f && n[i].x <= from + wide + 1.0e-6f && chosen[i]) { const float t = juce::jlimit (0.0f, 1.0f, (n[i].x - from) / wide); n[i].y *= in ? t : 1.0f - t; } return n; });
+    if (chosen.size() == shape.size()) selected = chosen; updateSigns(); repaint();
+}
 void ShapeEditor::deleteSelected()
 {
     if (selected.size() != shape.size()) return;
@@ -862,6 +902,7 @@ void ShapeEditor::pasteShape (float where)
         for (size_t i = 0; i < shape.size(); ++i)
             for (const auto& p : piece)
                 if (std::abs (shape[i].x - (at + p.x - piece.front().x)) < 1.0e-4f && std::abs (shape[i].y - p.y) < 1.0e-4f) selected[i] = true;
+        updateSigns();
         repaint();
         return;
     }

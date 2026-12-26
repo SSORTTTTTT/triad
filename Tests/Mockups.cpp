@@ -9,7 +9,7 @@
 #include "../Source/Stitch/StitchBridge.h"
 #include "../Source/ViewPanel.h"
 #include "Mock26c.h"
-#include "Mock27.h"
+#include "Mock28.h"
 #include <iostream>
 
 namespace mockpointer { bool available(); void moveTo (int x, int y); void button (bool down); }
@@ -498,12 +498,14 @@ int main (int argc, char** argv)
         }
         for (const auto& f : made) f.deleteFile();
     }
+    if (what.startsWith ("28")) { triad::stitch::enabled() = true; triad::stitch::applyPalette(); mock28::make (dir, what.fromFirstOccurrenceOf (":", false, false)); }
     if (what.startsWith ("27")) { triad::stitch::enabled() = true; triad::stitch::applyPalette(); mock27::make (dir, what.fromFirstOccurrenceOf (":", false, false)); }
     if (what.startsWith ("real26"))   // the menus of 0.26.0 as they are in the plug-ins
     {
         const auto one = what.fromFirstOccurrenceOf (":", false, false); const auto want = [&] (const char* n) { return one.isEmpty() || one.containsIgnoreCase (n); };
         const auto wait = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); };
         const auto shot = [&] (juce::Component& c, const juce::String& n) { savePng (c.createComponentSnapshot (c.getLocalBounds(), true, 1.5f), dir.getChildFile (n + ".png")); };
+        const auto byHint = [] (juce::Component& w, const juce::String& start) { return findIn<juce::Component> (w, [&] (juce::Component& c) { return c.isShowing() && stitch::hintOf (c).startsWith (start); }); };
         juce::SharedResourcePointer<TriadSettings> settings; std::vector<juce::File> made;
         TriadProcessor p; p.prepareToPlay (48000.0, 512); TriadEditor e (p); e.setTopLeftPosition (0, 0); e.addToDesktop (0); e.setVisible (true); p.linkEdgesToLfo (0, 1); wait (100); e.refreshNow();
         if (want ("search"))
@@ -521,6 +523,16 @@ int main (int argc, char** argv)
             if (auto* x = findIn<GenerateDrawer> (e, [] (GenerateDrawer& g) { return g.getIcon() == GenerateDrawer::Icon::dice; })) { x->setOpen (true, false); wait (60); shot (e, "26 The drawer"); x->setOpen (false, false); }
             TriadTime t; std::unique_ptr<juce::AudioProcessorEditor> w (t.createEditorIfNeeded()); w->setTopLeftPosition (0, 0); w->addToDesktop (0); w->setVisible (true); wait (100); if (auto* tp = findIn<ShapePanel> (*w, [] (ShapePanel&) { return true; })) { tp->showCategoryMenu(); wait (60); shot (*w, "27 Triad Time"); tp->closeMenu(); }
             for (const auto& f : made) f.deleteFile(); e.setTab (TriadEditor::Tab::bands);
+        }
+        if (want ("signs"))
+        {
+            const triad::mod::Shape z { { 0, 0, 0 }, { .12f, .8f, 0 }, { .25f, .3f, 0 }, { .25f, .7f, 0 }, { .4f, .55f, 0 }, { .5f, .9f, 0 }, { .62f, .35f, 0 }, { .75f, .6f, 0 }, { 1, 0, 0 } };
+            e.setTab (TriadEditor::Tab::lfo); p.setLfoOn (0, 0, true); wait (80); e.refreshNow(); auto& grid = e.getLfoPage().getEditor(); grid.apply ([z] (const triad::mod::Shape&) { return z; }); const auto r = grid.plot(); const auto now = juce::Time::getCurrentTime();
+            const auto mouse = [&] (juce::Point<float> a, juce::Point<float> b, bool drag) { return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), b, juce::ModifierKeys::leftButtonModifier, 0, 0, 0, 0, 0, &grid, &grid, now, a, now, 1, drag); };
+            const juce::Point<float> a (r.getX() + .2f * r.getWidth(), r.getY() + 2), b (r.getX() + .66f * r.getWidth(), r.getBottom() - 2); grid.mouseDown (mouse (a, a, false)); grid.mouseDrag (mouse (a, b, true)); grid.mouseUp (mouse (a, b, true)); grid.getSigns().settle(); wait (30); shot (e, "31 Points selected");
+            grid.getSigns().onDo (stitch::EditSigns::fadeIn); grid.getSigns().settle(); wait (30); shot (e, "32 Fade in"); grid.getSigns().onDo (stitch::EditSigns::duplicate); grid.getSigns().settle(); wait (30); shot (e, "33 Duplicate");
+            if (auto* save = dynamic_cast<juce::Button*> (byHint (e, "Save preset"))) { save->onClick(); wait (60); shot (e, "34 A preset's name"); } e.setTab (TriadEditor::Tab::bands);
+            StitchFx fx ("Convolve"); fx.prepareToPlay (48000.0, 512); std::unique_ptr<juce::AudioProcessorEditor> f (fx.createEditorIfNeeded()); f->setTopLeftPosition (0, 0); f->addToDesktop (0); f->setVisible (true); wait (60); shot (*f, "35 Convolve"); f.reset();
         }
         if (want ("settings"))
         {

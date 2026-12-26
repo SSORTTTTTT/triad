@@ -104,7 +104,7 @@ private:
 class ShapeEditor final : public juce::Component, public juce::TooltipClient
 {
 public:
-    ShapeEditor() { setWantsKeyboardFocus (true); setTitle ("Shape"); if (triad::stitch::enabled()) stitch::setSurface (*this, stitch::display()); }
+    ShapeEditor() { addChildComponent (signs); signs.can = [this] (int k) { return canDo (k); }; signs.onDo = [this] (int k) { doSign (k); }; setWantsKeyboardFocus (true); setTitle ("Shape"); if (triad::stitch::enabled()) stitch::setSurface (*this, stitch::display()); }
     juce::String getTooltip() override;              // the hint: what the mouse can do where it is
     static inline const juce::Component* drawing = nullptr;   // the grid being painted (what is behind it is drawn on its pixels)
     void setHost (ShapeHost*);
@@ -119,6 +119,11 @@ public:
     void mouseMove (const juce::MouseEvent&) override;
     bool keyPressed (const juce::KeyPress&) override;
     void showMenu();
+    void duplicateSelected();                        // once more, right after it (0.26.0; what was copied stays)
+    void fadeSelected (bool in);                     // rising from nothing, or sinking to it
+    stitch::EditSigns& getSigns() noexcept { return signs; }   // over two points or more selected: Cut, Copy, Paste ...
+    void updateSigns();
+    void resized() override { signs.setBounds (getLocalBounds()); updateSigns(); }
     void selectAll();
     void deleteSelected();
     // Move the wave, or the points selected, one grid step left (-1) or right (+1); fine: an eighth of a step
@@ -163,6 +168,10 @@ private:
     void commit (bool undoable);
     juce::Colour shapeColour() const;
     bool isSquareGrid() const;
+    bool canDo (int sign) const;
+    void doSign (int sign);
+    std::pair<float, float> selectedStretch() const;
+    stitch::EditSigns signs;
 
     ShapeHost* host = nullptr;
     triad::mod::Shape shape { triad::mod::flat() }, dragStart;

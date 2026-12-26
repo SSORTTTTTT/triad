@@ -84,6 +84,40 @@ void drawSign (juce::Graphics&, juce::Rectangle<float>, bool redo, bool lit, flo
 // A word to step with (372: Prev, Next): seconds since the mouse came and since the click (below 0: none).
 // Words that behave like Prev and Next (V15): under the mouse a bit larger with a light through the letters, clicked their colour
 // runs through once. One for all the words a component draws itself; it repaints what `area` gives (none: all of it).
+// Sound Stitch's own signs (0.26.0: "every sign the two share looks the same"): the gear turns, Save rises onto its line, a folder opens and an arrow drops into it.
+enum class SignButton { gear, save, load };
+class LitWords;
+std::unique_ptr<juce::Button> makeSignButton (SignButton, const juce::String& hint);
+// Over the points selected in a grid: small signs that do what they stand for under the mouse, the word under each. Only they take the mouse. At the other end of the grid,
+// where the selection begins and ends (its words in `foot`: a quiet one, its value; the third in colour).
+class EditSigns final : public juce::Component, private juce::Timer
+{
+public:
+    enum Do { cut = 0, copy, paste, duplicate, remove, fadeIn, fadeOut, count };
+    EditSigns();
+    ~EditSigns() override;
+    std::function<void (int)> onDo;
+    std::function<bool (int)> can;
+    juce::Colour colour;
+    std::vector<std::pair<juce::String, juce::String>> foot;
+    void show (juce::Rectangle<float> plot, float fromX, float toX, const std::vector<juce::Point<float>>& points);   // (they stand where the fewest points are: the top, the foot or the middle)
+    void hide();
+    bool isShown() const noexcept { return shown; }
+    juce::Rectangle<float> spot (int) const;   // (tests, films)
+    void settle();
+    void paint (juce::Graphics&) override;
+    bool hitTest (int x, int y) override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+private:
+    void timerCallback() override;
+    int at (juce::Point<float>) const;
+    void over (int);
+    juce::Rectangle<float> cell[count], rows, plot; float from = 0, to = 0, in = 0; float footY = -1.0f; bool shown = false; int place = 0, on = -1, pressed = -1; double last = 0;
+    std::unique_ptr<LitWords> lights;
+};
 class LitWords
 {
 public:

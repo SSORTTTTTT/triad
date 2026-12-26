@@ -1106,7 +1106,7 @@ private:
     int shown[2] { -1, -1 };
     EnvelopeHost timeHost { processor, TriadTime::timeEnvelope }, volumeHost { processor, TriadTime::volumeEnvelope };
     juce::TextButton timeTab { "TIME" }, volumeTab { "VOLUME" };
-    triad::ui::IconButton gearButton { triad::ui::IconButton::Icon::gear, "Settings" };
+    std::unique_ptr<juce::Button> gearOwner { stitch::makeSignButton (stitch::SignButton::gear, "Settings") }; juce::Button& gearButton { *gearOwner };
     juce::SharedResourcePointer<TriadSettings> settings;
     int settingsTicks = 0;
     triad::stitch::TypeButton patternButton;
