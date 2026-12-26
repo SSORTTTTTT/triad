@@ -171,7 +171,25 @@ public:
         juce::Graphics::ScopedSaveState keep (g); g.setOrigin (shift); draw (g);
     }
 private:
-    void draw (juce::Graphics& g) { auto& ground = nightColours()[NightColours::background]; const auto was = ground; ground = behind; words.paint (g); ground = was; }
+    // Sound Stitch's words on the page's black; on anything lighter its black is raised to that, the letters stay as they are.
+    void draw (juce::Graphics& g)
+    {
+        const auto box = (spot - shift).expanded (3); const auto from = page(); if (behind == from || measuring || spot.isEmpty()) { words.paint (g); return; }
+        const float scale = juce::jlimit (1.0f, 4.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
+        juce::Image im (juce::Image::ARGB, juce::roundToInt ((float) box.getWidth() * scale), juce::roundToInt ((float) box.getHeight() * scale), true);
+        { juce::Graphics small (im); small.addTransform (juce::AffineTransform::translation ((float) -box.getX(), (float) -box.getY()).scaled (scale)); words.paint (small); }
+        {
+            const juce::Image::BitmapData d (im, juce::Image::BitmapData::readWrite); const int add[] { behind.getRed() - from.getRed(), behind.getGreen() - from.getGreen(), behind.getBlue() - from.getBlue() };
+            for (int y = 0; y < d.height; ++y) for (int x = 0; x < d.width; ++x)
+            {
+                auto& p = *reinterpret_cast<juce::PixelARGB*> (d.getPixelPointer (x, y)); const int a = p.getAlpha(); if (a == 0) continue;
+                const int left = juce::jmax (0, a - juce::jmax (p.getRed(), p.getGreen(), p.getBlue()));   // how much of it is the black
+                const auto lift = [&] (int c, int by) { return (juce::uint8) juce::jlimit (0, a, c + by * left / 255); };
+                p.setARGB ((juce::uint8) a, lift (p.getRed(), add[0]), lift (p.getGreen(), add[1]), lift (p.getBlue(), add[2]));
+            }
+        }
+        g.drawImage (im, box.toFloat());
+    }
     void timerCallback() override   // (moved away from where Sound Stitch's own would be: painted again while it comes and goes)
     {
         if (! juce::approximatelyEqual (words.strength(), painted)) { painted = words.strength(); repaint (spot.expanded (4)); }
@@ -181,7 +199,7 @@ private:
     // in half. False: nothing to be seen of it yet.
     bool place()
     {
-        shift = {}; juce::Rectangle<int> box;
+        shift = {}; spot = {}; juce::Rectangle<int> box;
         {
             juce::Image im (juce::Image::ARGB, getWidth(), getHeight(), true); { juce::Graphics g (im); draw (g); }
             const juce::Image::BitmapData d (im, juce::Image::BitmapData::readOnly); int x0 = im.getWidth(), y0 = im.getHeight(), x1 = -1, y1 = -1;

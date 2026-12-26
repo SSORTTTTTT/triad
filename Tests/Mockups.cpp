@@ -7,6 +7,7 @@
 #include "../Source/TriadTime.h"
 #include "../Source/ShapePanel.h"
 #include "../Source/Stitch/StitchBridge.h"
+#include "Mock26c.h"
 #include <iostream>
 
 namespace mockpointer { bool available(); void moveTo (int x, int y); void button (bool down); }
@@ -418,6 +419,39 @@ int main (int argc, char** argv)
         }
         triad::ui::applyTheme (was, true);
     }
+    if (what.startsWith ("26"))   // the mock-ups for v26 (26, or 26:stills)
+    {
+        using namespace mock26; const bool films = ! what.contains ("stills"); const auto part = what.fromFirstOccurrenceOf (":", false, false).replace ("stills", "").trim();
+        juce::Image bands, after, lfo, matrix; P folder; { Window w; w.fakeNames = true; w.advance (1.0); pump (100); bands = w.shot (2.0f); w.e->setTab (TriadEditor::Tab::lfo); w.advance (1.0); pump (200); lfo = w.shot (2.0f); if (auto* f = findIn<juce::Button> (*w.e, [] (juce::Button& b) { return b.isShowing() && stitch::hintOf (b) == "Another folder"; })) folder = w.centre (*f);  w.e->setTab (TriadEditor::Tab::matrix); w.advance (0.5); pump (200); matrix = w.shot (2.0f); w.e->setTab (TriadEditor::Tab::bands); w.p.addSlot (1); pump (100); w.e->refreshNow(); w.advance (0.3); w.names(); if (auto* strip = w.e->getStrip (1)) if (strip->getNumRows() > 1) strip->getRow (1).update (slot ("Delay TAPE-201"), 2); w.fakeNames = false; after = w.shot (2.0f); }
+        std::cout << "folder " << folder.x << " " << folder.y << std::endl;
+        if (films && part.isNotEmpty()) mock26::films (dir, part, bands, after, lfo, matrix);
+        if (part.isEmpty() || part.contains ("settings"))
+        {
+            Settings z; z.window = bands; for (int page = 0; page < 3; ++page) { z.page = page; z.tall = page == 1; still (dir, S (45 + page) + " Settings " + S (page == 0 ? "Bands" : page == 1 ? "Additional colours" : "More"), 1000, 700, [&] (G& g) { z.paint (g, 1.37); }); }
+        }
+        if (part.isEmpty() || part.contains ("search")) for (int k = 0; k < 3; ++k) for (const char* q : { "", "del" }) { Search z; z.window = bands; z.kind = k; z.typed = q; still (dir, S (48 + k) + " Search" + (*q ? " typed" : ""), 1000, 700, [&] (G& g) { z.paint (g); }); }
+        if (part.isEmpty() || part.contains ("shapes")) for (int k = 0; k < 3; ++k) { Shapes z; z.window = lfo; z.kind = k; z.at = { 44, folder.y - 8 }; still (dir, S (51 + k) + " Shapes", 1000, 700, [&] (G& g) { z.paint (g); }); }
+        if (part.isEmpty() || part.contains ("signs")) { still (dir, "1-24 Tabs", 1080, 660, [] (G& g) { tabSheet (g, -1); }); still (dir, "25-32 Routed", 1080, 880, [] (G& g) { routeSheet (g, 0.9); }); still (dir, "33-44 Logo", 1080, 830, [] (G& g) { logoSheet (g, -1); }); }
+        if (films && part.contains ("signs")) { film (dir, "1-24 Tabs", 1080, 660, 10, [] (G& g, double t) { tabSheet (g, t < 0.8 ? -1 : t - 0.8); }); film (dir, "25-32 Routed", 1080, 880, 9, [] (G& g, double t) { routeSheet (g, t); }); film (dir, "33-44 Logo", 1080, 830, 9, [] (G& g, double t) { logoSheet (g, t); }); }
+    }
+    if (what.startsWith ("look26"))   // the real windows with a full mix, tall or short (look26:tall, look26:short): the same sound in both
+    {
+        juce::SharedResourcePointer<TriadSettings> settings; const bool shortOne = what.endsWith ("short"); triad::ui::shortSound() = shortOne; const auto wasSong = settings->getLfoBackdrop (false);
+        TriadProcessor p; p.prepareToPlay (48000.0, 1600); TriadEditor e (p); e.setTopLeftPosition (0, 0); e.addToDesktop (0); e.setVisible (true);
+        const std::vector<std::vector<juce::String>> names { { "Saturation", "Compressor" }, { "Distortion", "Reverb", "Filter" }, { "Chorus", "Delay" } };
+        for (int b = 0; b < 3; ++b) for (int k = 0; k < (int) names[(size_t) b].size(); ++k) { if (k > 0) p.addSlot (b); p.loadEffect (b, k, StitchFx::makeDescription (names[(size_t) b][(size_t) k]), false); p.setSlotMix (b, k, 40.0f); }
+        timeTestsHead head; p.setPlayHead (&head); juce::MidiBuffer midi; juce::AudioBuffer<float> x (2, 1600); Mix mix; const auto go = [&] (int n) { for (int k = 0; k < n; ++k) { mix.fill (x); p.processBlock (x, midi); head.at += 1600; juce::MessageManager::getInstance()->runDispatchLoopUntil (33); } };
+        p.setLfoShape (1, 0, { { 0.0f, 0.0f, 0.0f }, { 0.25f, 1.0f, 0.0f }, { 0.25f, 0.2f, 0.0f }, { 0.5f, 0.8f, 0.0f }, { 0.75f, 0.8f, 0.0f }, { 1.0f, 0.0f, 0.0f } }, false);
+        const auto film = [&] (const juce::String& n, juce::Rectangle<int> part, int frames)
+        {
+            const int w = part.getWidth() * 3 / 2 / 2 * 2, h = part.getHeight() * 3 / 2 / 2 * 2; auto* pipe = popen (("ffmpeg -loglevel error -y -f rawvideo -pix_fmt rgb24 -s " + juce::String (w) + "x" + juce::String (h) + " -r 30 -i - -c:v libx264 -preset medium -crf 15 -pix_fmt yuv420p \"" + dir.getChildFile (n + ".mp4").getFullPathName() + "\"").toRawUTF8(), "w"); std::vector<unsigned char> row ((size_t) w * 3);
+            for (int i = 0; i < frames; ++i) { go (1); const auto im = e.createComponentSnapshot (part, true, 1.5f).convertedToFormat (juce::Image::RGB); const juce::Image::BitmapData d (im, juce::Image::BitmapData::readOnly); for (int j = 0; j < h; ++j) { for (int k = 0; k < w; ++k) { const auto c = d.getPixelColour (juce::jmin (k, d.width - 1), juce::jmin (j, d.height - 1)); row[(size_t) k * 3] = c.getRed(); row[(size_t) k * 3 + 1] = c.getGreen(); row[(size_t) k * 3 + 2] = c.getBlue(); } fwrite (row.data(), 1, row.size(), pipe); } if (i == frames / 2) savePng (e.createComponentSnapshot (e.getLocalBounds(), true, 2.0f), dir.getChildFile (n + ".png")); }
+            pclose (pipe);
+        };
+        const juce::String kind (shortOne ? "short" : "tall"); go (90); film ("bands " + kind, { 20, 62, 960, 350 }, 150);
+        settings->setLfoBackdrop (false, TriadSettings::Backdrop::spectrum); e.setTab (TriadEditor::Tab::lfo); e.getLfoPage().select (1, 0); go (60); film ("lfo " + kind, { 20, 100, 960, 350 }, 120);
+        settings->setLfoBackdrop (false, TriadSettings::Backdrop::waveform); go (100); film ("wave " + kind, { 20, 100, 960, 350 }, 120); settings->setLfoBackdrop (false, wasSong); p.setPlayHead (nullptr); triad::ui::shortSound() = false;
+    }
     if (what == "picks")   // the picks of 26 December: hints, typed values, undo and redo, Prev and Next, the preset menu
     {
         const auto look = [] (juce::Component& window, juce::Component* on) { std::function<stitch::Hints* (juce::Component&)> find = [&] (juce::Component& c) -> stitch::Hints* { for (auto* k : c.getChildren()) { if (auto* h = dynamic_cast<stitch::Hints*> (k)) return h; if (auto* h = find (*k)) return h; } return nullptr; }; auto* h = find (window); if (on != nullptr && (on->getWidth() > 300 || on->getHeight() > 96)) { { const auto at = on->localPointToGlobal (on->getLocalBounds().getCentre()); mockpointer::moveTo (at.x, at.y); } juce::MessageManager::getInstance()->runDispatchLoopUntil (120); } for (int i = 0; i < 12; ++i) h->look (nullptr, 0.1); if (on != nullptr) for (int i = 0; i < 25; ++i) h->look (on, 0.1); };
@@ -469,7 +503,7 @@ int main (int argc, char** argv)
         for (int i = 0; i < 20; ++i) h->look (b, 0.1); savePng (w->createComponentSnapshot (w->getLocalBounds(), true, 2.0f), dir.getChildFile ("1 Split.png"));
         auto* d = findIn<CrossoverDisplay> (*w, [] (CrossoverDisplay&) { return true; }); for (int i = 0; i < 9; ++i) h->look (nullptr, 0.1); d->typeFrequency (1); savePng (w->createComponentSnapshot (w->getLocalBounds(), true, 2.0f), dir.getChildFile ("2 Split typing.png")); d->getTypingBox()->onEscapeKey();
     }
-    if (what == "generate")   // a film of the LFO page's right side: the mouse over the icons, in the Generate menu, on its faders
+    if (what.startsWith ("generate"))   // a film of the LFO page's right side: the mouse over the icons, in the Generate menu, on its faders
     {
         juce::SharedResourcePointer<TriadSettings> settings; const auto was = triad::ui::currentTheme();
         {
@@ -519,6 +553,12 @@ int main (int argc, char** argv)
                 const auto place = [&] (double v) { return e.getLocalPoint (&f, juce::Point<float> ((float) f.getPositionOfValue (v), (float) f.getHeight() * 0.5f)); };
                 glide (place (f.getValue()), 0.45); mockpointer::button (true); frame (6); glide (place (value), seconds); frame (6); mockpointer::button (false); frame (4);
             };
+            if (what == "generate26")   // the smaller dice, Save under it, and the check that saves as well
+            {
+                put (mouse); wait (0.3); glide (on (dice->getButton(), 6), 0.6); wait (0.4); click(); wait (0.6); savePng (e.createComponentSnapshot (part, true, 2.0f), dir.getChildFile ("56 Generate.png"));
+                glide (on (panel->getGenerateButton()), 0.5); wait (0.3); click(); wait (1.3); glide (on (panel->getKeepButton()), 0.5); wait (0.8); click(); wait (2.2);
+                glide (on (panel->getGenerateButton()), 0.5); wait (0.1); click(); wait (1.2); glide (on (panel->getLikeButton(), 0, 12), 0.5); wait (0.4); click(); wait (0.6); savePng (e.createComponentSnapshot (part, true, 2.0f), dir.getChildFile ("56 Generate saved.png")); wait (1.6); glide ({ 700.0f, 330.0f }, 0.6); wait (0.4); pclose (pipe); triad::moving::filming = false; p.setPlayHead (nullptr); return 0;
+            }
             put (mouse); wait (0.4);
             glide (on (side->getButton(), 4), 0.7); wait (1.9);                                         // what the side menu does
             click(); wait (1.9); click(); wait (0.7);   // its knobs become sliders, and back

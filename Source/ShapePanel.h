@@ -350,7 +350,10 @@ class GeneratorPanel final : public juce::Component
 {
 public:
     GeneratorPanel();
-    static constexpr int preferredHeight = 198;
+    static constexpr int preferredHeight = 222;
+    void keep();                                 // the save sign, or the check: the shape on the grid is kept (0.26.0)
+    std::function<void()> onKeep;
+    juce::Button& getKeepButton() noexcept { return *keepButton; }
     // The presets the dice draws from (FROM: chips): Triad's LFOs INFILTRATOR or SHAPERBOX; Triad Time's TIME GROSS BEAT or
     // TIME PRESETS; its VOLUME GROSS BEAT or INFILTRATOR. The first is the default; each dice (taste key) remembers its own.
     void setSources (const std::vector<triad::mod::Source>&);
@@ -381,7 +384,7 @@ private:
     void showTasteMenu();
     ShapeEditor* target = nullptr;
     juce::String tasteKey { "lfo" };
-    std::unique_ptr<juce::Button> likeButton, dislikeButton;
+    std::unique_ptr<juce::Button> likeButton, dislikeButton, keepButton;
     triad::stitch::ValueSlider angularSlider, softSlider, chaosSlider;
     juce::TextButton hardStyleButton { "HARD" }, mixStyleButton { "MIX" }, softStyleButton { "SOFT" };
     std::vector<triad::mod::Source> sources { triad::mod::Source::infiltrator };

@@ -142,6 +142,33 @@ private:
 };
 }
 
+namespace
+{
+// Under the dice: keeps the shape (0.26.0, Thomas: "a button underneath the dice that says save"). Kept, the sign rises a little, lands
+// on its line and the word says so.
+class KeepButton final : public triad::moving::MovingButton
+{
+public:
+    KeepButton() : MovingButton ("Save") {}
+    void done() { kept = now; play(); }
+    void paintButton (juce::Graphics& g, bool, bool) override
+    {
+        const double t = now - kept; const bool fresh = t >= 0.0 && t < 1.9; const auto green = juce::Colour (0xff62cf72);
+        const float in = fresh ? (float) juce::jlimit (0.0, 1.0, juce::jmin (t / 0.18, (1.9 - t) / 0.3)) : 0.0f;
+        const auto ink = triad::stitch::quiet (0.6f + 0.35f * lit).interpolatedWith (green, in);
+        const auto rise = [] (double u) { return u < 0.0 || u > 0.62 ? 0.0 : u < 0.22 ? -4.5 * std::sin (u / 0.22 * 1.5708) : -4.5 * std::cos ((u - 0.22) / 0.40 * 1.5708); };
+        const float cx = (float) getWidth() * 0.5f, cy = (float) getHeight() * 0.5f - 1.0f; const auto font = stitch::body (13.0f, true); const juce::String word = in > 0.5f ? "Saved" : "Save";
+        const float w = juce::GlyphArrangement::getStringWidth (font, word), left = cx - (w + 24.0f) * 0.5f;
+        stitch::drawIcon (g, juce::Rectangle<float> (15.0f, 15.0f).withCentre ({ left + 7.5f, cy + (float) (fresh ? rise (t) : rise (lit > 0.0f ? seconds() : -1.0)) }), stitch::Icon::save, ink);
+        g.setColour (ink); g.fillRoundedRectangle (left - 1.0f + 8.5f * (1.0f - juce::jmax (lit, in)), cy + 10.0f, 17.0f * juce::jmax (lit, in), 1.4f, 0.7f);
+        g.setFont (font); g.drawText (word, juce::Rectangle<float> (left + 24.0f, cy - 11.0f, w + 6.0f, 22.0f), juce::Justification::centredLeft, false);
+    }
+protected:
+    bool busy() const override { return now - kept < 2.0; }
+private:
+    double kept = -100.0;
+};
+}
 // ---- Shape editor -----------------------------------------------------------------------------------
 void ShapeEditor::setHost (ShapeHost* h)
 {
@@ -954,6 +981,7 @@ float waveHeight (float level)
 {
     // As a clip in the playlist (its amplitude), lifted so tails and quiet sounds still show; 0.25.0 taller (Thomas), easing
     // in towards the edges of the grid so the loudest parts are not cut flat.
+    if (shortSound().load (std::memory_order_relaxed)) return juce::jlimit (0.0f, 1.0f, std::pow (juce::jmax (0.0f, level), 0.6f));   // (0.26.0: the short look, as 0.24)
     return juce::jlimit (0.0f, 1.0f, eased (1.18f * std::pow (juce::jmax (0.0f, level), 0.62f)));
 }
 void drawWaveTrace (juce::Graphics& g, juce::Rectangle<float> plot, const std::array<float, triad::WaveTrace::bins>& level,
@@ -2191,9 +2219,13 @@ GeneratorPanel::GeneratorPanel()
     addAndMakeVisible (*generateButton);
     likeButton = std::make_unique<RateButton> (true);
     dislikeButton = std::make_unique<RateButton> (false);
-    stitch::setHint (*likeButton, "More like this", "right-click: forget");
-    stitch::setHint (*dislikeButton, "Not like this", "right-click: forget");
-    likeButton->onClick = [this] { rate (true); };
+    stitch::setHint (*likeButton, "Save it");
+    stitch::setHint (*dislikeButton, "Not this one");
+    likeButton->onClick = [this] { rate (true); keep(); };
+    keepButton = std::make_unique<KeepButton>();
+    keepButton->onClick = [this] { keep(); };
+    stitch::setHint (*keepButton, "Keep this shape");
+    addAndMakeVisible (*keepButton);
     dislikeButton->onClick = [this] { rate (false); };
     for (auto* b : { likeButton.get(), dislikeButton.get() })
     {
@@ -2269,6 +2301,11 @@ void GeneratorPanel::updateRatingButtons()
     const bool canRate = target != nullptr;
     likeButton->setEnabled (canRate);
     dislikeButton->setEnabled (canRate);
+}
+void GeneratorPanel::keep()
+{
+    if (onKeep) onKeep();
+    static_cast<KeepButton*> (keepButton.get())->done();
 }
 void GeneratorPanel::rate (bool liked)
 {
@@ -2348,11 +2385,11 @@ void GeneratorPanel::resized()
     auto gen = getLocalBounds().reduced (10, 8);
     auto top = gen.removeFromTop (62);
     const auto middle = top.getCentre();
-    if (generateButton != nullptr) generateButton->setBounds (juce::Rectangle<int> (84, 78).withCentre (middle));
+    if (generateButton != nullptr) generateButton->setBounds (juce::Rectangle<int> (76, 70).withCentre (middle));   // (0.26.0: a tenth smaller, Thomas)
     const int foot = middle.y + 22;   // (the marks level with the dice, room above them)
     if (likeButton != nullptr) likeButton->setBounds (juce::Rectangle<int> (middle.x - 78 - 25, 0, 50, foot));
     if (dislikeButton != nullptr) dislikeButton->setBounds (juce::Rectangle<int> (middle.x + 78 - 25, 0, 50, foot));
-    gen.removeFromTop (10);
+    gen.removeFromTop (6); if (keepButton != nullptr) keepButton->setBounds (gen.removeFromTop (22).withSizeKeepingCentre (92, 22)); gen.removeFromTop (6);
     for (auto* slider : { &angularSlider, &softSlider, &chaosSlider })
         slider->setBounds (gen.removeFromTop (26).withTrimmedLeft (58).withTrimmedRight (42));
     gen.removeFromTop (8);
@@ -2362,7 +2399,7 @@ void GeneratorPanel::resized()
 }
 void GeneratorPanel::paint (juce::Graphics& g)
 {
-    auto gen = getLocalBounds().reduced (10, 8).withTrimmedTop (62 + 10);
+    auto gen = getLocalBounds().reduced (10, 8).withTrimmedTop (62 + 34);
     g.setFont (stitch::body (12.0f));
     for (const auto& [name, slider] : { std::pair { "Angular", &angularSlider }, std::pair { "Soft", &softSlider }, std::pair { "Chaos", &chaosSlider } })
     {
