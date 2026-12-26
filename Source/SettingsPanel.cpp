@@ -109,7 +109,7 @@ void SettingsPanel::layoutColours (float x, float top)
     const bool own = hasOwnLook (owner); float at = x;
     if (owner != LookOwner::triad)   // Triad Time and Triad Split go with Triad until they are given colours of their own
     {
-        const float ww = widthOf ("Same as Triad", 14.0f); spots.push_back ({ "same", { at - 7.0f, py, ww + 14.0f, 28.0f }, [this] { shareLook (owner); if (window.changed) window.changed(); chooseColour (getChosen()); }, "Triad's colours, always" }); words.push_back ({ "Same as Triad", { at, py, ww + 4.0f, 28.0f }, 14.0f, own ? 1 : 2, (int) spots.size() - 1, false }); at += ww + 20.0f;
+        const float ww = widthOf ("Match Triad", 14.0f); spots.push_back ({ "same", { at - 7.0f, py, ww + 14.0f, 28.0f }, [this] { shareLook (owner); if (window.changed) window.changed(); chooseColour (getChosen()); }, "Back to Triad's colours" }); words.push_back ({ "Match Triad", { at, py, ww + 4.0f, 28.0f }, 14.0f, own ? 1 : 2, (int) spots.size() - 1, false }); at += ww + 20.0f;
     }
     const auto all = lookPresetNames(); const auto cur = own ? currentLook().name : S(); int shown = 0; for (float q = at; shown < all.size(); ++shown) { q += widthOf (all[shown], 14.0f) + 20.0f; if (q > end - 50.0f) break; }
     for (int i = 0; i < shown; ++i) { const auto n_ = all[i]; const float ww = widthOf (n_, 14.0f); spots.push_back ({ "preset:" + n_, { at - 7.0f, py, ww + 14.0f, 28.0f }, [this, n_] { use (lookPreset (n_), true); chooseColour (getChosen()); }, isOwnLookPreset (n_) ? S ("Right-click: take it away") : S() }); words.push_back ({ n_, { at, py, ww + 4.0f, 28.0f }, 14.0f, n_ == cur ? 2 : 1, (int) spots.size() - 1, false }); at += ww + 20.0f; }
