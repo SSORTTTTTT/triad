@@ -5,6 +5,10 @@ and so on, and the version number goes up with it (0.6.0, 0.7.0, ...). Since v21
 matches the version: Triad vN is 0.N.0. Each one replaces the earlier ones when
 installed; the plug-in ID stays the same, so projects made with any earlier Triad open with the new one.
 
+Delivery (Thomas, 2026-12-26): "every time that there's a new version of an installer, just put the newest versions there and then
+move all the oldest ones." The newest installers in his Documents/Triad-Mac-Build, all older ones moved (never deleted) into its
+PAST VERSIONS, for every version.
+
 ## Current testing version — 0.24.0 ("Triad v24", delivered 2026-12-25): Sound Stitch's effects built in
 
 0.24.0 (2026-12-25), Thomas: "make all the fx plugins in sound stitch available in bands/triad v24", without the multiband

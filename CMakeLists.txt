@@ -243,7 +243,7 @@ endif()
 if(TRIAD_BUILD_MOCKUPS)
     # Tests/Mockups.cpp: the window in the states a mock-up needs, saved as pictures (Linux or Mac, no DAW).
     juce_add_console_app(TriadMockups PRODUCT_NAME "Triad Mockups")
-    target_sources(TriadMockups PRIVATE Tests/Mockups.cpp)
+    target_sources(TriadMockups PRIVATE Tests/Mockups.cpp Source/TriadSplit.cpp Source/SplitLink.cpp)
     if(UNIX AND NOT APPLE)   # the films' mouse: the X pointer, through XTest
         target_sources(TriadMockups PRIVATE Tests/MockPointer.cpp)
         target_link_libraries(TriadMockups PRIVATE X11 Xtst)

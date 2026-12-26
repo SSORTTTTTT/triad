@@ -33,7 +33,7 @@ SlotRow::SlotRow (TriadProcessor& p, StripHost& h, int b, int s, juce::Colour c)
     for (auto* p : { &lightPart, &namePart, &wavePart, &gripPart }) addAndMakeVisible (*p);
     stitch::setHint (lightPart, "On or off"); stitch::setHint (wavePart, "Its LFO"); stitch::setHint (gripPart, "Drag to move, click for more"); stitch::setHint (knob, "How much of it you hear");
     knob.typeSide = juce::Justification::centredRight;
-    knob.typeArea = [this] { return juce::Rectangle<int> (knob.getX() - 50, (getHeight() - 22) / 2, 50, 22); };   // over its value
+    knob.typeArea = [this] { return juce::Rectangle<int> (knob.getX() - 40, (getHeight() - 22) / 2, 40, 22); };   // over its value
     addAndMakeVisible (knob);
     setTitle ("Band " + juce::String (band + 1) + " slot " + juce::String (slot + 1));
 }

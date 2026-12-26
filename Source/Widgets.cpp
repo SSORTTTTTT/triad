@@ -103,6 +103,7 @@ RouteRow::RouteRow (TriadProcessor& p, int b, int r, bool withSource, juce::Colo
 }
 void RouteRow::lookAndFeelChanged()
 {
+    ::stitch::setSurface (*this, slotRow.withAlpha (1.0f));
     const auto pill = currentPalette.grid.interpolatedWith (currentPalette.controls, 0.3f);
     for (auto* b : { &source, &destination })
     {

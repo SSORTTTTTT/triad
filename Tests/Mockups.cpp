@@ -2,6 +2,7 @@
 // TriadMockups <outDir> <what>: the real window in a chosen state, saved as PNG at twice the size (Retina).
 // Needs a display (on Linux: Xvfb). No DAW, no plug-ins: the slots show names as a mock-up would.
 #include "../Source/PluginEditor.h"
+#include "../Source/TriadSplit.h"
 #include "../Source/Stitch/StitchFx.h"
 #include "../Source/TriadTime.h"
 #include "../Source/ShapePanel.h"
@@ -416,6 +417,54 @@ int main (int argc, char** argv)
             t.setPlayHead (nullptr);
         }
         triad::ui::applyTheme (was, true);
+    }
+    if (what == "picks")   // the picks of 26 December: hints, typed values, undo and redo, Prev and Next, the preset menu
+    {
+        const auto look = [] (juce::Component& window, juce::Component* on) { std::function<stitch::Hints* (juce::Component&)> find = [&] (juce::Component& c) -> stitch::Hints* { for (auto* k : c.getChildren()) { if (auto* h = dynamic_cast<stitch::Hints*> (k)) return h; if (auto* h = find (*k)) return h; } return nullptr; }; auto* h = find (window); if (on != nullptr && (on->getWidth() > 300 || on->getHeight() > 96)) { { const auto at = on->localPointToGlobal (on->getLocalBounds().getCentre()); mockpointer::moveTo (at.x, at.y); } juce::MessageManager::getInstance()->runDispatchLoopUntil (120); } for (int i = 0; i < 12; ++i) h->look (nullptr, 0.1); if (on != nullptr) for (int i = 0; i < 25; ++i) h->look (on, 0.1); };
+        const auto shot = [&] (juce::Component& w, const juce::String& n) { savePng (w.createComponentSnapshot (w.getLocalBounds(), true, 2.0f), dir.getChildFile (n + ".png")); };
+        const auto wait = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+        const auto byHint = [] (juce::Component& w, const juce::String& start) { return findIn<juce::Component> (w, [&] (juce::Component& c) { return c.isShowing() && stitch::hintOf (c).startsWith (start); }); };
+        const auto root = TriadSettings::presetFolder(); juce::Array<juce::File> made;
+        {
+            const std::vector<std::pair<const char*, std::vector<std::pair<const char*, std::vector<const char*>>>>> folders { { "Bass", { { "Deep and dirty", { "Distortion", "Compressor" } }, { "Wobble", { "Filter", "Saturation" } }, { "Slow growl", { "Distortion", "Filter", "Chorus" } } } }, { "Drums", { { "Hard hats", { "Clipper" } }, { "Room kit", { "Reverb", "Compressor" } } } }, { "", { { "Vocal wide", { "Chorus", "Delay", "Reverb" } } } } };
+            for (const auto& f : folders) { const auto folder = f.first[0] == 0 ? root : root.getChildFile (f.first); folder.createDirectory(); for (const auto& q : f.second) { TriadProcessor p; p.prepareToPlay (48000.0, 512); int k = 0; for (auto* fx : q.second) { p.loadEffect (0, k, StitchFx::makeDescription (fx), false); ++k; } const auto file = folder.getChildFile (juce::String (q.first) + ".triadpreset"); p.createPresetXml()->writeTo (file); made.add (file); } }
+        }
+        {
+            TriadProcessor p; p.prepareToPlay (48000.0, 512); TriadEditor e (p); e.setTopLeftPosition (0, 0); e.addToDesktop (0); e.setVisible (true);
+            p.loadEffect (0, 0, StitchFx::makeDescription ("Distortion"), false); p.loadEffect (1, 0, StitchFx::makeDescription ("Reverb"), false); p.linkEdgesToLfo (0, 1); wait (80); e.refreshNow();
+            look (e, &e.getUndoButton()); shot (e, "1 undo"); look (e, byHint (e, "Which LFO, ")); 
+            for (const char* h : { "How much of it you hear", "Drag to move the split", "Open its window", "Hear only this band", "How loud this band", "Effects before", "The delay it adds", "Another band" }) { if (auto* c = byHint (e, h)) { look (e, c); shot (e, "1 hint " + juce::String (h)); } else std::cout << "not found: " << h << std::endl; }
+            look (e, nullptr); auto* d = findIn<CrossoverDisplay> (e, [] (CrossoverDisplay&) { return true; }); d->typeFrequency (0); shot (e, "2 typing a frequency"); d->getTypingBox()->onEscapeKey(); d->typeSlope (1); shot (e, "2 typing a slope"); d->getTypingBox()->onEscapeKey();
+            if (auto* k = findIn<triad::stitch::ValueSlider> (e, [] (triad::stitch::ValueSlider& c) { return c.isShowing(); })) { k->startTyping(); shot (e, "2 typing an effect's share"); k->typingBox()->onEscapeKey(); }
+            e.loadPreset (root.getChildFile ("Bass").getChildFile ("Wobble.triadpreset")); wait (60); e.refreshNow(); stitch::openPresetMenu (e.getPresetMenu(), e.presetFolders(), "Wobble"); wait (900); shot (e, "3 preset menu"); stitch::closePresetMenu (e.getPresetMenu()); wait (500);
+            if (auto* save = dynamic_cast<juce::Button*> (byHint (e, "Save preset"))) { save->onClick(); wait (60); shot (e, "3 saving a preset"); }
+        }
+        {
+            TriadProcessor p; p.prepareToPlay (48000.0, 512); TriadEditor e (p); e.setTopLeftPosition (0, 0); e.addToDesktop (0); e.setVisible (true); p.linkEdgesToLfo (0, 1); e.setTab (TriadEditor::Tab::lfo); wait (100); e.refreshNow();
+            for (const char* h : { "How long, ", "Twice in", "Which band", "Double-click", "The page after", "Use this shape", "Another folder" }) { if (auto* c = byHint (e, h)) { look (e, c); shot (e, "4 LFO " + juce::String (h).trim().removeCharacters (",")); } else std::cout << "not found: " << h << std::endl; }
+            look (e, nullptr); auto* shapes = findIn<ShapePanel> (e, [] (ShapePanel&) { return true; }); shapes->typeLength(); shot (e, "4 typing a length"); shapes->getTypingBox()->onEscapeKey();
+            for (auto icon : { GenerateDrawer::Icon::dice, GenerateDrawer::Icon::routing })
+                if (auto* x = findIn<GenerateDrawer> (e, [&] (GenerateDrawer& g) { return g.getIcon() == icon; }))
+                {
+                    x->setOpen (true, false); wait (80); const bool dice = icon == GenerateDrawer::Icon::dice; look (e, byHint (*x, dice ? "Curves and" : "What starts")); shot (e, dice ? "5 Generate" : "5 Routing"); look (e, nullptr);
+                    if (auto* k = findIn<triad::stitch::ValueSlider> (*x, [] (triad::stitch::ValueSlider& c) { return c.isShowing(); })) { k->startTyping(); shot (e, dice ? "5 Generate, typing" : "5 Routing, typing"); k->typingBox()->onEscapeKey(); } x->setOpen (false, false);
+                }
+            e.setTab (TriadEditor::Tab::matrix); wait (100); look (e, byHint (e, "How far")); shot (e, "6 Matrix"); e.setTab (TriadEditor::Tab::bands); e.openPluginSearch (0, 0); wait (60); shot (e, "7 search"); e.getPluginSearch().close(); e.openThemePanel(); wait (80); shot (e, "7 colours"); e.getThemePanel().cancel();
+        }
+        {
+            TriadTime t; std::unique_ptr<juce::AudioProcessorEditor> w (t.createEditorIfNeeded()); w->setTopLeftPosition (0, 0); w->addToDesktop (0); w->setVisible (true); wait (100);
+            for (const char* h : { "How far back", "Which of 12", "How long, " }) { look (*w, byHint (*w, h)); shot (*w, "8 Time " + juce::String (h).trim().removeCharacters (",")); }
+            TriadSplit s; std::unique_ptr<juce::AudioProcessorEditor> sw (s.createEditorIfNeeded()); sw->setTopLeftPosition (0, 0); sw->addToDesktop (0); sw->setVisible (true); wait (100); look (*sw, byHint (*sw, "Share its")); shot (*sw, "9 Split");
+            for (const char* n : { "Distortion", "EQ" }) { StitchFx fx (n); fx.prepareToPlay (48000.0, 512); std::unique_ptr<juce::AudioProcessorEditor> f (fx.createEditorIfNeeded()); f->setTopLeftPosition (0, 0); f->addToDesktop (0); f->setVisible (true); wait (100); if (auto* k = byHint (*f, "Drag, right")) { look (*f, k); shot (*f, "9 " + juce::String (n) + " knob"); } look (*f, byHint (*f, "Another type") != nullptr ? byHint (*f, "Another type") : byHint (*f, "What this")); shot (*f, "9 " + juce::String (n)); fx.editorBeingDeleted (f.get()); }
+        }
+        for (const auto& f : made) f.deleteFile();
+    }
+    if (what == "split")   // Triad Split alone, as it is in a DAW (no Triad window opened before it), a hint over one of its buttons
+    {
+        TriadSplit s; std::unique_ptr<juce::AudioProcessorEditor> w (s.createEditorIfNeeded()); w->setTopLeftPosition (0, 0); w->addToDesktop (0); w->setVisible (true); juce::MessageManager::getInstance()->runDispatchLoopUntil (150);
+        auto* h = findIn<stitch::Hints> (*w, [] (stitch::Hints&) { return true; }); auto* b = findIn<juce::Button> (*w, [] (juce::Button& c) { return stitch::hintOf (c) == "Only band 2"; });
+        for (int i = 0; i < 20; ++i) h->look (b, 0.1); savePng (w->createComponentSnapshot (w->getLocalBounds(), true, 2.0f), dir.getChildFile ("1 Split.png"));
+        auto* d = findIn<CrossoverDisplay> (*w, [] (CrossoverDisplay&) { return true; }); for (int i = 0; i < 9; ++i) h->look (nullptr, 0.1); d->typeFrequency (1); savePng (w->createComponentSnapshot (w->getLocalBounds(), true, 2.0f), dir.getChildFile ("2 Split typing.png")); d->getTypingBox()->onEscapeKey();
     }
     if (what == "generate")   // a film of the LFO page's right side: the mouse over the icons, in the Generate menu, on its faders
     {

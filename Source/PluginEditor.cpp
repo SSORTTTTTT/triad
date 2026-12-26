@@ -93,8 +93,9 @@ void NamePrompt::show (const juce::String& t, const juce::String& initial, std::
 {
     title = t;
     callback = std::move (onSave);
+    lookAndFeelChanged();
     text.setText (initial, false);
-    text.selectAll();
+    text.setCaretPosition (0); text.setHighlightedRegion ({ 0, initial.length() });
     setVisible (true);
     toFront (true);
     if (isShowing()) text.grabKeyboardFocus();
@@ -291,8 +292,8 @@ void TriadEditor::layoutContent()
     presetButton.setBounds (presetBar->getBounds());
     gearButton.setBounds (logicalWidth - margin - 26, 14, 26, 26);
     saveButton.setBounds (gearButton.getX() - 36, 14, 26, 26);
-    redoButton.setBounds (presetBar->getX() - 46, 11, 34, 32);
-    undoButton.setBounds (redoButton.getX() - 38, 11, 34, 32);
+    redoButton.setBounds (presetBar->getX() - 46, 14, 34, 26);
+    undoButton.setBounds (redoButton.getX() - 38, 14, 34, 26);
     const auto page = juce::Rectangle<int> (margin, headerHeight + 8, logicalWidth - 2 * margin, logicalHeight - headerHeight - 8 - 30);
     bandsPage.setBounds (page);
     lfoPage.setBounds (page);

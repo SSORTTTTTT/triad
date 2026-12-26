@@ -2378,6 +2378,7 @@ void GeneratorPanel::paint (juce::Graphics& g)
 GenerateDrawer::GenerateDrawer()
 {
     setInterceptsMouseClicks (true, true);
+    stitch::setSurface (*this, juce::Colour (0xff141414));
     button.onClick = [this] { setOpen (! isOpen()); };
     setVisible (false);
 }

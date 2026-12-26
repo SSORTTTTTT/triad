@@ -700,7 +700,7 @@ public:
             if (split.getPlay() != shownPlay || split.getBandCount() != laidOutBands) refresh();
         };
         hints = stitch::makeHints (*this);
-        stitch::setSurface (*this, background);
+        surfaces();
         setSize (980, 520);
         refresh();
         startTimerHz (15);
@@ -772,8 +772,10 @@ private:
             if (safe != nullptr) triad::ui::handleThemeChoice (choice, themeBase, [safe] { if (safe != nullptr) safe->themePanel.open(); });
         });
     }
+    void surfaces() { stitch::setSurface (*this, background); stitch::setSurface (display, currentPalette.grid); }   // what the hints and typed values lie on
     void themeChanged()
     {
+        surfaces();
         look.applyTheme();
         refresh();
         sendLookAndFeelChange();
