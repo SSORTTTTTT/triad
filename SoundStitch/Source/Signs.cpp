@@ -60,10 +60,14 @@ int wordSide (const juce::Component& c, float x)
 void drawLitWord (juce::Graphics& g, juce::Rectangle<float> area, const juce::String& word, const juce::Font& font, juce::Justification j, juce::Colour rest, juce::Colour click, int side, const WordLight& l)
 {
     if (word.isEmpty()) return; if (l.quiet()) { g.setColour (rest); g.setFont (font); g.drawText (word, area, j, false); return; }
-    const double now = wordClock(), tClick = l.click < 0.0 ? 99.0 : now - l.click; const float size = font.getHeight(), h = l.on * l.on * (3.0f - 2.0f * l.on), dir = (float) side; constexpr float pi = juce::MathConstants<float>::pi; auto bump = [] (float x, float w) { return std::exp (-(x * x) / (w * w)); };
+    const double now = wordClock(); drawLitWordAt (g, area, word, font, j, rest, click, side, l.on, now - l.since, l.click < 0.0 ? 99.0 : now - l.click);
+}
+void drawLitWordAt (juce::Graphics& g, juce::Rectangle<float> area, const juce::String& word, const juce::Font& font, juce::Justification j, juce::Colour rest, juce::Colour click, int side, float on, double sinceOver, double tClick)
+{
+    const float size = font.getHeight(), h = on * on * (3.0f - 2.0f * on), dir = (float) side; constexpr float pi = juce::MathConstants<float>::pi; auto bump = [] (float x, float w) { return std::exp (-(x * x) / (w * w)); };
     juce::GlyphArrangement ga; ga.addLineOfText (font, word, 0.0f, 0.0f); const float w = juce::GlyphArrangement::getStringWidth (font, word), up = size * 0.36f, base = area.getCentreY() - size * 0.5f + font.getAscent();
     const float cx = j.testFlags (juce::Justification::horizontallyCentred) ? area.getCentreX() : j.testFlags (juce::Justification::right) ? area.getRight() - w * 0.5f : area.getX() + w * 0.5f; ga.moveRangeOfGlyphs (0, -1, -w * 0.5f, up); juce::Path p; ga.createPath (p);
-    const float run = (float) std::fmod (juce::jmax (0.0, now - l.since) / 1.25, 1.0) * 1.8f - 0.4f, c = tClick < 0.45 ? (float) (tClick / 0.45) * 1.7f - 0.35f : 9.0f, tint = tClick < 5.0 ? std::exp ((float) -tClick / 0.38f) : 0.0f; auto knock = [tClick] (float len) { return tClick < len ? std::sin (pi * (float) tClick / len) : 0.0f; };
+    const float run = (float) std::fmod (juce::jmax (0.0, sinceOver) / 1.25, 1.0) * 1.8f - 0.4f, c = tClick < 0.45 ? (float) (tClick / 0.45) * 1.7f - 0.35f : 9.0f, tint = tClick < 5.0 ? std::exp ((float) -tClick / 0.38f) : 0.0f; auto knock = [tClick] (float len) { return tClick < len ? std::sin (pi * (float) tClick / len) : 0.0f; };
     const float grow = juce::jmin (0.13f, 9.0f / juce::jmax (20.0f, w)) * h + 0.05f * knock (0.25f);   // (a long word grows less, so it stays clear of what is beside it)
     juce::Graphics::ScopedSaveState keep (g); g.addTransform (juce::AffineTransform::scale (1.0f + grow).translated (cx + dir * juce::jmin (size, 18.0f) * (0.33f * h + 0.28f * knock (0.28f)), base - up));
     const auto light = juce::Colours::white, warm = rest.interpolatedWith (light.withAlpha (juce::jmax (rest.getFloatAlpha(), 0.80f)), 0.30f * h); auto col = [&] (float u) { return warm.interpolatedWith (light, juce::jlimit (0.0f, 1.0f, 1.05f * h * bump (u - run, 0.28f))).interpolatedWith (click, juce::jlimit (0.0f, 1.0f, juce::jmax (1.1f * bump (u - c, 0.24f), 0.95f * tint))); };

@@ -17,6 +17,7 @@ struct WordLight
 int wordSide (const juce::Component&, float x);           // -1: in the left half of the window, 1: in the right half
 // the word as g.drawText would put it into area. rest: its colour now, click: the colour that runs through it after a click
 void drawLitWord (juce::Graphics&, juce::Rectangle<float> area, const juce::String& word, const juce::Font&, juce::Justification, juce::Colour rest, juce::Colour click, int side, const WordLight&);
+void drawLitWordAt (juce::Graphics&, juce::Rectangle<float> area, const juce::String& word, const juce::Font&, juce::Justification, juce::Colour rest, juce::Colour click, int side, float on, double sinceOver, double sinceClick);   // (sinceClick: 99 = not)
 // the lights of one component's words, and the clock that moves them. The words may reach a little over its edges
 class WordLights final : private juce::Timer
 {
