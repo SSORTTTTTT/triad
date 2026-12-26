@@ -942,7 +942,7 @@ static void drawOptionIcon (juce::Graphics& g, juce::Rectangle<float> a, int ico
 }
 void drawIconForSheet (juce::Graphics& g, juce::Rectangle<float> a, int icon, juce::Colour c, bool flipped) { drawOptionIcon (g, a, icon, c, flipped); }
 void drawBasicIcon (juce::Graphics& g, juce::Rectangle<float> a, int icon, juce::Colour c) { drawIcon (g, a, icon, c); }
-void FlatButton::buttonStateChanged() { if (night() && icon == gear) turn.to (isOver() && isEnabled() ? 1.0f : 0.0f); if (night() && isWord()) light.over ((isOver() || isDown()) && isEnabled() ? 0 : -1); }
+void FlatButton::buttonStateChanged() { if (night() && icon == gear) turn.to (isOver() && isEnabled() ? 1.0f : 0.0f); if (night() && (isWord() || icon == load)) light.over ((isOver() || isDown()) && isEnabled() ? 0 : -1); }
 void FlatButton::clicked() { if (night() && isWord() && isEnabled()) light.press (0); }
 void FlatButton::paintButton (juce::Graphics& g, bool over, bool down)
 {
@@ -972,15 +972,7 @@ void FlatButton::paintButton (juce::Graphics& g, bool over, bool down)
         if (night())
         {
             const auto W = paper();
-            if (icon == load)   // the folder: hovered, two copies of it stack out behind
-            {
-                hover.to (over && isEnabled() ? 1.0f : 0.0f);
-                const float k = hover.shaped(), h = juce::jmin (22.0f, r.getHeight() * 0.8f);
-                const auto f = juce::Rectangle<float> (h, h).withCentre (r.getCentre());
-                for (int i = 2; i >= 1; --i) if (k > 0.0f) drawOptionIcon (g, f.translated ((float) i * 2.4f * k, (float) -i * 2.4f * k), loadFolder, W.withAlpha ((i == 2 ? 0.22f : 0.42f) * k), false);
-                drawOptionIcon (g, f, loadFolder, W.withAlpha (0.88f + 0.12f * k), false);
-                return;
-            }
+            if (icon == load) { drawFolderSign (g, r.getCentre().translated (0.0f, 4.0f), 0.74f, W.withAlpha (isEnabled() ? 0.88f + 0.12f * light[0].on : 0.3f), over && isEnabled() ? sinceOver (light[0]) : -1.0); return; }   // V15 (956)
             const auto c = tinted ? lookColour (litColour) : W.withAlpha (! isEnabled() ? 0.3f : (over || down ? 1.0f : (icon == minus || icon == plus ? 0.66f : 0.82f)));
             if (icon == minus || icon == plus)
             {
@@ -1319,7 +1311,7 @@ struct WaveView::EditBar final : public juce::Component, public juce::SettableTo
     void place()   // the names as large as they fit (18 at most), the middle of the row over the middle of the selection
     {
         const auto r = owner.plotArea(); const float room = r.getWidth() - 24.0f; float w[count] {}, all = 0; size = 18.0f; gap = 26.0f; auto measure = [&] { all = 0; for (int i = 0; i < count; ++i) { w[i] = juce::jmax (size * 1.9f, juce::GlyphArrangement::getStringWidth (font(), name (i))); all += w[i]; } };
-        for (measure(); all + gap * (count - 1) > room && size > 11.0f; measure()) { if (gap > 14.0f) gap -= 2.0f; else size -= 0.5f; } if (all + gap * (count - 1) > room) gap = juce::jmax (4.0f, (room - all) / (count - 1)); if (editBarSize >= 1.0f && all + 44.0f * (count - 1) < room * 0.92f) gap = 44.0f; const float k = editBarSize; if (k < 1.0f) { size *= k; gap *= k; measure(); }   // (he picks how large: 971 to 980)
+        for (measure(); all + gap * (count - 1) > room && size > 11.0f; measure()) { if (gap > 14.0f) gap -= 2.0f; else size -= 0.5f; } if (all + gap * (count - 1) > room) gap = juce::jmax (4.0f, (room - all) / (count - 1)); if (editBarSize >= 1.0f && all + 44.0f * (count - 1) < room * 0.92f) gap = 44.0f; const float k = editBarSize; if (k < 1.0f) { size *= k; gap *= k; measure(); }   // (977: smaller, and close together)
         const float wide = all + gap * (count - 1), mid = 0.5f * (juce::jmax (0.0f, owner.sampleToX (owner.selStart)) + juce::jmin (r.getWidth(), owner.sampleToX (owner.selEnd))), small = juce::jlimit (0.62f, 1.0f, r.getHeight() / 190.0f); sign = juce::jmin (34.0f * k, size * 1.95f) * small; const float top = r.getY() + 14.0f * small;
         float x = juce::jlimit (12.0f, juce::jmax (12.0f, r.getWidth() - 12.0f - wide), mid - wide * 0.5f); for (int i = 0; i < count; ++i) { cell[i] = { x - gap * 0.5f, top - 6.0f, w[i] + gap, sign + size * 1.45f + 18.0f * small * k }; x += w[i] + gap; } rows = cell[0].getUnion (cell[count - 1]);
     }
@@ -1363,7 +1355,8 @@ void WaveView::drawSelected (juce::Graphics& g, float a) const
     for (const float e : { x0, x1 }) { const bool through = e > x - 8.0f && e < x + wide + 8.0f; g.setColour (paper().withAlpha (0.95f * a)); g.fillRect (juce::Rectangle<float> (e - 1.0f, top - 24.0f, 2.0f, (through ? r.getBottom() - 50.0f : r.getBottom()) - top + 24.0f).getIntersection (r)); }   // (its two edges stop over the words where they would run through them)
     for (int i = 0; i < 4; ++i) { g.setFont (small); g.setColour (paper().withAlpha (0.50f * a)); g.drawText (head[i], juce::Rectangle<float> (x, r.getBottom() - 45.0f, w[i] + 6.0f, 18.0f), juce::Justification::centredLeft, false); g.setFont (big); g.setColour ((i == 2 ? own : paper().withAlpha (0.95f)).withMultipliedAlpha (a)); g.drawText (what[i], juce::Rectangle<float> (x, r.getBottom() - 27.0f, w[i] + 8.0f, 21.0f), juce::Justification::centredLeft, false); x += w[i] + gap; }
 }
-float WaveView::editBarSize = 1.0f; juce::Component& WaveView::editBarForTests() { editBar->place(); editBar->settle(); return *editBar; }
+float WaveView::editBarSize = 0.65f;   // (977: 35 % smaller than in the first build)
+ juce::Component& WaveView::editBarForTests() { editBar->place(); editBar->settle(); return *editBar; }
 juce::Rectangle<float> WaveView::editSignForTests (int i) const { return editBar->cell[juce::jlimit (0, 7, i)]; }
 
 WaveView::WaveView()
@@ -2254,7 +2247,8 @@ void WaveView::paint (juce::Graphics& g)
             {
                 juce::String s = m.label.replace (" | ", "   ").replace ("|", "  "); const auto first = s.initialSectionContainingOnly ("ABCDEFGHIJKLMNOPQRSTUVWXYZ "); if (first.trim().length() > 1) s = first.substring (0, 1) + first.substring (1).toLowerCase() + s.substring (first.length()); else s = s.substring (0, 1).toUpperCase() + s.substring (1);
                 const auto f = body (12.5f, true); const float w = juce::GlyphArrangement::getStringWidth (f, s) + 14.0f; const bool left = x + 8.0f + w > r.getWidth(); const auto box = juce::Rectangle<float> (left ? x - w - 8.0f : x + 8.0f, r.getY() + 4.0f + (float) m.row * 22.0f, w, 20.0f);
-                g.setColour (display().withAlpha (0.90f)); g.fillRoundedRectangle (box, 6.0f); drawLitWordAt (g, box, s, f, juce::Justification::centred, m.colour.interpolatedWith (paper(), 0.42f).withAlpha (m.ghost ? 0.7f : 1.0f), m.colour, 1, 0.0f, 0.0, 99.0); continue;
+                const float here = editBar != nullptr ? 1.0f - editBar->in : 1.0f; if (here < 0.02f) continue;   // (they make room for the signs over a selection)
+                g.setColour (display().withAlpha (0.90f * here)); g.fillRoundedRectangle (box, 6.0f); drawLitWordAt (g, box, s, f, juce::Justification::centred, m.colour.interpolatedWith (paper(), 0.42f).withAlpha ((m.ghost ? 0.7f : 1.0f) * here), m.colour, 1, 0.0f, 0.0, 99.0); continue;
             }
             const auto f = mono (11.0f, ! m.ghost);
             g.setFont (f);
