@@ -1,4 +1,5 @@
 #include "Widgets.h"
+#include "TriadSigns.h"
 
 namespace triad::ui
 {
@@ -76,7 +77,7 @@ RouteRow::RouteRow (TriadProcessor& p, int b, int r, bool withSource, juce::Colo
     amount.typeArea = [this] { return amount.getBounds().withSizeKeepingCentre (juce::jmax (52, amount.getWidth()), 22); };
     amount.onValueChange = [this] { processor.setRouteAmount (band, route, (float) amount.getValue() * 0.01f); repaint(); };
     addAndMakeVisible (amount);
-    invert.setClickingTogglesState (true);
+    invert.setClickingTogglesState (true); if (! showSource) { triad::signs::setSign (invert, triad::signs::Sign::invert, "Invert"); triad::signs::setSign (lock, triad::signs::Sign::lock, "Lock"); }
     ::stitch::setHint (invert, "Upside down");
     invert.onClick = [this] { processor.setRouteInvert (band, route, invert.getToggleState()); };
     addAndMakeVisible (invert);
@@ -176,6 +177,11 @@ void RouteRow::resized()
     remove.setBounds (top.removeFromRight (18));
     top.removeFromRight (4);
     destination.setBounds (top);
+    if (getHeight() >= 60 && triad::stitch::enabled())   // (0.26.0: the signs Lock and Invert as high as they need, how far it moves beside them)
+    {
+        r.removeFromTop (1); auto row = r.removeFromTop (triad::signs::signHeight); invert.setBounds (row.removeFromRight (44)); if (lock.isVisible()) lock.setBounds (row.removeFromRight (42)); row.removeFromRight (10);
+        amount.setBounds (row.withTrimmedLeft (4).withSizeKeepingCentre (row.getWidth() - 4, 24)); return;
+    }
     r.removeFromTop (3);
     if (getHeight() >= 70)
     {

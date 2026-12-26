@@ -71,6 +71,7 @@ LitWords::~LitWords() = default;
 void LitWords::over (int i) { lights->all.over (i); }
 void LitWords::press (int i) { lights->all.press (i); }
 float LitWords::strength (int i) const { return lights->all[i].on; }
+double LitWords::since (int i) const { const auto& l = lights->all[i]; return l.over ? sinceOver (l) : -1.0; }
 void LitWords::drawSoftly (juce::Graphics& g, int i, juce::Rectangle<float> r, const juce::String& w, const juce::Font& f, juce::Colour rest, juce::Colour click, float share) const { const auto& l = lights->all[i]; drawLitWordAt (g, r, w, f, juce::Justification::centredLeft, rest, click, 1, share * l.on, sinceOver (l), 99.0); }
 void LitWords::advanceForTests (double dt) { lights->all.advanceForTests (dt); }
 void LitWords::draw (juce::Graphics& g, int i, juce::Rectangle<float> r, const juce::String& w, const juce::Font& f, juce::Justification j, juce::Colour rest, juce::Colour click, int side) const { drawLitWord (g, r, w, f, j, rest, click, side, lights->all[i]); }

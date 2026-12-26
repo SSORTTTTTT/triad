@@ -76,10 +76,10 @@ public:
     juce::Button& getAddRouteButton() noexcept { return addRouteButton; }
     juce::Button& getLearnButton() noexcept { return learnButton; }
     void showLearnMenu();          // LEARN: straight into the effect's window (several effects: pick one)
-    // TRIGGER (0.14.0), right of the LFO tabs: SONG or AUDIO for this band's LFOs (with what it listens to, the threshold
-    // and when a new sound restarts them); while AUDIO it shows the level, the threshold and a light at every restart.
-    juce::Button& getTriggerButton() noexcept;
-    void showTriggerMenu();
+    // Trigger (0.14.0; 0.26.0: on top of the side menu, every choice in sight): 0 Song, 1 Audio, 2 This band, 3 Full sound, 4 Every hit, 5 After a pause; the threshold.
+    juce::Component& getTriggerPanel() noexcept;
+    juce::Button& getTriggerChoice (int) noexcept;
+    juce::Slider& getTriggerThreshold() noexcept;
     int getNumPaletteButtons() const noexcept { return shapes.getNumPaletteButtons(); }
     juce::Button* getPaletteButton (int i) const { return shapes.getPaletteButton (i); }
     void resized() override;
@@ -145,8 +145,9 @@ private:
     juce::Component tabHolder;
     std::vector<std::unique_ptr<juce::Button>> tabs;
     triad::ui::IconButton addLfoButton { triad::ui::IconButton::Icon::plus, "Another LFO" };
-    class TriggerButton;
-    std::unique_ptr<TriggerButton> triggerButton;
+    class TriggerPanel;
+    std::unique_ptr<TriggerPanel> trigger;
+    int routingTop = 0;            // where Routing begins, under it
     LfoShapeHost host { processor, *this };
     struct Backdrop;
     std::unique_ptr<Backdrop> backdrop;

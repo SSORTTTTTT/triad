@@ -16,6 +16,16 @@ void drawMark (juce::Graphics&, juce::Point<float> centre, float size, float ope
 // A page's sign (0 Bands, 1 LFO, 2 Matrix), about 40 by 26 at size 1. light: how strong it is drawn; energy: how much it moves (0: at rest); t: its clock.
 void drawPage (juce::Graphics&, int page, juce::Point<float> centre, float size, float light, float energy, double t);
 
+// The signs over the words one chooses between (Stitch/ChoiceSigns.cpp): the sign on top, its word under it, all as large. ink: how it is drawn, lamp: its light; band:
+// the one it is about (-1: the whole sound); on: chosen; t: seconds under the mouse (under 0: it stands still). 40 by 26 at size 1.
+enum class Sign { none, song, audio, thisBand, fullSound, everyHit, afterPause, routeTo, learn, invert, lock, spectrum, fullSpectrum, snap, twice, half, hard, mix, soft, save };
+void drawSign (juce::Graphics&, Sign, juce::Point<float> centre, float size, juce::Colour ink, juce::Colour lamp, int band, bool on, double t);
+constexpr float signScale = 0.74f; constexpr int signHeight = 38;    // how large they stand in the windows, and how much height a button with its word needs
+void setSign (juce::Button&, Sign, const juce::String& word);         // from now on the button is drawn as this sign with the word under it (by the looks: paintSign)
+void setSignBand (juce::Button&, int band);
+bool paintSign (juce::Graphics&, juce::Button&, juce::Colour lit);    // false: it has none; lit: its colour when it is on
+int signWidth (const juce::Button&);                                  // what the sign or its word needs
+
 // The mark in the header, the plug-in's name and a quiet word after it. It moves all the time: one white mound, the three come out of it and stay a while, then one again; each
 // breathes, and rises with how loud its band is. Under the mouse Thomas's own figure pops up in its place and the name makes room, as in Sound Stitch's header (HeaderMark there).
 class HeaderMark final : public juce::Component, private juce::Timer

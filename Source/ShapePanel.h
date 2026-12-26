@@ -240,7 +240,7 @@ public:
     void setLayout (Layout);
     Layout getLayout() const noexcept { return layout; }
     juce::Component& getBrowser();
-    static constexpr int browserPageSize = 10, browserToolbarHeight = 40, browserToolbarGap = 2;
+    static constexpr int browserPageSize = 10, browserToolbarHeight = 44, browserToolbarGap = 2;
     int pageSize() const noexcept { return layout == Layout::browser ? browserColumns * 2 : paletteSize; }
     // 0.23.0 mock-up (Generate in a drawer): the browser's tiles across (5; 7 with the whole width) and room at the right
     // of its top row for the drawer's button.
@@ -384,7 +384,7 @@ class GeneratorPanel final : public juce::Component
 {
 public:
     GeneratorPanel();
-    static constexpr int preferredHeight = 222;
+    static constexpr int preferredHeight = 250;
     void keep();                                 // the save sign, or the check: the shape on the grid is kept (0.26.0)
     std::function<void()> onKeep;
     juce::Button& getKeepButton() noexcept { return *keepButton; }

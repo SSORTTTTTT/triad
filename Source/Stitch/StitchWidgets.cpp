@@ -1,4 +1,5 @@
 #include "StitchWidgets.h"
+#include "../TriadSigns.h"
 #include <map>
 
 namespace triad::stitch
@@ -63,6 +64,7 @@ void WordsLook::drawButtonText (juce::Graphics& g, juce::TextButton& b, bool, bo
 {
     const bool on = b.getToggleState();
     const auto lit = b.findColour (juce::TextButton::buttonOnColourId);
+    if (triad::signs::paintSign (g, b, lit.getSaturation() > 0.2f ? lit.withAlpha (1.0f) : accent())) return;
     if (! b.isEnabled()) { g.setColour (quiet (0.25f)); g.setFont (body (fontSize, on)); g.drawText (b.getButtonText(), b.getLocalBounds(), juce::Justification::centred, false); return; }
     ButtonLight::of (b).draw (g, 0, b.getLocalBounds().toFloat(), b.getButtonText(), body (fontSize, on), juce::Justification::centred, on ? lit : quiet (0.55f), on ? lit : accent(), sideOf (b, (float) b.getWidth() * 0.5f));
 }

@@ -130,6 +130,7 @@ public:
     void over (int which);                                 // -1: none
     void press (int which);
     float strength (int which) const;                      // 0..1: how much the mouse is on it
+    double since (int which) const;                        // seconds since it came (under 0: it is not on it)
     void draw (juce::Graphics&, int which, juce::Rectangle<float> area, const juce::String& word, const juce::Font&, juce::Justification, juce::Colour rest, juce::Colour click, int side) const;
     void drawSoftly (juce::Graphics&, int which, juce::Rectangle<float> area, const juce::String& word, const juce::Font&, juce::Colour rest, juce::Colour click, float share) const;   // a name, not a button (as the one in Sound Stitch's header)
     std::function<juce::Rectangle<int>()> area;

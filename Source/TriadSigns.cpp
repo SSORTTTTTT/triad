@@ -89,6 +89,22 @@ void drawPage (juce::Graphics& g, int page, P c, float s, float light, float ene
             g.setGradientFill (z); g.fillPath (o);
         }
 }
+// ---- A button as a sign with its word under it ------------------------------------------------------------------------------------
+void setSign (juce::Button& b, Sign s, const juce::String& word) { b.getProperties().set ("triadSign", (int) s); b.getProperties().set ("signWord", word); b.repaint(); }
+void setSignBand (juce::Button& b, int band) { auto& p = b.getProperties(); if ((int) p.getWithDefault ("signBand", -2) == band) return; p.set ("signBand", band); b.repaint(); }
+int signWidth (const juce::Button& b) { return juce::jmax (34, juce::roundToInt (juce::GlyphArrangement::getStringWidth (stitch::body (11.5f, true), b.getProperties()["signWord"].toString())) + 4); }
+bool paintSign (juce::Graphics& g, juce::Button& b, juce::Colour lit)
+{
+    const auto& props = b.getProperties(); const auto s = (Sign) (int) props.getWithDefault ("triadSign", 0); if (s == Sign::none) return false;
+    auto& light = triad::stitch::lightOf (b); const bool on = b.getToggleState(), ready = b.isEnabled(); const float over = ready ? light.strength (0) : 0.0f, h = (float) b.getHeight(), top = 0.5f * (h - (float) signHeight), cx = (float) b.getWidth() * 0.5f;
+    // Quiet until it is chosen or under the mouse; one that only does something (no choice) a little brighter.
+    const float much = ! ready ? 0.25f : juce::jlimit (0.0f, 1.0f, (on ? 0.97f : b.getClickingTogglesState() || b.getRadioGroupId() != 0 || (bool) props.getWithDefault ("signChoice", false) ? 0.52f : 0.74f) + 0.45f * over);
+    drawSign (g, s, { cx, top + 11.5f }, signScale * (1.0f + 0.07f * over), triad::stitch::quiet (much), lit.withMultipliedAlpha (much), (int) props.getWithDefault ("signBand", -1), on, over > 0.0f ? light.since (0) : -1.0);
+    const R word (0.0f, top + 23.0f, (float) b.getWidth(), 15.0f); const auto text = props["signWord"].toString(); const auto font = stitch::body (11.5f, true);
+    if (! ready) { g.setColour (triad::stitch::quiet (0.25f)); g.setFont (font); g.drawText (text, word, juce::Justification::centred, false); }
+    else light.draw (g, 0, word, text, font, juce::Justification::centred, on ? lit : triad::stitch::quiet (juce::jmax (0.62f, much - 0.1f)), lit, 1);
+    return true;
+}
 // ---- In the header -----------------------------------------------------------------------------------------------------------------
 HeaderMark::HeaderMark (const juce::String& n, const juce::String& after) : title (n), quiet (after) { born = last = clock(); setInterceptsMouseClicks (true, false); startTimerHz (30); }
 int HeaderMark::width() const { return juce::roundToInt (textAt + juce::GlyphArrangement::getStringWidth (stitch::light (24.0f), title) + 8.0f + juce::GlyphArrangement::getStringWidth (stitch::body (11.0f), quiet) + 4.0f + room); }

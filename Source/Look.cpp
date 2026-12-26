@@ -1,6 +1,7 @@
 #include "Look.h"
 #include "Theme.h"
 #include "Stitch/StitchWidgets.h"
+#include "TriadSigns.h"
 
 namespace triad::ui
 {
@@ -425,6 +426,7 @@ void TriadLook::drawButtonText (juce::Graphics& g, juce::TextButton& b, bool ove
     const auto align = b.getProperties().getWithDefault ("triadAlign", {}).toString();
     if (stitchLook())
     {
+        if (triad::signs::paintSign (g, b, litColourOf (b))) return;   // a sign with its word under it (0.26.0)
         // The word: quiet, white under the mouse, lit in its colour when on. A button whose own colour is a colour (the
         // generator's tick and cross) says it in that colour.
         const auto own = b.findColour (juce::TextButton::buttonColourId);

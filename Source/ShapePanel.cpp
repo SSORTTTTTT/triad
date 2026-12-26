@@ -3,6 +3,7 @@
 #include <map>
 #include "TimePresets.h"
 #include "Stitch/StitchWidgets.h"
+#include "TriadSigns.h"
 
 using namespace triad::ui;
 namespace mod = triad::mod;
@@ -158,11 +159,10 @@ public:
         const float in = fresh ? (float) juce::jlimit (0.0, 1.0, juce::jmin (t / 0.18, (1.9 - t) / 0.3)) : 0.0f;
         const auto ink = triad::stitch::quiet (0.6f + 0.35f * lit).interpolatedWith (green, in);
         const auto rise = [] (double u) { return u < 0.0 || u > 0.62 ? 0.0 : u < 0.22 ? -4.5 * std::sin (u / 0.22 * 1.5708) : -4.5 * std::cos ((u - 0.22) / 0.40 * 1.5708); };
-        const float cx = (float) getWidth() * 0.5f, cy = (float) getHeight() * 0.5f - 1.0f; const auto font = stitch::body (13.0f, true); const juce::String word = in > 0.5f ? "Saved" : "Save";
-        const float w = juce::GlyphArrangement::getStringWidth (font, word), left = cx - (w + 24.0f) * 0.5f;
+        const float cx = (float) getWidth() * 0.5f, cy = 10.0f, left = cx - 7.5f; const auto font = stitch::body (11.5f, true); const juce::String word = in > 0.5f ? "Saved" : "Save";   // (its word under it, as every sign's)
         stitch::drawIcon (g, juce::Rectangle<float> (15.0f, 15.0f).withCentre ({ left + 7.5f, cy + (float) (fresh ? rise (t) : rise (lit > 0.0f ? seconds() : -1.0)) }), stitch::Icon::save, ink);
         g.setColour (ink); g.fillRoundedRectangle (left - 1.0f + 8.5f * (1.0f - juce::jmax (lit, in)), cy + 10.0f, 17.0f * juce::jmax (lit, in), 1.4f, 0.7f);
-        g.setFont (font); g.drawText (word, juce::Rectangle<float> (left + 24.0f, cy - 11.0f, w + 6.0f, 22.0f), juce::Justification::centredLeft, false);
+        g.setFont (font); g.drawText (word, juce::Rectangle<float> (0.0f, (float) getHeight() - 15.0f, (float) getWidth(), 15.0f), juce::Justification::centred, false);
     }
 protected:
     bool busy() const override { return now - kept < 2.0; }
@@ -1312,6 +1312,7 @@ ShapePanel::ShapePanel()
     stitch::setHint (gridButton, "How fine, right-click to type");
     gridButton.onClick = [this] { showGridMenu(); };
     snapButton.setClickingTogglesState (true);
+    { using triad::signs::Sign; triad::signs::setSign (snapButton, Sign::snap, "Snap"); triad::signs::setSign (saveButton, Sign::save, "Save"); triad::signs::setSign (doubleButton, Sign::twice, "2x"); triad::signs::setSign (halfButton, Sign::half, "1/2"); }
     stitch::setHint (snapButton, "Points stick to the grid", "Cmd: free");
     snapButton.onClick = [this] { editor.snap = snapButton.getToggleState(); };
     stitch::setHint (doubleButton, "Twice in the same time", "Shift: 3x");
@@ -2088,8 +2089,10 @@ void ShapePanel::resized()
         auto toolbar = r.removeFromBottom (browserToolbarHeight);
         r.removeFromBottom (browserToolbarGap);
         editor.setBounds (gridInsetRight > 0 ? r.withTrimmedRight (gridInsetRight + 12) : r);
-        auto row = toolbar.withSizeKeepingCentre (toolbar.getWidth(), 34);
-        const auto left = [&row] (juce::Component& c, int w, int gap) { c.setBounds (row.removeFromLeft (w)); row.removeFromLeft (gap); };
+        // The signs with a word under them as high as they need, the others beside their pictures.
+        auto row = toolbar.withSizeKeepingCentre (toolbar.getWidth(), triad::signs::signHeight);
+        const auto put = [] (juce::Component& c, juce::Rectangle<int> b) { c.setBounds (c.getProperties().contains ("triadSign") ? b : b.withHeight (30).translated (0, -1)); };
+        const auto left = [&row, &put] (juce::Component& c, int w, int gap) { put (c, row.removeFromLeft (w)); row.removeFromLeft (gap); };
         if (oneRow)
         {
             // Everything on one line (0.25.0), in groups with the room left shared between them.
@@ -2099,8 +2102,8 @@ void ShapePanel::resized()
             const int folder = juce::jlimit (70, 150, juce::roundToInt (juce::GlyphArrangement::getStringWidth (stitch::body (13.0f, true), categoryButton.getButtonText())) + 14);
             const std::vector<std::vector<Item>> groups {
                 { { &categoryButton, folder, 6 }, { &favouritesButton, 88, 2 }, { &searchBox, 104, 0 } },
-                { { &lengthButton, 62, 0 }, { &prevLength, 26, 0 }, { &nextLength, 26, 4 }, { &gridButton, 82, 2 }, { &snapButton, 48, 2 }, { &saveButton, 46, 0 } },
-                { { &clearButton, 30, 2 }, { &doubleButton, 32, 0 }, { &halfButton, 34, 4 }, { &moveLeftButton, 30, 0 }, { &moveRightButton, 30, 4 }, { &reverseButton, 30, 0 }, { &flipButton, 30, 4 }, { &undoButton, 30, 0 }, { &redoButton, 30, 0 } },
+                { { &lengthButton, 62, 0 }, { &prevLength, 26, 0 }, { &nextLength, 26, 4 }, { &gridButton, 82, 2 }, { &snapButton, 48, 2 }, { &saveButton, 44, 0 } },
+                { { &clearButton, 30, 2 }, { &doubleButton, 36, 0 }, { &halfButton, 36, 4 }, { &moveLeftButton, 30, 0 }, { &moveRightButton, 30, 4 }, { &reverseButton, 30, 0 }, { &flipButton, 30, 4 }, { &undoButton, 30, 0 }, { &redoButton, 30, 0 } },
                 { { &prevPage, triad::stitch::StepWord::width, 0 }, { &pageLabel, 64, 0 }, { &nextPage, triad::stitch::StepWord::width, 0 } } };
             int used = 0;
             for (const auto& group : groups) for (const auto& i : group) used += i.w + i.gap;
@@ -2108,13 +2111,13 @@ void ShapePanel::resized()
             for (const auto& group : groups) { for (const auto& i : group) left (*i.c, i.w, i.gap); row.removeFromLeft (between); }
             return;
         }
-        const auto right = [&row] (juce::Component& c, int w, int gap) { c.setBounds (row.removeFromRight (w)); row.removeFromRight (gap); };
+        const auto right = [&row, &put] (juce::Component& c, int w, int gap) { put (c, row.removeFromRight (w)); row.removeFromRight (gap); };
         left (lengthButton, 84, 4);
         left (prevLength, 30, 3);
         left (nextLength, 30, 10);
         left (gridButton, 96, 6);
-        left (snapButton, 62, 6);
-        left (saveButton, 62, 12);
+        left (snapButton, 48, 4);
+        left (saveButton, 44, 8);
         right (redoButton, 32, 4);
         right (undoButton, 32, 10);
         right (flipButton, 32, 4);
@@ -2353,6 +2356,7 @@ GeneratorPanel::GeneratorPanel()
     mixStyleButton.onClick = [this] { setStyle (1.0f, 0.6f, (float) chaosSlider.getValue() * 0.01f); };
     softStyleButton.onClick = [this] { setStyle (0.0f, 1.0f, (float) chaosSlider.getValue() * 0.01f); };
     for (auto* b : { &hardStyleButton, &mixStyleButton, &softStyleButton }) addAndMakeVisible (*b);
+    { using triad::signs::Sign; triad::signs::setSign (hardStyleButton, Sign::hard, "Hard"); triad::signs::setSign (mixStyleButton, Sign::mix, "Mix"); triad::signs::setSign (softStyleButton, Sign::soft, "Soft"); }
     generateButton = std::make_unique<GenerateButton>();
     generateButton->onClick = [this] { generate(); };
     addAndMakeVisible (*generateButton);
@@ -2528,17 +2532,17 @@ void GeneratorPanel::resized()
     const int foot = middle.y + 22;   // (the marks level with the dice, room above them)
     if (likeButton != nullptr) likeButton->setBounds (juce::Rectangle<int> (middle.x - 78 - 25, 0, 50, foot));
     if (dislikeButton != nullptr) dislikeButton->setBounds (juce::Rectangle<int> (middle.x + 78 - 25, 0, 50, foot));
-    gen.removeFromTop (6); if (keepButton != nullptr) keepButton->setBounds (gen.removeFromTop (22).withSizeKeepingCentre (92, 22)); gen.removeFromTop (6);
+    gen.removeFromTop (6); if (keepButton != nullptr) keepButton->setBounds (gen.removeFromTop (36).withSizeKeepingCentre (64, 36)); gen.removeFromTop (4);
     for (auto* slider : { &angularSlider, &softSlider, &chaosSlider })
         slider->setBounds (gen.removeFromTop (26).withTrimmedLeft (58).withTrimmedRight (42));
     gen.removeFromTop (8);
-    auto words = gen.removeFromTop (22);
-    for (auto* b : { &hardStyleButton, &mixStyleButton, &softStyleButton }) b->setBounds (words.removeFromLeft (38));
-    for (size_t i = sourceButtons.size(); i-- > 0;) sourceButtons[i]->setBounds (words.removeFromRight (46));
+    auto words = gen.removeFromTop (triad::signs::signHeight);
+    for (auto* b : { &hardStyleButton, &mixStyleButton, &softStyleButton }) b->setBounds (words.removeFromLeft (44));
+    for (size_t i = sourceButtons.size(); i-- > 0;) sourceButtons[i]->setBounds (words.removeFromRight (46).withSizeKeepingCentre (46, 22));
 }
 void GeneratorPanel::paint (juce::Graphics& g)
 {
-    auto gen = getLocalBounds().reduced (10, 8).withTrimmedTop (62 + 34);
+    auto gen = getLocalBounds().reduced (10, 8).withTrimmedTop (62 + 46);
     g.setFont (stitch::body (12.0f));
     for (const auto& [name, slider] : { std::pair { "Angular", &angularSlider }, std::pair { "Soft", &softSlider }, std::pair { "Chaos", &chaosSlider } })
     {

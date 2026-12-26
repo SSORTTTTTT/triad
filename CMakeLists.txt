@@ -57,7 +57,7 @@ set(TRIAD_SS "${CMAKE_CURRENT_SOURCE_DIR}/SoundStitch")
 set(TRIAD_STITCH_SOURCES "${TRIAD_SS}/Source/Ui.cpp" "${TRIAD_SS}/Source/Caps.cpp" "${TRIAD_SS}/Source/NightIcons.cpp"
     "${TRIAD_SS}/Source/Signs.cpp" "${TRIAD_SS}/Source/Hints.cpp"   # (0.25.0) undo and redo, Prev and Next; the hints and typing in values
     "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/LiveFx.cpp" "${TRIAD_SS}/Source/Impulse.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/LiveVerb.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/LiveFilter.cpp" "${TRIAD_SS}/Source/Engine.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/StitchBridge.cpp")
+    "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/StitchBridge.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/ChoiceSigns.cpp")
 set_source_files_properties(${TRIAD_STITCH_SOURCES} PROPERTIES INCLUDE_DIRECTORIES "${TRIAD_SS}/Source;${TRIAD_SS}/Source/Triad")
 juce_add_binary_data(TriadStitchFonts SOURCES
     "${TRIAD_SS}/Resources/Fonts/Inter-Light.otf" "${TRIAD_SS}/Resources/Fonts/Inter-Regular.otf"
