@@ -663,6 +663,7 @@ class TriadSplitEditor final : public juce::AudioProcessorEditor, private juce::
 public:
     explicit TriadSplitEditor (TriadSplit& p) : AudioProcessorEditor (p), split (p), display (std::make_unique<SplitCrossoverHost> (p))
     {
+        wearLook (*this, LookOwner::split); look.owner = LookOwner::split;
         triad::stitch::enabled() = true; triad::stitch::applyPalette(); look.applyTheme(); look.setDefaultSansSerifTypeface (stitch::body (13.0f, true).getTypefacePtr());   // Sound Stitch's look, as Triad's and Triad Time's (0.26.0)
         setLookAndFeel (&look);
         addAndMakeVisible (display);
@@ -826,11 +827,11 @@ private:
     std::unique_ptr<stitch::Hints> hints;   // only the word (0.25.0)
     std::unique_ptr<juce::Button> gearOwner { stitch::makeSignButton (stitch::SignButton::gear, "Settings") }; juce::Button& gearButton { *gearOwner };
     juce::SharedResourcePointer<TriadSettings> settings; SettingsPanel settingsPanel { SettingsPanel::For::split };
-    triad::ui::ThemeWatcher themeWatcher { [this] { themeChanged(); } };   // last: the window is built when it first calls
+    triad::ui::ThemeWatcher themeWatcher { [this] { themeChanged(); }, triad::ui::LookOwner::split };   // last: the window is built when it first calls
 };
 }
 
-juce::AudioProcessorEditor* TriadSplit::createEditor() { return new TriadSplitEditor (*this); }
+juce::AudioProcessorEditor* TriadSplit::createEditor() { const triad::ui::LookScope scope (triad::ui::LookOwner::split); return new TriadSplitEditor (*this); }
 
 #if TRIAD_SPLIT_PLUGIN
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new TriadSplit(); }

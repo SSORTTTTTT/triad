@@ -612,6 +612,7 @@ juce::Component* TriadLook::getParentComponentForMenuOptions (const juce::PopupM
 }
 void TriadLook::drawPopupMenuBackgroundWithOptions (juce::Graphics& g, int width, int height, const juce::PopupMenu::Options&)
 {
+    const triad::ui::LookScope scope (owner);
     if (stitchLook())   // Sound Stitch's menus: dark, round corners, no edge
     {
         // (A menu inside the window, as the mock-up films have them, shows the window round its corners.)
@@ -691,6 +692,7 @@ static void drawStitchMenuItem (juce::Graphics& g, const juce::Rectangle<int>& a
 void TriadLook::drawPopupMenuItemWithOptions (juce::Graphics& g, const juce::Rectangle<int>& area, bool isHighlighted,
                                               const juce::PopupMenu::Item& item, const juce::PopupMenu::Options&)
 {
+    const triad::ui::LookScope scope (owner);
     if (stitchLook()) { drawStitchMenuItem (g, area, isHighlighted, item); return; }
     const auto m = menuColours();
     if (item.isSeparator)
@@ -809,6 +811,7 @@ void TriadLook::drawPopupMenuItemWithOptions (juce::Graphics& g, const juce::Rec
 void TriadLook::drawPopupMenuSectionHeaderWithOptions (juce::Graphics& g, const juce::Rectangle<int>& area, const juce::String& text,
                                                        const juce::PopupMenu::Options&)
 {
+    const triad::ui::LookScope scope (owner);
     if (stitchLook())
     {
         // A quiet small word (a name, such as a plug-in's, a little brighter), an LFO's wave first when it is about one.
@@ -873,6 +876,7 @@ void TriadLook::getIdealPopupMenuSectionHeaderSizeWithOptions (const juce::Strin
 }
 void TriadLook::drawPopupMenuColumnSeparatorWithOptions (juce::Graphics& g, const juce::Rectangle<int>& bounds, const juce::PopupMenu::Options&)
 {
+    const triad::ui::LookScope scope (owner);
     if (stitchLook()) return;   // no lines
     g.setColour (menuColours().line);
     g.fillRect (bounds.toFloat().withSizeKeepingCentre (1.0f, juce::jmax (0.0f, (float) bounds.getHeight() - 20.0f)));

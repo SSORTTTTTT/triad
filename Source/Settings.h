@@ -64,8 +64,8 @@ public:
     void setFastPictures (bool on)   { setFlag ("fastPictures", on); }
     bool getCheckKeeps() const       { return flag ("checkKeeps", true); }
     void setCheckKeeps (bool on)     { setFlag ("checkKeeps", on); }
-    juce::String getColours() const;                 // LookColours as text ("": as Sound Stitch's)
-    void setColours (const juce::String&);
+    juce::String getColours (const juce::String& whose = {}) const;   // LookColours as text ("": as Sound Stitch's); whose: "" Triad's, "Time", "Split" ("": as Triad's)
+    void setColours (const juce::String&, const juce::String& whose = {});
     juce::Time lastChange() const;                   // when the file was written (another Triad may have done it)
     void forgetEverything();                         // every setting back to how it came (hearts, folders and saved things stay)
 

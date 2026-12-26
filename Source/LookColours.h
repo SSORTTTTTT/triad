@@ -4,8 +4,8 @@
 class TriadSettings;
 
 // Triad's colours (0.26.0, Thomas: the settings of Sound Stitch, "10 different bands ... all going from left to right, and then additional
-// colors"): one for each band, the page's own (as Sound Stitch's Additional colours) and Triad Time's two lines. Kept in Triad.settings, shared
-// by Triad, Triad Time and Triad Split; until something is changed here the page's are those Sound Stitch uses.
+// colors"): one for each band, the page's own (as Sound Stitch's Additional colours) and Triad Time's two lines. Kept in Triad.settings; Triad Time
+// and Triad Split go with Triad's until they are given their own; until something is changed here the page's are those Sound Stitch uses.
 namespace triad::ui
 {
 struct LookColours
@@ -23,8 +23,13 @@ struct LookColours
     static LookColours fromText (const juce::String&);        // what it lacks: how it comes
 };
 LookColours standardLook();                                   // "Triad"
+// Of the window that is drawn, or whose LookScope lives; else of this plug-in.
 const LookColours& currentLook();
-void applyLook (const LookColours&, bool save);               // every window of this plug-in; saved: every Triad's
+void applyLook (const LookColours&, bool save);               // every window that has these; saved: in the other plug-ins too. Triad Time and Triad Split have their own from then on
+bool hasOwnLook (LookOwner);
+void shareLook (LookOwner);                                   // Triad's again
+LookOwner lookWornBy (LookOwner);                             // itself, or Triad when it has none of its own
+LookOwner whoseLook();                                        // whose colours are in use now
 void syncLook();                                              // follows what another plug-in changed
 void applyDrawing (const TriadSettings&);             // the settings read while drawing: the sound's line (tall or short, how fast it falls), hints, pictures a second
 juce::StringArray lookPresetNames();                          // Triad, Neon, Ice, Ember, Sound Stitch's saved ones, then Triad's own

@@ -798,6 +798,7 @@ void ShapeEditor::doSign (int sign)
 }
 void ShapeEditor::updateSigns()
 {
+    const LookScope scope (*this);
     if (! triad::stitch::enabled() || drag != Drag::none || numSelected() < 2) { signs.hide(); return; }
     const auto [a, b] = selectedStretch(); const auto r = plot(); std::vector<juce::Point<float>> points; for (const auto& p : shape) points.push_back (toScreen (p));
     const auto percent = [] (float v) { return juce::String (juce::roundToInt (v * 100.0f)) + " %"; }; signs.colour = shapeColour(); signs.foot = { { "From", percent (a) }, { "To", percent (b) }, { "Length", percent (b - a) }, { "Points", juce::String (numSelected()) } };
@@ -1370,6 +1371,7 @@ ShapePanel::ShapePanel()
     // In the browser: click the page number and type one (Thomas: "click where it has 1/200 and you can just pick a page").
     pageLabel.onEditorShow = [this]
     {
+        const LookScope scope (*this);
         if (auto* typing = pageLabel.getCurrentTextEditor())
         {
             stitch::typeLook (*typing, stitch::accent());
@@ -2022,6 +2024,7 @@ int ShapePanel::lengthFromText (const juce::String& text)
 }
 void ShapePanel::typeLength()
 {
+    const LookScope scope (*this);
     if (host == nullptr) return;
     typing.open (*this, lengthButton.getBounds().withSizeKeepingCentre (juce::jmax (76, lengthButton.getWidth()), 24), juce::String (mod::lengths()[(size_t) juce::jlimit (0, (int) mod::lengths().size() - 1, host->getLength())].label), stitch::accent(), juce::Justification::centred,
                  [this] (const juce::String& text)
@@ -2033,6 +2036,7 @@ void ShapePanel::typeLength()
 }
 void ShapePanel::typeGrid()
 {
+    const LookScope scope (*this);
     typing.open (*this, gridButton.getBounds().withSizeKeepingCentre (juce::jmax (76, gridButton.getWidth()), 24), "1/" + juce::String (editor.gridDivision) + (editor.triplet ? "T" : ""), stitch::accent(), juce::Justification::centred,
                  [this] (const juce::String& text)
     {
@@ -2428,6 +2432,7 @@ void GeneratorPanel::setSource (mod::Source s)
 }
 void GeneratorPanel::updateSourceButtons()
 {
+    const LookScope scope (*this);
     for (size_t i = 0; i < sourceButtons.size(); ++i)
     {
         const bool on = sources[i] == source;

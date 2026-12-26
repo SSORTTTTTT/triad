@@ -20,7 +20,7 @@ void applyPalette()
     p.field = box;                   p.fieldOutline = quiet (0.10f);  p.scrollThumb = quiet (0.18f);
     p.marker = paper();              p.spectrum = quiet (0.9f);       p.meterBack = box;               p.separator = pg;
     p.paletteButton = pg;            p.tabOn = pg;                    p.tabOver = pg;                  p.pill = box;
-    ++triad::ui::themeGeneration;
+    triad::ui::nextGeneration();
 }
 
 int sideOf (const juce::Component& c, float x)

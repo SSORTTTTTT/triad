@@ -51,18 +51,22 @@ Theme themeNamed (const juce::String& name);           // a built-in, "Custom" (
 juce::StringArray savedThemeNames();                   // the themes in ~/Music/Triad/Themes, by name
 bool saveTheme (const juce::String& name, const Theme&);
 void syncThemeFromSettings();                          // follows a theme chosen in another plug-in
+Theme& themeInUse();                                   // (LookColours.cpp: it is changed with the window that is drawn)
+void tellWindows (LookOwner);                          // whose colours are others now
 
 // Calls `changed` after every theme change (from this plug-in or, within half a second, another), so a window can
 // re-colour what it set up once (its look, its buttons) and redraw.
 class ThemeWatcher final : private juce::Timer
 {
 public:
-    explicit ThemeWatcher (std::function<void()> changed);
+    explicit ThemeWatcher (std::function<void()> changed, LookOwner = homeOwner);
     ~ThemeWatcher() override;
-    void notify() { if (onChange) onChange(); }
+    void notify() { const LookScope scope (owner); if (onChange) onChange(); }
+    LookOwner getOwner() const noexcept { return owner; }
 private:
     void timerCallback() override { syncThemeFromSettings(); }
     std::function<void()> onChange;
+    const LookOwner owner;
 };
 
 // The THEME part of a settings (gear) menu: the ready-made themes, saved ones, Custom, "Edit colours...".

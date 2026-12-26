@@ -66,6 +66,7 @@ private:
     void paintBands (juce::Graphics&, double t) const;           // mountains, their light adding up where they cross (his pick 103)
     void paintRole (juce::Graphics&, juce::Rectangle<float>, int, bool on, float over, double t) const;
     juce::SharedResourcePointer<TriadSettings> settings;
+    const triad::ui::LookOwner owner;                                       // whose colours these are: Triad Time and Triad Split can have their own
     const bool forTime, forSplit;                                // (forTime: not Triad itself)
     Page page = bands;
     int band = 0, role = 6, hot = -1, held = -1;

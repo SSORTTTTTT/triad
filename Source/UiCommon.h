@@ -50,7 +50,29 @@ inline Palette legacyPalette()
     return p;
 }
 inline Palette currentPalette = legacyPalette();
-inline int themeGeneration = 0;   // goes up with every theme change (cached pictures redraw)
+inline int themeGeneration = 0;   // another with every theme change (cached pictures redraw)
+inline void nextGeneration() { static int last = 0; themeGeneration = ++last; }   // (never one that another window's colours have)
+// Whose colours (27 December, Thomas: "different color presets" for Triad and Triad Time): each of the three can have its own; one that has none goes with Triad's.
+enum class LookOwner { triad, time, split };
+#if TRIAD_TIME_PLUGIN
+constexpr LookOwner homeOwner = LookOwner::time;
+#elif TRIAD_SPLIT_PLUGIN
+constexpr LookOwner homeOwner = LookOwner::split;
+#else
+constexpr LookOwner homeOwner = LookOwner::triad;   // (Triad Time's window opens in Triad too: LookScope)
+#endif
+// While it lives, every colour is this window's: Triad Time's inside Triad may have others than Triad's own. Costs nothing where they are the same.
+class LookScope
+{
+public:
+    explicit LookScope (LookOwner);
+    explicit LookScope (const juce::Component& inWindow);
+    ~LookScope();
+    LookScope (const LookScope&) = delete; LookScope& operator= (const LookScope&) = delete;
+private:
+    LookOwner before;
+};
+void wearLook (juce::Component& window, LookOwner);   // the window and all in it are drawn in these colours
 inline const juce::Colour& background = currentPalette.background, & panel = currentPalette.panel,
                         & textColour = currentPalette.text, & dimTextColour = currentPalette.dimText,
                         & slotRow = currentPalette.controls, & slotRowHover = currentPalette.controlsHover,

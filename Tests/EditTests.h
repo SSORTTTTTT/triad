@@ -121,7 +121,7 @@ inline void run()
         check (faint < made * 0.9 && sharp > made * 1.2 && std::abs (settings->getGridStrength() - 1.0f) < 0.01f, "The grid's lines go from faint to sharp, and it is kept (" + juce::String (faint, 0) + ", " + juce::String (made, 0) + ", " + juce::String (sharp, 0) + ")");
         view.setBar (0, 0.5, true);
         const auto look = triad::ui::currentLook(); view.press ("page:1"); view.press ("colour:7"); view.setBar (0, 0.9, true); view.setBar (1, 0.6, true); view.setBar (2, 0.95, true); juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
-        check (std::abs (triad::ui::currentPalette.timeLine.getHue() - 0.9f) < 0.02f && triad::ui::currentPalette.timeLine == triad::ui::currentLook().time, "The TIME line takes the colour chosen"); triad::ui::applyLook (look, true); check (triad::ui::currentPalette.timeLine == look.time, "...and goes back");
+        { const triad::ui::LookScope scope (triad::ui::LookOwner::time); check (std::abs (triad::ui::currentPalette.timeLine.getHue() - 0.9f) < 0.02f && triad::ui::currentPalette.timeLine == triad::ui::currentLook().time, "The TIME line takes the colour chosen"); triad::ui::shareLook (triad::ui::LookOwner::time); check (triad::ui::currentPalette.timeLine == look.time, "...and goes back"); }
         view.close();
     }
     window.reset(); settings->setTimeStart (before);

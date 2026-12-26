@@ -55,7 +55,7 @@ void SettingsPanel::apply (const TriadSettings& s)
 {
     applyDrawing (s); ViewPanel::apply (s);
 }
-SettingsPanel::SettingsPanel (For what) : forTime (what != For::triad), forSplit (what == For::split)
+SettingsPanel::SettingsPanel (For what) : owner (what == For::time ? LookOwner::time : what == For::split ? LookOwner::split : LookOwner::triad), forTime (what != For::triad), forSplit (what == For::split)
 {
     setWantsKeyboardFocus (true); stitch::setSurface (*this, juce::Colours::black);
     stitch::setHint (die, "New colours by chance"); die.onClick = [this] { press ("random"); }; addChildComponent (die); folderSign->onClick = [this] { if (window.addFolder) window.addFolder(); if (window.changed) window.changed(); layout(); repaint(); }; addChildComponent (*folderSign);
@@ -68,14 +68,15 @@ void SettingsPanel::chooseColour (int i)
     (page == colours ? role : band) = juce::jlimit (0, page == colours ? LookColours::numRoles - 1 : 9, i);
     chosenColour().getHSB (hue, strength, bright); layout(); repaint();
 }
-juce::Colour SettingsPanel::chosenColour() const { const auto& l = currentLook(); if (page != colours) return l.bands[(size_t) band]; const auto c = l.role (role); return c.isTransparent() ? stitch::accent() : c; }
-void SettingsPanel::setColour (juce::Colour c, bool finished) { auto l = currentLook(); (page == colours ? l.role (role) : l.bands[(size_t) band]) = c; l.name = "Custom"; use (l, finished); }
-void SettingsPanel::use (const LookColours& l, bool finished) { applyLook (l, finished); if (window.changed) window.changed(); layout(); repaint(); }
+juce::Colour SettingsPanel::chosenColour() const { const LookScope scope (owner); const auto& l = currentLook(); if (page != colours) return l.bands[(size_t) band]; const auto c = l.role (role); return c.isTransparent() ? stitch::accent() : c; }
+void SettingsPanel::setColour (juce::Colour c, bool finished) { const LookScope scope (owner); auto l = currentLook(); (page == colours ? l.role (role) : l.bands[(size_t) band]) = c; l.name = "Custom"; use (l, finished); }
+void SettingsPanel::use (const LookColours& l, bool finished) { const LookScope scope (owner); applyLook (l, finished); if (window.changed) window.changed(); layout(); repaint(); }
 R SettingsPanel::frame() const { return R (boxWidth, juce::jmin (boxHeight, (float) getHeight() - 12.0f)).withCentre (getLocalBounds().toFloat().getCentre()).withY (juce::jmax (8.0f, juce::jmin (56.0f, (float) getHeight() - boxHeight - 8.0f))); }
 
 // ---- where everything is, and what a click does -------------------------------------------------------------------------------------------
 void SettingsPanel::layout()
 {
+    const LookScope scope (owner);
     spots.clear(); words.clear(); arrows.clear(); bars.clear(); blocks.clear(); if (getWidth() <= 0) return;
     const auto f = frame(); const float x = f.getCentreX() - inner * 0.5f, top = f.getY();
     words.push_back ({ "Settings", { x, top + 21.0f, 150.0f, 40.0f }, 27.0f, 4, -1, false });
@@ -105,7 +106,12 @@ void SettingsPanel::layoutColours (float x, float top)
                                          [this] { use (legibleLook (currentLook(), page == bands), true); chooseColour (getChosen()); }, [this] { die.play(); use (randomLook (currentLook(), page == bands, juce::Random::getSystemRandom()), true); chooseColour (getChosen()); } };
     for (int k = 0; k < 3; ++k) { const float ww = widthOf (names[k], 14.0f); spots.push_back ({ ids[k], { end - ww - 7.0f, py, ww + 14.0f, 28.0f }, does[k], tips[k] }); words.push_back ({ names[k], { end - ww - 4.0f, py, ww + 4.0f, 28.0f }, 14.0f, 3, (int) spots.size() - 1, true }); end -= ww + 24.0f; }
     die.setBounds (juce::Rectangle<int> (30, 28).withCentre ({ juce::roundToInt (end + 5.0f), juce::roundToInt (py + 13.0f) })); end -= 28.0f;
-    const auto all = lookPresetNames(); const auto cur = currentLook().name; float at = x; int shown = 0; for (float q = x; shown < all.size(); ++shown) { q += widthOf (all[shown], 14.0f) + 20.0f; if (q > end - 50.0f) break; }
+    const bool own = hasOwnLook (owner); float at = x;
+    if (owner != LookOwner::triad)   // Triad Time and Triad Split go with Triad until they are given colours of their own
+    {
+        const float ww = widthOf ("Same as Triad", 14.0f); spots.push_back ({ "same", { at - 7.0f, py, ww + 14.0f, 28.0f }, [this] { shareLook (owner); if (window.changed) window.changed(); chooseColour (getChosen()); }, "Triad's colours, always" }); words.push_back ({ "Same as Triad", { at, py, ww + 4.0f, 28.0f }, 14.0f, own ? 1 : 2, (int) spots.size() - 1, false }); at += ww + 20.0f;
+    }
+    const auto all = lookPresetNames(); const auto cur = own ? currentLook().name : S(); int shown = 0; for (float q = at; shown < all.size(); ++shown) { q += widthOf (all[shown], 14.0f) + 20.0f; if (q > end - 50.0f) break; }
     for (int i = 0; i < shown; ++i) { const auto n_ = all[i]; const float ww = widthOf (n_, 14.0f); spots.push_back ({ "preset:" + n_, { at - 7.0f, py, ww + 14.0f, 28.0f }, [this, n_] { use (lookPreset (n_), true); chooseColour (getChosen()); }, isOwnLookPreset (n_) ? S ("Right-click: take it away") : S() }); words.push_back ({ n_, { at, py, ww + 4.0f, 28.0f }, 14.0f, n_ == cur ? 2 : 1, (int) spots.size() - 1, false }); at += ww + 20.0f; }
     if (shown < all.size())
     {
@@ -199,7 +205,7 @@ void SettingsPanel::layoutMore (float x, float top)
     name ("All settings", c3, y + dy); word ("reset", sure ? "Click again to be sure" : "Back to how they came", c3, y + dy + 21.0f, sure ? 2 : 1, [this]
     {
         if (! sure) { sure = true; return; }
-        sure = false; settings->forgetEverything(); applyLook (standardLook(), true); settings->setColours ({}); apply (*settings); CrossoverDisplay::ghostMovement = true; if (window.setScale) window.setScale (settings->getScale());
+        sure = false; settings->forgetEverything(); for (const auto o : { LookOwner::time, LookOwner::split }) shareLook (o); applyLook (standardLook(), true); settings->setColours ({}); apply (*settings); CrossoverDisplay::ghostMovement = true; if (window.setScale) window.setScale (settings->getScale());
     }, "Saved things and hearts stay");
     name ("Chains", c3, y + dy * 2.0f); word ("chainFolder", "Triad / Chains", c3, y + dy * 2.0f + 21.0f, 3, [] { TriadSettings::chainFolder().createDirectory(); TriadSettings::chainFolder().revealToUser(); }, "Show the folder");
     name ("This Triad", c3, y + dy * 3.0f); words.push_back ({ TRIAD_VERSION, { c3, y + dy * 3.0f + 7.0f, 120.0f, 28.0f }, 14.0f, 3, -1, false });
@@ -272,8 +278,8 @@ int SettingsPanel::find (P p) const { for (int i = 0; i < (int) spots.size(); ++
 int SettingsPanel::barAt (P p) const { for (int i = 0; i < (int) bars.size(); ++i) if (bars[(size_t) i].line.withSizeKeepingCentre (barWidth + 30.0f, 26.0f).contains (p)) return i; return -1; }
 R SettingsPanel::spot (const S& id) const { for (const auto& s : spots) if (s.id == id) return s.area; return {}; }
 juce::StringArray SettingsPanel::spotNames() const { juce::StringArray n; for (const auto& s : spots) n.add (s.id); return n; }
-bool SettingsPanel::press (const S& id) { if (id != "reset") sure = false; for (const auto& s : spots) if (s.id == id) { const auto f = s.click; if (f) f(); return true; } return false; }
-void SettingsPanel::setBar (int i, double v, bool finished) { if (! juce::isPositiveAndBelow (i, (int) bars.size())) return; const auto f = bars[(size_t) i].set; f (juce::jlimit (0.0, 1.0, v), finished); layout(); repaint(); }
+bool SettingsPanel::press (const S& id) { const LookScope scope (owner); if (id != "reset") sure = false; for (const auto& s : spots) if (s.id == id) { const auto f = s.click; if (f) f(); return true; } return false; }
+void SettingsPanel::setBar (int i, double v, bool finished) { const LookScope scope (owner); if (! juce::isPositiveAndBelow (i, (int) bars.size())) return; const auto f = bars[(size_t) i].set; f (juce::jlimit (0.0, 1.0, v), finished); layout(); repaint(); }
 void SettingsPanel::mouseMove (const juce::MouseEvent& e)
 {
     const int i = find (e.position), b = barAt (e.position); setMouseCursor (i >= 0 || b >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
@@ -282,6 +288,7 @@ void SettingsPanel::mouseMove (const juce::MouseEvent& e)
 void SettingsPanel::mouseExit (const juce::MouseEvent&) { if (hot >= 0) { hot = -1; lights.over (-1); repaint(); } }
 void SettingsPanel::mouseDown (const juce::MouseEvent& e)
 {
+    const LookScope scope (owner);
     typing.close(); naming = false; if (const int b = barAt (e.position); b >= 0)
     {
         if (e.mods.isPopupMenu()) { const auto& r = bars[(size_t) b]; typing.open (*this, juce::Rectangle<int> (60, 22).withCentre ({ juce::roundToInt (r.line.getRight() - 30.0f), juce::roundToInt (r.line.getY() - 22.0f) }), S (juce::roundToInt (r.value * 100.0)), lit(), juce::Justification::centredRight, [this, b] (const S& t) { double v = 0.0; if (triad::stitch::typedNumber (t, v)) setBar (b, v / 100.0, true); }); return; }
@@ -306,13 +313,15 @@ bool SettingsPanel::keyPressed (const juce::KeyPress& k)
 }
 void SettingsPanel::typeName()
 {
+    const LookScope scope (owner);
     naming = true;
     // (right where the word was: a name, Return, saved)
     const auto now = currentLook().name; const auto r = spot ("save");
-    typing.open (*this, r.withLeft (r.getX() - 40.0f).toNearestInt().reduced (0, 2), isOwnLookPreset (now) ? now : S ("My colours"), lit(), juce::Justification::centredRight, [this] (const S& t) { if (t.trim().isNotEmpty() && saveLookPreset (t.trim(), currentLook())) { auto l = currentLook(); l.name = t.trim(); use (l, true); } });
+    typing.open (*this, r.withLeft (r.getX() - 40.0f).toNearestInt().reduced (0, 2), isOwnLookPreset (now) ? now : S ("My colours"), lit(), juce::Justification::centredRight, [this] (const S& t) { const LookScope mine (owner); if (t.trim().isNotEmpty() && saveLookPreset (t.trim(), currentLook())) { auto l = currentLook(); l.name = t.trim(); use (l, true); } });
 }
 void SettingsPanel::typeHex()
 {
+    const LookScope scope (owner);
     naming = false;
     typing.open (*this, hexArea.expanded (6.0f, 0.0f).toNearestInt(), chosenColour().toDisplayString (false), lit(), juce::Justification::centredRight, [this] (const S& t) { const auto h = t.retainCharacters ("0123456789abcdefABCDEF"); if (h.length() == 6) { setColour (juce::Colour::fromString ("ff" + h), true); chooseColour (getChosen()); } });
 }

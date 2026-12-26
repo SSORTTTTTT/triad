@@ -746,6 +746,7 @@ public:
     explicit TriadTimeEditor (TriadTime& p) : AudioProcessorEditor (p), processor (p)
     {
         // Sound Stitch's look (0.23.0): its colours, type and controls, as Triad's window.
+        wearLook (*this, LookOwner::time); look.owner = LookOwner::time;   // (its own colours, in Triad too)
         triad::stitch::enabled() = true;
         triad::stitch::applyPalette();
         look.applyTheme();
@@ -771,6 +772,7 @@ public:
         stitch::setHint (patternButton, "Which of 12, right-click to type");
         patternButton.onType = [this]
         {
+            const LookScope scope (LookOwner::time);
             patternTyping.open (*this, patternButton.getBounds().withSizeKeepingCentre (60, 24), juce::String (processor.getSlot (envelope) + 1), envelope == TriadTime::timeEnvelope ? timeColour : volumeColour, juce::Justification::centred, [this] (const juce::String& text)
             {
                 double n = 0.0;
@@ -819,7 +821,7 @@ public:
         addAndMakeVisible (mixDrawer.getButton());
         mixDrawer.onOpen = [this] { drawer.setOpen (false); };
         drawer.onOpen = [this] { mixDrawer.setOpen (false); };
-        shapes.setOneRow (true, 116);
+        shapes.setOneRow (true, 112);
         gearButton.onClick = [this] { settingsPanel.open(); };
         addAndMakeVisible (gearButton);
         addAndMakeVisible (mark);
@@ -845,6 +847,7 @@ public:
     }
     void showEnvelope (int e)
     {
+        const LookScope scope (LookOwner::time);
         envelope = e;
         generator.setTasteKey (e == TriadTime::timeEnvelope ? "time" : "volume");   // the check and the X train each its own taste
         // TIME's dice draws from the Gross Beat banks' time patterns or Triad Time's TIME presets; VOLUME's from the banks' volume ones.
@@ -990,7 +993,7 @@ private:
         // The two drawers' icons end the line; open, they slide in over the presets' right end and the line.
         auto end = shapes.getToolbarEnd().translated (shapes.getX(), shapes.getY()).withTrimmedRight (6);
         drawer.getButton().setBounds (end.removeFromRight (48).withSizeKeepingCentre (48, 40));
-        mixDrawer.getButton().setBounds (end.removeFromRight (62).withSizeKeepingCentre (62, 34));
+        mixDrawer.getButton().setBounds (end.removeFromRight (58).withSizeKeepingCentre (58, 34));
         const auto open = [&presets] (int height) { return juce::Rectangle<int> (presets.getRight() - 300, presets.getBottom() - height - 12, 300, height + 12); };
         drawer.setOpenArea (open (GeneratorPanel::preferredHeight));
         mixDrawer.setOpenArea (open (MixPanel::preferredHeight));
@@ -1119,11 +1122,11 @@ private:
     SettingsPanel settingsPanel { SettingsPanel::For::time };
     triad::signs::HeaderMark mark { "Triad Time", "by Thomas Ross" };   // (164)
     TriadSettings::TimeStart startGrid;
-    triad::ui::ThemeWatcher themeWatcher { [this] { themeChanged(); } };   // last: the window is built when it first calls
+    triad::ui::ThemeWatcher themeWatcher { [this] { themeChanged(); }, triad::ui::LookOwner::time };   // last: the window is built when it first calls
 };
 }
 
-juce::AudioProcessorEditor* TriadTime::createEditor() { return new TriadTimeEditor (*this); }
+juce::AudioProcessorEditor* TriadTime::createEditor() { const triad::ui::LookScope scope (triad::ui::LookOwner::time); return new TriadTimeEditor (*this); }
 
 // ---- Triad's built-in format ---------------------------------------------------------------------------------------
 std::vector<juce::PluginDescription> TriadBuiltInFormat::effects()
