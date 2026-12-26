@@ -2,7 +2,7 @@
 
 Version 0.15.0 ("Triad v14") for Thomas Ross. Split your sound into up to 10 bands and run a chain of as many VST3 or Audio Unit effects as you like on each band, FL Studio mixer style, with a mix knob on every slot, a mix and volume on every band, and LFOs you draw on a grid to move them in time with your song.
 
-**This package is source code.** `Build-Mac.command` compiles the Apple Silicon AU and VST3 and wraps them in a standard macOS installer package (`Installer/Triad-v14-0.15.0-macOS-AppleSilicon.pkg`), **Triad Time** (its time / volume gate) as a plug-in of its own (`Installer/Triad-Time-0.15.0-macOS-AppleSilicon.pkg`), and **Triad Split** (split mode: one band per mixer insert or track) as a plug-in of its own (`Installer/Triad-Split-0.15.0-macOS-AppleSilicon.pkg`). DAW validation on your Mac is still required.
+**This package is source code.** `Build-Mac.command` compiles the Apple Silicon AU and VST3 of **Triad**, **Triad Time** (its time / volume gate as a plug-in of its own) and **Triad Split** (split mode: one band per mixer insert or track) and wraps them in one standard macOS installer package (`Installer/Triad-v26-0.26.0-macOS-AppleSilicon.pkg`). DAW validation on your Mac is still required.
 
 ## What it does
 
