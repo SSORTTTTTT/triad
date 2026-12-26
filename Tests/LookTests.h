@@ -70,11 +70,11 @@ inline void icons()
         }
         check (dots == n, "The number it says is the one in front (" + juce::String (n) + ": " + juce::String (dots) + " dots)");
     }
-    // ---- The check, the X and the two lenses: still at rest, moving, and at rest again where they may stop ----
+    // ---- The check, the X and the two sails: still at rest, moving, and at rest again where they may stop ----
     struct Icon { const char* name; std::function<void (juce::Graphics&, double)> draw; double stops; };
     const Icon list[] { { "The check", [] (juce::Graphics& g, double t) { drawCheck (g, { 12, 40, 40, 40 }, t, juce::Colours::limegreen, 0.0f); }, 2.2 },
                         { "The X", [] (juce::Graphics& g, double t) { drawCross (g, { 12, 40, 40, 40 }, t, juce::Colours::red, 0.0f); }, 2.2 },
-                        { "The two lenses", [] (juce::Graphics& g, double t) { drawLenses (g, { 4, 42, 56, 36 }, t, juce::Colour (0xff8b63e8), juce::Colour (0xffe9794f), 0.0f); }, lensPeriod },
+                        { "The two sails", [] (juce::Graphics& g, double t) { drawSails (g, { 4, 42, 56, 36 }, t, juce::Colour (0xff8b63e8), juce::Colour (0xffe9794f), 0.0f); }, sailsPeriod },
                         { "Trigger and routing", [] (juce::Graphics& g, double t) { drawRouting (g, { 8, 40, 48, 32 }, { t, -1.0, 0.0f, 0.0f }, juce::Colours::white, juce::Colours::violet); }, routingPeriod },
                         { "Trigger and routing, open", [] (juce::Graphics& g, double t) { drawRouting (g, { 8, 40, 48, 32 }, { t, -1.0, 1.0f, 0.0f }, juce::Colours::white, juce::Colours::violet); }, routingPeriod } };
     {

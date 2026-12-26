@@ -86,7 +86,7 @@ inline void sheet (G& g, const S& title, int from, d u)   // 760 x 1120: the lik
     say (g, "Liked mock-ups", 28, 34, 24, W (0.95f), J::centredLeft, true); const auto name = [&] (float x, const S& n) { say (g, n, x, 176, 13.0f, W (0.62f), J::centred); };
     mark164 (g, { 110, 108 }, 1.7f, u, 2); name (110, "Logo"); const auto at_ = [&] (float x) { return Pen { g, { x, 108 }, 1.8, W (.94f), violet(), 1 }; };
     for (int i = 0; i < 3; ++i) humpPath (at_ (280), -11 + 11 * i, 9, 10.5, (i == 1 ? 17 : 14) * (1 + .22 * wave (u, 2, i * .18)), band (i), 1); name (280, "Bands"); lfo (at_ (450), 140, u); name (450, "LFO"); matrix (at_ (620), 181, u); name (620, "Matrix");
-    g.setColour (W (0.10f)); g.fillRect (R (28, 206, 704, 1)); say (g, title, 28, 242, 24, W (0.95f), J::centredLeft, true); say (g, "now", 604, 243, 13.0f, W (0.5f), J::centred); caret (g, 640, 242, 1.1f); triad::moving::drawLenses (g, R (672 - 24, 242 - 14, 58, 28), u * 4 * triad::moving::lensPeriod / 4 * 2, hue (0), hue (1), 0.0f);
+    g.setColour (W (0.10f)); g.fillRect (R (28, 206, 704, 1)); say (g, title, 28, 242, 24, W (0.95f), J::centredLeft, true);
     for (int i = 0; i < 10; ++i) { const float cx = 190 + 380.0f * (float) (i % 2), cy = 338 + 168.0f * (float) (i / 2); say (g, S (from + i), cx - 146, cy - 44, 15.0f, W (0.5f), J::centred); sign (Pen { g, { cx - 28, cy }, 3.3, W (.96f), violet(), 1 }, from + i, u); caret (g, cx + 92, cy, 1.1f); sign (Pen { g, { cx + 126, cy }, 1.0, W (.96f), violet(), 1 }, from + i, u); }
 }
 inline void make (const juce::File& dir, const S& part)

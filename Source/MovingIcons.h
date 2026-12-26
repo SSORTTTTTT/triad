@@ -42,8 +42,8 @@ struct RoutingIcon
 void drawRouting (juce::Graphics&, juce::Rectangle<float>, const RoutingIcon&, juce::Colour ink, juce::Colour accent);
 
 // ---- Two colours mixing (Triad Time: Time and Volume) ----------------------------------------------------------------------
-constexpr double lensPeriod = 1.7;   // (they look as at rest at every multiple of it)
-void drawLenses (juce::Graphics&, juce::Rectangle<float>, double t, juce::Colour first, juce::Colour second, float lit);
+constexpr double sailsPeriod = 1.7;   // (they look as at rest at every multiple of it)
+void drawSails (juce::Graphics&, juce::Rectangle<float>, double t, juce::Colour time, juce::Colour volume, float lit);
 }
 
 // ---- Buttons that are these icons ------------------------------------------------------------------------------------------

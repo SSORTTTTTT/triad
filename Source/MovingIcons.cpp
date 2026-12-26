@@ -4,7 +4,7 @@
 #include <vector>
 
 // Thomas's picks of 25 Dec 2026 (dice 30 of the last thirty, "Black, the lines light too"; check 9 "Echoes up"; X 4 "Turns,
-// solid"; Time and Volume 7 "Two lenses"; the LFO page's side menu 3 "Knobs become sliders"); the others he chose from are in
+// solid"; Time and Volume "Two lenses", since 0.26.0 two sails (247); the LFO page's side menu 3 "Knobs become sliders"); the others he chose from are in
 // Tests/IconSheets.h and in this file's history.
 namespace triad::moving
 {
@@ -297,27 +297,30 @@ void drawCross (juce::Graphics& g, R area, double seconds, juce::Colour colour, 
     }
 }
 
-// ---- Two colours mixing ----------------------------------------------------------------------------------------------------
-void drawLenses (juce::Graphics& g, R area, double seconds, juce::Colour a, juce::Colour b, float lit)
+// ---- Time and Volume (247) -----------------------------------------------------------------------------------------------------
+// Two sails that cross: Time's rises to the right, Volume's to the left, each in its line's colour; where they cross both lights add up. They rise and sink in turn.
+void drawSails (juce::Graphics& g, R area, double seconds, juce::Colour time, juce::Colour volume, float lit)
 {
-    // Two lenses, and where they overlap both lights add up; they slide into each other and apart.
-    const float t = (float) juce::jmax (0.0, seconds), h = juce::jmin (area.getHeight(), area.getWidth() / 1.6f), radius = h * 0.46f;
-    const float apart = h * (0.30f - 0.20f * (0.5f - 0.5f * std::cos (t * tau / (float) lensPeriod)));
-    const auto c = area.getCentre();
-    const auto A = a.brighter (0.10f * lit), B = b.brighter (0.10f * lit);
-    juce::Path left, right;
-    left.addEllipse (R (radius * 2, radius * 2).withCentre ({ c.x - apart, c.y })); right.addEllipse (R (radius * 2, radius * 2).withCentre ({ c.x + apart, c.y }));
-    g.setColour (A.withMultipliedAlpha (0.92f)); g.fillPath (left);
-    g.setColour (B.withMultipliedAlpha (0.92f)); g.fillPath (right);
-    // (the overlap: two arcs that meet at the crossings)
-    const float half = std::acos (juce::jlimit (0.0f, 1.0f, apart / radius));
-    juce::Path both;
-    both.addCentredArc (c.x - apart, c.y, radius, radius, 0.0f, pi * 0.5f - half, pi * 0.5f + half, true);
-    both.addCentredArc (c.x + apart, c.y, radius, radius, 0.0f, pi * 1.5f - half, pi * 1.5f + half, false);
-    both.closeSubPath();
-    const auto sum = [] (float x, float y) { return 1.0f - (1.0f - x) * (1.0f - y) * 0.8f; };
-    g.setColour (juce::Colour::fromFloatRGBA (sum (A.getFloatRed(), B.getFloatRed()), sum (A.getFloatGreen(), B.getFloatGreen()), sum (A.getFloatBlue(), B.getFloatBlue()), 1.0f));
-    g.fillPath (both);
+    const float scale = juce::jlimit (1.0f, 3.0f, g.getInternalContext().getPhysicalPixelScaleFactor()), size = juce::jmin (area.getHeight() / 24.0f, area.getWidth() / 38.0f), wide = 36.0f * size, high = 21.0f * size; const auto c = area.getCentre();
+    const R box (c.x - wide * 0.5f, c.y - high * 0.5f, wide, high); const int w = (int) std::ceil (wide * scale), h = (int) std::ceil (high * scale); if (w < 4 || h < 4 || w * h > 1000000) return;
+    const float turn = (float) (juce::jmax (0.0, seconds) / sailsPeriod) * tau + pi * 0.25f; const float tall[] { (0.86f + 0.14f * std::sin (turn)) * (float) h, (0.86f - 0.14f * std::sin (turn)) * (float) h };
+    const juce::Colour ink[] { time.brighter (0.12f * lit), volume.brighter (0.12f * lit) }; juce::Image im (juce::Image::ARGB, w, h, true);
+    {
+        const juce::Image::BitmapData data (im, juce::Image::BitmapData::writeOnly);
+        for (int x = 0; x < w; ++x) for (int y = 0; y < h; ++y)
+        {
+            float r = 0, gr = 0, b = 0, a = 0;
+            for (int i = 0; i < 2; ++i)
+            {
+                const float u = ((float) x + 0.5f) / (float) w, up = i == 0 ? u : 1.0f - u, slope = tall[i] / (float) w, away = ((float) y + 0.5f - ((float) h - tall[i] * up)) / std::sqrt (1.0f + slope * slope);
+                const float light = juce::jlimit (0.0f, 1.0f, away + 0.5f) * (0.05f + 0.90f * up); if (light <= 0.0f) continue;
+                r += ink[i].getFloatRed() * light; gr += ink[i].getFloatGreen() * light; b += ink[i].getFloatBlue() * light; a = juce::jmax (a, light);
+            }
+            r = juce::jmin (1.0f, r); gr = juce::jmin (1.0f, gr); b = juce::jmin (1.0f, b); a = juce::jmin (1.0f, juce::jmax (a, r, juce::jmax (gr, b))); if (a <= 0.0f) continue;
+            data.setPixelColour (x, y, juce::Colour::fromFloatRGBA (juce::jmin (1.0f, r / a), juce::jmin (1.0f, gr / a), juce::jmin (1.0f, b / a), a));
+        }
+    }
+    juce::Graphics::ScopedSaveState keep (g); g.setOpacity (1.0f); g.drawImageTransformed (im, juce::AffineTransform::scale (wide / (float) w, high / (float) h).translated (box.getX(), box.getY()));
 }
 
 // ---- Trigger and routing: the LFO's wave runs into lines that end at the knobs it moves -----------------------------------------

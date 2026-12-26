@@ -3,6 +3,7 @@
 #include "Look.h"
 #include "Stitch/StitchWidgets.h"
 #include "Theme.h"
+#include "TriadSigns.h"
 #include <thread>
 
 namespace L = triad::link;
@@ -680,6 +681,7 @@ public:
         addAndMakeVisible (linkButton);
         gearButton.onClick = [this] { showGearMenu(); };
         addAndMakeVisible (gearButton);
+        addAndMakeVisible (mark);
         addChildComponent (themePanel);
         for (int play = TriadSplit::playAll; play <= TriadSplit::playNone; ++play)
         {
@@ -696,7 +698,7 @@ public:
         {
             display.refreshIfChanged();
             display.getPacer().setAudioLoad (split.getCpuLoad());
-            display.setMeters (split.takeInputPeak(), split.takeOutputPeak(), split.getCpuLoad(), dt);
+            const float in = split.takeInputPeak(); display.setMeters (in, split.takeOutputPeak(), split.getCpuLoad(), dt); mark.hear ({ in, in, in });
             if (split.getPlay() != shownPlay || split.getBandCount() != laidOutBands) refresh();
         };
         hints = stitch::makeHints (*this);
@@ -714,22 +716,14 @@ public:
     {
         g.fillAll (background);
         auto header = getLocalBounds().removeFromTop (48).reduced (16, 0);
-        g.setColour (textColour);
-        g.setFont (juce::FontOptions (19.0f, juce::Font::bold));
-        g.drawText ("TRIAD SPLIT", header.removeFromLeft (150), juce::Justification::centredLeft);
-        g.setColour (dimTextColour);
-        g.setFont (juce::FontOptions (12.0f));
-        g.drawText ("by Thomas Ross", header.removeFromLeft (110), juce::Justification::centredLeft);
+        juce::ignoreUnused (header);   // (the mark, the name and who made it are the HeaderMark's)
         g.setColour (panel);
         g.fillRoundedRectangle (playArea.toFloat(), 7.0f);
         g.setColour (accent);
-        g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
-        g.drawText ("PLAY", playArea.reduced (14, 0).removeFromTop (30), juce::Justification::centredLeft);
-        g.setColour (dimTextColour);
-        g.setFont (juce::FontOptions (11.0f));
-        g.drawText ("which band this track hears", playArea.reduced (14, 0).removeFromTop (30).withTrimmedLeft (44), juce::Justification::centredLeft);
-        g.setColour (textColour);
-        g.setFont (juce::FontOptions (12.5f));
+        g.setFont (stitch::light (19.0f));
+        g.drawText ("Play", playArea.reduced (14, 0).removeFromTop (30), juce::Justification::centredLeft);
+        g.setColour (triad::stitch::quiet (0.62f));
+        g.setFont (stitch::body (13.0f));
         g.drawFittedText (infoText, infoArea, juce::Justification::topLeft, 6, 1.0f);
     }
     void resized() override
@@ -740,6 +734,7 @@ public:
         gearButton.setBounds (header.removeFromRight (30).withSizeKeepingCentre (30, 28));
         header.removeFromRight (8);
         linkButton.setBounds (header.removeFromRight (170).withSizeKeepingCentre (170, 28));
+        mark.setBounds (3, 0, mark.width(), 50);
         themePanel.setBounds (getLocalBounds());
         display.setBounds (r.removeFromTop (270));
         r.removeFromTop (10);
@@ -803,16 +798,6 @@ private:
             safe->refresh();
         });
     }
-    juce::String rangeText (int band) const
-    {
-        const auto cuts = split.effectiveCrossovers();
-        const int count = (int) cuts.size() + 1;
-        if (band < 0 || band >= count) return {};
-        if (count == 1) return "the whole sound";
-        if (band == 0) return "below " + formatHz (cuts[0]);
-        if (band == count - 1) return "above " + formatHz (cuts[(size_t) band - 1]);
-        return formatHz (cuts[(size_t) band - 1]) + " to " + formatHz (cuts[(size_t) band]);
-    }
 public:
     void refresh()
     {
@@ -831,34 +816,18 @@ public:
             b->setOthers (others);
         }
         if (count != laidOutBands) resized();
-        // What this track hears, the link, and whether every band is on some track.
-        juce::String text;
-        if (play == TriadSplit::playAll) text = "This track hears every band (they add back up to the sound as it came in).";
-        else if (play == TriadSplit::playNone) text = "The main output is silent. Every band comes out on its own output (Band 1 = outputs 3-4, Band 2 = 5-6...).";
-        else if (play > count) text = "Band " + juce::String (play) + " does not exist (there are " + juce::String (count) + " bands): this track is silent.";
-        else text = "This track hears band " + juce::String (play) + " only: " + rangeText (play - 1) + ".";
-        text << "\n";
-        if (group == 0) text << "Not linked: these bands are this Triad Split's own.";
-        else
+        // Only what is not as one would expect (0.26.0: less text): a band that is not there, a silent main output, bands no linked track plays, or two play.
+        juce::StringArray lines;
+        if (play == TriadSplit::playNone) lines.add ("Every band comes out on its own output: band 1 on 3 and 4, band 2 on 5 and 6 ...");
+        else if (play > count) lines.add ("There is no band " + juce::String (play) + ": this track is silent");
+        if (group != 0 && linked > 1 && split.getPlayers (L::anyBand) == 0)
         {
-            text << "Linked (group " << L::groupName (group) << "): " << (linked <= 1 ? juce::String ("no other Triad Split in this group yet.")
-                                                                                    : juce::String (linked - 1) + (linked > 2 ? " other Triad Splits share these bands." : " other Triad Split shares these bands."));
-            if (linked > 1 && split.getPlayers (L::anyBand) == 0)
-            {
-                juce::StringArray missing, twice;
-                for (int b = 0; b < count; ++b)
-                {
-                    const int players = split.getPlayers (b);
-                    if (players == 0) missing.add (juce::String (b + 1));
-                    else if (players > 1) twice.add (juce::String (b + 1));
-                }
-                if (missing.isEmpty() && twice.isEmpty()) text << " Every band is on one track: together they add back up to the original.";
-                if (! missing.isEmpty()) text << "\nNot on any track yet: band " << missing.joinIntoString (", ") << ".";
-                if (! twice.isEmpty()) text << "\nOn more than one track: band " << twice.joinIntoString (", ") << " (it will be louder in the sum).";
-            }
+            juce::StringArray missing, twice;
+            for (int b = 0; b < count; ++b) { const int players = split.getPlayers (b); if (players == 0) missing.add (juce::String (b + 1)); else if (players > 1) twice.add (juce::String (b + 1)); }
+            if (! missing.isEmpty()) lines.add ("On no track yet: band " + missing.joinIntoString (", "));
+            if (! twice.isEmpty()) lines.add ("On two tracks or more: band " + twice.joinIntoString (", ") + " (louder in the sum)");
         }
-        if (play != TriadSplit::playNone && count > 1)
-            text << "\nEvery band also comes out on its own output (Band 1 = outputs 3-4, Band 2 = 5-6...), for FL's Patcher or mixer routing.";
+        const auto text = lines.joinIntoString ("\n");
         if (text != infoText) { infoText = text; repaint (infoArea); }
     }
 private:
@@ -871,6 +840,7 @@ private:
     TriadSplit& split;
     triad::ui::TriadLook look;
     CrossoverDisplay display;
+    triad::signs::HeaderMark mark { "Triad Split", "by Thomas Ross" };
     juce::TextButton linkButton;
     std::vector<std::unique_ptr<PlayButton>> playButtons;
     juce::Component info;

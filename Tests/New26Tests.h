@@ -146,6 +146,18 @@ inline void marks()
     mark.clockForFilms = nullptr;
     std::cout << "PASS: the mark, the pages' signs, the mountains" << std::endl;
 }
+// Triad Time's icon for Time and Volume (247): the two lines' own colours, whatever they are changed to, at once.
+inline void sails()
+{
+    TriadTime t; std::unique_ptr<juce::AudioProcessorEditor> w (t.createEditorIfNeeded()); w->addToDesktop (0); w->setVisible (true); pump (200); std::vector<juce::Button*> all; findAll (*w, all); juce::Button* icon = nullptr; for (auto* b : all) if (stitch::hintOf (*b).startsWith ("Time and Volume")) icon = b; check (icon != nullptr, "The icon is there"); const auto before = triad::ui::currentLook();
+    for (const auto& [time, volume] : { std::pair { 0xff8468eau, 0xffe8a6c0u }, { 0xff40c060u, 0xffe04040u }, { 0xff30b0f0u, 0xfff0c030u } })
+    {
+        auto l = before; l.time = juce::Colour (time); l.volume = juce::Colour (volume); triad::ui::applyLook (l, true); pump (60); const auto im = shot (*icon); const int middle = im.getWidth() / 2 + 6;   // (the arrow before it)
+        const auto at = [&] (int x0, int x1) { float best = 0; juce::Colour c; for (int y = 0; y < im.getHeight() * 2 / 5; ++y)   /* above where they cross */ for (int x = x0; x < x1; ++x) if (const auto q = im.getPixelAt (x, y); q.getAlpha() > 150 && q.getBrightness() * q.getSaturation() > best) { best = q.getBrightness() * q.getSaturation(); c = q; } return c; };
+        const auto near_ = [] (juce::Colour a, juce::Colour b) { const float d = std::abs (a.getHue() - b.getHue()); return juce::jmin (d, 1.0f - d) < 0.06f; }; const auto left = at (14, middle - 4), right = at (middle + 8, im.getWidth()); check (near_ (left, l.volume) && near_ (right, l.time), "Volume's colour at the left, Time's at the right: " + left.toString() + ", " + right.toString());
+    }
+    triad::ui::applyLook (before, true); pump (30); std::cout << "PASS: the icon for Time and Volume has their colours" << std::endl;
+}
 // Names one chooses between: thin letters, the chosen one grows; every name lights up under the mouse; a pen beside a name that is typed; the louder, the brighter.
 inline void names()
 {
@@ -159,5 +171,5 @@ inline void names()
     float last = 0.0f; for (float v = 0.0f; v <= 1.0f; v += 0.05f) { const float light = CrossoverDisplay::soundLight (v); check (light >= last && light >= 0.5f && light <= 1.45f, "The louder, the brighter"); last = light; } check (CrossoverDisplay::soundLight (0.9f) > CrossoverDisplay::soundLight (0.2f) + 0.4f, "...plainly");
     std::cout << "PASS: names that grow, the pen, brighter with loudness" << std::endl;
 }
-inline void run (const juce::File& pictures) { names(); marks(); settings (pictures); shapes (pictures); routed(); signs(); heard(); }
+inline void run (const juce::File& pictures) { sails(); names(); marks(); settings (pictures); shapes (pictures); routed(); signs(); heard(); }
 }
