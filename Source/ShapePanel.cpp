@@ -2651,7 +2651,7 @@ void GenerateDrawer::Toggle::paintButton (juce::Graphics& g, bool over, bool dow
     }
     if (drawer.icon == Icon::mix)
     {
-        triad::moving::drawTimeAndVolume (g, r.withSizeKeepingCentre (r.getWidth(), 18.0f), seconds(), currentPalette.timeLine, currentPalette.volumeLine, lit);
+        triad::moving::drawTimeAndVolume (g, r.withSizeKeepingCentre (r.getWidth(), triad::moving::buttonRingsHigh), seconds(), currentPalette.timeLine, currentPalette.volumeLine, lit, triad::moving::buttonRings, triad::moving::buttonRingsApart);
         return;
     }
     // Trigger and routing (0.25.0): the LFO's wave runs into three knobs, which become sliders when the drawer opens.

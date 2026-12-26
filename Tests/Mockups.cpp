@@ -9,7 +9,7 @@
 #include "../Source/Stitch/StitchBridge.h"
 #include "../Source/ViewPanel.h"
 #include "Mock26c.h"
-#include "Mock41.h"
+#include "Mock42.h"
 #include <iostream>
 
 namespace mockpointer { bool available(); void moveTo (int x, int y); void button (bool down); }
@@ -511,6 +511,7 @@ int main (int argc, char** argv)
         }
         for (const auto& f : made) f.deleteFile();
     }
+    if (what.startsWith ("42")) { triad::stitch::enabled() = true; triad::stitch::applyPalette(); mock42::make (dir, what.fromFirstOccurrenceOf (":", false, false)); }
     if (what.startsWith ("41")) { triad::stitch::enabled() = true; triad::stitch::applyPalette(); mock41::make (dir, what.fromFirstOccurrenceOf (":", false, false)); }
     if (what.startsWith ("40")) { triad::stitch::enabled() = true; triad::stitch::applyPalette(); mock40::make (dir, what.fromFirstOccurrenceOf (":", false, false)); }
     if (what.startsWith ("39")) { triad::stitch::enabled() = true; triad::stitch::applyPalette(); mock39::make (dir, what.fromFirstOccurrenceOf (":", false, false)); }

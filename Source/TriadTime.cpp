@@ -819,7 +819,7 @@ public:
         addAndMakeVisible (mixDrawer.getButton());
         mixDrawer.onOpen = [this] { drawer.setOpen (false); };
         drawer.onOpen = [this] { mixDrawer.setOpen (false); };
-        shapes.setOneRow (true, 140);
+        shapes.setOneRow (true, 116);
         gearButton.onClick = [this] { settingsPanel.open(); };
         addAndMakeVisible (gearButton);
         addAndMakeVisible (mark);
@@ -990,7 +990,7 @@ private:
         // The two drawers' icons end the line; open, they slide in over the presets' right end and the line.
         auto end = shapes.getToolbarEnd().translated (shapes.getX(), shapes.getY()).withTrimmedRight (6);
         drawer.getButton().setBounds (end.removeFromRight (48).withSizeKeepingCentre (48, 40));
-        mixDrawer.getButton().setBounds (end.removeFromRight (86).withSizeKeepingCentre (86, 34));
+        mixDrawer.getButton().setBounds (end.removeFromRight (62).withSizeKeepingCentre (62, 34));
         const auto open = [&presets] (int height) { return juce::Rectangle<int> (presets.getRight() - 300, presets.getBottom() - height - 12, 300, height + 12); };
         drawer.setOpenArea (open (GeneratorPanel::preferredHeight));
         mixDrawer.setOpenArea (open (MixPanel::preferredHeight));

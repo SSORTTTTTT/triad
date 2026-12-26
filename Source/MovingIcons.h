@@ -44,9 +44,10 @@ void drawRouting (juce::Graphics&, juce::Rectangle<float>, const RoutingIcon&, j
 // ---- Time and Volume (Triad Time): six rings round a corner each ----------------------------------------------------------------
 // Thomas's 526 of 27 December: Time's corner at the right, Volume's at the left, the light runs through both from left to right, once in three seconds.
 constexpr double ringsPeriod = 3.0;   // (they look as at rest at every multiple of it)
-constexpr float ringsWide = 1.42f, ringsApart = 0.698f;   // how wide one is, and the room between the two, for each pixel of height (as in the picture he chose)
-void drawRings (juce::Graphics&, juce::Rectangle<float>, double t, juce::Colour, bool volume, float lit, float alpha = 1.0f);
-void drawTimeAndVolume (juce::Graphics&, juce::Rectangle<float>, double t, juce::Colour time, juce::Colour volume, float lit);   // both, side by side
+constexpr float ringsWide = 1.42f, ringsApart = 0.4915f;   // how wide one is for each pixel of height, and the room between the two for each pixel of width (as in the picture he chose)
+constexpr float buttonRings = 1.0f, buttonRingsHigh = 17.0f, buttonRingsApart = ringsApart;   // on the button beside the dice: rounder, so the two together are not much longer than the dice (Thomas, 01:11)
+void drawRings (juce::Graphics&, juce::Rectangle<float>, double t, juce::Colour, bool volume, float lit, float alpha = 1.0f, float wide = ringsWide);
+void drawTimeAndVolume (juce::Graphics&, juce::Rectangle<float>, double t, juce::Colour time, juce::Colour volume, float lit, float wide = ringsWide, float apart = ringsApart);   // both, side by side
 }
 
 // ---- Buttons that are these icons ------------------------------------------------------------------------------------------

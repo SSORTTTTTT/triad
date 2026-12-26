@@ -298,20 +298,20 @@ void drawCross (juce::Graphics& g, R area, double seconds, juce::Colour colour, 
 }
 
 // ---- Time and Volume (526) -----------------------------------------------------------------------------------------------------
-void drawRings (juce::Graphics& g, R area, double seconds, juce::Colour colour, bool volume, float lit, float alpha)
+void drawRings (juce::Graphics& g, R area, double seconds, juce::Colour colour, bool volume, float lit, float alpha, float wide)
 {
     // The corner at Time's right (Volume's left) end; between two rings a gap of the same width all along, through which one sees what is behind.
     constexpr int count = 6, steps = 40;
-    const float high = juce::jmin (area.getHeight(), area.getWidth() / ringsWide), side = volume ? 1.0f : -1.0f, pitch = high / ((float) count + 0.5f), gap = pitch * 0.26f;
-    const P corner (area.getCentreX() - side * high * ringsWide * 0.5f, area.getCentreY() + high * 0.5f);
+    const float high = juce::jmin (area.getHeight(), area.getWidth() / wide), side = volume ? 1.0f : -1.0f, pitch = high / ((float) count + 0.5f), gap = pitch * 0.26f;
+    const P corner (area.getCentreX() - side * high * wide * 0.5f, area.getCentreY() + high * 0.5f);
     const auto ink = colour.brighter (0.10f * lit), white = juce::Colours::white.withAlpha (0.95f);
     const float along = 0.24f + (float) (juce::jmax (0.0, seconds) / ringsPeriod);   // at rest the light stands in the middle
     const auto arc = [&] (juce::Path& p, float r, float out, bool back)
     {
         for (int k = 0; k <= steps; ++k)
         {
-            const float a = pi * 0.5f * (float) (back ? steps - k : k) / (float) steps, x = std::sin (a), y = std::cos (a), nx = x, ny = y * ringsWide, n = std::sqrt (nx * nx + ny * ny);   // (from the top down; the way out of an ellipse)
-            const P q (corner.x + side * (r * ringsWide * x + out * nx / n), corner.y - (r * y + out * ny / n));
+            const float a = pi * 0.5f * (float) (back ? steps - k : k) / (float) steps, x = std::sin (a), y = std::cos (a), nx = x, ny = y * wide, n = std::sqrt (nx * nx + ny * ny);   // (from the top down; the way out of an ellipse)
+            const P q (corner.x + side * (r * wide * x + out * nx / n), corner.y - (r * y + out * ny / n));
             if (k == 0 && ! back) p.startNewSubPath (q); else p.lineTo (q);
         }
     };
@@ -323,10 +323,10 @@ void drawRings (juce::Graphics& g, R area, double seconds, juce::Colour colour, 
         g.setGradientFill ({ light.withMultipliedAlpha ((0.40f + 0.60f * hit) * alpha), 0.0f, corner.y - r, light.withMultipliedAlpha ((0.08f + 0.16f * hit) * alpha), 0.0f, corner.y, false }); g.fillPath (ring);
     }
 }
-void drawTimeAndVolume (juce::Graphics& g, R area, double seconds, juce::Colour time, juce::Colour volume, float lit)
+void drawTimeAndVolume (juce::Graphics& g, R area, double seconds, juce::Colour time, juce::Colour volume, float lit, float wide, float apart)
 {
-    constexpr float share = 2.0f * ringsWide + ringsApart; const float high = juce::jmin (area.getHeight(), area.getWidth() / share); auto r = area.withSizeKeepingCentre (high * share, high);
-    drawRings (g, r.removeFromLeft (high * ringsWide), seconds, time, false, lit); drawRings (g, r.removeFromRight (high * ringsWide), seconds, volume, true, lit);
+    const float share = (2.0f + apart) * wide, high = juce::jmin (area.getHeight(), area.getWidth() / share); auto r = area.withSizeKeepingCentre (high * share, high);
+    drawRings (g, r.removeFromLeft (high * wide), seconds, time, false, lit, 1.0f, wide); drawRings (g, r.removeFromRight (high * wide), seconds, volume, true, lit, 1.0f, wide);
 }
 
 // ---- Trigger and routing: the LFO's wave runs into lines that end at the knobs it moves -----------------------------------------
