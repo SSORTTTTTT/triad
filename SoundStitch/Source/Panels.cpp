@@ -1,4 +1,5 @@
 #include "Panels.h"
+#include "Hints.h"
 
 namespace ss::ui
 {
@@ -172,7 +173,7 @@ ChainView::ChainView (Context& c, std::function<Chain*()> ch, juce::Colour col) 
     plus.dashed = true;
     plus.bigText = true;
     plus.textSize = 24.0f;
-    plus.setTooltip ("Add an effect");
+    plus.setTooltip ("Add an effect"); setHint (plus, "Add an effect");
     plus.onClick = [this] { showAddMenu(); };
     plus.drawOwn = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool over)
     {
@@ -1144,6 +1145,7 @@ SoundPanel::SoundPanel (Context& c, int r, bool bl)
     zoomOut.icon = FlatButton::minus; zoomOut.bare = true; zoomOut.setTooltip ("Zoom out");
     zoomIn.icon = FlatButton::plus;   zoomIn.bare = true;  zoomIn.setTooltip ("Zoom in");
     loadButton.icon = FlatButton::load; loadButton.bare = true; loadButton.setTooltip ("Replace this sound (or drop a file on the card)");
+    setHint (zoomOut, "Zoom out"); setHint (zoomIn, "Zoom in"); setHint (loadButton, "Another sound"); setHint (polarity, "Flip upside down");
     polarity.onClick = [this] { const int idx = soundIndex(); ctx.edit ([idx] (Settings& s) { (idx == 0 ? s.invA : s.invB) = ! (idx == 0 ? s.invA : s.invB); }); };
     addAndMakeVisible (polarity);
     loadButton.onClick = [this] { browse(); };
@@ -2004,7 +2006,7 @@ void SoundPanel::startKeyTyping()
     t.setColour (juce::TextEditor::textColourId, text());
     t.setColour (juce::TextEditor::outlineColourId, soundColours()[soundIndex()]);
     t.setColour (juce::TextEditor::focusedOutlineColourId, soundColours()[soundIndex()]);
-    t.setTextToShowWhenEmpty ("C1", dim());
+    t.setTextToShowWhenEmpty ("C1", dim()); if (night()) typeLook (t, soundColours()[soundIndex()]);
     t.setTooltip ("Type a note (C1, F#2, Db1) or semitones (-3, +2, 1.5). Enter: tune it (AS LOADED). Esc: cancel");
     const auto cur = keyNote().fromLastOccurrenceOf (" ", false, false);
     t.setText (cur.isNotEmpty() ? cur : keyNote(), false);
@@ -2153,6 +2155,7 @@ CombinedPanel::CombinedPanel (Context& c)
         wave.setViewAnimated (k - half * sr, k + half * sr);
         wave.fitHeight (k - half * sr, k + half * sr);
     };
+    setHint (zoomSeam, "Zoom to where they meet"); setHint (zoomOut, "Zoom out"); setHint (zoomIn, "Zoom in");
     zoomSeam.setTooltip ("Zoom right in on where A meets B"); wave.onZoomToSeam = [this] { zoomSeam.onClick(); };
     playButton.onClick = [this] { ctx.proc.preview (! (ctx.proc.isPreviewing() || ctx.proc.getPlayPosition() >= 0)); };
     loopButton.onClick = [this] { ctx.proc.loop = ! ctx.proc.loop.load(); refresh(); };
@@ -3596,8 +3599,8 @@ ExportBar::ExportBar (Context& c) : ctx (c),
     saveSound.textSize = 13.0f;
     savePreset.onClick = [this]
     {
-        auto* w = question (*this, "Save preset", "The settings and effects (not the sounds), to use again.");
-        w->addTextEditor ("name", ctx.proc.currentPreset.isNotEmpty() ? ctx.proc.currentPreset : "My stitch");
+        auto* w = question (*this, "Save preset", "Only the effects, to use again.");
+        w->addTextEditor ("name", ctx.proc.currentPreset.isNotEmpty() ? ctx.proc.currentPreset : "My stitch"); if (night()) typeLook (*w->getTextEditor ("name"), soundColours().c, juce::Justification::centredLeft, menuBack());
         w->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
         w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
         w->enterModalState (true, juce::ModalCallbackFunction::create ([this, w] (int r)
@@ -3999,7 +4002,7 @@ struct SplitterOverlay::Strip final : public juce::Component
         mouseDown (e);
         const int d = dragging;
         auto* w = question (*this, "Crossover", "Type the frequency (e.g. 120, 1.5k)");
-        w->addTextEditor ("hz", formatHz (sp->crossover (d)));
+        w->addTextEditor ("hz", formatHz (sp->crossover (d))); if (night()) typeLook (*w->getTextEditor ("hz"), soundColours().c, juce::Justification::centredLeft, menuBack());
         w->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey));
         w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
         juce::Component::SafePointer<Strip> safe (this);

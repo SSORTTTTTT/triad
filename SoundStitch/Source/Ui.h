@@ -375,12 +375,14 @@ public:
     void mouseUp (const juce::MouseEvent&) override;
     juce::String name { "Init" };
     int count = 1, index = 0;
+    void show (const juce::String& newName, int newIndex);   // V13: another preset: its name slides in, the dot glides over
     std::function<void (int)> onStep;     // -1 / +1
     std::function<void()> onName;
 private:
     void timerCallback() override;
     int side (juce::Point<int>) const;    // -1 left chevrons, 1 right, 0 the name
     int hoverSide = 0;
+    juce::String oldName; double changed = -9.0; int way = 1; float dot = 0.0f;
     double hoverStart = 0.0, clickL = -1.0, clickR = -1.0;
     float hovL = 0.0f, hovR = 0.0f;
 };

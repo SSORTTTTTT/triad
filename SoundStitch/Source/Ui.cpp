@@ -1,4 +1,5 @@
 #include "Ui.h"
+#include "Hints.h"
 #include "NightIcons.h"
 #include "BinaryData.h"
 
@@ -688,13 +689,14 @@ void ArcKnob::startTyping()
     t.setColour (juce::TextEditor::outlineColourId, lookColour (colour).withAlpha (0.6f));
     t.setColour (juce::TextEditor::focusedOutlineColourId, lookColour (colour));
     t.setColour (juce::TextEditor::highlightColourId, lookColour (colour).withAlpha (0.35f));
-    t.setIndents (4, 0);
+    t.setIndents (4, 0); if (night()) typeLook (t, colour, compact ? juce::Justification::centredLeft : juce::Justification::centred);
     t.setText (format ? format (getValue()) : juce::String (getValue(), 2), false);
     t.setSelectAllWhenFocused (true);
     t.onReturnKey = [this] { finishTyping (true); };
     t.onEscapeKey = [this] { finishTyping (false); };
     t.onFocusLost = [this] { finishTyping (true); };
     addAndMakeVisible (t);
+    if (night()) t.setBounds (valueArea.toNearestInt().expanded (compact ? 2 : 6, 0).withSizeKeepingCentre (valueArea.toNearestInt().getWidth() + (compact ? 4 : 12), 22).translated (0, -2)); else
     t.setBounds (valueArea.toNearestInt().expanded (compact ? 2 : 4, 1).withHeight (juce::jmax (18, valueArea.toNearestInt().getHeight() + 2)));
     t.grabKeyboardFocus();
     t.selectAll();
@@ -3163,14 +3165,14 @@ void Fader::startTyping()
     auto digits = (format ? format (getValue()) : juce::String (getValue(), 2)).retainCharacters ("0123456789.,-+");
     typing->setText (digits.isEmpty() ? juce::String (getValue(), 1) : digits, false);
     typing->setFont (body (12.0f, true));
-    typing->setJustification (juce::Justification::centred);
+    typing->setJustification (juce::Justification::centred); if (night()) typeLook (*typing, colour);
     typing->onReturnKey = [this] { finishTyping (true); };
     typing->onEscapeKey = [this] { finishTyping (false); };
     typing->onFocusLost = [this] { finishTyping (true); };
     addAndMakeVisible (*typing);
     const auto t = track();
     typing->setBounds (juce::Rectangle<int> (64, 20).withCentre ({ juce::roundToInt (showText ? juce::jmin (t.getRight(), (float) getWidth()) - 32.0f : t.getCentreX()), showText ? 10 : getHeight() / 2 }));
-    if (words) { typing->setJustification (juce::Justification::centredLeft); typing->setBounds (0, 11, juce::jmin (getWidth(), 66), 19); }
+    if (words) { typing->setJustification (juce::Justification::centredLeft); typing->setBounds (0, night() ? 9 : 11, juce::jmin (getWidth(), night() ? 74 : 66), night() ? 22 : 19); }
     typing->selectAll();
     typing->grabKeyboardFocus();
     repaint();
@@ -3249,7 +3251,7 @@ void MarqueeLabel::paint (juce::Graphics& g)
 
 // ---- NightPresetBar ----
 NightPresetBar::NightPresetBar() { setMouseCursor (juce::MouseCursor::PointingHandCursor); }
-int NightPresetBar::side (juce::Point<int> p) const { return p.x < getWidth() * 22 / 100 ? -1 : (p.x > getWidth() * 78 / 100 ? 1 : 0); }
+int NightPresetBar::side (juce::Point<int> p) const { return p.x < 58 ? -1 : p.x > getWidth() - 58 ? 1 : 0; }
 void NightPresetBar::mouseMove (const juce::MouseEvent& e)
 {
     const int s = side (e.getPosition());
@@ -3263,22 +3265,33 @@ void NightPresetBar::mouseUp (const juce::MouseEvent& e)
     if (s != 0) { (s < 0 ? clickL : clickR) = nowSeconds(); startTimerHz (60); if (onStep) onStep (s); }
     else if (onName) onName();
 }
+void NightPresetBar::show (const juce::String& n, int i)
+{
+    if (n == name) { if (i != index) { index = i; dot = (float) i; repaint(); } return; }
+    const double now = nowSeconds(); way = clickL > 0.0 && now - clickL < 0.6 && clickL > clickR ? -1 : 1; oldName = name; name = n; index = i; if (isShowing()) { changed = now; startTimerHz (60); } else dot = (float) i; repaint();
+}
 void NightPresetBar::timerCallback()
 {
     auto toward = [] (float& v, float target) { v += (target - v) * 0.17f; if (std::abs (v - target) < 0.01f) v = target; };
     toward (hovL, hoverSide == -1 ? 1.0f : 0.0f);
     toward (hovR, hoverSide == 1 ? 1.0f : 0.0f);
-    repaint();
-    const double now = nowSeconds(); if (hoverSide == 0 && hovL <= 0.0f && hovR <= 0.0f && now - clickL > 1.8 && now - clickR > 1.8) stopTimer();
+    dot += ((float) index - dot) * 0.18f; const bool rest = std::abs (dot - (float) index) < 0.01f; if (rest) dot = (float) index; repaint();
+    const double now = nowSeconds(); if (rest && now - changed > 0.6 && hoverSide == 0 && hovL <= 0.0f && hovR <= 0.0f && now - clickL > 1.8 && now - clickR > 1.8) stopTimer();
 }
 void NightPresetBar::paint (juce::Graphics& g)
 {
     auto bar = getLocalBounds().toFloat();
     const double now = nowSeconds(), t = juce::jmax (0.0, now - hoverStart); const auto c = bar.getCentre().translated (0.0f, -2.0f);
-    nightui::drawSign (g, c.translated (-87.0f, 0.0f), false, -1, 1.0f, hovL, t, clickL < 0.0 ? -1.0 : now - clickL, 1.0f); nightui::drawSign (g, c.translated (87.0f, 0.0f), false, 1, 1.0f, hovR, t, clickR < 0.0 ? -1.0 : now - clickR, 1.0f);
-    g.setColour (text());
-    g.setFont (body (17.0f, true));
-    g.drawText (name, bar.reduced (bar.getWidth() * 0.2f, 0.0f).translated (0.0f, -5.0f), juce::Justification::centred, true);
-    nightui::drawPresetDots (g, bar, count, (float) index);
+    const auto wf = body (13.5f, true); const float off = bar.getWidth() * 0.5f - 31.0f;
+    nightui::drawStepWord (g, c.translated (-off, -2.6f), "Prev", wf, -1, hovL, t, clickL < 0.0 ? -1.0 : now - clickL); nightui::drawStepWord (g, c.translated (off, -2.6f), "Next", wf, 1, hovR, t, clickR < 0.0 ? -1.0 : now - clickR);
+    g.setFont (body (17.0f, true)); const auto nb = bar.reduced (60.0f, 0.0f).translated (0.0f, -5.0f); const float u = (float) (now - changed); auto ramp = [] (float x) { x = juce::jlimit (0.0f, 1.0f, x); return x * x * (3.0f - 2.0f * x); };
+    if (u < 0.45f)
+    {
+        juce::Graphics::ScopedSaveState keep (g); g.reduceClipRegion (nb.toNearestInt()); const float r = 1.0f - juce::jlimit (0.0f, 1.0f, u / 0.42f), e = 1.0f - r * r * r;
+        g.setColour (text().withMultipliedAlpha (1.0f - ramp (u / 0.15f))); g.drawText (oldName, nb.translated ((float) -way * 34.0f * e, 0.0f), juce::Justification::centred, true);
+        g.setColour (text().withMultipliedAlpha (ramp ((u - 0.13f) / 0.2f))); g.drawText (name, nb.translated ((float) way * 34.0f * (1.0f - e), 0.0f), juce::Justification::centred, true);
+    }
+    else { g.setColour (text()); g.drawText (name, nb, juce::Justification::centred, true); }
+    nightui::drawPresetDots (g, bar, count, dot);
 }
 }

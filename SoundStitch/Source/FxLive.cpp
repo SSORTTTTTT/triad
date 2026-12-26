@@ -388,7 +388,7 @@ void spikes (int look, const Blow& b, d S, d bite)
 // Rectify, third round (his wish of 25 Dec, 23:45): 61 to 70. The wave dips into the lower half as well, and teeth come in from the ceiling and the floor
 bool bites (int look)
 {
-    Blow bl[4]; const int n = blows (bl); if (n == 0 || look < 61 || look > 80) return false; d w0 = 0; for (int i = 0; i < n; ++i) w0 = mx (w0, bl[i].w); const auto& b = bl[0]; const d S = cl (hit.hard * 1.35, 0, 1.2), w = cl (w0 * 1.35), t = b.t, seed = b.seed; const d bite = exp (-pow ((t - .065) / .055, 2)) + .62 * exp (-pow ((t - .27) / .065, 2));
+    Blow bl[4]; const int n = blows (bl); if (n == 0 || look < 61 || look > 90) return false; d w0 = 0; for (int i = 0; i < n; ++i) w0 = mx (w0, bl[i].w); const auto& b = bl[0]; const d S = cl (hit.hard * 1.35, 0, 1.2), w = cl (w0 * 1.35), t = b.t, seed = b.seed; const d bite = exp (-pow ((t - .065) / .055, 2)) + .62 * exp (-pow ((t - .27) / .065, 2));
     const d Y = mix (22, look == 66 ? -6 : look == 68 ? -8 : 2, sm (w)); auto rnd = [&] (d i) { return hs (i * 1.9 + seed); }; 
     // a row of teeth from the ceiling (-1) or the floor (1): h (u) = how long each is, 0..1
     auto jaw = [&] (int side, auto h, d reach, d len, d al, d line) { juce::Path q, o; q.startNewSubPath (pt (-126, side * 80)); for (int i = 0; i <= 620; ++i) { const d u = i / 620.0; const P z = pt (-124 + 248 * u, side * (74 - (reach - 26 * (1 - w)) - len * h (u) * w)); q.lineTo (z); i ? o.lineTo (z) : o.startNewSubPath (z); } q.lineTo (pt (126, side * 80)); q.closeSubPath(); G->setColour (juce::Colours::black.withAlpha ((float) (.55 * w))); G->fillPath (q); G->setColour (C (al * .34 * w, 0)); G->fillPath (q); G->setColour (C (al * w, 0)); G->strokePath (o, juce::PathStrokeType ((float) line, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); };
@@ -396,8 +396,31 @@ bool bites (int look)
     auto box = [&] (d N_, d shift, d id) { return [=] (d u) { const d g = u * N_ + shift, i = floor (g), e = abs (2 * (g - i) - 1) / .86; return e < 1 ? pow (1 - pow (e, 5), .34) * (.72 + .4 * hs (i * 2.7 + seed + id)) : 0; }; };
     auto closing = [=] (d u) { return sm ((t * 3.4 - u) / .22) * (1 - sm ((t - .24 - .22 * u) / .16)) * cl (S); };   // the zip, from left to right
     auto midway = [=] (d u) { return 4 + 9 * sin (u * 5 + T * .4); }; auto seam = [=] (d u) { return 12.5 * sin (TAU * u * 11); };
+    // fifth round (his wish of 26 Dec, 03:36), 81 to 90: 63's long fangs and 67's mirror, with one sharp, jagged edge behind the wave and nothing that looks like an object
+    // the edge: points that lean a little this way or that, never evenly spaced; po: how hollow their sides are; low: how far the edge comes back between two of them
+    auto sharp = [&] (d N_, d po, d shift, d id, d least, d low = 0) { return [=] (d u) { const d x = u * N_ + shift, g = x + .22 * sin (x * 1.3 + id) + .10 * sin (x * 2.9 + id * 2), i = floor (g), p0 = g - i, k = .5 + .42 * (hs (i * 2.3 + seed + id + 4) - .5), v = p0 < k ? p0 / k : (1 - p0) / (1 - k), top = least + (1.15 - least) * hs (i * 1.9 + seed + id), a0 = low * hs (i * 3.3 + seed + id), a1 = low * hs ((i + 1) * 3.3 + seed + id); return mix (p0 < k ? a0 : a1, top, pow (v, po)); }; };
+    auto cracked = [&] (d N_, d shift, d id) { return [=] (d u) { d y = 0, a = .62, q = N_; for (int o = 0; o < 4; ++o) { const d g = u * q + shift * (o + 1), i = floor (g), f0 = g - i; y += a * mix (hs (i * 1.9 + seed + id + o * 13), hs ((i + 1) * 1.9 + seed + id + o * 13), f0); a *= .66; q *= 2.1; } return y; }; };
+    int also = 0;   // 84: the full wave has a mirror too, 87: the mirror is the jagged one, 88: the wave is as well
+    if (look > 80)
+    {
+        const d in = 20 * bite * S; const int which = look; look = which == 83 || which == 84 ? 63 : 67; also = which;
+        switch (which)
+        {
+            case 81: for (int k = 2; k >= 0; --k) for (int e = -1; e <= 1; e += 2) jaw (e, sharp (7.5 + 2.5 * k, 1.45, .3 * k + (e > 0 ? .55 : 0), k * 31 + (e > 0 ? 9 : 0), .20), in * (1 - .25 * k) - 4, (72 - 15 * k) * S, k ? .40 - .12 * k : .72, k ? .8 : 1.4); break;
+            case 82: for (int k = 2; k >= 0; --k) for (int e = -1; e <= 1; e += 2) jaw (e, sharp (13 + 5 * k, 1.05, .4 * k + e * .3, k * 23 + e * 7 + 9, .35, .55), in * .9 + 3 * k, (46 - 6 * k) * S, k ? .38 - .12 * k : .72, k ? .8 : 1.4); break;
+            case 83: for (int k = 2; k >= 0; --k) for (int e = -1; e <= 1; e += 2) jaw (e, sharp (7.5 + 2 * k, 1.55, .3 * k + (e > 0 ? .55 : 0), k * 31 + (e > 0 ? 9 : 0), .15), in * (1 - .25 * k) - 4, (80 - 16 * k) * S, k ? .42 - .12 * k : .9, k ? .9 : 1.6); break;
+            case 84: for (int k = 2; k >= 0; --k) for (int e = -1; e <= 1; e += 2) jaw (e, sharp (10 + 3 * k, 1.35, .3 * k + (e > 0 ? .5 : 0), k * 19 + (e > 0 ? 5 : 0), .25, .2), in * (1 - .25 * k) - 2, (60 - 13 * k) * S, k ? .36 - .11 * k : .66, k ? .8 : 1.3); break;
+            case 85: for (int k = 1; k >= 0; --k) for (int e = -1; e <= 1; e += 2) { auto own = sharp (15 + 4 * k, 1.35, .4 * k, k * 27 + 3, .55); jaw (e, [=] (d u) { const d room = 1 - cl (flip (Sm (u * 6.2 + T * .55 + 9, 0, 1) * 1.05) * 1.25); return own (u) * (.18 + .95 * room); }, in * .55 - 3, (68 - 14 * k) * S, k ? .30 : .74, k ? .8 : 1.4); } break;   // longest where the wave leaves room
+            case 86: for (int k = 3; k >= 0; --k) for (int e = -1; e <= 1; e += 2) jaw (e, sharp (9 + 3.5 * k, 1.12, (k & 1 ? 1 : -1) * (.35 + .9 * t) + k * .6, k * 41 + e * 11 + 13, .30, .60), in * (.9 - .15 * k) + 7 * k, (52 - 5 * k) * S, k ? .34 - .07 * k : .60, k ? .7 : 1.2); break;   // ridge behind ridge, sliding past each other
+            case 87: for (int k = 1; k >= 0; --k) for (int e = -1; e <= 1; e += 2) jaw (e, sharp (12 + 4 * k, 1.4, .4 * k + e * .25, k * 17 + e * 5 + 7, .3, .15), in * .7, (40 - 8 * k) * S, k ? .28 : .60, k ? .8 : 1.2); break;
+            case 88: for (int k = 2; k >= 0; --k) for (int e = -1; e <= 1; e += 2) jaw (e, sharp (9 + 3 * k, 1.5, .35 * k + (e > 0 ? .5 : 0), k * 29 + (e > 0 ? 3 : 0), .2), in * (1 - .25 * k) - 3, (62 - 13 * k) * S, k ? .34 - .10 * k : .58, k ? .8 : 1.2); break;
+            case 89: for (int k = 1; k >= 0; --k) for (int e = -1; e <= 1; e += 2) jaw (e, sharp (11 + 5 * k, 2.1, .5 * k + (e > 0 ? .5 : 0), k * 37 + (e > 0 ? 6 : 0), .45), 6 * S + in * .3, (84 - 20 * k) * S * (.50 + .55 * mn (1, bite * 1.3)), k ? .30 : .80, k ? .8 : 1.4); break;   // thin and very long, all the way to the middle
+            case 90: for (int k = 2; k >= 0; --k) for (int e = -1; e <= 1; e += 2) jaw (e, cracked (6 + 2 * k, k * .37 + (e > 0 ? .4 : 0), k * 43 + (e > 0 ? 21 : 0)), in * .9 - 14 + 4 * k, (58 - 6 * k) * S, k ? .38 - .12 * k : .74, k ? .8 : 1.3); break;
+            default: break;
+        }
+    }
     // behind the wave: the teeth
-    if (look > 70) { spikes (look, b, cl (hit.hard * 1.15, 0, 1.15), bite); look = 62; }   // (71 to 80: the wave stays 62's)
+    else if (look > 70) { spikes (look, b, cl (hit.hard * 1.15, 0, 1.15), bite); look = 62; }   // (71 to 80: the wave stays 62's)
     else switch (look)
     {
         case 61: jaw (-1, row (13, .62, .5, 50, .7), 8 + 20 * bite * S, 26 * S, .30, .9); jaw (1, row (13, .62, 0, 60, .7), 8 + 20 * bite * S, 26 * S, .30, .9); jaw (-1, row (13, .62, 0, 0, .75), 28 * bite * S, 34 * S, .85, 1.6); jaw (1, row (13, .62, .5, 20, .75), 28 * bite * S, 34 * S, .85, 1.6); break;
@@ -418,6 +441,7 @@ bool bites (int look)
     {
         const d A = (62 - 5 * k) * (look == 67 ? .72 : look == 70 ? .86 : 1), v = 1 - k / 5.0; auto sg0 = [=] (d u) { return Sm (u * 6.2 + T * .55 - k * .10 + 9, 0, 1) * 1.05; }; auto folded = [=] (d u) { const d q = sg0 (u); return flip (q) * (q < 0 ? 1 + .3 * sin (PI * sm (D)) : 1); };
         auto tooth = [=] (d u, d N_, d po) { const d g = u * N_ + .010 * k * N_ * .3, i = floor (g); return pow (mx (0, sin (PI * (g - i))), po) * (.7 + .5 * hs (i * 1.9 + seed)); };
+        auto pointed = [=] (d u) { const d g = u * 17 + .010 * k * 5.1, i = floor (g), p0 = g - i, q = .5 + .34 * (hs (i * 2.3 + seed + 4) - .5); return pow (p0 < q ? p0 / q : (1 - p0) / (1 - q), 1.25) * (.72 + .5 * hs (i * 1.9 + seed)); };
         auto value = [=] (d u) -> d   // 1 = as high as a hill, below 0 = under the line
         {
             const d f0 = folded (u), q = sg0 (u), full_ = q * 1.12; switch (look)
@@ -427,7 +451,7 @@ bool bites (int look)
                 case 63: return mix (f0, full_ * 1.12 + .10 * sin (u * 60 - t * 40) * w, w);
                 case 65: return mix (f0, .78 * tanh (2.4 * full_) + .06 * sin (u * 70) * w, w);
                 case 66: return f0 * mix (1, -1.12 - .14 * bite, w) + (.16 * tooth (u, 15, .8) * -1) * w;
-                case 67: return mix (f0, (.14 + 1.0 * f0) * (.16 + 1.0 * tooth (u, 20, .72)), w);
+                case 67: if (also == 88) return mix (f0, (.12 + 1.02 * f0) * (.12 + 1.06 * pointed (u)), w); return mix (f0, (.14 + 1.0 * f0) * (.16 + 1.0 * tooth (u, 20, .72)), w);
                 case 68: return mix (f0, (.24 + .9 * f0) * (.30 + .85 * tooth (u, 12, .42)), w);
                 case 69: return mix (f0, full_ * 1.05 * (1 - .25 * bite * w), w);
                 case 70: return f0 * spin * mix (1, 1.1, w) + .10 * spin * tooth (u, 14, .8) * w;
@@ -435,7 +459,7 @@ bool bites (int look)
             }
         };
         auto f = [=] (d u) { d y = Y - A * value (u); if (look == 64) y = mix (y, midway (u) + seam (u) * (1 - .12 * k), closing (u)); return y; };
-        full (f, Y, C (k ? .06 : .28 * (look == 64 ? 1 - .7 * w : 1), 0), 620); if (look == 67) { auto g = [=] (d u) { return Y + (Y - f (u)) * w; }; full (g, Y, C ((k ? .06 : .28) * w, 0), 620); plt (-124, 124, g, (k ? .5 * pow (.76, k) : .9) * w, k ? 1.0 : 1.8, 0, 700, false); }
+        full (f, Y, C (k ? .06 : .28 * (look == 64 ? 1 - .7 * w : 1), 0), 620); if (look == 67 || also == 84) { auto g = [=] (d u) { return also == 87 ? Y + A * (.14 + 1.05 * folded (u)) * (.10 + 1.10 * pointed (u)) * w : Y + (Y - f (u)) * w * (also == 84 ? .92 : 1); }; full (g, Y, C ((k ? .06 : .28) * w, 0), 620); plt (-124, 124, g, (k ? .5 * pow (.76, k) : .9) * w * (also == 84 ? .8 : 1), k ? 1.0 : 1.8, 0, 700, false); }
         if (k == 0 && look != 67) plt (-124, 124, [=] (d u) { return Y - A * mn (0, sg0 (u)) * (look == 70 ? spin : 1); }, .26 * (look == 70 ? 1 + 2.4 * w : 1 - w), .9 + (look == 70 ? .8 * w : 0), 0, 420, false);
         if (look == 68) { auto g = [=] (d u) { const d x = u * 12 + .010 * k * 3.6, i = floor (x), p0 = x - i, leg = pow (mx (0, abs (sin (TAU * p0))), 2.6) * (p0 < .5 ? .75 + .45 * hs (i * 4.1 + seed) : .6 + .5 * hs (i * 6.7 + seed)); return Y + (5 + (54 - 5 * k) * S * leg * (.85 + .15 * bite)) * w; }; full (g, Y, C ((k ? .04 : .22) * w, 0), 700); plt (-124, 124, g, (k ? .45 * pow (.72, k) : .85) * w, k ? .9 : 1.6, 0, 700, false); }
         plt (-124, 124, f, k ? .6 * pow (.76, k) : 1, k ? 1.0 : 2.0, k == 0, 760, k == 0);
@@ -745,8 +769,8 @@ double liveEvery (const Effect& e)
     return e.type == "Reverb" ? 2.2 : e.type == "Convolve" ? 3.4 : e.type == "Distortion" && distortionWay (e.mode) > 0 ? 2.4 : 0.0;
 }
 // Tube, Soft Clip and Hard Clip follow the loudness, Diode 1 ducks and shoots up, Diode 2 comes towards you, Linear Fold ducks, Sin Fold gets more drive, Zero-Square rushes on, Downsample, Asym,
-// Rectify (not chosen yet), Sine Shaper is crushed into teeth, the Stomp Box's blocks go up in two rings that run out from the middle, Tape Sat., Overdrive's peaks go square, Soft Sat.
-int distortionWay (int mode) { static constexpr int ways[] { 10, 10, 10, 9, 5, 9, 7, 6, 7, 9, 0, 16, 53, 22, 42, 26 }; return juce::isPositiveAndBelow (mode, (int) std::size (ways)) ? ways[mode] : 0; }
+// Rectify's mirror with jagged ridges behind it, Sine Shaper is crushed into teeth, the Stomp Box's blocks go up in two rings that run out from the middle, Tape Sat., Overdrive's peaks go square, Soft Sat.
+int distortionWay (int mode) { static constexpr int ways[] { 10, 10, 10, 9, 5, 9, 7, 6, 7, 9, 86, 16, 53, 22, 42, 26 }; return juce::isPositiveAndBelow (mode, (int) std::size (ways)) ? ways[mode] : 0; }
 double hitForce (const std::vector<double>& v) { return v.size() < 3 ? 0.0 : std::pow (juce::jmax (0.0, v[2]), 0.7) * (0.55 + 0.60 * v[0]); }
 bool liveGlides (const juce::String& type, size_t i) { return ! (type == "Delay" && i == 0); }
 void drawLive (juce::Graphics& g, juce::Rectangle<float> box, const juce::String& type, juce::Colour colour, const Live& l)
