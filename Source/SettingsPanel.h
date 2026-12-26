@@ -73,6 +73,6 @@ private:
     juce::Rectangle<float> hexArea; float ruleY = 0.0f; bool sure = false; juce::String shownProgress;
     stitch::LitWords lights { *this, 1 };
     stitch::TypeBox typing;
-    struct Die final : triad::moving::DiceButton { Die() : DiceButton ("Randomize") {} } die;
+    struct Die final : triad::moving::DiceButton { Die() : DiceButton ("Randomize") {} void paintButton (juce::Graphics& g, bool, bool) override { const auto r = getLocalBounds().toFloat(); paintDice (g, r.withSizeKeepingCentre (23.0f, 23.0f)); } } die;   // (as large as the words beside it)
     double progressAt = 0.0;
 };

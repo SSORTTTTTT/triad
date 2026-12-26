@@ -101,7 +101,7 @@ void SettingsPanel::layoutColours (float x, float top)
     const std::function<void()> does[] { [this] { typeName(); },
                                          [this] { use (legibleLook (currentLook(), page == bands), true); chooseColour (getChosen()); }, [this] { die.play(); use (randomLook (currentLook(), page == bands, juce::Random::getSystemRandom()), true); chooseColour (getChosen()); } };
     for (int k = 0; k < 3; ++k) { const float ww = widthOf (names[k], 14.0f); spots.push_back ({ ids[k], { end - ww - 7.0f, py, ww + 14.0f, 28.0f }, does[k], tips[k] }); words.push_back ({ names[k], { end - ww - 4.0f, py, ww + 4.0f, 28.0f }, 14.0f, 3, (int) spots.size() - 1, true }); end -= ww + 24.0f; }
-    die.setBounds (juce::Rectangle<int> (30, 28).withCentre ({ juce::roundToInt (end + 2.0f), juce::roundToInt (py + 13.0f) })); end -= 32.0f;
+    die.setBounds (juce::Rectangle<int> (30, 28).withCentre ({ juce::roundToInt (end + 5.0f), juce::roundToInt (py + 13.0f) })); end -= 28.0f;
     const auto all = lookPresetNames(); const auto cur = currentLook().name; float at = x; int shown = 0; for (float q = x; shown < all.size(); ++shown) { q += widthOf (all[shown], 14.0f) + 20.0f; if (q > end - 50.0f) break; }
     for (int i = 0; i < shown; ++i) { const auto n_ = all[i]; const float ww = widthOf (n_, 14.0f); spots.push_back ({ "preset:" + n_, { at - 7.0f, py, ww + 14.0f, 28.0f }, [this, n_] { use (lookPreset (n_), true); chooseColour (getChosen()); }, isOwnLookPreset (n_) ? S ("Right-click: take it away") : S() }); words.push_back ({ n_, { at, py, ww + 4.0f, 28.0f }, 14.0f, n_ == cur ? 2 : 1, (int) spots.size() - 1, false }); at += ww + 20.0f; }
     if (shown < all.size())

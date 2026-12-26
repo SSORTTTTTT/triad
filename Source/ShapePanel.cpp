@@ -2500,7 +2500,7 @@ void GenerateDrawer::Toggle::paintButton (juce::Graphics& g, bool over, bool dow
     else      { caret.startNewSubPath (cx + 2.5f, cy - 5.0f); caret.lineTo (cx - 2.5f, cy); caret.lineTo (cx + 2.5f, cy + 5.0f); }
     g.setColour (ink);
     g.strokePath (caret, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    const float size = juce::jmin (r.getWidth(), r.getHeight()) - (drawer.icon == Icon::dice ? 9.0f : 6.0f);   // (room for the dice to turn in)
+    const float size = drawer.icon == Icon::dice ? 0.82f * (juce::jmin (r.getWidth(), r.getHeight()) - 9.0f) : juce::jmin (r.getWidth(), r.getHeight()) - 6.0f;   // (0.26.0, Thomas: the dice 15 to 20 % smaller, as large as the signs beside it)
     if (drawer.icon == Icon::dice)
     {
         paintDice (g, r.withSizeKeepingCentre (size, size));   // (0.25.0: it rolls under the mouse)

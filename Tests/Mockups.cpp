@@ -9,6 +9,7 @@
 #include "../Source/Stitch/StitchBridge.h"
 #include "../Source/ViewPanel.h"
 #include "Mock26c.h"
+#include "Mock27.h"
 #include <iostream>
 
 namespace mockpointer { bool available(); void moveTo (int x, int y); void button (bool down); }
@@ -497,6 +498,7 @@ int main (int argc, char** argv)
         }
         for (const auto& f : made) f.deleteFile();
     }
+    if (what.startsWith ("27")) { triad::stitch::enabled() = true; triad::stitch::applyPalette(); mock27::make (dir, what.fromFirstOccurrenceOf (":", false, false)); }
     if (what.startsWith ("real26"))   // the menus of 0.26.0 as they are in the plug-ins
     {
         const auto one = what.fromFirstOccurrenceOf (":", false, false); const auto want = [&] (const char* n) { return one.isEmpty() || one.containsIgnoreCase (n); };
