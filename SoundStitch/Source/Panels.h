@@ -416,7 +416,7 @@ public:
     juce::Component* controlForTests (const juce::String& name);
     juce::Rectangle<int> word (int) const;
     void settleForTests() { in.jump (1.0f); grow.jump (1.0f); fade(); }
-    static constexpr float wordSmall = 32.0f, wordLarge = 52.0f; static constexpr int wordsEnd = 218;   // V15: the names, and the line after them
+    static constexpr float wordSmall = 32.0f, wordLarge = 46.0f; static constexpr int wordsEnd = 204;   // V15: the names, and the line after them
     float size (int) const;
     void paint (juce::Graphics&) override;
     void resized() override;

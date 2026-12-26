@@ -2230,7 +2230,7 @@ void CombinedPanel::refresh()
         wave.setAudio (&shown->audio, shown->sampleRate);
         const double sr = shown->sampleRate, k = shown->info.stitchSample;
         wave.split = k;
-        wave.colour = soundColours()[hitIdx];
+        wave.signColour = soundColours().c; wave.colour = soundColours()[hitIdx];
         wave.colourAfter = soundColours()[1 - hitIdx];
         wave.snapToZero = s.snapZero;
         if (! wave.isInteracting())
@@ -2725,7 +2725,7 @@ void BlendPanel::showWave()
         wave.setMix (shown->info.mixB, soundColours().a, soundColours().b);
         showingPreview = false;
     }
-    wave.colour = paintMix (soundColours().a, soundColours().b, 0.5f);
+    wave.signColour = soundColours().c; wave.colour = paintMix (soundColours().a, soundColours().b, 0.5f);
     wave.colourAfter = {};
     wave.split = -1;
     wave.snapToZero = s.snapZero;

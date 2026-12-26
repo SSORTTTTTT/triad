@@ -19,11 +19,12 @@ ss::Sound sound (int which, const juce::String& wav)
     s.analysis = ss::analyse (s.audio, s.sampleRate); return s;
 }
 }
-int v13Tour (const juce::File& out, const juce::String& wav, bool next15)
+int v13Tour (const juce::File& out, const juce::String& wav, bool next15, int menu)   // menu: the signs over a selection of Sound A (0), Sound B (1), the combined sound (2)
 {
     juce::ScopedJuceInitialiser_GUI gui; nightMode() = true; SoundStitchProcessor p; p.prepareToPlay (44100.0, 512); std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor()); auto* e = dynamic_cast<SoundStitchEditor*> (ed.get()); ed->setVisible (true); ed->addToDesktop (0); e->syncForTests();
     if (next15) { e->setSimpleForTests (false); p.setSoundForTests (0, sound (0, wav)); p.setSoundForTests (1, sound (1, wav)); p.settingsChanged(); p.renderNow(); e->showTab (0); e->syncForTests(); }
-    const int fps = 25, W = next15 ? 1000 : 1440, H0 = juce::roundToInt (ed->getHeight() * (double) W / ed->getWidth()), H = (H0 + 56) & ~1; const float sc = (float) W / (float) ed->getWidth();
+    if (menu >= 0) { p.setSoundForTests (0, sound (0, wav)); p.setSoundForTests (1, sound (1, wav)); p.settingsChanged(); p.renderNow(); e->showTab (0); e->syncForTests(); }
+    const int fps = 25, W = next15 ? 1000 : menu >= 0 ? 1100 : 1440, H0 = juce::roundToInt (ed->getHeight() * (double) W / ed->getWidth()), H = (H0 + 56) & ~1; const float sc = (float) W / (float) ed->getWidth();
     auto* pipe = popen (("ffmpeg -v error -y -f rawvideo -pix_fmt rgb24 -s " + juce::String (W) + "x" + juce::String (H) + " -r 25 -i - -c:v libx264 -preset fast -crf 16 -pix_fmt yuv420p \"" + out.getChildFile ("tour.mp4").getFullPathName() + "\"").toRawUTF8(), "w"); if (pipe == nullptr) return 1;
     std::vector<float> track; auto hear = [&] (double at, double gain) { const auto& b = p.getRendered(); if (b.getNumSamples() == 0) return; const int o = (int) (at * 44100); if ((int) track.size() < o + b.getNumSamples()) track.resize ((size_t) (o + b.getNumSamples()), 0.0f); for (int i = 0; i < b.getNumSamples(); ++i) { if (i < 400 && o + i > 0) {} track[(size_t) (o + i)] += (float) gain * b.getSample (0, i); } };
     // the mouse: where it is, what it does
@@ -58,6 +59,13 @@ int v13Tour (const juce::File& out, const juce::String& wav, bool next15)
         then (0.4, [&, name] { go (name (1), 0.6); }); then (1.9, [&] { click(); }); then (0.6, [&, name] { go (name (2), 0.4); }); then (1.4, [&] { click(); }); then (0.8, [&] { go (mid (tab ("FX")), 0.7); }); then (1.8, [&] { click(); });
         then (0.6, [&] { say ("Drop an effect on a plus: its page opens by itself"); go (pos (&shelf, shelf.iconAt (number ("Reverb"))) + P (60, 0), 0.6); }); then (1.6, [&] { press (L); }); then (0.1, [&] { auto& v = page->chainForTests (2); go (pos (&v, v.plusAt().toFloat()), 0.8); }); then (1.1, [&] { let (L); });
         then (2.2, [&] { say ("Reset takes all of this sound's effects off"); go (mid (&page->resetForTests (2)), 0.7); }); then (1.8, [&] { click(); }); then (1.6, [&] { go ({ 700, 700 }, 0.6); }); then (0.6, [] {});
+    }
+    if (menu >= 0)   // how large it is in the window, a little closer, close up (26 Dec, 17:52)
+    {
+        plan.clear(); at = 0; std::vector<WaveView*> all, seen; every<WaveView> (*e, all); for (auto* v : all) if (v->isShowing()) seen.push_back (v); std::sort (seen.begin(), seen.end(), [&] (WaveView* q, WaveView* z) { const auto m = pos (q, {}), n = pos (z, {}); return std::abs (m.y - n.y) > 20 ? m.y < n.y : m.x < n.x; }); auto* v = seen[(size_t) juce::jlimit (0, (int) seen.size() - 1, menu)]; const juce::String who = menu == 0 ? "Sound A" : menu == 1 ? "Sound B" : "Combined sound"; said = who + ": the whole window"; mouse = from = to = pos (v, { (float) v->getWidth() * 0.30f, (float) v->getHeight() * 0.8f });
+        auto on = [v, pos] (int i) { const auto c = v->editSignForTests (i); return pos (v, { c.getCentreX() + 9.0f, c.getY() + 32.0f }); }; auto near_ = [&, v] (int a, int b, float z) { const auto c = pos (v, v->editSignForTests (a).getUnion (v->editSignForTests (b)).getCentre()); look (c.x / (float) ed->getWidth(), c.y / (float) ed->getHeight(), z); };
+        const float x0 = menu == 2 ? 0.34f : 0.40f, x1 = menu == 2 ? 0.58f : 0.74f; then (0.3, [&, v, x0] { go (pos (v, { (float) v->getWidth() * x0, (float) v->getHeight() * 0.62f }), 0.4); }); then (0.5, [&] { press (L); }); then (0.05, [&, v, x1] { go (pos (v, { (float) v->getWidth() * x1, (float) v->getHeight() * 0.66f }), 0.8); }); then (0.95, [&] { let (L); });
+        then (0.9, [&, on] { go (on (3), 0.45); }); then (1.35, [&, on] { go (on (5), 0.35); }); then (1.3, [&, on, near_, who] { say (who + ": closer"); near_ (0, 7, menu == 2 ? 1.75f : 1.9f); go (on (0), 0.6); }); then (1.7, [&, on] { go (on (1), 0.25); }); then (1.1, [&, on] { go (on (4), 0.35); }); then (1.2, [&, on, near_, who] { say (who + ": close up"); near_ (4, 7, 3.4f); go (on (5), 0.35); }); then (1.6, [&, on] { go (on (7), 0.4); }); then (1.3, [&, on] { go (on (6), 0.3); }); then (1.1, [&, who] { say (who + ": Fade in"); click(); whole(); }); then (1.5, [] {});
     }
     const double len = at + 0.4; size_t next = 0; const double start = juce::Time::getMillisecondCounterHiRes(); std::vector<unsigned char> raw ((size_t) (W * H * 3)); int late = 0;
     for (int n = 0; n < (int) (len * fps); ++n)

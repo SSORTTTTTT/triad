@@ -240,6 +240,7 @@ public:
     int icon = noIcon;
     bool bare = false;
     Ease hover { [this] { repaint(); }, 0.22f };   // night: the folder's copies stack out behind it
+    Ease turn { [this] { repaint(); }, 0.50f };    // V15: the gear turns
     bool glowPill = false;   // night: always drawn lit (a soft halo, a quiet fill, its word in colour): the card's Auto / Set by hand
     void buttonStateChanged() override; void clicked() override;
 private:
@@ -248,14 +249,16 @@ private:
 };
 
 // Flip polarity: a wave with an up / down arrow; flipped, the wave is drawn upside down and lit.
-class PolarityButton final : public juce::Button
+class PolarityButton final : public juce::Button, private juce::Timer
 {
 public:
     PolarityButton() : juce::Button ("Flip polarity") { setMouseCursor (juce::MouseCursor::PointingHandCursor); setTooltip ("Flip polarity (turn the wave upside down)"); }
     bool flipped = false;
     juce::Colour litColour { 0xffe8b15c };
     Ease flip { [this] { repaint(); }, 0.35f };    // night: the wave crossfades into its mirror
-    void paintButton (juce::Graphics&, bool over, bool down) override;
+    void paintButton (juce::Graphics&, bool over, bool down) override; void buttonStateChanged() override; float swing() const; bool swinging() const { return since >= 0.0; }
+private:
+    void timerCallback() override; double since = -1.0;
 };
 
 // A row of choices (Auto | Manual, A | B, 2 bands | 3 bands).
@@ -460,6 +463,7 @@ public:
     struct Fade { double from = 0, to = 0; bool out = true; juce::Colour colour; };   // drawn dashed
     std::vector<Fade> fades;
     // Colour runs: the waveform drawn in colour A up to `split`, colour B after (the combined sound).
+    juce::Colour signColour;   // V15: the signs over a selection (none: the waveform's own colour)
     juce::Colour colour { 0xff9bd85c }, colourAfter, colourDim;   // colourDim: drawn after `dimFrom` (the part not used)
     // BLEND: colour each moment by how much of it is A or B (per sample, 0 = A, 1 = B), mixing mixA and mixB like paint
     void setMix (std::shared_ptr<const std::vector<float>> weights, juce::Colour a, juce::Colour b);

@@ -28,5 +28,6 @@ struct Out   // frames to a GIF, or stills
 };
 extern int satField;   // 0 Tape, 1 Tube, 2 Transformer
 Look flangerLook(), phaserLook(), chorusLook(), hyperLook(), bodeLook(), delayLook15(), eqLook(), compressorLook(), multibandLook(), saturationLook(), clipperLook(), filterLook(), tubeLook(), transformerLook(), pingLook(), wideLook();
+int signs (const juce::File&, const juce::StringArray&), places (const juce::File&, const juce::StringArray&);
 int icons (const juce::File&, const juce::StringArray&), plumes (const juce::File&, const juce::StringArray&), louder (const juce::File&, const juce::StringArray&);
 }

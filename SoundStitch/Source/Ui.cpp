@@ -942,7 +942,7 @@ static void drawOptionIcon (juce::Graphics& g, juce::Rectangle<float> a, int ico
 }
 void drawIconForSheet (juce::Graphics& g, juce::Rectangle<float> a, int icon, juce::Colour c, bool flipped) { drawOptionIcon (g, a, icon, c, flipped); }
 void drawBasicIcon (juce::Graphics& g, juce::Rectangle<float> a, int icon, juce::Colour c) { drawIcon (g, a, icon, c); }
-void FlatButton::buttonStateChanged() { if (night() && isWord()) light.over ((isOver() || isDown()) && isEnabled() ? 0 : -1); }
+void FlatButton::buttonStateChanged() { if (night() && icon == gear) turn.to (isOver() && isEnabled() ? 1.0f : 0.0f); if (night() && isWord()) light.over ((isOver() || isDown()) && isEnabled() ? 0 : -1); }
 void FlatButton::clicked() { if (night() && isWord() && isEnabled()) light.press (0); }
 void FlatButton::paintButton (juce::Graphics& g, bool over, bool down)
 {
@@ -988,6 +988,10 @@ void FlatButton::paintButton (juce::Graphics& g, bool over, bool down)
                 g.setColour (c); g.fillRoundedRectangle (juce::Rectangle<float> (12.5f, 1.6f).withCentre (m), 0.8f);
                 if (icon == plus) g.fillRoundedRectangle (juce::Rectangle<float> (1.6f, 12.5f).withCentre (m), 0.8f);
                 return;
+            }
+            if (icon == gear)   // V15: it turns to the right a little and stays there while the mouse is on it
+            {
+                turn.to (over && isEnabled() ? 1.0f : 0.0f); const float v = turn.value, a = over ? (v >= 1.0f ? 1.0f : 1.0f - std::exp (-5.2f * v) * std::cos (5.0f * v)) : turn.shaped(); juce::Graphics::ScopedSaveState keep (g); g.addTransform (juce::AffineTransform::rotation (a * juce::MathConstants<float>::pi * 0.25f, r.getCentreX(), r.getCentreY())); drawIcon (g, r.reduced (r.getHeight() * 0.12f), icon, c); return;
             }
             drawIcon (g, r.reduced (r.getHeight() * 0.12f), icon, c);
             return;
@@ -1060,6 +1064,13 @@ void FlatButton::paintButton (juce::Graphics& g, bool over, bool down)
 }
 
 // ---- PolarityButton -----------------------------------------------------------------------------------------------------------
+// V15: under the mouse the wave swings over and back, the same movement as on a click; it always ends the way it stands
+float PolarityButton::swing() const
+{
+    if (since < 0.0) return 1.0f; const double q = std::fmod ((juce::Time::getMillisecondCounterHiRes() - since) * 0.001, 1.6); auto s = [] (double x) { x = juce::jlimit (0.0, 1.0, x); return x * x * (3.0 - 2.0 * x); }; return (float) std::cos (juce::MathConstants<double>::pi * (s (q / 0.45) - s ((q - 0.85) / 0.45)));
+}
+void PolarityButton::buttonStateChanged() { if (night() && isOver() && isEnabled() && since < 0.0) { since = juce::Time::getMillisecondCounterHiRes(); startTimerHz (60); } }
+void PolarityButton::timerCallback() { const double q = std::fmod ((juce::Time::getMillisecondCounterHiRes() - since) * 0.001, 1.6); if ((! isOver() && q > 1.3) || ! isShowing()) { since = -1.0; stopTimer(); } repaint(); }
 void PolarityButton::paintButton (juce::Graphics& g, bool over, bool down)
 {
     if (night())   // a sine with its faint mirror; flipped, lit
@@ -1069,6 +1080,7 @@ void PolarityButton::paintButton (juce::Graphics& g, bool over, bool down)
         const float k = flip.shaped(), h = juce::jmin (20.0f, r.getHeight());
         const auto box = juce::Rectangle<float> (h * 1.4f, h).withCentre (r.getCentre());
         const auto c = paper().withAlpha (over || down ? 1.0f : 0.88f).interpolatedWith (lookColour (litColour).brighter (0.3f), k);
+        const float up = swing(); juce::Graphics::ScopedSaveState keep (g); if (up < 0.999f) g.addTransform (juce::AffineTransform::scale (1.0f, std::abs (up) < 0.04f ? 0.04f : up, box.getCentreX(), box.getCentreY()));
         if (k < 1.0f) drawOptionIcon (g, box, FlatButton::polMirror, c.withMultipliedAlpha (1.0f - k), false);
         if (k > 0.0f) drawOptionIcon (g, box, FlatButton::polMirror, c.withMultipliedAlpha (k), true);
         return;
@@ -1305,10 +1317,7 @@ struct WaveView::EditBar final : public juce::Component, public juce::SettableTo
     void appear (bool now) { if (now == shown) return; shown = now; if (now) { setVisible (true); over = -1; } else { setOver (-1); } last = juce::Time::getMillisecondCounterHiRes(); startTimerHz (60); }
     void timerCallback() override { const double n = juce::Time::getMillisecondCounterHiRes(); const float d = (float) juce::jlimit (0.0, 0.05, (n - last) * 0.001); last = n; in = juce::jlimit (0.0f, 1.0f, in + (shown ? d / 0.34f : -d / 0.18f)); if (in <= 0.0f && ! shown) setVisible (false); if ((shown && in >= 1.0f) || (! shown && in <= 0.0f)) stopTimer(); repaint(); }
     void settle() { in = shown ? 1.0f : 0.0f; setVisible (shown); stopTimer(); repaint(); }
-    juce::Colour tint() const   // the colour of the waveform just where the selection is
-    {
-        if (owner.mixWeights != nullptr) return owner.mixA.interpolatedWith (owner.mixB, owner.mixAt (owner.selStart, owner.selEnd)); return owner.split >= 0.0 && owner.colourAfter != juce::Colour() && 0.5 * (owner.selStart + owner.selEnd) > owner.split ? owner.colourAfter : owner.colour;
-    }
+    juce::Colour tint() const { return owner.signColour.isTransparent() ? owner.colour : owner.signColour; }   // (781 to 783) Sound A: its colour, Sound B: its, the combined or blended sound: that one's
     void paint (juce::Graphics& g) override
     {
         const auto r = owner.plotArea(); const float a = in * in * (3.0f - 2.0f * in); const auto dark = display(); const float solid = rows.getBottom() - 4.0f, soft = juce::jmin (46.0f, juce::jmax (12.0f, r.getBottom() - solid));
@@ -2186,13 +2195,14 @@ void WaveView::paint (juce::Graphics& g)
     }
 
     // markers: a line, a handle at the top and a label
-    for (size_t mi = 0; mi < markers.size(); ++mi)
+    for (int pass = 0; pass < (night() ? 2 : 1); ++pass) for (size_t mi = 0; mi < markers.size(); ++mi)   // (night: first every line, then every label, so no line cuts one)
     {
         const auto& m = markers[mi];
         const float x = (float) (sampleToX (gMarker[mi]) * 1.0);   // gliding: sub-pixel, so the motion is smooth
         if (x < -10 || x > r.getWidth() + 10) continue;
         g.setColour (m.colour.withMultipliedAlpha (m.ghost ? 0.65f : 1.0f));
-        if (m.ghost)
+        if (pass == 1) {}
+        else if (m.ghost)
         {
             juce::Path p, d;
             p.startNewSubPath (x, r.getY()); p.lineTo (x, r.getBottom());
@@ -2212,8 +2222,14 @@ void WaveView::paint (juce::Graphics& g)
                 g.fillRect (x - 3.0f, r.getY(), 6.0f, r.getHeight());
             }
         }
-        if (m.label.isNotEmpty())
+        if (m.label.isNotEmpty() && (pass == 1 || ! night()))
         {
+            if (night())   // V15: larger, bright on every ground, an own dark field so a line behind it doesn't cut it
+            {
+                juce::String s = m.label.replace (" | ", "   ").replace ("|", "  "); const auto first = s.initialSectionContainingOnly ("ABCDEFGHIJKLMNOPQRSTUVWXYZ "); if (first.trim().length() > 1) s = first.substring (0, 1) + first.substring (1).toLowerCase() + s.substring (first.length()); else s = s.substring (0, 1).toUpperCase() + s.substring (1);
+                const auto f = body (12.5f, true); const float w = juce::GlyphArrangement::getStringWidth (f, s) + 14.0f; const bool left = x + 8.0f + w > r.getWidth(); const auto box = juce::Rectangle<float> (left ? x - w - 8.0f : x + 8.0f, r.getY() + 4.0f + (float) m.row * 22.0f, w, 20.0f);
+                g.setColour (display().withAlpha (0.90f)); g.fillRoundedRectangle (box, 6.0f); drawLitWordAt (g, box, s, f, juce::Justification::centred, m.colour.interpolatedWith (paper(), 0.42f).withAlpha (m.ghost ? 0.7f : 1.0f), m.colour, 1, 0.0f, 0.0, 99.0); continue;
+            }
             const auto f = mono (11.0f, ! m.ghost);
             g.setFont (f);
             const float w = (float) juce::GlyphArrangement::getStringWidthInt (f, m.label) + 8.0f;
@@ -3067,8 +3083,9 @@ void NightButton::paintButton (juce::Graphics& g, bool over, bool down)
     // nothing is lit from behind: hovered the word turns white, chosen it lights in its colour; a chosen tab's icon keeps moving
     if (selected && chosenAt < 0.0) { chosenAt = nowSeconds(); startTimerHz (30); }
     if (! selected) chosenAt = -1.0;
-    const auto word = ! enabled ? W.withAlpha (0.33f) : (lit || selected ? C.brighter (0.35f) : W.withAlpha (0.62f));
-    const auto pic = ! enabled ? W.withAlpha (0.33f) : (lit ? C.brighter (0.3f) : (selected || over ? W : W.withAlpha (showWord ? 0.55f : 0.8f)));
+    const float warm = light[0].on * light[0].on * (3.0f - 2.0f * light[0].on);   // (V15: Export is white, its colour comes with the mouse)
+    const auto word = ! enabled ? W.withAlpha (0.33f) : lit ? W.withAlpha (0.92f).interpolatedWith (C.brighter (0.35f), warm) : selected ? C.brighter (0.35f) : W.withAlpha (0.62f);
+    const auto pic = ! enabled ? W.withAlpha (0.33f) : lit ? W.withAlpha (0.92f).interpolatedWith (C.brighter (0.3f), warm) : (selected || over ? W : W.withAlpha (showWord ? 0.55f : 0.8f));
     double t = enabled ? hoverTime() : 0.0;
     if (selected && t <= 0.0) t = nowSeconds() - chosenAt + 0.001;
     if (icon == nightui::advanced && t > 0.0) t = std::fmod (t, 9.0) + 0.3;
@@ -3229,9 +3246,10 @@ void MarqueeLabel::paint (juce::Graphics& g)
     const float over = overflow(), w = (float) getWidth(), h = (float) getHeight();
     g.setFont (font);
     g.setColour (colour);
-    if (over <= 0.0f) { g.drawText (text, getLocalBounds(), fitJustification, false); return; }
+    auto put = [&] (juce::Rectangle<float> at, juce::Justification j) { if (night()) drawLitWordAt (g, at, text, font, j, colour, colour, 1, 0.0f, 0.0, 99.0); else g.drawText (text, at, j, false); };   // (V15: as letters drawn by hand, as fine as Prev, Next and Swap)
+    if (over <= 0.0f) { put (getLocalBounds().toFloat(), fitJustification); return; }
     const float tw = juce::GlyphArrangement::getStringWidth (font, text);
-    g.drawText (text, juce::Rectangle<float> (-offset, 0.0f, tw + 4.0f, h), juce::Justification::centredLeft, false);
+    put (juce::Rectangle<float> (-offset, 0.0f, tw + 4.0f, h), juce::Justification::centredLeft);
     // the fades: on the right while more is hidden there, on the left once it has moved (the page is flat black under it)
     const float fw = juce::jmin (34.0f, w * 0.25f);
     const auto bg = page();
