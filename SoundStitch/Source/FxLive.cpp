@@ -71,17 +71,14 @@ void compressor (const std::vector<d>& v, d T)
 void hyper (const std::vector<d>& v, d T)
 {
     const d cnt = 3 + 17 * v[0], sz = mix (.46, 1.12, v[1]), m = v[2];
-    for (int s = -1; s <= 1; s += 2)
+    auto grid = [=] (d dx, d dy, d al, bool white) { for (int s = -1; s <= 1; s += 2)
     {
-        for (int i = -20; i <= 20; ++i) { const d on = cl (cnt - abs (i)); if (on <= 0) continue; const d gap = 9.0 / mx (3, cnt); ln (i * gap * (3 + 9 * m) * sz * 1.3, s * 9 * sz, i * gap * (10 + 46 * m) * sz, s * 62 * sz, on * (.30 + .60 * m) * (i % 3 == 0 ? 1 : .62), 1.25, i == 0 && m > .15); }
-        for (int k = 0; k < 9; ++k) { const d f = pow (fr (k / 9.0 + T * .22), 2.2), y = (9 + 53 * f) * sz, W2 = mn (122, 9 * mix (3 + 9 * m, 10 + 46 * m, f) * sz * 1.08); ln (-W2, s * y, W2, s * y, (.16 + .74 * f) * (.45 + .55 * m), 1.4, k % 3 == 0 && m > .15); }
-    }
-    // a note: mountains on the horizon (491), three rows of them, up and down at once
-    const d A = struck (.015, .24); if (A > .01) for (int z = 2; z >= 0; --z) for (int s = -1; s <= 1; s += 2)
-    {
-        auto f = [=] (d u) { const d g = u * (17 + 6 * z), c = floor (g), h1 = hs (c * 3.1 + z * 17 + beat.count * 5), h2 = hs ((c + 1) * 3.1 + z * 17 + beat.count * 5); return -s * mix (h1, h2, g - c) * (18 + 16 * (2 - z)) * sz * A * pow (sin (PI * u), .6); };
-        juce::Path q; q.startNewSubPath (pt (-124, s * 9 * sz)); for (int i = 0; i <= 200; ++i) q.lineTo (pt (-124 + 248 * i / 200.0, f (i / 200.0))); q.lineTo (pt (124, s * 9 * sz)); q.closeSubPath(); solid2 (q, juce::Colour (0xff08080a).withAlpha ((float) A)); solid2 (q, C ((.25 + .2 * (2 - z)) * A, 0)); G->setColour (C ((.5 + .25 * (2 - z)) * A, z == 0)); G->strokePath (q, juce::PathStrokeType (1.1f));
-    }
+        const d oy = s * dy; for (int i = -20; i <= 20; ++i) { const d on = cl (cnt - abs (i)); if (on <= 0) continue; const d gap = 9.0 / mx (3, cnt); ln (i * gap * (3 + 9 * m) * sz * 1.3 + dx, s * 9 * sz + oy, i * gap * (10 + 46 * m) * sz + dx, s * 62 * sz + oy, al * on * (.30 + .60 * m) * (i % 3 == 0 ? 1 : .62), 1.25, white || (i == 0 && m > .15)); }
+        for (int k = 0; k < 9; ++k) { const d f = pow (fr (k / 9.0 + T * .22), 2.2), y = (9 + 53 * f) * sz, W2 = mn (122, 9 * mix (3 + 9 * m, 10 + 46 * m, f) * sz * 1.08); ln (-W2 + dx, s * y + oy, W2 + dx, s * y + oy, al * (.16 + .74 * f) * (.45 + .55 * m), 1.4, white || (k % 3 == 0 && m > .15)); }
+    } };
+    grid (0, 0, 1, false);
+    // a note: every line splits into three and closes again (493). Nothing stands in the middle
+    const d A = struck (.02, .28); if (A > .02) for (int e = -1; e <= 1; e += 2) grid (e * 17 * A, e * 6 * A, .55 * A, e > 0);
 }
 // ---- Chorus: all one colour. RATE at the plugin's own speed, DEPTH how far the waves swing, MIX brings in more lines and brightens them ----
 void chorus (const std::vector<d>& v, d T)
