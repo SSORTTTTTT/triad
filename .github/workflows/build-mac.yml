@@ -57,7 +57,7 @@ jobs:
         run: |
           set -euo pipefail
           ls -l Installer/*.pkg
-          test "$(ls Installer/*.pkg | wc -l | tr -d ' ')" = 3   # Triad v26, Triad Time and Triad Split
+          test "$(ls Installer/*.pkg | wc -l | tr -d ' ')" = 1   # one installer: Triad v26, Triad Time and Triad Split
           for pkg in Installer/*.pkg; do
             echo "==== $pkg"
             pkgutil --check-signature "$pkg" || true
@@ -74,9 +74,12 @@ jobs:
             sudo ditto "build-mac/Triad_artefacts/Release/AU/Triad v26.component" "/Library/Audio/Plug-Ins/Components/$old.component"
           done
           sudo installer -pkg Installer/Triad-v26-*.pkg -target / -verboseR
-          sudo installer -pkg Installer/Triad-Time-*.pkg -target / -verboseR
-          sudo installer -pkg Installer/Triad-Split-*.pkg -target / -verboseR
           pkgutil --pkgs | grep thomasross
+          test "$(pkgutil --pkgs | grep -c thomasross)" = 6   # the one installer puts all three there, each as AU and VST3
+          for name in "Triad v26" "Triad Time" "Triad Split"; do
+            test -f "/Library/Audio/Plug-Ins/VST3/$name.vst3/Contents/MacOS/$name"; test -f "/Library/Audio/Plug-Ins/Components/$name.component/Contents/MacOS/$name"
+            codesign --verify --deep --strict "/Library/Audio/Plug-Ins/VST3/$name.vst3"; codesign --verify --deep --strict "/Library/Audio/Plug-Ins/Components/$name.component"
+          done
           for old in "/Library/Audio/Plug-Ins/VST3/Triad.vst3" "/Library/Audio/Plug-Ins/Components/Triad.component" \
                      "/Library/Audio/Plug-Ins/VST3/Triad v2.vst3" "/Library/Audio/Plug-Ins/Components/Triad v2.component" \
                      "/Library/Audio/Plug-Ins/VST3/Triad v3.vst3" "/Library/Audio/Plug-Ins/Components/Triad v3.component" \

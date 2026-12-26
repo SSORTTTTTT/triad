@@ -9,6 +9,9 @@ Delivery (Thomas, 2026-12-26): "every time that there's a new version of an inst
 move all the oldest ones." The newest installers in his Documents/Triad-Mac-Build, all older ones moved (never deleted) into its
 PAST VERSIONS, for every version.
 
+One installer (Thomas, 2026-12-27): "instead of it being 3 installers, can we just make it all into one where it installs all 3 at the same time". Since 0.26.0 `Triad-vN-...pkg`
+installs Triad, Triad Time and Triad Split; the next Windows version should do the same (ci/windows/plugin.iss still makes three).
+
 ## In work — 0.26.0 ("Triad v26", 26 and 27 December 2026)
 
 Everything from Sound Stitch V15 (merged from `sound-stitch`, 179469a) and Thomas's picks. His words and numbers: Tests/Mock27.h to Mock42.h.
