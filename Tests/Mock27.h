@@ -6,9 +6,9 @@ namespace mock27
 {
 using namespace mock26;
 constexpr double loopSeconds = 4.0;
-inline void gif (const juce::File& dir, const S& name, int w, int h, std::function<void (G&, double u)> draw, float scale = 1.0f, int fps = 25)
+inline void gif (const juce::File& dir, const S& name, int w, int h, std::function<void (G&, double u)> draw, float scale = 1.0f, int fps = 25, double seconds = loopSeconds)
 {
-    dir.createDirectory(); const auto out = dir.getChildFile (name + ".gif"); const int pw = (int) (w * scale), ph = (int) (h * scale), n = (int) (loopSeconds * fps);
+    dir.createDirectory(); const auto out = dir.getChildFile (name + ".gif"); const int pw = (int) (w * scale), ph = (int) (h * scale), n = (int) (seconds * fps);
     const S command = "ffmpeg -loglevel error -y -f rawvideo -pix_fmt rgb24 -s " + S (pw) + "x" + S (ph) + " -r " + S (fps) + " -i - -filter_complex \"split[a][b];[a]palettegen=max_colors=255:stats_mode=full[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle\" -loop 0 \"" + out.getFullPathName() + "\"";
     auto* pipe = popen (command.toRawUTF8(), "w"); if (pipe == nullptr) return; std::vector<unsigned char> row ((size_t) (pw * ph * 3)); juce::Image im (juce::Image::RGB, pw, ph, true);
     for (int i = 0; i < n; ++i)
