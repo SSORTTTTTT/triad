@@ -3669,7 +3669,7 @@ ExportBar::ExportBar (Context& c) : ctx (c),
         });
     };
 }
-ExportBar::~ExportBar() = default; int ExportBar::wording = 0; juce::Component& ExportBar::dragForTests() { return *dragTile; }
+ExportBar::~ExportBar() = default; juce::Component& ExportBar::dragForTests() { return *dragTile; }
 // The export formats (1..6): WAV 24-bit at the project rate, 16-bit 44.1, 24-bit 44.1 / 48 / 96, 32-bit float 48.
 // The one chosen in the settings is the standard export quality (kept for every Sound Stitch).
 const char* const exportFormatNames[] { "WAV  24-bit  project rate", "WAV  16-bit  44.1 kHz", "WAV  24-bit  44.1 kHz", "WAV  24-bit  48 kHz", "WAV  24-bit  96 kHz", "WAV  32-bit float  48 kHz" };
@@ -3887,12 +3887,12 @@ void ExportBar::resizedNight()
     } });
     auto fader = [&] (Fader& f, int w) { gs.push_back ({ w, [&f, w, cy] (int x) { f.setBounds (x, cy - 23, w, 44); } }); };
     if (inst) fader (fadR, 300);
-    else if (bl) { fader (fadL, wording == 2 ? 140 : 170); fader (fadR, wording == 2 ? 112 : 140); }
-    else { fader (fadL, wording == 2 ? 230 : 270); fader (fadR, wording == 2 ? 160 : 190); }
+    else if (bl) { fader (fadL, 170); fader (fadR, 140); }
+    else { fader (fadL, 270); fader (fadR, 190); }
     auto col = [&] (Segmented& sg) { const int w = (int) std::ceil (sg.idealNightWidth()) + 2; gs.push_back ({ w, [&sg, w, cy] (int x) { sg.setBounds (x, cy - 31, w, 62); } }); };
     if (! inst && bl) col (how);
     col (level);
-    exportN.under = true; exportN.fontSize = dragTile->size = word; exportN.setButtonText (wording == 0 ? "Export" : wording == 1 ? "Export sound" : inst ? "Export sound" : bl ? "Export blended sound" : "Export combined sound");
+    exportN.under = true; exportN.fontSize = dragTile->size = word; 
     const int dragW = juce::GlyphArrangement::getStringWidthInt (body (word, true), "Drag to DAW") + 4, expW = juce::jmax (64, juce::GlyphArrangement::getStringWidthInt (body (word, true), exportN.getButtonText()) + 4);
     gs.push_back ({ dragW + 28 + expW, [&, dragW, expW] (int x) { dragTile->setBounds (x, cy - 31, dragW, 62); exportN.setBounds (x + dragW + 28, cy - 31, expW, 62); } });
     int sum = 0; for (auto& q : gs) sum += q.w;

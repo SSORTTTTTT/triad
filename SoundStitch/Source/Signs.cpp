@@ -103,7 +103,7 @@ bool WordLights::move (double dt)
 }
 void WordLights::timerCallback() { const double now = wordClock(), dt = juce::jlimit (0.0, 0.1, now - last); last = now; if (! owner.isShowing()) { for (auto& l : v) { l.hover (false); l.on = 0.0f; l.click = -1.0; } stopTimer(); return; } if (! move (dt)) stopTimer(); }
 }
-// ---- V15: the signs over the words that are a choice (26 Dec): Poly, Mono, Legato, Auto tuning, As loaded, Soft clip, Normalize, Export as is, Glide, MPE, Pitch bend, Ring A x B, AM, A x |B| ----
+// ---- V15: the signs over the words that are a choice (26 Dec): Poly, Mono, Legato, Auto tuning, As loaded, Soft clip, Normalize, Leave as is, Glide, MPE, Pitch bend, Ring A x B, AM, A x |B| ----
 namespace ss::ui
 {
 namespace
@@ -127,12 +127,18 @@ void loadedSign (const Pen& p)   // 987: it lands and bounces
     const d q = p.t < 0 ? 9 : fr (p.t / 1.9) * 1.9, y = p.t < 0 ? 2 : q < .38 ? mix (-16, 2, (q / .38) * (q / .38)) : 2 - 7 * std::abs (std::sin (PI * (q - .38) / .34)) * std::exp (-(q - .38) / .28); auto own = [] (d x) { const d u = cl ((x + 20) / 40); return std::exp (-1.7 * u) * std::sin (TAU * 2.35 * std::pow (u, .88)); };
     p.line ({ { -18, 11.5f }, { 18, 11.5f } }, 2.4, .8); p.look (-17, 17, y, [&] (d x) { return 11.5 * own (x * 1.17); }, 1, 1.9);
 }
-void levelSign (const Pen& p, int i)   // 966: one large wave, the ceiling comes down on it, or it grows up to it. Export as is: 961, an arrow out of the box
+void levelSign (const Pen& p, int i)   // 966: one large wave, the ceiling comes down on it, or it grows up to it. Leave as is: 1087 and 1081 together
 {
     const d a = p.act (.02, .60); auto both = [&] (d y, d w, d al) { p.line ({ pt (-20, -y), pt (20, -y) }, w, al); p.line ({ pt (-20, y), pt (20, y) }, w, al); };
     if (i == 0) { const d r = mix (14, 8.4, a); both (r, 2, .75); p.look (-20, 20, 0, [&] (d x) { return r * .95 * std::tanh (15 * std::sin (TAU * (x + 20) / 40) / r * 1.2); }, 1, 1.9); }
     else if (i == 1) { both (11.5, 1.6, .5 + .4 * p.bell (.55, .15)); const d A = mix (2.4, 11.4, a); p.look (-20, 20, 0, [&] (d x) { return A * std::sin (TAU * (x + 20) / 40); }, 1, 1.9); }
-    else { const d out = p.t < 0 ? 0 : 3.2 * std::abs (std::sin (PI * p.t / .9)) * std::exp (-p.t / 2.4); juce::Path q; q.startNewSubPath (p.at (3, -10)); q.lineTo (p.at (-14, -10)); q.lineTo (p.at (-14, 10)); q.lineTo (p.at (3, 10)); p.stroke (q, 2.4, .95); p.line ({ pt (-5 + out, 0), pt (15 + out, 0) }, 2.6); p.tip (17 + out, 0, 0, 7, 2.6); }
+    else   // Leave as is (1087 with the light of 1081): the two lines fade away, the wave stays, light runs along it
+    {
+        const d T = p.t < 0 ? 0 : p.t, q = std::fmod (T, 4.6), lines = p.t < 0 ? 0 : T < 4.2 ? 1 - sm (cl ((q - .15) / .55)) : mx (1 - sm (cl ((q - .15) / .55)), sm (cl ((q - 4.2) / .35))), out = 11.5 + 4 * (1 - lines); auto w = [] (d x) { return -11.0 * std::sin (TAU * (x + 20) / 40); };
+        if (p.t < 0) { p.look (-20, 20, 0, [&] (d x) { return -w (x); }, 1, 1.9); for (int s = -1; s <= 1; s += 2) for (int k = 0; k < 5; ++k) p.line ({ pt (-19 + 8.6 * k, s * 12.5), pt (-15.6 + 8.6 * k, s * 12.5) }, 1.6, .35); return; }
+        const d dim = 1 - .42 * sm (cl ((T - .35) / .4)); p.look (-20, 20, 0, [&] (d x) { return -w (x); }, dim, 1.9); if (lines > .01) { p.line ({ pt (-20, -out), pt (20, -out) }, 1.8, .8 * lines); p.line ({ pt (-20, out), pt (20, out) }, 1.8, .8 * lines); }
+        if (T > .45) p.lit (-20, 20, w, 2.6, 1, fr ((T - .45) / 1.5) * 1.5 - .2, .13);
+    }
 }
 void glideSign (const Pen& p)   // 1031: two lines slide
 {
