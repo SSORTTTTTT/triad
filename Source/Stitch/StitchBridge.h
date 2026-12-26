@@ -88,6 +88,7 @@ void drawSign (juce::Graphics&, juce::Rectangle<float>, bool redo, bool lit, flo
 enum class SignButton { gear, save, load };
 class LitWords;
 std::unique_ptr<juce::Button> makeSignButton (SignButton, const juce::String& hint);
+void drawFigure (juce::Graphics&, juce::Rectangle<float>, float thick);   // Thomas's own figure
 // Over the points selected in a grid: small signs that do what they stand for under the mouse, the word under each. Only they take the mouse. At the other end of the grid,
 // where the selection begins and ends (its words in `foot`: a quiet one, its value; the third in colour).
 class EditSigns final : public juce::Component, private juce::Timer

@@ -38,7 +38,7 @@ juce_add_plugin(Triad
     MICROPHONE_PERMISSION_TEXT "Triad uses audio input to process your sound.")
 target_sources(Triad PRIVATE Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/CrossoverDisplay.cpp
     Source/BandStrip.cpp Source/PluginCatalog.cpp Source/AudioUnitList.cpp Source/Modulation.cpp Source/Settings.cpp
-    Source/Widgets.cpp Source/Look.cpp Source/MovingIcons.cpp Source/SettingsPanel.cpp Source/ShapePanel.cpp Source/LfoPage.cpp Source/MatrixPage.cpp Source/PlatformWindows.cpp
+    Source/Widgets.cpp Source/Look.cpp Source/MovingIcons.cpp Source/SettingsPanel.cpp Source/TriadSigns.cpp Source/ShapePanel.cpp Source/LfoPage.cpp Source/MatrixPage.cpp Source/PlatformWindows.cpp
     Source/Generator.cpp Source/ShapeLibrary.cpp Source/TriadTime.cpp Source/Theme.cpp Source/LookColours.cpp Source/PluginSearch.cpp)
 if(APPLE)
     target_sources(Triad PRIVATE Source/PlatformWindowsMac.mm)
@@ -102,7 +102,7 @@ juce_add_plugin(TriadTime
     IS_SYNTH FALSE NEEDS_MIDI_INPUT FALSE NEEDS_MIDI_OUTPUT FALSE
     IS_MIDI_EFFECT FALSE EDITOR_WANTS_KEYBOARD_FOCUS FALSE
     COPY_PLUGIN_AFTER_BUILD FALSE VST3_CATEGORIES Fx)
-target_sources(TriadTime PRIVATE Source/TriadTime.cpp Source/SettingsPanel.cpp Source/ShapePanel.cpp Source/Look.cpp Source/MovingIcons.cpp Source/Modulation.cpp
+target_sources(TriadTime PRIVATE Source/TriadTime.cpp Source/SettingsPanel.cpp Source/TriadSigns.cpp Source/ShapePanel.cpp Source/Look.cpp Source/MovingIcons.cpp Source/Modulation.cpp
     Source/Generator.cpp Source/ShapeLibrary.cpp Source/Settings.cpp Source/Theme.cpp Source/LookColours.cpp)
 triad_add_stitch(TriadTime)   # Sound Stitch's look (Triad Time's window has it)
 target_compile_definitions(TriadTime PUBLIC

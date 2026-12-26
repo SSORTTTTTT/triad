@@ -2,6 +2,7 @@
 #include "CrossoverDisplay.h"
 #include "ShapePanel.h"
 #include "SoundPicture.h"
+#include "TriadSigns.h"
 #include "TriadTime.h"
 #include "ViewPanel.h"
 
@@ -12,7 +13,8 @@ using R = juce::Rectangle<float>; using P = juce::Point<float>; using S = juce::
 juce::Colour ink (float a) { return stitch::paper().withAlpha (a); }
 juce::Colour lit() { return stitch::accent().brighter (0.15f); }
 float widthOf (const S& t, float size) { return juce::GlyphArrangement::getStringWidth (stitch::body (size, true), t); }
-constexpr float inner = 820.0f, column = 283.0f, barWidth = 254.0f;
+constexpr float inner = 820.0f, column = 283.0f, barWidth = 254.0f, rowStep = 56.0f, optionsAt = 400.0f;
+constexpr float largeFoot = 172.0f, largeHigh = 98.0f, smallFoot = 236.0f, smallHigh = 38.0f;   // the bands' mountains: where they stand, from the box's top
 const int sizes[] { 75, 90, 100, 125, 150 };
 
 // A sound for the small pictures: how loud it is at u (0: 20 Hz, 1: 20 kHz), a beat, a bass, a chord and hats.
@@ -80,7 +82,7 @@ void SettingsPanel::layout()
     float at = x + 136.0f; static const char* const pages[] { "Bands", "Additional colours", "More settings" }; static const char* const what[] { "A colour for each band", "The page and Triad Time", "Everything else" };
     for (int i = forTime ? 1 : 0; i < numPages; ++i) { const float w = widthOf (pages[i], 15.0f); spots.push_back ({ "page:" + S (i), { at - 8.0f, top + 28.0f, w + 16.0f, 30.0f }, [this, i] { setPage ((Page) i); }, what[i] }); words.push_back ({ pages[i], { at, top + 28.0f, w + 4.0f, 30.0f }, 15.0f, i == page ? 2 : 1, (int) spots.size() - 1, false }); at += w + 30.0f; }
     { const float w = widthOf ("Done", 15.0f); spots.push_back ({ "done", { x + inner - w - 8.0f, top + 28.0f, w + 16.0f, 30.0f }, [this] { close(); }, forTime ? "Back to Triad Time" : "Back to Triad" }); words.push_back ({ "Done", { x + inner - w - 4.0f, top + 28.0f, w + 4.0f, 30.0f }, 15.0f, 2, (int) spots.size() - 1, true }); }
-    ruleY = top + 342.0f; hexArea = {}; if (page == more) layoutMore (x, top); else layoutColours (x, top);
+    ruleY = top + 370.0f; hexArea = {}; if (page == more) layoutMore (x, top); else layoutColours (x, top);
     die.setVisible (page != more); if (hot >= (int) spots.size()) hot = -1;
 }
 void SettingsPanel::layoutColours (float x, float top)
@@ -88,16 +90,17 @@ void SettingsPanel::layoutColours (float x, float top)
     const int n = page == bands ? 10 : LookColours::numRoles; constexpr float gap = 9.0f; const float w = (inner - gap * (float) (n - 1)) / (float) n;
     for (int i = 0; i < n; ++i)
     {
-        const R r (x + (w + gap) * (float) i, top + 82.0f, w, 112.0f); spots.push_back ({ "colour:" + S (i), r.withBottom (r.getBottom() + 28.0f), [this, i] { chooseColour (i); }, page == bands ? "Band " + S (i + 1) + "'s colour" : S() }); blocks.push_back ({ r, (int) spots.size() - 1 });
+        // The first three, which Triad opens with, large; the seven one can add small under them.
+        const float wide = inner / (i < 3 ? 3.0f : 7.0f); const R r = page == bands ? R (x + wide * (float) (i < 3 ? i : i - 3), top + (i < 3 ? 74.0f : 199.0f), wide, i < 3 ? 97.0f : 30.0f) : R (x + (w + gap) * (float) i, top + 82.0f, w, 138.0f); spots.push_back ({ "colour:" + S (i), r.withBottom (r.getBottom() + 28.0f), [this, i] { chooseColour (i); }, page == bands ? "Band " + S (i + 1) + "'s colour" : S() }); blocks.push_back ({ r, (int) spots.size() - 1 });
     }
-    const float y = top + 268.0f; const auto c = chosenColour(); juce::ColourGradient wheel; for (int k = 0; k <= 12; ++k) wheel.addColour (k / 12.0, juce::Colour::fromHSV ((float) (k % 12) / 12.0f, 0.7f, 0.9f, 1.0f));
+    const float y = top + 298.0f; const auto c = chosenColour(); juce::ColourGradient wheel; for (int k = 0; k <= 12; ++k) wheel.addColour (k / 12.0, juce::Colour::fromHSV ((float) (k % 12) / 12.0f, 0.7f, 0.9f, 1.0f));
     const auto now = [this] { return juce::Colour::fromHSV (juce::jlimit (0.0f, 0.999f, hue), strength, bright, 1.0f); };
     bars.push_back ({ { x, y, barWidth, 0.0f }, wheel, hue, [this, now] (double v, bool f) { hue = (float) v; setColour (now(), f); }, "Colour" });
     bars.push_back ({ { x + column, y, barWidth, 0.0f }, juce::ColourGradient (juce::Colour::fromHSV (hue, 0.0f, bright, 1.0f), 0, 0, juce::Colour::fromHSV (hue, 1.0f, bright, 1.0f), 1, 0, false), strength, [this, now] (double v, bool f) { strength = (float) v; setColour (now(), f); }, "Strength" });
     bars.push_back ({ { x + column * 2.0f, y, barWidth, 0.0f }, juce::ColourGradient (juce::Colours::black, 0, 0, juce::Colour::fromHSV (hue, strength, 1.0f, 1.0f), 1, 0, false), bright, [this, now] (double v, bool f) { bright = (float) v; setColour (now(), f); }, "Brightness" });
     { const auto t = "#" + c.toDisplayString (false); const float ww = widthOf (t, 12.5f); hexArea = { x + inner - ww - 6.0f, y - 32.0f, ww + 10.0f, 22.0f }; spots.push_back ({ "hex", hexArea, [this] { typeHex(); }, "Type a colour" }); words.push_back ({ t, hexArea.withTrimmedRight (4.0f), 12.5f, 1, (int) spots.size() - 1, true }); }
     // the presets, then what makes new ones
-    const float py = top + 300.0f; float end = x + inner; const char* const names[] { "Save as preset", "Make legible", "Randomize" }; const char* const ids[] { "save", "legible", "random" }; const char* const tips[] { "Keep these colours", "Easier to read", "New colours by chance" };
+    const float py = top + 329.0f; float end = x + inner; const char* const names[] { "Save as preset", "Make legible", "Randomize" }; const char* const ids[] { "save", "legible", "random" }; const char* const tips[] { "Keep these colours", "Easier to read", "New colours by chance" };
     const std::function<void()> does[] { [this] { typeName(); },
                                          [this] { use (legibleLook (currentLook(), page == bands), true); chooseColour (getChosen()); }, [this] { die.play(); use (randomLook (currentLook(), page == bands, juce::Random::getSystemRandom()), true); chooseColour (getChosen()); } };
     for (int k = 0; k < 3; ++k) { const float ww = widthOf (names[k], 14.0f); spots.push_back ({ ids[k], { end - ww - 7.0f, py, ww + 14.0f, 28.0f }, does[k], tips[k] }); words.push_back ({ names[k], { end - ww - 4.0f, py, ww + 4.0f, 28.0f }, 14.0f, 3, (int) spots.size() - 1, true }); end -= ww + 24.0f; }
@@ -110,11 +113,11 @@ void SettingsPanel::layoutColours (float x, float top)
         spots.push_back ({ "presets", r, [this, rest, r, cur] { juce::PopupMenu m; for (int i = 0; i < rest.size(); ++i) m.addItem (i + 1, rest[i], true, rest[i] == cur); juce::Component::SafePointer<SettingsPanel> safe (this); m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (localAreaToGlobal (r.toNearestInt())), [safe, rest] (int k) { if (safe != nullptr && k > 0) { safe->use (lookPreset (rest[k - 1]), true); safe->chooseColour (safe->getChosen()); } }); }, "The other presets" });
         words.push_back ({ "More", { at, py, ww + 4.0f, 28.0f }, 14.0f, rest.contains (cur) ? 2 : 1, (int) spots.size() - 1, false });
     }
-    layoutOptions (x, top + 374.0f);
+    layoutOptions (x, top + optionsAt);
 }
 void SettingsPanel::layoutOptions (float x, float y)
 {
-    auto& s = *settings; const float c2 = x + column, c3 = x + column * 2.0f, dy = 58.0f;
+    auto& s = *settings; const float c2 = x + column, c3 = x + column * 2.0f, dy = rowStep;
     const auto name = [&] (const S& t, float X, float Y) { words.push_back ({ t, { X, Y - 12.0f, 260.0f, 24.0f }, 12.0f, 0, -1, false }); };
     const auto choice = [&] (const S& id, float X, float Y, const S& title, const juce::StringArray& t, int on, std::function<void (int)> f, const juce::StringArray& tips = {})
     { name (title, X, Y); for (int i = 0; i < t.size(); ++i) { const float ww = widthOf (t[i], 14.0f); spots.push_back ({ id + ":" + S (i), { X - 7.0f, Y + 7.0f, ww + 14.0f, 28.0f }, [this, f, i] { f (i); if (window.changed) window.changed(); layout(); repaint(); }, tips[i] }); words.push_back ({ t[i], { X, Y + 7.0f, ww + 4.0f, 28.0f }, 14.0f, i == on ? 2 : 1, (int) spots.size() - 1, false }); X += ww + 18.0f; } };
@@ -167,9 +170,9 @@ void SettingsPanel::layoutOptions (float x, float y)
 }
 void SettingsPanel::layoutMore (float x, float top)
 {
-    auto& s = *settings; const float y = top + 374.0f, dy = 58.0f, c2 = x + column, c3 = x + column * 2.0f;
-    for (int i = 0; i < 2; ++i) { const R r (x + 420.0f * (float) i, top + 82.0f, 400.0f, 148.0f); spots.push_back ({ i == 0 ? "tall" : "short", r.withBottom (r.getBottom() + 28.0f), [this, i] { settings->setTallSound (i == 0); apply (*settings); if (window.changed) window.changed(); layout(); repaint(); }, i == 0 ? "Tall, detailed peaks" : "As in the splitter" }); blocks.push_back ({ r, (int) spots.size() - 1 }); }
-    const juce::ColourGradient quiet (ink (0.15f), 0, 0, stitch::accent(), 1, 0, false); const float by = top + 306.0f;
+    auto& s = *settings; const float y = top + optionsAt, dy = rowStep, c2 = x + column, c3 = x + column * 2.0f;
+    for (int i = 0; i < 2; ++i) { const R r (x + 420.0f * (float) i, top + 82.0f, 400.0f, 176.0f); spots.push_back ({ i == 0 ? "tall" : "short", r.withBottom (r.getBottom() + 28.0f), [this, i] { settings->setTallSound (i == 0); apply (*settings); if (window.changed) window.changed(); layout(); repaint(); }, i == 0 ? "Tall, detailed peaks" : "As in the splitter" }); blocks.push_back ({ r, (int) spots.size() - 1 }); }
+    const juce::ColourGradient quiet (ink (0.15f), 0, 0, stitch::accent(), 1, 0, false); const float by = top + 335.0f;
     bars.push_back ({ { x, by, barWidth, 0.0f }, quiet, s.getGridStrength(), [this] (double v, bool) { settings->setGridStrength ((float) v); apply (*settings); if (window.changed) window.changed(); }, "Grid lines" });
     bars.push_back ({ { x + column, by, barWidth, 0.0f }, quiet, s.getSoundStrength(), [this] (double v, bool) { settings->setSoundStrength ((float) v); apply (*settings); if (window.changed) window.changed(); }, "Sound behind the grid" });
     bars.push_back ({ { x + column * 2.0f, by, barWidth, 0.0f }, quiet, s.getSoundFall(), [this] (double v, bool) { settings->setSoundFall ((float) v); apply (*settings); }, "How fast it falls" });
@@ -199,14 +202,20 @@ void SettingsPanel::layoutMore (float x, float top)
 // ---- painting ------------------------------------------------------------------------------------------------------------------------------
 void SettingsPanel::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colours::black.withAlpha (0.74f)); const auto f = frame(); g.setColour (juce::Colours::black); g.fillRoundedRectangle (f, 18.0f); const double t = clock(); const auto accent_ = lit();
+    g.fillAll (juce::Colours::black.withAlpha (0.74f)); const auto f = frame(); g.setColour (juce::Colours::black); g.fillRoundedRectangle (f, 18.0f); const double t = clock(); const auto accent_ = lit(); const float top_ = f.getY();
     if (g.getClipBounds().toFloat().getY() < ruleY)
         for (size_t i = 0; i < blocks.size(); ++i)
         {
             const auto [r, at] = blocks[i]; const float over = hot == at ? 1.0f : 0.0f; const int k = (int) i;
             if (page == more) { const bool on = (k == 0) == settings->getTallSound(); drawLooks (g, r, t, k == 0, on ? 1.0f : 0.5f + 0.35f * over); g.setColour (on ? accent_ : ink (0.5f + 0.45f * over)); g.setFont (stitch::body (14.0f, true)); g.drawText (k == 0 ? "Tall" : "Short", R (r.getX(), r.getBottom() + 4.0f, r.getWidth(), 26.0f), juce::Justification::centred, false); continue; }
-            const bool on = k == getChosen(); { juce::Graphics::ScopedSaveState keep (g); juce::Path round; round.addRoundedRectangle (r, 12.0f); g.reduceClipRegion (round); if (page == bands) paintBand (g, r, k, on, over, t); else paintRole (g, r, k, on, over, t); }
-            g.setColour (page == bands && on ? bandColour (k).brighter (0.25f) : ink (on ? 0.95f : 0.5f + 0.45f * over)); g.setFont (stitch::body (page == bands ? 14.0f : 12.5f, true)); g.drawText (page == bands ? S (k + 1) : LookColours::roleName (k), R (r.getX() - 4.0f, r.getBottom() + 4.0f, r.getWidth() + 8.0f, 26.0f), juce::Justification::centred, false);
+            const bool on = k == getChosen();
+            if (page == bands)
+            {
+                if (k == 0) paintBands (g, t);
+                const bool large = k < 3; g.setColour (on ? bandColour (k).brighter (0.25f) : ink (large ? 0.88f : 0.5f + 0.45f * over)); g.setFont (large ? stitch::light (19.0f) : stitch::body (13.0f, true)); g.drawText (S (k + 1), R (large ? r.getX() + 33.3f * (float) (1 - k) : r.getX(), top_ + (large ? largeFoot + 3.0f : smallFoot + 1.0f), r.getWidth(), 24.0f), juce::Justification::centred, false); continue;
+            }
+            { juce::Graphics::ScopedSaveState keep (g); juce::Path round; round.addRoundedRectangle (r, 12.0f); g.reduceClipRegion (round); paintRole (g, r, k, on, over, t); }
+            g.setColour (ink (on ? 0.95f : 0.5f + 0.45f * over)); g.setFont (stitch::body (12.5f, true)); g.drawText (LookColours::roleName (k), R (r.getX() - 4.0f, r.getBottom() + 4.0f, r.getWidth() + 8.0f, 26.0f), juce::Justification::centred, false);
         }
     for (int i = 0; i < (int) bars.size(); ++i)
     {
@@ -222,18 +231,16 @@ void SettingsPanel::paint (juce::Graphics& g)
     }
     for (const auto& a : arrows) { const auto c = a.area.getCentre(); const float d = (float) a.way * 2.6f; juce::Path p; p.startNewSubPath (c.x - d, c.y - 5.0f); p.lineTo (c.x + d, c.y); p.lineTo (c.x - d, c.y + 5.0f); g.setColour (ink (hot == a.spot ? 0.95f : 0.55f)); g.strokePath (p, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); }
 }
-// Ten windows onto one sound, from the lowest band to the highest.
-void SettingsPanel::paintBand (juce::Graphics& g, R r, int i, bool on, float over, double t) const
+// The first three large, side by side as they are in the window, the seven others small under them; each breathes on its own.
+void SettingsPanel::paintBands (juce::Graphics& g, double t) const
 {
-    const auto c = bandColour (i); g.setColour (stitch::display()); g.fillRect (r); if (on) { g.setColour (c.withAlpha (0.11f)); g.fillRect (r); }
-    const float base = r.getBottom() - 10.0f, high = r.getHeight() - 26.0f, a = on ? 1.0f : 0.72f + 0.23f * over; juce::Path hill, fill, line; constexpr int n = 90; hill.startNewSubPath (r.getX(), base); fill.startNewSubPath (r.getX(), base);
-    for (int k = 0; k <= n; ++k)
+    const auto f = frame(); const float x = f.getCentreX() - inner * 0.5f, top = f.getY(); std::vector<triad::signs::Mound> large, small;
+    for (int i = 0; i < 10; ++i)
     {
-        const float q = (float) k / n, u = 0.08f + 0.86f * ((float) i + q) / 10.0f, s = 1.0f / ((1.0f + std::exp (-(q - 0.13f) * 24.0f)) * (1.0f + std::exp ((q - 0.87f) * 24.0f))), x = r.getX() + q * r.getWidth(); hill.lineTo (x, base - high * juce::jlimit (0.0f, 1.0f, 1.0f + std::log10 (s + 1.0e-5f) * 20.0f / 42.0f));
-        const P z (x, base - high * 0.9f * juce::jlimit (0.0f, 1.0f, sound (u, t) * 1.25f + 0.05f) * std::sqrt (s)); fill.lineTo (z); if (k) line.lineTo (z); else line.startNewSubPath (z);
+        const bool main = i < 3, on = i == band; const float over = hot >= 0 && spots[(size_t) hot].id == "colour:" + S (i) ? 1.0f : 0.0f, high = main ? largeHigh : smallHigh; auto& to = main ? large : small;
+        const float light = on ? 0.95f : main ? 0.62f + 0.18f * over : 0.46f + 0.24f * over; to.push_back ({ main ? x + 50.0f + 720.0f * ((float) i + 0.5f) / 3.0f : x + inner * ((float) i - 2.5f) / 7.0f, main ? 215.0f : 100.0f, high * (0.80f + 0.16f * (float) std::sin (t * 2.6 - i * 1.1)), bandColour (i), light, light * 0.09f, on ? 0.95f : 0.0f });
     }
-    hill.lineTo (r.getRight(), base); fill.lineTo (r.getRight(), base); fill.closeSubPath(); g.setColour (c.withAlpha (0.10f * a)); g.fillPath (hill); g.setColour (c.withAlpha (0.35f * a)); g.strokePath (hill, juce::PathStrokeType (1.0f));
-    g.setGradientFill (juce::ColourGradient (c.withAlpha (0.55f * a), 0, base - high, c.withAlpha (0.12f * a), 0, base, false)); g.fillPath (fill); g.setColour ((on ? c.brighter (0.3f) : c).withAlpha (a)); g.strokePath (line, juce::PathStrokeType (1.3f));
+    triad::signs::drawMounds (g, R::leftTopRightBottom (f.getX() + 4.0f, top + largeFoot - largeHigh - 2.0f, f.getRight() - 4.0f, top + largeFoot), large); triad::signs::drawMounds (g, R::leftTopRightBottom (f.getX() + 4.0f, top + smallFoot - smallHigh - 2.0f, f.getRight() - 4.0f, top + smallFoot), small);
 }
 void SettingsPanel::paintRole (juce::Graphics& g, R r, int i, bool on, float over, double) const
 {
@@ -304,6 +311,6 @@ void SettingsPanel::typeHex()
 void SettingsPanel::timerCallback()
 {
     if (! isShowing()) return;
-    const auto f = frame(); if (held < 0) repaint (f.withBottom (f.getY() + (page == more ? 262.0f : 226.0f)).withTrimmedTop (74.0f).getSmallestIntegerContainer());
+    const auto f = frame(); if (held < 0) repaint (f.withBottom (f.getY() + (page == more ? 292.0f : 262.0f)).withTrimmedTop (70.0f).getSmallestIntegerContainer());
     if (page == more && window.progress && ++progressAt > 15.0) { progressAt = 0.0; if (const auto p = window.progress(); p != shownProgress) { shownProgress = p; layout(); repaint(); } }
 }

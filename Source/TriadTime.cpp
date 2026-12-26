@@ -4,6 +4,7 @@
 #include "Theme.h"
 #include "TriadIdentity.h"
 #include "SettingsPanel.h"
+#include "TriadSigns.h"
 #include "ViewPanel.h"
 #if ! TRIAD_TIME_PLUGIN
  #include "Stitch/StitchFx.h"
@@ -824,6 +825,7 @@ public:
         shapes.setOneRow (true, 110);
         gearButton.onClick = [this] { settingsPanel.open(); };
         addAndMakeVisible (gearButton);
+        addAndMakeVisible (mark);
         SettingsPanel::apply (*settings);
         startGrid = settings->getTimeStart();
         settingsPanel.window.changed = [this] { settingsChanged(); };
@@ -871,13 +873,7 @@ public:
         auto header = getLocalBounds().removeFromTop (headerHeight).reduced (16, 0);
         if (triad::stitch::enabled())
         {
-            // Sound Stitch's look: the name in light type, "by Thomas Ross" quiet, no tips (the hints say them).
-            g.setColour (triad::stitch::quiet (0.95f));
-            g.setFont (stitch::light (25.0f));
-            g.drawText ("Triad Time", header.removeFromLeft (128), juce::Justification::centredLeft, false);
-            g.setColour (triad::stitch::quiet (0.42f));
-            g.setFont (stitch::body (12.0f));
-            g.drawText ("by Thomas Ross", header.removeFromLeft (110).translated (0, 2), juce::Justification::centredLeft, false);
+            // Sound Stitch's look: the name is the mark's (0.26.0), no tips (the hints say them).
             const auto& left = processor.isVolumeFirst() ? volumeTab : timeTab;
             const float x = (float) left.getRight() + 3.0f, y = (float) left.getBounds().getCentreY();
             juce::Path arrow;
@@ -975,7 +971,7 @@ private:
         gearButton.setBounds (header.removeFromRight (32).withSizeKeepingCentre (32, 30));
         settingsPanel.setBounds (getLocalBounds());
         const bool words = triad::stitch::enabled();   // Sound Stitch's look: the tabs are words
-        header.removeFromLeft (words ? 262 : 290);   // TRIAD TIME by Thomas Ross
+        mark.setBounds (header.removeFromLeft (words ? 284 : 290).withTrimmedRight (10).translated (-4, 0));   // Triad Time by Thomas Ross
         auto tabs = header.withSizeKeepingCentre (header.getWidth(), 36);
         // In the order the sound goes through them, left first.
         auto& first = processor.isVolumeFirst() ? volumeTab : timeTab;
@@ -1123,6 +1119,7 @@ private:
     juce::SharedResourcePointer<triad::ui::FramePacer> pacer;
     juce::VBlankAttachment frames { this, [this] (double t) { frame (t); } };
     SettingsPanel settingsPanel { true };
+    triad::signs::HeaderMark mark { "Triad Time", "by Thomas Ross" };   // (164)
     TriadSettings::TimeStart startGrid;
     triad::ui::ThemeWatcher themeWatcher { [this] { themeChanged(); } };   // last: the window is built when it first calls
 };

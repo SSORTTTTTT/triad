@@ -2,6 +2,7 @@
 #include "CrossoverDisplay.h"
 #include "BandStrip.h"
 #include "SettingsPanel.h"
+#include "TriadSigns.h"
 #include "LfoPage.h"
 #include "MatrixPage.h"
 #include "PluginCatalog.h"
@@ -102,6 +103,8 @@ public:
     void undo();
     void redo();
     juce::Button& getUndoButton() noexcept { return undoButton; }
+    triad::signs::HeaderMark& getMark() noexcept { return mark; }
+    triad::signs::PageTab& getTabButton (int i) noexcept { return *tabButtons[(size_t) juce::jlimit (0, 2, i)]; }
     juce::Button& getRedoButton() noexcept { return redoButton; }
     juce::Component& getPresetBar() noexcept { return *presetBar; }
     juce::Component& getPresetMenu() noexcept { return *presetMenu; }
@@ -129,12 +132,6 @@ private:
         void paint (juce::Graphics& g) override { owner.paintContent (g); }
     private:
         TriadEditor& owner;
-    };
-    class TabButton final : public juce::Button
-    {
-    public:
-        explicit TabButton (const juce::String& name) : Button (name) { setRadioGroupId (1001); }
-        void paintButton (juce::Graphics&, bool over, bool down) override;
     };
     class PresetButton final : public juce::Button
     {
@@ -165,8 +162,9 @@ private:
     juce::SharedResourcePointer<PluginCatalog> catalog;
     juce::SharedResourcePointer<TriadSettings> settings;
     Content content { *this };
-    TabButton bandsTab { "BANDS" }, lfoTab { "LFO" }, matrixTab { "MATRIX" };
-    std::array<TabButton*, 3> tabButtons { &bandsTab, &lfoTab, &matrixTab };
+    triad::signs::HeaderMark mark { "Triad", juce::String (TRIAD_PRODUCT_NAME).fromLastOccurrenceOf (" ", false, false).toLowerCase() };   // (164)
+    triad::signs::PageTab bandsTab { 0, "Bands" }, lfoTab { 1, "LFO" }, matrixTab { 2, "Matrix" };
+    std::array<triad::signs::PageTab*, 3> tabButtons { &bandsTab, &lfoTab, &matrixTab };
     PresetButton presetButton;   // (not shown: Sound Stitch's preset bar instead)
     std::unique_ptr<juce::Component> presetBar, presetMenu;   // his picks 372 (Prev, Next) and 300 (folders beside the presets)
     std::unique_ptr<stitch::Hints> hints;                     // 304: only the word

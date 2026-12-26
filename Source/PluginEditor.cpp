@@ -128,15 +128,6 @@ void NamePrompt::lookAndFeelChanged()
 }
 
 // ---- Header buttons ---------------------------------------------------------------------------------
-void TriadEditor::TabButton::paintButton (juce::Graphics& g, bool over, bool)
-{
-    const bool on = getToggleState();
-    // Sound Stitch's look: the word alone; quiet, white under the mouse, in the accent colour when chosen.
-    g.setColour (on ? stitch::accent() : over ? triad::stitch::quiet (0.95f) : triad::stitch::quiet (0.55f));
-    g.setFont (stitch::body (15.0f, on));
-    const auto word = getName() == "LFO" ? getName() : getName().substring (0, 1) + getName().substring (1).toLowerCase();   // Bands, LFO, Matrix
-    g.drawText (word, getLocalBounds(), juce::Justification::centred, false);
-}
 void TriadEditor::PresetButton::paintButton (juce::Graphics& g, bool over, bool)
 {
     auto r = getLocalBounds().toFloat();
@@ -171,6 +162,7 @@ TriadEditor::TriadEditor (TriadProcessor& p)
         tabButtons[(size_t) i]->onClick = [this, i] { setTab ((Tab) i); };
         content.addAndMakeVisible (*tabButtons[(size_t) i]);
     }
+    content.addAndMakeVisible (mark);
     stitch::setHint (*tabButtons[0], "Split it, add effects");
     stitch::setHint (*tabButtons[1], "Draw how knobs move");
     stitch::setHint (*tabButtons[2], "Which LFO moves what");
@@ -275,23 +267,13 @@ void TriadEditor::resized()
 }
 void TriadEditor::paintContent (juce::Graphics& g)
 {
-    // Sound Stitch's look: the page, the name in light type and the version small beside it. Nothing else.
-    g.fillAll (stitch::page());
-    {
-        const auto name = juce::String ("Triad");
-        g.setColour (triad::stitch::quiet (0.95f));
-        g.setFont (stitch::light (24.0f));
-        g.drawText (name, margin, 12, 90, 30, juce::Justification::centredLeft, false);
-        const float w = juce::GlyphArrangement::getStringWidth (stitch::light (24.0f), name);
-        g.setColour (triad::stitch::quiet (0.40f));
-        g.setFont (stitch::body (10.0f));
-        g.drawText (juce::String (TRIAD_PRODUCT_NAME).fromLastOccurrenceOf (" ", false, false).toLowerCase(), juce::roundToInt ((float) margin + w + 7.0f), 20, 40, 18, juce::Justification::centredLeft, false);
-    }
+    g.fillAll (stitch::page());   // (the mark, the name and the version are the HeaderMark's)
 }
 void TriadEditor::layoutContent()
 {
-    int x = 150;
-    for (auto* t : tabButtons) { t->setBounds (x, 12, 70, 30); x += 74; }
+    mark.setBounds (margin - 6, 5, mark.width(), 44);
+    int x = 172;
+    for (auto* t : tabButtons) { t->setBounds (x, 11, t->width(), 32); x += t->width() + 10; }
     presetBar->setBounds (logicalWidth / 2 + 54, 3, 288, 50);   // as wide as in Sound Stitch
     presetButton.setBounds (presetBar->getBounds());
     gearButton.setBounds (logicalWidth - margin - 26, 14, 26, 26);
@@ -470,6 +452,11 @@ void TriadEditor::animate (double frameTime)
     if (! pacer->due (lastFrame, frameTime)) return;
     const FramePacer::Timed timed (*pacer);
     const auto meters = processor.takeMeters();
+    {
+        // The mark's three mounds: the lows, the middle and the highs (three bands: each its own).
+        std::array<float, 3> peaks {}; const int n = juce::jmax (1, processor.getBandCount()); for (int b = 0; b < n; ++b) { auto& p = peaks[(size_t) juce::jlimit (0, 2, n == 1 ? 1 : juce::roundToInt (2.0f * (float) b / (float) (n - 1)))]; p = juce::jmax (p, meters.bands[(size_t) b]); }
+        mark.hear (peaks);
+    }
     pacer->setAudioLoad (meters.cpu);
     frequencyDisplay.setMeters (meters.input, meters.output, meters.cpu, dt);
     if (tab == Tab::bands)

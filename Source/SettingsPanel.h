@@ -36,7 +36,7 @@ public:
     void setBar (int bar, double value, bool finished);          // the sliders: 0..1
     juce::TextEditor* getTypingBox() const { return typing.box(); }
     std::function<double()> clockForFilms;
-    static constexpr float boxWidth = 920.0f, boxHeight = 626.0f;
+    static constexpr float boxWidth = 920.0f, boxHeight = 632.0f;
 
     void paint (juce::Graphics&) override;
     void resized() override { layout(); }
@@ -62,7 +62,7 @@ private:
     void setColour (juce::Colour, bool finished);
     void use (const triad::ui::LookColours&, bool finished);
     void typeHex(), typeName();
-    void paintBand (juce::Graphics&, juce::Rectangle<float>, int, bool on, float over, double t) const;
+    void paintBands (juce::Graphics&, double t) const;           // mountains, their light adding up where they cross (his pick 103)
     void paintRole (juce::Graphics&, juce::Rectangle<float>, int, bool on, float over, double t) const;
     juce::SharedResourcePointer<TriadSettings> settings;
     const bool forTime;

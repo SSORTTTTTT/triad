@@ -130,6 +130,7 @@ std::unique_ptr<juce::Button> makeSignButton (SignButton which, const juce::Stri
     auto b = std::make_unique<FlatButton> (hint); b->icon = which == SignButton::gear ? FlatButton::gear : which == SignButton::save ? FlatButton::floppy : FlatButton::load; b->bare = true;
     b->setMouseCursor (juce::MouseCursor::PointingHandCursor); stitch::setHint (*b, hint, {}); return b;
 }
+void drawFigure (juce::Graphics& g, juce::Rectangle<float> r, float thick) { init(); nightui::drawFigure (g, r, thick); }
 // ---- Signs over what is selected ----
 namespace { const char* const editNames[] { "Cut", "Copy", "Paste", "Duplicate", "Delete", "Fade in", "Fade out" }; constexpr int editSign[] { 0, 1, 2, 3, 4, 6, 7 }; constexpr float editSize = 11.8f, editPicture = 22.0f; }
 EditSigns::EditSigns() : lights (std::make_unique<LitWords> (*this, count)) { init(); setPaintingIsUnclipped (true); lights->area = [this] { return rows.getSmallestIntegerContainer().expanded (12, 8).getIntersection (getLocalBounds()); }; setVisible (false); }
