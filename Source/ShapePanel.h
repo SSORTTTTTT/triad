@@ -423,7 +423,7 @@ private:
     // Hard, Mix and Soft: the faders drive there, as a mixing desk's motorised ones; a hand on one stops its motor.
     std::array<triad::stitch::ValueSlider*, 3> faders() { return { &angularSlider, &softSlider, &chaosSlider }; }
     std::array<triad::stitch::Motor, 3> motors;
-    void drive();
+    void drive(), letGo (juce::Slider&);
     juce::VBlankAttachment frames { this, [this] (double) { drive(); } };
     juce::TextButton hardStyleButton { "HARD" }, mixStyleButton { "MIX" }, softStyleButton { "SOFT" };
     std::vector<triad::mod::Source> sources { triad::mod::Source::infiltrator };

@@ -2340,10 +2340,10 @@ GeneratorPanel::GeneratorPanel()
         s.slider->setColour (juce::Slider::trackColourId, s.colour);
         stitch::setHint (*s.slider, s.tip);
         s.slider->typeArea = [this, slider = s.slider] { return juce::Rectangle<int> (getWidth() - 62, slider->getBounds().getCentreY() - 11, 62, 22); };   // over its value
-        s.slider->onDragStart = [this, slider = s.slider] { for (size_t i = 0; i < 3; ++i) if (faders()[i] == slider) { motors[i].stop(); triad::stitch::drawAt (*slider, -1.0); } };
+        s.slider->onDragStart = [this, slider = s.slider] { letGo (*slider); };
         s.slider->onValueChange = [this, slider = s.slider]
         {
-            slider->onDragStart(); repaint();
+            letGo (*slider); repaint();
             if (! slider->isMouseButtonDown()) saveStyle();
         };
         s.slider->onDragEnd = [this] { saveStyle(); };
@@ -2509,6 +2509,7 @@ void GeneratorPanel::setStyle (float angular, float soft, float chaos)
     saveStyle();
     repaint();
 }
+void GeneratorPanel::letGo (juce::Slider& s) { for (size_t i = 0; i < 3; ++i) if (faders()[i] == &s) { motors[i].stop(); triad::stitch::drawAt (s, -1.0); } }
 void GeneratorPanel::drive()
 {
     for (size_t i = 0; i < 3; ++i)
