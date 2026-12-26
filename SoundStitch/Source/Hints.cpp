@@ -2,7 +2,8 @@
 
 namespace ss::ui
 {
-static const juce::Identifier hintWord ("ssHint"), hintKeys ("ssHintKeys");
+static const juce::Identifier hintWord ("ssHint"), hintKeys ("ssHintKeys"), menuShade ("ssMenuShade");
+void onMenu (juce::Component& c) { c.getProperties().set (menuShade, true); }
 void setHint (juce::Component& c, const juce::String& w, const juce::String& k) { c.getProperties().set (hintWord, w); c.getProperties().set (hintKeys, k); }
 juce::String inFewWords (const juce::String& t)
 {
@@ -48,23 +49,23 @@ void Hints::look (juce::Component* under, double dt)
 {
     auto* top = getParentComponent(); juce::Component* c = under; juce::String w; while (c != nullptr && c != top && dynamic_cast<juce::TextEditor*> (c) == nullptr && (w = wordOf (*c)).isEmpty()) c = c->getParentComponent();
     if (c == nullptr || c == top || top == nullptr || ! top->isParentOf (c) || w.isEmpty()) { c = nullptr; w.clear(); }
-    if (done != nullptr && done.getComponent() != c) done = nullptr;   // (over something large it is said once, not again and again)
+    if (done != nullptr && (done.getComponent() != c || doneWord != w)) done = nullptr;   // (over something large it is said once, not again and again)
     if (c != at.getComponent() || w != next || (large && on > 0.0f && mouse.getDistanceFrom (from) > 26)) { if (on > 0.0f) leaving = true; else { at = c; next = w; rest = 0; leaving = false; from = mouse; } }
     if (c == nullptr || c == done.getComponent()) { if (on <= 0.0f) { at = c; next = w; rest = 0; return; } if (c == nullptr) leaving = true; }
     const float before = on;
-    if (leaving) { on = juce::jmax (0.0f, on - (float) dt / 0.12f); if (on <= 0.0f) { leaving = false; if (large && c == at.getComponent()) done = c; at = c; next = w; rest = 0; from = mouse; } }
+    if (leaving) { on = juce::jmax (0.0f, on - (float) dt / 0.12f); if (on <= 0.0f) { leaving = false; if (large && c == at.getComponent() && w == next) { done = c; doneWord = w; } at = c; next = w; rest = 0; from = mouse; } }
     else if (at != nullptr)
     {
         const auto r = getLocalArea (at, at->getLocalBounds()); large = r.getWidth() > 300 || r.getHeight() > 96; if (mouse.getDistanceFrom (from) > 4 && on <= 0.0f) { from = mouse; if (large) rest = 0; } rest += dt;
-        if (rest > (large ? 0.9 : 0.35)) { if (on <= 0.0f) { word = next; keys = at->getProperties()[hintKeys].toString(); area = large ? juce::Rectangle<int> (24, 26).withCentre (mouse.translated (6, 6)) : r; } on = juce::jmin (1.0f, on + (float) dt / 0.16f); }
+        if (rest > (large ? 0.9 : 0.35)) { if (on <= 0.0f) { word = next; behind = page(); for (juce::Component* p = at; p != nullptr && p != top; p = p->getParentComponent()) if (p->getProperties()[menuShade]) behind = menuBack(); keys = at->getProperties()[hintKeys].toString(); area = large ? juce::Rectangle<int> (24, 26).withCentre (mouse.translated (6, 6)) : r; } on = juce::jmin (1.0f, on + (float) dt / 0.16f); }
     }
     if (on != before) repaint (area.expanded (200, 50));
 }
 void Hints::paint (juce::Graphics& g)
 {
     if (on <= 0.0f || word.isEmpty()) return; const auto f = body (14.0f, true), k = body (12.5f); const float q = on * on * (3.0f - 2.0f * on), w = juce::GlyphArrangement::getStringWidth (f, word), kw = keys.isEmpty() ? 0.0f : juce::GlyphArrangement::getStringWidth (k, keys) + 12.0f;
-    const float x = juce::jlimit (14.0f, juce::jmax (14.0f, (float) getWidth() - 18.0f - w - kw), (float) area.getCentreX() - (w + kw) * 0.5f); float y = (float) area.getBottom() + 9.0f; const bool above = y > (float) getHeight() - 30.0f; if (above) y = (float) area.getY() - 31.0f; y += (above ? -6.0f : 6.0f) * (1.0f - q);
-    const auto box = juce::Rectangle<float> (x - 10.0f, y - 3.0f, w + kw + 20.0f, 28.0f); g.setColour (page().withAlpha (q)); g.fillRoundedRectangle (box, 8.0f);   // the same black as round it: on the page nobody sees it, on a waveform it keeps the word readable
+    const float x = juce::jlimit (14.0f, juce::jmax (14.0f, (float) getWidth() - 18.0f - w - kw), (float) area.getCentreX() - (w + kw) * 0.5f); float y = (float) area.getBottom() + (large ? 4.0f : 9.0f); const bool above = y > (float) getHeight() - 30.0f; if (above) y = (float) area.getY() - 31.0f; y += (above ? -6.0f : 6.0f) * (1.0f - q);
+    const auto box = juce::Rectangle<float> (x - 10.0f, y - 3.0f, w + kw + 20.0f, 26.0f); g.setColour (behind.withAlpha (q)); g.fillRoundedRectangle (box, 8.0f);   // the same black as round it: on the page nobody sees it, on a waveform it keeps the word readable
     g.setColour (paper().withAlpha (0.92f * q)); g.setFont (f); g.drawText (word, juce::Rectangle<float> (x, y, w + 4.0f, 22.0f), juce::Justification::centredLeft, false); if (keys.isNotEmpty()) { g.setColour (paper().withAlpha (0.45f * q)); g.setFont (k); g.drawText (keys, juce::Rectangle<float> (x + w + 12.0f, y, kw, 22.0f), juce::Justification::centredLeft, false); }
 }
 }

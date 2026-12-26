@@ -21,6 +21,7 @@ int newSounds() { return prefs().getBoolValue ("tuneNew", true) ? 0 : prefs().ge
 
 SettingsOverlay::SettingsOverlay (Context& c, std::function<void (float)> s) : ctx (c), setScale (std::move (s))
 {
+    onMenu (*this);
     done.setVisible (false); soundsBefore = soundColours(); nightBefore = nightColours(); presetBefore = currentColourPreset();
     signature.setFont (body (15.0f, true)); signature.setText (prefs().getValue ("signature"), false); signature.setTextToShowWhenEmpty ("Type it", paper().withAlpha (0.35f)); signature.setIndents (0, 3); signature.setBorder ({});
     for (auto id : { juce::TextEditor::backgroundColourId, juce::TextEditor::outlineColourId, juce::TextEditor::focusedOutlineColourId, juce::TextEditor::shadowColourId }) signature.setColour (id, juce::Colours::transparentBlack);
