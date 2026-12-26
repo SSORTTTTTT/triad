@@ -6,6 +6,7 @@
 #include "Triad/Theme.h"
 #include "Engine.h"
 #include "WordLight.h"
+#include "Motor.h"
 
 // Sound Stitch's look (the mockups): dark panels with a coloured stripe, condensed headings, small mono labels and
 // round arc knobs. The interface colours follow the Triad theme (Theme.h, copied from Triad as it is); Sound A, Sound B
@@ -353,9 +354,33 @@ public:
     void finishTyping (bool apply);
     juce::Rectangle<float> track() const;
     Ease hover { [this] { repaint(); } };
+    // Its motor (Motor.h, as in Triad): changed by anything but the hand on it, the value is there at once and the cap drives there, its number with it.
+    void place (double value, double from = -1.0);  // what a refresh sets (undo, a preset ...). from: where the cap was (0..1), when the range has just been changed
+    void go (double value);                         // the same, and whoever listens is told (a double-click, a typed number)
+    void firstLook();                               // it means something else now (another page): the next value is simply there
+    double drawnAt() const;                         // where the cap is, 0..1
+    double drawnValue() const;                      // what its number says
+    bool isDriving() const { return motor.wasSent() && motor.isDriving(); }
+    std::function<void()> onDrive;                  // for a number of its that is written somewhere else
+    void valueChanged() override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 private:
+    void sendFrom (double was);
+    void drive();
+    struct Watch final : public juce::ComponentMovementWatcher       // hidden and shown again, it (or its page) opens: no driving then
+    {
+        explicit Watch (Fader& f) : juce::ComponentMovementWatcher (&f), owner (f) {}
+        using juce::ComponentMovementWatcher::componentMovedOrResized; using juce::ComponentMovementWatcher::componentVisibilityChanged;
+        void componentMovedOrResized (bool, bool) override {}
+        void componentPeerChanged() override { owner.firstLook(); }
+        void componentVisibilityChanged() override { owner.firstLook(); }
+        Fader& owner;
+    };
     std::unique_ptr<juce::TextEditor> typing;
     double downValue = 0.0;
+    Motor motor; double goal = 0.0; bool seen = false, going = false;
+    Watch watch { *this };
+    juce::VBlankAttachment frames { this, [this] (double) { drive(); } };
 };
 constexpr float knobGrow = 0.18f, capGrow = 0.22f;      // under the mouse: this much larger, and only a little brighter
 struct FaderLook { float cap = 14.0f, line = 3.2f; };      // half the cap's length, how thick the light in the slot is

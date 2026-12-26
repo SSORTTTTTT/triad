@@ -117,6 +117,8 @@ rather than copying it. Only one chat at a time changes it.
 - The Stitch sign (1052, `stitchIcon`): a kick and an 808, white; they come together, a dot of light joins them, a zap; the ripple and the sparks throw red and blue over them, slowly they turn purple, that stays, then they part.
 - The header (1023, `HeaderMark`): light runs through the two beams all the time; under the mouse Thomas's figure pops up in their place, larger, as the logo of the company (`nightui::drawBeams`, `nightui::drawFigure`).
 
+- Faders with motors (27 December, copied from Triad v26: `Source/Motor.h`, change it in Triad first): anything but the hand on it changes a fader (undo, redo, a preset, Randomize, Make legible, another colour, a double-click, a typed number), the value is there at once and the cap drives there, its number with it: a sixth of a second for a little, just under half a second for all of it, over by a hair. Taken on its way it stops in the hand; sent somewhere else it turns round where it is. A page that opens: they are simply there. In code: `Fader::place()` for a refresh, `go()` for a new value from here, `firstLook()` when it means something else now. The film: `--tour <folder> <wav> win8`.
+
 ## What goes over to Triad v26 (26 December 2026, his wish: every sign and every motif the two share looks the same)
 `main` and `sound-stitch` merge without a conflict (tried on 26 Dec). No new `.cpp` file for Triad's `CMakeLists.txt`, only the header `SignPen.h`, which `Signs.cpp` and `NightIcons.cpp` include. What Triad already has since v25 and only gets better by merging: undo and redo, Prev and Next, the preset menu, the hints, typed values.
 

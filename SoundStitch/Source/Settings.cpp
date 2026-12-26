@@ -116,7 +116,22 @@ void SettingsOverlay::layout()
     name ("Double quality while rendering", c3, row (2)); choice ("double", c3, row (2, dy), { "On", "Off" }, pr.hq.load() ? 0 : 1, [this] (int k) { if (ctx.proc.hq.load() == (k == 0)) return; ctx.proc.hq = k == 0; ctx.proc.settingsChanged(); if (ctx.refresh) ctx.refresh(); }, { "Cleaner distortion and clipping, a little slower", {} });
     name ("Names", c3, row (3)); choice ("names", c3, row (3, dy), { "Sound A x Sound B", "Typed" }, prefs().getBoolValue ("autoNameAlways", false) ? 0 : 1, [this] (int k) { pref ("autoNameAlways", k == 0); if (ctx.refresh) ctx.refresh(); }, { "The export is always named after the two sounds", "You name it yourself (Auto does it once)" });
     name ("Signature", c3, row (4)); signature.setBounds (R (c3, row (4, dy) - 10, 200, 26).toNearestInt()); choice ("signature", c3 + 216.0f, row (4, dy), { "On", "Off" }, prefs().getBoolValue ("signOn", false) ? 0 : 1, [] (int k) { pref ("signOn", k == 0); }, { "Every exported name ends with your signature", {} });
-    if (hot >= (int) spots.size()) hot = -1;
+    if (hot >= (int) spots.size()) hot = -1; sendBars();
+}
+// ---- the motors of the three sliders ----
+void SettingsOverlay::sendBars()
+{
+    const bool seen = sentBefore && isShowing(); sentBefore = true;      // (when the settings open they are simply there)
+    for (size_t i = 0; i < 3; ++i)
+    {
+        const double to = hsv[i]; if (! seen || held == (int) i) { motors[i].stop(); goals[i] = to; continue; }
+        if (std::abs (to - goals[i]) < 1.0e-4) continue; const double from = motors[i].wasSent() ? motors[i].at() : goals[i]; goals[i] = to; motors[i].send (from, to);
+    }
+}
+void SettingsOverlay::drive()
+{
+    bool any = false; for (size_t i = 0; i < 3; ++i) if (motors[i].wasSent()) { any = true; if (! motors[i].isDriving()) motors[i].stop(); }
+    if (any) repaint (bars[0].getUnion (bars[2]).expanded (20.0f, 8.0f).getSmallestIntegerContainer());
 }
 void SettingsOverlay::resized() { lights.area = [this] { juce::Rectangle<int> r; for (size_t i = 0; i < spots.size(); ++i) if (! lights[(int) i].quiet()) r = r.getUnion (spots[i].r.getSmallestIntegerContainer()); return r; }; hex.reset(); layout(); }
 
@@ -152,7 +167,7 @@ void SettingsOverlay::paint (juce::Graphics& g)
     const auto now = chosenColour(); for (int k = 0; k < 3; ++k)
     {
         const auto r = bars[(size_t) k]; juce::ColourGradient gr (k == 0 ? hsvC (0, 0.75f, 0.9f) : k == 1 ? hsvC (hsv[0], 0, juce::jmax (0.35f, hsv[2])) : juce::Colours::black, r.getX(), 0, k == 0 ? hsvC (0.9999f, 0.75f, 0.9f) : k == 1 ? hsvC (hsv[0], 1, juce::jmax (0.35f, hsv[2])) : hsvC (hsv[0], hsv[1], 1), r.getRight(), 0, false); if (k == 0) for (int i = 1; i < 6; ++i) gr.addColour (i / 6.0, hsvC ((float) i / 6.0f, 0.75f, 0.9f));
-        g.setGradientFill (gr); g.fillRoundedRectangle (r.withSizeKeepingCentre (r.getWidth(), 3.0f), 1.5f); const bool in = held == k || (hot >= 0 && hot < (int) spots.size() && spots[(size_t) hot].id == "bar:" + S (k)); drawFaderCap (g, { r.getX() + r.getWidth() * hsv[k], r.getCentreY() }, now, 1.0f, in ? 1.0f : 0.0f);
+        g.setGradientFill (gr); g.fillRoundedRectangle (r.withSizeKeepingCentre (r.getWidth(), 3.0f), 1.5f); const bool in = held == k || (hot >= 0 && hot < (int) spots.size() && spots[(size_t) hot].id == "bar:" + S (k)); drawFaderCap (g, { r.getX() + r.getWidth() * (float) barAt (k), r.getCentreY() }, now, 1.0f, in ? 1.0f : 0.0f);
     }
     g.setColour (paper().withAlpha (0.07f)); g.fillRect (R (b.getX() + 40.0f, b.getY() + 462.0f, boxW - 80.0f, 1.0f));
     for (const auto& w : words)

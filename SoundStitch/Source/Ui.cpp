@@ -3140,15 +3140,41 @@ juce::Rectangle<float> Fader::track() const
     const float cy = showText ? (float) getHeight() - 13.0f * capScale - 1.0f : (float) getHeight() * 0.5f;
     return { l, cy - 2.0f, (float) getWidth() - l - rr, 4.0f };
 }
+// ---- its motor ----
+double Fader::drawnAt() const { return isDriving() ? motor.at() : const_cast<Fader*> (this)->valueToProportionOfLength (getValue()); }
+double Fader::drawnValue() const { return isDriving() ? getNormalisableRange().snapToLegalValue (const_cast<Fader*> (this)->proportionOfLengthToValue (motor.at())) : getValue(); }
+void Fader::firstLook() { seen = false; motor.stop(); }
+void Fader::valueChanged() { if (! going) motor.stop(); }      // (the hand, or something the hand is on: it follows)
+void Fader::sendFrom (double was)
+{
+    const double to = valueToProportionOfLength (getValue()); if (isDriving() && std::abs (to - goal) < 1.0e-4) return;   // on its way there already
+    const auto& mouse = juce::Desktop::getInstance().getMainMouseSource(); const bool led = mouse.isDragging() && mouse.hasMouseMovedSignificantlySincePressed();   // (something else that moves it is being dragged)
+    if (seen && isShowing() && ! led && std::abs (to - was) > 0.001) { goal = to; motor.send (was, to); } else motor.stop();
+    repaint(); if (onDrive) onDrive();
+}
+void Fader::place (double v, double from)
+{
+    if (isMouseButtonDown() || heldForTests) return;           // in the hand
+    const double was = from >= 0.0 && ! isDriving() ? from : drawnAt(); setValue (v, juce::dontSendNotification); sendFrom (was);
+}
+void Fader::go (double v)
+{
+    const double was = drawnAt(); const juce::Component::SafePointer<Fader> safe (this); going = true; setValue (v, juce::sendNotificationSync); if (safe == nullptr) return; going = false; sendFrom (was);
+}
+void Fader::drive()
+{
+    if (! motor.wasSent()) return; if (! motor.isDriving()) motor.stop(); repaint(); if (onDrive) onDrive();
+}
+void Fader::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) { motor.stop(); juce::Slider::mouseWheelMove (e, w); }
 void Fader::paint (juce::Graphics& g)
 {
-    if (words)
+    seen = true; if (words)
     {
         const float hv = hover.shaped(); const auto W = paper(), c = isEnabled() ? colour : dim(); g.setFont (body (11.5f)); g.setColour (W.withAlpha (0.55f + 0.3f * hv)); g.drawText (getName(), 0, 0, getWidth(), 14, juce::Justification::centredLeft, false);
-        if (typing == nullptr) { g.setFont (body (12.5f, true)); g.setColour (W.withAlpha (0.92f).interpolatedWith (c.brighter (0.4f), hv)); g.drawText (format ? format (getValue()) : juce::String (getValue(), 2), 0, 13, getWidth(), 16, juce::Justification::centredLeft, false); } return;
+        if (typing == nullptr) { g.setFont (body (12.5f, true)); g.setColour (W.withAlpha (0.92f).interpolatedWith (c.brighter (0.4f), hv)); g.drawText (format ? format (drawnValue()) : juce::String (drawnValue(), 2), 0, 13, getWidth(), 16, juce::Justification::centredLeft, false); } return;
     }
     const auto t = track();
-    const float v = (float) valueToProportionOfLength (getValue()), cy = t.getCentreY(), hv = hover.shaped();
+    const float v = (float) drawnAt(), cy = t.getCentreY(), hv = hover.shaped();
     const auto W = paper(), col = isEnabled() ? colour : dim();
     const bool two = ! from.isTransparent(); drawFaderLine (g, t, v, two ? from : col, two ? to : col, two, hv, capScale);
     if (middleMark) { const float m = faderLook().cap * capScale * 0.55f; g.setColour (paper().withAlpha (0.35f)); g.fillRect (t.getCentreX() - 0.5f, cy + m, 1.0f, 3.5f); }
@@ -3163,7 +3189,7 @@ void Fader::paint (juce::Graphics& g)
     g.drawText (lookText (getName()), line, juce::Justification::centredLeft, false);
     if (typing != nullptr) return;
     g.setColour (W.withAlpha (0.8f).interpolatedWith (middleMark ? W : col.brighter (0.4f), hv));
-    g.drawText (format ? format (getValue()) : juce::String (getValue(), 2), line, juce::Justification::centredRight, false);
+    g.drawText (format ? format (drawnValue()) : juce::String (drawnValue(), 2), line, juce::Justification::centredRight, false);
 }
 void Fader::mouseEnter (const juce::MouseEvent& e) { juce::Slider::mouseEnter (e); hover.to (isEnabled() ? 1.0f : 0.0f); }
 void Fader::mouseExit (const juce::MouseEvent& e) { juce::Slider::mouseExit (e); if (! isMouseButtonDown()) hover.to (0.0f); }
@@ -3171,12 +3197,13 @@ void Fader::mouseDown (const juce::MouseEvent& e)
 {
     if (e.mods.isPopupMenu()) { startTyping(); return; }
     if (! isEnabled()) return;
-    // on the cap: it is held where it was taken; on the track: it comes to the pointer
-    const auto t = track();
-    const float cap = t.getX() + t.getWidth() * (float) valueToProportionOfLength (getValue());
+    // on the cap: it is held where it was taken (on its way somewhere: right there); on the track: it comes to the pointer
+    const auto t = track(); const bool moving = isDriving(); const double now = drawnAt(); motor.stop();
+    const float cap = t.getX() + t.getWidth() * (float) now;
     startedDragging();
     if (onDragStart) onDragStart();
     if (! words && std::abs (e.position.x - cap) > (faderLook().cap + 1.0f) * capScale) setValue (proportionOfLengthToValue (juce::jlimit (0.0, 1.0, (double) ((e.position.x - t.getX()) / t.getWidth()))), juce::sendNotificationSync);
+    else if (moving) { setValue (proportionOfLengthToValue (now), juce::sendNotificationSync); repaint(); }
     downValue = valueToProportionOfLength (getValue());
 }
 void Fader::mouseDrag (const juce::MouseEvent& e)
@@ -3190,7 +3217,7 @@ void Fader::mouseUp (const juce::MouseEvent& e)
     if (! e.mods.isPopupMenu()) { stoppedDragging(); if (onDragEnd) onDragEnd(); }
     if (! isMouseOver()) hover.to (0.0f);
 }
-void Fader::mouseDoubleClick (const juce::MouseEvent&) { if (onReset) onReset(); else setValue (defaultValue, juce::sendNotificationSync); }
+void Fader::mouseDoubleClick (const juce::MouseEvent&) { if (onReset) onReset(); else go (defaultValue); }
 void Fader::startTyping()
 {
     typing = std::make_unique<juce::TextEditor>();
@@ -3220,7 +3247,7 @@ void Fader::finishTyping (bool apply)
         double v = txt.replaceCharacter (',', '.').retainCharacters ("0123456789.-").getDoubleValue();
         if (middleMark) v = juce::jlimit (-1.0, 1.0, 1.0 - v / 50.0);                    // Balance is typed as A's share ("70" = 70 / 30)
         else if (getMaximum() <= 1.0 && getMinimum() >= 0.0) v *= 0.01;                  // a share is typed in percent
-        setValue (v, juce::sendNotificationSync);
+        go (v);
     }
     juce::MessageManager::callAsync ([e = std::shared_ptr<juce::TextEditor> (std::move (old))] {});
     repaint();
