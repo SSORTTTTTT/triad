@@ -1,0 +1,35 @@
+#pragma once
+#include <functional>
+#include <vector>
+#include <juce_gui_extra/juce_gui_extra.h>
+// V15: every word one can click behaves like Prev and Next (his wish, 26 Dec): under the mouse it gets a little bigger, slides a little and a light runs through its letters;
+// clicked, its colour runs through once. On the left half of the window it goes to the left like Prev, on the right half to the right like Next.
+namespace ss::ui
+{
+struct WordLight
+{
+    float on = 0.0f; double since = -1.0, click = -1.0; bool over = false;
+    void hover (bool o);
+    void press();
+    bool step (double dt);                              // true while something moves
+    bool quiet() const { return on <= 0.0f && click < 0.0; }
+};
+int wordSide (const juce::Component&, float x);           // -1: in the left half of the window, 1: in the right half
+// the word as g.drawText would put it into area. rest: its colour now, click: the colour that runs through it after a click
+void drawLitWord (juce::Graphics&, juce::Rectangle<float> area, const juce::String& word, const juce::Font&, juce::Justification, juce::Colour rest, juce::Colour click, int side, const WordLight&);
+// the lights of one component's words, and the clock that moves them. The words may reach a little over its edges
+class WordLights final : private juce::Timer
+{
+public:
+    explicit WordLights (juce::Component& c, int words = 1);
+    ~WordLights() override { stopTimer(); }
+    void over (int which);                               // -1: none
+    void press (int which);
+    const WordLight& operator[] (int i) const;
+    void advanceForTests (double dt) { move (dt); }
+    std::function<juce::Rectangle<int>()> area;          // what has to be drawn again, of something large (none: all of it)
+private:
+    void timerCallback() override; bool move (double dt); void run();
+    juce::Component& owner; std::vector<WordLight> v; double last = 0.0;
+};
+}

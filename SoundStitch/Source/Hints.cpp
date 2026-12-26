@@ -1,10 +1,29 @@
 #include "Hints.h"
+#include <map>
 
 namespace ss::ui
 {
 static const juce::Identifier hintWord ("ssHint"), hintKeys ("ssHintKeys"), menuShade ("ssMenuShade");
 void onMenu (juce::Component& c) { c.getProperties().set (menuShade, true); }
 void setHint (juce::Component& c, const juce::String& w, const juce::String& k) { c.getProperties().set (hintWord, w); c.getProperties().set (hintKeys, k); }
+static const juce::Identifier kindOf ("ssKind");
+void setKind (juce::Component& c, const juce::String& e) { c.getProperties().set (kindOf, e); }
+juce::String hintByName (const juce::String& kind, const juce::String& name)
+{
+    static const std::map<juce::String, const char*> words {
+        { "Saturation|color", "Darker or brighter" }, { "Saturation|stereo", "Left and right apart" }, { "Clipper|gain", "Pushes it into the ceiling" }, { "Compressor|gain", "Louder again" }, { "Multiband|time", "Faster or slower" }, { "Multiband|depth", "How much it does" }, { "Multiband|in", "Louder going in" }, { "Multiband|out", "Louder coming out" },
+        { "Multiband|high", "How loud the highs are" }, { "Multiband|mid", "How loud the mids are" }, { "Multiband|low", "How loud the lows are" }, { "Bode|feedback", "How many repeats" }, { "Delay|feedback", "How many echoes" }, { "Delay|time", "Time between echoes" }, { "Reverb|feedback", "How much comes back" }, { "Hyper / Dimension|size", "How wide it gets" },
+        { "Convolve|attack", "How softly it comes in" }, { "Convolve|decay", "How long it rings" }, { "Reverb|decay", "How long it rings" }, { "Convolve|gain", "How loud the space is" }, { "Waveshaper|reset", "A straight line again" },
+        { "drive", "How hard it is driven" }, { "tone", "Darker or brighter" }, { "mix", "How much of it you hear" }, { "stack", "How many in a row" }, { "warmth", "Warmer and fuller" }, { "fuzz", "Rough and crackling" }, { "ceiling", "The loudest it can get" }, { "knee", "Hard or soft edge" }, { "gain", "Louder or quieter" }, { "thresh", "Louder than this is held down" }, { "ratio", "How hard it is held down" },
+        { "upward", "Lifts the quiet parts" }, { "downward", "Holds the loud parts" }, { "rate", "How fast it moves" }, { "depth", "How far it moves" }, { "feedback", "Sharper, more metallic" }, { "detune", "Voices further apart" }, { "size", "How big the space is" }, { "shift", "All of it up or down" }, { "spread", "Left and right apart" }, { "blur", "Smears it" }, { "delay", "Time between repeats" }, { "drift", "Lets it wander" },
+        { "pre-delay", "Waits before it rings" }, { "diffusion", "Smoother or grainier" }, { "movement", "How much it moves" }, { "low cut", "Takes the lows out" }, { "high cut", "Takes the highs out" }, { "freeze", "Holds it" }, { "width", "Narrow or wide" }, { "pan", "Left or right" }, { "low pass", "Takes the highs off" }, { "high pass", "Takes the lows off" }, { "mono bass", "Below this it is mono" },
+        { "left", "Turns the left side over" }, { "right", "Turns the right side over" }, { "damp", "Softer highs" }, { "cutoff", "Where it cuts" }, { "res", "Louder where it cuts" }, { "shape", "Changes its shape" }, { "amount", "How much it bends" }, { "symmetry", "Leans up or down" }, { "both sides alike", "One half mirrors the other" }, { "flip", "Turns the curve over" }, { "snap", "Points stick to the grid" },
+        { "level", "How loud this part is" }, { "mute", "Silent" }, { "solo", "Only this one" }, { "on", "On or off" }, { "off", "On or off" }, { "preview", "Listen to it" }, { "stop", "Stop" }, { "stitch", "A's hit, B's body" }, { "blend", "Both at once" }, { "fx", "Effects for each sound" }, { "envelope", "Its envelope" },
+        { "start", "Where it starts" }, { "keep", "How much of the hit stays" }, { "fade", "How long it fades into B" }, { "length", "How long it lasts" }, { "pitch", "Tune it up or down" }, { "low end", "Who has the lows" }, { "mids", "Who has the mids" }, { "balance", "More of A, or more of B" }, { "output", "How loud it comes out" },
+        { "attack", "How fast it comes in" }, { "decay", "Down to the sustain" }, { "sustain", "While it is held" }, { "release", "How long it fades out" } };
+    auto n = name.toLowerCase().trim(); if (n.containsChar (0x25b6) || n.containsChar (0x25a0)) n = n.substring (1).trim();   // (Preview and Stop with their sign)
+    if (auto i = words.find (kind + "|" + n); i != words.end()) return i->second; if (auto i = words.find (n); i != words.end()) return i->second; return {};
+}
 juce::String inFewWords (const juce::String& t)
 {
     static const std::pair<const char*, const char*> v[] {   // how the sentence starts, what is said instead
@@ -35,9 +54,11 @@ void typeLook (juce::TextEditor& t, juce::Colour accent, juce::Justification j, 
     t.setColour (juce::CaretComponent::caretColourId, menuLit (accent)); t.applyFontToAllText (t.getFont()); t.applyColourToAllText (paper().withAlpha (0.92f));
 }
 Hints::Hints() { setInterceptsMouseClicks (false, false); setAlwaysOnTop (true); startTimerHz (15); }
-juce::String Hints::wordOf (juce::Component& c) const
+juce::String Hints::of (juce::Component& c)
 {
-    const auto own = c.getProperties()[hintWord].toString(); if (own.isNotEmpty()) return own; auto* t = dynamic_cast<juce::TooltipClient*> (&c); return t != nullptr ? inFewWords (t->getTooltip()) : juce::String();
+    const auto own = c.getProperties()[hintWord].toString(); if (own.isNotEmpty()) return own; if (auto* t = dynamic_cast<juce::TooltipClient*> (&c)) if (const auto w = inFewWords (t->getTooltip()); w.isNotEmpty()) return w;
+    if (dynamic_cast<juce::Slider*> (&c) == nullptr && dynamic_cast<juce::Button*> (&c) == nullptr) return {};   // V15: nothing of its own: by its name
+    juce::String kind; for (auto* p = &c; p != nullptr && kind.isEmpty(); p = p->getParentComponent()) kind = p->getProperties()[kindOf].toString(); auto* b = dynamic_cast<juce::Button*> (&c); return hintByName (kind, b != nullptr ? b->getButtonText() : c.getName());
 }
 void Hints::timerCallback()
 {
@@ -47,7 +68,7 @@ void Hints::timerCallback()
 }
 void Hints::look (juce::Component* under, double dt)
 {
-    auto* top = getParentComponent(); juce::Component* c = under; juce::String w; while (c != nullptr && c != top && dynamic_cast<juce::TextEditor*> (c) == nullptr && (w = wordOf (*c)).isEmpty()) c = c->getParentComponent();
+    auto* top = getParentComponent(); juce::Component* c = under; juce::String w; while (c != nullptr && c != top && dynamic_cast<juce::TextEditor*> (c) == nullptr && (w = of (*c)).isEmpty()) c = c->getParentComponent();
     if (c == nullptr || c == top || top == nullptr || ! top->isParentOf (c) || w.isEmpty()) { c = nullptr; w.clear(); }
     if (done != nullptr && (done.getComponent() != c || doneWord != w)) done = nullptr;   // (over something large it is said once, not again and again)
     if (c != at.getComponent() || w != next || (large && on > 0.0f && mouse.getDistanceFrom (from) > 26)) { if (on > 0.0f) leaving = true; else { at = c; next = w; rest = 0; leaving = false; from = mouse; } }

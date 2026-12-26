@@ -942,6 +942,8 @@ static void drawOptionIcon (juce::Graphics& g, juce::Rectangle<float> a, int ico
 }
 void drawIconForSheet (juce::Graphics& g, juce::Rectangle<float> a, int icon, juce::Colour c, bool flipped) { drawOptionIcon (g, a, icon, c, flipped); }
 void drawBasicIcon (juce::Graphics& g, juce::Rectangle<float> a, int icon, juce::Colour c) { drawIcon (g, a, icon, c); }
+void FlatButton::buttonStateChanged() { if (night() && isWord()) light.over ((isOver() || isDown()) && isEnabled() ? 0 : -1); }
+void FlatButton::clicked() { if (night() && isWord() && isEnabled()) light.press (0); }
 void FlatButton::paintButton (juce::Graphics& g, bool over, bool down)
 {
     if (night() && drawOwn) { drawOwn (g, getLocalBounds().toFloat(), over || down); return; }
@@ -958,13 +960,10 @@ void FlatButton::paintButton (juce::Graphics& g, bool over, bool down)
         }
         if (leftAlign)
         {
-            g.setColour (! isEnabled() ? dim().withMultipliedAlpha (0.6f) : (lit || tinted ? lookColour (litColour).brighter (0.3f) : paper().withAlpha (over || down ? 0.95f : 0.42f)));
-            g.setFont (body (textSize, true));
-            g.drawText (lookText (getButtonText()), r, juce::Justification::centredLeft, false);
+            drawLitWord (g, r, lookText (getButtonText()), body (textSize, true), juce::Justification::centredLeft, ! isEnabled() ? dim().withMultipliedAlpha (0.6f) : lit || tinted ? lookColour (litColour).brighter (0.3f) : paper().withAlpha (0.42f), menuLit (litColour), wordSide (*this, r.getCentreX()), light[0]);
             return;
         }
-        nightui::drawChoice (g, r.reduced (0.5f), lookText (getButtonText()), lit || tinted || glowPill, lookColour (litColour),
-                             glowPill ? 14.0f : textSize + 2.0f, (over || down) && isEnabled() ? 1.0f : 0.0f);
+        drawLitWord (g, r.reduced (0.5f), lookText (getButtonText()), body (glowPill ? 14.0f : textSize + 2.0f, true), juce::Justification::centred, lit || tinted || glowPill ? lookColour (litColour).brighter (0.35f) : paper().withAlpha (0.5f), menuLit (litColour), wordSide (*this, r.getCentreX()), light[0]);
         return;
     }
     if (lookId() != 0 && bare)   // just the icon (a soft glow behind it on hover)
@@ -1121,14 +1120,12 @@ void Segmented::paint (juce::Graphics& g)
         {
             for (int i = 0; i < options.size(); ++i)
             {
-                g.setColour (i == selected ? lookColour (colour).brighter (0.3f) : paper().withAlpha (i == hovered ? 0.95f : 0.42f));
-                g.setFont (body (nightFont, true));
-                g.drawText (i < shown.size() ? shown[i] : lookText (options[i]), nightSegment (i), juce::Justification::centredLeft, false);
+                const auto s = nightSegment (i); drawLitWord (g, s, i < shown.size() ? shown[i] : lookText (options[i]), body (nightFont, true), juce::Justification::centredLeft, i == selected ? lookColour (colour).brighter (0.3f) : paper().withAlpha (0.42f), menuLit (colour), wordSide (*this, s.getCentreX()), light[i]);
             }
             return;
         }
         for (int i = 0; i < options.size(); ++i)
-            nightui::drawChoice (g, nightSegment (i), i < shown.size() ? shown[i] : lookText (options[i]), i == selected, lookColour (colour), nightFont, i == hovered && i != selected ? 1.0f : 0.0f);
+            { const auto s = nightSegment (i); drawLitWord (g, s, i < shown.size() ? shown[i] : lookText (options[i]), body (nightFont, true), juce::Justification::centred, i == selected ? lookColour (colour).brighter (0.35f) : paper().withAlpha (0.5f), menuLit (colour), wordSide (*this, s.getCentreX()), light[i]); }
         return;
     }
     if (lookId() != 0)
@@ -1189,7 +1186,7 @@ void Segmented::mouseUp (const juce::MouseEvent& e)
 {
     if (night())
     {
-        for (int i = 0; i < options.size(); ++i) if (nightSegment (i).contains (e.position)) { setSelected (i, true); return; }
+        for (int i = 0; i < options.size(); ++i) if (nightSegment (i).contains (e.position)) { light.press (i); setSelected (i, true); return; }
         return;
     }
     const float w = (float) getWidth() / (float) juce::jmax (1, options.size());
@@ -3002,9 +2999,9 @@ void Segmented::mouseMove (const juce::MouseEvent& e)
 {
     int h = -1;
     for (int i = 0; i < options.size(); ++i) if (nightSegment (i).contains (e.position)) h = i;
-    if (h != hovered) { hovered = h; repaint(); }
+    if (h != hovered) { hovered = h; if (night()) light.over (h); repaint(); }
 }
-void Segmented::mouseExit (const juce::MouseEvent&) { if (hovered != -1) { hovered = -1; repaint(); } }
+void Segmented::mouseExit (const juce::MouseEvent&) { if (hovered != -1) { hovered = -1; if (night()) light.over (-1); repaint(); } }
 float Segmented::idealNightWidth() const
 {
     if (column)
@@ -3056,9 +3053,9 @@ float NightButton::idealWidth() const
     return (icon >= 0 ? iconW + (showWord ? gap : 0.0f) : 0.0f) + tw + (showWord ? 14.0f : 6.0f) + (lit ? 18.0f : 0.0f);
 }
 double NightButton::hoverTime() const { return hoverStart < 0.0 ? 0.0 : juce::jmax (0.0001, nowSeconds() - hoverStart); }
-void NightButton::mouseEnter (const juce::MouseEvent& e) { juce::Button::mouseEnter (e); hoverStart = nowSeconds(); startTimerHz (icon == nightui::undo || icon == nightui::redo ? 60 : 30); }
-void NightButton::mouseExit (const juce::MouseEvent& e) { juce::Button::mouseExit (e); hoverStart = -1.0; repaint(); }
-void NightButton::clicked() { clickAt = nowSeconds(); startTimerHz (icon == nightui::undo || icon == nightui::redo ? 60 : 30); }
+void NightButton::mouseEnter (const juce::MouseEvent& e) { juce::Button::mouseEnter (e); hoverStart = nowSeconds(); if (showWord && isEnabled() && ! later) light.over (0); startTimerHz (icon == nightui::undo || icon == nightui::redo ? 60 : 30); }
+void NightButton::mouseExit (const juce::MouseEvent& e) { juce::Button::mouseExit (e); hoverStart = -1.0; light.over (-1); repaint(); }
+void NightButton::clicked() { if (showWord && ! later) light.press (0); clickAt = nowSeconds(); startTimerHz (icon == nightui::undo || icon == nightui::redo ? 60 : 30); }
 void NightButton::timerCallback()
 {
     if (selected && ! isShowing()) return;
@@ -3075,7 +3072,7 @@ void NightButton::paintButton (juce::Graphics& g, bool over, bool down)
     // nothing is lit from behind: hovered the word turns white, chosen it lights in its colour; a chosen tab's icon keeps moving
     if (selected && chosenAt < 0.0) { chosenAt = nowSeconds(); startTimerHz (30); }
     if (! selected) chosenAt = -1.0;
-    const auto word = ! enabled ? W.withAlpha (0.33f) : (lit || selected ? C.brighter (lit && over ? 0.6f : 0.35f) : W.withAlpha (over ? 1.0f : 0.62f));
+    const auto word = ! enabled ? W.withAlpha (0.33f) : (lit || selected ? C.brighter (0.35f) : W.withAlpha (0.62f));
     const auto pic = ! enabled ? W.withAlpha (0.33f) : (lit ? C.brighter (0.3f) : (selected || over ? W : W.withAlpha (showWord ? 0.55f : 0.8f)));
     double t = enabled ? hoverTime() : 0.0;
     if (selected && t <= 0.0) t = nowSeconds() - chosenAt + 0.001;
@@ -3086,9 +3083,7 @@ void NightButton::paintButton (juce::Graphics& g, bool over, bool down)
     if (icon >= 0) nightui::drawIcon (g, ir, icon, pic.withMultipliedAlpha (down ? 0.8f : 1.0f), t);
     if (showWord)
     {
-        g.setColour (word);
-        g.setFont (body (fontSize, true));
-        g.drawText (getButtonText(), r.withLeft (icon >= 0 ? ir.getRight() + gap : r.getX() + 4.0f), juce::Justification::centredLeft, false);
+        const auto at = r.withLeft (icon >= 0 ? ir.getRight() + gap : r.getX() + 4.0f); drawLitWord (g, at, getButtonText(), body (fontSize, true), juce::Justification::centredLeft, word, menuLit (C), wordSide (*this, at.getCentreX()), light[0]);
     }
 }
 

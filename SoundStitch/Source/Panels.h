@@ -86,7 +86,9 @@ public:
     int offered() const { return offerSlot; }
     void beckon();                                  // the plus lights up for a moment
     void arriving (float u);                        // the newest row: its icon is on its way (0..1; 1: there)
-    void menuForTests (int row);
+    void menuForTests (int row); void showMenuFor (int row) { menuForTests (row); }
+    // V15: all of this sound's effects away at once (Undo brings them back)
+    juce::PopupMenu listMenu(); void showListMenu(); void clearEffects(); std::function<void()> onCleared;
     juce::Rectangle<int> rowBounds (int row) const;
 private:
     struct Row; struct Mover;
@@ -426,7 +428,7 @@ private:
     Context& ctx; SoundPanel* cards[2]; CombinedPanel* together; BlendPanel* blend;
     std::vector<Mirror> sliders; std::vector<std::unique_ptr<Dot>> dots; std::unique_ptr<EnvShape> shape;
     Fader low { "Low end", [] (double v) { const int b = juce::roundToInt (v * 100.0); return juce::String (100 - b) + " / " + juce::String (b); } }, mids { "Mids", [] (double v) { const int b = juce::roundToInt (v * 100.0); return juce::String (100 - b) + " / " + juce::String (b); } };
-    int chosen = 0, over = -1; Ease in { [this] { fade(); }, 0.2f };
+    int chosen = 0, over = -1; Ease in { [this] { fade(); }, 0.2f }; WordLights lights { *this, 3 };
 };
 
 // ---- The INSTRUMENT tab's controls, under the combined sound: the played note's ADSR, Poly / Mono / Legato, glide,
@@ -474,6 +476,7 @@ public:
     bool isAway() const { return away; }
     std::array<ChainView*, 3> chains {};
     std::function<void (float)> onAway;             // how far they are gone (0..1)
+    std::function<void (ChainView&)> onLanded;      // V15: one has arrived in this list
     juce::Point<float> iconAt (int) const;
     int itemAt (juce::Point<float>) const;
     bool step (double seconds);                     // one frame; false: everything is at rest
@@ -482,7 +485,7 @@ public:
     bool carriesForTests() const { return carried != nullptr; }
 private:
     void timerCallback() override; void run(); void carry (double dt); void fly (double dt);
-    struct Carried; std::unique_ptr<Carried> carried; std::array<float, 24> glow; ChainView* target = nullptr;
+    struct Carried; std::unique_ptr<Carried> carried; std::array<float, 24> glow; std::array<WordLight, 24> words; ChainView* target = nullptr;
     double age = 0, last = 0, flown = 0; float gone = 0, lift = 0, ink = 0, wantTop = 0, wantPitch = 84, shownTop = -1, shownPitch = 84, fromSize = 30; int hover = -1, held = -1, pressed = -1, landed = 0; bool away = false, flying = false;
     juce::Point<float> hand, home, from; juce::Colour inkTo;
 };
@@ -505,6 +508,7 @@ public:
     void openPage (bool);                              // V13: the chosen effect's page, or (closed) every effect
     bool pageOpen() const { return open || ! night(); }
     FxShelf& shelfForTests() { return shelf; }
+    WordButton& nameForTests (int i) { return names[(size_t) i]; } WordButton& resetForTests (int i) { return resets[(size_t) i]; }
 private:
     void showCard();
     FxShelf shelf; bool open = false;
@@ -512,6 +516,7 @@ private:
     WaveView strip;
     FlatButton playButton { "Preview" };
     std::array<std::unique_ptr<ChainView>, 3> chains;
+    std::array<WordButton, 3> names { WordButton { "Sound A" }, WordButton { "Sound B" }, WordButton { "Combined Sound" } }, resets { WordButton { "Reset" }, WordButton { "Reset" }, WordButton { "Reset" } }; void placeHeads();   // V15: over each list: the sound (a click: its menu), and Reset beside how many effects it has
     EffectCard card;
     juce::Viewport cardView;
     juce::Component cardHolder;
@@ -673,7 +678,7 @@ private:
     struct Arrow { juce::Rectangle<float> r; float dir; int spot; }; std::vector<Arrow> arrows;
     juce::Rectangle<float> dice, undoAt; int diceSpot = -1, undoSpot = -1;
     bool more = false; int chosenSound = 0, chosenRest = 0; float hsv[3] {};
-    int hot = -1, held = -1; double spinFrom = -10.0; bool dirty = false; int since = 0;
+    int hot = -1, held = -1; double spinFrom = -10.0; bool dirty = false; int since = 0; WordLights lights { *this, 80 };
     SoundColours soundsBefore; NightColours nightBefore; juce::String presetBefore;
     juce::TextEditor signature; std::unique_ptr<juce::TextEditor> hex; std::unique_ptr<juce::FileChooser> chooser;
     std::array<juce::Path, 3> shapes; juce::String shapesOf;

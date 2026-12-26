@@ -57,7 +57,7 @@ bool FxShelf::step (double dt)
     if (age < 1.6) { age += dt; busy = true; }
     const float was = gone; if (away && gone < 1.0f) gone = juce::jmin (1.0f, gone + (float) dt / 0.30f); else if (! away && gone > 0.0f) gone = juce::jmax (0.0f, gone - (float) dt / 0.30f); if (gone != was) { busy = true; if (onAway) onAway (soft (gone)); }
     to (shownTop, wantTop, glide (dt, 13.0)); to (shownPitch, wantPitch, glide (dt, 13.0));
-    for (int i = 0; i < shelfCount; ++i) to (glow[(size_t) i], i == hover && held < 0 ? 1.0f : 0.0f, glide (dt, 16.0));
+    for (int i = 0; i < shelfCount; ++i) { to (glow[(size_t) i], i == hover && held < 0 ? 1.0f : 0.0f, glide (dt, 16.0)); auto& w = words[(size_t) i]; w.hover (i == hover && held < 0); busy = w.step (dt) || busy; }
     to (lift, held >= 0 && ! flying ? 1.0f : 0.0f, glide (dt, 14.0));
     if (carried != nullptr) { busy = true; if (flying) fly (dt); else carry (dt); }
     repaint(); return busy;
@@ -68,14 +68,15 @@ void FxShelf::paint (juce::Graphics& g)
     for (int i = 0; i < shelfCount; ++i)
     {
         const float in = (float) (age - 0.05 - 0.035 * i), q = soft (in / 0.5f) * show; if (q < 0.01f) continue; const bool mine = i == held; auto c = iconAt (i); c.y += 12.0f * (1.0f - easeOut (in / 0.5f));
-        const float a = mine ? 0.82f - 0.58f * lift : 0.82f - 0.36f * lift; const auto ink = W.withAlpha (a).interpolatedWith (lit, soft (glow[(size_t) i])).withMultipliedAlpha (q);
+        const float a = mine ? 0.82f - 0.58f * lift : 0.82f - 0.36f * lift; const auto& word = words[(size_t) i]; const float tint = word.click < 0.0 ? 0.0f : std::exp ((float) (word.click - juce::Time::getMillisecondCounterHiRes() * 0.001) / 0.38f);
+        const auto rest = W.withAlpha (a).withMultipliedAlpha (q), ink = W.withAlpha (a + (1.0f - a) * soft (glow[(size_t) i])).interpolatedWith (lit, juce::jlimit (0.0f, 1.0f, tint)).withMultipliedAlpha (q);
         if (! g.clipRegionIntersects (juce::Rectangle<float> (c.x - 20.0f, c.y - 20.0f, 230.0f, 40.0f).toNearestInt())) continue;
-        fxart::drawIcon (g, juce::Rectangle<float> (30.0f, 30.0f).withCentre (c), shelfNames[i], ink); g.setColour (ink); g.setFont (heading (18.0f)); g.drawText (shortName (i), juce::Rectangle<float> (c.x + 32.0f, c.y - 15.0f, 190.0f, 30.0f), juce::Justification::centredLeft);
+        fxart::drawIcon (g, juce::Rectangle<float> (30.0f, 30.0f).withCentre (c), shelfNames[i], ink); drawLitWord (g, juce::Rectangle<float> (c.x + 32.0f, c.y - 15.0f, 190.0f, 30.0f), shortName (i), heading (18.0f), juce::Justification::centredLeft, rest, lit.withMultipliedAlpha (q), wordSide (*this, c.x + 60.0f), word);   // V15: like Prev and Next
     }
 }
 void FxShelf::mouseMove (const juce::MouseEvent& e) { const int h = itemAt (e.position); if (h != hover) { hover = h; run(); } setMouseCursor (h >= 0 ? juce::MouseCursor::DraggingHandCursor : juce::MouseCursor::NormalCursor); }
 void FxShelf::mouseExit (const juce::MouseEvent&) { if (hover >= 0) { hover = -1; run(); } }
-void FxShelf::mouseDown (const juce::MouseEvent& e) { if (carried == nullptr) pressed = e.mods.isPopupMenu() ? -1 : itemAt (e.position); }
+void FxShelf::mouseDown (const juce::MouseEvent& e) { if (carried == nullptr) { pressed = e.mods.isPopupMenu() ? -1 : itemAt (e.position); if (pressed >= 0) { words[(size_t) pressed].press(); run(); } } }
 void FxShelf::mouseDrag (const juce::MouseEvent& e)
 {
     if (flying || pressed < 0 || away) return; hand = e.position;
@@ -109,6 +110,6 @@ void FxShelf::fly (double dt)
     flown += dt; const float u = easeOut ((float) (flown / 0.30)); auto end = home; float size = 30.0f; auto tone = paper().withAlpha (0.82f);
     if (target != nullptr) { const auto r = target->rowBounds (landed); end = getLocalPoint (target, juce::Point<float> (47.0f, (float) r.getY() + (float) juce::jmin (34, r.getHeight()) * 0.5f)); size = 23.0f; tone = paper().withAlpha (0.88f); target->arriving (juce::jmin (0.999f, (float) (flown / 0.36))); }
     carried->put (carried->getParentComponent()->getLocalPoint (this, from + (end - from) * u), fromSize + (size - fromSize) * u, juce::Colours::white.interpolatedWith (inkTo, ink).interpolatedWith (tone, u));
-    if (flown >= 0.36) { if (target != nullptr) target->arriving (1.0f); carried = nullptr; flying = false; target = nullptr; held = -1; lift = 0.0f; }
+    if (flown >= 0.36) { auto* there = target; if (there != nullptr) there->arriving (1.0f); carried = nullptr; flying = false; target = nullptr; held = -1; lift = 0.0f; if (there != nullptr && onLanded) onLanded (*there); }
 }
 }

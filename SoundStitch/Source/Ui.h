@@ -5,6 +5,7 @@
 #include "Triad/Look.h"
 #include "Triad/Theme.h"
 #include "Engine.h"
+#include "WordLight.h"
 
 // Sound Stitch's look (the mockups): dark panels with a coloured stripe, condensed headings, small mono labels and
 // round arc knobs. The interface colours follow the Triad theme (Theme.h, copied from Triad as it is); Sound A, Sound B
@@ -240,6 +241,10 @@ public:
     bool bare = false;
     Ease hover { [this] { repaint(); }, 0.22f };   // night: the folder's copies stack out behind it
     bool glowPill = false;   // night: always drawn lit (a soft halo, a quiet fill, its word in colour): the card's Auto / Set by hand
+    void buttonStateChanged() override; void clicked() override;
+private:
+    WordLights light { *this };
+    bool isWord() const { return icon == noIcon && drawOwn == nullptr; }
 };
 
 // Flip polarity: a wave with an up / down arrow; flipped, the wave is drawn upside down and lit.
@@ -275,6 +280,7 @@ public:
 private:
     int selected = 0;
     int hovered = -1;
+    WordLights light { *this, 4 };
     void mouseMove (const juce::MouseEvent&) override;
     void mouseExit (const juce::MouseEvent&) override;
 };
@@ -297,7 +303,21 @@ public:
     void clicked() override;
 private:
     void timerCallback() override;
-    double hoverStart = -1.0, clickAt = -1.0, chosenAt = -1.0; float signHover = 0.0f;
+    double hoverStart = -1.0, clickAt = -1.0, chosenAt = -1.0; float signHover = 0.0f; WordLights light { *this };
+};
+// V15: a word one can click, in any size and colour
+class WordButton final : public juce::Button
+{
+public:
+    explicit WordButton (const juce::String& word) : juce::Button (word) { setMouseCursor (juce::MouseCursor::PointingHandCursor); }
+    juce::Font font { juce::FontOptions (14.0f) }; juce::Colour rest { juce::Colours::white }, click { juce::Colours::white }; juce::Justification just { juce::Justification::centredLeft };
+    float idealWidth() const { return juce::GlyphArrangement::getStringWidth (font, getButtonText()); }
+    std::function<void()> onMenu;                        // the right mouse button
+    void paintButton (juce::Graphics& g, bool, bool) override { const auto r = getLocalBounds().toFloat(); drawLitWord (g, r, getButtonText(), font, just, rest, click, wordSide (*this, r.getCentreX()), light[0]); }
+    void buttonStateChanged() override { light.over (isOver() || isDown() ? 0 : -1); } void clicked() override { light.press (0); }
+    void mouseDown (const juce::MouseEvent& e) override { if (e.mods.isPopupMenu()) { if (onMenu) onMenu(); return; } juce::Button::mouseDown (e); }
+private:
+    WordLights light { *this };
 };
 
 // Night: a slider with a mixer-fader cap (the strips' volumes, Balance, Output, the envelopes). Its name sits over the

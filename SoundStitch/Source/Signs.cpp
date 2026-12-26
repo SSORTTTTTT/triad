@@ -1,6 +1,7 @@
 // V13: the top bar's arrows, undo and redo (his pick: 271's light). Hovered, a light runs through the line itself; clicked, it runs through once in purple and the sign gives way. Nothing glows behind it.
 #include "NightIcons.h"
 #include "Ui.h"
+#include "WordLight.h"
 
 namespace ss::ui::nightui
 {
@@ -40,4 +41,42 @@ void drawStepWord (juce::Graphics& g, juce::Point<float> at, const juce::String&
     auto col = [&] (float u) { return ground.interpolatedWith (ink, juce::jlimit (0.0f, 1.0f, mix (0.56f, 0.54f + 0.60f * bump (u - run, 0.28f), h) + 0.8f * bump (u - c, 0.24f))); };
     juce::ColourGradient grad (col (0.0f), (float) -dir * w * 0.5f, 0.0f, col (1.0f), (float) dir * w * 0.5f, 0.0f, false); for (int i = 1; i < 24; ++i) grad.addColour (i / 24.0, col ((float) i / 24.0f)); g.setGradientFill (grad); g.fillPath (p);
 }
+}
+// ---- V15: the same for every word that can be clicked ----
+namespace ss::ui
+{
+static double wordClock() { return juce::Time::getMillisecondCounterHiRes() * 0.001; }
+void WordLight::hover (bool o) { if (o == over) return; over = o; if (o) since = wordClock(); }
+void WordLight::press() { click = wordClock(); }
+bool WordLight::step (double dt)
+{
+    const float to = over ? 1.0f : 0.0f; on += (to - on) * (float) (1.0 - std::exp (-dt * 11.0)); if (std::abs (to - on) < 0.01f) on = to; if (click >= 0.0 && wordClock() - click > 1.6) click = -1.0;
+    return over || on > 0.0f || click >= 0.0;
+}
+int wordSide (const juce::Component& c, float x)
+{
+    const juce::Component* top = &c; while (top->getParentComponent() != nullptr) top = top->getParentComponent(); return top->getLocalPoint (&c, juce::Point<float> (x, 0.0f)).x < (float) top->getWidth() * 0.5f ? -1 : 1;
+}
+void drawLitWord (juce::Graphics& g, juce::Rectangle<float> area, const juce::String& word, const juce::Font& font, juce::Justification j, juce::Colour rest, juce::Colour click, int side, const WordLight& l)
+{
+    if (word.isEmpty()) return; if (l.quiet()) { g.setColour (rest); g.setFont (font); g.drawText (word, area, j, false); return; }
+    const double now = wordClock(), tClick = l.click < 0.0 ? 99.0 : now - l.click; const float size = font.getHeight(), h = l.on * l.on * (3.0f - 2.0f * l.on), dir = (float) side; constexpr float pi = juce::MathConstants<float>::pi; auto bump = [] (float x, float w) { return std::exp (-(x * x) / (w * w)); };
+    juce::GlyphArrangement ga; ga.addLineOfText (font, word, 0.0f, 0.0f); const float w = juce::GlyphArrangement::getStringWidth (font, word), up = size * 0.36f, base = area.getCentreY() - size * 0.5f + font.getAscent();
+    const float cx = j.testFlags (juce::Justification::horizontallyCentred) ? area.getCentreX() : j.testFlags (juce::Justification::right) ? area.getRight() - w * 0.5f : area.getX() + w * 0.5f; ga.moveRangeOfGlyphs (0, -1, -w * 0.5f, up); juce::Path p; ga.createPath (p);
+    const float run = (float) std::fmod (juce::jmax (0.0, now - l.since) / 1.25, 1.0) * 1.8f - 0.4f, c = tClick < 0.45 ? (float) (tClick / 0.45) * 1.7f - 0.35f : 9.0f, tint = tClick < 5.0 ? std::exp ((float) -tClick / 0.38f) : 0.0f; auto knock = [tClick] (float len) { return tClick < len ? std::sin (pi * (float) tClick / len) : 0.0f; };
+    const float grow = juce::jmin (0.13f, 9.0f / juce::jmax (20.0f, w)) * h + 0.05f * knock (0.25f);   // (a long word grows less, so it stays clear of what is beside it)
+    juce::Graphics::ScopedSaveState keep (g); g.addTransform (juce::AffineTransform::scale (1.0f + grow).translated (cx + dir * juce::jmin (size, 18.0f) * (0.33f * h + 0.28f * knock (0.28f)), base - up));
+    const auto light = juce::Colours::white, warm = rest.interpolatedWith (light.withAlpha (juce::jmax (rest.getFloatAlpha(), 0.80f)), 0.30f * h); auto col = [&] (float u) { return warm.interpolatedWith (light, juce::jlimit (0.0f, 1.0f, 1.05f * h * bump (u - run, 0.28f))).interpolatedWith (click, juce::jlimit (0.0f, 1.0f, juce::jmax (1.1f * bump (u - c, 0.24f), 0.95f * tint))); };
+    juce::ColourGradient grad (col (0.0f), -dir * w * 0.5f, 0.0f, col (1.0f), dir * w * 0.5f, 0.0f, false); for (int i = 1; i < 24; ++i) grad.addColour (i / 24.0, col ((float) i / 24.0f)); g.setGradientFill (grad); g.fillPath (p);
+}
+WordLights::WordLights (juce::Component& c, int words) : owner (c), v ((size_t) juce::jmax (1, words)) { owner.setPaintingIsUnclipped (true); }
+const WordLight& WordLights::operator[] (int i) const { static const WordLight none; return juce::isPositiveAndBelow (i, (int) v.size()) ? v[(size_t) i] : none; }
+void WordLights::run() { if (! isTimerRunning()) { last = wordClock(); startTimerHz (60); } }
+void WordLights::over (int which) { if (which >= (int) v.size()) v.resize ((size_t) which + 1); for (int i = 0; i < (int) v.size(); ++i) v[(size_t) i].hover (i == which); run(); }
+void WordLights::press (int which) { if (which < 0) return; if (which >= (int) v.size()) v.resize ((size_t) which + 1); v[(size_t) which].press(); run(); }
+bool WordLights::move (double dt)
+{
+    bool busy = false; for (auto& l : v) busy = l.step (dt) || busy; const auto r = area != nullptr ? area() : owner.getLocalBounds(); if (auto* p = owner.getParentComponent(); p != nullptr && ! owner.isTransformed()) p->repaint (r.expanded (16, 5) + owner.getPosition()); else owner.repaint (r.expanded (16, 5)); return busy;
+}
+void WordLights::timerCallback() { const double now = wordClock(), dt = juce::jlimit (0.0, 0.1, now - last); last = now; if (! owner.isShowing()) { for (auto& l : v) { l.hover (false); l.on = 0.0f; l.click = -1.0; } stopTimer(); return; } if (! move (dt)) stopTimer(); }
 }

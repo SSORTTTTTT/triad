@@ -36,7 +36,7 @@ public:
     juce::String autoNameForTests();
     bool blendShowingPreviewForTests() const;
     void blendEnvelopeForTests (bool on);
-    bool isSimpleForTests() const { return ctx.simple; }
+    bool isSimpleForTests() const { return ctx.simple; } void setSimpleForTests (bool s) { if (s != ctx.simple) setSimple (s); }
     void openSettingsForTests();
     void openPresetMenuForTests() { showPresetMenu(); }
     ss::ui::PresetBox& presetBoxForTests(); ss::ui::Hints& hintsForTests(); juce::TooltipWindow& tooltipsForTests() { return tooltips; }

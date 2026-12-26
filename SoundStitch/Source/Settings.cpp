@@ -118,7 +118,7 @@ void SettingsOverlay::layout()
     name ("Signature", c3, row (4)); signature.setBounds (R (c3, row (4, dy) - 10, 200, 26).toNearestInt()); choice ("signature", c3 + 216.0f, row (4, dy), { "On", "Off" }, prefs().getBoolValue ("signOn", false) ? 0 : 1, [] (int k) { pref ("signOn", k == 0); }, { "Every exported name ends with your signature", {} });
     if (hot >= (int) spots.size()) hot = -1;
 }
-void SettingsOverlay::resized() { hex.reset(); layout(); }
+void SettingsOverlay::resized() { lights.area = [this] { juce::Rectangle<int> r; for (size_t i = 0; i < spots.size(); ++i) if (! lights[(int) i].quiet()) r = r.getUnion (spots[i].r.getSmallestIntegerContainer()); return r; }; hex.reset(); layout(); }
 
 // ---- the pictures ----
 void SettingsOverlay::paintBlock (juce::Graphics& g, int i, R b, bool chosen, bool over)
@@ -157,8 +157,10 @@ void SettingsOverlay::paint (juce::Graphics& g)
     g.setColour (paper().withAlpha (0.07f)); g.fillRect (R (b.getX() + 40.0f, b.getY() + 462.0f, boxW - 80.0f, 1.0f));
     for (const auto& w : words)
     {
-        const bool over = w.spot >= 0 && w.spot == hot; juce::Colour col; switch (w.style) { case 0: col = paper().withAlpha (0.50f); break; case 2: col = menuLit (c); break; case 3: col = over ? menuLit (c) : paper().withAlpha (0.92f); break; case 4: col = over ? menuLit (c) : paper().withAlpha (0.70f); break; case 5: col = paper().withAlpha (0.92f); break; case 6: col = more ? paper().withAlpha (0.95f) : now.brighter (0.25f); break; default: col = over ? menuLit (c) : paper().withAlpha (0.50f); }
-        if (w.style == 2 && over && w.text == "Done") col = paper(); if (hex != nullptr && w.spot >= 0 && spots[(size_t) w.spot].id == "hex") continue; g.setColour (col); g.setFont (w.style == 5 ? light (w.size) : body (w.size, w.style != 0)); g.drawText (w.text, w.r, w.just, true);
+        constexpr bool over = false; juce::Colour col; switch (w.style) { case 0: col = paper().withAlpha (0.50f); break; case 2: col = menuLit (c); break; case 3: col = over ? menuLit (c) : paper().withAlpha (0.92f); break; case 4: col = over ? menuLit (c) : paper().withAlpha (0.70f); break; case 5: col = paper().withAlpha (0.92f); break; case 6: col = more ? paper().withAlpha (0.95f) : now.brighter (0.25f); break; default: col = over ? menuLit (c) : paper().withAlpha (0.50f); }
+        if (hex != nullptr && w.spot >= 0 && spots[(size_t) w.spot].id == "hex") continue; const auto font = w.style == 5 ? light (w.size) : body (w.size, w.style != 0);
+        if (w.spot >= 0 && ! lights[w.spot].quiet() && juce::GlyphArrangement::getStringWidth (font, w.text) <= w.r.getWidth() + 2.0f) { drawLitWord (g, w.r, w.text, font, w.just, col, menuLit (c), wordSide (*this, w.r.getCentreX()), lights[w.spot]); continue; }
+        g.setColour (w.spot >= 0 && w.spot == hot ? col.interpolatedWith (paper(), 0.6f) : col); g.setFont (font); g.drawText (w.text, w.r, w.just, true);
     }
     for (const auto& a : arrows) { juce::Path p; const auto m = a.r.getCentre(); p.startNewSubPath (m.x - 2.8f * a.dir, m.y - 5.5f); p.lineTo (m.x + 2.8f * a.dir, m.y); p.lineTo (m.x - 2.8f * a.dir, m.y + 5.5f); g.setColour (a.spot == hot ? menuLit (c) : paper().withAlpha (0.55f)); g.strokePath (p, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); }
     {
@@ -169,8 +171,8 @@ void SettingsOverlay::paint (juce::Graphics& g)
 
 // ---- the mouse ----
 int SettingsOverlay::spotAt (P p) const { for (int i = (int) spots.size(); --i >= 0;) if (spots[(size_t) i].r.contains (p)) return i; return -1; }
-void SettingsOverlay::mouseMove (const juce::MouseEvent& e) { const int h = spotAt (e.position); if (h != hot) { hot = h; setMouseCursor (h >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor); repaint(); } }
-void SettingsOverlay::mouseExit (const juce::MouseEvent&) { if (hot >= 0) { hot = -1; repaint(); } }
+void SettingsOverlay::mouseMove (const juce::MouseEvent& e) { const int h = spotAt (e.position); if (h != hot) { hot = h; lights.over (h); setMouseCursor (h >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor); repaint(); } }
+void SettingsOverlay::mouseExit (const juce::MouseEvent&) { if (hot >= 0) { hot = -1; lights.over (-1); repaint(); } }
 void SettingsOverlay::mouseDown (const juce::MouseEvent& e)
 {
     if (signature.hasKeyboardFocus (true) || hex != nullptr) grabKeyboardFocus(); mouseMove (e); held = -1; const int s = spotAt (e.position); if (s < 0) return; const auto id = spots[(size_t) s].id;
@@ -185,7 +187,7 @@ void SettingsOverlay::mouseUp (const juce::MouseEvent& e)
 {
     if (held >= 0) { held = -1; colourChanged (true); return; } if (e.mods.isPopupMenu()) return; const int s = spotAt (e.position);
     if (s < 0) { if (! frame().contains (e.position) && ! frame().contains (e.mouseDownPosition) && onClose) onClose(); return; }        // a click beside the box closes it
-    if (spots[(size_t) s].r.contains (e.mouseDownPosition)) { const auto f = spots[(size_t) s].click; if (f) f(); }
+    if (spots[(size_t) s].r.contains (e.mouseDownPosition)) { const auto f = spots[(size_t) s].click; lights.press (s); if (f) f(); }
 }
 void SettingsOverlay::mouseDoubleClick (const juce::MouseEvent&) {}
 juce::String SettingsOverlay::getTooltip() { return hot >= 0 && hot < (int) spots.size() ? spots[(size_t) hot].tip : juce::String(); }
