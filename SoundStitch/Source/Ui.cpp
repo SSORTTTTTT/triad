@@ -1284,56 +1284,56 @@ juce::String msLabel (double ms)
 }
 }
 
-// The small bar of edit buttons that floats over a selection.
-struct WaveView::EditBar final : public juce::Component
+// Over a selection (V15, his picks 710 and 401): eight signs that do what they stand for under the mouse, the name under each, lit like Prev and Next. The wave steps back behind them, no box.
+// It lies over the whole waveform, but only the signs take the mouse.
+struct WaveView::EditBar final : public juce::Component, public juce::SettableTooltipClient, public juce::Timer
 {
-    explicit EditBar (WaveView& o) : owner (o)
+    static constexpr int count = 8;
+    explicit EditBar (WaveView& o) : owner (o) { setPaintingIsUnclipped (true); lights.area = [this] { return rows.getSmallestIntegerContainer().expanded (12, 8).getIntersection (getLocalBounds()); }; }
+    static const char* name (int i) { static const char* const n[] { "Cut", "Copy", "Paste", "Duplicate", "Delete", "Silence", "Fade in", "Fade out" }; return n[i]; }
+    static int command (int i) { static const int c[] { cut, copy, paste, duplicate, remove, silence, fadeIn, fadeOut }; return c[i]; }
+    static const char* tip (int i) { static const char* const t[] { "Cut  (Cmd+X)", "Copy  (Cmd+C)", "Paste over the selection  (Cmd+V)", "Duplicate: a copy right after it  (Cmd+D)", "Delete  (Backspace)", "Silence", "Fade in across the selection", "Fade out across the selection" }; return t[i]; }
+    bool can (int i) const { return command (i) != paste || (owner.canPaste != nullptr && owner.canPaste()); }
+    void place()   // the names as large as they fit (18 at most), the middle of the row over the middle of the selection
     {
-        const std::pair<const char*, int> items[] { { "Cut", cut }, { "Copy", copy }, { "Paste", paste }, { "Duplicate", duplicate },
-                                                    { "Delete", remove }, { "Silence", silence }, { "Fade in", fadeIn }, { "Fade out", fadeOut } };
-        const char* tips[] { "Cut  (Cmd+X)", "Copy  (Cmd+C)", "Paste over the selection  (Cmd+V)", "Duplicate: a copy right after it  (Cmd+D)",
-                             "Delete  (Backspace)", "Silence", "Fade in across the selection", "Fade out across the selection" };
-        int k = 0;
-        for (auto& it : items)
-        {
-            auto b = std::make_unique<FlatButton> (it.first);
-            b->textSize = 11.0f;
-            b->setTooltip (tips[k++]);
-            const int cmd = it.second;
-            b->onClick = [this, cmd] { owner.editCommand (cmd); };
-            addAndMakeVisible (*b);
-            buttons.push_back (std::move (b));
-        }
+        const auto r = owner.plotArea(); const float room = r.getWidth() - 24.0f; float w[count] {}, all = 0; size = 18.0f; gap = 26.0f; auto measure = [&] { all = 0; for (int i = 0; i < count; ++i) { w[i] = juce::jmax (size * 1.9f, juce::GlyphArrangement::getStringWidth (font(), name (i))); all += w[i]; } };
+        for (measure(); all + gap * (count - 1) > room && size > 11.0f; measure()) { if (gap > 14.0f) gap -= 2.0f; else size -= 0.5f; } if (all + gap * (count - 1) > room) gap = juce::jmax (4.0f, (room - all) / (count - 1)); if (all + 44.0f * (count - 1) < room * 0.92f) gap = 44.0f;
+        const float wide = all + gap * (count - 1), mid = 0.5f * (juce::jmax (0.0f, owner.sampleToX (owner.selStart)) + juce::jmin (r.getWidth(), owner.sampleToX (owner.selEnd))), small = juce::jlimit (0.62f, 1.0f, r.getHeight() / 190.0f); sign = juce::jmin (34.0f, size * 1.95f) * small; const float top = r.getY() + 14.0f * small;
+        float x = juce::jlimit (12.0f, juce::jmax (12.0f, r.getWidth() - 12.0f - wide), mid - wide * 0.5f); for (int i = 0; i < count; ++i) { cell[i] = { x - gap * 0.5f, top - 6.0f, w[i] + gap, sign + size * 1.45f + 18.0f * small }; x += w[i] + gap; } rows = cell[0].getUnion (cell[count - 1]);
     }
-    int idealWidth() const
+    juce::Font font() const { return body (size, true); }
+    void appear (bool now) { if (now == shown) return; shown = now; if (now) { setVisible (true); over = -1; } else { setOver (-1); } last = juce::Time::getMillisecondCounterHiRes(); startTimerHz (60); }
+    void timerCallback() override { const double n = juce::Time::getMillisecondCounterHiRes(); const float d = (float) juce::jlimit (0.0, 0.05, (n - last) * 0.001); last = n; in = juce::jlimit (0.0f, 1.0f, in + (shown ? d / 0.34f : -d / 0.18f)); if (in <= 0.0f && ! shown) setVisible (false); if ((shown && in >= 1.0f) || (! shown && in <= 0.0f)) stopTimer(); repaint(); }
+    void settle() { in = shown ? 1.0f : 0.0f; setVisible (shown); stopTimer(); repaint(); }
+    juce::Colour tint() const   // the colour of the waveform just where the selection is
     {
-        int w = 8;
-        for (auto& b : buttons) w += juce::GlyphArrangement::getStringWidthInt (mono (11.0f), b->getButtonText()) + 18 + 3;
-        return w;
+        if (owner.mixWeights != nullptr) return owner.mixA.interpolatedWith (owner.mixB, owner.mixAt (owner.selStart, owner.selEnd)); return owner.split >= 0.0 && owner.colourAfter != juce::Colour() && 0.5 * (owner.selStart + owner.selEnd) > owner.split ? owner.colourAfter : owner.colour;
     }
     void paint (juce::Graphics& g) override
     {
-        auto r = getLocalBounds().toFloat();
-        g.setColour (juce::Colours::black.withAlpha (0.35f));
-        g.fillRoundedRectangle (r.translated (0.0f, 3.0f), 7.0f);
-        g.setColour (control());
-        g.fillRoundedRectangle (r.reduced (0.5f), 7.0f);
-        g.setColour (line().brighter (0.15f));
-        g.drawRoundedRectangle (r.reduced (0.5f), 7.0f, 1.0f);
-    }
-    void resized() override
-    {
-        auto r = getLocalBounds().reduced (4);
-        for (auto& b : buttons)
+        const auto r = owner.plotArea(); const float a = in * in * (3.0f - 2.0f * in); const auto dark = display(); const float solid = rows.getBottom() - 4.0f, soft = juce::jmin (46.0f, juce::jmax (12.0f, r.getBottom() - solid));
+        g.setColour (dark.withAlpha (0.34f * a)); g.fillRect (r.withTop (solid + soft)); { juce::ColourGradient z (dark.withAlpha (0.965f * a), 0, solid, dark.withAlpha (0.34f * a), 0, solid + soft, false); g.setGradientFill (z); g.fillRect (r.withTop (solid).withHeight (soft)); } g.setColour (dark.withAlpha (0.965f * a)); g.fillRect (r.withBottom (solid));
+        const auto part = menuLit (tint()); for (int i = 0; i < count; ++i)
         {
-            b->setBounds (r.removeFromLeft (juce::GlyphArrangement::getStringWidthInt (mono (11.0f), b->getButtonText()) + 18));
-            r.removeFromLeft (3);
+            const float t = juce::jlimit (0.0f, 1.0f, in * 1.5f - 0.07f * (float) i), late = shown ? t * t * (3.0f - 2.0f * t) : a; if (late <= 0.0f) continue; const auto& l = lights[i]; const bool ok = can (i); const auto c = cell[i]; const float o = ok ? l.on * l.on * (3.0f - 2.0f * l.on) : 0.0f, flash = ok ? std::exp ((float) -sinceClick (l) / 0.40f) : 0.0f;
+            const auto ink = paper().withAlpha (late * (ok ? 0.80f + 0.20f * o : 0.30f)).interpolatedWith (part.withAlpha (late), flash); const auto z = part.withAlpha (late * (ok ? 0.92f : 0.36f));
+            drawEditSign (g, i, { c.getCentreX(), c.getY() + 6.0f + sign * 0.5f + 5.0f * (1.0f - late) }, sign * (1.0f + 0.12f * o), ink, z, ok && l.over ? (float) juce::jlimit (0.0, 1.0, (sinceOver (l) - 0.05) / 0.45) : 1.0f);
+            const auto wordAt = juce::Rectangle<float> (c.getWidth(), size * 1.5f).withCentre ({ c.getCentreX(), c.getBottom() - size * 0.95f }); if (ok) drawLitWord (g, wordAt, name (i), font(), juce::Justification::centred, paper().withAlpha (0.82f * late), part.withAlpha (late), wordSide (*this, c.getCentreX()), l); else { g.setFont (font()); g.setColour (paper().withAlpha (0.30f * late)); g.drawText (name (i), wordAt, juce::Justification::centred, false); }
         }
-        if (! buttons.empty()) buttons[2]->setEnabled (owner.canPaste != nullptr && owner.canPaste());
     }
-    WaveView& owner;
-    std::vector<std::unique_ptr<FlatButton>> buttons;
+    int itemAt (juce::Point<float> p) const { for (int i = 0; i < count; ++i) if (cell[i].contains (p)) return i; return -1; }
+    bool hitTest (int x, int y) override { return shown && itemAt ({ (float) x, (float) y }) >= 0; }
+    void setOver (int i) { if (i == over) return; over = i; lights.over (i >= 0 && can (i) ? i : -1); setTooltip (i >= 0 ? tip (i) : ""); setMouseCursor (i >= 0 && can (i) ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor); }
+    void mouseMove (const juce::MouseEvent& e) override { setOver (itemAt (e.position)); }
+    void mouseExit (const juce::MouseEvent&) override { setOver (-1); }
+    void mouseDown (const juce::MouseEvent& e) override { if (e.mods.isPopupMenu()) { owner.showMenu(); return; } pressed = itemAt (e.position); if (pressed >= 0 && can (pressed)) lights.press (pressed); }
+    void mouseUp (const juce::MouseEvent& e) override { const int i = itemAt (e.position); if (i >= 0 && i == pressed && can (i)) owner.editCommand (command (i)); pressed = -1; }
+    void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override { owner.mouseWheelMove (e.getEventRelativeTo (&owner), w); }
+    void mouseMagnify (const juce::MouseEvent& e, float s) override { owner.mouseMagnify (e.getEventRelativeTo (&owner), s); }
+    WaveView& owner; WordLights lights { *this, count }; juce::Rectangle<float> cell[count], rows; float size = 18.0f, gap = 26.0f, sign = 34.0f, in = 0.0f; bool shown = false; int over = -1, pressed = -1; double last = 0.0;
 };
+juce::Component& WaveView::editBarForTests() { editBar->settle(); return *editBar; }
+juce::Rectangle<float> WaveView::editSignForTests (int i) const { return editBar->cell[juce::jlimit (0, 7, i)]; }
 
 WaveView::WaveView()
 {
@@ -2237,13 +2237,8 @@ void WaveView::placeEditBar()
 {
     if (editBar == nullptr) return;
     const bool show = editable && hasSelection() && dragMode == 0 && onApplyEdit != nullptr;
-    editBar->setVisible (show);
-    if (! show) return;
-    const int w = editBar->idealWidth(), h = 32;
-    const float x0 = sampleToX (selStart);
-    const int x = juce::jlimit (4, juce::jmax (4, getWidth() - w - 4), (int) x0 - 10);
-    editBar->setBounds (x, juce::jmin (54, juce::jmax (4, getHeight() / 2 - 60)), w, h);
-    editBar->resized();
+    if (show) { editBar->setBounds (getLocalBounds()); editBar->place(); }
+    editBar->appear (show); if (show) editBar->repaint();
 }
 void WaveView::setSelection (double from, double to)
 {

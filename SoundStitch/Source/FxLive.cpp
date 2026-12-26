@@ -170,6 +170,23 @@ void clipper (const std::vector<d>& v, d T, int mode)
     for (int i = 0; i < n; ++i) { const d u = i / (d) n, w = raw (u); if (abs (w) > Ce) { const d y = clear (cl (cut (w), -Ce, Ce)); ln (X (u), y, X (u + 1.6 / n), clear (cl (cut (raw (u + 1.6 / n)), -Ce, Ce)), 1, 2.8, 1); } }
     for (int q = -1; q <= 1; q += 2) ln (-124, q * S0 * Ce, 124, q * S0 * Ce, .55, 1, 1);
 }
+// Ping-pong (757): a ball of light jumps from wall to wall, at a wall with every repeat. TIME how long a jump takes, FEEDBACK how many there are, MIX how bright it is. Every note throws its own ball
+void pingBall (const double* age, d per, d fb, d m)
+{
+    static constexpr int nx = 25, ny = 13; static d lit[nx][ny]; for (auto& c : lit) for (auto& q : c) q = 0; auto side = [] (int e) { return e == 0 ? 0 : e % 2 ? -1 : 1; }; const d bright = mix (.24, 1.35, m), slow = mn (.012, per * .05), tail = 9;
+    auto spot = [&] (d bx, d by, d w, d amt) { const int x0 = (int) floor (bx - 2.6 * w) + 12, x1 = (int) ceil (bx + 2.6 * w) + 12; for (int i = juce::jmax (0, x0); i <= juce::jmin (nx - 1, x1); ++i) for (int j = 0; j < ny; ++j) lit[i][j] = mx (lit[i][j], amt * gau (hypot (i - 12 - bx, (j - 6) * 1.06 - by), w)); };
+    for (int h = 0; h < 4; ++h)
+    {
+        for (d q = 0; q < tail; q += 1)
+        {
+            const d on = age[h] - q * mx (.004, slow); if (on < 0) continue; const d legs = on / per, am = pow (fb, legs * .62); if (am < .02 || legs > 400) continue; const int e = (int) floor (legs); const d u = legs - e, x0 = side (e) * 11.5, x1 = side (e + 1) * 11.5, hop = (e == 0 ? 6 : 10.5) * pow (mix (.80, .97, fb), e);
+            spot (mix (x0, x1, u), 5.6 - hop * 4 * u * (1 - u) * .98, 1.35, (e == 0 ? mx (bright, .55 * (1 - u)) : bright) * am * (1 - q / tail));
+        }
+        // where it touches a wall a small ring runs out
+        const int now_ = (int) floor (age[h] / per); for (int e = juce::jmax (1, now_ - 4); e <= now_; ++e) { const d on = age[h] - e * per, am = pow (fb, e * .62) * bright; if (am < .02 || on > .7) continue; for (int i = 0; i < nx; ++i) for (int j = 0; j < ny; ++j) { const d r = hypot (i - 12 - side (e) * 12, (j - 6) * 1.06 - 5.6), q = on - r / 30; if (r < 5.5 && q >= 0) lit[i][j] = mx (lit[i][j], .75 * am * exp (-9 * q)); } }
+    }
+    for (int i = 0; i < nx; ++i) for (int j = 0; j < ny; ++j) { const d v = cl (lit[i][j]); rc ((i - 12) * 10.0, (j - 6) * 10.6, 8.4, 8.8, .05 + .95 * v, v > .78, true, 1.5); }
+}
 void delayTiles (bool pingPong, d age, d per, d fb, d m)
 {
     for (int i = 0; i < 25; ++i) for (int j = 0; j < 13; ++j)
@@ -851,7 +868,7 @@ void drawLive (juce::Graphics& g, juce::Rectangle<float> box, const juce::String
         const int nx = juce::jlimit (110, 300, juce::roundToInt (box.getWidth() / 1.9f)); if (l.mode == 1) soft::pool (v, T + 6, juce::roundToInt ((float) nx * finer()), wide, l.age);
         else { spaces::Values q { (float) v[0], (float) v[1], (float) v[2], (float) v[3], (float) v[4], (float) v[5], (float) v[6], (float) v[7] }; static const spaces::Look looks[] { spaces::Look::spring, spaces::Look::spring, spaces::Look::plate, spaces::Look::metal, spaces::Look::cabs, spaces::Look::weird }; static const float sharp[] { 1.40f, 1, 1.25f, 1, 1.45f, 1 }; const int m = juce::jlimit (0, 5, l.mode); spaces::draw (looks[m], q, T + 6, l.age, l.hits, juce::roundToInt ((float) juce::jmin (nx, 236) * sharp[m] * finer()), wide); }
     }
-    else if (type == "Delay") delayTiles (v[3] > 0.5, l.age[0], v[0], v[1], v[2]);
+    else if (type == "Delay") { if (v[3] > 0.5) pingBall (l.age, v[0], v[1], v[2]); else delayTiles (false, l.age[0], v[0], v[1], v[2]); }
     else if (type == "Filter" && ! l.resp.empty()) tinted (l.resp, l.tones, T, wide);
     else if (type == "Filter") diffuserLook (1, 20.0 * std::pow (1000.0, v[0]), v[1], v[2], T);
     else if (type == "Reverb")

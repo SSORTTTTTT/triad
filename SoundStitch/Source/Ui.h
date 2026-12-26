@@ -555,6 +555,7 @@ private:
 public:
     std::function<void()> onZoomToSeam;              // the combined sound: in the right-click menu
     void showMenuForTests() { showMenu(); }
+    juce::Component& editBarForTests(); juce::Rectangle<float> editSignForTests (int) const;   // V15: the signs over a selection
 private:
     void showMenu();
     void placeEditBar();

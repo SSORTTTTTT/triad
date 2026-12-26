@@ -73,6 +73,24 @@ void drawLitWordAt (juce::Graphics& g, juce::Rectangle<float> area, const juce::
     const auto light = juce::Colours::white, warm = rest.interpolatedWith (light.withAlpha (juce::jmax (rest.getFloatAlpha(), 0.80f)), 0.30f * h); auto col = [&] (float u) { return warm.interpolatedWith (light, juce::jlimit (0.0f, 1.0f, 1.05f * h * bump (u - run, 0.28f))).interpolatedWith (click, juce::jlimit (0.0f, 1.0f, juce::jmax (1.1f * bump (u - c, 0.24f), 0.95f * tint))); };
     juce::ColourGradient grad (col (0.0f), -dir * w * 0.5f, 0.0f, col (1.0f), dir * w * 0.5f, 0.0f, false); for (int i = 1; i < 24; ++i) grad.addColour (i / 24.0, col ((float) i / 24.0f)); g.setGradientFill (grad); g.fillPath (p);
 }
+double sinceOver (const WordLight& l) { return l.since < 0.0 ? 99.0 : wordClock() - l.since; }
+double sinceClick (const WordLight& l) { return l.click < 0.0 ? 99.0 : wordClock() - l.click; }
+void drawEditSign (juce::Graphics& g, int which, juce::Point<float> c, float size, juce::Colour ink, juce::Colour part, float act)
+{
+    using juce::Path; const float s = size / 20.0f, u = 1.0f - juce::jlimit (0.0f, 1.0f, act), e = 1.0f - u * u * u; constexpr float pi = juce::MathConstants<float>::pi; Path q, p; auto at = [&] (float x, float y) { return juce::Point<float> (c.x + x * s, c.y + y * s); }; auto ln = [&] (Path& z, float x0, float y0, float x1, float y1) { z.startNewSubPath (at (x0, y0)); z.lineTo (at (x1, y1)); };
+    auto wave = [&] (Path& z, float x0, float x1, float y0, float per, float turn, auto high) { const int n = juce::jmax (12, (int) (std::abs (x1 - x0) * 5.0f)); for (int i = 0; i <= n; ++i) { const float v = (float) i / (float) n, x = x0 + (x1 - x0) * v; const auto pnt = at (x, y0 - high (v) * std::sin (2.0f * pi * (x - x0) / per + turn)); i ? z.lineTo (pnt) : z.startNewSubPath (pnt); } }; auto even = [] (float h) { return [h] (float) { return h; }; };
+    switch (which)
+    {
+        case 0: wave (q, -10, -4.4f, 4.4f, 3.73f, 0, even (4.6f)); wave (q, 4.4f, 10, 4.4f, 3.73f, pi, even (4.6f)); wave (p, -3.4f, 3.4f, 4.4f - 8.6f * e, 4.53f, 0, even (4.6f)); break;                 // the piece is lifted out
+        case 1: wave (q, -8.4f, 8.4f, 4.6f, 5.6f, 0, even (3.4f)); wave (p, -8.4f, 8.4f, 4.6f - 8.6f * e, 5.6f, 0, even (3.4f)); break;                                                                       // a second one comes off it
+        case 2: wave (q, -10, -4.4f, 4.8f, 3.73f, 0, even (4.4f)); wave (q, 4.4f, 10, 4.8f, 3.73f, pi, even (4.4f)); wave (p, -3.4f, 3.4f, -7.0f + 11.8f * e, 4.53f, 0, even (4.4f)); if (act > 0.9f) { ln (q, 0, -10, 0, -3); ln (q, -2.8f, -5.8f, 0, -3); q.lineTo (at (2.8f, -5.8f)); } break;   // the piece drops in
+        case 3: { auto hit = [] (float v) { return 8.4f * std::exp (-2.6f * v); }; wave (q, -10, -1.2f, 0, 3.5f, 0, hit); wave (p, -10 + 11.6f * e, -1.2f + 11.6f * e, 0, 3.5f, 0, hit); break; }                          // the same one again, beside it
+        case 4: wave (q, -10, -5, 0, 3.33f, 0, even (5.6f)); wave (q, 5, 10, 0, 3.33f, pi, even (5.6f)); if (act < 0.98f) wave (p, -3.6f, 3.6f, 0, 4.8f, 0, even (5.6f * (1.0f - e))); else { ln (p, -2.8f, -2.8f, 2.8f, 2.8f); ln (p, 2.8f, -2.8f, -2.8f, 2.8f); } break;   // the piece goes
+        case 5: wave (q, -10, -4.6f, 0, 3.6f, 0, even (6.2f)); wave (q, 4.6f, 10, 0, 3.6f, pi, even (6.2f)); wave (p, -4.6f, 4.6f, 0, 4.6f, 0, even (6.2f * (1.0f - e))); break;                                          // the middle falls silent
+        default: { const float m = which == 6 ? 1.0f : -1.0f; wave (q, -10 * m, 10 * m, 0, 5.0f * m, 0, [e] (float v) { return 7.6f * (1.0f + (std::pow (v, 1.15f) - 1.0f) * e); }); ln (p, -10 * m, -10 + 8 * e, 10 * m, -10); break; }                 // it leans down on one side
+    }
+    const juce::PathStrokeType pen (1.6f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded); g.setColour (ink); g.strokePath (q, pen); g.setColour (part); g.strokePath (p, pen);
+}
 WordLights::WordLights (juce::Component& c, int words) : owner (c), v ((size_t) juce::jmax (1, words)) { owner.setPaintingIsUnclipped (true); }
 const WordLight& WordLights::operator[] (int i) const { static const WordLight none; return juce::isPositiveAndBelow (i, (int) v.size()) ? v[(size_t) i] : none; }
 void WordLights::run() { if (! isTimerRunning()) { last = wordClock(); startTimerHz (60); } }

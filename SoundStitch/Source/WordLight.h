@@ -18,6 +18,10 @@ int wordSide (const juce::Component&, float x);           // -1: in the left hal
 // the word as g.drawText would put it into area. rest: its colour now, click: the colour that runs through it after a click
 void drawLitWord (juce::Graphics&, juce::Rectangle<float> area, const juce::String& word, const juce::Font&, juce::Justification, juce::Colour rest, juce::Colour click, int side, const WordLight&);
 void drawLitWordAt (juce::Graphics&, juce::Rectangle<float> area, const juce::String& word, const juce::Font&, juce::Justification, juce::Colour rest, juce::Colour click, int side, float on, double sinceOver, double sinceClick);   // (sinceClick: 99 = not)
+double sinceOver (const WordLight&), sinceClick (const WordLight&);   // seconds (a click long gone: 99)
+// V15 (710): what Cut, Copy, Paste, Duplicate, Delete, Silence, Fade in and Fade out (0..7) do to a small wave. size: of the square it stands in, part: the colour of what is cut, copied, new ...,
+// act 0..1: how far it has come in doing it (1: done, as it stands there)
+void drawEditSign (juce::Graphics&, int which, juce::Point<float> centre, float size, juce::Colour ink, juce::Colour part, float act);
 // the lights of one component's words, and the clock that moves them. The words may reach a little over its edges
 class WordLights final : private juce::Timer
 {

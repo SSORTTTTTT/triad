@@ -125,9 +125,52 @@ void placeTile (Graphics& g, R b, const Place& P_, d t)
     }
     v12::cursor (g, cx, cy, 1);
 }
-}
-int icons (const juce::File& out, const juce::StringArray& args)   // v15icons|sets, words or signs|film or a time|0 or 5
+// ---- his pick 710, the name under every sign, lit like 401's words; the wave steps back like 401 ----
+struct Menu { const char* name; int sound; bool purple; }; const Menu menus[] { { "On Sound A: the colored part takes Sound A's color", 0, false }, { "On Sound B: Sound B's color", 1, false }, { "On the combined sound: its color", 2, false }, { "Always purple, whatever the sound (here on Sound A)", 0, true } };
+constexpr d menuSecs = 7.6; const Visit tour[] { { 0, 1.75, 2.45 }, { 3, 2.75, 3.55 }, { 4, 3.80, 4.50 }, { 5, 4.75, 5.45 }, { 6, 5.70, 6.60 } }; constexpr d press = 6.20;
+void menuTile (Graphics& g, R b, const Menu& q, d t)
 {
+    const juce::Colour C_[] { v12::cA, v12::cB, v12::cC }, own = C_[q.sound], tint = v12::lit (q.purple ? v12::cC : own); const float mid = b.getCentreY(), amp = b.getHeight() * .45f; const d s0 = b.getX() + b.getWidth() * .30, s1 = s0 + 330 * ease ((t - .45) / .70), on = sm (cl ((t - 1.10) / .22)), out = sm (cl ((t - 6.95) / .25)), a = on * (1 - out); const bool sel = t > .45 && t < 7.15;
+    juce::Graphics::ScopedSaveState keep (g); { juce::Path clip; clip.addRoundedRectangle (b, 10); g.reduceClipRegion (clip); } g.setColour (dark); g.fillRect (b);
+    auto y = [&] (d x) { const d u = (x - b.getX()) / b.getWidth(), f = q.sound == 1 ? 5.2 : q.sound == 2 ? 6.6 : 8.2; return mid - amp * (float) cl (1.5 * exp (-.55 * u) * sin (TAU * (f * u + .28 * exp (-u * 9))), -1, 1); };
+    auto wave = [&] (d al) { juce::Path z, e; z.startNewSubPath (b.getX(), mid); for (float x = b.getX(); x <= b.getRight(); x += 1.0f) { z.lineTo (x, y (x)); juce::approximatelyEqual (x, b.getX()) ? e.startNewSubPath (x, y (x)) : e.lineTo (x, y (x)); } z.lineTo (b.getRight(), mid); z.closeSubPath(); g.setColour (own.withAlpha ((float) (.13 * al))); g.fillPath (z); g.setColour (own.withAlpha ((float) (.62 * al))); g.strokePath (e, juce::PathStrokeType (1.3f)); g.fillRect (b.getX(), mid - .5f, b.getWidth(), 1.0f); };
+    wave (1 - .42 * a); if (sel) { const d f = 1 - out; { juce::Graphics::ScopedSaveState z (g); g.reduceClipRegion (R ((float) s0, b.getY(), (float) (s1 - s0), b.getHeight()).toNearestInt()); wave (.55 * a); } g.setColour (juce::Colours::white.withAlpha ((float) (.10 * f))); g.fillRect ((float) s0, b.getY(), (float) (s1 - s0), b.getHeight()); g.setColour (juce::Colours::white.withAlpha ((float) (.95 * f))); g.fillRect ((float) s0 - 1, b.getY(), 2.0f, b.getHeight()); g.fillRect ((float) s1 - 1, b.getY(), 2.0f, b.getHeight()); }
+    const float cell = 104, x0 = juce::jlimit (b.getX() + 18, b.getRight() - 18 - 8 * cell, (float) ((s0 + s1) / 2) - 4 * cell), iy = b.getY() + 36, wy = b.getY() + 78, solid = wy + 14; g.setColour (dark.withAlpha ((float) (.92 * a))); g.fillRect (b.withBottom (solid)); g.setGradientFill (juce::ColourGradient (dark.withAlpha ((float) (.92 * a)), 0, solid, dark.withAlpha (0.0f), 0, solid + 46, false)); g.fillRect (R (b.getX(), solid, b.getWidth(), 46));
+    auto hov = [&] (int i) { d v = 0; for (auto& z : tour) if (z.i == i) v = mx (v, sm (cl ((t - z.a) / .18)) * (1 - sm (cl ((t - z.b) / .18)))); return v; }; auto since = [&] (int i) { for (auto& z : tour) if (z.i == i) return t - z.a; return -1.0; };
+    for (int i = 0; i < 8; ++i)
+    {
+        const d late = sm (cl ((t - 1.10 - .03 * i) / .20)) * (1 - out); if (late < .01) continue; const P c (x0 + cell * ((float) i + .5f), iy + (float) (5 * (1 - late))); const d o = hov (i), pc = i == 6 && t >= press ? exp (-(t - press) / .40) : 0; const bool off = i == 2; const d al = late * (off ? .34 : .80 + .20 * o);
+        icon (g, 10, i, c, 1.72 * (1 + .12 * o), { juce::Colours::white.withAlpha ((float) al).interpolatedWith (tint.withAlpha ((float) late), (float) pc), tint.withAlpha ((float) (late * (off ? .40 : .92 + .08 * o))) }, o > .01 && since (i) >= 0 && ! off ? cl ((since (i) - .05) / .45) : 1);
+        ss::ui::drawLitWordAt (g, R (cell, 26).withCentre ({ c.x, wy }), words[i], v12::bf (18, true), v12::M, juce::Colours::white.withAlpha ((float) (late * (off ? .34 : .82))), tint.withAlpha ((float) late), c.x < b.getCentreX() ? -1 : 1, (float) o, since (i), i == 6 && t >= press ? t - press : 99.0);
+    }
+    d cx = t > .45 ? s1 : mix (s0 - 60, s0, sm (t / .4)), cy = mid + 40; auto go = [&] (d a0, d b0, d x, d yy) { const d v = sm (cl ((t - a0) / (b0 - a0))); cx = mix (cx, x, v); cy = mix (cy, yy, v); }; for (auto& z : tour) go (z.a - (z.i == 0 ? .55 : .28), z.a + .03, x0 + cell * (z.i + .5) + 17, iy + 6); go (6.7, 7.2, b.getCentreX() + 250, mid + 60); v12::cursor (g, cx, cy, 1);
+}
+// ---- 395 and 396 together: thin letters, the chosen one grows ----
+struct Grow { const char* name; float small, big; }; const Grow grows[] { { "32, the chosen one grows to 40", 32, 40 }, { "32, the chosen one grows to 46", 32, 46 }, { "32, the chosen one grows to 52", 32, 52 }, { "36, the chosen one grows to 58", 36, 58 } };
+void growTile (Graphics& g, R b, const Grow& z, d t)
+{
+    g.setColour (dark); g.fillRoundedRectangle (b, 10); const juce::Colour C_[] { v12::cA, v12::cB, v12::cC }; const char* n[] { "Sound A", "Sound B", "Stitch" }; const d in1 = .8, c1 = 1.8, in2 = 2.5, c2 = 3.4, back = 4.5; const int now_ = t < c1 ? 0 : t < c2 ? 1 : t < back ? 2 : 0; auto up = [] (d v) { v = cl (v); return v < 1 ? 1 - exp (-5.2 * v) * cos (4.4 * v) : 1.0; };   // (it swings in a little, it doesn't jump)
+    float size[3]; d was[3]; for (int i = 0; i < 3; ++i) { was[i] = i == 0 ? (t < back ? 1 - up ((t - c1) / .42) : up ((t - back) / .42)) : i == 1 ? up ((t - c1) / .42) * (1 - up ((t - c2) / .42)) : up ((t - c2) / .42) * (1 - up ((t - back) / .42)); size[i] = mix (z.small, z.big, was[i]); }
+    const float all = size[0] + size[1] + size[2], k = juce::jmin (1.10f, (b.getHeight() - 12) / all), textW = v12::wordW ("Sound B", v12::hf (z.big)); float yy = b.getCentreY() - all * k / 2, mid_[3];
+    for (int i = 0; i < 3; ++i) { const float h = size[i] * k; mid_[i] = yy + h / 2; yy += h; }
+    for (int i = 0; i < 3; ++i)
+    {
+        const d hov = i == 1 ? sm (cl ((t - in1) / .20)) * (1 - sm (cl ((t - 2.25) / .20))) : i == 2 ? sm (cl ((t - in2) / .20)) * (1 - sm (cl ((t - 4.1) / .20))) : 0, tc = i == 1 ? t - c1 : i == 2 ? t - c2 : -1; const auto rest = v12::W (.42).interpolatedWith (v12::lit (C_[i]), (float) cl (was[i]));
+        ss::ui::drawLitWordAt (g, R (b.getX() + 24, mid_[i] - 30, 260, 60), n[i], v12::hf (size[i]), v12::L, rest, v12::lit (C_[i]), -1, (float) hov, t - (i == 1 ? in1 : in2), tc >= 0 ? tc : 99.0);
+    }
+    const float dx = b.getX() + 24 + textW * 1.05f + 20; g.setColour (v12::W (.08)); g.fillRect (dx, b.getY() + 22, 1.0f, b.getHeight() - 44); const char* sl[3][2] { { "Start", "Hit rise" }, { "Start", "Hit rise" }, { "Crossfade", "Low end" } }; const char* va[3][2] { { "22.7 ms", "1.0 ms" }, { "9.0 ms", "2.4 ms" }, { "4.0 ms", "70 / 30" } }; const float vv[3][2] { { .42f, .32f }, { .30f, .44f }, { .36f, .30f } };
+    for (int i = 0; i < 2; ++i) { const float y = b.getCentreY() - 34 + i * 56, x = dx + 24, w = b.getRight() - 26 - x; v12::word (g, sl[now_][i], R (x, y - 14, w, 16), v12::bf (12.5), v12::W (.55)); v12::word (g, va[now_][i], R (x, y - 14, w, 16), v12::bf (12.5), v12::W (.85), v12::Rt); const R tr (x + 6, y + 12, w - 12, 4); ss::ui::drawFaderLine (g, tr, vv[now_][i], C_[now_], C_[now_], false, 0, 1); ss::ui::drawFaderCap (g, { tr.getX() + tr.getWidth() * vv[now_][i], tr.getCentreY() }, C_[now_], 1, 0); }
+    d cx = b.getX() + 170, cy = b.getBottom() - 14; auto go = [&] (d a0, d b0, d x, d y) { const d v = sm (cl ((t - a0) / (b0 - a0))); cx = mix (cx, x, v); cy = mix (cy, y, v); }; go (.3, .8, b.getX() + 104, mid_[1] + 6); go (2.1, 2.5, b.getX() + 96, mid_[2] + 6); go (4.1, 4.5, b.getX() + 110, mid_[0] + 6); v12::cursor (g, cx, cy, 1);
+}
+}
+int icons (const juce::File& out, const juce::StringArray& args)   // v15icons|sets, words or signs|film or a time|0 or 5, v15icons|menu or grow|film or a time
+{
+    if (args[1] == "menu" || args[1] == "grow")
+    {
+        const bool menu = args[1] == "menu", film = args[2] == "film"; const int delay = 4, cw = menu ? 920 : 560, ch = menu ? 214 : 146, rowH = ch + 38, W0 = cw + 28, H0 = 8 + 4 * rowH + 4, first = menu ? 781 : 791; const d secs = menu ? menuSecs : 5.4; Out o (out, menu ? "Cut Copy Paste menu 781 to 784" : "Sound A Sound B Stitch 791 to 794", W0, H0, delay, film); const int frames = film ? juce::roundToInt (secs * 100 / delay) : 1;
+        for (int m = 0; m < frames; ++m) { const d t = film ? m * delay / 100.0 : args[2].getDoubleValue(); { Graphics g (o.im); g.fillAll (ground); for (int i = 0; i < 4; ++i) { const R b (14.0f, (float) (8 + i * rowH), (float) cw, (float) ch); if (menu) menuTile (g, b, menus[i], t); else growTile (g, b, grows[i], t); v12::word (g, juce::String (first + i), R (b.getX() + 4, b.getBottom() + 5, 44, 24), v12::bf (17, true), v12::W (.97)); v12::word (g, menu ? menus[i].name : grows[i].name, R (b.getX() + 46, b.getBottom() + 5, 600, 24), v12::bf (16), v12::W (.66)); } } o.add(); }
+        return 0;
+    }
     const bool sets = args[1] == "sets", ws = args[1] == "words", film = args[2] == "film"; const int from = args[3].getIntValue(), delay = 5, cw = sets ? 452 : 920, ch = sets ? 108 : 214, W0 = sets ? 2 * cw + 42 : cw + 28, rowH = ch + 38, H0 = 8 + 5 * rowH + 4, first = sets ? 701 : ws ? 721 : 711 + from; const d secs = sets ? setSecs : placeSecs;
     const juce::String name = sets ? juce::String ("New icons 701 to 710") : ws ? juce::String ("Words in other places 721 to 725") : "Icons light and place " + juce::String (first) + " to " + juce::String (first + 4); Out o (out, name, W0, H0, delay, film); const int frames = film ? (int) (secs * 100 / delay) : 1;
     for (int m = 0; m < frames; ++m)

@@ -415,7 +415,9 @@ public:
     int chosenForTests() const { return chosen; }
     juce::Component* controlForTests (const juce::String& name);
     juce::Rectangle<int> word (int) const;
-    void settleForTests() { in.jump (1.0f); fade(); }
+    void settleForTests() { in.jump (1.0f); grow.jump (1.0f); fade(); }
+    static constexpr float wordSmall = 32.0f, wordLarge = 52.0f; static constexpr int wordsEnd = 218;   // V15: the names, and the line after them
+    float size (int) const;
     void paint (juce::Graphics&) override;
     void resized() override;
     void mouseMove (const juce::MouseEvent&) override;
@@ -428,6 +430,7 @@ private:
     Context& ctx; SoundPanel* cards[2]; CombinedPanel* together; BlendPanel* blend;
     std::vector<Mirror> sliders; std::vector<std::unique_ptr<Dot>> dots; std::unique_ptr<EnvShape> shape;
     Fader low { "Low end", [] (double v) { const int b = juce::roundToInt (v * 100.0); return juce::String (100 - b) + " / " + juce::String (b); } }, mids { "Mids", [] (double v) { const int b = juce::roundToInt (v * 100.0); return juce::String (100 - b) + " / " + juce::String (b); } };
+    float wordFrom[3] { wordLarge, wordSmall, wordSmall }; float swing() const; Ease grow { [this] { repaint(); }, 0.42f };
     int chosen = 0, over = -1; Ease in { [this] { fade(); }, 0.2f }; WordLights lights { *this, 3 };
 };
 

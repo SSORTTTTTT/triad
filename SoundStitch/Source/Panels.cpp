@@ -3319,10 +3319,13 @@ AdvancedStrip::AdvancedStrip (Context& c, SoundPanel& a, SoundPanel& b, Combined
     }
     dot ("Loop", "Play it round and round", [this] { return ctx.proc.loop.load(); }, [this] { ctx.proc.loop = ! ctx.proc.loop.load(); if (ctx.refresh) ctx.refresh(); });
 }
-juce::Rectangle<int> AdvancedStrip::word (int i) const { return { 26, 6 + 41 * i, 164, 41 }; }   // V15 (396, and even larger): thin letters, 38 instead of 17
+// V15 (395 and 396 together): thin letters, the chosen one grows, the others make room
+float AdvancedStrip::size (int i) const { return wordFrom[i] + ((i == chosen ? wordLarge : wordSmall) - wordFrom[i]) * swing(); }
+float AdvancedStrip::swing() const { const float t = grow.value; return t >= 1.0f ? 1.0f : 1.0f - std::exp (-5.2f * t) * std::cos (4.4f * t); }   // (it swings in a little, it doesn't jump)
+juce::Rectangle<int> AdvancedStrip::word (int i) const { const float all = size (0) + size (1) + size (2), k = juce::jmin (1.10f, ((float) height - 8.0f) / all); float y = 0.5f * ((float) height - all * k); for (int j = 0; j < i; ++j) y += size (j) * k; return juce::Rectangle<float> (26.0f, y, (float) wordsEnd - 32.0f, size (i) * k).toNearestInt(); }
 void AdvancedStrip::choose (int i)
 {
-    if (i == chosen) return; chosen = i; in.jump (0.0f); in.to (1.0f); resized(); refresh(); repaint();
+    if (i == chosen) return; const float now[] { size (0), size (1), size (2) }; for (int j = 0; j < 3; ++j) wordFrom[j] = now[j]; chosen = i; grow.jump (0.0f); grow.to (1.0f); in.jump (0.0f); in.to (1.0f); resized(); refresh(); repaint();
 }
 void AdvancedStrip::refresh()
 {
@@ -3338,18 +3341,18 @@ void AdvancedStrip::refresh()
 void AdvancedStrip::resized()
 {
     const int y = 34, h = 44, top = y + 14 - 30; std::vector<Fader*> fs; for (auto& m : sliders) { m.fader->setVisible (m.page == chosen); if (m.page == chosen) fs.push_back (m.fader.get()); }
-    auto place = [&] (juce::Component& c, float x, int yy, float w) { c.setVisible (true); c.setBounds (juce::roundToInt (x), yy, juce::roundToInt (w), h); }; const bool last = chosen == 2, bl = blend != nullptr; const float x0 = 228.0f, w0 = (float) getWidth() - 262.0f;
+    auto place = [&] (juce::Component& c, float x, int yy, float w) { c.setVisible (true); c.setBounds (juce::roundToInt (x), yy, juce::roundToInt (w), h); }; const bool last = chosen == 2, bl = blend != nullptr; const float x0 = (float) wordsEnd + 32.0f, w0 = (float) getWidth() - 34.0f - x0; const int first = wordsEnd + 24;
     for (juce::Component* c : { (juce::Component*) &low, (juce::Component*) &mids }) c->setVisible (last && ! bl); for (auto& d : dots) d->setVisible (last); if (shape != nullptr) shape->setVisible (last);
     if (! last) { const int per = bl ? 3 : 4; const float gap = bl ? 50.0f : 40.0f, w = (w0 - gap * (float) (per - 1)) / (float) per; for (size_t i = 0; i < fs.size(); ++i) place (*fs[i], x0 + (w + gap) * (float) (i % (size_t) per), top + 56 * (int) (i / (size_t) per), w); }
-    else if (bl) { shape->setBounds (220, 16, 326, 110); for (size_t i = 0; i < fs.size(); ++i) place (*fs[i], 590.0f + 236.0f * (float) (i % 3), top + 56 * (int) (i / 3), 200.0f); for (size_t i = 0; i < dots.size(); ++i) dots[i]->setBounds (1286, y - 4 + 36 * (int) i, dots[i]->ideal(), 28); }
-    else { const float w = (w0 - 130.0f) / 3.0f; place (*fs[0], x0, top, w); place (low, x0 + w + 65.0f, top, w); place (mids, x0 + (w + 65.0f) * 2.0f, top, w); for (size_t i = 0; i < dots.size(); ++i) dots[i]->setBounds (230 + 200 * (int) i, y + 52, dots[i]->ideal(), 28); }
+    else if (bl) { shape->setBounds (first, 16, 326, 110); for (size_t i = 0; i < fs.size(); ++i) place (*fs[i], 590.0f + 236.0f * (float) (i % 3), top + 56 * (int) (i / 3), 200.0f); for (size_t i = 0; i < dots.size(); ++i) dots[i]->setBounds (1286, y - 4 + 36 * (int) i, dots[i]->ideal(), 28); }
+    else { const float w = (w0 - 130.0f) / 3.0f; place (*fs[0], x0, top, w); place (low, x0 + w + 65.0f, top, w); place (mids, x0 + (w + 65.0f) * 2.0f, top, w); for (size_t i = 0; i < dots.size(); ++i) dots[i]->setBounds (first + 10 + 200 * (int) i, y + 52, dots[i]->ideal(), 28); }
     fade();
 }
 void AdvancedStrip::fade() { const float a = in.shaped(); for (auto* c : getChildren()) c->setAlpha (a); }
 void AdvancedStrip::paint (juce::Graphics& g)
 {
-    const auto C = soundColours(); for (int i = 0; i < 3; ++i) { const int idx = i < 2 ? cards[i]->soundIndex() : 2; const juce::String n = i == 2 ? (blend != nullptr ? "Blended" : "Stitch") : idx == 0 ? "Sound A" : "Sound B"; const auto c = (i < 2 ? C[idx] : C.c).brighter (0.25f); drawLitWord (g, word (i).withTrimmedLeft (8).toFloat(), n, heading (38.0f), juce::Justification::centredLeft, i == chosen ? c : paper().withAlpha (0.42f), menuLit (i < 2 ? C[idx] : C.c), wordSide (*this, (float) word (i).getCentreX()), lights[i]); }
-    g.setColour (gridInk().withAlpha (0.08f)); g.fillRect (196, 20, 1, 98);
+    const auto C = soundColours(); for (int i = 0; i < 3; ++i) { const int idx = i < 2 ? cards[i]->soundIndex() : 2; const juce::String n = i == 2 ? (blend != nullptr ? "Blended" : "Stitch") : idx == 0 ? "Sound A" : "Sound B"; const auto c = (i < 2 ? C[idx] : C.c).brighter (0.25f); drawLitWord (g, word (i).withTrimmedLeft (8).toFloat(), n, heading (size (i)), juce::Justification::centredLeft, i == chosen ? c : paper().withAlpha (0.42f), menuLit (i < 2 ? C[idx] : C.c), wordSide (*this, (float) word (i).getCentreX()), lights[i]); }
+    g.setColour (gridInk().withAlpha (0.08f)); g.fillRect (wordsEnd, 20, 1, 98);
 }
 void AdvancedStrip::mouseMove (const juce::MouseEvent& e) { int o = -1; for (int i = 0; i < 3; ++i) if (word (i).contains (e.getPosition())) o = i; setMouseCursor (o >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor); if (o != over) { over = o; lights.over (o); } }
 void AdvancedStrip::mouseExit (const juce::MouseEvent&) { if (over >= 0) { over = -1; lights.over (-1); } }
