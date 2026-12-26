@@ -2,7 +2,7 @@
 #include "Stitch/StitchWidgets.h"
 
 // Triad's own signs (0.26.0, Thomas's picks of 26 December): the mark (164: one white mound becomes three, in the bands' colours, their light adds up where
-// they cross), the pages' signs (Bands 1, LFO 140, Matrix 149), and the mountains the settings' Bands page is made of (103).
+// they cross), the pages' signs (Bands 1, LFO 140, Matrix 181), and the mountains the settings' Bands page is made of (103).
 namespace triad::signs
 {
 // Mounds standing on the foot of `area`, each in its light; where they cross the lights are added, as real ones are. Drawn pixel by pixel, so it costs little.

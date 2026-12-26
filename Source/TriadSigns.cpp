@@ -76,13 +76,15 @@ void drawPage (juce::Graphics& g, int page, P c, float s, float light, float ene
             const float turn = (float) std::pow (0.5 + 0.5 * std::cos (tau * (t * 0.5 - i / 3.0)), 2.0), hit = mix (0.45f, turn, energy), x = -19.0f + 11.0f * (float) i, high = 12.0f + 5.0f * hit; juce::Path o; o.startNewSubPath (at (x, 9.0f)); o.lineTo (at (x + 16.0f, 9.0f - high)); o.lineTo (at (x + 16.0f, 9.0f)); o.closeSubPath();
             const auto colour = bandColour (i).withMultipliedAlpha (light); g.setGradientFill (juce::ColourGradient (colour.withAlpha (0.0f), at (x, 9.0f), colour.withMultipliedAlpha (0.62f + 0.38f * hit), at (x + 16.0f, 9.0f - high), false)); g.fillPath (o);
         }
-    if (page == 2)   // Matrix (149): one becomes three
+    if (page == 2)   // Matrix (181): one becomes three, and light runs out along each in turn
         for (int i = 0; i < 3; ++i)
         {
-            const float y = (float) (i - 1) * 9.5f, wide = 3.6f + 1.2f * energy * (float) std::sin (tau * (t * 0.5 - i / 3.0)); juce::Path o; const int n = 36;
-            const auto mid = [&] (float x) { return y * ease ((x + 14.0f) / 26.0f); }; const auto half = [&] (float x) { return wide * ease ((x + 18.0f) / 30.0f) + 0.45f; };
+            const float y = (float) (i - 1) * 9.5f; juce::Path o; const int n = 36;
+            const auto mid = [&] (float x) { return y * ease ((x + 14.0f) / 26.0f); }; const auto half = [] (float x) { return 3.8f * ease ((x + 18.0f) / 30.0f) + 0.45f; };
             for (int k = 0; k <= n; ++k) { const float x = -18.0f + 36.0f * (float) k / (float) n; const auto z = at (x, mid (x) - half (x)); if (k) o.lineTo (z); else o.startNewSubPath (z); } for (int k = n; k >= 0; --k) { const float x = -18.0f + 36.0f * (float) k / (float) n; o.lineTo (at (x, mid (x) + half (x))); } o.closeSubPath();
-            const auto colour = bandColour (i).withMultipliedAlpha (light); g.setGradientFill (juce::ColourGradient (colour.withMultipliedAlpha (0.18f), at (-18.0f, 0), colour.withMultipliedAlpha (0.92f), at (16.0f, 0), false)); g.fillPath (o);
+            const auto colour = bandColour (i).withMultipliedAlpha (light); double turn = t * 0.5 - i / 3.0; turn -= std::floor (turn); const float where = (float) turn * 1.5f - 0.25f;
+            juce::ColourGradient z (colour, at (-18.0f, 0), colour, at (18.0f, 0), false); z.clearColours(); for (int k = 0; k <= 14; ++k) { const float q = (float) k / 14.0f, d = (q - where) / 0.16f, still = 0.18f + 0.70f * q, moving = 0.38f * (0.25f + 0.75f * q) + 0.75f * std::exp (-d * d); z.addColour (q, colour.withMultipliedAlpha (juce::jlimit (0.0f, 1.0f, mix (still, moving, energy)))); }
+            g.setGradientFill (z); g.fillPath (o);
         }
 }
 // ---- In the header -----------------------------------------------------------------------------------------------------------------
