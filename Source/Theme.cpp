@@ -1,4 +1,5 @@
 #include "Theme.h"
+#include "LookColours.h"
 #include "Look.h"
 #include "Stitch/StitchWidgets.h"
 
@@ -339,11 +340,12 @@ void syncThemeFromSettings()
     juce::SharedResourcePointer<TriadSettings> settings;
     auto& s = state();
     const auto key = settingsKey (*settings);
-    if (s.loaded && key == s.lastSeen) return;
+    if (s.loaded && key == s.lastSeen) { syncLook(); return; }
     s.loaded = true;
     s.lastSeen = key;
     const auto theme = themeNamed (settings->getThemeName());
     if (! theme.sameColours (s.current) || theme.name != s.current.name) applyTheme (theme, false);
+    syncLook();   // (the bands' colours and the page's: LookColours.h)
 }
 
 ThemeWatcher::ThemeWatcher (std::function<void()> changed) : onChange (std::move (changed))

@@ -130,7 +130,11 @@ inline void run (const juce::File& screenshots)
             juce::PopupMenu::dismissAllActiveMenus();
             pumpFor (200);
         };
-        open ("Menu-gear.png", "The gear menu opens", [&] { editor->openGearMenu(); });
+        for (int page = 0; page < SettingsPanel::numPages; ++page)
+        {
+            editor->openSettings ((SettingsPanel::Page) page); pumpFor (60); require (editor->getSettingsPanel().isVisible() && (int) editor->getSettingsPanel().getPage() == page, "The settings open");
+            themeTests::snapshot (screenshots, "Settings-" + juce::String (page + 1) + ".png", *editor); editor->getSettingsPanel().close();
+        }
         const auto timeKey = TriadSettings::favouriteKey (TriadTime::formatName, "Triad Time");
         const bool wasFavourite = settings->isFavourite (timeKey);
         settings->setFavourite (timeKey, true);

@@ -1,11 +1,11 @@
 cmake_minimum_required(VERSION 3.22)
 # Windows: the C++ runtime is built into each plug-in, so it loads on PCs without the Visual C++ Redistributable.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-project(Triad VERSION 0.25.0 LANGUAGES C CXX)
-# Installed as "Triad v25.vst3" / "Triad v25.component"; the plug-in IDs are unchanged from Triad 0.1,
-# so projects made with the earlier "Triad", "Triad v2" ... "Triad v24" open with Triad v25.
+project(Triad VERSION 0.26.0 LANGUAGES C CXX)
+# Installed as "Triad v26.vst3" / "Triad v26.component"; the plug-in IDs are unchanged from Triad 0.1,
+# so projects made with the earlier "Triad", "Triad v2" ... "Triad v25" open with Triad v26.
 # Each new release gets the next name (v9, v10, ...) and replaces the earlier ones when installed.
-set(TRIAD_PRODUCT_NAME "Triad v25")
+set(TRIAD_PRODUCT_NAME "Triad v26")
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 option(TRIAD_BUILD_TESTS "Build integration tests and a test effect" ON)
@@ -38,8 +38,8 @@ juce_add_plugin(Triad
     MICROPHONE_PERMISSION_TEXT "Triad uses audio input to process your sound.")
 target_sources(Triad PRIVATE Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/CrossoverDisplay.cpp
     Source/BandStrip.cpp Source/PluginCatalog.cpp Source/AudioUnitList.cpp Source/Modulation.cpp Source/Settings.cpp
-    Source/Widgets.cpp Source/Look.cpp Source/MovingIcons.cpp Source/ShapePanel.cpp Source/LfoPage.cpp Source/MatrixPage.cpp Source/PlatformWindows.cpp
-    Source/Generator.cpp Source/ShapeLibrary.cpp Source/TriadTime.cpp Source/Theme.cpp Source/PluginSearch.cpp)
+    Source/Widgets.cpp Source/Look.cpp Source/MovingIcons.cpp Source/SettingsPanel.cpp Source/ShapePanel.cpp Source/LfoPage.cpp Source/MatrixPage.cpp Source/PlatformWindows.cpp
+    Source/Generator.cpp Source/ShapeLibrary.cpp Source/TriadTime.cpp Source/Theme.cpp Source/LookColours.cpp Source/PluginSearch.cpp)
 if(APPLE)
     target_sources(Triad PRIVATE Source/PlatformWindowsMac.mm)
 endif()
@@ -102,8 +102,8 @@ juce_add_plugin(TriadTime
     IS_SYNTH FALSE NEEDS_MIDI_INPUT FALSE NEEDS_MIDI_OUTPUT FALSE
     IS_MIDI_EFFECT FALSE EDITOR_WANTS_KEYBOARD_FOCUS FALSE
     COPY_PLUGIN_AFTER_BUILD FALSE VST3_CATEGORIES Fx)
-target_sources(TriadTime PRIVATE Source/TriadTime.cpp Source/ShapePanel.cpp Source/Look.cpp Source/MovingIcons.cpp Source/Modulation.cpp
-    Source/Generator.cpp Source/ShapeLibrary.cpp Source/Settings.cpp Source/Theme.cpp)
+target_sources(TriadTime PRIVATE Source/TriadTime.cpp Source/SettingsPanel.cpp Source/ShapePanel.cpp Source/Look.cpp Source/MovingIcons.cpp Source/Modulation.cpp
+    Source/Generator.cpp Source/ShapeLibrary.cpp Source/Settings.cpp Source/Theme.cpp Source/LookColours.cpp)
 triad_add_stitch(TriadTime)   # Sound Stitch's look (Triad Time's window has it)
 target_compile_definitions(TriadTime PUBLIC
     JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_PLUGINHOST_VST3=0 JUCE_PLUGINHOST_AU=0 JUCE_PLUGINHOST_VST=0
@@ -120,7 +120,7 @@ juce_add_plugin(TriadSplit
     IS_MIDI_EFFECT FALSE EDITOR_WANTS_KEYBOARD_FOCUS FALSE
     COPY_PLUGIN_AFTER_BUILD FALSE VST3_CATEGORIES Fx Tools)
 target_sources(TriadSplit PRIVATE Source/TriadSplit.cpp Source/SplitLink.cpp Source/CrossoverDisplay.cpp Source/Look.cpp
-    Source/Settings.cpp Source/Theme.cpp)
+    Source/Settings.cpp Source/Theme.cpp Source/LookColours.cpp)
 triad_add_stitch(TriadSplit)   # the frequency panel is Triad's (in Triad Split it keeps its look until Bands' turn)
 if(APPLE)
     target_sources(TriadSplit PRIVATE Source/SplitLinkMac.mm)

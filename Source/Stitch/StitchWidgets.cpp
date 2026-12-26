@@ -1,4 +1,5 @@
 #include "StitchWidgets.h"
+#include <map>
 
 namespace triad::stitch
 {
@@ -21,15 +22,31 @@ void applyPalette()
     ++triad::ui::themeGeneration;
 }
 
-void WordsLook::drawButtonText (juce::Graphics& g, juce::TextButton& b, bool over, bool down)
+int sideOf (const juce::Component& c, float x)
+{
+    const auto* top = c.getTopLevelComponent(); return top == nullptr || top->getLocalPoint (&c, juce::Point<float> (x, 0.0f)).x < (float) top->getWidth() * 0.5f ? -1 : 1;
+}
+namespace
+{
+// Every word one can click behaves like Prev and Next (Sound Stitch V15): each button in this look gets its light the first time it is drawn.
+struct ButtonLight final : juce::MouseListener, juce::ComponentListener
+{
+    explicit ButtonLight (juce::Button& b) : button (b), light (b, 1) { b.addMouseListener (this, false); b.addComponentListener (this); }
+    void mouseEnter (const juce::MouseEvent&) override { if (button.isEnabled()) light.over (0); }
+    void mouseExit (const juce::MouseEvent&) override { light.over (-1); }
+    void mouseDown (const juce::MouseEvent& e) override { if (button.isEnabled() && ! e.mods.isPopupMenu()) light.press (0); }
+    void componentBeingDeleted (juce::Component&) override { button.removeMouseListener (this); all().erase (&button); }   // (the last line: it is gone after it)
+    static std::map<juce::Button*, std::unique_ptr<ButtonLight>>& all() { static std::map<juce::Button*, std::unique_ptr<ButtonLight>> m; return m; }
+    static LitWords& of (juce::Button& b) { auto& p = all()[&b]; if (p == nullptr) p = std::make_unique<ButtonLight> (b); return p->light; }
+    juce::Button& button; LitWords light;
+};
+}
+void WordsLook::drawButtonText (juce::Graphics& g, juce::TextButton& b, bool, bool)
 {
     const bool on = b.getToggleState();
     const auto lit = b.findColour (juce::TextButton::buttonOnColourId);
-    auto colour = on ? lit : over || down ? quiet (0.95f) : quiet (0.55f);
-    if (! b.isEnabled()) colour = quiet (0.25f);
-    g.setColour (colour);
-    g.setFont (body (fontSize, on));
-    g.drawText (b.getButtonText(), b.getLocalBounds(), juce::Justification::centred, false);
+    if (! b.isEnabled()) { g.setColour (quiet (0.25f)); g.setFont (body (fontSize, on)); g.drawText (b.getButtonText(), b.getLocalBounds(), juce::Justification::centred, false); return; }
+    ButtonLight::of (b).draw (g, 0, b.getLocalBounds().toFloat(), b.getButtonText(), body (fontSize, on), juce::Justification::centred, on ? lit : quiet (0.55f), on ? lit : accent(), sideOf (b, (float) b.getWidth() * 0.5f));
 }
 WordsLook& words() { static WordsLook l; return l; }
 WordsLook& smallWords() { static WordsLook l; l.fontSize = 11.5f; return l; }
@@ -107,5 +124,49 @@ void drawGrip (juce::Graphics& g, juce::Point<float> c, juce::Colour colour)
 {
     g.setColour (colour);
     for (int q = 0; q < 6; ++q) g.fillEllipse (c.x - 3.9f + (float) (q % 2) * 6.0f, c.y - 5.9f + (float) (q / 2) * 5.0f, 1.8f, 1.8f);
+}
+
+// ---- names that grow -------------------------------------------------------------------------------------------------------------
+GrowList::GrowList() : lights (std::make_unique<LitWords> (*this, 1)) { setMouseCursor (juce::MouseCursor::PointingHandCursor); setRepaintsOnMouseActivity (false); }
+void GrowList::setItems (std::vector<Item> i) { items = std::move (i); grown.assign (items.size(), 0.0f); if (juce::isPositiveAndBelow (chosen, (int) items.size())) grown[(size_t) chosen] = 1.0f; else chosen = -1; repaint(); }
+void GrowList::choose (int i, bool glide)
+{
+    if (i == chosen && glide) return;
+    chosen = juce::isPositiveAndBelow (i, (int) items.size()) ? i : -1; last = juce::Time::getMillisecondCounterHiRes();
+    if (glide && isShowing()) startTimerHz (60); else finishForTests();
+}
+juce::Rectangle<float> GrowList::row (int i) const
+{
+    const float h = size * 1.72f, more = size * (ratio - 1.0f) * 1.7f, gap = size * 0.9f; float y = 0.0f;
+    for (int k = 0; k < (int) items.size(); ++k) { if (items[(size_t) k].space) y += gap; const float mine = h + more * grown[(size_t) k]; if (k == i) return { 0.0f, y, (float) getWidth(), mine }; y += mine; }
+    return {};
+}
+float GrowList::height() const { float y = 0.0f; for (const auto& i : items) y += size * 1.72f + (i.space ? size * 0.9f : 0.0f); return y + size * (ratio - 1.0f) * 1.7f; }
+int GrowList::at (juce::Point<float> p) const { for (int i = 0; i < (int) items.size(); ++i) if (row (i).contains (p)) return i; return -1; }
+void GrowList::paint (juce::Graphics& g)
+{
+    const auto lit = (colour ? colour() : accent()).brighter (0.15f);
+    for (int i = 0; i < (int) items.size(); ++i)
+    {
+        const auto r = row (i); const float up = grown[(size_t) i], z = size * (1.0f + (ratio - 1.0f) * up); const auto& it = items[(size_t) i]; float x = r.getX();
+        if (! it.heart.isTransparent()) { const float s = z * 0.36f; triad::ui::drawHeart (g, juce::Rectangle<float> (s * 2.2f, s * 2.0f).withCentre ({ x + s * 1.1f, r.getCentreY() }), true, false, quiet (0.5f)); x += s * 2.2f + z * 0.42f; }
+        const auto f = light (z); const float w = juce::GlyphArrangement::getStringWidth (f, it.name);
+        lights->draw (g, i, { x, r.getY(), w + 6.0f, r.getHeight() }, it.name, f, juce::Justification::centredLeft, quiet (0.62f).interpolatedWith (lit, up), lit, -1);
+        const float shown = juce::jmax (up, lights->strength (i));
+        if (it.count.isNotEmpty() && shown > 0.01f) { g.setColour (quiet (0.42f).withMultipliedAlpha (shown)); g.setFont (body (12.0f)); g.drawText (it.count, r.withTrimmedRight (2.0f), juce::Justification::centredRight, false); }
+    }
+}
+void GrowList::mouseMove (const juce::MouseEvent& e)
+{
+    const int i = at (e.position); if (i == over) return;
+    over = i; lights->over (i); setHint (*this, i >= 0 && hint ? hint (i) : juce::String()); if (onOver) onOver (i);
+}
+void GrowList::mouseExit (const juce::MouseEvent&) { over = -1; lights->over (-1); if (onOver) onOver (-1); }
+void GrowList::mouseDown (const juce::MouseEvent& e) { const int i = at (e.position); if (i < 0) return; lights->press (i); if (onPick) onPick (i); }
+void GrowList::timerCallback()
+{
+    const double now = juce::Time::getMillisecondCounterHiRes(), dt = juce::jlimit (0.0, 0.1, (now - last) * 0.001); last = now; bool moving = false;
+    for (size_t i = 0; i < grown.size(); ++i) { const float to = (int) i == chosen ? 1.0f : 0.0f, d = to - grown[i]; if (std::abs (d) > 0.004f) { grown[i] += d * (float) (1.0 - std::exp (-dt * 13.0)); moving = true; } else grown[i] = to; }
+    repaint(); if (! moving) stopTimer();
 }
 }

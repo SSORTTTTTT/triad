@@ -26,14 +26,31 @@ void TriadSettings::reload() const
 TriadSettings::Sort TriadSettings::getSort() const
 {
     reload();
-    return file->getValue ("sort") == "az" ? Sort::alphabetical : Sort::company;
+    const auto s = file->getValue ("sortBy", "favourites");
+    return s == "az" ? Sort::alphabetical : s == "company" ? Sort::company : s == "type" ? Sort::type : Sort::favourites;
 }
 void TriadSettings::setSort (Sort s)
 {
     reload();
-    file->setValue ("sort", s == Sort::alphabetical ? "az" : "company");
+    file->setValue ("sortBy", s == Sort::alphabetical ? "az" : s == Sort::company ? "company" : s == Sort::type ? "type" : "favourites");
     file->saveIfNeeded();
     loadedModification = options().getDefaultFile().getLastModificationTime();
+}
+bool TriadSettings::flag (const char* name, bool made) const { reload(); return file->getBoolValue (name, made); }
+void TriadSettings::setFlag (const char* name, bool on) { reload(); file->setValue (name, on); file->saveIfNeeded(); loadedModification = options().getDefaultFile().getLastModificationTime(); }
+float TriadSettings::number (const char* name, float made) const { reload(); return juce::jlimit (0.0f, 1.0f, (float) file->getDoubleValue (name, made)); }
+void TriadSettings::setNumber (const char* name, float v) { reload(); file->setValue (name, (double) juce::jlimit (0.0f, 1.0f, v)); file->saveIfNeeded(); loadedModification = options().getDefaultFile().getLastModificationTime(); }
+juce::String TriadSettings::getColours() const { reload(); return file->getValue ("lookColours"); }
+void TriadSettings::setColours (const juce::String& t) { reload(); if (t.isEmpty()) file->removeValue ("lookColours"); else file->setValue ("lookColours", t); file->saveIfNeeded(); loadedModification = options().getDefaultFile().getLastModificationTime(); }
+juce::Time TriadSettings::lastChange() const { return options().getDefaultFile().getLastModificationTime(); }
+void TriadSettings::forgetEverything()
+{
+    reload();
+    for (const char* name : { "sortBy", "autoCheck", "scale", "tallSound", "soundFall", "hints", "fastPictures", "checkKeeps", "lookColours", "gridStrength", "soundStrength", "pitchLabels" }) file->removeValue (name);
+    file->saveIfNeeded();
+    loadedModification = options().getDefaultFile().getLastModificationTime();
+    setTheme ("Triad", {}); setStartupPreset ({}); setGhostMovement (true); setFavouritesByType (true); setLfoFullSpectrum (false);
+    setLfoBackdrop (false, Backdrop::spectrum); setLfoBackdrop (true, Backdrop::waveform); setTimeBackdrop (Backdrop::off); setTimeStart ({}); setLfoStart ({ 11, 16, false });
 }
 bool TriadSettings::getAutoCheck() const
 {

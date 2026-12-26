@@ -15,6 +15,7 @@ inline float eased (float v) noexcept { return v <= 0.7f ? juce::jmax (0.0f, v) 
 // Two looks (0.26.0, Thomas: "tall waveforms or short waveforms", "the exact wave look that is in the SoundStitch splitter"): tall as
 // in 0.25, or short, as 0.24 and Sound Stitch's splitter (FxViews.cpp, SpectrumFeed) draw it.
 inline std::atomic<bool>& shortSound() noexcept { static std::atomic<bool> on { false }; return on; }
+inline std::atomic<float>& soundFall() noexcept { static std::atomic<float> speed { 9.0f }; return speed; }   // (how fast it falls, 1/s)
 inline float peakHeight (float loudness) noexcept { return eased (1.6f * loudness - 0.05f); }
 
 class SoundFeed
@@ -76,7 +77,7 @@ public:
     // Quick up, slow down (as Sound Stitch moves it). Returns the tallest point.
     float move (double dt)
     {
-        const float up = (float) (1.0 - std::exp (-dt * 60.0)), down = (float) (1.0 - std::exp (-dt * 9.0));
+        const float up = (float) (1.0 - std::exp (-dt * 60.0)), down = (float) (1.0 - std::exp (-dt * soundFall().load (std::memory_order_relaxed)));
         float tallest = 0.0f;
         for (size_t i = 0; i < now.size(); ++i) { const float d = target[i] - now[i]; now[i] += d * (d > 0.0f ? up : down); tallest = juce::jmax (tallest, now[i]); }
         return tallest;

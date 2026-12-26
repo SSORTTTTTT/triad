@@ -48,6 +48,32 @@ void setKnobCaret (juce::Slider& s, std::function<void()> f) { if (auto* k = dyn
 void setKnobLit (juce::Slider& s, bool on) { if (auto* k = dynamic_cast<ArcKnob*> (&s)) k->hover.to (on ? 1.0f : 0.0f); }
 void setKnobHoverForTests (juce::Slider& s, float v) { if (auto* k = dynamic_cast<ArcKnob*> (&s)) { k->hover.jump (v); k->repaint(); } }
 
+PageColours pageColours() { init(); return nightColours().c; }
+void setPageColours (const PageColours& c) { sharedPageColours(); NightColours n; n.c = c; applyNight (n, false); }
+PageColours standardPageColours() { return standardNight().c; }
+PageColours sharedPageColours()
+{
+    init();
+    static const auto first = nightColours().c;   // (read from Sound Stitch's settings before anything was changed here)
+    return first;
+}
+juce::StringArray soundPresetNames() { init(); return colourPresetNames(); }
+void soundPreset (const juce::String& name, std::array<juce::Colour, 3>& sounds, PageColours& p) { init(); const auto s = colourPreset (name); sounds = { s.a, s.b, s.c }; p = nightPreset (name).c; }
+PageColours randomPageColours (juce::Random& r) { init(); return randomNight (r).c; }
+void makeLegible (std::vector<juce::Colour>& sounds, PageColours& p, bool changeSounds, bool changePage)
+{
+    init(); NightColours n; n.c = p; SoundColours none; if (changePage) ss::ui::makeLegible (none, n, false, true); p = n.c;
+    if (changeSounds) for (size_t i = 0; i < sounds.size(); i += 3) { SoundColours s { sounds[i], sounds[juce::jmin (i + 1, sounds.size() - 1)], sounds[juce::jmin (i + 2, sounds.size() - 1)] }; ss::ui::makeLegible (s, n, true, false); for (size_t k = 0; k < 3 && i + k < sounds.size(); ++k) sounds[i + k] = s[(int) k]; }
+}
+struct LitWords::Lights { WordLights all; Lights (juce::Component& c, int n) : all (c, n) {} };
+LitWords::LitWords (juce::Component& c, int n) : lights (std::make_unique<Lights> (c, n)) { init(); lights->all.area = [this, &c] { return area ? area() : c.getLocalBounds(); }; }
+LitWords::~LitWords() = default;
+void LitWords::over (int i) { lights->all.over (i); }
+void LitWords::press (int i) { lights->all.press (i); }
+float LitWords::strength (int i) const { return lights->all[i].on; }
+void LitWords::advanceForTests (double dt) { lights->all.advanceForTests (dt); }
+void LitWords::draw (juce::Graphics& g, int i, juce::Rectangle<float> r, const juce::String& w, const juce::Font& f, juce::Justification j, juce::Colour rest, juce::Colour click, int side) const { drawLitWord (g, r, w, f, j, rest, click, side, lights->all[i]); }
+
 void setSoundColoursForTests (juce::Colour a, juce::Colour b, juce::Colour c) { init(); soundColours().a = a; soundColours().b = b; soundColours().c = c; }
 
 std::unique_ptr<juce::Slider> makeFader (const juce::String& name, std::function<juce::String (double)> format)
@@ -166,7 +192,7 @@ public:
     float strength() const override { return words.strength(); }
     void paint (juce::Graphics& g) override
     {
-        if (words.strength() <= 0.0f || measuring) { fresh = fresh || ! measuring; return; }
+        if (words.strength() <= 0.0f || measuring || ! hintsOn().load (std::memory_order_relaxed)) { fresh = fresh || ! measuring; return; }
         if (fresh || words.shown() != word) { word = words.shown(); on = forced != nullptr ? forced.getComponent() : juce::Desktop::getInstance().getMainMouseSource().getComponentUnderMouse(); behind = surfaceOf (on); while (on != nullptr && hintOf (*on) != word) on = on->getParentComponent(); fresh = ! place(); if (! fresh) startTimerHz (60); }
         juce::Graphics::ScopedSaveState keep (g); g.setOrigin (shift); draw (g);
     }

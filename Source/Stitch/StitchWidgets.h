@@ -112,6 +112,38 @@ private:
 // The number in what was typed ("1.5 k": 1500; a comma counts as a point). False: there is none.
 bool typedNumber (const juce::String&, double& number);
 
+// Names one chooses between, one under the other, as Sound A, Sound B and Stitch stand beside each other (792): the chosen one grows, 46 to
+// 32, and the others make room; under the mouse a light runs through the letters.
+class GrowList final : public juce::Component, private juce::Timer
+{
+public:
+    struct Item { juce::String name, count; juce::Colour heart; bool space = false; };   // heart: one before the name; space: a gap over it
+    static constexpr float ratio = 46.0f / 32.0f;
+    GrowList();
+    ~GrowList() override { stopTimer(); }
+    float size = 16.5f;                                         // the letters of those not chosen
+    std::function<juce::Colour()> colour;                       // the chosen one's
+    std::function<void (int)> onPick, onOver;
+    std::function<juce::String (int)> hint;
+    void setItems (std::vector<Item>);
+    const std::vector<Item>& getItems() const noexcept { return items; }
+    void choose (int, bool glide = true);                       // (tells nobody)
+    int getChosen() const noexcept { return chosen; }
+    juce::Rectangle<float> row (int) const;
+    float height() const;                                       // what it needs
+    int at (juce::Point<float>) const;
+    void finishForTests() { for (size_t i = 0; i < grown.size(); ++i) grown[i] = (int) i == chosen ? 1.0f : 0.0f; repaint(); }
+    void paint (juce::Graphics&) override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+private:
+    void timerCallback() override;
+    std::vector<Item> items; std::vector<float> grown; int chosen = -1, over = -1; double last = 0.0;
+    std::unique_ptr<LitWords> lights;
+};
+int sideOf (const juce::Component&, float x);                   // -1: in the left half of its window, 1: in the right half (which way a lit word slides)
+
 // The six dots to drag a row by.
 void drawGrip (juce::Graphics&, juce::Point<float> centre, juce::Colour);
 }

@@ -1,0 +1,78 @@
+#pragma once
+#include "LookColours.h"
+#include "MovingIcons.h"
+#include "Settings.h"
+#include "Stitch/StitchWidgets.h"
+
+// Triad's settings (0.26.0, Thomas: "the settings menu ... how it's laid out" in Sound Stitch, SettingsOverlay): one box in front of the window with
+// three pages. Bands: the ten bands' colours. Additional colours: the page's and Triad Time's lines. More settings: the sound's line, tall or
+// short, the plug-in list, everything else. All of it words that light up, sliders and pictures; every change is seen, and kept, at once.
+class SettingsPanel final : public juce::Component, private juce::Timer
+{
+public:
+    enum Page { bands = 0, colours, more, numPages };
+    // What only the window it lies over can do.
+    struct Window
+    {
+        std::function<void (double)> setScale;                   // the window's size
+        std::function<void()> changed;                           // something that is drawn differently now
+        std::function<void()> keepAsStart;                       // "My settings": what is open now
+        std::function<void()> lookForPlugins, rescanPlugins, addFolder, configureList;   // the plug-in list (none: Triad Time, which has none)
+        std::function<juce::String()> progress;                  // how far the looking is
+    } window;
+    explicit SettingsPanel (bool forTriadTime = false);          // (Triad Time: only what it has)
+    ~SettingsPanel() override { stopTimer(); }
+    void open (Page p = bands);
+    void close();
+    void setPage (Page);
+    Page getPage() const noexcept { return page; }
+    void chooseColour (int);                                     // a band (page Bands) or a role
+    int getChosen() const noexcept { return page == colours ? role : band; }
+    static void apply (const TriadSettings&);                    // the choices that are read while drawing (the sound's line, hints ...)
+    // Every word, by its name ("page:1", "colour:3", "waveforms:0", "window:next" ...): where it is, and as if clicked. Tests and films.
+    juce::Rectangle<float> spot (const juce::String& id) const;
+    juce::StringArray spotNames() const;
+    bool press (const juce::String& id);
+    void setBar (int bar, double value, bool finished);          // the sliders: 0..1
+    juce::TextEditor* getTypingBox() const { return typing.box(); }
+    std::function<double()> clockForFilms;
+    static constexpr float boxWidth = 920.0f, boxHeight = 626.0f;
+
+    void paint (juce::Graphics&) override;
+    void resized() override { layout(); }
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    bool keyPressed (const juce::KeyPress&) override;
+private:
+    struct Spot { juce::String id; juce::Rectangle<float> area; std::function<void()> click; juce::String hint; };
+    struct Word { juce::String text; juce::Rectangle<float> area; float size; int style; int spot; bool right; };   // style 0 quiet name, 1 a choice, 2 chosen, 3 bright, 4 the heading
+    struct Arrow { juce::Rectangle<float> area; int way, spot; };
+    struct Bar { juce::Rectangle<float> line; juce::ColourGradient colours; double value = 0.0; std::function<void (double, bool)> set; juce::String name; };
+    void timerCallback() override;
+    void layout();
+    void layoutColours (float x, float top), layoutMore (float x, float top), layoutOptions (float x, float y);
+    juce::Rectangle<float> frame() const;
+    int find (juce::Point<float>) const;
+    int barAt (juce::Point<float>) const;
+    double clock() const { return clockForFilms ? clockForFilms() : juce::Time::getMillisecondCounterHiRes() * 0.001; }
+    juce::Colour chosenColour() const;
+    void setColour (juce::Colour, bool finished);
+    void use (const triad::ui::LookColours&, bool finished);
+    void typeHex(), typeName();
+    void paintBand (juce::Graphics&, juce::Rectangle<float>, int, bool on, float over, double t) const;
+    void paintRole (juce::Graphics&, juce::Rectangle<float>, int, bool on, float over, double t) const;
+    juce::SharedResourcePointer<TriadSettings> settings;
+    const bool forTime;
+    Page page = bands;
+    int band = 0, role = 6, hot = -1, held = -1;
+    float hue = 0.0f, strength = 0.0f, bright = 0.0f;            // of the chosen colour (kept, so a grey keeps its hue while it is dragged)
+    std::vector<Spot> spots; std::vector<Word> words; std::vector<Arrow> arrows; std::vector<Bar> bars; std::vector<std::pair<juce::Rectangle<float>, int>> blocks;
+    juce::Rectangle<float> hexArea; float ruleY = 0.0f; bool sure = false; juce::String shownProgress;
+    stitch::LitWords lights { *this, 1 };
+    stitch::TypeBox typing;
+    struct Die final : triad::moving::DiceButton { Die() : DiceButton ("Randomize") {} } die;
+    double progressAt = 0.0;
+};

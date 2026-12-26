@@ -168,8 +168,8 @@ inline void run (const juce::File& screenshots)
                  "A theme chosen in another plug-in reaches open windows (through Triad.settings)");
         snapshot (screenshots, "Theme-Plum-Triad-Split.png", *splitEditor);
         // Edit colours: pick colours one by one; a band's own colour is moved clear of it.
-        auto& panel = triadEditor->getThemePanel();
-        triadEditor->openThemePanel();
+        ui::ThemePanel panel; panel.setBounds (0, 0, 1000, 700); panel.addToDesktop (0); panel.setVisible (false);   // (Triad Split's; Triad and Triad Time have the settings, SettingsTests.h)
+        panel.open();
         require (panel.isVisible() && panel.getEditedTheme().name == "Plum", "Edit colours opens over the window, starting from the current theme");
         panel.setRoleColour (Theme::background, juce::Colour (0xff102a2a));
         require (sameColour (ui::background, juce::Colour (0xff102a2a)) && ui::currentTheme().name == "Custom", "A picked colour shows at once (a Custom theme)");
@@ -194,7 +194,7 @@ inline void run (const juce::File& screenshots)
         panel.cancel();
         require (! panel.isVisible() && ui::currentTheme().name == "Plum" && settings->getThemeName() == "Plum",
                  "CANCEL goes back to the theme there was when it opened (Plum)");
-        triadEditor->openThemePanel();
+        panel.open();
         panel.setRoleColour (Theme::background, juce::Colour (0xff102a2a));
         panel.setRoleColour (Theme::accent, ui::bandColour (0));
         panel.setRoleColour (Theme::timeLine, juce::Colour (0xffff3d7f));

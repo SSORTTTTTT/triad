@@ -1,5 +1,7 @@
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <array>
+#include <atomic>
 #include <functional>
 #include <memory>
 
@@ -42,6 +44,17 @@ void styleKnob (juce::Slider&, const KnobStyle&);
 void setKnobCaret (juce::Slider&, std::function<void()>);   // a little caret by its value: a click there opens this (note values)
 void setKnobLit (juce::Slider&, bool);              // the light it has under the mouse, for one that does not take the mouse itself
 void setKnobHoverForTests (juce::Slider&, float);   // (mockups: as if the mouse were on it)
+// The page's own colours: background, panels and menus, knobs and sliders, displays, grid lines, text, accent (Sound Stitch's
+// "Additional colours"). Changed here they are Triad's alone: nothing is written into Sound Stitch's settings.
+using PageColours = std::array<juce::Colour, 7>;
+PageColours pageColours();
+void setPageColours (const PageColours&);
+PageColours standardPageColours();                    // how it comes
+PageColours sharedPageColours();                      // what Sound Stitch uses now
+juce::StringArray soundPresetNames();                 // Sound Blend, Neon, Ice, Ember, then those saved in Sound Stitch
+void soundPreset (const juce::String& name, std::array<juce::Colour, 3>& sounds, PageColours& page);
+PageColours randomPageColours (juce::Random&);
+void makeLegible (std::vector<juce::Colour>& sounds, PageColours& page, bool changeSounds, bool changePage);   // only as far as needed
 void setSoundColoursForTests (juce::Colour first, juce::Colour second, juce::Colour together);   // (mockups: STYLE.md's)
 
 // ---- Fader: a mixing-board cap with metal ends over a thin line of light ----
@@ -69,6 +82,22 @@ void drawIcon (juce::Graphics&, juce::Rectangle<float>, Icon, juce::Colour);
 std::unique_ptr<juce::Button> makeUndo (bool redo);
 void drawSign (juce::Graphics&, juce::Rectangle<float>, bool redo, bool lit, float alpha = 1.0f);
 // A word to step with (372: Prev, Next): seconds since the mouse came and since the click (below 0: none).
+// Words that behave like Prev and Next (V15): under the mouse a bit larger with a light through the letters, clicked their colour
+// runs through once. One for all the words a component draws itself; it repaints what `area` gives (none: all of it).
+class LitWords
+{
+public:
+    LitWords (juce::Component&, int words);
+    ~LitWords();
+    void over (int which);                                 // -1: none
+    void press (int which);
+    float strength (int which) const;                      // 0..1: how much the mouse is on it
+    void draw (juce::Graphics&, int which, juce::Rectangle<float> area, const juce::String& word, const juce::Font&, juce::Justification, juce::Colour rest, juce::Colour click, int side) const;
+    std::function<juce::Rectangle<int>()> area;
+    void advanceForTests (double seconds);
+private:
+    struct Lights; std::unique_ptr<Lights> lights;
+};
 void drawStepWord (juce::Graphics&, juce::Point<float> centre, const juce::String& word, float fontSize, int direction, float hover, double sinceHover, double sinceClick);
 // The preset bar: the words Prev and Next (step), the name (click: the list), the dots under it.
 std::unique_ptr<juce::Component> makePresetBar (std::function<void (int step)> onStep, std::function<void()> onName);
@@ -98,6 +127,7 @@ public:
     virtual float strength() const = 0;
 };
 std::unique_ptr<Hints> makeHints (juce::Component& window);
+inline std::atomic<bool>& hintsOn() { static std::atomic<bool> on { true }; return on; }   // (Settings > Hints)
 
 // ---- A value typed in: the hints' letters, no frame, the same black behind; the number in its colour while it is chosen ----
 void typeLook (juce::TextEditor&, juce::Colour, juce::Justification = juce::Justification::centred, juce::Colour behind = {});

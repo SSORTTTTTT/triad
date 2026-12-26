@@ -7,6 +7,7 @@
 #include "../Source/TriadTime.h"
 #include "../Source/ShapePanel.h"
 #include "../Source/Stitch/StitchBridge.h"
+#include "../Source/ViewPanel.h"
 #include "Mock26c.h"
 #include <iostream>
 
@@ -408,7 +409,7 @@ int main (int argc, char** argv)
             t.setShape (0, 0, { { 0.0f, 0.5f, 0.0f }, { 0.25f, 0.75f, 0.0f }, { 0.25f, 1.0f, 0.0f }, { 0.75f, 1.0f, 0.0f }, { 0.75f, 0.9375f, 0.0f }, { 1.0f, 0.9375f, 0.0f } }, false);
             std::unique_ptr<juce::AudioProcessorEditor> w (t.createEditorIfNeeded()); w->setTopLeftPosition (0, 0); w->addToDesktop (0); w->setVisible (true);
             ViewPanel* view = nullptr; std::function<void (juce::Component&)> find = [&] (juce::Component& c) { for (auto* k : c.getChildren()) { if (auto* v = dynamic_cast<ViewPanel*> (k)) view = v; find (*k); } }; find (*w);
-            view->choose (0, 0); view->choose (1, 3);
+            if (view != nullptr) { view->choose (0, 0); view->choose (1, 3); }
             timeTestsHead head; t.setPlayHead (&head); juce::MidiBuffer midi; juce::AudioBuffer<float> x (2, 800); Mix mix;
             const auto run = [&] (int blocks) { for (int k = 0; k < blocks; ++k) { mix.fill (x); t.processBlock (x, midi); head.at += 800; juce::MessageManager::getInstance()->runDispatchLoopUntil (14); } };
             const auto shot = [&] (const juce::String& n) { savePng (w->createComponentSnapshot (w->getLocalBounds(), true, 2.0f), dir.getChildFile (n + ".png")); };
@@ -486,7 +487,7 @@ int main (int argc, char** argv)
                     x->setOpen (true, false); wait (80); const bool dice = icon == GenerateDrawer::Icon::dice; look (e, byHint (*x, dice ? "Curves and" : "What starts")); shot (e, dice ? "5 Generate" : "5 Routing"); look (e, nullptr);
                     if (auto* k = findIn<triad::stitch::ValueSlider> (*x, [] (triad::stitch::ValueSlider& c) { return c.isShowing(); })) { k->startTyping(); shot (e, dice ? "5 Generate, typing" : "5 Routing, typing"); k->typingBox()->onEscapeKey(); } x->setOpen (false, false);
                 }
-            e.setTab (TriadEditor::Tab::matrix); wait (100); look (e, byHint (e, "How far")); shot (e, "6 Matrix"); e.setTab (TriadEditor::Tab::bands); e.openPluginSearch (0, 0); wait (60); shot (e, "7 search"); e.getPluginSearch().close(); e.openThemePanel(); wait (80); shot (e, "7 colours"); e.getThemePanel().cancel();
+            e.setTab (TriadEditor::Tab::matrix); wait (100); look (e, byHint (e, "How far")); shot (e, "6 Matrix"); e.setTab (TriadEditor::Tab::bands); e.openPluginSearch (0, 0); wait (60); shot (e, "7 search"); e.getPluginSearch().close(); e.openSettings(); wait (80); shot (e, "7 colours"); e.getSettingsPanel().close();
         }
         {
             TriadTime t; std::unique_ptr<juce::AudioProcessorEditor> w (t.createEditorIfNeeded()); w->setTopLeftPosition (0, 0); w->addToDesktop (0); w->setVisible (true); wait (100);
@@ -495,6 +496,23 @@ int main (int argc, char** argv)
             for (const char* n : { "Distortion", "EQ" }) { StitchFx fx (n); fx.prepareToPlay (48000.0, 512); std::unique_ptr<juce::AudioProcessorEditor> f (fx.createEditorIfNeeded()); f->setTopLeftPosition (0, 0); f->addToDesktop (0); f->setVisible (true); wait (100); if (auto* k = byHint (*f, "Drag, right")) { look (*f, k); shot (*f, "9 " + juce::String (n) + " knob"); } look (*f, byHint (*f, "Another type") != nullptr ? byHint (*f, "Another type") : byHint (*f, "What this")); shot (*f, "9 " + juce::String (n)); fx.editorBeingDeleted (f.get()); }
         }
         for (const auto& f : made) f.deleteFile();
+    }
+    if (what.startsWith ("real26"))   // the menus of 0.26.0 as they are in the plug-ins
+    {
+        const auto one = what.fromFirstOccurrenceOf (":", false, false); const auto want = [&] (const char* n) { return one.isEmpty() || one.containsIgnoreCase (n); };
+        const auto wait = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+        const auto shot = [&] (juce::Component& c, const juce::String& n) { savePng (c.createComponentSnapshot (c.getLocalBounds(), true, 1.5f), dir.getChildFile (n + ".png")); };
+        juce::SharedResourcePointer<TriadSettings> settings;
+        TriadProcessor p; p.prepareToPlay (48000.0, 512); TriadEditor e (p); e.setTopLeftPosition (0, 0); e.addToDesktop (0); e.setVisible (true); p.linkEdgesToLfo (0, 1); wait (100); e.refreshNow();
+        if (want ("settings"))
+        {
+            auto& s = e.getSettingsPanel(); s.clockForFilms = [] { return 0.32; };
+            e.openSettings(); wait (60); shot (e, "1 Bands"); s.press ("colour:3"); s.setBar (0, 0.9, false); wait (30); shot (e, "2 Bands, another colour"); s.press ("random"); wait (900); shot (e, "3 Bands, by chance");
+            s.press ("legible"); s.press ("save"); wait (40); shot (e, "4 Saving"); if (auto* b = s.getTypingBox()) if (b->onEscapeKey) b->onEscapeKey();
+            s.press ("preset:Triad"); s.press ("page:1"); wait (40); shot (e, "5 Additional colours"); s.press ("page:2"); wait (40); shot (e, "6 More settings"); s.press ("tall"); wait (40); shot (e, "7 More settings, tall"); s.press ("short"); s.close(); wait (40); shot (e, "8 Bands page after");
+            TriadTime t; std::unique_ptr<juce::AudioProcessorEditor> w (t.createEditorIfNeeded()); w->setTopLeftPosition (0, 0); w->addToDesktop (0); w->setVisible (true); wait (100);
+            if (auto* sp = findIn<SettingsPanel> (*w, [] (SettingsPanel&) { return true; })) { sp->clockForFilms = [] { return 0.32; }; sp->open(); wait (60); shot (*w, "9 Triad Time"); sp->press ("page:2"); wait (40); shot (*w, "10 Triad Time, more"); sp->close(); }
+        }
     }
     if (what == "split")   // Triad Split alone, as it is in a DAW (no Triad window opened before it), a hint over one of its buttons
     {
@@ -588,7 +606,7 @@ int main (int argc, char** argv)
             TriadTime t; t.setRateAndBufferSizeDetails (48000.0, 800); t.prepareToPlay (48000.0, 800); t.setShape (0, 0, up, false);
             std::unique_ptr<juce::AudioProcessorEditor> w (t.createEditorIfNeeded()); w->setTopLeftPosition (0, 0); w->addToDesktop (0); w->setVisible (true);
             ShapeEditor* grid = nullptr; ViewPanel* view = nullptr; std::function<void (juce::Component&)> find = [&] (juce::Component& c) { for (auto* k : c.getChildren()) { if (auto* e = dynamic_cast<ShapeEditor*> (k)) grid = e; if (auto* v = dynamic_cast<ViewPanel*> (k)) view = v; find (*k); } }; find (*w);
-            view->choose (0, 0); view->choose (1, 3);   // the violet and coral of Thomas's own
+            if (view != nullptr) { view->choose (0, 0); view->choose (1, 3); }   // the violet and coral of Thomas's own
             timeTestsHead head; t.setPlayHead (&head); juce::MidiBuffer midi; juce::AudioBuffer<float> x (2, 800); Mix mix; int shot = 0;
             for (int k = 0; k < (film ? 600 : 214); ++k)
             {
@@ -640,7 +658,7 @@ int main (int argc, char** argv)
                 t.processBlock (x, midi); head.at += 800; juce::MessageManager::getInstance()->runDispatchLoopUntil (10);
                 if (film && k >= 130 && k % 5 == 0) { if (k % 10 == 0) grids[0]->moveWave (1, false); savePng (w->createComponentSnapshot (w->getLocalBounds().withHeight (500), true, 1.0f), dir.getChildFile (name + juce::String (shot++).paddedLeft ('0', 3) + ".png")); }
             }
-            if (panel) { views[0]->open(); }
+            if (panel && ! views.empty()) { views[0]->open(); }
             if (! film) savePng (w->createComponentSnapshot (w->getLocalBounds(), true, 2.0f), dir.getChildFile (name + ".png"));
             t.setPlayHead (nullptr);
         };

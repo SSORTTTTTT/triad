@@ -1,19 +1,23 @@
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_audio_basics/juce_audio_basics.h>
+#include <array>
+#include <atomic>
 
 namespace triad::ui
 {
-// One colour per band position (up to 10 bands).
+// One colour per band position (up to 10 bands). 0.26.0: they can be changed (Settings > Bands); LookColours.h keeps them.
+inline std::array<juce::Colour, 10> standardBandColours()
+{
+    return { juce::Colour (0xff9bd85c), juce::Colour (0xff67c6b8), juce::Colour (0xffa39ce8), juce::Colour (0xffe8b15c), juce::Colour (0xffe87f8a),
+             juce::Colour (0xff5ca8e8), juce::Colour (0xffd88ce0), juce::Colour (0xffc9d65c), juce::Colour (0xff5cdca2), juce::Colour (0xffe8955c) };
+}
+inline std::array<juce::Colour, 10>& bandPalette() { static auto colours = standardBandColours(); return colours; }
 inline juce::Colour bandColour (int band)
 {
-    static const juce::Colour colours[] { juce::Colour (0xff9bd85c), juce::Colour (0xff67c6b8), juce::Colour (0xffa39ce8),
-                                          juce::Colour (0xffe8b15c), juce::Colour (0xffe87f8a), juce::Colour (0xff5ca8e8),
-                                          juce::Colour (0xffd88ce0), juce::Colour (0xffc9d65c), juce::Colour (0xff5cdca2),
-                                          juce::Colour (0xffe8955c) };
     if (band == 10) return juce::Colour (0xffd9dcd6);   // the PRE chain (TriadProcessor::preBand)
     if (band >= 11) return juce::Colour (0xffc3cde0);   // the POST chain (TriadProcessor::postBand)
-    return colours[juce::jlimit (0, 9, band)];
+    return bandPalette()[(size_t) juce::jlimit (0, 9, band)];
 }
 // Every colour of Triad's interface except the band colours (which never change): set by the theme (Theme.h), the
 // same in every window of this plug-in. Read through the names below (background, panel, textColour ...), so whatever
@@ -138,11 +142,12 @@ class FramePacer
 {
 public:
     static constexpr double fastInterval = 1.0 / 130.0, normalInterval = 1.0 / 65.0;
+    static inline std::atomic<bool> allowFast { true };   // (Settings > Pictures a second)
     // `now`: the screen's frame time (seconds); `last`: the caller's last frame. True: draw this frame.
     bool due (double& last, double now)
     {
         observe (now);
-        if (last > 0.0 && now - last < (fast ? fastInterval : normalInterval)) return false;
+        if (last > 0.0 && now - last < (fast && allowFast.load (std::memory_order_relaxed) ? fastInterval : normalInterval)) return false;
         last = now;
         return true;
     }

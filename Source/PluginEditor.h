@@ -1,7 +1,7 @@
 #pragma once
 #include "CrossoverDisplay.h"
 #include "BandStrip.h"
-#include "ViewPanel.h"
+#include "SettingsPanel.h"
 #include "LfoPage.h"
 #include "MatrixPage.h"
 #include "PluginCatalog.h"
@@ -65,7 +65,8 @@ public:
     juce::String favouriteTypeOf (const EffectEntry&, const std::vector<EffectEntry>& all) const;
 
     void setTab (Tab);
-    void openGearMenu() { showGearMenu(); }   // tests
+    void openSettings (SettingsPanel::Page = SettingsPanel::bands);   // the gear (0.26.0)
+    SettingsPanel& getSettingsPanel() noexcept { return settingsPanel; }
     Tab getTab() const noexcept { return tab; }
     void setScale (double);
     double getScale() const noexcept { return scale; }
@@ -119,9 +120,6 @@ public:
     // Every plug-in the effect menu offers (Triad Time built in first); `builtIns` gets how many are built in.
     std::shared_ptr<std::vector<EffectEntry>> effectList (int* builtIns = nullptr) const;
     void loadEntry (int band, int slot, const EffectEntry&);
-    // Colours (the gear menu's THEME: Edit colours...), laid over the whole window.
-    void openThemePanel() { themePanel.open(); }
-    triad::ui::ThemePanel& getThemePanel() noexcept { return themePanel; }
 
 private:
     class Content final : public juce::Component
@@ -157,7 +155,7 @@ private:
     void layoutStrips();
     void browse (int band, int slot);
     void showPresetMenu();
-    void showGearMenu();
+    void settingsChanged();
     void addPluginFolder();
 
     TriadProcessor& processor;
@@ -193,9 +191,9 @@ private:
     MatrixPage matrixPage;
     juce::Label status;
     NamePrompt prompt;
-    triad::ui::ThemePanel themePanel;
-    ViewPanel view { false };   // gear > Grid and sound: how strong they are drawn
-    StartMenu startMenu { 700100, "EVERY NEW LFO STARTS WITH", "Length", [] (int) { return true; }, [] { return triad::stitch::accent(); } };
+    SettingsPanel settingsPanel;
+    TriadSettings::TimeStart startGrid;
+    std::array<juce::Colour, 10> drawnBands = triad::ui::bandPalette();   // the bands' colours the strips were made with
     triad::search::Panel pluginSearch;
     std::unique_ptr<juce::FileChooser> chooser;
     Tab tab = Tab::bands;
