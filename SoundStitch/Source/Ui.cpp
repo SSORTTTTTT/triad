@@ -3109,6 +3109,11 @@ void NightButton::paintButton (juce::Graphics& g, bool over, bool down)
     double t = enabled ? hoverTime() : 0.0;
     if (selected && t <= 0.0) t = nowSeconds() - chosenAt + 0.001;
     if (icon == nightui::advanced && t > 0.0) t = std::fmod (t, 9.0) + 0.3;
+    if (under && icon >= 0)
+    {
+        const float o = light[0].on * light[0].on * (3.0f - 2.0f * light[0].on); nightui::drawIcon (g, juce::Rectangle<float> (iconW, iconH).withCentre ({ r.getCentreX(), r.getY() + 14.0f }), icon, pic.withMultipliedAlpha ((down ? 0.8f : 1.0f) * (0.85f + 0.15f * o)), t);
+        drawLitWord (g, r.withTop (r.getBottom() - fontSize * 1.55f), getButtonText(), body (fontSize, true), juce::Justification::centred, word, menuLit (C), wordSide (*this, r.getCentreX()), light[0]); return;
+    }
     juce::Rectangle<float> ir;
     if (showWord) ir = juce::Rectangle<float> (iconW, iconH).withCentre ({ r.getX() + 4.0f + iconW * 0.5f, r.getCentreY() });
     else ir = juce::Rectangle<float> (iconW, iconH).withCentre (r.getCentre());

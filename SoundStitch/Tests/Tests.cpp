@@ -8702,7 +8702,7 @@ int fxPageMock (const juce::String& basePng, const juce::String& outDir, const j
 int v11EngineTests(); int v12EngineTests(); int v12Shots (const juce::String&, const juce::String&);
 int v11Shots (const juce::String& outDir, const juce::String& what);
 int v11UiTests();
-int v13EngineTests(); int v13UiTests(); int v15UiTests (const juce::String& pictures); int v13Shots (const juce::String&, const juce::String&); int v13MoreShots (const juce::File&, const juce::String&); int v13Tour (const juce::File&, const juce::String&, bool, int); int v15Sizes (const juce::File&, const juce::String&); int v15Pages (const juce::File&, const juce::String&);
+int v13EngineTests(); int v13UiTests(); int v15UiTests (const juce::String& pictures); int v13Shots (const juce::String&, const juce::String&); int v13MoreShots (const juce::File&, const juce::String&); int v13Tour (const juce::File&, const juce::String&, bool, int); int v15Sizes (const juce::File&, const juce::String&); int v15Pages (const juce::File&, const juce::String&); int v15Bars (const juce::File&, const juce::String&);
 int sounds13 (const juce::File&, const juce::String&, const juce::File&);
 int main (int argc, char** argv)
 {
@@ -8726,7 +8726,7 @@ int main (int argc, char** argv)
     if (argc > 1 && juce::String (argv[1]) == "--v13ui") return v13UiTests();
     if (argc > 1 && juce::String (argv[1]) == "--v15ui") return v15UiTests (argc > 2 ? juce::String (argv[2]) : juce::String());
     if (argc > 3 && juce::String (argv[1]) == "--v13shots") return v13Shots (argv[2], argv[3]);
-    if (argc > 3 && juce::String (argv[1]) == "--tour") { const juce::String how = argc > 4 ? argv[4] : ""; if (how == "size") return v15Sizes (juce::File (argv[2]), argv[3]); if (how == "pages") return v15Pages (juce::File (argv[2]), argv[3]); return v13Tour (juce::File (argv[2]), argv[3], how == "v15", how.startsWith ("menu") ? how.getLastCharacters (1).getIntValue() : how.startsWith ("win") ? 20 + how.getLastCharacters (1).getIntValue() : -1); }
+    if (argc > 3 && juce::String (argv[1]) == "--tour") { const juce::String how = argc > 4 ? argv[4] : ""; if (how == "size") return v15Sizes (juce::File (argv[2]), argv[3]); if (how == "bars") return v15Bars (juce::File (argv[2]), argv[3]); if (how == "pages") return v15Pages (juce::File (argv[2]), argv[3]); return v13Tour (juce::File (argv[2]), argv[3], how == "v15", how.startsWith ("menu") ? how.getLastCharacters (1).getIntValue() : how.startsWith ("win") ? 20 + how.getLastCharacters (1).getIntValue() : -1); }
     if (argc > 3 && juce::String (argv[1]) == "--v13more") return v13MoreShots (juce::File (argv[2]), argv[3]);
     if (argc > 1 && juce::String (argv[1]) == "--v13engine") { juce::ScopedJuceInitialiser_GUI gui13; return v13EngineTests(); }
     if (argc > 1 && juce::String (argv[1]) == "--v12engine") { juce::ScopedJuceInitialiser_GUI gui12; return v12EngineTests(); }

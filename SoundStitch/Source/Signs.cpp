@@ -111,9 +111,11 @@ namespace
 using namespace sign;
 void voiceSign (const Pen& p, int i)   // 851 (a light runs through all three), Mono one line with the same light, Legato runs by like notes (860), slowly, with two lights in it: 1018
 {
-    const d al[] { 1, .75, .5 }, lp = p.t < 0 ? 0 : fr (p.t / 1.3); auto L = [] (d x) { return x < -2 ? 7.0 : x > 4 ? -7.0 : 7 - 14 * sm ((x + 2) / 6); };
+    const d al[] { 1, .75, .5 }, lp = p.t < 0 ? 0 : fr (p.t / 1.3);
     if (i < 2) { const int n = i == 0 ? 3 : 1; for (int k = 0; k < n; ++k) { const d y = i == 0 ? -8 + 8 * k : 0; if (p.t < 0) { p.bar (-20, y - 2.3, 40, 4.6, al[k]); continue; } p.bar (-20, y - 2.3, 40, 4.6, .34); juce::ColourGradient z (p.col (0), p.at (-20, 0), p.col (0), p.at (20, 0), false); for (int q = 0; q <= 24; ++q) z.addColour (q / 24.0, p.col (gau (q / 24.0 - lp * 1.6 + .2 + .12 * k, .20))); p.g.setGradientFill (z); const P a = p.at (-20, y - 2.3); p.g.fillRoundedRectangle (a.x, a.y, (float) (40 * p.s), (float) (4.6 * p.s), (float) (2.3 * p.s)); } return; }
-    if (p.t < 0) { p.fn (-18, 18, L, 4.4, .95); return; } juce::Graphics::ScopedSaveState keep (p.g); p.g.reduceClipRegion (R (p.at (-20.5, -13), p.at (20.5, 13)).toNearestInt()); const d sh = p.t / 2.6 * 40; auto f = [=] (d x) { const d v = fr ((x + sh + 22) / 40) * 40 - 20; return v < -2 ? 7.0 : v < 4 ? 7 - 14 * sm ((v + 2) / 6) : v < 14 ? -7.0 : -7 + 14 * sm ((v - 14) / 6); }; p.fn (-21, 21, f, 4.4, .50); p.lit (-21, 21, f, 4.4, 1, lp * 1.6 - .2, .20); p.lit (-21, 21, f, 4.4, 1, fr (lp + .5) * 1.6 - .2, .12);
+    // Legato (his screenshot, 26 Dec, 21:30): a block, up, flat, down; standing still and chosen too, so nobody takes it for Glide or Pitch bend. Under the mouse it runs by from there
+    const d lp2 = p.t < 0 ? 0 : fr (p.t / 1.3), sh = 8.0 + (p.t < 0 ? 0 : p.t / 2.6 * 40); auto f = [=] (d x) { const d v = fr ((x + sh + 20) / 40) * 40 - 20; return v < -3 ? 7.0 : v < 1.6 ? 7 - 14 * sm ((v + 3) / 4.6) : v < 14.4 ? -7.0 : v < 19 ? -7 + 14 * sm ((v - 14.4) / 4.6) : 7.0; };
+    juce::Graphics::ScopedSaveState keep (p.g); p.g.reduceClipRegion (R (p.at (-20.5, -13), p.at (20.5, 13)).toNearestInt()); if (p.t < 0) { p.fn (-21, 21, f, 4.4, .95); return; } p.fn (-21, 21, f, 4.4, .50); p.lit (-21, 21, f, 4.4, 1, lp2 * 1.6 - .2, .20); p.lit (-21, 21, f, 4.4, 1, fr (lp2 + .5) * 1.6 - .2, .12);
 }
 void forkSign (const Pen& p)   // 811
 {

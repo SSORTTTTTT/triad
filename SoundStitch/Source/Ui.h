@@ -300,7 +300,7 @@ public:
     int icon;
     float fontSize = 16.0f, iconW = 30.0f, iconH = 24.0f, gap = 10.0f;
     bool selected = false, later = false, lit = false;   // later: not made yet (dimmed); lit: the main action (Export)
-    bool showWord = true;
+    bool showWord = true, under = false;   // under (V15): the word under the icon, as large as every other choice's
     float idealWidth() const;
     double hoverTime() const;
     void mouseEnter (const juce::MouseEvent&) override;

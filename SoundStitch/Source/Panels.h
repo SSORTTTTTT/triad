@@ -541,7 +541,7 @@ public:
     void resized() override;
     void mouseMove (const juce::MouseEvent&) override;
     void mouseExit (const juce::MouseEvent&) override;
-    MarqueeLabel& nameLabelForTests() { return nameLabel; } void hoverNameForTests (bool in) { hoverName (in); } juce::TextEditor& nameBoxForTests() { return name; }
+    MarqueeLabel& nameLabelForTests() { return nameLabel; } void hoverNameForTests (bool in) { hoverName (in); } juce::TextEditor& nameBoxForTests() { return name; } juce::Component& dragForTests(); juce::Component& exportForTests() { return exportN; } static int wording;   // (mockups: 1071 to 1073)
 private:
     Ease over { [] {}, 0.18f }; double overAt = 0.0; void timerCallback() override; void hoverName (bool); void showName(); bool named() const; static juce::String unnamed();   // V15 (862): the title
     struct DragTile;
