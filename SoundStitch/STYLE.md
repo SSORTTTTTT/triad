@@ -17,7 +17,7 @@ every page, `each` every effect, `menus` the menus, `settings` the settings, `ev
 - His own sample files never go into the repository (it is public).
 
 ## The picks of 26 December 2026: all final, for Triad v25 as well
-Built and tested in Sound Stitch V13 (branch `sound-stitch`). Triad compiles these files as they are, so it takes them over by
+Built and tested in Sound Stitch V14 (branch `sound-stitch`; first called V13, renamed on 26 December 2026). Triad compiles these files as they are, so it takes them over by
 merging, not by copying. **Three new files go into Triad's `CMakeLists.txt`:** `Source/Signs.cpp`, `Source/Hints.cpp`,
 `Source/PresetBox.cpp` (`Ui.cpp` needs the first two to link).
 
