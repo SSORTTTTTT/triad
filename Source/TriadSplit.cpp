@@ -636,33 +636,21 @@ private:
     TriadSplit& split;
 };
 
-// A PLAY button: ALL, a band (in its colour) or NONE; a small number shows how many other linked Triad Splits play it.
-class PlayButton final : public juce::Button
+// What this track hears: all the bands, one, or none, each a sign with its word (379); a dot for every other linked Triad Split that plays the same band.
+class PlayButton final : public juce::TextButton
 {
 public:
-    explicit PlayButton (int which) : juce::Button (TriadSplit::playName (which)), play (which) {}
+    explicit PlayButton (int which) : juce::TextButton (TriadSplit::playName (which)), play (which)
+    {
+        const bool all = play == TriadSplit::playAll, none = play == TriadSplit::playNone; triad::signs::setSign (*this, triad::signs::Sign::play, all ? juce::String ("All") : none ? juce::String ("None") : juce::String (play));
+        triad::signs::setSignBand (*this, all ? -1 : none ? -2 : play - 1); getProperties().set ("signChoice", true); setLookAndFeel (&triad::stitch::words());
+    }
+    ~PlayButton() override { setLookAndFeel (nullptr); }
     void setOthers (int n) { if (n != others) { others = n; repaint(); } }
     void paintButton (juce::Graphics& g, bool over, bool down) override
     {
-        const auto r = getLocalBounds().toFloat().reduced (1.0f);
-        const auto colour = play > TriadSplit::playAll && play < TriadSplit::playNone ? bandColour (play - 1) : juce::Colour (0xffd9dcd6);
-        const bool on = getToggleState();
-        g.setColour (on ? colour : over ? slotRowHover : slotRow);
-        g.fillRoundedRectangle (r, 5.0f);
-        if (! on) { g.setColour (colour.withAlpha (down ? 0.9f : 0.55f)); g.drawRoundedRectangle (r.reduced (0.5f), 5.0f, 1.2f); }
-        g.setColour (on ? inkColour : colour);
-        g.setFont (juce::FontOptions (play == TriadSplit::playAll || play == TriadSplit::playNone ? 13.0f : 16.0f, juce::Font::bold));
-        const auto label = play == TriadSplit::playAll ? juce::String ("ALL") : play == TriadSplit::playNone ? juce::String ("NONE") : juce::String (play);
-        g.drawText (label, r, juce::Justification::centred);
-        if (others > 0)
-        {
-            const auto badge = juce::Rectangle<float> (16.0f, 16.0f).withPosition (r.getRight() - 18.0f, r.getY() + 2.0f);
-            g.setColour (inkColour.withAlpha (on ? 0.75f : 1.0f));
-            g.fillEllipse (badge);
-            g.setColour (colour);
-            g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
-            g.drawText (juce::String (others), badge, juce::Justification::centred);
-        }
+        const bool band = play > TriadSplit::playAll && play < TriadSplit::playNone; const auto colour = band ? bandColour (play - 1) : stitch::accent(); setColour (juce::TextButton::buttonOnColourId, colour); juce::TextButton::paintButton (g, over, down);
+        const int n = juce::jmin (others, 4); for (int i = 0; i < n; ++i) { g.setColour (colour.withAlpha (0.9f)); g.fillEllipse (juce::Rectangle<float> (3.6f, 3.6f).withCentre ({ (float) getWidth() * 0.5f + 6.0f * ((float) i - 0.5f * (float) (n - 1)), (float) getHeight() - 2.5f })); }
     }
     const int play;
 private:
@@ -677,7 +665,7 @@ public:
         setLookAndFeel (&look);
         addAndMakeVisible (display);
         stitch::setHint (linkButton, "Share its bands with others");
-        linkButton.onClick = [this] { showLinkMenu(); };
+        linkButton.onClick = [this] { showLinkMenu(); }; linkButton.setLookAndFeel (&triad::stitch::words()); linkButton.getProperties().set ("signChoice", true);
         addAndMakeVisible (linkButton);
         gearButton.onClick = [this] { showGearMenu(); };
         addAndMakeVisible (gearButton);
@@ -703,11 +691,11 @@ public:
         };
         hints = stitch::makeHints (*this);
         surfaces();
-        setSize (980, 520);
+        setSize (980, 486);
         refresh();
         startTimerHz (15);
     }
-    ~TriadSplitEditor() override { setLookAndFeel (nullptr); }
+    ~TriadSplitEditor() override { linkButton.setLookAndFeel (nullptr); setLookAndFeel (nullptr); }
     CrossoverDisplay& getDisplay() noexcept { return display; }
     juce::Button* getPlayButton (int play) const { return play >= 0 && play < (int) playButtons.size() ? playButtons[(size_t) play].get() : nullptr; }
     juce::String getInfoText() const { return infoText; }
@@ -717,8 +705,6 @@ public:
         g.fillAll (background);
         auto header = getLocalBounds().removeFromTop (48).reduced (16, 0);
         juce::ignoreUnused (header);   // (the mark, the name and who made it are the HeaderMark's)
-        g.setColour (panel);
-        g.fillRoundedRectangle (playArea.toFloat(), 7.0f);
         g.setColour (accent);
         g.setFont (stitch::light (19.0f));
         g.drawText ("Play", playArea.reduced (14, 0).removeFromTop (30), juce::Justification::centredLeft);
@@ -733,16 +719,15 @@ public:
         auto header = r.removeFromTop (48);
         gearButton.setBounds (header.removeFromRight (30).withSizeKeepingCentre (30, 28));
         header.removeFromRight (8);
-        linkButton.setBounds (header.removeFromRight (170).withSizeKeepingCentre (170, 28));
+        linkButton.setBounds (header.removeFromRight (110).withSizeKeepingCentre (110, triad::signs::signHeight).translated (0, 1));
         mark.setBounds (3, 0, mark.width(), 50);
         themePanel.setBounds (getLocalBounds());
         display.setBounds (r.removeFromTop (270));
         r.removeFromTop (10);
-        playArea = r.removeFromTop (96);
-        auto row = playArea.reduced (14, 0).withTrimmedTop (30).withTrimmedBottom (14);
+        playArea = r.removeFromTop (90);
+        auto row = playArea.reduced (14, 0).withTrimmedTop (34).withHeight (triad::signs::signHeight + 8);
         const int count = split.getBandCount();
-        const int wide = 72, gap = 6;
-        const int bandWidth = juce::jlimit (36, 84, (row.getWidth() - 2 * (wide + gap) - count * gap) / juce::jmax (1, count));
+        const int wide = 60, gap = 14, bandWidth = juce::jlimit (34, 60, (row.getWidth() - 2 * (wide + gap)) / juce::jmax (1, count) - gap);
         for (auto& b : playButtons)
         {
             const bool band = b->play > TriadSplit::playAll && b->play < TriadSplit::playNone;
@@ -804,10 +789,9 @@ public:
         const int group = split.getLinkGroup(), play = split.getPlay(), count = split.getBandCount();
         shownPlay = play;
         const int linked = split.getLinkedCount();
-        const auto linkText = group == 0 ? juce::String ("LINK: OFF") : "LINK " + L::groupName (group) + u8 ("  \xc2\xb7  ") + juce::String (linked);
-        if (linkButton.getButtonText() != linkText) linkButton.setButtonText (linkText);
-        linkButton.setColour (juce::TextButton::buttonColourId, group == 0 ? slotRow : accent.withAlpha (0.85f));
-        linkButton.setColour (juce::TextButton::textColourOffId, group == 0 ? textColour : inkColour);
+        const auto linkText = group == 0 ? juce::String ("Link") : "Link " + L::groupName (group) + u8 (" \xc2\xb7 ") + juce::String (linked);
+        if (linkButton.getButtonText() != linkText) { linkButton.setButtonText (linkText); triad::signs::setSign (linkButton, triad::signs::Sign::link, linkText); }
+        linkButton.setColour (juce::TextButton::buttonOnColourId, stitch::accent()); linkButton.setToggleState (group != 0, juce::dontSendNotification);
         for (auto& b : playButtons)
         {
             b->setToggleState (b->play == play, juce::dontSendNotification);

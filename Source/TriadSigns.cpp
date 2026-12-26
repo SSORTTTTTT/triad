@@ -91,7 +91,7 @@ void drawPage (juce::Graphics& g, int page, P c, float s, float light, float ene
 }
 // ---- A button as a sign with its word under it ------------------------------------------------------------------------------------
 void setSign (juce::Button& b, Sign s, const juce::String& word) { b.getProperties().set ("triadSign", (int) s); b.getProperties().set ("signWord", word); b.repaint(); }
-void setSignBand (juce::Button& b, int band) { auto& p = b.getProperties(); if ((int) p.getWithDefault ("signBand", -2) == band) return; p.set ("signBand", band); b.repaint(); }
+void setSignBand (juce::Button& b, int band) { auto& p = b.getProperties(); if ((int) p.getWithDefault ("signBand", -99) == band) return; p.set ("signBand", band); b.repaint(); }
 int signWidth (const juce::Button& b) { return juce::jmax (34, juce::roundToInt (juce::GlyphArrangement::getStringWidth (stitch::body (11.5f, true), b.getProperties()["signWord"].toString())) + 4); }
 bool paintSign (juce::Graphics& g, juce::Button& b, juce::Colour lit)
 {

@@ -24,7 +24,6 @@ Path shape (const Pen& p, std::initializer_list<P> q) { Path o; bool on = false;
 template <class F> Path line (const Pen& p, d a, d b, F f, int n = 90) { Path o; for (int i = 0; i <= n; ++i) { const d x = mix (a, b, (d) i / n); const auto z = p.at (x, f (x)); if (i) o.lineTo (z); else o.startNewSubPath (z); } return o; }
 template <class F> Path under (const Pen& p, d a, d b, d base, F f) { auto o = line (p, a, b, [&] (d x) { return base - mx (0.0, f (x)); }); o.lineTo (p.at (b, base)); o.lineTo (p.at (a, base)); o.closeSubPath(); return o; }
 Path hill (const Pen& p, d x, d base, d w, d h, bool close) { auto o = line (p, x - w, x + w, [&] (d q) { return base - h * std::pow (std::cos (cl ((q - x) / w, -1, 1) * PI / 2), 1.35); }, 60); if (close) o.closeSubPath(); return o; }
-void mound (const Pen& p, d x, d base, d w, d h, C c, d a, d edge) { if (a > 0) pour (p, hill (p, x, base, w, h, true), c, base - h, a, base, a * .15); if (edge > 0) trace (p, hill (p, x, base, w, h, false), c, 1.9, edge); }
 void clipTo (G& g, P a, P b) { g.reduceClipRegion (R (a, b).toNearestInt()); }
 // A sound across the frequencies: loud lows, quieter highs (up is positive).
 d sound (d x, d u) { return (15 * gau (x + 11, 7) + 11 * gau (x - 1, 6) + 7 * gau (x - 12, 7)) * (1 + .10 * std::sin (x * .55 - TAU * u * 2)) + 1.6 * std::sin (x * 1.1 + TAU * u) + 3; }
@@ -115,7 +114,20 @@ void drawSign (G& g, Sign s, P centre, float size, C ink, C lamp, int band, bool
         }
         case Sign::save:   // as Sound Stitch's: it rises a little and slides down onto a line (891)
         {
-            const d q = still ? -1 : t, y = q < 0 || q > .62 ? 0 : q < .22 ? -4.5 * std::sin (q / .22 * PI / 2) : -4.5 * std::cos ((q - .22) / .40 * PI / 2); stitch::drawIcon (g, R ((float) (22 * p.s), (float) (22 * p.s)).withCentre (p.at (0, -1 + y)), stitch::Icon::save, ink); if (! still) { const d w = 12 * sm (cl (t / .3)); p.line ({ pt (-w, 13), pt (w, 13) }, 1.8, 1); } break;
+            const d q = still ? -1 : t, y = q < 0 || q > .62 ? 0 : q < .22 ? -4.5 * std::sin (q / .22 * PI / 2) : -4.5 * std::cos ((q - .22) / .40 * PI / 2); stitch::drawIcon (g, R ((float) (24 * p.s), (float) (24 * p.s)).withCentre (p.at (0, -1 + y)), stitch::Icon::save, ink); if (! still) { const d w = 12 * sm (cl (t / .3)); p.line ({ pt (-w, 13), pt (w, 13) }, 1.8, 1); } break;
+        }
+        case Sign::play:   // 379: the Matrix's ribbons, the one it plays lit; band 3 and every later one: the last, in its own colour
+            for (int i = 0; i < 3; ++i)
+            {
+                const bool lit = band == -1 || (band >= 0 && juce::jmin (band, 2) == i); const C c = lit ? bandInk (band >= 0 ? band : i).withMultipliedAlpha (ink.getFloatAlpha()) : ink; const d y = (i - 1) * 9.0, at_ = still ? 9 : fr (u * 2 - i / 3.0) * 1.5 - .25; Path o; const int n = 48;
+                const auto mid = [&] (d x) { return y * sm ((x + 14) / 26); }; const auto half_ = [] (d x) { return 3.6 * sm ((x + 18) / 30) + .45; };
+                for (int k = 0; k <= n; ++k) { const d x = mix (-18, 18, (d) k / n); const P z = p.at (x, mid (x) - half_ (x)); if (k) o.lineTo (z); else o.startNewSubPath (z); } for (int k = n; k >= 0; --k) { const d x = mix (-18, 18, (d) k / n); o.lineTo (p.at (x, mid (x) + half_ (x))); } o.closeSubPath();
+                Grad z (c, p.at (-18, 0), c, p.at (18, 0), false); z.clearColours(); for (int k = 0; k <= 14; ++k) { const d q = k / 14.0; z.addColour (q, c.withMultipliedAlpha ((float) cl (lit ? .60 * (.25 + .75 * q) + (still ? .32 * q : .55 * gau (q - at_, .16)) : .05 + .15 * q))); } g.setGradientFill (z); g.fillPath (o);
+            }
+            break;
+        case Sign::link:   // 382: a light runs from one to the other and back
+        {
+            const auto f = [] (d) { return 0.0; }; p.fn (-9, 9, f, 2.4, .5); if (on || ! still) warm.lit (-9, 9, f, 3.4, 1, still ? .5 : back (u, 2) * 1.2 - .1, still ? .45 : .2); p.ring (-14, 0, 5.2, 2.5); p.ring (14, 0, 5.2, 2.5); break;
         }
         case Sign::none: break;
     }

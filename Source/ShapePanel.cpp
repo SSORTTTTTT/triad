@@ -2103,7 +2103,7 @@ void ShapePanel::resized()
             const std::vector<std::vector<Item>> groups {
                 { { &categoryButton, folder, 6 }, { &favouritesButton, 88, 2 }, { &searchBox, 104, 0 } },
                 { { &lengthButton, 62, 0 }, { &prevLength, 26, 0 }, { &nextLength, 26, 4 }, { &gridButton, 82, 2 }, { &snapButton, 48, 2 }, { &saveButton, 44, 0 } },
-                { { &clearButton, 30, 2 }, { &doubleButton, 36, 0 }, { &halfButton, 36, 4 }, { &moveLeftButton, 30, 0 }, { &moveRightButton, 30, 4 }, { &reverseButton, 30, 0 }, { &flipButton, 30, 4 }, { &undoButton, 30, 0 }, { &redoButton, 30, 0 } },
+                { { &clearButton, 30, 6 }, { &doubleButton, 36, 2 }, { &halfButton, 36, 4 }, { &moveLeftButton, 30, 0 }, { &moveRightButton, 30, 4 }, { &reverseButton, 30, 0 }, { &flipButton, 30, 4 }, { &undoButton, 30, 0 }, { &redoButton, 30, 0 } },
                 { { &prevPage, triad::stitch::StepWord::width, 0 }, { &pageLabel, 64, 0 }, { &nextPage, triad::stitch::StepWord::width, 0 } } };
             int used = 0;
             for (const auto& group : groups) for (const auto& i : group) used += i.w + i.gap;

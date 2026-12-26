@@ -18,7 +18,7 @@ void drawPage (juce::Graphics&, int page, juce::Point<float> centre, float size,
 
 // The signs over the words one chooses between (Stitch/ChoiceSigns.cpp): the sign on top, its word under it, all as large. ink: how it is drawn, lamp: its light; band:
 // the one it is about (-1: the whole sound); on: chosen; t: seconds under the mouse (under 0: it stands still). 40 by 26 at size 1.
-enum class Sign { none, song, audio, thisBand, fullSound, everyHit, afterPause, routeTo, learn, invert, lock, spectrum, fullSpectrum, snap, twice, half, hard, mix, soft, save };
+enum class Sign { none, song, audio, thisBand, fullSound, everyHit, afterPause, routeTo, learn, invert, lock, spectrum, fullSpectrum, snap, twice, half, hard, mix, soft, save, play, link };   // play: Triad Split's, band -1 all of them, -2 none
 void drawSign (juce::Graphics&, Sign, juce::Point<float> centre, float size, juce::Colour ink, juce::Colour lamp, int band, bool on, double t);
 constexpr float signScale = 0.74f; constexpr int signHeight = 38;    // how large they stand in the windows, and how much height a button with its word needs
 void setSign (juce::Button&, Sign, const juce::String& word);         // from now on the button is drawn as this sign with the word under it (by the looks: paintSign)
