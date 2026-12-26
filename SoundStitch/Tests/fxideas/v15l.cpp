@@ -94,4 +94,27 @@ void tail (const Pen& p, int k, int i)
         default: { const d l = i == 0 ? (on ? (q < .45 ? 1 : 0) : 0) : (on ? exp (-mx (0, q - .3) / .55) : .7); if (l > .01) { juce::ColourGradient z (p.col (.85 * l), p.at (0, 0), p.col (0), p.at (17, 0), true); p.g.setGradientFill (z); p.g.fillEllipse (R (p.at (-17, -17), p.at (17, 17)).getIntersection (R (p.at (-20, -13), p.at (20, 13)))); } p.ring (0, 0, 6.5, 2.4, .95); if (l > .01) p.dot (0, 0, 4.6, .95 * l); if (i == 0) p.line ({ pt (-8.5, 8.5), pt (8.5, -8.5) }, 2.6, on ? 1 - l : 1); else for (int j = 0; j < 8; ++j) { const d a = TAU * j / 8; p.line ({ pt (9.5 * cos (a), 9.5 * sin (a)), pt ((9.5 + 3.0 * (.4 + .6 * l)) * cos (a), (9.5 + 3.0 * (.4 + .6 * l)) * sin (a)) }, 2, .25 + .7 * l); } break; }
     }
 }
+// ---- Leave as is: nothing is done to the sound (instead of the arrow out of the box) ----
+const char* const leaveWords[] { "Leave as is", "Leave as is", "Leave as is", "Keep as is", "Untouched", "Leave as is", "No change", "Leave as is", "Raw", "Original", "As it is" };
+const char* const leaveNames[] { "961, the arrow out of the box", "The wave alone, light runs along it", "The wave, and a tick", "In and out, the same", "A real hit, nothing on it", "The wave under a lock", "The wave equals the wave", "The ceilings fade, the wave stays", "Mirrored, like in the editor", "Framed like a picture", "It goes through, nothing happens" };
+const char* leaveWord (int k) { return leaveWords[k - 1]; } const char* leaveName (int k) { return leaveNames[k - 1]; }
+void leave (const Pen& p, int k)   // 2 to 11
+{
+    const bool on = p.t >= 0; const d T = on ? p.t : 0; auto look = [&] (d x0, d x1, d y0, auto f, d al = 1.0, d w = 1.9, d light = 1.0, bool mid = true) { std::vector<P> v; for (int j = 0; j <= 90; ++j) { const d x = mix (x0, x1, j / 90.0); v.push_back (p.at (x, y0 - f (x))); } waveLook (p.g, v, p.at (0, y0).y, p.col (al), w * p.s, light, mid); };
+    auto big = [] (d x) { return 11.0 * sin (TAU * (x + 20) / 40); }; auto hit = [] (d x) { const d u = cl ((x + 20) / 40); return 12.5 * exp (-1.7 * u) * sin (TAU * 2.6 * pow (u, .85)); }; const d run = on ? fr (T / 1.5) * 1.5 - .2 : -9;
+    auto lightOn = [&] (auto f, d w = 2.6) { if (on) p.lit (-20, 20, [&] (d x) { return -f (x); }, w, 1, run, .13); };
+    switch (k)
+    {
+        case 2: look (-20, 20, 0, big, on ? .55 : 1); lightOn (big); break;
+        case 3: { look (-20, 8, 0, [&] (d x) { return 9.5 * sin (TAU * (x + 20) / 28); }); const d u = on ? cl ((fr (T / 2.0) * 2.0 - .1) / .45) : 1; juce::Path q; q.startNewSubPath (p.at (10, 1)); if (u < .35) q.lineTo (p.at (10 + 3.2 * u / .35, 1 + 3.6 * u / .35)); else { q.lineTo (p.at (13.2, 4.6)); const d v = (u - .35) / .65; q.lineTo (p.at (13.2 + 7.2 * v, 4.6 - 10 * v)); } p.stroke (q, 2.8, u > .02 ? 1 : 0); break; }
+        case 4: { auto small = [] (d x0) { return [x0] (d x) { return 7.5 * sin (TAU * (x - x0) / 14); }; }; look (-20, -6, 0, small (-20), 1, 1.8); look (6, 20, 0, small (6), 1, 1.8); const d m = on ? 1.6 * sin (TAU * T / 1.1) : 0; p.line ({ pt (-3.4 + m, 0), pt (2.6 + m, 0) }, 2); p.tip (3.2 + m, 0, 0, 3.4, 2); break; }
+        case 5: look (-20, 20, 0, hit, on ? .60 : 1); lightOn (hit); break;
+        case 6: { look (-20, 9, 0, [&] (d x) { return 9.5 * sin (TAU * (x + 20) / 29); }); const d up = on ? 3.4 * mx (0, 1 - sm (cl ((fr (T / 2.2) * 2.2 - .1) / .28))) : 0; juce::Path b; b.addRoundedRectangle (R (p.at (10.4, -.4), p.at (20.6, 8.4)), (float) (1.6 * p.s)); p.g.setColour (p.col (.95)); p.g.fillPath (b); juce::Path z; z.startNewSubPath (p.at (12.6, -.4)); z.lineTo (p.at (12.6, -3.4 - up)); z.cubicTo (p.at (12.6, -8.6 - up), p.at (18.4, -8.6 - up), p.at (18.4, -3.4 - up)); z.lineTo (p.at (18.4, -.4 - up)); p.stroke (z, 2, .95); break; }
+        case 7: { auto small = [&] (d x0, d late) { const d k1 = 1 + .22 * (on ? sin (TAU * (T / 1.2 - late)) : 0); return [x0, k1] (d x) { return 7.5 * k1 * sin (TAU * (x - x0) / 13); }; }; look (-20, -7, 0, small (-20, 0), 1, 1.8); look (7, 20, 0, small (7, 0), 1, 1.8); p.line ({ pt (-3.6, -2.6), pt (3.6, -2.6) }, 2.2); p.line ({ pt (-3.6, 2.6), pt (3.6, 2.6) }, 2.2); break; }
+        case 8: { const d q = on ? fr (T / 2.0) * 2.0 : 9, a = on ? 1 - sm (cl ((q - .15) / .5)) : .0, away = 4 * (1 - a); look (-20, 20, 0, big); for (int s = -1; s <= 1; s += 2) { const d y = s * (11.5 + away); if (on) p.line ({ pt (-20, y), pt (20, y) }, 1.8, .8 * a); else for (int j = 0; j < 5; ++j) p.line ({ pt (-19 + 8.6 * j, s * 12.5), pt (-15.6 + 8.6 * j, s * 12.5) }, 1.6, .35); } break; }
+        case 9: { auto e = [&] (d x) { const d u = cl ((x + 20) / 40), m = on ? .10 * sin (TAU * (1.6 * u - T / 1.1)) : 0; return 11.5 * mx (.06, exp (-2.0 * u) * (.70 + .30 * abs (cos (PI * 4 * u))) * (1 + m)); }; look (-20, 20, 0, e, 1, 1.8, 1, true); look (-20, 20, 0, [&] (d x) { return -e (x); }, 1, 1.8, 1, false); break; }
+        case 10: { look (-14, 14, 0, [&] (d x) { return 7.8 * sin (TAU * (x + 14) / 28); }); const d o = on ? 2.4 * exp (-fr (T / 1.8) * 1.8 / .28) : 0; for (int a = -1; a <= 1; a += 2) for (int b = -1; b <= 1; b += 2) p.line ({ pt (a * (13 + o), b * (12 + o)), pt (a * (19 + o), b * (12 + o)), pt (a * (19 + o), b * (6 + o)) }, 2.2); break; }
+        default: { const d m = on ? -T / 1.6 : 0; auto w = [m] (d x) { return 8.8 * sin (TAU * ((x + 20) / 26 + m)); }; look (-20, 20, 0, w); for (int a = -1; a <= 1; a += 2) { p.line ({ pt (0, a * 13), pt (0, a * 10.2) }, 2.6, .95); } p.line ({ pt (0, -9), pt (0, 9) }, 1.2, .35); break; }
+    }
+}
 }

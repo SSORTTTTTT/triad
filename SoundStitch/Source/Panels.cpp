@@ -3493,7 +3493,7 @@ void InstrumentStrip::resized()
 struct ExportBar::DragTile final : public juce::Component, public juce::SettableTooltipClient, private juce::Timer
 {
     explicit DragTile (ExportBar& o) : owner (o) { setMouseCursor (juce::MouseCursor::DraggingHandCursor); setTooltip ("Drag the sound onto a track in your DAW"); }
-    double hoverAt = -1.0; WordLights light { *this }; void mouseDown (const juce::MouseEvent&) override { light.press (0); }
+    float size = 18.0f; double hoverAt = -1.0; WordLights light { *this }; void mouseDown (const juce::MouseEvent&) override { light.press (0); }
     void mouseEnter (const juce::MouseEvent&) override { light.over (0); hoverAt = juce::Time::getMillisecondCounterHiRes() * 0.001; startTimerHz (30); }
     void mouseExit (const juce::MouseEvent&) override { hoverAt = -1.0; light.over (-1); stopTimer(); repaint(); }
     void timerCallback() override { repaint(); }
@@ -3501,7 +3501,7 @@ struct ExportBar::DragTile final : public juce::Component, public juce::Settable
     {
         if (night())   // the cursor drops a clip into the lanes (hovered, it moves), and the words
         {
-            auto r = getLocalBounds().toFloat();
+            auto r = getLocalBounds().toFloat(); { const double tt = hoverAt < 0.0 ? 0.0 : juce::jmax (0.0001, juce::Time::getMillisecondCounterHiRes() * 0.001 - hoverAt); const float o = light[0].on * light[0].on * (3.0f - 2.0f * light[0].on); nightui::drawIcon (g, juce::Rectangle<float> (47.0f, 47.0f).withCentre ({ r.getCentreX() + 1.0f, r.getY() + 14.0f }), nightui::dragDaw, paper().withAlpha (0.80f + 0.20f * o), tt); drawLitWord (g, r.withTop (r.getBottom() - size * 1.55f), "Drag to DAW", body (size, true), juce::Justification::centred, paper().withAlpha (0.62f + 0.30f * o), menuLit (soundColours().c), wordSide (*this, r.getCentreX()), light[0]); return; }   // (V15: the word under it, as large as the others)
             const double t = hoverAt < 0.0 ? 0.0 : juce::jmax (0.0001, juce::Time::getMillisecondCounterHiRes() * 0.001 - hoverAt);
             nightui::drawIcon (g, juce::Rectangle<float> (30.0f, 30.0f).withCentre ({ r.getX() + 14.0f, r.getCentreY() }), nightui::dragDaw, paper().withAlpha (0.85f), t);
             const auto at = r.withTrimmedLeft (34.0f); drawLitWord (g, at, "Drag to DAW", body (14.0f, true), juce::Justification::centredLeft, paper().withAlpha (0.9f), menuLit (soundColours().c), wordSide (*this, at.getCentreX()), light[0]);
@@ -3580,7 +3580,7 @@ ExportBar::ExportBar (Context& c) : ctx (c),
     how.shown = { juce::String::fromUTF8 ("Ring A \xc3\x97 B"), "AM", juce::String::fromUTF8 ("A \xc3\x97 |B|") };
     how.setTooltip ("How the two are blended.  RING: both multiplied, metallic and wide.  AM: keeps more of A's own note.  A x |B|: grittier, an octave-up bite");
     how.onChange = [this] (int v) { ctx.edit ([v] (Settings& s) { s.ringHow = v; }); };
-    how.signs = { ChoiceSign::ring, ChoiceSign::am, ChoiceSign::ringAbs }; level.signs = { ChoiceSign::softClip, ChoiceSign::normalize, ChoiceSign::asIs }; level.shown = { "Soft clip", "Normalize", "Export as is" };
+    how.signs = { ChoiceSign::ring, ChoiceSign::am, ChoiceSign::ringAbs }; level.signs = { ChoiceSign::softClip, ChoiceSign::normalize, ChoiceSign::asIs }; level.shown = { "Soft clip", "Normalize", "Leave as is" };
     pitch.shown = { "Auto tuning", "As loaded" };
     pitch.setTooltip ("AUTO TUNING: both sounds are tuned to the key.  AS LOADED: nothing is retuned");
     pitch.onChange = [this] (int m) { ctx.edit ([m] (Settings& s) { s.keyAuto = m == 0; s.percussive = false; }); };
@@ -3633,7 +3633,7 @@ ExportBar::ExportBar (Context& c) : ctx (c),
     if (const int saved = prefs().getIntValue ("exportFormat", 0); saved >= 1 && saved <= 6) applyExportFormat (ctx.proc, saved);   // the standard quality
     level.onChange = [this] (int m) { ctx.edit ([m] (Settings& s) { s.level = m; }); };
     level.setTooltip ("The last stage, on what you hear and what you export.  SOFT CLIP: untouched up to -6 dB, then rounded off so nothing passes -0.1 dB.  "
-                      "NORMALIZE: one volume change that puts the peak at -0.3 dB.  EXPORT AS IS: nothing is changed (a 24-bit file cuts off anything over 0 dB)");
+                      "NORMALIZE: one volume change that puts the peak at -0.3 dB.  LEAVE AS IS: nothing is changed (a 24-bit file cuts off anything over 0 dB)");
     addAndMakeVisible (level);
     for (auto* b : { &savePreset, &saveSound }) addAndMakeVisible (*b);
     saveSound.lit = true;
@@ -3669,7 +3669,7 @@ ExportBar::ExportBar (Context& c) : ctx (c),
         });
     };
 }
-ExportBar::~ExportBar() = default;
+ExportBar::~ExportBar() = default; juce::Component& ExportBar::dragForTests() { return *dragTile; }
 // The export formats (1..6): WAV 24-bit at the project rate, 16-bit 44.1, 24-bit 44.1 / 48 / 96, 32-bit float 48.
 // The one chosen in the settings is the standard export quality (kept for every Sound Stitch).
 const char* const exportFormatNames[] { "WAV  24-bit  project rate", "WAV  16-bit  44.1 kHz", "WAV  24-bit  44.1 kHz", "WAV  24-bit  48 kHz", "WAV  24-bit  96 kHz", "WAV  32-bit float  48 kHz" };
@@ -3887,13 +3887,14 @@ void ExportBar::resizedNight()
     } });
     auto fader = [&] (Fader& f, int w) { gs.push_back ({ w, [&f, w, cy] (int x) { f.setBounds (x, cy - 23, w, 44); } }); };
     if (inst) fader (fadR, 300);
-    else if (bl) { fader (fadL, 176); fader (fadR, 150); }
-    else { fader (fadL, 276); fader (fadR, 190); }
+    else if (bl) { fader (fadL, 170); fader (fadR, 140); }
+    else { fader (fadL, 270); fader (fadR, 190); }
     auto col = [&] (Segmented& sg) { const int w = (int) std::ceil (sg.idealNightWidth()) + 2; gs.push_back ({ w, [&sg, w, cy] (int x) { sg.setBounds (x, cy - 31, w, 62); } }); };
     if (! inst && bl) col (how);
     col (level);
-    const int dragW = 34 + juce::GlyphArrangement::getStringWidthInt (body (14.0f, true), "Drag to DAW") + 4, expW = 72 + juce::GlyphArrangement::getStringWidthInt (body (14.0f, true), "Export") + 4;
-    gs.push_back ({ dragW + 34 + expW, [&, dragW, expW] (int x) { dragTile->setBounds (x, cy - 19, dragW, 38); exportN.setBounds (x + dragW + 34, cy - 19, expW, 38); } });
+    exportN.under = true; exportN.fontSize = dragTile->size = word; 
+    const int dragW = juce::GlyphArrangement::getStringWidthInt (body (word, true), "Drag to DAW") + 4, expW = juce::jmax (64, juce::GlyphArrangement::getStringWidthInt (body (word, true), exportN.getButtonText()) + 4);
+    gs.push_back ({ dragW + 28 + expW, [&, dragW, expW] (int x) { dragTile->setBounds (x, cy - 31, dragW, 62); exportN.setBounds (x + dragW + 28, cy - 31, expW, 62); } });
     int sum = 0; for (auto& q : gs) sum += q.w;
     const int x0 = 26, x1 = getWidth() - 26;
     if (inst)   // (few things here: Output beside the name, its stage next to it, the rest at the right edge)
