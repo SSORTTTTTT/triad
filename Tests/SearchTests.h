@@ -69,11 +69,6 @@ inline void run (const juce::File& screenshots)
             juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
             themeTests::snapshot (screenshots, "Triad-plugin-search-preview.png", *editor);
             editor->getPluginSearch().close();
-            search::MenuItem item ([] (const juce::String&) {});
-            item.setLookAndFeel (&editor->getLookAndFeel());
-            item.setSize (300, 40);
-            themeTests::snapshot (screenshots, "Triad-plugin-search-menu-item.png", item, 2.0f);
-            item.setLookAndFeel (nullptr);
         }
     }
     {
@@ -117,8 +112,34 @@ inline void run (const juce::File& screenshots)
         panel.getTextBox().setText ("zzzz-not-a-plugin", true);
         waitFor ([&panel] { return panel.getResults().empty(); });
         require (panel.getResults().empty() && ! panel.chooseSelected() && panel.isVisible(), "No match: nothing loads");
+        // 0.26.0 (his pick 48): the + opens it at once; folders, the order, a click loads, nothing typed is lost.
         panel.close();
-        require (! panel.isVisible(), "Esc / CLOSE closes the search");
+        require (! panel.isVisible(), "Esc closes the search");
+        juce::SharedResourcePointer<TriadSettings> settings; const auto order = settings->getSort(); const bool inTypes = settings->getFavouritesByType();
+        editor->chooseEffect (band, p.getSlotCount (band), *editor);
+        require (panel.isVisible() && panel.getQuery().isEmpty(), "The + opens the search itself, no menu before it");
+        auto fake = std::make_shared<std::vector<EffectEntry>> (std::vector<EffectEntry> { entry ("Pro-Q 3", "FabFilter", "VST3"), entry ("Crashy Effect", "Nobody", "VST3", false, true), entry ("RC-20 Retro Color", "XLN Audio", "VST3", false), entry ("Triad Time", "Thomas Ross", "Built in") }); for (const auto& e : { entry ("EchoBoy", "Soundtoys", "VST3"), entry ("EchoBoy", "Soundtoys", "AU"), entry ("Valhalla Room", "Valhalla DSP", "VST3"), entry ("Amber", "Ace", "VST3"), entry ("Zed Delay", "Ace", "VST3"), entry ("Nameless", "", "VST3") }) fake->push_back (e);
+        int chosen = -1; juce::StringArray hearts { "Valhalla Room", "EchoBoy" }; const auto open = [&] { chosen = -1; panel.open (fake, "Band 2", {}, [&hearts] (const EffectEntry& e) { return hearts.contains (e.name) && e.format == "VST3"; }, [&chosen] (int i) { chosen = i; }, [&hearts] (const EffectEntry& e, bool on) { if (on) hearts.add (e.name); else hearts.removeString (e.name); }); };
+        const auto names = [&] { juce::StringArray n; for (int i : panel.getResults()) n.add ((*fake)[(size_t) i].name); return n; };
+        settings->setSort (TriadSettings::Sort::favourites); settings->setFavouritesByType (false); open();
+        require (panel.isFavouritesOnly() && names().joinIntoString (", ") == "EchoBoy, Valhalla Room", "With hearts it opens on the favorites");
+        require (panel.openFolder ("Reverb") && names().contains ("Valhalla Room") && ! names().contains ("EchoBoy"), "A folder shows only its own");
+        panel.setQuery ("echo"); require (panel.folderName() == "Everything" && names().joinIntoString (", ") == "EchoBoy, EchoBoy", "Typing searches everything");
+        panel.setQuery (""); require (panel.folderName() == "Reverb", "...and with nothing typed the folder is back");
+        for (int i = 0; i < 40; ++i) { panel.handleKey (juce::KeyPress (juce::KeyPress::tabKey)); require (panel.folderName().isNotEmpty() && (panel.getResults().empty() || panel.getSelectedResult() == 0), "Tab goes from folder to folder"); }
+        panel.openFolder ("Everything"); const auto everything = panel.getResults().size(); int crashed = 0; for (const auto& e : *fake) crashed += e.crashed; require ((int) everything == (int) fake->size() - crashed, "Everything is everything");
+        panel.press ("A to Z"); auto az = names(); auto sorted = az; sorted.sort (true); require (az == sorted && settings->getSort() == TriadSettings::Sort::alphabetical, "A to Z");
+        panel.press ("Company"); { juce::String last; bool rising = true; for (int i : panel.getResults()) { const auto m = (*fake)[(size_t) i].manufacturer.isEmpty() ? juce::String ("zzzz") : (*fake)[(size_t) i].manufacturer; rising = rising && last.compareIgnoreCase (m) <= 0; last = m; } require (rising && panel.getResults().size() == everything, "By company, those without one last"); }
+        panel.press ("Type"); { int last = 0; bool rising = true; for (int i : panel.getResults()) { const int t = triad::effectTypes().indexOf (triad::effectType ((*fake)[(size_t) i].description.category, (*fake)[(size_t) i].name)); rising = rising && t >= last; last = t; } require (rising && panel.getResults().size() == everything, "By type"); }
+        for (int k = 0; k < (int) everything + 5; ++k) { require (panel.getSelectedResult() == juce::jmin (k, (int) everything - 1), "Down goes over the headings"); panel.handleKey (juce::KeyPress (juce::KeyPress::downKey)); }
+        panel.press ("Favorites first"); panel.openFolder ("Everything"); require (names()[0] == "EchoBoy" && names()[1] == "Valhalla Room", "Favorites first");
+        // The mouse: a click on the heart, a click on the row.
+        const auto click = [&] (juce::Rectangle<int> row, int fromRight) { juce::ListBox* listBox = nullptr; for (auto* c : panel.getChildren()) if (auto* l = dynamic_cast<juce::ListBox*> (c)) listBox = l; const auto at = juce::Point<int> (row.getRight() - fromRight, row.getCentreY()); auto* c = panel.getComponentAt (at); require (listBox != nullptr && c != nullptr && listBox->isParentOf (c), "The row is there"); const auto p0 = c->getLocalPoint (&panel, at).toFloat(); const auto now = juce::Time::getCurrentTime(); const juce::MouseEvent e (juce::Desktop::getInstance().getMainMouseSource(), p0, juce::ModifierKeys::leftButtonModifier, 0, 0, 0, 0, 0, c, c, now, p0, now, 1, false); c->mouseDown (e); c->mouseUp (e); };
+        panel.setQuery ("amber"); require (names() == juce::StringArray { "Amber" }, "One found"); click (panel.rowArea (0), 14); require (hearts.contains ("Amber") && panel.isVisible() && panel.getQuery() == "amber" && names() == juce::StringArray { "Amber" }, "The heart keeps it, the search stays as it is");
+        click (panel.rowArea (0), 200); require (! panel.isVisible() && chosen >= 0 && (*fake)[(size_t) chosen].name == "Amber", "A click on the row loads it");
+        open(); panel.openFolder ("Not checked"); for (int i : panel.getResults()) require (! (*fake)[(size_t) i].verified, "Those not checked are apart"); panel.close();
+        open(); panel.press ("Look for new"); panel.close(); juce::MessageManager::getInstance()->runDispatchLoopUntil (300);
+        settings->setSort (order); settings->setFavouritesByType (inTypes);
         std::cout << "Plug-in search in Triad's window: passed" << std::endl;
     }
 }

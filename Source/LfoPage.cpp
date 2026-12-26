@@ -710,6 +710,7 @@ LfoPage::LfoPage (TriadProcessor& p) : processor (p)
     addAndMakeVisible (shapes);
     addAndMakeVisible (shapes.getBrowser());
     generator.setTarget (&shapes.getEditor());
+    generator.onKeep = [this] { shapes.keepGenerated(); };
     generator.setSources ({ triad::mod::Source::infiltrator, triad::mod::Source::shaperBox });   // each trained on its own set
     addAndMakeVisible (generator);
     if (GenerateDrawer::enabled)   // (0.23.0 mock-up: Generate in a drawer, the presets 7 across)

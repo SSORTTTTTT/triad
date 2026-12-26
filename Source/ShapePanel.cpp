@@ -938,10 +938,11 @@ void ShapeEditor::showMenu()
 namespace triad::userShapes
 {
 static constexpr const char* extension = ".triadlfo";
-std::vector<Entry> load()
+juce::File folder (bool generated) { const auto f = TriadSettings::lfoShapeFolder(); return generated ? f.getChildFile ("Generated") : f; }
+std::vector<Entry> load (bool generated)
 {
     std::vector<Entry> list;
-    for (const auto& f : TriadSettings::lfoShapeFolder().findChildFiles (juce::File::findFiles, false, juce::String ("*") + extension))
+    for (const auto& f : folder (generated).findChildFiles (juce::File::findFiles, false, juce::String ("*") + extension))
     {
         auto shape = mod::fromText (f.loadFileAsString());
         if (shape.size() >= 2) list.push_back ({ f.getFileNameWithoutExtension(), std::move (shape), f });
@@ -949,24 +950,23 @@ std::vector<Entry> load()
     std::sort (list.begin(), list.end(), [] (const Entry& a, const Entry& b) { return a.name.compareNatural (b.name) < 0; });
     return list;
 }
-static juce::File freeFile (const juce::String& wanted, const juce::File& except = {})
+static juce::File freeFile (const juce::File& in, const juce::String& wanted, const juce::File& except = {})
 {
-    const auto folder = TriadSettings::lfoShapeFolder();
     auto base = juce::File::createLegalFileName (wanted.trim());
     if (base.isEmpty()) base = "My shape";
-    auto f = folder.getChildFile (base + extension);
-    for (int n = 2; f.exists() && f != except; ++n) f = folder.getChildFile (base + " " + juce::String (n) + extension);
+    auto f = in.getChildFile (base + extension);
+    for (int n = 2; f.exists() && f != except; ++n) f = in.getChildFile (base + " " + juce::String (n) + extension);
     return f;
 }
-juce::File save (const juce::String& name, const mod::Shape& shape)
+juce::File save (const juce::String& name, const mod::Shape& shape, bool generated)
 {
-    if (shape.size() < 2 || ! TriadSettings::lfoShapeFolder().createDirectory()) return {};
-    const auto f = freeFile (name);
+    if (shape.size() < 2 || ! folder (generated).createDirectory()) return {};
+    const auto f = freeFile (folder (generated), name);
     return f.replaceWithText (mod::toText (shape)) ? f : juce::File();
 }
 bool rename (const juce::File& f, const juce::String& newName)
 {
-    return f.existsAsFile() && f.moveFileTo (freeFile (newName, f));
+    return f.existsAsFile() && f.moveFileTo (freeFile (f.getParentDirectory(), newName, f));
 }
 bool remove (const juce::File& f)
 {
@@ -1304,16 +1304,15 @@ ShapePanel::ShapePanel()
     categoryButton.onClick = [this] { showCategoryMenu(); };
     addAndMakeVisible (categoryButton);
     {
-        const int saved = settings->getPaletteCategory();
-        paletteCategory = saved == userFolder ? userFolder : juce::jlimit (0, mod::numPresetCategories() - 1, saved);
+        paletteCategory = validCategory (settings->getPaletteCategory());
     }
     stitch::setHint (saveButton, "Keep this shape");
     saveButton.onClick = [this]
     {
-        const auto initial = "My shape " + juce::String ((int) triad::userShapes::load().size() + 1);
+        const auto initial = "My shape " + juce::String ((int) triad::userShapes::load (false).size() + 1);
         if (askName == nullptr) { saveShapeToUser (initial); return; }
         juce::Component::SafePointer<ShapePanel> safe (this);
-        askName ("Save shape to USER", initial, [safe] (const juce::String& name) { if (safe != nullptr) safe->saveShapeToUser (name); });
+        askName ("Save this shape", initial, [safe] (const juce::String& name) { if (safe != nullptr) safe->saveShapeToUser (name); });
     };
     addAndMakeVisible (saveButton);
     prevPage.onClick = [this] { setPalettePage (palettePage - 1); };
@@ -1397,9 +1396,53 @@ void ShapePanel::setHost (ShapeHost* h)
 }
 int ShapePanel::validCategory (int category) const
 {
-    if (category == userFolder || category == allFolder || category == favouritesFolder) return category;
+    if (category == userFolder || category == generatedFolder || category == allFolder || category == favouritesFolder) return category;
     if (isTimeFolder (category)) return juce::jlimit (timeFolder, timeFolder + triad::timePresets::numFolders - 1, category);
-    return juce::jlimit (0, mod::numPresetCategories() - 1, category);
+    // Up to 0.25 the dice's shapes and "Extra" were folders of their own: now they are where their kind is.
+    if (category >= numTypes && category < mod::numPresetCategories()) { static constexpr int now[] { 1, 4, 5, 6 }; return category - numTypes < 4 ? now[category - numTypes] : 1; }
+    return juce::jlimit (0, numTypes - 1, category);
+}
+// ---- The shapes by type (0.26.0) --------------------------------------------------------------------------------------------------
+namespace
+{
+const char* const typeNames[] { "Basic", "Squares", "Steps", "Triangles", "Angles", "Hard + curve", "Soft" };
+const char* const typeWords[] { "Shape", "Square", "Steps", "Triangle", "Angle", "Curve", "Soft" };
+struct TypeFolder { std::vector<int> presets; juce::StringArray names; };
+const std::array<TypeFolder, ShapePanel::numTypes>& typeFolders()
+{
+    static const auto folders = []
+    {
+        // What was drawn by hand first; the preview sheets' shapes and the dice's after it, numbered. (The folder that had every preview
+        // shape a second time is left out.)
+        std::array<TypeFolder, ShapePanel::numTypes> f;
+        for (int c = 0; c < mod::numPresetCategories(); ++c)
+        {
+            if (mod::isExtraCategory (c)) continue;
+            for (const int i : mod::presetsIn (c))
+            {
+                static constexpr int same[] { 1, 4, 5, 6 };
+                const int type = c < ShapePanel::numTypes ? c : c - ShapePanel::numTypes < 4 ? same[c - ShapePanel::numTypes] : ShapePanel::typeOf (mod::preset (i)); auto& to = f[(size_t) type]; const auto name = mod::presetName (i);
+                to.presets.push_back (i); to.names.add (c < ShapePanel::numTypes && ! name.startsWith ("Extra ") ? name : juce::String (typeWords[type]) + " " + juce::String (to.names.size() + 1).paddedLeft ('0', 3));
+            }
+        }
+        return f;
+    }();
+    return folders;
+}
+}
+const std::vector<int>& ShapePanel::presetsOf (int type) { return typeFolders()[(size_t) juce::jlimit (0, numTypes - 1, type)].presets; }
+juce::String ShapePanel::presetTitle (int type, int position) { return typeFolders()[(size_t) juce::jlimit (0, numTypes - 1, type)].names[position]; }
+int ShapePanel::typeOf (const mod::Shape& s)
+{
+    bool slope = false, curve = false, jump = false; std::vector<float> levels;
+    const auto level = [&levels] (float y) { for (float l : levels) if (std::abs (l - y) < 0.02f) return; levels.push_back (y); };
+    for (size_t i = 0; i + 1 < s.size(); ++i)
+    {
+        const float dx = s[i + 1].x - s[i].x, dy = std::abs (s[i + 1].y - s[i].y);
+        if (dx < 1.0e-4f) { jump = jump || dy > 0.02f; continue; }
+        level (s[i].y); if (dy > 0.01f) { slope = true; curve = curve || std::abs (s[i].curve) > 0.05f; level (s[i + 1].y); }
+    }
+    return ! slope ? (levels.size() <= 2 ? 1 : 2) : curve ? (jump ? 5 : 6) : jump ? 4 : 3;
 }
 namespace
 {
@@ -1416,106 +1459,111 @@ struct SearchWords
     juce::StringArray words;
 };
 }
+namespace
+{
+// "PITCH + CHOPS" as one reads it.
+juce::String spokenFolder (const char* t) { const juce::String s (t); return s.substring (0, 1) + s.substring (1).toLowerCase(); }
+}
 int ShapePanel::searchCount() const
 {
     const SearchWords words (search);
     int count = 0;
-    for (const auto& e : triad::userShapes::load()) count += words.matches (e.name, "USER") ? 1 : 0;
-    for (int c = 0; c < mod::numPresetCategories(); ++c)
-        for (const int i : mod::presetsIn (c)) count += words.matches (mod::presetName (i), mod::presetCategoryName (c)) ? 1 : 0;
+    for (const bool dice : { false, true }) for (const auto& e : triad::userShapes::load (dice)) count += words.matches (e.name, dice ? "Generated" : "Saved") ? 1 : 0;
+    for (int c = 0; c < numTypes; ++c)
+        for (int i = 0; i < (int) presetsOf (c).size(); ++i) count += words.matches (presetTitle (c, i), typeNames[c]) ? 1 : 0;
     for (int f = 0; f < triad::timePresets::numFolders; ++f)
         for (const int i : triad::timePresets::presetsIn (f)) count += words.matches (triad::timePresets::entries[i].name, triad::timePresets::folderNames[f]) ? 1 : 0;
     return count;
 }
-std::vector<ShapePanel::PaletteShape> ShapePanel::paletteShapes() const
+int ShapePanel::countOf (int category) const
 {
-    std::vector<PaletteShape> list;
-    if (search.isNotEmpty())
+    // Counted without building the shapes (Everything has over 10,000).
+    if (category == userFolder || category == generatedFolder) return (int) triad::userShapes::load (category == generatedFolder).size();
+    if (category == favouritesFolder) return (int) triad::favouriteShapes::load().size();
+    if (isTimeFolder (category)) return (int) triad::timePresets::presetsIn (category - timeFolder).size();
+    if (category == allFolder) { int n = triad::timePresets::numPresets; for (int c = 0; c < numTypes; ++c) n += (int) presetsOf (c).size(); return n; }
+    return (int) presetsOf (category).size();
+}
+std::vector<ShapePanel::PaletteShape> ShapePanel::shapesOf (int category, int first, int count) const
+{
+    std::vector<PaletteShape> list; int at = 0;
+    const auto wanted = [&] { const int k = at++; return k >= first && k < first + count; };   // (only those are built)
+    const auto addType = [&] (int c, bool named) { const auto& in = presetsOf (c); for (int i = 0; i < (int) in.size(); ++i) if (wanted()) list.push_back ({ (named ? juce::String (typeNames[c]) + " / " : juce::String()) + presetTitle (c, i), mod::preset (in[(size_t) i]), {} }); };
+    const auto addTime = [&] (int f, bool named) { for (const int i : triad::timePresets::presetsIn (f)) if (wanted()) list.push_back ({ (named ? spokenFolder (triad::timePresets::folderNames[f]) + " / " : juce::String()) + triad::timePresets::entries[i].name, triad::timePresets::shape (i), {} }); };
+    if (category < 0)
     {
-        // Each plug-in's own shapes first: Triad Time's TIME patterns, Triad's LFO shapes.
+        // The search. Each plug-in's own shapes first: Triad Time's TIME patterns, Triad's LFO shapes.
         const SearchWords words (search);
-        for (auto& e : triad::userShapes::load()) if (words.matches (e.name, "USER")) list.push_back ({ e.name, std::move (e.shape), e.file });
-        const auto addTime = [&]
+        for (const bool dice : { false, true }) for (auto& e : triad::userShapes::load (dice)) if (words.matches (e.name, dice ? "Generated" : "Saved") && wanted()) list.push_back ({ e.name, std::move (e.shape), e.file });
+        const auto time = [&]
         {
             for (int f = 0; f < triad::timePresets::numFolders; ++f)
                 for (const int i : triad::timePresets::presetsIn (f))
-                    if (words.matches (triad::timePresets::entries[i].name, triad::timePresets::folderNames[f]))
+                    if (words.matches (triad::timePresets::entries[i].name, triad::timePresets::folderNames[f]) && wanted())
                         list.push_back ({ triad::timePresets::entries[i].name, triad::timePresets::shape (i), {} });
         };
-        const auto addShapes = [&]
+        const auto types = [&]
         {
-            for (int c = 0; c < mod::numPresetCategories(); ++c)
-                for (const int i : mod::presetsIn (c))
-                    if (words.matches (mod::presetName (i), mod::presetCategoryName (c))) list.push_back ({ mod::presetName (i), mod::preset (i), {} });
+            for (int c = 0; c < numTypes; ++c)
+                for (int i = 0; i < (int) presetsOf (c).size(); ++i)
+                    if (words.matches (presetTitle (c, i), typeNames[c]) && wanted()) list.push_back ({ presetTitle (c, i), mod::preset (presetsOf (c)[(size_t) i]), {} });
         };
-        if (timeHost()) { addTime(); addShapes(); } else { addShapes(); addTime(); }
+        if (timeHost()) { time(); types(); } else { types(); time(); }
         return list;
     }
-    if (paletteCategory == userFolder)
-        for (auto& e : triad::userShapes::load()) list.push_back ({ e.name, std::move (e.shape), e.file });
-    else if (paletteCategory == favouritesFolder)
-        for (auto& e : triad::favouriteShapes::load()) list.push_back ({ e.name, std::move (e.shape), {} });
-    else if (isTimeFolder (paletteCategory))
-        for (const int i : triad::timePresets::presetsIn (paletteCategory - timeFolder))
-            list.push_back ({ triad::timePresets::entries[i].name, triad::timePresets::shape (i), {} });
-    else if (paletteCategory == allFolder)
+    if (category == userFolder || category == generatedFolder) { for (auto& e : triad::userShapes::load (category == generatedFolder)) if (wanted()) list.push_back ({ e.name, std::move (e.shape), e.file }); }
+    else if (category == favouritesFolder) { for (auto& e : triad::favouriteShapes::load()) if (wanted()) list.push_back ({ e.name, std::move (e.shape), {} }); }
+    else if (isTimeFolder (category)) addTime (category - timeFolder, false);
+    else if (category == allFolder)
     {
         // Every preset in one place: Triad's folders in order, then the TIME patterns (each named with its folder).
-        for (int c = 0; c < mod::numPresetCategories(); ++c)
-            for (const int i : mod::presetsIn (c)) list.push_back ({ mod::presetCategoryName (c) + " / " + mod::presetName (i), mod::preset (i), {} });
-        for (int f = 0; f < triad::timePresets::numFolders; ++f)
-            for (const int i : triad::timePresets::presetsIn (f))
-                list.push_back ({ juce::String (triad::timePresets::folderNames[f]) + " / " + triad::timePresets::entries[i].name, triad::timePresets::shape (i), {} });
+        for (int c = 0; c < numTypes; ++c) addType (c, true);
+        for (int f = 0; f < triad::timePresets::numFolders; ++f) addTime (f, true);
     }
-    else
-        for (const int i : mod::presetsIn (paletteCategory)) list.push_back ({ mod::presetName (i), mod::preset (i), {} });
+    else addType (juce::jlimit (0, numTypes - 1, category), false);
     return list;
 }
-juce::String ShapePanel::paletteFolderName() const
+juce::String ShapePanel::folderName (int category)
 {
-    if (isTimeFolder (paletteCategory)) return triad::timePresets::folderNames[juce::jlimit (0, triad::timePresets::numFolders - 1, paletteCategory - timeFolder)];
-    if (paletteCategory == allFolder) return "ALL";
-    if (paletteCategory == favouritesFolder) return "FAVORITES";
-    return paletteCategory == userFolder ? juce::String ("USER") : mod::presetCategoryName (paletteCategory);
+    if (category >= timeFolder && category < allFolder) return spokenFolder (triad::timePresets::folderNames[juce::jlimit (0, triad::timePresets::numFolders - 1, category - timeFolder)]);
+    return category == allFolder ? "Everything" : category == favouritesFolder ? "Favorites" : category == userFolder ? "Saved" : category == generatedFolder ? "Generated" : typeNames[juce::jlimit (0, numTypes - 1, category)];
+}
+std::unique_ptr<juce::Button> ShapePanel::makeTile (const PaletteShape& entry, bool named, std::function<void()> used)
+{
+    auto b = std::make_unique<ShapeButton> (entry.name, entry.shape, named && host != nullptr ? host->getColour() : accent);
+    b->showName = named;
+    b->current = triad::favouriteShapes::keyOf (entry.shape) == triad::favouriteShapes::keyOf (editor.getShape());
+    b->onClick = [this, shape = entry.shape, used] { editor.apply ([shape] (const mod::Shape&) { return shape; }); if (used) used(); };
+    b->favourite = triad::favouriteShapes::contains (entry.shape);
+    b->onHeart = [this, name = entry.name, shape = entry.shape, button = b.get()]
+    {
+        const bool now = triad::favouriteShapes::toggle (name, shape);
+        favouritesSeen = triad::favouriteShapes::version();
+        if (host != nullptr) host->setStatus (now ? "Added \"" + name + "\" to FAVORITES" : "Removed \"" + name + "\" from FAVORITES");
+        if (paletteCategory == favouritesFolder)
+        {
+            juce::Component::SafePointer<ShapePanel> safe (this);
+            juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->rebuildPalette(); });   // it leaves the folder (not while its button is busy)
+        }
+        else { button->favourite = now; button->repaint(); }
+    };
+    if (entry.file != juce::File()) b->onMenu = [this, file = entry.file] { showUserShapeMenu (file); };
+    return b;
 }
 void ShapePanel::rebuildPalette()
 {
     for (auto& b : presetButtons) removeChildComponent (b.get());
     presetButtons.clear();
-    const auto list = paletteShapes();
-    const int size = pageSize();
-    const int pages = juce::jmax (1, ((int) list.size() + size - 1) / size);
+    const int size = pageSize(), pages = getNumPalettePages();
     palettePage = juce::jlimit (0, pages - 1, palettePage);
-    const auto onGrid = triad::favouriteShapes::keyOf (editor.getShape());
     builtColour = host != nullptr ? host->getColour() : accent;
-    for (int k = palettePage * size; k < juce::jmin ((int) list.size(), (palettePage + 1) * size); ++k)
+    for (const auto& entry : shapesOf (search.isNotEmpty() ? -1 : paletteCategory, palettePage * size, size))
     {
-        const auto& entry = list[(size_t) k];
-        auto b = std::make_unique<ShapeButton> (entry.name, entry.shape, layout == Layout::browser && host != nullptr ? host->getColour() : accent);
-        b->showName = layout == Layout::browser;
-        b->current = triad::favouriteShapes::keyOf (entry.shape) == onGrid;
-        b->onClick = [this, shape = entry.shape] { editor.apply ([shape] (const mod::Shape&) { return shape; }); };
-        b->favourite = triad::favouriteShapes::contains (entry.shape);
-        b->onHeart = [this, name = entry.name, shape = entry.shape, button = b.get()]
-        {
-            const bool now = triad::favouriteShapes::toggle (name, shape);
-            favouritesSeen = triad::favouriteShapes::version();
-            if (host != nullptr) host->setStatus (now ? "Added \"" + name + "\" to FAVORITES" : "Removed \"" + name + "\" from FAVORITES");
-            if (paletteCategory == favouritesFolder)
-            {
-                juce::Component::SafePointer<ShapePanel> safe (this);
-                juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->rebuildPalette(); });   // it leaves the folder (not while its button is busy)
-            }
-            else { button->favourite = now; button->repaint(); }
-        };
-        if (entry.file != juce::File())
-        {
-            b->onMenu = [this, file = entry.file] { showUserShapeMenu (file); };
-        }
+        auto b = makeTile (entry, layout == Layout::browser, {});
         paletteParent().addAndMakeVisible (*b);
         presetButtons.push_back (std::move (b));
     }
-    categoryButton.setButtonText ((search.isNotEmpty() ? juce::String ("SEARCH") : paletteFolderName()) + u8 (" \xe2\x96\xbe"));
+    categoryButton.setButtonText ((search.isNotEmpty() ? juce::String ("Search") : paletteFolderName()) + u8 (" \xe2\x96\xbe"));
     favouritesButton.setToggleState (paletteCategory == favouritesFolder && search.isEmpty(), juce::dontSendNotification);
     pageLabel.setText (juce::String (palettePage + 1) + (layout == Layout::browser ? " / " : "/") + juce::String (pages), juce::dontSendNotification);
     prevPage.setEnabled (palettePage > 0);
@@ -1526,14 +1574,7 @@ void ShapePanel::rebuildPalette()
 }
 int ShapePanel::getNumPalettePages() const
 {
-    // Counted without building the shapes (ALL has over 11,000).
-    int count = 0;
-    if (search.isNotEmpty()) count = searchCount();
-    else if (paletteCategory == userFolder) count = (int) triad::userShapes::load().size();
-    else if (paletteCategory == favouritesFolder) count = (int) triad::favouriteShapes::load().size();
-    else if (isTimeFolder (paletteCategory)) count = (int) triad::timePresets::presetsIn (paletteCategory - timeFolder).size();
-    else if (paletteCategory == allFolder) count = mod::numPresets() + triad::timePresets::numPresets;
-    else count = (int) mod::presetsIn (paletteCategory).size();
+    const int count = search.isNotEmpty() ? searchCount() : countOf (paletteCategory);
     return juce::jmax (1, (count + pageSize() - 1) / pageSize());
 }
 void ShapePanel::setPaletteCategory (int category)
@@ -1583,8 +1624,8 @@ void ShapePanel::showPageMenu()
                               palettePage >= page && palettePage <= (start + count - 1) / pageSize());
             start += count;
         };
-        for (int c = 0; c < mod::numPresetCategories(); ++c) addFolder (mod::presetCategoryName (c), (int) mod::presetsIn (c).size());
-        for (int f = 0; f < triad::timePresets::numFolders; ++f) addFolder (juce::String ("TIME: ") + triad::timePresets::folderNames[f], (int) triad::timePresets::presetsIn (f).size());
+        for (int c = 0; c < numTypes; ++c) addFolder (typeNames[c], countOf (c));
+        for (int f = 0; f < triad::timePresets::numFolders; ++f) addFolder ("Triad Time: " + folderName (timeFolder + f), countOf (timeFolder + f));
     }
     else
     {
@@ -1619,14 +1660,23 @@ juce::File ShapePanel::saveShapeToUser (const juce::String& name)
         if (host != nullptr) host->setStatus ("Could not save the shape");
         return {};
     }
-    if (host != nullptr) host->setStatus ("Saved shape \"" + file.getFileNameWithoutExtension() + "\" to USER");
+    if (host != nullptr) host->setStatus ("Saved \"" + file.getFileNameWithoutExtension() + "\"");
     paletteCategory = userFolder;
     if (timeHost()) settings->setTimePaletteCategory (userFolder);
     else settings->setPaletteCategory (userFolder);
-    const auto list = paletteShapes();
+    const auto list = shapesOf (userFolder, 0, 1 << 30);
     for (int k = 0; k < (int) list.size(); ++k)
         if (list[(size_t) k].file == file) palettePage = k / pageSize();
     rebuildPalette();
+    return file;
+}
+juce::File ShapePanel::keepGenerated()
+{
+    const auto shape = host != nullptr ? host->getShape() : editor.getShape(); const auto key = triad::favouriteShapes::keyOf (shape);
+    juce::File file; for (const auto& e : triad::userShapes::load (true)) if (triad::favouriteShapes::keyOf (e.shape) == key) file = e.file;   // (Save after the check: once is enough)
+    if (file == juce::File()) file = triad::userShapes::save (juce::String (typeWords[typeOf (shape)]) + " 1", shape, true);
+    if (host != nullptr) host->setStatus (file == juce::File() ? juce::String ("Could not save the shape") : "Saved \"" + file.getFileNameWithoutExtension() + "\" in Generated");
+    if (paletteCategory == generatedFolder && search.isEmpty()) rebuildPalette();
     return file;
 }
 void ShapePanel::showUserShapeMenu (const juce::File& file)
@@ -1637,7 +1687,7 @@ void ShapePanel::showUserShapeMenu (const juce::File& file)
     menu.addItem (renameId, "Rename...", askName != nullptr);
     menu.addItem (deleteId, "Delete");
     menu.addSeparator();
-    menu.addItem (folderId, "Show the USER folder");
+    menu.addItem (folderId, "Show the folder");
     juce::Component::SafePointer<ShapePanel> safe (this);
     menu.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [safe, file] (int choice)
     {
@@ -1648,73 +1698,113 @@ void ShapePanel::showUserShapeMenu (const juce::File& file)
                 if (safe != nullptr && triad::userShapes::rename (file, name)) safe->rebuildPalette();
             });
         else if (choice == deleteId) { triad::userShapes::remove (file); safe->rebuildPalette(); }
-        else if (choice == folderId) { TriadSettings::lfoShapeFolder().createDirectory(); TriadSettings::lfoShapeFolder().revealToUser(); }
+        else if (choice == folderId) file.revealToUser();
     });
 }
+// ---- The folders' menu (0.26.0, his pick 52) ----------------------------------------------------------------------------------------
+struct ShapePanel::Menu final : juce::Component, private juce::Timer
+{
+    static constexpr int columns = 4, rows = 3, cardW = 91, cardH = 80, gap = 9, left = 214, top = 22, toTime = -1, toShapes = -2;
+    explicit Menu (ShapePanel& s) : p (s)
+    {
+        setWantsKeyboardFocus (true); stitch::setSurface (*this, juce::Colours::black);
+        side.size = 13.6f; side.colour = [] { return stitch::accent(); }; side.onPick = [this] (int i) { pick (i); }; side.onOver = [this] (int i) { over = i; since = juce::Time::getMillisecondCounterHiRes(); };
+        stitch::setHint (side, "Open this folder"); addAndMakeVisible (side);
+        prev.onClick = [this] { turn (-1); }; next.onClick = [this] { turn (1); }; addAndMakeVisible (prev); addAndMakeVisible (next);
+    }
+    ~Menu() override { stopTimer(); }
+    void open (juce::Component& over_, juce::Rectangle<int> from)
+    {
+        over_.addAndMakeVisible (*this); setBounds (over_.getLocalBounds());
+        box = juce::Rectangle<int> (from.getX() - 12, from.getY() - 8 - menuHeight, menuWidth, menuHeight).constrainedWithin (getLocalBounds().reduced (8));
+        side.setBounds (box.getX() + 26, box.getY() + top - 8, left - 26 - 26, menuHeight - top); const int y = box.getY() + top + rows * (cardH + gap) + 4;
+        next.setBounds (box.getRight() - 26 - triad::stitch::StepWord::width, y, triad::stitch::StepWord::width, 28); prev.setBounds (next.getX() - 62 - triad::stitch::StepWord::width, y, triad::stitch::StepWord::width, 28);
+        time = p.timeHost() ? p.paletteCategory >= numTypes || p.paletteCategory < 0 : p.isTimeFolder (p.paletteCategory); fill(); show (p.search.isNotEmpty() ? ids.front() : p.paletteCategory, false);
+        toFront (false); if (isShowing()) grabKeyboardFocus(); startTimerHz (30);
+    }
+    void fill()
+    {
+        const auto counted = [] (int n) { return n < 1000 ? juce::String (n) : juce::String (n / 1000) + "," + juce::String (n % 1000).paddedLeft ('0', 3); };
+        std::vector<triad::stitch::GrowList::Item> items; ids.clear(); const auto add = [&] (int id, bool space = false, juce::Colour heart = {}) { items.push_back ({ folderName (id), counted (p.countOf (id)), heart, space }); ids.push_back (id); };
+        add (favouritesFolder, false, heartColour); add (userFolder); add (generatedFolder);
+        if (time) for (int f = 0; f < triad::timePresets::numFolders; ++f) add (timeFolder + f, f == 0); else for (int c = 0; c < numTypes; ++c) add (c, c == 0);
+        int other = 0; if (time) for (int c = 0; c < numTypes; ++c) other += p.countOf (c); else other = triad::timePresets::numPresets;
+        items.push_back ({ time ? "LFO shapes" : "Triad Time", counted (other), {}, true }); ids.push_back (time ? toShapes : toTime); add (allFolder); side.setItems (std::move (items));
+    }
+    // A folder's shapes at the right.
+    void show (int id, bool glide = true)
+    {
+        const auto at = std::find (ids.begin(), ids.end(), id); side.choose (at == ids.end() ? 0 : (int) std::distance (ids.begin(), at), glide);
+        folder = id == toTime ? timeFolder : id == toShapes ? 0 : at == ids.end() ? ids.front() : id; chosen = id; page = 0; if (id == p.paletteCategory && p.search.isEmpty()) page = p.palettePage * p.pageSize() / (columns * rows); cards_();
+    }
+    int pages() const { return juce::jmax (1, (p.countOf (folder) + columns * rows - 1) / (columns * rows)); }
+    void turn (int by) { const int q = juce::jlimit (0, pages() - 1, page + by); if (q != page) { page = q; cards_(); } }
+    void cards_()
+    {
+        page = juce::jlimit (0, pages() - 1, page); cards.clear(); int i = 0;
+        for (const auto& e : p.shapesOf (folder, page * columns * rows, columns * rows))
+        {
+            juce::Component::SafePointer<ShapePanel> safe (&p);
+            auto b = p.makeTile (e, false, [safe] { juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->closeMenu(); }); });   // (not while its button is busy)
+            b->setBounds (box.getX() + left + (i % columns) * (cardW + gap), box.getY() + top + (i / columns) * (cardH + gap), cardW, cardH); addAndMakeVisible (*b); cards.push_back (std::move (b)); ++i;
+        }
+        const bool more = pages() > 1; prev.setVisible (more); next.setVisible (more); prev.setEnabled (page > 0); next.setEnabled (page < pages() - 1); repaint (box);
+    }
+    void pick (int i)
+    {
+        const int id = ids[(size_t) i];
+        if (id == toTime || id == toShapes) { time = id == toTime; fill(); show (time ? timeFolder : 0, false); over = -1; return; }   // (the other plug-in's folders)
+        auto& panel_ = p; panel_.closeMenu(); panel_.setPaletteCategory (id);
+    }
+    void timerCallback() override
+    {
+        if (! p.isShowing() && ! p.isVisible()) { p.closeMenu(); return; }
+        // The mouse rests on a folder: its shapes. (On its way to them it crosses others: those do not open.)
+        if (over >= 0 && over < (int) ids.size() && ids[(size_t) over] != chosen && juce::Time::getMillisecondCounterHiRes() - since > 110.0) show (ids[(size_t) over]);
+    }
+    bool ownFolder() const { return folder == userFolder || folder == generatedFolder; }
+    juce::Rectangle<float> folderWord() const { return { (float) (box.getX() + left), (float) prev.getY(), 104.0f, 28.0f }; }
+    void paint (juce::Graphics& g) override
+    {
+        g.setColour (juce::Colours::black); g.fillRoundedRectangle (box.toFloat(), 16.0f); const auto quiet = triad::stitch::quiet (0.42f);
+        if (pages() > 1) { g.setColour (triad::stitch::quiet (0.6f)); g.setFont (stitch::body (12.5f, true)); g.drawText (juce::String (page + 1) + " / " + juce::String (pages()), juce::Rectangle<int>::leftTopRightBottom (prev.getRight(), prev.getY(), next.getX(), next.getBottom()), juce::Justification::centred, false); }
+        if (cards.empty()) { g.setColour (quiet); g.setFont (stitch::body (13.5f, true)); g.drawText (folder == generatedFolder ? "Save under the dice keeps a shape here" : folder == userFolder ? "Save keeps a shape here" : "Click a heart to keep a shape here", box.withTrimmedLeft (left).withTrimmedRight (20).withHeight (menuHeight - 40), juce::Justification::centred, true); }
+        if (ownFolder() && ! cards.empty()) lights.draw (g, 0, folderWord(), "Show the folder", stitch::body (12.5f, true), juce::Justification::centredLeft, quiet, stitch::accent().brighter (0.15f), -1);
+    }
+    void mouseMove (const juce::MouseEvent& e) override { const bool on = ownFolder() && ! cards.empty() && folderWord().contains (e.position); lights.over (on ? 0 : -1); setMouseCursor (on ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor); }
+    void mouseExit (const juce::MouseEvent&) override { lights.over (-1); }
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        if (ownFolder() && ! cards.empty() && folderWord().contains (e.position)) { lights.press (0); const auto f = triad::userShapes::folder (folder == generatedFolder); f.createDirectory(); f.revealToUser(); return; }
+        if (! box.contains (e.getPosition())) { juce::Component::SafePointer<ShapePanel> safe (&p); juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->closeMenu(); }); setVisible (false); }
+    }
+    void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override { if (! box.contains (e.getEventRelativeTo (this).getPosition())) return; const float d = std::abs (w.deltaY) > std::abs (w.deltaX) ? w.deltaY : -w.deltaX; if (std::abs (d) > 0.0f) turn (d < 0.0f ? 1 : -1); }
+    bool keyPressed (const juce::KeyPress& k) override
+    {
+        if (k == juce::KeyPress::escapeKey) { juce::Component::SafePointer<ShapePanel> safe (&p); juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->closeMenu(); }); return true; }
+        const int n = (int) ids.size(), i = side.getChosen(); if (k == juce::KeyPress::downKey || k == juce::KeyPress::upKey) { over = -1; show (ids[(size_t) ((i + (k == juce::KeyPress::downKey ? 1 : n - 1)) % n)]); return true; }
+        if (k == juce::KeyPress::rightKey || k == juce::KeyPress::leftKey) { turn (k == juce::KeyPress::rightKey ? 1 : -1); return true; }
+        if (k == juce::KeyPress::returnKey) { juce::Component::SafePointer<Menu> safe (this); juce::MessageManager::callAsync ([safe, i] { if (safe != nullptr) safe->pick (i); }); return true; }
+        return false;
+    }
+    ShapePanel& p; triad::stitch::GrowList side; triad::stitch::StepWord prev { -1, "The page before" }, next { 1, "The page after" }; triad::stitch::LitWords lights { *this, 1 };
+    std::vector<std::unique_ptr<juce::Button>> cards; std::vector<int> ids; juce::Rectangle<int> box; int folder = 0, chosen = 0, page = 0, over = -1; bool time = false; double since = 0.0;
+};
 void ShapePanel::showCategoryMenu()
 {
-    enum { userId = userFolder + 1, saveId = 5000, folderId };
-    juce::PopupMenu menu;
-    // The count on the right (2,000); each plug-in's own shapes first, the other's one menu away (0.16.0, Thomas:
-    // Triad Time opens on its TIME folders with the LFO shapes to the side; Triad's LFO tab the other way round).
-    const auto counted = [] (int n) { return n >= 1000 ? juce::String (n / 1000) + "," + juce::String (n % 1000).paddedLeft ('0', 3) : juce::String (n); };
-    auto add = [&] (juce::PopupMenu& m, int id, const juce::String& name, int count, bool ticked)
-    {
-        addItemWithRight (m, id, name, counted (count), true, ticked);
-    };
-    menu.addSectionHeader ("EVERYTHING");
-    add (menu, allFolder + 1, "ALL", mod::numPresets() + triad::timePresets::numPresets, paletteCategory == allFolder);
-    add (menu, favouritesFolder + 1, u8 ("\xe2\x99\xa5 FAVORITES"), (int) triad::favouriteShapes::load().size(), paletteCategory == favouritesFolder);
-    const auto addTimeFolders = [&] (juce::PopupMenu& m)
-    {
-        m.addSectionHeader ("TRIAD TIME: PITCH AND CHOPS (TRAINED ON GROSS BEAT BANKS)");
-        for (int f = 0; f < triad::timePresets::numFolders; ++f)
-            add (m, timeFolder + f + 1, triad::timePresets::folderNames[f], (int) triad::timePresets::presetsIn (f).size(), paletteCategory == timeFolder + f);
-    };
-    const auto addShapeFolders = [&] (juce::PopupMenu& m)
-    {
-        m.addSectionHeader ("SHAPES BY TYPE");
-        bool generatedHeader = false;
-        for (int c = 0; c < mod::numPresetCategories(); ++c)
-        {
-            if (mod::isGeneratedCategory (c) && ! generatedHeader) { m.addSectionHeader ("GENERATED (FROM THE DICE)"); generatedHeader = true; }
-            if (mod::isExtraCategory (c)) m.addSectionHeader ("EXTRA (EVERY PREVIEW SHAPE)");
-            add (m, c + 1, mod::presetCategoryName (c), (int) mod::presetsIn (c).size(), c == paletteCategory);
-        }
-    };
-    const bool inTime = paletteCategory >= timeFolder && paletteCategory < timeFolder + triad::timePresets::numFolders;
-    const bool inShapes = paletteCategory >= 0 && paletteCategory < mod::numPresetCategories();
-    if (timeHost())
-    {
-        addTimeFolders (menu);
-        menu.addSeparator();
-        juce::PopupMenu shapes;
-        addShapeFolders (shapes);
-        addSubMenu (menu, "LFO SHAPES", std::move (shapes), {}, true, inShapes);
-    }
-    else
-    {
-        addShapeFolders (menu);
-        menu.addSeparator();
-        juce::PopupMenu patterns;
-        addTimeFolders (patterns);
-        addSubMenu (menu, "TRIAD TIME PATTERNS", std::move (patterns), {}, true, inTime);
-    }
-    menu.addSeparator();
-    menu.addSectionHeader ("YOUR SHAPES");
-    add (menu, userId, "USER", (int) triad::userShapes::load().size(), paletteCategory == userFolder);
-    menu.addItem (saveId, "Save this shape to USER...");
-    menu.addItem (folderId, "Show the USER folder");
-    juce::Component::SafePointer<ShapePanel> safe (this);
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&categoryButton), [safe] (int choice)
-    {
-        if (safe == nullptr || choice <= 0) return;
-        if (choice == saveId) safe->saveButton.onClick();
-        else if (choice == folderId) { TriadSettings::lfoShapeFolder().createDirectory(); TriadSettings::lfoShapeFolder().revealToUser(); }
-        else if (choice == userId) safe->setPaletteCategory (userFolder);
-        else safe->setPaletteCategory (choice - 1);
-    });
+    if (isMenuOpen()) { closeMenu(); return; }
+    // Over the whole window (in Triad: over its page, which grows and shrinks with it).
+    juce::Component* window = this;
+    for (auto* c = getParentComponent(); c != nullptr; c = c->getParentComponent()) { window = c; if (dynamic_cast<juce::AudioProcessorEditor*> (c) != nullptr || dynamic_cast<juce::AudioProcessorEditor*> (c->getParentComponent()) != nullptr) break; }
+    menu = std::make_unique<Menu> (*this); menu->open (*window, window->getLocalArea (&categoryButton, categoryButton.getLocalBounds()));
 }
+void ShapePanel::closeMenu() { menu.reset(); }
+bool ShapePanel::isMenuOpen() const { return menu != nullptr && menu->isVisible(); }
+juce::Component* ShapePanel::getMenu() const { return menu.get(); }
+juce::StringArray ShapePanel::getMenuFolders() const { juce::StringArray n; if (menu != nullptr) for (const auto& i : menu->side.getItems()) n.add (i.name); return n; }
+bool ShapePanel::lookAt (const juce::String& name) { const int i = getMenuFolders().indexOf (name); if (i < 0) return false; menu->show (menu->ids[(size_t) i], false); return true; }
+bool ShapePanel::pickFolder (const juce::String& name) { const int i = getMenuFolders().indexOf (name); if (i < 0) return false; menu->pick (i); return true; }
+juce::Button* ShapePanel::getMenuShape (int i) const { return menu != nullptr && juce::isPositiveAndBelow (i, (int) menu->cards.size()) ? menu->cards[(size_t) i].get() : nullptr; }
 void ShapePanel::updateToolbar()
 {
     const auto& list = mod::lengths();
@@ -2221,7 +2311,7 @@ GeneratorPanel::GeneratorPanel()
     dislikeButton = std::make_unique<RateButton> (false);
     stitch::setHint (*likeButton, "Save it");
     stitch::setHint (*dislikeButton, "Not this one");
-    likeButton->onClick = [this] { rate (true); keep(); };
+    likeButton->onClick = [this] { rate (true); if (settings->getCheckKeeps()) keep(); };   // (the settings: a shape I check is saved, or only teaches the dice)
     keepButton = std::make_unique<KeepButton>();
     keepButton->onClick = [this] { keep(); };
     stitch::setHint (*keepButton, "Keep this shape");

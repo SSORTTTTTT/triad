@@ -14,7 +14,7 @@ namespace triad::ui
 inline float eased (float v) noexcept { return v <= 0.7f ? juce::jmax (0.0f, v) : 0.7f + 0.3f * (1.0f - std::exp ((0.7f - v) / 0.3f)); }
 // Two looks (0.26.0, Thomas: "tall waveforms or short waveforms", "the exact wave look that is in the SoundStitch splitter"): tall as
 // in 0.25, or short, as 0.24 and Sound Stitch's splitter (FxViews.cpp, SpectrumFeed) draw it.
-inline std::atomic<bool>& shortSound() noexcept { static std::atomic<bool> on { false }; return on; }
+inline std::atomic<bool>& shortSound() noexcept { static std::atomic<bool> on { true }; return on; }
 inline std::atomic<float>& soundFall() noexcept { static std::atomic<float> speed { 9.0f }; return speed; }   // (how fast it falls, 1/s)
 inline float peakHeight (float loudness) noexcept { return eased (1.6f * loudness - 0.05f); }
 

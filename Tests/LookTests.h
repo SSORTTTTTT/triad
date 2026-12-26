@@ -115,6 +115,7 @@ inline void feed()
 {
     // The line of sound (one copy for every picture): a peak stands where its note is, taller than before, never cut off.
     using triad::ui::SoundFeed; constexpr int size = 8192;
+    const bool wasShort = triad::ui::shortSound().exchange (false);   // (tall first; short, which Triad opens with, below)
     std::vector<std::complex<float>> bins ((size_t) size); double sum = 0;
     const auto take = [&] (SoundFeed& f, double hz, double gain)
     {
@@ -126,12 +127,15 @@ inline void feed()
         SoundFeed f; take (f, hz, 0.25); const auto& l = f.line(); const auto top = std::max_element (l.begin(), l.end());
         const double at = f.hzAt ((double) (top - l.begin())); check (std::abs (std::log2 (at / hz)) < 0.12, "The peak stands at its note: " + juce::String (hz) + " Hz (" + juce::String (at, 1) + ")");
         check (*top > 0.45f && *top < 1.0f, "...tall, and not cut off (" + juce::String (*top, 2) + ")");
+        triad::ui::shortSound() = true; SoundFeed low; take (low, hz, 0.25); const auto& m = low.line(); const auto peak = std::max_element (m.begin(), m.end()); const double there = low.hzAt ((double) (peak - m.begin())); triad::ui::shortSound() = false;
+        check (std::abs (std::log2 (there / hz)) < 0.2 && *peak > 0.15f && *peak < *top, "Short: at its note too, and lower than tall: " + juce::String (hz) + " Hz (" + juce::String (there, 1) + ", " + juce::String (*peak, 2) + ")");
         // it stands alone: two octaves away there is nothing
         for (int i = 0; i < SoundFeed::points; ++i) if (std::abs (std::log2 (f.hzAt (i) / hz)) > 2.0) check (l[(size_t) i] < 0.12f, "...and nothing two octaves away");
         SoundFeed loud; take (loud, hz, 1.0); check (*std::max_element (loud.line().begin(), loud.line().end()) > *top && *std::max_element (loud.line().begin(), loud.line().end()) <= 1.0f, "Louder is taller, up to the top");
     }
     float last = -1.0f; for (float v = 0.0f; v <= 1.0f; v += 0.01f) { const float h = triad::ui::peakHeight (v); check (h >= last && h <= 1.0f && (v < 0.15f || v > 0.95f || h > v), "Every loudness is as tall as it was or taller, in order"); last = h; }
     SoundFeed quiet; take (quiet, 500.0, 0.3); quiet.silence(); for (int k = 0; k < 40; ++k) quiet.move (0.05); check (*std::max_element (quiet.line().begin(), quiet.line().end()) < 0.01f, "Silence sinks to the floor");
+    triad::ui::shortSound() = wasShort;
 }
 
 inline bool inside (juce::Component& window, juce::Component& c) { return window.getLocalArea (&c, c.getLocalBounds()).getWidth() > 8 && window.getLocalBounds().contains (window.getLocalArea (&c, c.getLocalBounds())); }

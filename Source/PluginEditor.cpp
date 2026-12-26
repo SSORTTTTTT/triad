@@ -10,7 +10,6 @@ namespace
 constexpr int margin = 24, headerHeight = 52, stripGap = 10, minStripWidth = 196, maxStripWidth = 420;
 // 0.18.0 (Thomas): the frequency panel 1.5 times as tall (was 210); the band footers take half the room they did.
 constexpr int displayHeight = 315;
-enum MenuIds { scanningId = 1000001, noneId, browseId, refreshId, rescanId, emptySlotId, searchId };
 juce::Array<juce::File> filesIn (const juce::File& folder, const juce::String& pattern)
 {
     auto files = folder.findChildFiles (juce::File::findFiles, false, pattern);
@@ -619,181 +618,35 @@ void TriadEditor::openPluginSearch (int band, int slot, const juce::String& type
 {
     if (! TriadProcessor::isExtraChain (band)) band = juce::jlimit (0, juce::jmax (0, processor.getBandCount() - 1), band);
     const bool newSlot = slot >= processor.getSlotCount (band);
-    const auto target = (TriadProcessor::isExtraChain (band) ? TriadProcessor::chainName (band) : "Band " + juce::String (band + 1)) + "  /  "
-                        + (newSlot ? juce::String ("new slot") : "slot " + juce::String (slot + 1));
+    const auto name = TriadProcessor::isExtraChain (band) ? TriadProcessor::chainName (band) : "Band " + juce::String (band + 1);
     auto list = effectList();
     juce::Component::SafePointer<TriadEditor> safe (this);
-    pluginSearch.open (list, target, typed,
+    // What each does: a VST3 says it itself; an Audio Unit is what its VST3 is.
+    auto kinds = std::make_shared<std::map<juce::String, juce::String>>(); for (const auto& e : *list) if (e.format == "VST3") kinds->emplace (e.name.toLowerCase(), e.description.category);
+    pluginSearch.window.typeOf = [safe, kinds] (const EffectEntry& e)
+    {
+        if (safe != nullptr) if (const auto set = safe->settings->getFavouriteType (TriadSettings::favouriteKey (e.format, e.name)); triad::effectTypes().contains (set)) return set;
+        const auto same = e.format == "AU" ? kinds->find (e.name.toLowerCase()) : kinds->end(); return triad::effectType (same != kinds->end() ? same->second : e.description.category, e.name);
+    };
+    pluginSearch.window.lookForNew = [safe] { if (safe != nullptr) safe->catalog->refresh(); };
+    pluginSearch.window.rescan = [safe] { if (safe != nullptr) safe->catalog->rescanAll(); };
+    pluginSearch.window.browse = [safe, band, slot] { if (safe != nullptr) safe->browse (band, slot); };
+    pluginSearch.window.addEmptySlot = nullptr;
+    if (newSlot) pluginSearch.window.addEmptySlot = [safe, band] { if (safe != nullptr) { safe->processor.addSlot (band); safe->timerCallback(); } };
+    pluginSearch.window.entriesNow = [safe] { return safe != nullptr ? safe->effectList() : std::make_shared<std::vector<EffectEntry>>(); };
+    pluginSearch.window.progress = [safe] { return safe != nullptr && safe->catalog->isScanning() ? safe->catalog->getProgress() : juce::String(); };
+    pluginSearch.tint = TriadProcessor::isExtraChain (band) ? triad::stitch::accent() : triad::ui::bandColour (band);
+    pluginSearch.open (list, newSlot ? name : name + ", slot " + juce::String (slot + 1), typed,
                        [safe] (const EffectEntry& e) { return safe != nullptr && safe->isFavourite (e.format, e.name); },
-                       [safe, list, band, slot] (int index)
+                       [safe, band, slot] (int index)
                        {
-                           if (safe == nullptr || index < 0 || index >= (int) list->size()) return;
-                           safe->loadEntry (band, slot, (*list)[(size_t) index]);
+                           if (safe == nullptr) return;
+                           if (const auto* e = safe->pluginSearch.getEntry (index)) { const auto entry = *e; safe->loadEntry (band, slot, entry); }
                        },
                        [safe] (const EffectEntry& e, bool on) { if (safe != nullptr) safe->setFavourite (e.format, e.name, on); });
 }
-void TriadEditor::chooseEffect (int band, int slot, juce::Component& target)
-{
-    int builtIns = 0;
-    auto list = effectList (&builtIns);
-    const bool newSlot = slot >= processor.getSlotCount (band);
-    const bool alphabetical = settings->getSort() == TriadSettings::Sort::alphabetical;
-    const auto tagFor = [] (const EffectEntry& e) { return triad::ui::menuTag (e.format == "AU" ? juce::String ("AU") : e.format == "VST3" ? e.format : juce::String ("TRIAD")); };
-    juce::PopupMenu menu;
-    menu.addSectionHeader ((TriadProcessor::isExtraChain (band) ? TriadProcessor::chainName (band) : "Band " + juce::String (band + 1)) + "  /  "
-                           + (newSlot ? juce::String ("New slot") : "Slot " + juce::String (slot + 1)));
-    // The search first (the magnifying glass; or just start typing while the menu is open).
-    {
-        juce::Component::SafePointer<TriadEditor> safe (this);
-        menu.addCustomItem (searchId, std::make_unique<triad::search::MenuItem> ([safe, band, slot] (const juce::String& typed)
-        {
-            if (safe != nullptr) safe->openPluginSearch (band, slot, typed);
-        }), nullptr, "Search plug-ins");
-    }
-    // Favourites first: one click away (0.16.0: all of them A-Z, and by type, each opening to the side).
-    const auto favourites = settings->getFavourites();
-    std::vector<int> favouriteItems;
-    for (int i = 0; i < (int) list->size(); ++i)
-        if (const auto& e = (*list)[(size_t) i]; e.verified && favourites.contains (TriadSettings::favouriteKey (e.format, e.name)))
-            favouriteItems.push_back (i);
-    std::sort (favouriteItems.begin(), favouriteItems.end(),
-               [&list] (int a, int b) { return (*list)[(size_t) a].name.compareIgnoreCase ((*list)[(size_t) b].name) < 0; });
-    const auto heart = u8 ("\xe2\x99\xa5 ");
-    if (! favouriteItems.empty())
-    {
-        menu.addSectionHeader (u8 ("\xe2\x99\xa5 FAVORITES"));
-        if (settings->getFavouritesByType())
-        {
-            juce::PopupMenu all;
-            for (int i : favouriteItems) triad::ui::addItemWithRight (all, i + 1, heart + (*list)[(size_t) i].name, tagFor ((*list)[(size_t) i]));
-            triad::ui::addSubMenu (menu, heart + "FAVORITES", std::move (all), juce::String ((int) favouriteItems.size()));
-            for (const auto& type : triad::effectTypes())
-            {
-                juce::PopupMenu ofType;
-                int count = 0;
-                ofType.addSectionHeader (type);
-                for (int i : favouriteItems)
-                    if (favouriteTypeOf ((*list)[(size_t) i], *list) == type)
-                    {
-                        triad::ui::addItemWithRight (ofType, i + 1, heart + (*list)[(size_t) i].name, tagFor ((*list)[(size_t) i]));
-                        ++count;
-                    }
-                if (count > 0) triad::ui::addSubMenu (menu, type, std::move (ofType), juce::String (count));
-            }
-        }
-        else
-            for (int i : favouriteItems) triad::ui::addItemWithRight (menu, i + 1, heart + (*list)[(size_t) i].name, tagFor ((*list)[(size_t) i]));
-        menu.addSeparator();
-    }
-    menu.addSectionHeader ("BUILT IN");
-    // Triad Time, and the effects (0.24.0) in one list to the side, by what they do.
-    triad::ui::addItemWithRight (menu, 1, (*list)[0].name, tagFor ((*list)[0]));
-    {
-        juce::PopupMenu effects;
-        for (const auto& [heading, names] : StitchFx::groups())
-        {
-            if (heading == "MODULATION") effects.addColumnBreak();
-            effects.addSectionHeader (heading);
-            for (int i = 1; i < builtIns; ++i)
-                if (names.contains ((*list)[(size_t) i].name)) effects.addItem (i + 1, (*list)[(size_t) i].name);
-        }
-        triad::ui::addSubMenu (menu, "Effects", std::move (effects), juce::String (builtIns - 1));
-    }
-    menu.addSeparator();
-    menu.addSectionHeader ("ALL PLUG-INS");
-    for (const juce::String format : { "VST3", "AU" })
-    {
-        juce::PopupMenu formatMenu;
-        std::vector<int> items;
-        for (int i = 0; i < (int) list->size(); ++i)
-            if (const auto& e = (*list)[(size_t) i]; e.format == format && e.verified) items.push_back (i);
-        if (items.empty()) continue;
-        if (alphabetical)
-        {
-            // A to Z by plug-in name; long lists are split by first letter.
-            formatMenu.addSectionHeader (format == "AU" ? juce::String ("AUDIO UNITS  A-Z") : juce::String ("VST3  A-Z"));
-            std::sort (items.begin(), items.end(), [&list] (int a, int b) { return (*list)[(size_t) a].name.compareIgnoreCase ((*list)[(size_t) b].name) < 0; });
-            const bool byLetter = items.size() > 40;
-            juce::PopupMenu letterMenu;
-            juce::String letter;
-            int inLetter = 0;
-            auto flush = [&]
-            {
-                if (letterMenu.getNumItems() > 0) triad::ui::addSubMenu (formatMenu, letter, std::move (letterMenu), juce::String (inLetter));
-                letterMenu = juce::PopupMenu();
-                inLetter = 0;
-            };
-            for (int i : items)
-            {
-                const auto& e = (*list)[(size_t) i];
-                if (! byLetter) { triad::ui::addItemWithRight (formatMenu, i + 1, e.name, e.manufacturer); continue; }
-                auto first = e.name.substring (0, 1).toUpperCase();
-                if (! juce::CharacterFunctions::isLetter (first[0])) first = "#";
-                if (first != letter) { flush(); letter = first; }
-                triad::ui::addItemWithRight (letterMenu, i + 1, e.name, e.manufacturer);
-                ++inLetter;
-            }
-            if (byLetter) flush();
-        }
-        else
-        {
-            formatMenu.addSectionHeader (format == "AU" ? juce::String ("AUDIO UNITS  BY COMPANY") : juce::String ("VST3  BY COMPANY"));
-            juce::PopupMenu makerMenu;
-            juce::String maker;
-            bool any = false;
-            int inMaker = 0;
-            auto flush = [&]
-            {
-                if (makerMenu.containsAnyActiveItems())
-                    triad::ui::addSubMenu (formatMenu, maker.isNotEmpty() ? maker : "Other", std::move (makerMenu), juce::String (inMaker));
-                makerMenu = juce::PopupMenu();
-                inMaker = 0;
-            };
-            for (int i : items)
-            {
-                const auto& e = (*list)[(size_t) i];
-                if (! any || e.manufacturer != maker) { flush(); maker = e.manufacturer; makerMenu.addSectionHeader (maker.isNotEmpty() ? maker.toUpperCase() : "OTHER"); }
-                makerMenu.addItem (i + 1, e.name);
-                ++inMaker;
-                any = true;
-            }
-            flush();
-        }
-        triad::ui::addSubMenu (menu, format == "AU" ? "Audio Units" : "VST3", std::move (formatMenu), juce::String ((int) items.size()));
-    }
-    {
-        // Plug-ins Triad could not check (no time, or they crashed its scanner) are kept apart.
-        juce::PopupMenu unchecked;
-        int count = 0;
-        for (int i = 0; i < (int) list->size(); ++i)
-            if (const auto& e = (*list)[(size_t) i]; ! e.verified)
-            {
-                unchecked.addItem (i + 1, e.name + (e.crashed ? juce::String (" (crashed when checked)") : juce::String()), ! e.crashed);
-                ++count;
-            }
-        if (count > 0) triad::ui::addSubMenu (menu, "Not checked", std::move (unchecked), juce::String (count));
-    }
-    if (catalog->isScanning()) menu.addItem (scanningId, catalog->getProgress(), false);
-    else if (list->empty()) menu.addItem (noneId, "No effects found", false);
-    menu.addSeparator();
-    if (newSlot) menu.addItem (emptySlotId, "Add an empty slot");
-    menu.addItem (browseId, "Browse for a plug-in file...");
-    menu.addItem (refreshId, "Refresh plug-in list");
-    menu.addItem (rescanId, "Rescan all plug-ins");
-    juce::Component::SafePointer<TriadEditor> safe (this);
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&target), [safe, list, band, slot] (int choice)
-    {
-        if (safe == nullptr || choice == 0) return;
-        auto& self = *safe;
-        if (choice == searchId) { self.openPluginSearch (band, slot); return; }
-        if (choice == browseId) { self.browse (band, slot); return; }
-        if (choice == emptySlotId) { self.processor.addSlot (band); self.timerCallback(); return; }
-        if (choice == refreshId) { self.catalog->refresh(); return; }
-        if (choice == rescanId) { self.catalog->rescanAll(); return; }
-        if (choice < 1 || choice > (int) list->size()) return;
-        self.loadEntry (band, slot, (*list)[(size_t) choice - 1]);
-    });
-}
+// The + (and "Replace"): the search opens at once (0.26.0).
+void TriadEditor::chooseEffect (int band, int slot, juce::Component&) { openPluginSearch (band, slot); }
 void TriadEditor::browse (int band, int slot)
 {
     chooser = std::make_unique<juce::FileChooser> ("Select a VST3 or AU effect", juce::File(), "*.vst3;*.component");

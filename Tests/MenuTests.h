@@ -139,7 +139,7 @@ inline void run (const juce::File& screenshots)
         const bool wasFavourite = settings->isFavourite (timeKey);
         settings->setFavourite (timeKey, true);
         juce::Component& target = editor->getStrip (0) != nullptr ? static_cast<juce::Component&> (*editor->getStrip (0)) : *editor;
-        open ("Menu-plugins.png", "The plug-in menu opens, with FAVORITES first", [&] { editor->chooseEffect (0, p.getSlotCount (0), target); });
+        editor->chooseEffect (0, p.getSlotCount (0), target); pumpFor (60); require (editor->getPluginSearch().isVisible(), "The + opens the plug-ins"); themeTests::snapshot (screenshots, "Menu-plugins.png", *editor); editor->getPluginSearch().close();
         settings->setFavourite (timeKey, wasFavourite);
         open ("Menu-band.png", "A band's menu opens", [&] { editor->showBandMenu (0, target); });
         ui::menusInsideWindow = false;
