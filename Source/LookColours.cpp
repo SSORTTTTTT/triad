@@ -115,10 +115,17 @@ LookColours randomLook (const LookColours& from, bool bands, juce::Random& r)
 {
     auto l = from; l.name = "Custom";
     if (! bands) { l.page = stitch::randomPageColours (r); const float h = r.nextFloat(); l.time = juce::Colour::fromHSV (h, 0.5f, 0.95f, 1.0f); l.volume = juce::Colour::fromHSV (std::fmod (h + 0.35f + 0.3f * r.nextFloat(), 1.0f), 0.55f, 0.95f, 1.0f); return l; }
-    // Round the wheel in steps that never land close to the one before, each a little different in strength.
-    const float start = r.nextFloat(), strength = 0.38f + 0.3f * r.nextFloat(); static constexpr int order[] { 0, 4, 7, 2, 9, 5, 1, 6, 3, 8 }; const bool other = r.nextBool();
-    for (int i = 0; i < 10; ++i) { float h = start + (other ? (float) order[i] / 10.0f : 0.618034f * (float) i) + 0.02f * (r.nextFloat() - 0.5f); h -= std::floor (h); l.bands[(size_t) i] = juce::Colour::fromHSV (h, juce::jlimit (0.3f, 0.85f, strength + 0.16f * (r.nextFloat() - 0.5f)), 0.82f + 0.13f * r.nextFloat(), 1.0f); }
-    return legibleLook (l, true);
+    // A few are made: the one whose bands are easiest to tell from each other is taken.
+    LookColours best = l; float most = -1.0f;
+    for (int tries = 0; tries < 14; ++tries)
+    {
+        // Round the wheel in steps that never land close to the one before, each a little different in strength.
+        const float start = r.nextFloat(), strength = 0.38f + 0.3f * r.nextFloat(); static constexpr int order[] { 0, 4, 7, 2, 9, 5, 1, 6, 3, 8 }; const bool other = r.nextBool();
+        for (int i = 0; i < 10; ++i) { float h = start + (other ? (float) order[i] / 10.0f : 0.618034f * (float) i) + 0.02f * (r.nextFloat() - 0.5f); h -= std::floor (h); l.bands[(size_t) i] = juce::Colour::fromHSV (h, juce::jlimit (0.3f, 0.85f, strength + 0.16f * (r.nextFloat() - 0.5f)), 0.82f + 0.13f * r.nextFloat(), 1.0f); }
+        const auto now = legibleLook (l, true); float least = 1000.0f; for (size_t i = 0; i < 10; ++i) for (size_t k = 0; k < i; ++k) least = juce::jmin (least, colourDistance (now.bands[i], now.bands[k]));
+        if (least > most) { most = least; best = now; }
+    }
+    best.name = "Custom"; return best;
 }
 LookColours legibleLook (const LookColours& from, bool bands)
 {

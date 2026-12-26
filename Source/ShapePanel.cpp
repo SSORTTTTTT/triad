@@ -1,4 +1,5 @@
 #include "ShapePanel.h"
+#include <juce_audio_processors/juce_audio_processors.h>
 #include <map>
 #include "TimePresets.h"
 #include "Stitch/StitchWidgets.h"
@@ -1674,7 +1675,7 @@ juce::File ShapePanel::keepGenerated()
 {
     const auto shape = host != nullptr ? host->getShape() : editor.getShape(); const auto key = triad::favouriteShapes::keyOf (shape);
     juce::File file; for (const auto& e : triad::userShapes::load (true)) if (triad::favouriteShapes::keyOf (e.shape) == key) file = e.file;   // (Save after the check: once is enough)
-    if (file == juce::File()) file = triad::userShapes::save (juce::String (typeWords[typeOf (shape)]) + " 1", shape, true);
+    if (file == juce::File()) { const juce::String word (typeWords[typeOf (shape)]); int n = 1; while (triad::userShapes::folder (true).getChildFile (word + " " + juce::String (n) + ".triadlfo").exists()) ++n; file = triad::userShapes::save (word + " " + juce::String (n), shape, true); }
     if (host != nullptr) host->setStatus (file == juce::File() ? juce::String ("Could not save the shape") : "Saved \"" + file.getFileNameWithoutExtension() + "\" in Generated");
     if (paletteCategory == generatedFolder && search.isEmpty()) rebuildPalette();
     return file;
@@ -1744,8 +1745,7 @@ struct ShapePanel::Menu final : juce::Component, private juce::Timer
         page = juce::jlimit (0, pages() - 1, page); cards.clear(); int i = 0;
         for (const auto& e : p.shapesOf (folder, page * columns * rows, columns * rows))
         {
-            juce::Component::SafePointer<ShapePanel> safe (&p);
-            auto b = p.makeTile (e, false, [safe] { juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->closeMenu(); }); });   // (not while its button is busy)
+            auto b = p.makeTile (e, false, [this] { leave(); });
             b->setBounds (box.getX() + left + (i % columns) * (cardW + gap), box.getY() + top + (i / columns) * (cardH + gap), cardW, cardH); addAndMakeVisible (*b); cards.push_back (std::move (b)); ++i;
         }
         const bool more = pages() > 1; prev.setVisible (more); next.setVisible (more); prev.setEnabled (page > 0); next.setEnabled (page < pages() - 1); repaint (box);
@@ -1754,11 +1754,17 @@ struct ShapePanel::Menu final : juce::Component, private juce::Timer
     {
         const int id = ids[(size_t) i];
         if (id == toTime || id == toShapes) { time = id == toTime; fill(); show (time ? timeFolder : 0, false); over = -1; return; }   // (the other plug-in's folders)
-        auto& panel_ = p; panel_.closeMenu(); panel_.setPaletteCategory (id);
+        p.setPaletteCategory (id); leave();
+    }
+    // Closed at once, taken away a moment later (what was clicked is still busy).
+    void leave()
+    {
+        stopTimer(); setVisible (false); juce::Component::SafePointer<ShapePanel> safe (&p); const juce::Component* me = this;
+        juce::MessageManager::callAsync ([safe, me] { if (safe != nullptr && safe->menu.get() == me && ! safe->isMenuOpen()) safe->closeMenu(); });
     }
     void timerCallback() override
     {
-        if (! p.isShowing() && ! p.isVisible()) { p.closeMenu(); return; }
+        if (! p.isShowing()) { leave(); return; }   // (another page of the window)
         // The mouse rests on a folder: its shapes. (On its way to them it crosses others: those do not open.)
         if (over >= 0 && over < (int) ids.size() && ids[(size_t) over] != chosen && juce::Time::getMillisecondCounterHiRes() - since > 110.0) show (ids[(size_t) over]);
     }
@@ -1776,15 +1782,15 @@ struct ShapePanel::Menu final : juce::Component, private juce::Timer
     void mouseDown (const juce::MouseEvent& e) override
     {
         if (ownFolder() && ! cards.empty() && folderWord().contains (e.position)) { lights.press (0); const auto f = triad::userShapes::folder (folder == generatedFolder); f.createDirectory(); f.revealToUser(); return; }
-        if (! box.contains (e.getPosition())) { juce::Component::SafePointer<ShapePanel> safe (&p); juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->closeMenu(); }); setVisible (false); }
+        if (! box.contains (e.getPosition())) leave();
     }
     void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override { if (! box.contains (e.getEventRelativeTo (this).getPosition())) return; const float d = std::abs (w.deltaY) > std::abs (w.deltaX) ? w.deltaY : -w.deltaX; if (std::abs (d) > 0.0f) turn (d < 0.0f ? 1 : -1); }
     bool keyPressed (const juce::KeyPress& k) override
     {
-        if (k == juce::KeyPress::escapeKey) { juce::Component::SafePointer<ShapePanel> safe (&p); juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->closeMenu(); }); return true; }
+        if (k == juce::KeyPress::escapeKey) { leave(); return true; }
         const int n = (int) ids.size(), i = side.getChosen(); if (k == juce::KeyPress::downKey || k == juce::KeyPress::upKey) { over = -1; show (ids[(size_t) ((i + (k == juce::KeyPress::downKey ? 1 : n - 1)) % n)]); return true; }
         if (k == juce::KeyPress::rightKey || k == juce::KeyPress::leftKey) { turn (k == juce::KeyPress::rightKey ? 1 : -1); return true; }
-        if (k == juce::KeyPress::returnKey) { juce::Component::SafePointer<Menu> safe (this); juce::MessageManager::callAsync ([safe, i] { if (safe != nullptr) safe->pick (i); }); return true; }
+        if (k == juce::KeyPress::returnKey) { pick (i); return true; }
         return false;
     }
     ShapePanel& p; triad::stitch::GrowList side; triad::stitch::StepWord prev { -1, "The page before" }, next { 1, "The page after" }; triad::stitch::LitWords lights { *this, 1 };
@@ -1796,15 +1802,15 @@ void ShapePanel::showCategoryMenu()
     // Over the whole window (in Triad: over its page, which grows and shrinks with it).
     juce::Component* window = this;
     for (auto* c = getParentComponent(); c != nullptr; c = c->getParentComponent()) { window = c; if (dynamic_cast<juce::AudioProcessorEditor*> (c) != nullptr || dynamic_cast<juce::AudioProcessorEditor*> (c->getParentComponent()) != nullptr) break; }
-    menu = std::make_unique<Menu> (*this); menu->open (*window, window->getLocalArea (&categoryButton, categoryButton.getLocalBounds()));
+    auto m = std::make_unique<Menu> (*this); auto* shown = m.get(); menu = std::move (m); shown->open (*window, window->getLocalArea (&categoryButton, categoryButton.getLocalBounds()));
 }
 void ShapePanel::closeMenu() { menu.reset(); }
 bool ShapePanel::isMenuOpen() const { return menu != nullptr && menu->isVisible(); }
 juce::Component* ShapePanel::getMenu() const { return menu.get(); }
-juce::StringArray ShapePanel::getMenuFolders() const { juce::StringArray n; if (menu != nullptr) for (const auto& i : menu->side.getItems()) n.add (i.name); return n; }
-bool ShapePanel::lookAt (const juce::String& name) { const int i = getMenuFolders().indexOf (name); if (i < 0) return false; menu->show (menu->ids[(size_t) i], false); return true; }
-bool ShapePanel::pickFolder (const juce::String& name) { const int i = getMenuFolders().indexOf (name); if (i < 0) return false; menu->pick (i); return true; }
-juce::Button* ShapePanel::getMenuShape (int i) const { return menu != nullptr && juce::isPositiveAndBelow (i, (int) menu->cards.size()) ? menu->cards[(size_t) i].get() : nullptr; }
+juce::StringArray ShapePanel::getMenuFolders() const { juce::StringArray n; if (menu != nullptr) for (const auto& i : static_cast<Menu*> (menu.get())->side.getItems()) n.add (i.name); return n; }
+bool ShapePanel::lookAt (const juce::String& name) { const int i = getMenuFolders().indexOf (name); if (i < 0) return false; auto& m = *static_cast<Menu*> (menu.get()); m.show (m.ids[(size_t) i], false); return true; }
+bool ShapePanel::pickFolder (const juce::String& name) { const int i = getMenuFolders().indexOf (name); if (i < 0) return false; static_cast<Menu*> (menu.get())->pick (i); return true; }
+juce::Button* ShapePanel::getMenuShape (int i) const { auto* m = static_cast<Menu*> (menu.get()); return m != nullptr && juce::isPositiveAndBelow (i, (int) m->cards.size()) ? m->cards[(size_t) i].get() : nullptr; }
 void ShapePanel::updateToolbar()
 {
     const auto& list = mod::lengths();

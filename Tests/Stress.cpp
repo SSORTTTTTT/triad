@@ -1095,8 +1095,23 @@ void editsWhilePlaying (const Pool& pool, juce::int64 seed, int operations, doub
                     const int folder = r.nextInt (folders + 1);
                     page.setPaletteCategory (folder == folders ? LfoPage::userFolder : folder);
                     page.setPalettePage (r.nextInt (page.getNumPalettePages()));
-                    switch (r.nextInt (4))
+                    switch (r.nextInt (6))
                     {
+                        case 4:   // the folders' menu: a few folders looked at, a shape used, a folder opened, or closed again
+                        {
+                            auto& sp = page.getShapePanel(); sp.showCategoryMenu();
+                            for (int k = r.nextInt (4); k > 0; --k) { const auto names = sp.getMenuFolders(); sp.lookAt (names[r.nextInt (names.size())]); }
+                            if (const int what = r.nextInt (3); what == 0) { if (auto* b = sp.getMenuShape (r.nextInt (12)); b != nullptr && b->onClick) b->onClick(); } else if (what == 1) { const auto names = sp.getMenuFolders(); sp.pickFolder (names[r.nextInt (names.size())]); }
+                            pump (r.nextInt (3)); sp.closeMenu();
+                            break;
+                        }
+                        case 5:   // the settings: colours by chance (every strip is made again), the pages, the sound's height
+                        {
+                            auto& s = e->getSettingsPanel(); e->openSettings ((SettingsPanel::Page) r.nextInt (SettingsPanel::numPages));
+                            for (const char* id : { "random", "legible", "tall", "short", "ghost:1", "ghost:0", "behind:1", "behind:2", "colour:3" }) if (r.nextInt (3) == 0) s.press (id);
+                            s.setBar (r.nextInt (3), r.nextDouble(), r.nextBool()); pump (r.nextInt (3)); s.close();
+                            break;
+                        }
                         case 0:
                             if (page.getNumPaletteButtons() > 0)
                                 if (auto* b = page.getPaletteButton (r.nextInt (page.getNumPaletteButtons())); b != nullptr && b->onClick) b->onClick();

@@ -321,7 +321,7 @@ private:
     std::unique_ptr<juce::Button> makeTile (const PaletteShape&, bool named, std::function<void()> used);
     struct Menu;
     friend struct Menu;
-    std::unique_ptr<Menu> menu;
+    std::unique_ptr<juce::Component> menu;   // (a Menu)
     bool isTimeFolder (int category) const noexcept { return category >= timeFolder && category < allFolder; }
     bool timeHost() const { return host != nullptr && host->offersTimePresets(); }
     int validCategory (int category) const;

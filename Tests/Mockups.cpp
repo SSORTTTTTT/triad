@@ -504,7 +504,7 @@ int main (int argc, char** argv)
         const auto one = what.fromFirstOccurrenceOf (":", false, false); const auto want = [&] (const char* n) { return one.isEmpty() || one.containsIgnoreCase (n); };
         const auto wait = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); };
         const auto shot = [&] (juce::Component& c, const juce::String& n) { savePng (c.createComponentSnapshot (c.getLocalBounds(), true, 1.5f), dir.getChildFile (n + ".png")); };
-        juce::SharedResourcePointer<TriadSettings> settings;
+        juce::SharedResourcePointer<TriadSettings> settings; std::vector<juce::File> made;
         TriadProcessor p; p.prepareToPlay (48000.0, 512); TriadEditor e (p); e.setTopLeftPosition (0, 0); e.addToDesktop (0); e.setVisible (true); p.linkEdgesToLfo (0, 1); wait (100); e.refreshNow();
         if (want ("search"))
         {
@@ -513,6 +513,14 @@ int main (int argc, char** argv)
             e.openPluginSearch (1, p.getSlotCount (1)); auto& s = e.getPluginSearch(); const juce::StringArray hearts { "Pro-Q 3", "ValhallaDelay", "Decapitator", "OTT", "Raum", "EchoBoy", "Gross Beat", "RC-20 Retro Color", "Portal" };
             const auto open = [&] { s.open (many, "Band 2", {}, [hearts] (const EffectEntry& x) { return x.format != "AU" && hearts.contains (x.name); }, [] (int) {}, [] (const EffectEntry&, bool) {}); wait (60); };
             const auto was = settings->getSort(); settings->setSort (TriadSettings::Sort::favourites); open(); shot (e, "11 The +"); s.openFolder ("Delay"); s.getSide().finishForTests(); wait (30); shot (e, "12 A folder"); s.setQuery ("del"); s.getSide().finishForTests(); wait (30); shot (e, "13 Typed"); s.setQuery (""); s.press ("Company"); s.openFolder ("Everything"); s.getSide().finishForTests(); wait (30); shot (e, "14 Company"); s.press ("Type"); s.openFolder ("Favorites"); s.getSide().finishForTests(); shot (e, "15 Type"); s.close(); settings->setSort (was);
+        }
+        if (want ("shapes"))
+        {
+            e.setTab (TriadEditor::Tab::lfo); wait (80); auto& sp = e.getLfoPage().getShapePanel(); sp.setPaletteCategory (4); sp.showCategoryMenu(); wait (60); shot (e, "21 The folders"); sp.lookAt ("Soft"); wait (30); shot (e, "22 Soft"); sp.lookAt ("Triad Time"); wait (30); shot (e, "23 Triad Time"); sp.lookAt ("Generated"); wait (30); shot (e, "24 Nothing generated");
+            sp.closeMenu(); for (int k = 0; k < 5; ++k) { sp.getEditor().apply ([k] (const triad::mod::Shape&) { return triad::mod::preset (ShapePanel::presetsOf (5)[(size_t) (40 + k)]); }); made.push_back (sp.keepGenerated()); } sp.showCategoryMenu(); sp.lookAt ("Generated"); wait (30); shot (e, "25 Generated"); sp.closeMenu(); wait (30);
+            if (auto* x = findIn<GenerateDrawer> (e, [] (GenerateDrawer& g) { return g.getIcon() == GenerateDrawer::Icon::dice; })) { x->setOpen (true, false); wait (60); shot (e, "26 The drawer"); x->setOpen (false, false); }
+            TriadTime t; std::unique_ptr<juce::AudioProcessorEditor> w (t.createEditorIfNeeded()); w->setTopLeftPosition (0, 0); w->addToDesktop (0); w->setVisible (true); wait (100); if (auto* tp = findIn<ShapePanel> (*w, [] (ShapePanel&) { return true; })) { tp->showCategoryMenu(); wait (60); shot (*w, "27 Triad Time"); tp->closeMenu(); }
+            for (const auto& f : made) f.deleteFile(); e.setTab (TriadEditor::Tab::bands);
         }
         if (want ("settings"))
         {

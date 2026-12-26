@@ -168,10 +168,21 @@ private:
     };
     Holder routingHolder;
     GenerateDrawer routingDrawer;
+    // What an LFO moves (0.26.0, his pick 31): three dots, as many lit as things it moves, each as large as the LFO is high there and then.
+public:
+    struct Moved { int on = 0; juce::String words; float value[3] { 0.5f, 0.5f, 0.5f }; };
+    static Moved whatItMoves (const TriadProcessor&, int band, int lfo);
+    static float drawMoved (juce::Graphics&, juce::Point<float> left, float size, const Moved&, juce::Colour);   // the dots; returns where they end
+private:
     // (mock-up) the band and the LFO as two drop-downs in one quiet row, in place of the chips and the cards.
-    struct Chooser final : public juce::Button
+    struct Chooser final : public juce::Button, private juce::Timer
     {
         Chooser() : juce::Button ({}) {}
+        ~Chooser() override { stopTimer(); }
+        std::function<Moved()> moved;            // an LFO's: what it moves, drawn between its name and that (0.26.0)
+        void follow() { if (moved && moved().on > 0) startTimerHz (30); else stopTimer(); repaint(); }
+        void timerCallback() override { if (isShowing() && ! dots.isEmpty()) repaint (dots.getSmallestIntegerContainer()); }
+        juce::Rectangle<float> dots;
         juce::String name, detail;
         juce::Colour colour;
         bool light = false, showLight = false;

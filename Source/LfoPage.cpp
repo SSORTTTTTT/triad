@@ -1157,17 +1157,17 @@ void LfoPage::resized()
                                                                : "Band " + juce::String (band + 1);
         bandChooser.colour = TriadProcessor::isExtraChain (band) ? accent : bandColour (band);
         lfoChooser.name = info.name;
-        lfoChooser.detail = info.target;
+        { const int b = band, l = lfo; lfoChooser.moved = [this, b, l] { return whatItMoves (processor, b, l); }; lfoChooser.detail = lfoChooser.moved().words; }
         lfoChooser.colour = bandChooser.colour;
         lfoChooser.light = info.active;
         lfoChooser.showLight = true;
         auto row = top.withTrimmedLeft (4).removeFromTop (44);
         bandChooser.setBounds (row.removeFromLeft (130));
         row.removeFromLeft (18);
-        lfoChooser.setBounds (row.removeFromLeft (260));
+        lfoChooser.setBounds (row.removeFromLeft (juce::jlimit (240, 330, nowArea.getX() - row.getX() - 60)));
         row.removeFromLeft (6);
         addLfoButton.setBounds (row.removeFromLeft (34).withSizeKeepingCentre (28, 28));
-        bandChooser.repaint(); lfoChooser.repaint();
+        bandChooser.repaint(); lfoChooser.follow();
         r.removeFromTop (2);
         generatorArea = r.removeFromBottom (176);
         shapes.getBrowser().setBounds (generatorArea);
@@ -1384,6 +1384,47 @@ void LfoPage::paint (juce::Graphics& g)
     }
 }
 
+// ---- What an LFO moves (0.26.0) -----------------------------------------------------------------------------------------
+LfoPage::Moved LfoPage::whatItMoves (const TriadProcessor& p, int band, int lfo)
+{
+    Moved m; juce::StringArray names; bool any = false;
+    for (int r : p.getRoutesFrom (band, lfo)) { const auto route = p.getRouteInfo (band, r); any = true; if (route.muted) continue; ++m.on; names.addIfNotAlreadyThere (route.destinationName); }
+    const auto info = p.getLfoInfo (band, lfo);
+    m.words = names.isEmpty() ? (any ? info.target : juce::String ("Nothing yet")) : names.joinIntoString (", ");
+    if (const float at = p.getLfoPhaseNow (band, lfo); at >= 0.0f) for (int i = 0; i < 3; ++i) m.value[i] = triad::mod::evaluate (info.shape, at - 0.07f * (float) i - std::floor (at - 0.07f * (float) i));
+    return m;
+}
+float LfoPage::drawMoved (juce::Graphics& g, juce::Point<float> left, float size, const Moved& m, juce::Colour colour)
+{
+    const float z = size / 20.0f; float x = left.x + 6.0f * z;
+    for (int i = 0; i < 3; ++i)
+    {
+        const bool on = i < m.on; const float v = juce::jlimit (0.0f, 1.0f, m.value[i]), r = (on ? 2.6f + 2.0f * v : 2.4f) * z;
+        g.setColour (on ? colour.withMultipliedAlpha (0.55f + 0.45f * v) : triad::stitch::quiet (0.2f)); g.fillEllipse (juce::Rectangle<float> (2.0f * r, 2.0f * r).withCentre ({ x, left.y })); x += 13.0f * z;
+    }
+    return x + 4.0f * z - 6.0f * z;
+}
+namespace
+{
+// One LFO in the menu: its name, the dots, what it moves.
+class LfoRow final : public juce::PopupMenu::CustomComponent, private juce::Timer
+{
+public:
+    LfoRow (TriadProcessor& pr, int b, int l, bool c) : p (pr), band (b), lfo (l), chosen (c) { if (LfoPage::whatItMoves (p, band, lfo).on > 0) startTimerHz (30); }
+    ~LfoRow() override { stopTimer(); }
+    void getIdealSize (int& w, int& h) override { h = 36; w = 150 + juce::jmin (260, juce::roundToInt (juce::GlyphArrangement::getStringWidth (stitch::body (13.0f, true), LfoPage::whatItMoves (p, band, lfo).words))); }
+    void paint (juce::Graphics& g) override
+    {
+        const auto m = LfoPage::whatItMoves (p, band, lfo); const auto colour = TriadProcessor::isExtraChain (band) ? accent : bandColour (band); const bool over = isItemHighlighted(); const auto r = getLocalBounds().toFloat().withTrimmedLeft (18.0f).withTrimmedRight (16.0f);
+        g.setFont (stitch::body (15.0f, true)); g.setColour (chosen ? colour : over ? colour.brighter (0.3f) : triad::stitch::quiet (m.on > 0 ? 0.92f : 0.45f)); g.drawText (p.getLfoInfo (band, lfo).name, r.withWidth (56.0f), juce::Justification::centredLeft, false);
+        const float x = LfoPage::drawMoved (g, { r.getX() + 60.0f, r.getCentreY() + 0.5f }, 15.5f, m, colour);
+        g.setFont (stitch::body (13.0f, true)); g.setColour (triad::stitch::quiet (over ? 0.85f : m.on > 0 ? 0.62f : 0.32f)); g.drawText (m.words, r.withLeft (x + 6.0f), juce::Justification::centredLeft, true);
+    }
+private:
+    void timerCallback() override { repaint (74, 0, 40, getHeight()); }
+    TriadProcessor& p; int band, lfo; bool chosen;
+};
+}
 // ---- (mock-up) the band and LFO drop-downs ------------------------------------------------------------------------------
 void LfoPage::Chooser::paintButton (juce::Graphics& g, bool over, bool down)
 {
@@ -1402,11 +1443,12 @@ void LfoPage::Chooser::paintButton (juce::Graphics& g, bool over, bool down)
     g.drawText (name, r.removeFromLeft (nameWidth + 2.0f), juce::Justification::centredLeft, false);
     if (detail.isNotEmpty())
     {
-        const auto text = juce::String::fromUTF8 ("  \xc2\xb7  ") + detail;
-        const float w = juce::GlyphArrangement::getStringWidth (detailFont, text);
-        g.setColour (triad::stitch::quiet (over ? 0.8f : 0.5f));
+        const auto what = moved ? moved() : Moved();
+        if (moved) { const float from = r.getX() + 12.0f, to = drawMoved (g, { from, r.getCentreY() + 1.0f }, 20.0f, what, colour); dots = { from - 6.0f, r.getY(), to - from + 6.0f, r.getHeight() }; r.setLeft (to + 6.0f); }
+        const float w = juce::jmin (juce::GlyphArrangement::getStringWidth (detailFont, detail) + 3.0f, r.getWidth() - 24.0f);
+        g.setColour (triad::stitch::quiet (over ? 0.8f : what.on > 0 ? 0.62f : 0.38f));
         g.setFont (detailFont);
-        g.drawText (text, r.removeFromLeft (w + 2.0f), juce::Justification::centredLeft, false);
+        g.drawText (detail, r.removeFromLeft (w), juce::Justification::centredLeft, true);
     }
     const float cx = r.getX() + 10.0f, cy = r.getCentreY() + 1.0f;
     juce::Path chevron;
@@ -1445,8 +1487,7 @@ void LfoPage::showLfoChooserMenu()
     juce::PopupMenu menu;
     for (int i = 0; i < processor.getLfoCount (band); ++i)
     {
-        const auto info = processor.getLfoInfo (band, i);
-        triad::ui::addItemWithRight (menu, i + 1, info.name, info.target, true, i == lfo);
+        menu.addCustomItem (i + 1, std::make_unique<LfoRow> (processor, band, i, i == lfo), nullptr, processor.getLfoInfo (band, i).name);
     }
     menu.addSeparator();
     menu.addItem (1000, "Add an LFO");
