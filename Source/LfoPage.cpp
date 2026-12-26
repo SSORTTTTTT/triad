@@ -1151,7 +1151,7 @@ void LfoPage::resized()
         const int by = shapes.getBottom() - ShapePanel::browserToolbarHeight + (ShapePanel::browserToolbarHeight - triad::signs::signHeight) / 2;
         auto widthOf = [] (juce::Button& b) { return juce::roundToInt (juce::GlyphArrangement::getStringWidth (stitch::body (13.0f, true), b.getButtonText())) + 6; };
         int bx = shapes.getX() + shapes.getSaveButton().getRight() + 6;
-        if (slopeButton.isVisible()) { slopeButton.setBounds (bx, by + 3, widthOf (slopeButton), 30); bx = slopeButton.getRight() + 4; }
+        if (slopeButton.isVisible()) { slopeButton.setBounds (bx, by - 1, widthOf (slopeButton), 30); bx = slopeButton.getRight() + 4; }
         spectrumButton.setBounds (bx, by, triad::signs::signWidth (spectrumButton) + 4, triad::signs::signHeight);
         fullSpectrumButton.setBounds (spectrumButton.getRight() + 6, by, triad::signs::signWidth (fullSpectrumButton) + 4, triad::signs::signHeight);
         for (auto* b : { &spectrumButton, &fullSpectrumButton }) { triad::signs::setSignBand (*b, TriadProcessor::isExtraChain (band) ? -1 : band); b->setColour (juce::TextButton::buttonOnColourId, bandChooser.colour); }
