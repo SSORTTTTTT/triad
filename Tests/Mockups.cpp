@@ -533,7 +533,12 @@ int main (int argc, char** argv)
     {
         const auto play = [&] (Stage& w, const char* name, std::function<void (Film&, juce::Component&, std::function<void (juce::Component*, int, bool)>)> script) { auto& e = w.editor(); Film f (w, dir, name, 0.8f); f.put ({ 620, 330 }); f.frame (8); script (f, e, [&] (juce::Component* c, int hold, bool press) { if (c == nullptr) return; f.glide (e.getLocalArea (c, c->getLocalBounds()).toFloat().getCentre(), 9); f.frame (hold); if (press) { f.click(); f.frame (8); } }); f.save(); };
         const auto hinted = [] (juce::Component& in, const char* h) -> juce::Component* { return findIn<juce::Component> (in, [h] (juce::Component& c) { return c.isShowing() && stitch::hintOf (c).startsWithIgnoreCase (h); }); };
-        if (what == "film26:time") { TimeWindow w; play (w, "Triad v26 Triad Time", [&] (Film& f, juce::Component& e, auto go) { go (hinted (e, "How loud it is"), 14, true); go (hinted (e, "How far back"), 14, true); go (hinted (e, "Points stick"), 14, false); go (hinted (e, "Twice in"), 14, false); go (hinted (e, "Time and Volume"), 16, true); f.frame (20); }); }
+        if (what == "film26:time") { const triad::ui::LookScope alone (triad::ui::LookOwner::time);   // (as the plug-in on its own)
+            TimeWindow w; play (w, "Triad v26 Triad Time", [&] (Film& f, juce::Component& e, auto go)
+        {
+            go (hinted (e, "How loud it is"), 34, true); go (hinted (e, "How far back"), 34, true); go (hinted (e, "Points stick"), 14, false); go (hinted (e, "Twice in"), 14, false); go (hinted (e, "Time and Volume"), 34, true); f.frame (14); f.click(); f.frame (10);
+            go (hinted (e, "Settings"), 8, true); f.frame (8); if (auto* s = findIn<SettingsPanel> (e, [] (SettingsPanel& c) { return c.isShowing(); })) for (const char* id : { "preset:Neon", "preset:Ember", "same", "done" }) { f.glide (e.getLocalArea (s, s->spot (id)).getCentre(), 9); f.frame (6); f.click(); f.frame (16); } f.frame (10);
+        }); triad::ui::shareLook (triad::ui::LookOwner::time); }
         else { SplitWindow w; play (w, "Triad v26 Triad Split", [&] (Film& f, juce::Component& e, auto go) { for (const char* h : { "Only band 1", "Only band 2", "Only band 3", "Only the separate", "Every band together" }) go (hinted (e, h), 14, true); go (hinted (e, "Share its bands"), 26, false); go (hinted (e, "Settings"), 8, true); f.frame (24); }); }
     }
     else if (what.startsWith ("film26"))   // the real window with the real mouse, as a GIF
