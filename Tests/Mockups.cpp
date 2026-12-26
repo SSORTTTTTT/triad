@@ -596,6 +596,16 @@ int main (int argc, char** argv)
             wait (1800); shot (e, "41 The header"); e.setTab (TriadEditor::Tab::lfo); for (int i = 0; i < 3; ++i) e.getTabButton (i).lookForTests (1.0f, 0.7); shot (e, "42 The signs moving"); e.getMark().hear ({ 0.9f, 0.2f, 0.5f }); for (int k = 0; k < 20; ++k) { e.getMark().hear ({ 0.9f, 0.2f, 0.5f }); wait (20); } shot (e, "43 Loud"); for (int i = 0; i < 3; ++i) e.getTabButton (i).lookForTests (0.0f, 0.0); e.setTab (TriadEditor::Tab::bands);
             TriadTime t; std::unique_ptr<juce::AudioProcessorEditor> w (t.createEditorIfNeeded()); w->setTopLeftPosition (0, 0); w->addToDesktop (0); w->setVisible (true); wait (1800); shot (*w, "44 Triad Time");
         }
+        if (want ("own"))   // Triad and Triad Time in different colours
+        {
+            using namespace triad::ui; const auto before = currentLook(); applyLook (lookPreset ("Triad"), false); e.setTab (TriadEditor::Tab::bands); wait (300); shot (e, "61 Triad");
+            for (const char* n : { "Same", "Neon", "Ice", "Ember" })
+            {
+                TriadTime t; std::unique_ptr<juce::AudioProcessorEditor> w (t.createEditorIfNeeded()); juce::Component holder; holder.setSize (w->getWidth(), w->getHeight()); holder.addAndMakeVisible (*w); holder.setTopLeftPosition (0, 0); holder.addToDesktop (0); holder.setVisible (true); auto* set = findIn<SettingsPanel> (*w, [] (SettingsPanel&) { return true; });
+                if (juce::String (n) != "Same") { const LookScope scope (LookOwner::time); applyLook (lookPreset (n), false); } wait (400); shot (holder, "62 Time " + juce::String (n)); set->open (SettingsPanel::colours); wait (300); shot (holder, "63 Time settings " + juce::String (n)); shareLook (LookOwner::time); holder.removeChildComponent (w.get());
+            }
+            applyLook (before, false);
+        }
         if (want ("signs"))
         {
             const triad::mod::Shape z { { 0, 0, 0 }, { .12f, .8f, 0 }, { .25f, .3f, 0 }, { .25f, .7f, 0 }, { .4f, .55f, 0 }, { .5f, .9f, 0 }, { .62f, .35f, 0 }, { .75f, .6f, 0 }, { 1, 0, 0 } };
