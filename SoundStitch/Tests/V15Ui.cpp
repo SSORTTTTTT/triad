@@ -5,6 +5,7 @@
 #include "../Source/NightIcons.h"
 #include "../Source/FxEditor.h"
 #include "../Source/FxViews.h"
+#include "../Source/Tones.h"
 #include <iostream>
 #include <set>
 using namespace ss::ui;
@@ -68,6 +69,17 @@ int v15UiTests (const juce::String& pictures)
         }
         check (wrong.isEmpty(), "twelve pictures: every fifth louder is brighter " + wrong.joinIntoString (", ")); check (dull.isEmpty(), "loud is much brighter than quiet " + dull.joinIntoString (", ")); check (weak.isEmpty(), "knobs up and loud is brighter than knobs down and loud " + weak.joinIntoString (", "));
         juce::StringArray still; for (const char* t : { "Saturation", "Compressor", "Clipper", "Hyper / Dimension", "Chorus", "Flanger", "Phaser", "Bode" }) if (! fxart::movedByHits (*ss::createEffect (t))) still.add (t); check (still.isEmpty() && ! fxart::movedByHits (*ss::createEffect ("EQ")), "a note moves every picture he picked one for " + still.joinIntoString (", "));
+    }
+    std::cout << "V15 page: the Filter's light follows the lows and the highs" << std::endl;
+    {
+        auto heard = [] (double hz, float amp, double rate) { ss::Tones t; juce::AudioBuffer<float> b (2, 512); double ph = 0; for (int k = 0; k < 90; ++k) { for (int i = 0; i < 512; ++i) { const float v = amp * (float) std::sin (ph); ph += juce::MathConstants<double>::twoPi * hz / rate; b.setSample (0, i, v); b.setSample (1, i, v); } t.process (b, 512, rate); } std::array<double, ss::Tones::count> h {}; for (int i = 0; i < ss::Tones::count; ++i) h[(size_t) i] = ss::Tones::height (i, t.get (i)); return h; };
+        juce::StringArray off; for (double rate : { 44100.0, 48000.0, 96000.0 }) for (int i = 0; i < ss::Tones::count; ++i) { const auto h = heard (ss::Tones::hertz (i), 0.10f, rate); int best = 0; for (int k = 1; k < ss::Tones::count; ++k) if (h[(size_t) k] > h[(size_t) best] + 1.0e-6) best = k; if (best != i) off.add (juce::String (ss::Tones::hertz (i)) + " Hz at " + juce::String (rate)); } check (off.isEmpty(), "every tone lights its own place " + off.joinIntoString (", "));
+        const auto kick = heard (45, 0.7f, 48000), quiet = heard (45, 0.02f, 48000); check (kick[0] > 0.9 && kick[4] < 0.25 && kick[7] < 0.05 && quiet[0] < 0.35 && quiet[0] > 0.0, "a loud low note is all the way up at the left and dark at the right (" + juce::String (kick[0], 2) + ", " + juce::String (kick[4], 2) + ", " + juce::String (kick[7], 2) + "), a quiet one low (" + juce::String (quiet[0], 2) + ")");
+        ss::Tones z; juce::AudioBuffer<float> b (2, 64); b.clear(); b.setSample (0, 3, std::numeric_limits<float>::quiet_NaN()); z.process (b, 64, 48000); b.clear(); for (int i = 0; i < 400; ++i) z.process (b, 64, 48000); bool sound = true; for (int i = 0; i < ss::Tones::count; ++i) sound = sound && std::isfinite (z.get (i)) && z.get (i) < 1.0e-3f; check (sound, "nothing broken stays in it");
+        auto e = ss::createEffect ("Filter"); FxAnim a; a.steppedForTests = true; a.setBounds (0, 0, 444, 250); int notes = 0; double level[8] {}; double loud = 0; a.notesPlayed = [&] { return notes; }; a.loudness = [&] { return (float) loud; }; a.tone = [&] (int i) { return (float) level[i]; }; e->params[0].value = 18000.0f; a.show (e.get(), juce::Colour (0xffb466e0));
+        auto side = [&] (float x0, float x1) { const auto im = a.createComponentSnapshot (a.getLocalBounds(), true, 1.0f); double q = 0; for (int x = (int) (444 * x0); x < (int) (444 * x1); ++x) for (int y = 150; y < 244; ++y) { const auto c = im.getPixelAt (x, y); q += c.getRed() + c.getGreen() + c.getBlue(); } return q / (x1 - x0); }; auto run = [&] (int from, int to, double v) { for (int i = 0; i < 8; ++i) level[i] = i >= from && i <= to ? v : 0.0; loud = v; for (int i = 0; i < 40; ++i) a.advance (1.0 / 60); };
+        run (0, 1, 0.7); const double lowL = side (0.06f, 0.28f), lowR = side (0.60f, 0.85f); run (5, 7, 0.4); const double highL = side (0.06f, 0.28f), highR = side (0.60f, 0.85f); check (lowL > 2.0 * lowR && highR > 2.0 * highL, "lows light the left, highs the right (" + juce::String (lowL / lowR, 1) + ", " + juce::String (highR / highL, 1) + ")");
+        double was = 0; bool up = true; for (int k = 0; k <= 5; ++k) { run (0, 7, std::pow (10.0, (-46 + 8.6 * k) / 20)); const double now = side (0.06f, 0.85f); if (k > 0 && now < was * 1.03) up = false; was = now; } check (up, "the louder, the brighter here too"); if (pictures.isNotEmpty()) savePng (a.createComponentSnapshot (a.getLocalBounds(), true, 2.0f), juce::File (pictures).getChildFile ("V15 Filter loud.png"));
     }
     std::cout << "V15 page: the Multiband's sound runs through" << std::endl;
     {

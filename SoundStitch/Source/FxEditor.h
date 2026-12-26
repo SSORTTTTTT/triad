@@ -21,6 +21,7 @@ public:
     static fxart::State stateFor (const Effect&);
     std::function<int()> notesPlayed;            // V12: how many notes have been played so far: the pictures with hits in them flash with every one
     std::function<float()> loudness;             // V13: how loud the plugin is right now (0..1): some of the Distortion's pictures follow it
+    std::function<float (int)> tone;             // V15: how loud each part of the range is (ss::Tones): the light under the Filter's line follows it
     fxart::Live& liveForTests() { return live; }
     double phaseForTests = -1.0;                 // (the tests: a still at this place in the loop)
     bool steppedForTests = false;                // (the tests: time passes only through advance())

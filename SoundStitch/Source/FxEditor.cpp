@@ -1,5 +1,6 @@
 #include "FxEditor.h"
 #include "Filters.h"
+#include "Tones.h"
 
 namespace ss::ui
 {
@@ -70,9 +71,19 @@ void FxAnim::advance (double dt)
             const double a = live.age[0]; live.level = juce::jlimit (0.0, 1.0, juce::jmax (loud > 0.003 || shownLoud > 0.02 ? shownLoud : 0.0, pretend ? (1.0 - std::exp (-a / 0.012)) * std::exp (-a / 0.55) : 0.0));
             if (type == "Compressor") for (live.pastAt += dt * 60.0; live.pastAt >= 1.0; live.pastAt -= 1.0) { if (live.past.size() < 130) live.past.assign (130, 0.0f); live.past.erase (live.past.begin()); live.past.push_back ((float) live.level); }
         }
+        if (type == "Filter" && ! live.resp.empty())   // V15 (733): what comes out, lows at the left, highs at the right. Nothing plays: now and then a soft note, as the line lets it through
+        {
+            live.tones.resize ((size_t) Tones::count, 0.0); double most = 0; const double a = live.age[0]; const bool still = quietFor > 1.2 && pretend; for (int i = 0; i < Tones::count; ++i)
+            {
+                const double u = std::log10 (Tones::hertz (i) / 20.0) / 3.0, q = i / 7.0; double to = tone ? Tones::height (i, tone (i)) : 0.0; if (still) to = juce::jmax (to, 0.50 * (1.0 - 0.35 * q) * juce::jlimit (0.0, 1.0, (double) live.resp[(size_t) (u * (double) (live.resp.size() - 1))]) * (1.0 - std::exp (-a / (0.045 - 0.035 * q))) * std::exp (-a / (0.52 - 0.36 * q)));
+                auto& v = live.tones[(size_t) i]; v += (to - v) * (1.0 - std::exp (-dt / (to > v ? 0.022 : 0.060))); most = juce::jmax (most, v);
+            }
+            live.rush += dt * 2.2 * most; const double shown = juce::jmax (juce::jlimit (0.0, 1.0, (juce::Decibels::gainToDecibels (loud, -100.0) + 40.0) / 37.0), still ? 0.45 * (1.0 - std::exp (-a / 0.010)) * std::exp (-a / 0.34) : 0.0);
+            for (live.pastAt += dt * 60.0; live.pastAt >= 1.0; live.pastAt -= 1.0) { if (live.past.size() < 80) live.past.assign (80, 0.0f); live.past.erase (live.past.begin()); live.past.push_back ((float) shown); }
+        }
         // V15: the louder, the brighter, every picture. Nothing plays: as bright as the notes it pretends
         quietFor = loud > 0.003 ? 0.0 : quietFor + dt; const bool resting = quietFor > 1.2; const double a = live.age[0], shown = resting && every > 0.0 && pretend ? 0.45 * (1.0 - std::exp (-a / 0.012)) * std::exp (-a / 0.5) : 0.0;
-        light.step (juce::jmax (loud, shown), dt, resting); live.light = type == "Filter" ? 1.0 : light.light (fxart::power (type, live.v));
+        light.step (juce::jmax (loud, shown), dt, resting); live.light = type == "Filter" && ! live.resp.empty() ? 1.0 : light.light (fxart::power (type, live.v));
         return;
     }
     phase += dt / fxart::loopSeconds (type);

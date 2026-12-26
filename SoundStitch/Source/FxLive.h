@@ -15,6 +15,7 @@ struct Live
     int way = 0; double level = 0.0, rush = 0.0; // the Distortion: how a hit moves it (distortionWay; 0: not at all), how loud the sound is now (0..1), what the hits have added to T
     double light = 1.0;                          // V15: how bright the whole picture is: the louder the sound, the brighter (1: as it was drawn, more: towards white)
     std::vector<float> past; double pastAt = 0;  // V15: how loud it was, sixty times a second, newest last (the Compressor's bars), and how far on the way to the next one
+    std::vector<double> tones;                   // V15: the filter: how loud the lows ... highs are (0..1, ss::Tones)
     std::vector<float> resp;                     // the filter: how much of each frequency comes through (1 = all of it), 20 Hz to 20 kHz
 };
 bool isLive (const Effect&);
