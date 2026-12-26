@@ -10,6 +10,9 @@ enum Icon { stitch = 0, blend, fx, instrument, advanced, swap, undo, redo, expor
 void drawIcon (juce::Graphics&, juce::Rectangle<float>, int icon, juce::Colour, double t);
 void drawLogo (juce::Graphics&, juce::Rectangle<float>);   // the temporary mark: two beams meeting in a point of light
 
+void drawBeams (juce::Graphics&, juce::Point<float> centre, float scale, double t, float alpha);   // V15: that mark, with light running through it
+void drawFigure (juce::Graphics&, juce::Rectangle<float>, float thick = 1.0f);   // Thomas's own logo
+
 // The preset bar: three fading chevrons each side (they breathe when hovered) and the dots under the name.
 void drawChevrons (juce::Graphics&, juce::Rectangle<float> bar, juce::Colour, float hoverLeft, float hoverRight, double tLeft, double tRight);
 // V13: an arrow (dir: -1 left, 1 right) or, undoing, the bowed one (-1 undo, 1 redo). tHover, tClick: seconds since the mouse came, since the click (< 0: none)

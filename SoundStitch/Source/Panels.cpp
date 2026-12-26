@@ -1731,7 +1731,7 @@ void SoundPanel::resizedNight()
     nameLabel.setVisible (loaded); light.colour = soundColours()[soundIndex()]; light.word = soundIndex() == 0 ? "Drop Sound A" : "Drop Sound B"; light.setBounds (getLocalBounds()); light.want (! loaded);
     // the icons, at their own size with room between them: polarity, zoom out, zoom in, the folder
     int ix = R - 130;
-    for (auto* c : std::initializer_list<juce::Component*> { &polarity, &zoomOut, &zoomIn, &loadButton }) { c->setBounds (juce::Rectangle<int> (36, 32).withCentre ({ ix, cy })); ix += 40; }
+    for (auto* c : std::initializer_list<juce::Component*> { &polarity, &zoomOut, &zoomIn, &loadButton }) { c->setBounds (juce::Rectangle<int> (36, c == &loadButton ? 44 : 32).withCentre ({ ix, c == &loadButton ? cy - 4 : cy })); ix += 40; }
     nameLabel.font = body (16.0f, true);
     nameLabel.colour = soundColours()[soundIndex()];
     nameLabel.fitJustification = juce::Justification::centredLeft;
@@ -3385,7 +3385,7 @@ InstrumentStrip::InstrumentStrip (Context& c) : ctx (c),
     voicePick->onPick = [this] (int m) { ctx.edit ([m] (Settings& s) { s.voiceMode = m; }); refresh(); };
     mpeButton->onClick = [this] { ctx.edit ([] (Settings& s) { s.mpe = ! s.mpe; }); refresh(); }; bendButton->onClick = [this] { ctx.edit ([] (Settings& s) { s.mpe = false; }); refresh(); };
     glideButton->onClick = [this] { const float now = ctx.proc.getSettings().glideMs, back = now > 0.0f ? 0.0f : glideWas; if (now > 0.0f) glideWas = now; ctx.edit ([back] (Settings& s) { s.glideMs = back; }); refresh(); };
-    after.shown = { "Cut", "Play out" }; after.setTooltip ("When a note is let go: CUT stops its reverb and echoes with it, PLAY OUT lets them ring on");
+    after.shown = { "Cut off", "Fade out" }; after.signs = { ChoiceSign::tailCut, ChoiceSign::tailRing }; after.setTooltip ("When a note is let go: CUT OFF stops its reverb and echoes with it, FADE OUT lets them ring on");
     after.onChange = [this] (int m) { ctx.edit ([m] (Settings& s) { s.playOut = m == 1; }); };
     pitch.shown = { "Auto tuning", "As loaded" }; pitch.signs = { ChoiceSign::fork, ChoiceSign::asLoaded }; pitch.setTooltip ("AUTO TUNING: both sounds are tuned to the key.  AS LOADED: nothing is retuned");
     pitch.onChange = [this] (int m) { ctx.edit ([m] (Settings& s) { s.keyAuto = m == 0; s.percussive = false; }); };
@@ -3465,16 +3465,17 @@ void InstrumentStrip::resized()
     const bool nt = night();
     for (auto* c : std::initializer_list<juce::Component*> { &ampA, &ampD, &ampS, &ampR, &glide, &bend, &mpeRange, &mpeSel, &slide }) c->setVisible (! nt);
     for (auto* c : std::initializer_list<juce::Component*> { &fA, &fD, &fS, &fR, &fGlide, &fBend, &fMpe, voicePick.get(), envDraw.get(), mpeButton.get(), bendButton.get(), glideButton.get(), &after, &pitch, &keyBox }) c->setVisible (nt);
-    voices.setVisible (! nt); glideMode.shown = nt ? juce::StringArray { "Always", "Legato" } : juce::StringArray(); glideMode.nightFont = 14.5f; glideMode.tight = nt ? 16.0f : 0.0f; after.nightFont = 14.5f; after.tight = 14.0f; pitch.nightFont = 18.0f; pitch.tight = 22.0f;
+    voices.setVisible (! nt); glideMode.shown = nt ? juce::StringArray { "Always", "Legato" } : juce::StringArray(); glideMode.nightFont = 14.5f; glideMode.tight = nt ? 16.0f : 0.0f; after.nightFont = 18.0f; after.tight = 20.0f; pitch.nightFont = 18.0f; pitch.tight = 22.0f;
     if (nt)
     {
         const int L = -getX(), y = 8, low = y + 39;            // (V15: every choice as large as Poly, Mono and Legato: a sign 36 wide, a word 18 high)
         auto wide = [] (const Segmented& q) { return (int) std::ceil (q.idealNightWidth()) + 2; };
         voicePick->setBounds (L + 32, y, (int) std::ceil (VoicePick::cell (2).getRight()) + 6, 62);
-        int x = L + 268; glideButton->setBounds (x, y, glideButton->ideal(), 62); x += glideButton->ideal() + 18; fGlide.textSize = 12.5f; fGlide.setBounds (x, y, 132, 36); glideMode.setBounds (x, low, wide (glideMode), 22);
-        envDraw->setBounds (L + 494, y, 196, 68); int k = 0; for (auto* f : { &fA, &fD, &fS, &fR }) { f->setBounds (L + 706 + (k % 2) * 86, y + 2 + (k / 2) * 34, 78, 30); ++k; }
-        const bool mpe = ctx.proc.getSettings().mpe; x = L + 896; mpeButton->setBounds (x, y, mpeButton->ideal(), 62); x += mpeButton->ideal() + 20; bendButton->setBounds (x, y, bendButton->ideal(), 62); x += bendButton->ideal() + 16; fBend.setVisible (! mpe); fMpe.setVisible (mpe); for (auto* f : { &fBend, &fMpe }) { f->textSize = 12.5f; f->setBounds (x, y, 98, 36); } after.setBounds (x, low, wide (after), 22);
-        pitch.setBounds (L + 1374 - wide (pitch), y, wide (pitch), 62); keyBox.setJustificationType (juce::Justification::centred); const auto fork = pitch.nightSegment (0); keyBox.setBounds (pitch.getX() + (int) fork.getCentreX() - 58, y + 62, 116, 26);
+        int x = L + 262; glideButton->setBounds (x, y, glideButton->ideal(), 62); x += glideButton->ideal() + 16; fGlide.textSize = 12.5f; fGlide.setBounds (x, y, 118, 36); glideMode.setBounds (x, low, wide (glideMode), 22);
+        envDraw->setBounds (L + 468, y, 158, 68); int k = 0; for (auto* f : { &fA, &fD, &fS, &fR }) { f->setBounds (L + 640 + (k % 2) * 80, y + 2 + (k / 2) * 34, 74, 30); ++k; }
+        after.setBounds (L + 822, y, wide (after), 62); const bool mpe = ctx.proc.getSettings().mpe; x = L + 988; mpeButton->setBounds (x, y, mpeButton->ideal(), 62); bendButton->setBounds (x + mpeButton->ideal() + 22, y, bendButton->ideal(), 62);
+        fBend.setVisible (! mpe); fMpe.setVisible (mpe); for (auto* f : { &fBend, &fMpe }) { f->textSize = 12.5f; f->setBounds (x, y + 64, bendButton->getRight() - x, 36); }   // (the one slider belongs to both)
+        pitch.setBounds (L + 1374 - wide (pitch), y, wide (pitch), 62); keyBox.setJustificationType (juce::Justification::centred); const auto fork = pitch.nightSegment (0); keyBox.setBounds (pitch.getX() + (int) fork.getCentreX() - 58, y + 66, 116, 26);
         return;
     }
     const int cy = getHeight() / 2 + 8;

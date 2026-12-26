@@ -109,46 +109,65 @@ namespace ss::ui
 namespace
 {
 using namespace sign;
-void voiceSign (const Pen& p, int i)   // 851 (a light runs through all three), Mono one line with the same light, Legato runs by like notes (860) with that light in it: 1017
+void voiceSign (const Pen& p, int i)   // 851 (a light runs through all three), Mono one line with the same light, Legato runs by like notes (860), slowly, with two lights in it: 1018
 {
     const d al[] { 1, .75, .5 }, lp = p.t < 0 ? 0 : fr (p.t / 1.3); auto L = [] (d x) { return x < -2 ? 7.0 : x > 4 ? -7.0 : 7 - 14 * sm ((x + 2) / 6); };
     if (i < 2) { const int n = i == 0 ? 3 : 1; for (int k = 0; k < n; ++k) { const d y = i == 0 ? -8 + 8 * k : 0; if (p.t < 0) { p.bar (-20, y - 2.3, 40, 4.6, al[k]); continue; } p.bar (-20, y - 2.3, 40, 4.6, .34); juce::ColourGradient z (p.col (0), p.at (-20, 0), p.col (0), p.at (20, 0), false); for (int q = 0; q <= 24; ++q) z.addColour (q / 24.0, p.col (gau (q / 24.0 - lp * 1.6 + .2 + .12 * k, .20))); p.g.setGradientFill (z); const P a = p.at (-20, y - 2.3); p.g.fillRoundedRectangle (a.x, a.y, (float) (40 * p.s), (float) (4.6 * p.s), (float) (2.3 * p.s)); } return; }
-    if (p.t < 0) { p.fn (-18, 18, L, 4.4, .95); return; } juce::Graphics::ScopedSaveState keep (p.g); p.g.reduceClipRegion (R (p.at (-20.5, -13), p.at (20.5, 13)).toNearestInt()); const d sh = p.t / 1.8 * 40; auto f = [=] (d x) { const d v = fr ((x + sh + 22) / 40) * 40 - 20; return v < -2 ? 7.0 : v < 4 ? 7 - 14 * sm ((v + 2) / 6) : v < 14 ? -7.0 : -7 + 14 * sm ((v - 14) / 6); }; p.fn (-21, 21, f, 4.4, .34); p.lit (-21, 21, f, 4.4, 1, lp * 1.6 - .2, .20);
+    if (p.t < 0) { p.fn (-18, 18, L, 4.4, .95); return; } juce::Graphics::ScopedSaveState keep (p.g); p.g.reduceClipRegion (R (p.at (-20.5, -13), p.at (20.5, 13)).toNearestInt()); const d sh = p.t / 2.6 * 40; auto f = [=] (d x) { const d v = fr ((x + sh + 22) / 40) * 40 - 20; return v < -2 ? 7.0 : v < 4 ? 7 - 14 * sm ((v + 2) / 6) : v < 14 ? -7.0 : -7 + 14 * sm ((v - 14) / 6); }; p.fn (-21, 21, f, 4.4, .50); p.lit (-21, 21, f, 4.4, 1, lp * 1.6 - .2, .20); p.lit (-21, 21, f, 4.4, 1, fr (lp + .5) * 1.6 - .2, .12);
 }
 void forkSign (const Pen& p)   // 811
 {
     const d sh = p.t < 0 ? 0 : 1.5 * std::exp (-p.t / 1.1) * std::sin (TAU * 9 * p.t); juce::Path q; q.startNewSubPath (p.at (-5.5 - sh, -12)); q.lineTo (p.at (-5.5, -1)); q.quadraticTo (p.at (-5.5, 4), p.at (0, 4)); q.quadraticTo (p.at (5.5, 4), p.at (5.5, -1)); q.lineTo (p.at (5.5 + sh, -12)); p.stroke (q, 3.2, .95); p.line ({ { 0, 4 }, { 0, 12 } }, 3.2, .95);
     for (int s = -1; s <= 1; s += 2) for (int k = 0; k < 2; ++k) { const d v = p.t < 0 ? (k ? .22 : .42) : std::exp (-p.t / 1.6) * (.35 + .65 * (.5 + .5 * std::sin (TAU * (1.6 * p.t - .22 * k)))) + (1 - std::exp (-p.t / 1.6)) * (k ? .22 : .42), m = s < 0 ? PI : 0; p.ring (s * 6, -7, 6.5 + 4.5 * k, 2, v, m - .75, m + .75); }
 }
-void loadedSign (const Pen& p)   // (to be picked: 981 to 990)
+void loadedSign (const Pen& p)   // 987: it lands and bounces
 {
-    const d q = p.t < 0 ? 9 : fr (p.t / 1.9) * 1.9, in = p.t < 0 ? 1 : sm (cl (q / .55)) * (1 - sm (cl ((q - 1.7) / .2))), drop = p.t < 0 ? 1 : cl (q / .45); auto own = [] (d x) { const d u = cl ((x + 20) / 40); return std::exp (-1.7 * u) * std::sin (TAU * 2.35 * std::pow (u, .88)); };
-    p.line ({ { -19, 3 }, { -19, 11 }, { 19, 11 }, { 19, 3 } }, 2.4, .85); p.look (-14.5, 14.5, mix (-14, 1.4, drop * drop), [&] (d x) { return 10.6 * own (x * 1.38); }, cl (.3 + in), 1.9);
+    const d q = p.t < 0 ? 9 : fr (p.t / 1.9) * 1.9, y = p.t < 0 ? 2 : q < .38 ? mix (-16, 2, (q / .38) * (q / .38)) : 2 - 7 * std::abs (std::sin (PI * (q - .38) / .34)) * std::exp (-(q - .38) / .28); auto own = [] (d x) { const d u = cl ((x + 20) / 40); return std::exp (-1.7 * u) * std::sin (TAU * 2.35 * std::pow (u, .88)); };
+    p.line ({ { -18, 11.5f }, { 18, 11.5f } }, 2.4, .8); p.look (-17, 17, y, [&] (d x) { return 11.5 * own (x * 1.17); }, 1, 1.9);
 }
-void levelSign (const Pen& p, int i)   // (to be picked: 961 to 970)
+void levelSign (const Pen& p, int i)   // 966: one large wave, the ceiling comes down on it, or it grows up to it. Export as is: 961, an arrow out of the box
 {
-    const d a = p.act (.02, .60); auto both = [&] (d y, d w, d al) { p.line ({ pt (-20, -y), pt (20, -y) }, w, al); p.line ({ pt (-20, y), pt (20, y) }, w, al); }; auto wav = [] (d x, d c, d f0) { const d u = (x + 20) / 40; return (1 - .35 * u) * std::sin (TAU * (c * u + f0)); };
-    if (i == 0) { const d r = mix (15, 8.2, a), A = mix (11, 15, a); both (r, 2, .75); p.look (-20, 20, 0, [&] (d x) { return r * .96 * std::tanh (A * wav (x, 2.4, 0) / r * 1.15); }); }
-    else if (i == 1) { both (11, 1.6, .5 + .4 * p.bell (.55, .15)); const d A = mix (2.8, 11.6, a); p.look (-20, 20, 0, [&] (d x) { return A * wav (x, 3.4, .02); }); }
+    const d a = p.act (.02, .60); auto both = [&] (d y, d w, d al) { p.line ({ pt (-20, -y), pt (20, -y) }, w, al); p.line ({ pt (-20, y), pt (20, y) }, w, al); };
+    if (i == 0) { const d r = mix (14, 8.4, a); both (r, 2, .75); p.look (-20, 20, 0, [&] (d x) { return r * .95 * std::tanh (15 * std::sin (TAU * (x + 20) / 40) / r * 1.2); }, 1, 1.9); }
+    else if (i == 1) { both (11.5, 1.6, .5 + .4 * p.bell (.55, .15)); const d A = mix (2.4, 11.4, a); p.look (-20, 20, 0, [&] (d x) { return A * std::sin (TAU * (x + 20) / 40); }, 1, 1.9); }
     else { const d out = p.t < 0 ? 0 : 3.2 * std::abs (std::sin (PI * p.t / .9)) * std::exp (-p.t / 2.4); juce::Path q; q.startNewSubPath (p.at (3, -10)); q.lineTo (p.at (-14, -10)); q.lineTo (p.at (-14, 10)); q.lineTo (p.at (3, 10)); p.stroke (q, 2.4, .95); p.line ({ pt (-5 + out, 0), pt (15 + out, 0) }, 2.6); p.tip (17 + out, 0, 0, 7, 2.6); }
 }
-void glideSign (const Pen& p)   // (to be picked: 821, 829, 991 to 1000)
+void glideSign (const Pen& p)   // 1031: two lines slide
 {
-    const d u = p.t < 0 ? 1 : sm (cl (fr (p.t / 1.35) * 1.35 / .85)); auto S = [] (d x) { return x < -7 ? 8.0 : x > 7 ? -8.0 : 8 - 16 * sm ((x + 7) / 14); }; p.bar (-20, 6.5, 13, 3.2, .5); p.bar (7, -9.5, 13, 3.2, .5); p.fn (-9, 9, [&] (d x) { return S (x * .8); }, 2.2, .5); const d x = mix (-15, 15, u); p.dot (x, S (x), 4.2);
+    const d T = p.t < 0 ? 0 : p.t, in = p.t < 0 ? 0 : mn (1, T * 5); for (int i = 0; i < 2; ++i) { const d o = 5.0 * i - 2.5, sway = 3.4 * std::sin (TAU * (T / 1.3 - .14 * i)) * in; p.fn (-19, 19, [=] (d x) { const d v = (x - sway) * .85; return (v < -7 ? 8.0 : v > 7 ? -8.0 : 8 - 16 * sm ((v + 7) / 14)) * .86 + o; }, 3.0, i ? .60 : .95); }
 }
-void bendSign (const Pen& p, bool each)   // MPE (to be picked: 1011 to 1016); Pitch bend: 831
+void bendSign (const Pen& p, bool each)   // MPE: 1011, thin lines that come together and cross; Pitch bend: 831
 {
     if (! each) { const d one = p.t < 0 ? .8 : std::sin (TAU * p.t / 1.7 + .9); p.fn (-19, 19, [=] (d x) { return 6 - 13 * one * std::exp (-std::pow ((x - 3) / 9, 2.0)); }, 3.2, .95); return; }
     const d go = p.t < 0 ? 1 : sm (cl (p.t / .5)); for (int n = 0; n < 5; ++n) { const d own = p.t < 0 ? std::sin (n * 2.4 + .8) : std::sin (TAU * (p.t / (1.5 + .23 * n) + .17 * n) + .8), y0 = -10 + 5 * n, y1 = (n % 2 ? 1 : -1) * (10 - 4.4 * n) * .9 + 1.6 * own; p.fn (-20, 20, [=] (d x) { const d u = (x + 20) / 40; return mix (y0, mix (y0, y1, go), sm (cl ((u - .22) / .62))); }, 1.35, .95 - .06 * n); }
 }
-void ringSign (const Pen& p, int i)   // 844: what comes out, as bars (still in the running: 1001 to 1010)
+void ringSign (const Pen& p, int i)   // 1009: what comes out, as rounded bars from the middle; A x |B|: what would go down is turned up, its shadow stays below
 {
-    const d T = p.t < 0 ? .12 : .12 + p.t / 2.4; for (int k = 0; k < 9; ++k) { const d u = (k + .5) / 9, b = std::sin (TAU * (u - T)), e = i == 0 ? b : i == 1 ? .56 + .44 * b : std::abs (b), h = 21 * mx (.10, std::abs (e)); if (i == 0) p.bar (-19 + 4.4 * k, b > 0 ? -h * .55 : 0, 2.9, h * .55, .95); else p.bar (-19 + 4.4 * k, i == 2 ? 10.5 - h : -h / 2, 2.9, h, .95); }
+    const d T = p.t < 0 ? .12 : .12 + p.t / 2.4; for (int k = 0; k < 8; ++k)
+    {
+        const d u = (k + .5) / 8, b = std::sin (TAU * (u - T)), e = i == 0 ? b : i == 1 ? .56 + .44 * b : std::abs (b), h = mx (.10, std::abs (e)), x = -20 + 40 * u;
+        if (i == 0) p.bar (x - 1.6, e > 0 ? -11 * h : -1.6, 3.2, 11 * h + 1.6, .95, 1.6); else if (i == 1) p.bar (x - 1.6, -10.5 * h, 3.2, 21 * h, .95, 1.6); else { p.bar (x - 1.6, -11 * h, 3.2, 11 * h + 1.6, .95, 1.6); p.bar (x - 1.6, 2.6, 3.2, 7 * h, .26, 1.6); }
+    }
+    if (i != 1) p.line ({ pt (-21, 0), pt (21, 0) }, 1.2, .4);
 }
+void tailSign (const Pen& p, int i)   // 1063: a note is let go, its echoes stop at a cliff (Cut off) or run down a slope (Fade out)
+{
+    const bool on = p.t >= 0; const d q = on ? fr (p.t / 1.9) * 1.9 : 9, run = on ? mix (-20, 20, cl (q / .95)) : 20, gone = on ? 1 - sm (cl ((q - 1.55) / .3)) : 1, cut = 2; auto up = [] (d x) { return x < -14 ? 20 * sm ((x + 20) / 6) : 20.0; };
+    if (i == 1) { if (run > -19.4) p.look (-20, run, 10, [&] (d x) { return x < -14 ? up (x) : 20 * std::exp (-(x + 14) / 11.5); }, gone); return; }
+    if (run > -19.4) p.look (-20, mn (run, cut), 10, [&] (d x) { return up (x) - (x > -14 ? .22 * (x + 14) : 0); }, gone); if (run > cut) p.line ({ pt (cut, -6.5), pt (cut, 10) }, 1.8, gone); p.line ({ pt (cut, 10), pt (20, 10) }, 1.6, .45);
+}
+}
+void drawFolderSign (juce::Graphics& g, juce::Point<float> centre, float scale, juce::Colour ink, double t)
+{
+    const Pen p { g, centre, scale, ink, ink, t }; const bool on = t >= 0; const d O = on ? sm (cl (t / .30)) : 0, up = on ? std::abs (std::sin (PI * fr (t / .8))) : 0;
+    if (O > .02) { const d al = .85 * cl ((.35 + .65 * (1 - up)) * O); g.setGradientFill (juce::ColourGradient (p.col (al), p.at (0, 5), p.col (0), p.at (0, -24), false)); juce::Path b; b.startNewSubPath (p.at (-12, 6)); b.lineTo (p.at (-12 - 6 * O, -24)); b.lineTo (p.at (12 + 6 * O, -24)); b.lineTo (p.at (12, 6)); b.closeSubPath(); g.fillPath (b); }
+    auto arrow = [&] (d y, d size) { p.line ({ pt (0, y - 10 * size), pt (0, y) }, 2.2); p.line ({ pt (-4.2 * size, y - 4.2 * size), pt (0, y), pt (4.2 * size, y - 4.2 * size) }, 2.2); };
+    if (on) arrow (3 - 9 * up, 1); juce::Path back; back.startNewSubPath (p.at (13, 9)); back.lineTo (p.at (-13, 9)); back.quadraticTo (p.at (-15, 9), p.at (-15, 7)); back.lineTo (p.at (-15, -9)); back.quadraticTo (p.at (-15, -11), p.at (-13, -11)); back.lineTo (p.at (-5, -11)); back.lineTo (p.at (-2, -7.5)); back.lineTo (p.at (13, -7.5)); back.quadraticTo (p.at (15, -7.5), p.at (15, -5.5)); back.lineTo (p.at (15, 7)); back.quadraticTo (p.at (15, 9), p.at (13, 9)); p.stroke (back, 2, 1);
+    if (O > .02) { const d a = O * 5.5; juce::Path f; f.startNewSubPath (p.at (-15, 8.6)); f.lineTo (p.at (-12 + a * .6, -2.6 + a * .7)); f.lineTo (p.at (18.5 + a * .5, -2.6 + a * .7)); f.lineTo (p.at (15, 8.6)); f.closeSubPath(); g.setColour (page()); g.fillPath (f); p.stroke (f, 2, 1); } else arrow (4.4, .82);
 }
 void drawChoiceSign (juce::Graphics& g, ChoiceSign w, juce::Point<float> centre, float scale, juce::Colour ink, juce::Colour warm, double t)
 {
-    const Pen p { g, centre, scale, ink, warm, t }; const int k = (int) w; if (k <= 2) voiceSign (p, k); else if (w == ChoiceSign::fork) forkSign (p); else if (w == ChoiceSign::asLoaded) loadedSign (p); else if (k <= (int) ChoiceSign::asIs) levelSign (p, k - (int) ChoiceSign::softClip); else if (w == ChoiceSign::glide) glideSign (p); else if (w == ChoiceSign::mpe || w == ChoiceSign::bend) bendSign (p, w == ChoiceSign::mpe); else ringSign (p, k - (int) ChoiceSign::ring);
+    const Pen p { g, centre, scale, ink, warm, t }; const int k = (int) w; if (k <= 2) voiceSign (p, k); else if (w == ChoiceSign::fork) forkSign (p); else if (w == ChoiceSign::asLoaded) loadedSign (p); else if (k <= (int) ChoiceSign::asIs) levelSign (p, k - (int) ChoiceSign::softClip); else if (w == ChoiceSign::glide) glideSign (p); else if (w == ChoiceSign::mpe || w == ChoiceSign::bend) bendSign (p, w == ChoiceSign::mpe); else if (k >= (int) ChoiceSign::tailCut) tailSign (p, k - (int) ChoiceSign::tailCut); else ringSign (p, k - (int) ChoiceSign::ring);
 }
 void drawSignWord (juce::Graphics& g, ChoiceSign w, juce::Rectangle<float> cell, const juce::String& word, float size, juce::Colour rest, juce::Colour lit, int side, const WordLight& l)
 {
