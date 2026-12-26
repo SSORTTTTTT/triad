@@ -1148,10 +1148,10 @@ void LfoPage::resized()
         routeHolder.setSize (panel.getWidth() - (scrolls ? 7 : 0), juce::jmax (y - cardGap, 1));
         removeLfoButton.setButtonText ("Remove LFO");
         removeLfoButton.setBounds (w - 90, routingTop - 1, 90, 22);
-        // On the bar: the spectrum's signs in an area of their own, always at the same place (Thomas, 27 December, by his screenshots); the slope, for an LFO on the band's edges, after them.
-        const int by = shapes.getBottom() - ShapePanel::browserToolbarHeight + 8; const auto at = [&] (juce::Component& c, int middle, int w) { c.setBounds (shapes.getX() + middle - w / 2, by, w, triad::signs::barHeight); };
-        at (spectrumButton, 405, triad::signs::signWidth (spectrumButton)); at (fullSpectrumButton, 470, triad::signs::signWidth (fullSpectrumButton));
-        if (slopeButton.isVisible()) slopeButton.setBounds (juce::Rectangle<int> (juce::roundToInt (juce::GlyphArrangement::getStringWidth (stitch::body (13.0f, true), slopeButton.getButtonText())) + 6, 30).withCentre ({ shapes.getX() + 558, by + 8 }));
+        // On the bar (Thomas's drawing, 27 December): the spectrum's two signs exactly in its middle, always there; the slope, for an LFO on the band's edges, between them and Save.
+        const int by = shapes.getBottom() - ShapePanel::browserToolbarHeight + 8, one = triad::signs::signWidth (spectrumButton), full = triad::signs::signWidth (fullSpectrumButton), between = 12, start = shapes.getX() + (shapes.getWidth() - one - between - full) / 2;
+        spectrumButton.setBounds (start, by, one, triad::signs::barHeight); fullSpectrumButton.setBounds (start + one + between, by, full, triad::signs::barHeight);
+        if (slopeButton.isVisible()) { const int w = juce::roundToInt (juce::GlyphArrangement::getStringWidth (stitch::body (13.0f, true), slopeButton.getButtonText())) + 6, save = shapes.getX() + shapes.getSaveButton().getRight(); slopeButton.setBounds (juce::Rectangle<int> (juce::jmin (w, start - save - 4), 30).withCentre ({ (save + start) / 2, by + 8 })); }
         for (auto* b : { &spectrumButton, &fullSpectrumButton }) { triad::signs::setSignBand (*b, TriadProcessor::isExtraChain (band) ? -1 : band); b->setColour (juce::TextButton::buttonOnColourId, bandChooser.colour); }
         drawer.toFront (false); drawer.getButton().toFront (false);
         routingDrawer.toFront (false);
