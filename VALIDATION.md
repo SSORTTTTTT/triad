@@ -1,5 +1,19 @@
 # Validation — Triad
 
+## Triad v25 (0.25.0), Triad Time and Triad Split on macOS — 2026-12-26
+
+Commit `3d73ac7`, run 51877965305 (macos-15 runner, Apple Silicon). New in 0.25.0: see ROADMAP.md.
+
+| Check | Result |
+| --- | --- |
+| Installers `Triad-v25-0.25.0`, `Triad-Time-0.25.0`, `Triad-Split-0.25.0` (`-macOS-AppleSilicon.pkg`) | All three built and installed; AU VALIDATION SUCCEEDED for all three; pluginval SUCCESS for all six; integration tests passed |
+| The picks of 26 December (Tests/PickTests.h) | 584 things to click in the three plug-ins and the effects' windows, each with a hint of at most 34 letters; no TooltipWindow anywhere; 25 knobs and sliders, a split's frequency and slope, the length and the grid typed into; the preset menu's folders; all 16 Distortion pictures move with a hit |
+| Drawing (Tests/LookTests.h) | On the Mac: the grid with the spectrum 7.3 ms, the whole waveform 16.4 ms (twice a second, else only the part at the playhead), the bands' picture 5.1 ms |
+| Stress | Random edits while audio plays, and real plug-ins: both PASS, no crashes, no NaN/Inf output, all checks held |
+
+Earlier run: 51815683105 on `e782ae2` passed clean too (before the picks of 26 December; not delivered).
+Not checked here: a real DAW on a real Mac and screen.
+
 ## Triad v24 (0.24.0), Triad Time and Triad Split on macOS — 2026-12-25
 
 Commit `19fcb5a`, run 51742792920 (macos-15 runner, Apple Silicon). New in 0.24.0: Sound Stitch's 16 effects built in.

@@ -9,7 +9,52 @@ Delivery (Thomas, 2026-12-26): "every time that there's a new version of an inst
 move all the oldest ones." The newest installers in his Documents/Triad-Mac-Build, all older ones moved (never deleted) into its
 PAST VERSIONS, for every version.
 
-## Current testing version — 0.24.0 ("Triad v24", delivered 2026-12-25): Sound Stitch's effects built in
+## Current testing version — 0.25.0 ("Triad v25", delivered 2026-12-26)
+
+0.25.0 (2026-12-26), from Thomas's three screen recordings of v24 and his drawings on the pictures.
+- **Triad**: an LFO turns the knob it moves (slot mix, band mix) and moves the volume fader, numbers too; no dots beside
+  knobs that stand still. In the hand a knob shows what is being set.
+- **Triad Time's arrows** (and the LFO page's) slide the wave: a line that wraps round the end is one line again, so no
+  points are left behind; no dots at the grid's edges where there is no corner.
+- **Cut, copy, paste** (Cmd X, C, V) of the points selected, or the whole wave; pasted where the mouse is.
+- **The sound behind the grid** drawn as the BANDS picture (bright outline, light fading inwards; three times the detail),
+  in Triad Time and on the LFO page.
+- **Gear > Colours and clarity**: how sharp the grid is, how bright the sound, the TIME and VOLUME lines' colours.
+- **Triad Time's grid 73% larger** (window 1300 x 687; taller than ShaperBox's proportions, as Thomas drew it). The folder,
+  Favorites, the search, the tools and the pages on one line; the presets a tenth taller; Time, Volume, Smooth, Attack and
+  Release in a drawer behind an icon of the two colours (one drawer open at a time).
+- **BANDS**: the picture 28% taller with the frequencies inside it; the range beside the band's name (two lines in narrow
+  bands); the volume and mix row smaller. The lane of the moving dividers is there only while an LFO moves one.
+- **LFO page**: the grid a third taller, the small picture of the bands as tall as the words beside it.
+- **The sound's line** (SoundPicture.h, one copy for every picture): 520 points, a curve between the steps, taller peaks.
+- **Generate**: the dice (MovingIcons: Thomas's number 30 of the last thirty: black metal, white lines, dark dots; under the mouse
+  and while it rolls its lines and dots light up pink) rolls to a new number with every new shape, between a check and an X that
+  move; the three faders; the few words under them. Drawn a pixel at a time, about 1 ms a picture.
+- **The LFO page's side menu** (Trigger and routing): a wave into three knobs, which become sliders while it is open; a click on the
+  icon opens it, the next closes it. Icons say what they do after a third of a second under the mouse; every hover text stands
+  over or under its control, never on it (TriadLook::getTooltipBounds).
+- **Softer on lights** (triad::ui::drawOnLight): effect slots, LFO cards, routes. Number 2 of twenty, "Warm centre".
+- **Up to 120 pictures a second** everywhere (the screen's rate); the waveform is drawn again only where the playhead passes.
+- **Every new LFO starts with**: length and grid from Triad's gear (1 bar, 1/16 to start with); songs keep their own.
+- From Sound Stitch: the Convolve pictures right on the Mac (FxSpaces.cpp), a lighter Reverb Space (FxLive.cpp).
+- **When you add a new one, it opens with**: length and grid from the gear; 2 bars and 1/16 to start with. The grid is now
+  kept with the song (songs from before open at 1/64 as they did).
+- **Thomas's picks of 26 December** (SoundStitch/STYLE.md; merged from the branch `sound-stitch`, Signs.cpp, Hints.cpp and PresetBox.cpp
+  compiled as they are):
+  - Undo and redo: 350, everywhere (StitchBridge `makeUndo`, `drawSign`). Previous and next: the words Prev and Next (372;
+    `StepWord`), in the preset bar and at the presets' pages.
+  - The preset menu: 300. Every folder inside Music/Triad/Presets is a folder in it, then "Mine" (the presets saved with the
+    save button); the icons are the built-in effects in each preset. Triad brings no presets of its own yet.
+  - Hints: 304, two to five words over everything that can be clicked, in Triad, Triad Time, Triad Split and the effects' windows; no
+    TooltipWindow is left. They lie on the black of what is under them (`setSurface`), under a knob and never on its value, and move
+    a few pixels to where they cover no other word.
+  - A right-click types a value in the same letters: every knob and fader, a split's frequency and slope, the length and the
+    grid (also on the arrows beside them), the pattern.
+  - The Distortion's pictures move with the sound, each type its own way (StitchFx tells the picture how loud it is).
+- Tests: Tests/PickTests.h (584 things to click, each with its hint; every knob typed into),
+  Tests/KnobTests.h (also: an export is what was heard, the bands in line), Tests/EditTests.h, Tests/LookTests.h.
+
+## 0.24.0 ("Triad v24", delivered 2026-12-25): Sound Stitch's effects built in
 
 0.24.0 (2026-12-25), Thomas: "make all the fx plugins in sound stitch available in bands/triad v24", without the multiband
 compressor; v23 stays without them ("make two installers v23 and v24"). Everything in 0.23.0, plus 16 effects under
