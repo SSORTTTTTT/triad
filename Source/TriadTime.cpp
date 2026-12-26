@@ -755,6 +755,9 @@ public:
         {
             tab->setClickingTogglesState (false);
             tab->onGrow = [this] { layoutNames(); };
+            // Their icons (526), in their lines' colours, whatever those are changed to.
+            tab->signSize = { 28.4f, 20.0f }; tab->signPeriod = triad::moving::ringsPeriod;
+            tab->sign = [volume = tab == &volumeTab] (juce::Graphics& g, juce::Rectangle<float> r, double t, juce::Colour c, float lit, float alpha) { triad::moving::drawRings (g, r, t, c, volume, lit, alpha); };
             addAndMakeVisible (*tab);
         }
         stitch::setHint (timeTab, "How far back it plays", "drag: which comes first");
@@ -816,7 +819,7 @@ public:
         addAndMakeVisible (mixDrawer.getButton());
         mixDrawer.onOpen = [this] { drawer.setOpen (false); };
         drawer.onOpen = [this] { mixDrawer.setOpen (false); };
-        shapes.setOneRow (true, 110);
+        shapes.setOneRow (true, 140);
         gearButton.onClick = [this] { settingsPanel.open(); };
         addAndMakeVisible (gearButton);
         addAndMakeVisible (mark);
@@ -974,7 +977,7 @@ private:
         const bool words = triad::stitch::enabled();   // Sound Stitch's look: the tabs are words
         mark.setBounds (header.removeFromLeft (words ? 284 : 290).withTrimmedRight (1).translated (-13, 0));   // Triad Time by Thomas Ross
         auto tabs = header.withSizeKeepingCentre (header.getWidth(), 36);
-        namesArea = tabs.removeFromLeft (174).withTrimmedRight (12); layoutNames();
+        namesArea = tabs.removeFromLeft (250).withTrimmedRight (12); layoutNames();
         patternButton.setBounds (tabs.removeFromLeft (124).reduced (0, 3));
         tabs.removeFromLeft (4);
         patternHeart.setBounds (tabs.removeFromLeft (30).reduced (0, 3));
@@ -987,7 +990,7 @@ private:
         // The two drawers' icons end the line; open, they slide in over the presets' right end and the line.
         auto end = shapes.getToolbarEnd().translated (shapes.getX(), shapes.getY()).withTrimmedRight (6);
         drawer.getButton().setBounds (end.removeFromRight (48).withSizeKeepingCentre (48, 40));
-        mixDrawer.getButton().setBounds (end.removeFromRight (56).withSizeKeepingCentre (56, 34));
+        mixDrawer.getButton().setBounds (end.removeFromRight (86).withSizeKeepingCentre (86, 34));
         const auto open = [&presets] (int height) { return juce::Rectangle<int> (presets.getRight() - 300, presets.getBottom() - height - 12, 300, height + 12); };
         drawer.setOpenArea (open (GeneratorPanel::preferredHeight));
         mixDrawer.setOpenArea (open (MixPanel::preferredHeight));

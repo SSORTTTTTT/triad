@@ -4,7 +4,7 @@
 #include <vector>
 
 // Thomas's picks of 25 Dec 2026 (dice 30 of the last thirty, "Black, the lines light too"; check 9 "Echoes up"; X 4 "Turns,
-// solid"; Time and Volume "Two lenses", since 0.26.0 two sails (247); the LFO page's side menu 3 "Knobs become sliders"); the others he chose from are in
+// solid"; Time and Volume "Two lenses", since 0.26.0 six rings each (526); the LFO page's side menu 3 "Knobs become sliders"); the others he chose from are in
 // Tests/IconSheets.h and in this file's history.
 namespace triad::moving
 {
@@ -297,30 +297,36 @@ void drawCross (juce::Graphics& g, R area, double seconds, juce::Colour colour, 
     }
 }
 
-// ---- Time and Volume (247) -----------------------------------------------------------------------------------------------------
-// Two sails that cross: Time's rises to the right, Volume's to the left, each in its line's colour; where they cross both lights add up. They rise and sink in turn.
-void drawSails (juce::Graphics& g, R area, double seconds, juce::Colour time, juce::Colour volume, float lit)
+// ---- Time and Volume (526) -----------------------------------------------------------------------------------------------------
+void drawRings (juce::Graphics& g, R area, double seconds, juce::Colour colour, bool volume, float lit, float alpha)
 {
-    const float scale = juce::jlimit (1.0f, 3.0f, g.getInternalContext().getPhysicalPixelScaleFactor()), size = juce::jmin (area.getHeight() / 24.0f, area.getWidth() / 38.0f), wide = 36.0f * size, high = 21.0f * size; const auto c = area.getCentre();
-    const R box (c.x - wide * 0.5f, c.y - high * 0.5f, wide, high); const int w = (int) std::ceil (wide * scale), h = (int) std::ceil (high * scale); if (w < 4 || h < 4 || w * h > 1000000) return;
-    const float turn = (float) (juce::jmax (0.0, seconds) / sailsPeriod) * tau + pi * 0.25f; const float tall[] { (0.86f + 0.14f * std::sin (turn)) * (float) h, (0.86f - 0.14f * std::sin (turn)) * (float) h };
-    const juce::Colour ink[] { time.brighter (0.12f * lit), volume.brighter (0.12f * lit) }; juce::Image im (juce::Image::ARGB, w, h, true);
+    // The corner at Time's right (Volume's left) end; between two rings a gap of the same width all along, through which one sees what is behind.
+    constexpr int count = 6, steps = 40;
+    const float high = juce::jmin (area.getHeight(), area.getWidth() / ringsWide), side = volume ? 1.0f : -1.0f, pitch = high / ((float) count + 0.5f), gap = pitch * 0.26f;
+    const P corner (area.getCentreX() - side * high * ringsWide * 0.5f, area.getCentreY() + high * 0.5f);
+    const auto ink = colour.brighter (0.10f * lit), white = juce::Colours::white.withAlpha (0.95f);
+    const float along = 0.24f + (float) (juce::jmax (0.0, seconds) / ringsPeriod);   // at rest the light stands in the middle
+    const auto arc = [&] (juce::Path& p, float r, float out, bool back)
     {
-        const juce::Image::BitmapData data (im, juce::Image::BitmapData::writeOnly);
-        for (int x = 0; x < w; ++x) for (int y = 0; y < h; ++y)
+        for (int k = 0; k <= steps; ++k)
         {
-            float r = 0, gr = 0, b = 0, a = 0;
-            for (int i = 0; i < 2; ++i)
-            {
-                const float u = ((float) x + 0.5f) / (float) w, up = i == 0 ? u : 1.0f - u, slope = tall[i] / (float) w, away = ((float) y + 0.5f - ((float) h - tall[i] * up)) / std::sqrt (1.0f + slope * slope);
-                const float light = juce::jlimit (0.0f, 1.0f, away + 0.5f) * (0.05f + 0.90f * up); if (light <= 0.0f) continue;
-                r += ink[i].getFloatRed() * light; gr += ink[i].getFloatGreen() * light; b += ink[i].getFloatBlue() * light; a = juce::jmax (a, light);
-            }
-            r = juce::jmin (1.0f, r); gr = juce::jmin (1.0f, gr); b = juce::jmin (1.0f, b); a = juce::jmin (1.0f, juce::jmax (a, r, juce::jmax (gr, b))); if (a <= 0.0f) continue;
-            data.setPixelColour (x, y, juce::Colour::fromFloatRGBA (juce::jmin (1.0f, r / a), juce::jmin (1.0f, gr / a), juce::jmin (1.0f, b / a), a));
+            const float a = pi * 0.5f * (float) (back ? steps - k : k) / (float) steps, x = std::sin (a), y = std::cos (a), nx = x, ny = y * ringsWide, n = std::sqrt (nx * nx + ny * ny);   // (from the top down; the way out of an ellipse)
+            const P q (corner.x + side * (r * ringsWide * x + out * nx / n), corner.y - (r * y + out * ny / n));
+            if (k == 0 && ! back) p.startNewSubPath (q); else p.lineTo (q);
         }
+    };
+    for (int i = 0; i < count; ++i)
+    {
+        const float r = pitch * ((float) i + 1.5f), late = 0.48f * (float) (volume ? i : count - 1 - i) / (float) (count - 1), hit = std::pow (0.5f + 0.5f * std::cos (tau * (along - late)), 3.0f);
+        juce::Path ring; arc (ring, r, 0.0f, false); if (i > 0) arc (ring, r - pitch, gap, true); else ring.lineTo (corner); ring.closeSubPath();
+        const auto light = ink.interpolatedWith (white, 0.62f * hit);
+        g.setGradientFill ({ light.withMultipliedAlpha ((0.40f + 0.60f * hit) * alpha), 0.0f, corner.y - r, light.withMultipliedAlpha ((0.08f + 0.16f * hit) * alpha), 0.0f, corner.y, false }); g.fillPath (ring);
     }
-    juce::Graphics::ScopedSaveState keep (g); g.setOpacity (1.0f); g.drawImageTransformed (im, juce::AffineTransform::scale (wide / (float) w, high / (float) h).translated (box.getX(), box.getY()));
+}
+void drawTimeAndVolume (juce::Graphics& g, R area, double seconds, juce::Colour time, juce::Colour volume, float lit)
+{
+    constexpr float share = 2.0f * ringsWide + ringsApart; const float high = juce::jmin (area.getHeight(), area.getWidth() / share); auto r = area.withSizeKeepingCentre (high * share, high);
+    drawRings (g, r.removeFromLeft (high * ringsWide), seconds, time, false, lit); drawRings (g, r.removeFromRight (high * ringsWide), seconds, volume, true, lit);
 }
 
 // ---- Trigger and routing: the LFO's wave runs into lines that end at the knobs it moves -----------------------------------------

@@ -48,7 +48,7 @@ inline void make (const juce::File& dir, const juce::File& a, const juce::File& 
     });
     window (dir, "6 Triad Time", b.getChildFile ("44 Triad Time.png"), { 0, 0, 1300, 687 }, 1.5f, [&] (G& g)
     {
-        const R at (1188, 517, 38, 24); wipe (g, at.expanded (1, 4), page); triad::moving::drawSails (g, at, 0.0, hue (0), hue (1), 0.0f); g.setColour (yellow()); g.fillRoundedRectangle (R (34, 14).withCentre ({ at.getCentreX(), at.getY() - 12 }), 4); say (g, "247", at.getCentreX(), at.getY() - 12, 10.0f, juce::Colours::black, J::centred);
+        const R at (1188, 517, 38, 24); wipe (g, at.expanded (1, 4), page); triad::moving::drawTimeAndVolume (g, at, 0.0, hue (0), hue (1), 0.0f); g.setColour (yellow()); g.fillRoundedRectangle (R (34, 14).withCentre ({ at.getCentreX(), at.getY() - 12 }), 4); say (g, "247", at.getCentreX(), at.getY() - 12, 10.0f, juce::Colours::black, J::centred);
         wipe (g, { 545, 512, 44, 34 }, page); wipe (g, { 704, 512, 64, 34 }, page); put (g, { { 567, 523, "Snap", "363-366", c (364), true }, { 712, 523, "2x", "367-370", c (368), false, -8 }, { 754, 523, "1/2", "371-374", c (372, .6), false, 4 } }, .72f);
     });
 }

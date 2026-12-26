@@ -41,9 +41,12 @@ struct RoutingIcon
 };
 void drawRouting (juce::Graphics&, juce::Rectangle<float>, const RoutingIcon&, juce::Colour ink, juce::Colour accent);
 
-// ---- Two colours mixing (Triad Time: Time and Volume) ----------------------------------------------------------------------
-constexpr double sailsPeriod = 1.7;   // (they look as at rest at every multiple of it)
-void drawSails (juce::Graphics&, juce::Rectangle<float>, double t, juce::Colour time, juce::Colour volume, float lit);
+// ---- Time and Volume (Triad Time): six rings round a corner each ----------------------------------------------------------------
+// Thomas's 526 of 27 December: Time's corner at the right, Volume's at the left, the light runs through both from left to right, once in three seconds.
+constexpr double ringsPeriod = 3.0;   // (they look as at rest at every multiple of it)
+constexpr float ringsWide = 1.42f, ringsApart = 0.698f;   // how wide one is, and the room between the two, for each pixel of height (as in the picture he chose)
+void drawRings (juce::Graphics&, juce::Rectangle<float>, double t, juce::Colour, bool volume, float lit, float alpha = 1.0f);
+void drawTimeAndVolume (juce::Graphics&, juce::Rectangle<float>, double t, juce::Colour time, juce::Colour volume, float lit);   // both, side by side
 }
 
 // ---- Buttons that are these icons ------------------------------------------------------------------------------------------

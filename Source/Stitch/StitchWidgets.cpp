@@ -53,13 +53,21 @@ void drawLitName (juce::Graphics& g, LitWords& light, juce::Rectangle<float> r, 
 // ---- Names side by side ----
 juce::Font NameWord::font() const { const float e = grown * grown * (3.0f - 2.0f * grown); return stitch::light (size * (1.0f + (GrowList::ratio - 1.0f) * e)); }
 juce::String NameWord::word() const { const auto t = getButtonText(); return t.substring (0, 1) + t.substring (1).toLowerCase(); }
-int NameWord::width() const { return juce::roundToInt (juce::GlyphArrangement::getStringWidth (font(), word())) + 6; }
+int NameWord::width() const { return juce::roundToInt (wordAt() + juce::GlyphArrangement::getStringWidth (font(), word())) + 6; }
+void NameWord::mouseEnter (const juce::MouseEvent& e) { juce::TextButton::mouseEnter (e); if (! sign) return; if (moved < 0.0) moved = 0.0; begin(); }
 void NameWord::timerCallback()
 {
-    const double t = juce::Time::getMillisecondCounterHiRes(); const float step = (float) juce::jlimit (0.0, 0.05, (t - last) * 0.001) / 0.22f, to = getToggleState() ? 1.0f : 0.0f; last = t;
-    grown = grown < to ? juce::jmin (to, grown + step) : juce::jmax (to, grown - step); if (juce::exactlyEqual (grown, to)) stopTimer(); if (onGrow) onGrow(); repaint();
+    const double t = juce::Time::getMillisecondCounterHiRes(), dt = juce::jlimit (0.0, 0.05, (t - last) * 0.001); last = t; const auto towards = [dt] (float& v, float to, double seconds) { const float step = (float) (dt / seconds); v = v < to ? juce::jmin (to, v + step) : juce::jmax (to, v - step); return ! juce::exactlyEqual (v, to); };
+    if (const float to = getToggleState() ? 1.0f : 0.0f; ! juce::exactlyEqual (grown, to)) { towards (grown, to, 0.22); if (onGrow) onGrow(); }
+    bool busy = ! juce::exactlyEqual (grown, getToggleState() ? 1.0f : 0.0f);
+    if (sign) { busy = towards (lit, isOver() ? 1.0f : 0.0f, 0.12) || busy; if (moved >= 0.0) { const double next = moved + dt; moved = ! isOver() && std::floor (next / signPeriod) > std::floor (moved / signPeriod) ? -1.0 : next; } busy = busy || moved >= 0.0; }
+    if (! busy) stopTimer(); repaint();
 }
-void NameWord::paintButton (juce::Graphics& g, bool, bool) { ButtonLight::of (*this).draw (g, 0, getLocalBounds().toFloat(), word(), font(), juce::Justification::centredLeft, quiet (0.55f).interpolatedWith (colour, grown), colour, 1); }
+void NameWord::paintButton (juce::Graphics& g, bool, bool)
+{
+    auto r = getLocalBounds().toFloat(); if (sign) { sign (g, r.removeFromLeft (signSize.x).withSizeKeepingCentre (signSize.x, signSize.y), moved, colour, lit, 0.62f + 0.38f * juce::jmax (grown, lit)); r = getLocalBounds().toFloat().withTrimmedLeft (wordAt()); }
+    ButtonLight::of (*this).draw (g, 0, r, word(), font(), juce::Justification::centredLeft, quiet (0.55f).interpolatedWith (colour, grown), colour, 1);
+}
 void WordsLook::drawButtonText (juce::Graphics& g, juce::TextButton& b, bool, bool)
 {
     const bool on = b.getToggleState();

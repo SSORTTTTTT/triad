@@ -181,17 +181,33 @@ inline void splitAlone (const juce::File& pictures)
     panel.press ("page:0"); panel.press ("colour:1"); panel.setBar (0, 0.02, true); check (triad::ui::bandColour (1) != before.bands[1], "A band's colour from here"); triad::ui::applyLook (before, true); panel.press ("done"); check (! panel.isVisible(), "Done"); pump (30); if (pictures != juce::File()) themeTests::snapshot (pictures, "Split.png", *w);
     std::cout << "PASS: Triad Split on its own" << std::endl;
 }
-// Triad Time's icon for Time and Volume (247): the two lines' own colours, whatever they are changed to, at once.
-inline void sails()
+// Triad Time's icons for Time and Volume (526): six rings each, the light through both from left to right in three seconds; the button is the two side by side with the gap of the picture he chose; always in the two lines' own colours.
+inline void rings()
 {
-    TriadTime t; std::unique_ptr<juce::AudioProcessorEditor> w (t.createEditorIfNeeded()); w->addToDesktop (0); w->setVisible (true); pump (200); std::vector<juce::Button*> all; findAll (*w, all); juce::Button* icon = nullptr; for (auto* b : all) if (stitch::hintOf (*b).startsWith ("Time and Volume")) icon = b; check (icon != nullptr, "The icon is there"); const auto before = triad::ui::currentLook();
+    using namespace triad::moving; const juce::Colour violet (0xff8468ea), rose (0xffe8a6c0); const float high = 130.0f, share = 2.0f * ringsWide + ringsApart; const int width = juce::roundToInt (high * share);
+    const auto picture = [&] (double t) { juce::Image im (juce::Image::ARGB, width, (int) high, true); juce::Graphics g (im); drawTimeAndVolume (g, im.getBounds().toFloat(), t, violet, rose, 0.0f); return im; };
+    const auto im = picture (-1.0); const int one = juce::roundToInt (high * ringsWide), foot = (int) high - 24;
+    const auto lit = [] (const juce::Image& i, int x, int y) { return i.getPixelAt (x, y).getFloatAlpha(); };
+    // The gap between them: empty from top to foot, 49 : 99.7 : 70.2 as in his crop.
+    for (int x = one + 1; x < width - one - 1; ++x) for (int y = 0; y < (int) high; y += 5) check (lit (im, x, y) == 0.0f, "Nothing in the gap"); check (std::abs ((float) (width - 2 * one) / (float) one - 49.0f / 99.7f) < 0.02f, "The gap to scale");
+    const auto count = [&] (int x) { int n = 0; bool in = false; for (int y = 0; y < (int) high; ++y) { const bool now = lit (im, x, y) > 0.05f; if (now && ! in) ++n; in = now; } return n; }; check (count (one - 3) == 6 && count (width - one + 3) == 6, "Six rings each: " + juce::String (count (one - 3)) + ", " + juce::String (count (width - one + 3)));
+    // Where the light is: the brightest place along the foot goes to the right in both.
+    const auto brightest = [&] (const juce::Image& i, int x0, int x1) { float best = 0; int at = x0; for (int x = x0; x < x1; ++x) if (const float v = i.getPixelAt (x, foot).getFloatAlpha(); v > best) { best = v; at = x; } return at; };
+    for (int k = 0; k < 2; ++k) { int before = -1; for (double t = 3.0 * (1.0 - 0.24) + 0.05; t < 3.0 * (1.0 - 0.24) + 1.30; t += 0.12) { const auto i = picture (t); const int at = k == 0 ? brightest (i, 0, one) : brightest (i, width - one, width); check (before < 0 || at >= before - 24, juce::String (k == 0 ? "Time" : "Volume") + ": to the right"); if (t > 3.0 * (1.0 - 0.24) + 1.15) check (at > (k == 0 ? one * 3 / 5 : width - one / 2), "...as far as the end"); before = juce::jmax (before, at); } }
+    TriadTime t; std::unique_ptr<juce::AudioProcessorEditor> w (t.createEditorIfNeeded()); w->addToDesktop (0); w->setVisible (true); pump (200); std::vector<juce::Button*> all; findAll (*w, all); juce::Button* icon = nullptr; for (auto* b : all) if (stitch::hintOf (*b).startsWith ("Time and Volume")) icon = b; check (icon != nullptr, "The icon is there"); std::vector<triad::stitch::NameWord*> names; findAll (*w, names); check (names.size() == 2, "Two names"); if (names[0]->getButtonText() != "TIME") std::swap (names[0], names[1]); const auto before = triad::ui::currentLook();
     for (const auto& [time, volume] : { std::pair { 0xff8468eau, 0xffe8a6c0u }, { 0xff40c060u, 0xffe04040u }, { 0xff30b0f0u, 0xfff0c030u } })
     {
-        auto l = before; l.time = juce::Colour (time); l.volume = juce::Colour (volume); triad::ui::applyLook (l, true); pump (60); const auto im = shot (*icon); const int middle = im.getWidth() / 2 + 6;   // (the arrow before it)
-        const auto at = [&] (int x0, int x1) { float best = 0; juce::Colour c; for (int y = 0; y < im.getHeight() * 2 / 5; ++y)   /* above where they cross */ for (int x = x0; x < x1; ++x) if (const auto q = im.getPixelAt (x, y); q.getAlpha() > 150 && q.getBrightness() * q.getSaturation() > best) { best = q.getBrightness() * q.getSaturation(); c = q; } return c; };
-        const auto near_ = [] (juce::Colour a, juce::Colour b) { const float d = std::abs (a.getHue() - b.getHue()); return juce::jmin (d, 1.0f - d) < 0.06f; }; const auto left = at (14, middle - 4), right = at (middle + 8, im.getWidth()); check (near_ (left, l.volume) && near_ (right, l.time), "Volume's colour at the left, Time's at the right: " + left.toString() + ", " + right.toString());
+        auto l = before; l.time = juce::Colour (time); l.volume = juce::Colour (volume); triad::ui::applyLook (l, true); pump (60);
+        const auto at = [] (const juce::Image& i, int x0, int x1) { float best = 0; juce::Colour c; for (int y = 0; y < i.getHeight(); ++y) for (int x = x0; x < x1; ++x) if (const auto q = i.getPixelAt (x, y); q.getAlpha() > 90 && q.getBrightness() * q.getSaturation() > best) { best = q.getBrightness() * q.getSaturation(); c = q; } return c; };
+        const auto near_ = [] (juce::Colour a, juce::Colour b) { const float d = std::abs (a.getHue() - b.getHue()); return juce::jmin (d, 1.0f - d) < 0.06f; }; const auto both = shot (*icon); const int middle = 12 + (both.getWidth() - 14) / 2;   // (the arrow before it)
+        check (near_ (at (both, 14, middle - 4), l.time) && near_ (at (both, middle + 4, both.getWidth()), l.volume), "The button: Time's colour at the left, Volume's at the right");
+        for (int k = 0; k < 2; ++k) check (near_ (at (shot (*names[(size_t) k]), 0, 28), k == 0 ? l.time : l.volume), names[(size_t) k]->getButtonText() + "'s icon in its colour");
     }
-    triad::ui::applyLook (before, true); pump (30); std::cout << "PASS: the icon for Time and Volume has their colours" << std::endl;
+    triad::ui::applyLook (before, true); pump (30);
+    // Under the mouse the light runs, and when the mouse has gone it stops where it began.
+    { auto& name = *names[1]; const auto part = [&] { return shot (name).getClippedImage ({ 0, 0, 28, name.getHeight() }).createCopy(); }; const auto differ = [] (const juce::Image& a, const juce::Image& b) { double d = 0; for (int y = 0; y < a.getHeight(); ++y) for (int x = 0; x < a.getWidth(); ++x) d += std::abs (a.getPixelAt (x, y).getFloatAlpha() - b.getPixelAt (x, y).getFloatAlpha()); return d; };
+      const auto rest = part(); const auto now = juce::Time::getCurrentTime(); const juce::MouseEvent e (juce::Desktop::getInstance().getMainMouseSource(), { 5, 5 }, {}, 0, 0, 0, 0, 0, &name, &name, now, { 5, 5 }, now, 1, false); static_cast<juce::Component&> (name).mouseEnter (e); pump (700); check (differ (rest, part()) > 8.0, "Under the mouse the light runs"); static_cast<juce::Component&> (name).mouseExit (e); double waited = 0; while (differ (rest, part()) > 0.5 && waited < 12000) { pump (100); waited += 100; } pump (400); check (differ (rest, part()) < 0.5, "...and rests again"); }
+    std::cout << "PASS: the icons for Time and Volume" << std::endl;
 }
 // Names one chooses between: thin letters, the chosen one grows; every name lights up under the mouse; a pen beside a name that is typed; the louder, the brighter.
 inline void names()
@@ -206,5 +222,5 @@ inline void names()
     float last = 0.0f; for (float v = 0.0f; v <= 1.0f; v += 0.05f) { const float light = CrossoverDisplay::soundLight (v); check (light >= last && light >= 0.5f && light <= 1.45f, "The louder, the brighter"); last = light; } check (CrossoverDisplay::soundLight (0.9f) > CrossoverDisplay::soundLight (0.2f) + 0.4f, "...plainly");
     std::cout << "PASS: names that grow, the pen, brighter with loudness" << std::endl;
 }
-inline void run (const juce::File& pictures) { splitAlone (pictures); choices(); sails(); names(); marks(); settings (pictures); shapes (pictures); routed(); signs(); heard(); }
+inline void run (const juce::File& pictures) { splitAlone (pictures); choices(); rings(); names(); marks(); settings (pictures); shapes (pictures); routed(); signs(); heard(); }
 }

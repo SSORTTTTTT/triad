@@ -154,13 +154,18 @@ public:
     float size = 17.0f;                                         // the letters while it is not chosen
     juce::Colour colour;
     std::function<void()> onGrow;                               // its width is another now
+    std::function<void (juce::Graphics&, juce::Rectangle<float>, double t, juce::Colour, float lit, float alpha)> sign;   // an icon before it, which moves while the mouse is over it (t: seconds, below 0 at rest) and stops at a multiple of its period
+    juce::Point<float> signSize; double signPeriod = 1.0;
     int width() const;
+    void begin() { if (! isTimerRunning()) { last = juce::Time::getMillisecondCounterHiRes(); startTimerHz (60); } }
     void settle() { grown = getToggleState() ? 1.0f : 0.0f; if (onGrow) onGrow(); repaint(); }
-    void buttonStateChanged() override { juce::TextButton::buttonStateChanged(); if (! juce::exactlyEqual (grown, getToggleState() ? 1.0f : 0.0f)) { last = juce::Time::getMillisecondCounterHiRes(); startTimerHz (60); } }
+    void buttonStateChanged() override { juce::TextButton::buttonStateChanged(); if (! juce::exactlyEqual (grown, getToggleState() ? 1.0f : 0.0f)) begin(); }
     void paintButton (juce::Graphics&, bool over, bool down) override;
+    void mouseEnter (const juce::MouseEvent&) override;
 private:
     void timerCallback() override;
-    juce::Font font() const; juce::String word() const; float grown = 0.0f; double last = 0.0;
+    float wordAt() const { return sign ? signSize.x + 8.0f : 0.0f; }
+    juce::Font font() const; juce::String word() const; float grown = 0.0f, lit = 0.0f; double last = 0.0, moved = -1.0;
 };
 int sideOf (const juce::Component&, float x);                   // -1: in the left half of its window, 1: in the right half (which way a lit word slides)
 

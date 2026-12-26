@@ -2622,7 +2622,7 @@ void GenerateDrawer::mouseMove (const juce::MouseEvent& e)
 }
 void GenerateDrawer::mouseExit (const juce::MouseEvent&) { if (overHandle) { overHandle = false; repaint(); } }
 void GenerateDrawer::mouseUp (const juce::MouseEvent& e) { if (e.x < 8 + (int) handleWidth) setOpen (false); }
-double GenerateDrawer::Toggle::period() const { return drawer.icon == Icon::mix ? triad::moving::sailsPeriod : triad::moving::routingPeriod; }
+double GenerateDrawer::Toggle::period() const { return drawer.icon == Icon::mix ? triad::moving::ringsPeriod : triad::moving::routingPeriod; }
 void GenerateDrawer::Toggle::step()
 {
     const bool open = drawer.isOpen();
@@ -2651,7 +2651,7 @@ void GenerateDrawer::Toggle::paintButton (juce::Graphics& g, bool over, bool dow
     }
     if (drawer.icon == Icon::mix)
     {
-        triad::moving::drawSails (g, r.withSizeKeepingCentre (juce::jmin (r.getWidth(), size * 1.6f), size), seconds(), currentPalette.timeLine, currentPalette.volumeLine, lit);
+        triad::moving::drawTimeAndVolume (g, r.withSizeKeepingCentre (r.getWidth(), 18.0f), seconds(), currentPalette.timeLine, currentPalette.volumeLine, lit);
         return;
     }
     // Trigger and routing (0.25.0): the LFO's wave runs into three knobs, which become sliders when the drawer opens.
