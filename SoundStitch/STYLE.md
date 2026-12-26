@@ -95,3 +95,10 @@ rather than copying it. Only one chat at a time changes it.
 - The Mac's compiler refuses `{ double }` into `float`; g++ lets it through. Check with clang before pushing.
 - A commit to the branch builds the Mac installer (about 15 minutes); `[skip ci]` in the message skips it.
 - Give new knobs to an effect at the end of `params`, or older presets load the wrong values.
+
+## V15 (26 December 2026, for later; Triad v25 stays with what is above)
+- Every word one can click behaves like Prev and Next (`Source/WordLight.h`, drawn by `drawLitWord` in `Signs.cpp`): a bit larger under the mouse, a light through its letters, its colour once on a click. In the left half of the window it goes to the left, in the right half to the right.
+- Every control has a hint of a few words (`hintByName` in `Hints.cpp`; `Tests/V15Ui.cpp` fails if one has none).
+- An effect dropped on a plus opens its page when it has landed. Right click: Remove this effect, Reset effects. The word Reset stands beside how many effects there are.
+- Sound A, Sound B and Stitch in the strip: 24 instead of 17 (the size is still to be picked, mockups 391 to 396).
+- To be picked: the row over a selection (401 to 410), how a hit moves every effect's picture (421 to 640), the light under the Filter's line (641 to 650). They are in `Tests/fxideas/v15*.cpp`.
