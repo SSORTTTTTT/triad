@@ -21,7 +21,8 @@ void drawPage (juce::Graphics&, int page, juce::Point<float> centre, float size,
 enum class Sign { none, song, audio, thisBand, fullSound, everyHit, afterPause, routeTo, learn, invert, lock, spectrum, fullSpectrum, snap, twice, half, hard, mix, soft, save, play, link };   // play: Triad Split's, band -1 all of them, -2 none
 void drawSign (juce::Graphics&, Sign, juce::Point<float> centre, float size, juce::Colour ink, juce::Colour lamp, int band, bool on, double t);
 constexpr float signScale = 0.74f; constexpr int signHeight = 38;    // how large they stand in the windows, and how much height a button with its word needs
-void setSign (juce::Button&, Sign, const juce::String& word);         // from now on the button is drawn as this sign with the word under it (by the looks: paintSign)
+constexpr float barScale = 0.57f; constexpr int barHeight = 32;       // on the bar under the grid: as large as the arrows and the trash beside them (Thomas, 27 December)
+void setSign (juce::Button&, Sign, const juce::String& word, float scale = signScale);         // from now on the button is drawn as this sign with the word under it (by the looks: paintSign)
 void setSignBand (juce::Button&, int band);
 bool paintSign (juce::Graphics&, juce::Button&, juce::Colour lit);    // false: it has none; lit: its colour when it is on
 int signWidth (const juce::Button&);                                  // what the sign or its word needs

@@ -114,7 +114,7 @@ void drawSign (G& g, Sign s, P centre, float size, C ink, C lamp, int band, bool
         }
         case Sign::save:   // as Sound Stitch's: it rises a little and slides down onto a line (891)
         {
-            const d q = still ? -1 : t, y = q < 0 || q > .62 ? 0 : q < .22 ? -4.5 * std::sin (q / .22 * PI / 2) : -4.5 * std::cos ((q - .22) / .40 * PI / 2); stitch::drawIcon (g, R ((float) (24 * p.s), (float) (24 * p.s)).withCentre (p.at (0, -1 + y)), stitch::Icon::save, ink); if (! still) { const d w = 12 * sm (cl (t / .3)); p.line ({ pt (-w, 13), pt (w, 13) }, 1.8, 1); } break;
+            const d q = still ? -1 : t, y = q < 0 || q > .62 ? 0 : q < .22 ? -4.5 * std::sin (q / .22 * PI / 2) : -4.5 * std::cos ((q - .22) / .40 * PI / 2); stitch::drawIcon (g, R ((float) (25 * p.s), (float) (25 * p.s)).withCentre (p.at (0, -1 + y)), stitch::Icon::save, ink); if (! still) { const d w = 12 * sm (cl (t / .3)); p.line ({ pt (-w, 13), pt (w, 13) }, 1.8, 1); } break;
         }
         case Sign::play:   // 379: the Matrix's ribbons, the one it plays lit; band 3 and every later one: the last, in its own colour
             for (int i = 0; i < 3; ++i)

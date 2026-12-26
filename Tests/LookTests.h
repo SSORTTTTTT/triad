@@ -149,7 +149,7 @@ inline void time()
     for (auto* d : drawers) line.push_back (&d->getButton());
     check (line.size() >= 23, "The folder, the search, the pages and the tools are on the line (" + juce::String ((int) line.size()) + ")");
     const auto where = [&] (juce::Component* c) { return w->getLocalArea (c, c->getLocalBounds()); };
-    const auto level = [&] (juce::Component* c) { const auto r = where (c); return c->getProperties().contains ("triadSign") ? r.getY() + 14 : r.getCentreY(); };   // (a sign has its word under it: its picture is level with the others)
+    const auto level = [&] (juce::Component* c) { const auto r = where (c); return c->getProperties().contains ("triadSign") ? r.getY() + 8 : r.getCentreY(); };   // (a sign has its word under it: its picture is level with the others)
     for (size_t i = 0; i < line.size(); ++i)
     {
         check (inside (*w, *line[i]) && std::abs (level (line[i]) - level (line[0])) <= 1, "On one line, in the window: " + line[i]->getName());

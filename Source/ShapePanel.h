@@ -240,7 +240,7 @@ public:
     void setLayout (Layout);
     Layout getLayout() const noexcept { return layout; }
     juce::Component& getBrowser();
-    static constexpr int browserPageSize = 10, browserToolbarHeight = 44, browserToolbarGap = 2;
+    static constexpr int browserPageSize = 10, browserToolbarHeight = 42, browserToolbarGap = 2;
     int pageSize() const noexcept { return layout == Layout::browser ? browserColumns * 2 : paletteSize; }
     // 0.23.0 mock-up (Generate in a drawer): the browser's tiles across (5; 7 with the whole width) and room at the right
     // of its top row for the drawer's button.

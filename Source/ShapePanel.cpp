@@ -1312,7 +1312,7 @@ ShapePanel::ShapePanel()
     stitch::setHint (gridButton, "How fine, right-click to type");
     gridButton.onClick = [this] { showGridMenu(); };
     snapButton.setClickingTogglesState (true);
-    { using triad::signs::Sign; triad::signs::setSign (snapButton, Sign::snap, "Snap"); triad::signs::setSign (saveButton, Sign::save, "Save"); triad::signs::setSign (doubleButton, Sign::twice, "2x"); triad::signs::setSign (halfButton, Sign::half, "1/2"); }
+    { using triad::signs::Sign; triad::signs::setSign (snapButton, Sign::snap, "Snap", triad::signs::barScale); triad::signs::setSign (saveButton, Sign::save, "Save", triad::signs::barScale); triad::signs::setSign (doubleButton, Sign::twice, "2x", triad::signs::barScale); triad::signs::setSign (halfButton, Sign::half, "1/2", triad::signs::barScale); }
     stitch::setHint (snapButton, "Points stick to the grid", "Cmd: free");
     snapButton.onClick = [this] { editor.snap = snapButton.getToggleState(); };
     stitch::setHint (doubleButton, "Twice in the same time", "Shift: 3x");
@@ -2090,8 +2090,8 @@ void ShapePanel::resized()
         r.removeFromBottom (browserToolbarGap);
         editor.setBounds (gridInsetRight > 0 ? r.withTrimmedRight (gridInsetRight + 12) : r);
         // The signs with a word under them as high as they need, the others beside their pictures.
-        auto row = toolbar.withSizeKeepingCentre (toolbar.getWidth(), triad::signs::signHeight);
-        const auto put = [] (juce::Component& c, juce::Rectangle<int> b) { c.setBounds (c.getProperties().contains ("triadSign") ? b : b.withHeight (30).translated (0, -1)); };
+        auto row = toolbar.withTrimmedTop (8).withHeight (triad::signs::barHeight);
+        const auto put = [] (juce::Component& c, juce::Rectangle<int> b) { c.setBounds (c.getProperties().contains ("triadSign") ? b : b.withHeight (30).translated (0, -7)); };
         const auto left = [&row, &put] (juce::Component& c, int w, int gap) { put (c, row.removeFromLeft (w)); row.removeFromLeft (gap); };
         if (oneRow)
         {
@@ -2102,8 +2102,8 @@ void ShapePanel::resized()
             const int folder = juce::jlimit (70, 150, juce::roundToInt (juce::GlyphArrangement::getStringWidth (stitch::body (13.0f, true), categoryButton.getButtonText())) + 14);
             const std::vector<std::vector<Item>> groups {
                 { { &categoryButton, folder, 6 }, { &favouritesButton, 88, 2 }, { &searchBox, 104, 0 } },
-                { { &lengthButton, 62, 0 }, { &prevLength, 26, 0 }, { &nextLength, 26, 4 }, { &gridButton, 82, 2 }, { &snapButton, 48, 2 }, { &saveButton, 44, 0 } },
-                { { &clearButton, 30, 6 }, { &doubleButton, 36, 2 }, { &halfButton, 36, 4 }, { &moveLeftButton, 30, 0 }, { &moveRightButton, 30, 4 }, { &reverseButton, 30, 0 }, { &flipButton, 30, 4 }, { &undoButton, 30, 0 }, { &redoButton, 30, 0 } },
+                { { &lengthButton, 62, 0 }, { &prevLength, 26, 0 }, { &nextLength, 26, 4 }, { &gridButton, 82, 2 }, { &snapButton, 38, 4 }, { &saveButton, 34, 0 } },
+                { { &clearButton, 30, 4 }, { &doubleButton, 28, 4 }, { &halfButton, 28, 4 }, { &moveLeftButton, 30, 0 }, { &moveRightButton, 30, 4 }, { &reverseButton, 30, 0 }, { &flipButton, 30, 4 }, { &undoButton, 30, 0 }, { &redoButton, 30, 0 } },
                 { { &prevPage, triad::stitch::StepWord::width, 0 }, { &pageLabel, 64, 0 }, { &nextPage, triad::stitch::StepWord::width, 0 } } };
             int used = 0;
             for (const auto& group : groups) for (const auto& i : group) used += i.w + i.gap;
@@ -2116,16 +2116,16 @@ void ShapePanel::resized()
         left (prevLength, 30, 3);
         left (nextLength, 30, 10);
         left (gridButton, 96, 6);
-        left (snapButton, 48, 4);
-        left (saveButton, 44, 8);
+        left (snapButton, 38, 8);
+        left (saveButton, 34, 8);
         right (redoButton, 32, 4);
         right (undoButton, 32, 10);
         right (flipButton, 32, 4);
         right (reverseButton, 32, 10);
         right (moveRightButton, 32, 4);
         right (moveLeftButton, 32, 10);
-        right (halfButton, 44, 4);
-        right (doubleButton, 44, 4);
+        right (halfButton, 30, 8);
+        right (doubleButton, 30, 8);
         right (clearButton, 32, 12);
         return;
     }
@@ -2227,7 +2227,7 @@ void ShapePanel::setOneRow (bool on, int end)
     resized();
     layoutBrowser();
 }
-juce::Rectangle<int> ShapePanel::getToolbarEnd() const { auto r = getLocalBounds().removeFromBottom (browserToolbarHeight).removeFromRight (toolbarEnd); return r.withSizeKeepingCentre (r.getWidth(), triad::signs::signHeight).withHeight (30).translated (0, -1); }   // (level with what has no word under it)
+juce::Rectangle<int> ShapePanel::getToolbarEnd() const { auto r = getLocalBounds().removeFromBottom (browserToolbarHeight).removeFromRight (toolbarEnd); return r.withTrimmedTop (1).withHeight (30); }   // (level with what has no word under it)
 void ShapePanel::paintOverChildren (juce::Graphics& g) { if (oneRow) paintGlass (g); }
 void ShapePanel::paintGlass (juce::Graphics& g) const
 {
