@@ -169,6 +169,18 @@ inline void choices()
     check (apart (draw (Sign::play, -1, true, -1), draw (Sign::play, -2, true, -1)) > 300, "Triad Split: All is not None"); { TriadSplit split; std::unique_ptr<juce::AudioProcessorEditor> w (split.createEditorIfNeeded()); w->addToDesktop (0); w->setVisible (true); pump (80); std::vector<juce::TextButton*> all; findAll (*w, all); juce::TextButton *every = nullptr, *no = nullptr; for (auto* b : all) { if (b->getProperties()["signWord"].toString() == "All") every = b; if (b->getProperties()["signWord"].toString() == "None") no = b; } check (every != nullptr && no != nullptr && (int) every->getProperties()["signBand"] == -1 && (int) no->getProperties()["signBand"] == -2, "...in its window too"); no->onClick(); pump (30); check (split.getPlay() == TriadSplit::playNone && no->getToggleState() && ! every->getToggleState(), "None is played"); }
     std::cout << "PASS: signs with their words" << std::endl;
 }
+// Triad Split on its own: the same look, and its gear opens the same settings, whole in its smaller window.
+inline void splitAlone (const juce::File& pictures)
+{
+    triad::stitch::enabled() = false; TriadSplit split; std::unique_ptr<juce::AudioProcessorEditor> w (split.createEditorIfNeeded()); check (triad::stitch::enabled(), "Triad Split has the look of the others when it is opened first"); w->addToDesktop (0); w->setVisible (true); pump (100); check (shot (*w).getPixelAt (w->getWidth() - 6, w->getHeight() - 6).getBrightness() < 0.06f, "...the dark page, not the theme's grey"); std::vector<SettingsPanel*> panels; findAll (*w, panels); check (panels.size() == 1 && ! panels[0]->isVisible(), "Its settings"); auto& panel = *panels[0]; std::vector<juce::Button*> all; findAll (*w, all); juce::Button* gear = nullptr; for (auto* b : all) if (stitch::hintOf (*b) == "Settings") gear = b; check (gear != nullptr, "The gear"); gear->onClick(); check (panel.isVisible() && panel.getPage() == SettingsPanel::bands && panel.getBounds() == w->getLocalBounds(), "...opens them on the bands"); const auto before = triad::ui::currentLook();
+    for (int page = 0; page < SettingsPanel::numPages; ++page)
+    {
+        panel.press ("page:" + juce::String (page)); check (panel.getPage() == page, "The pages"); const auto names = panel.spotNames(); check (names.size() > 4, "Something on each"); for (int i = 0; i < names.size(); ++i) { const auto a = panel.spot (names[i]); check (panel.getLocalBounds().toFloat().contains (a), "In the window: " + names[i]); for (int k = 0; k < i; ++k) check (a.reduced (7.0f, 3.0f).getIntersection (panel.spot (names[k]).reduced (7.0f, 3.0f)).isEmpty(), names[i] + " does not lie on " + names[k]); }
+        if (pictures != juce::File()) themeTests::snapshot (pictures, "Split-settings-" + juce::String (page + 1) + ".png", *w);
+    }
+    panel.press ("page:0"); panel.press ("colour:1"); panel.setBar (0, 0.02, true); check (triad::ui::bandColour (1) != before.bands[1], "A band's colour from here"); triad::ui::applyLook (before, true); panel.press ("done"); check (! panel.isVisible(), "Done"); pump (30); if (pictures != juce::File()) themeTests::snapshot (pictures, "Split.png", *w);
+    std::cout << "PASS: Triad Split on its own" << std::endl;
+}
 // Triad Time's icon for Time and Volume (247): the two lines' own colours, whatever they are changed to, at once.
 inline void sails()
 {
@@ -194,5 +206,5 @@ inline void names()
     float last = 0.0f; for (float v = 0.0f; v <= 1.0f; v += 0.05f) { const float light = CrossoverDisplay::soundLight (v); check (light >= last && light >= 0.5f && light <= 1.45f, "The louder, the brighter"); last = light; } check (CrossoverDisplay::soundLight (0.9f) > CrossoverDisplay::soundLight (0.2f) + 0.4f, "...plainly");
     std::cout << "PASS: names that grow, the pen, brighter with loudness" << std::endl;
 }
-inline void run (const juce::File& pictures) { choices(); sails(); names(); marks(); settings (pictures); shapes (pictures); routed(); signs(); heard(); }
+inline void run (const juce::File& pictures) { splitAlone (pictures); choices(); sails(); names(); marks(); settings (pictures); shapes (pictures); routed(); signs(); heard(); }
 }

@@ -704,10 +704,10 @@ public:
     juce::String getLinkText() const { return linkButton.getButtonText(); }
     void paint (juce::Graphics& g) override
     {
-        g.fillAll (background);
+        g.fillAll (stitch::page());
         auto header = getLocalBounds().removeFromTop (48).reduced (16, 0);
         juce::ignoreUnused (header);   // (the mark, the name and who made it are the HeaderMark's)
-        g.setColour (accent);
+        g.setColour (stitch::accent());
         g.setFont (stitch::light (19.0f));
         g.drawText ("Play", playArea.reduced (14, 0).removeFromTop (30), juce::Justification::centredLeft);
         g.setColour (triad::stitch::quiet (0.62f));
@@ -746,8 +746,9 @@ private:
     void surfaces() { stitch::setSurface (*this, background); stitch::setSurface (display, currentPalette.grid); }   // what the hints and typed values lie on
     void themeChanged()
     {
-        surfaces();
+        triad::stitch::applyPalette();   // (the look's own colours over a theme's)
         look.applyTheme();
+        surfaces();
         refresh();
         sendLookAndFeelChange();
         repaint();
