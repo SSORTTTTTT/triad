@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "Engine.h"
+#include "Tones.h"
 
 // Sound Stitch as an instrument: the stitched sound is rendered in the background whenever something changes, and
 // plays on MIDI notes (C3 / note 60 = the sound as rendered) and on the PLAY button.
@@ -127,6 +128,7 @@ public:
     double getBpm() const noexcept { return hostBpm.load(); }
     std::atomic<int> notesPlayed { 0 };   // (the pictures flash with every note)
     std::atomic<float> loudness { 0.0f };  // how loud it comes out right now (the pictures follow it)
+    ss::Tones tones;                       // V15: and how loud its lows, mids and highs are
     void setBpmForTests (double b) { hostBpm = b; tempoMoved = true; }
 private:
     juce::ValueTree stateTree (bool withSounds) const;

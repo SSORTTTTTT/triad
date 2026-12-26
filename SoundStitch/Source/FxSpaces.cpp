@@ -25,8 +25,8 @@ template <class Fn> void pix (Fn f)
 {
     const int nx = pxW, ny = juce::roundToInt ((float) nx * 138.0f / (246.0f * wideX)); juce::Image im (juce::Image::ARGB, nx, ny, true);
     {
-        juce::Image::BitmapData b (im, juce::Image::BitmapData::writeOnly); const auto dark = ss::ui::display(); const float r0 = dark.getFloatRed(), g0 = dark.getFloatGreen(), b0 = dark.getFloatBlue(), r1 = col.getFloatRed(), g1 = col.getFloatGreen(), b1 = col.getFloatBlue(); const float w = wideX;
-        together ([&] (int o, int of) { for (int j = o; j < ny; j += of) { auto* px = (juce::PixelARGB*) b.getLinePointer (j); for (int i = 0; i < nx; ++i) { const float v = cl (f ((-124 + 248 * ((float) i + .5f) / (float) nx) * w, -69 + 138 * ((float) j + .5f) / (float) ny), 0, 2), k = cl (v), u = cl (v - 1) * .92f; auto one = [&] (float lo, float hi) { const float c = lo + (hi - lo) * k; return (juce::uint8) (255 * (c + (1 - c) * u) + .5f); }; px[i].setARGB (255, one (r0, r1), one (g0, g1), one (b0, b1)); } } });
+        juce::Image::BitmapData b (im, juce::Image::BitmapData::writeOnly); const auto dark = ss::ui::display(); const float r0 = dark.getFloatRed(), g0 = dark.getFloatGreen(), b0 = dark.getFloatBlue(), r1 = col.getFloatRed(), g1 = col.getFloatGreen(), b1 = col.getFloatBlue(); const float w = wideX, up1 = (float) shine;
+        together ([&] (int o, int of) { for (int j = o; j < ny; j += of) { auto* px = (juce::PixelARGB*) b.getLinePointer (j); for (int i = 0; i < nx; ++i) { const float v = cl (up1 * f ((-124 + 248 * ((float) i + .5f) / (float) nx) * w, -69 + 138 * ((float) j + .5f) / (float) ny), 0, 2), k = cl (v), u = cl (v - 1) * .92f; auto one = [&] (float lo, float hi) { const float c = lo + (hi - lo) * k; return (juce::uint8) (255 * (c + (1 - c) * u) + .5f); }; px[i].setARGB (255, one (r0, r1), one (g0, g1), one (b0, b1)); } } });
     }
     juce::Graphics::ScopedSaveState k (*G); G->setImageResamplingQuality (juce::Graphics::highResamplingQuality); G->setOpacity (1); G->drawImage (im, juce::Rectangle<float> (-124 * wideX, -69, 248 * wideX, 138));
 }

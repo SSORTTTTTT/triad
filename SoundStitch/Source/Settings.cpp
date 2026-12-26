@@ -17,10 +17,11 @@ int sizeNow() { const int p = juce::roundToInt (prefs().getDoubleValue ("scale",
 void pref (const char* name, const juce::var& v) { prefs().setValue (name, v); prefs().saveIfNeeded(); }
 juce::Colour hsvC (float h, float s, float v) { return juce::Colour::fromHSV (h, s, v, 1.0f); }
 }
-int newSounds() { return prefs().getBoolValue ("tuneNew", true) ? 0 : prefs().getBoolValue ("newPercussive", false) ? 2 : 1; }
+int newSounds() { return prefs().getBoolValue ("tuneNew", true) ? 0 : 1; }
 
 SettingsOverlay::SettingsOverlay (Context& c, std::function<void (float)> s) : ctx (c), setScale (std::move (s))
 {
+    onMenu (*this);
     done.setVisible (false); soundsBefore = soundColours(); nightBefore = nightColours(); presetBefore = currentColourPreset();
     signature.setFont (body (15.0f, true)); signature.setText (prefs().getValue ("signature"), false); signature.setTextToShowWhenEmpty ("Type it", paper().withAlpha (0.35f)); signature.setIndents (0, 3); signature.setBorder ({});
     for (auto id : { juce::TextEditor::backgroundColourId, juce::TextEditor::outlineColourId, juce::TextEditor::focusedOutlineColourId, juce::TextEditor::shadowColourId }) signature.setColour (id, juce::Colours::transparentBlack);
@@ -97,13 +98,13 @@ void SettingsOverlay::layout()
     }
     // ---- the options ----
     auto& pr = ctx.proc; const auto& st = pr.getSettings(); auto row = [&] (int i, float off = 0) { return top + 504.0f + 74.0f * (float) i + off - 4.0f; }; const float c1 = x, c2 = x + col, c3 = x + col * 2.0f, dy = 21.0f;
-    name ("New sounds", c1, row (0)); { static const char* nn[] { "Tune to the key", "As loaded", "Percussive" }; static const char* nt[] { "Every sound you load is tuned to the key (808s, basses)", "Sounds load as they are", "Drums and hits: no pitch is read or changed" }; for (int i = 0; i < 3; ++i) { const float y = row (0, dy + 25.0f * (float) i), ww = width (nn[i], 15.0f); say_ (nn[i], c1, y, 15.0f, newSounds() == i ? 2 : 1, spot ("new:" + S (i), R (c1 - 7, y - 12, ww + 14, 25), [this, i] { pref ("tuneNew", i == 0); pref ("newPercussive", i == 2); layout(); repaint(); }, nt[i])); } }
+    name ("New sounds", c1, row (0)); { static const char* nn[] { "Auto tuning", "As loaded" }; static const char* nt[] { "Every sound you load is tuned to the key", "Sounds load as they are" }; for (int i = 0; i < 2; ++i) { const float y = row (0, dy + 25.0f * (float) i), ww = width (nn[i], 15.0f); say_ (nn[i], c1, y, 15.0f, newSounds() == i ? 2 : 1, spot ("new:" + S (i), R (c1 - 7, y - 12, ww + 14, 25), [this, i] { pref ("tuneNew", i == 0); layout(); repaint(); }, nt[i])); } }
     name ("Key", c1, row (2)); stepper ("key", c1 - 8, row (2, dy), 110, keys, st.keyNote, [this] (int k) { ctx.edit ([k] (Settings& q) { q.keyNote = k; }); }, "The key sounds are tuned to");
     name ("Octave", c1, row (3)); choice ("octave", c1, row (3, dy), { "Nearest", "C1", "C2" }, st.octave, [this] (int k) { ctx.edit ([k] (Settings& q) { q.octave = k; }); }, { "The octave nearest to the sound", "Always round C1", "Always round C2" });
     name ("Tuning", c1, row (4)); choice ("tuning", c1, row (4, dy), { "To the cent", "Whole semitones" }, st.wholeSemis ? 1 : 0, [this] (int k) { ctx.edit ([k] (Settings& q) { q.wholeSemis = k == 1; }); });
     name ("A note plays", c2, row (0)); choice ("note", c2, row (0, dy), { "While held", "To the end" }, pr.gate.load() ? 0 : 1, [this] (int k) { ctx.proc.gate = k == 0; });
     name ("Cuts", c2, row (1)); choice ("cuts", c2, row (1, dy), { "Snap to zero", "Free" }, st.snapZero ? 0 : 1, [this] (int k) { ctx.edit ([k] (Settings& q) { q.snapZero = k == 0; }); }, { "Cuts land where the wave crosses zero: no clicks", "Cuts land exactly where you put them" });
-    name ("Output of a new sound", c2, row (2)); choice ("output", c2, row (2, dy), { "Soft clip", "Normalize", "Off" }, juce::jlimit (0, 2, prefs().getIntValue ("defaultLevel", 2)), [] (int k) { pref ("defaultLevel", k); }, { "Peaks are rounded off below 0 dB", "The loudest point is put just below 0 dB", "Nothing is changed" });
+    name ("Output of a new sound", c2, row (2)); choice ("output", c2, row (2, dy), { "Soft clip", "Normalize", "Export as is" }, juce::jlimit (0, 2, prefs().getIntValue ("defaultLevel", 2)), [] (int k) { pref ("defaultLevel", k); }, { "Peaks are rounded off below 0 dB", "The loudest point is put just below 0 dB", "Nothing is changed" });
     name ("Opens in", c2, row (3)); choice ("opens", c2, row (3, dy), { "Simple", "Advanced" }, prefs().getBoolValue ("simpleDefault", true) ? 0 : 1, [this] (int k) { pref ("simpleDefault", k == 0); if (ctx.setSimple) ctx.setSimple (k == 0); });
     { juce::StringArray sz; for (int z : sizesPct) sz.add (S (z) + " %"); name ("Window", c2, row (4)); stepper ("window", c2 - 8, row (4, dy), 120, sz, sizeNow(), [this] (int k) { pref ("scale", sizesPct[k] / 100.0); if (setScale) setScale ((float) sizesPct[k] / 100.0f); }, "How big the window is"); }
     {
@@ -117,7 +118,7 @@ void SettingsOverlay::layout()
     name ("Signature", c3, row (4)); signature.setBounds (R (c3, row (4, dy) - 10, 200, 26).toNearestInt()); choice ("signature", c3 + 216.0f, row (4, dy), { "On", "Off" }, prefs().getBoolValue ("signOn", false) ? 0 : 1, [] (int k) { pref ("signOn", k == 0); }, { "Every exported name ends with your signature", {} });
     if (hot >= (int) spots.size()) hot = -1;
 }
-void SettingsOverlay::resized() { hex.reset(); layout(); }
+void SettingsOverlay::resized() { lights.area = [this] { juce::Rectangle<int> r; for (size_t i = 0; i < spots.size(); ++i) if (! lights[(int) i].quiet()) r = r.getUnion (spots[i].r.getSmallestIntegerContainer()); return r; }; hex.reset(); layout(); }
 
 // ---- the pictures ----
 void SettingsOverlay::paintBlock (juce::Graphics& g, int i, R b, bool chosen, bool over)
@@ -156,8 +157,10 @@ void SettingsOverlay::paint (juce::Graphics& g)
     g.setColour (paper().withAlpha (0.07f)); g.fillRect (R (b.getX() + 40.0f, b.getY() + 462.0f, boxW - 80.0f, 1.0f));
     for (const auto& w : words)
     {
-        const bool over = w.spot >= 0 && w.spot == hot; juce::Colour col; switch (w.style) { case 0: col = paper().withAlpha (0.50f); break; case 2: col = menuLit (c); break; case 3: col = over ? menuLit (c) : paper().withAlpha (0.92f); break; case 4: col = over ? menuLit (c) : paper().withAlpha (0.70f); break; case 5: col = paper().withAlpha (0.92f); break; case 6: col = more ? paper().withAlpha (0.95f) : now.brighter (0.25f); break; default: col = over ? menuLit (c) : paper().withAlpha (0.50f); }
-        if (w.style == 2 && over && w.text == "Done") col = paper(); if (hex != nullptr && w.spot >= 0 && spots[(size_t) w.spot].id == "hex") continue; g.setColour (col); g.setFont (w.style == 5 ? light (w.size) : body (w.size, w.style != 0)); g.drawText (w.text, w.r, w.just, true);
+        constexpr bool over = false; juce::Colour col; switch (w.style) { case 0: col = paper().withAlpha (0.50f); break; case 2: col = menuLit (c); break; case 3: col = over ? menuLit (c) : paper().withAlpha (0.92f); break; case 4: col = over ? menuLit (c) : paper().withAlpha (0.70f); break; case 5: col = paper().withAlpha (0.92f); break; case 6: col = more ? paper().withAlpha (0.95f) : now.brighter (0.25f); break; default: col = over ? menuLit (c) : paper().withAlpha (0.50f); }
+        if (hex != nullptr && w.spot >= 0 && spots[(size_t) w.spot].id == "hex") continue; const auto font = w.style == 5 ? light (w.size) : body (w.size, w.style != 0);
+        if (w.spot >= 0 && ! lights[w.spot].quiet() && juce::GlyphArrangement::getStringWidth (font, w.text) <= w.r.getWidth() + 2.0f) { drawLitWord (g, w.r, w.text, font, w.just, col, menuLit (c), wordSide (*this, w.r.getCentreX()), lights[w.spot]); continue; }
+        g.setColour (w.spot >= 0 && w.spot == hot ? col.interpolatedWith (paper(), 0.6f) : col); g.setFont (font); g.drawText (w.text, w.r, w.just, true);
     }
     for (const auto& a : arrows) { juce::Path p; const auto m = a.r.getCentre(); p.startNewSubPath (m.x - 2.8f * a.dir, m.y - 5.5f); p.lineTo (m.x + 2.8f * a.dir, m.y); p.lineTo (m.x - 2.8f * a.dir, m.y + 5.5f); g.setColour (a.spot == hot ? menuLit (c) : paper().withAlpha (0.55f)); g.strokePath (p, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); }
     {
@@ -168,8 +171,8 @@ void SettingsOverlay::paint (juce::Graphics& g)
 
 // ---- the mouse ----
 int SettingsOverlay::spotAt (P p) const { for (int i = (int) spots.size(); --i >= 0;) if (spots[(size_t) i].r.contains (p)) return i; return -1; }
-void SettingsOverlay::mouseMove (const juce::MouseEvent& e) { const int h = spotAt (e.position); if (h != hot) { hot = h; setMouseCursor (h >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor); repaint(); } }
-void SettingsOverlay::mouseExit (const juce::MouseEvent&) { if (hot >= 0) { hot = -1; repaint(); } }
+void SettingsOverlay::mouseMove (const juce::MouseEvent& e) { const int h = spotAt (e.position); if (h != hot) { hot = h; lights.over (h); setMouseCursor (h >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor); repaint(); } }
+void SettingsOverlay::mouseExit (const juce::MouseEvent&) { if (hot >= 0) { hot = -1; lights.over (-1); repaint(); } }
 void SettingsOverlay::mouseDown (const juce::MouseEvent& e)
 {
     if (signature.hasKeyboardFocus (true) || hex != nullptr) grabKeyboardFocus(); mouseMove (e); held = -1; const int s = spotAt (e.position); if (s < 0) return; const auto id = spots[(size_t) s].id;
@@ -184,7 +187,7 @@ void SettingsOverlay::mouseUp (const juce::MouseEvent& e)
 {
     if (held >= 0) { held = -1; colourChanged (true); return; } if (e.mods.isPopupMenu()) return; const int s = spotAt (e.position);
     if (s < 0) { if (! frame().contains (e.position) && ! frame().contains (e.mouseDownPosition) && onClose) onClose(); return; }        // a click beside the box closes it
-    if (spots[(size_t) s].r.contains (e.mouseDownPosition)) { const auto f = spots[(size_t) s].click; if (f) f(); }
+    if (spots[(size_t) s].r.contains (e.mouseDownPosition)) { const auto f = spots[(size_t) s].click; lights.press (s); if (f) f(); }
 }
 void SettingsOverlay::mouseDoubleClick (const juce::MouseEvent&) {}
 juce::String SettingsOverlay::getTooltip() { return hot >= 0 && hot < (int) spots.size() ? spots[(size_t) hot].tip : juce::String(); }

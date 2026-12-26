@@ -288,7 +288,7 @@ struct SoundStitchEditor::Content final : public juce::Component
         instA.setBounds (hit.getBounds()); instB.setBounds (body.getBounds());
         swap.setBounds ({}); times.setBounds ({});
         r.removeFromTop (8);
-        if (inst) { instStrip.setBounds (r.removeFromBottom (86).withX (18)); r.removeFromBottom (4); }
+        if (inst) { instStrip.setBounds (r.removeFromBottom (102).withX (18)); r.removeFromBottom (4); }
         if (adv) for (auto* s : { &advStitch, &advBlend }) s->setBounds (r.withX (0).withWidth (W).withTop (r.getBottom() - AdvancedStrip::height));
         if (adv) r.removeFromBottom (AdvancedStrip::height);
         advStitch.setVisible (adv && t == 0); advBlend.setVisible (adv && t == 1);

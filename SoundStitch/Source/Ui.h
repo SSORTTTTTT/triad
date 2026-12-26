@@ -5,6 +5,7 @@
 #include "Triad/Look.h"
 #include "Triad/Theme.h"
 #include "Engine.h"
+#include "WordLight.h"
 
 // Sound Stitch's look (the mockups): dark panels with a coloured stripe, condensed headings, small mono labels and
 // round arc knobs. The interface colours follow the Triad theme (Theme.h, copied from Triad as it is); Sound A, Sound B
@@ -239,18 +240,26 @@ public:
     int icon = noIcon;
     bool bare = false;
     Ease hover { [this] { repaint(); }, 0.22f };   // night: the folder's copies stack out behind it
+    Ease turn { [this] { repaint(); }, 0.50f };    // V15: the gear turns
+    Ease land { [this] { repaint(); }, 0.95f };    // V15 (891): Save rises and slides down onto a line
     bool glowPill = false;   // night: always drawn lit (a soft halo, a quiet fill, its word in colour): the card's Auto / Set by hand
+    void buttonStateChanged() override; void clicked() override;
+private:
+    WordLights light { *this };
+    bool isWord() const { return icon == noIcon && drawOwn == nullptr; }
 };
 
 // Flip polarity: a wave with an up / down arrow; flipped, the wave is drawn upside down and lit.
-class PolarityButton final : public juce::Button
+class PolarityButton final : public juce::Button, private juce::Timer
 {
 public:
     PolarityButton() : juce::Button ("Flip polarity") { setMouseCursor (juce::MouseCursor::PointingHandCursor); setTooltip ("Flip polarity (turn the wave upside down)"); }
     bool flipped = false;
     juce::Colour litColour { 0xffe8b15c };
     Ease flip { [this] { repaint(); }, 0.35f };    // night: the wave crossfades into its mirror
-    void paintButton (juce::Graphics&, bool over, bool down) override;
+    void paintButton (juce::Graphics&, bool over, bool down) override; void buttonStateChanged() override; float swing() const; bool swinging() const { return since >= 0.0; }
+private:
+    void timerCallback() override; double since = -1.0;
 };
 
 // A row of choices (Auto | Manual, A | B, 2 bands | 3 bands).
@@ -269,12 +278,14 @@ public:
     float nightFont = 14.5f;
     bool column = false;              // night: the words under each other, left-aligned, no padding
     float columnStep = 16.0f;
+    std::vector<ChoiceSign> signs;   // V15: a sign over each word, as large as Poly, Mono and Legato (they stand 'tight' apart)
     float tight = 0.0f;              // V12: over 0: side by side with this much room between the words, starting at the very left
     float idealNightWidth() const;    // night: each choice as wide as its word, side by side
     juce::Rectangle<float> nightSegment (int index) const;
 private:
     int selected = 0;
     int hovered = -1;
+    WordLights light { *this, 4 };
     void mouseMove (const juce::MouseEvent&) override;
     void mouseExit (const juce::MouseEvent&) override;
 };
@@ -297,7 +308,21 @@ public:
     void clicked() override;
 private:
     void timerCallback() override;
-    double hoverStart = -1.0, clickAt = -1.0, chosenAt = -1.0; float signHover = 0.0f;
+    double hoverStart = -1.0, clickAt = -1.0, chosenAt = -1.0; float signHover = 0.0f; WordLights light { *this };
+};
+// V15: a word one can click, in any size and colour
+class WordButton final : public juce::Button
+{
+public:
+    explicit WordButton (const juce::String& word) : juce::Button (word) { setMouseCursor (juce::MouseCursor::PointingHandCursor); }
+    juce::Font font { juce::FontOptions (14.0f) }; juce::Colour rest { juce::Colours::white }, click { juce::Colours::white }; juce::Justification just { juce::Justification::centredLeft };
+    float idealWidth() const { return juce::GlyphArrangement::getStringWidth (font, getButtonText()); }
+    std::function<void()> onMenu;                        // the right mouse button
+    void paintButton (juce::Graphics& g, bool, bool) override { const auto r = getLocalBounds().toFloat(); drawLitWord (g, r, getButtonText(), font, just, rest, click, wordSide (*this, r.getCentreX()), light[0]); }
+    void buttonStateChanged() override { light.over (isOver() || isDown() ? 0 : -1); } void clicked() override { light.press (0); }
+    void mouseDown (const juce::MouseEvent& e) override { if (e.mods.isPopupMenu()) { if (onMenu) onMenu(); return; } juce::Button::mouseDown (e); }
+private:
+    WordLights light { *this };
 };
 
 // Night: a slider with a mixer-fader cap (the strips' volumes, Balance, Output, the envelopes). Its name sits over the
@@ -352,6 +377,9 @@ public:
     juce::Font font { juce::FontOptions (16.5f) };
     juce::Colour colour { 0xffe8e8ee };
     juce::Justification fitJustification { juce::Justification::centredRight };   // where a name that fits sits
+    float lead = 0.0f;   // V15: room before the first letter (lit, the word slides that way a little)
+    float glow = 0.0f; double glowSince = 0.0;   // V15 (862): the title, with a light in its letters under the mouse
+    float textWidth() const { return juce::GlyphArrangement::getStringWidth (font, text); }
     float offsetForTests() const noexcept { return offset; }
     void advanceForTests (double seconds) { clockOffset += seconds; timerCallback(); }
 private:
@@ -440,6 +468,7 @@ public:
     struct Fade { double from = 0, to = 0; bool out = true; juce::Colour colour; };   // drawn dashed
     std::vector<Fade> fades;
     // Colour runs: the waveform drawn in colour A up to `split`, colour B after (the combined sound).
+    juce::Colour signColour;   // V15: the signs over a selection (none: the waveform's own colour)
     juce::Colour colour { 0xff9bd85c }, colourAfter, colourDim;   // colourDim: drawn after `dimFrom` (the part not used)
     // BLEND: colour each moment by how much of it is A or B (per sample, 0 = A, 1 = B), mixing mixA and mixB like paint
     void setMix (std::shared_ptr<const std::vector<float>> weights, juce::Colour a, juce::Colour b);
@@ -535,6 +564,9 @@ private:
 public:
     std::function<void()> onZoomToSeam;              // the combined sound: in the right-click menu
     void showMenuForTests() { showMenu(); }
+    void drawSelected (juce::Graphics&, float alpha) const;   // V15 (903): From, To, Length and Samples at the foot of what is selected
+    static float editBarSize;   // the signs over a selection: 1 as in the first V15 build
+    juce::Component& editBarForTests(); juce::Rectangle<float> editSignForTests (int) const;   // V15: the signs over a selection
 private:
     void showMenu();
     void placeEditBar();
