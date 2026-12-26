@@ -1,5 +1,6 @@
 // V12: the settings. A box in front of the plug-in; everything on it is a word that lights up, a slider or a picture (no boxes, no buttons)
 #include "Panels.h"
+#include "Hints.h"
 #include "PluginProcessor.h"
 #include "NightIcons.h"
 
@@ -49,12 +50,12 @@ void SettingsOverlay::menu (juce::StringArray items, int ticked, juce::Rectangle
 }
 void SettingsOverlay::savePreset()
 {
-    auto* w = question (*this, "Save colours", "All the colours, to use again."); w->addTextEditor ("name", colourPresetNames().contains (currentColourPreset()) && ! S ("Sound Blend Neon Ice Ember").contains (currentColourPreset()) ? currentColourPreset() : S ("My colours")); w->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey)); w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    auto* w = question (*this, "Save colours", "All the colours, to use again."); w->addTextEditor ("name", colourPresetNames().contains (currentColourPreset()) && ! S ("Sound Blend Neon Ice Ember").contains (currentColourPreset()) ? currentColourPreset() : S ("My colours")); if (night()) typeLook (*w->getTextEditor ("name"), soundColours().c, juce::Justification::centredLeft, menuBack()); w->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey)); w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
     juce::Component::SafePointer<SettingsOverlay> safe (this); w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w] (int r) { if (r != 1 || safe == nullptr) return; const auto n = w->getTextEditorContents ("name").trim(); if (n.isNotEmpty() && ! saveColourPreset (n)) say (*safe, "That name belongs to a preset that comes with Sound Stitch. Choose another one."); safe->dirty = false; safe->layout(); safe->repaint(); }), true);
 }
 void SettingsOverlay::typeHex()
 {
-    int k = -1; for (size_t i = 0; i < spots.size(); ++i) if (spots[i].id == "hex") k = (int) i; if (k < 0) return; hex = std::make_unique<juce::TextEditor>(); hex->setFont (body (13.0f, true)); hex->setJustification (juce::Justification::centredRight); hex->setText ("#" + chosenColour().toDisplayString (false), false); hex->setBorder ({}); hex->setIndents (2, 3);
+    int k = -1; for (size_t i = 0; i < spots.size(); ++i) if (spots[i].id == "hex") k = (int) i; if (k < 0) return; hex = std::make_unique<juce::TextEditor>(); hex->setFont (body (13.0f, true)); if (night()) typeLook (*hex, soundColours().c, juce::Justification::centredRight, display()); hex->setJustification (juce::Justification::centredRight); hex->setText ("#" + chosenColour().toDisplayString (false), false); hex->setBorder ({}); hex->setIndents (2, 3);
     hex->setColour (juce::TextEditor::backgroundColourId, display()); for (auto id : { juce::TextEditor::outlineColourId, juce::TextEditor::focusedOutlineColourId, juce::TextEditor::shadowColourId }) hex->setColour (id, juce::Colours::transparentBlack);
     addAndMakeVisible (*hex); hex->setBounds (spots[(size_t) k].r.toNearestInt()); hex->grabKeyboardFocus(); hex->selectAll(); juce::Component::SafePointer<SettingsOverlay> safe (this);
     auto finish = [safe] (bool use) { juce::MessageManager::callAsync ([safe, use] { if (safe == nullptr || safe->hex == nullptr) return; const auto t = safe->hex->getText().retainCharacters ("0123456789abcdefABCDEF"); safe->hex.reset(); if (use && t.length() == 6) { const auto c = juce::Colour::fromString ("ff" + t); if (c != safe->chosenColour()) { c.getHSB (safe->hsv[0], safe->hsv[1], safe->hsv[2]); safe->dirty = true; safe->setChosen (c, true); } } safe->repaint(); }); };

@@ -12,7 +12,6 @@ void word (juce::Graphics& g, const juce::String& t, R r, juce::Font f, juce::Co
 void box (juce::Graphics& g, R r, float rad = 14.0f) { g.setColour (boxC); g.fillRoundedRectangle (r, rad); juce::Path q; q.addRoundedRectangle (r, rad); g.reduceClipRegion (q); }
 void stroke (juce::Graphics& g, const juce::Path& p, float w) { g.strokePath (p, juce::PathStrokeType (w, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); }
 float cl (float v, float a = 0, float b = 1) { return juce::jlimit (a, b, v); }
-double lr (double f, double fc) { return 1.0 / (1.0 + std::pow (f / fc, 4.0)); }   // a 24 dB low pass's share
 }
 juce::Colour bandTint (int b, int bands, juce::Colour c)
 {
@@ -115,20 +114,33 @@ void BandsView::mouseDoubleClick (const juce::MouseEvent& e) { const int h = fin
 // ---- SplitView --------------------------------------------------------------------------------------------------------------
 float SplitView::xOf (double hz) const { return (float) (std::log (hz / 20.0) / std::log (1000.0)) * (float) getWidth(); }
 double SplitView::hzAt (float x) const { return 20.0 * std::pow (1000.0, (double) x / juce::jmax (1, getWidth())); }
-void SplitView::show (SplitterEffect* s, std::shared_ptr<const juce::AudioBuffer<float>> b, double rate) { fx = s; feed.sound (b, rate); repaint(); }
-void SplitView::tick (double dt) { if (feed.step (playing ? playing() : -1.0, dt)) repaint(); }
+void SplitView::show (SplitterEffect* s, std::shared_ptr<const juce::AudioBuffer<float>> b, double rate) { fx = s; if (fx != nullptr && shownFor != fx) { shownFor = fx; for (int k = 0; k < 2; ++k) shown[k] = fx->slopes[(size_t) k]; } feed.sound (b, rate); repaint(); }
+void SplitView::tick (double dt)
+{
+    bool moving = feed.step (playing ? playing() : -1.0, dt); if (fx == nullptr) return;
+    for (int k = 0; k < 2; ++k) { const double to = fx->slopes[(size_t) k], d = to - shown[k]; if (std::abs (d) > 0.004) { shown[k] = std::abs (d) < 0.03 ? to : shown[k] + d * (1 - std::exp (-dt * 20)); moving = true; } }
+    if (const double to = heldPart == slope ? 1 : 0, d = to - lit; std::abs (d) > 0.004) { lit = std::abs (d) < 0.02 ? to : lit + d * (1 - std::exp (-dt * 14)); moving = true; }
+    if (moving) repaint();
+}
+double SplitView::freq (int k) const { const double f1 = fx->crossover (0); return k ? juce::jmax (f1 * 1.2, (double) fx->crossover (1)) : f1; }
+// between two steps of 6 dB the picture glides
+double SplitView::shareOf (int k, bool high, double hz) const { const double s = juce::jlimit (1.0, 16.0, shown[k]), at = freq (k); const int a = (int) s, b = juce::jmin (16, a + 1); auto one = [&] (int n) { return high ? Slope::highShare (n, hz, at) : Slope::lowShare (n, hz, at); }; const double x = one (a); return x + (one (b) - x) * (s - a); }
+// the dot stands high on a soft divider, low on a hard one
+P SplitView::dot (int k) const { if (fx == nullptr) return {}; const float top = 46.0f, bottom = juce::jmax (top + 30.0f, (float) getHeight() * 0.58f); return { xOf (freq (k)), top + (bottom - top) * (float) ((shown[k] - 1) / 15.0) }; }
+R SplitView::words (int k) const { const auto p = dot (k); const float w = 84.0f; const bool left = p.x + 14 + w > (float) getWidth() - 4 || (k == 0 && fx != nullptr && fx->three && xOf (freq (1)) - p.x < w + 26.0f); return { left ? p.x - 14 - w : p.x + 14, p.y - 11, w, 22 }; }
 void SplitView::paint (juce::Graphics& g)
 {
     if (fx == nullptr) return;
-    const auto r = getLocalBounds().toFloat(); juce::Graphics::ScopedSaveState keep (g); box (g, r); const int nb = fx->numBands(); const double f1 = fx->crossover (0), f2 = juce::jmax (f1 * 1.2, (double) fx->crossover (1));
+    const auto r = getLocalBounds().toFloat(); juce::Graphics::ScopedSaveState keep (g); box (g, r); const int nb = fx->numBands(); const double f1 = freq (0), f2 = freq (1);
     const float base = r.getBottom() - 26.0f, H = base - r.getY() - 34.0f; auto X = [&] (double u) { return r.getX() + (float) u * r.getWidth(); };
     g.setColour (W (0.05f)); for (double f : { 50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0 }) g.fillRect (xOf (f), r.getY(), 1.0f, base - r.getY());
-    auto part = [&] (int b, double f) { return nb == 2 ? (b == 0 ? lr (f, f1) : 1.0 - lr (f, f1)) : b == 0 ? lr (f, f1) : b == 1 ? (1.0 - lr (f, f1)) * lr (f, f2) : 1.0 - lr (f, f2); };
+    auto part = [&] (int b, double f) { return nb == 2 ? shareOf (0, b == 1, f) : b == 0 ? shareOf (0, false, f) : b == 1 ? shareOf (0, true, f) * shareOf (1, false, f) : shareOf (0, true, f) * shareOf (1, true, f); };
+    auto near_ = [&] (int b) { return (float) (litAt < 0 || lit <= 0 ? 0.0 : b == litAt || b == litAt + 1 ? lit : -lit); };   // while a dot is pulled, the two bands beside it light up and the third steps back
     for (int b = 0; b < nb; ++b)
     {
-        const bool off = fx->mute[(size_t) b]; const auto bc = bandTint (b, nb, colour).withMultipliedAlpha (off ? 0.35f : 1.0f); juce::Path q, e; q.startNewSubPath (X (0), base); constexpr int n = 320;
+        const bool off = fx->mute[(size_t) b]; const float q0 = near_ (b); const auto bc = bandTint (b, nb, colour).withMultipliedAlpha ((off ? 0.35f : 1.0f) * (q0 < 0 ? 1.0f + 0.5f * q0 : 1.0f)); juce::Path q, e; q.startNewSubPath (X (0), base); constexpr int n = 460;
         for (int i = 0; i <= n; ++i) { const double u = (double) i / n, v = juce::jlimit (0.0, 1.0, 1.0 + std::log10 (part (b, 20.0 * std::pow (1000.0, u)) + 1.0e-5) * 20.0 / 42.0); const P z (X (u), base - (float) v * H); q.lineTo (z); if (i) e.lineTo (z); else e.startNewSubPath (z); }
-        q.lineTo (X (1), base); q.closeSubPath(); g.setColour (bc.withMultipliedAlpha (0.12f)); g.fillPath (q); g.setColour (bc.withMultipliedAlpha (0.55f)); stroke (g, e, 1.2f);
+        q.lineTo (X (1), base); q.closeSubPath(); g.setColour (bc.withMultipliedAlpha (0.12f + 0.14f * juce::jmax (0.0f, q0))); g.fillPath (q); g.setColour (bc.withMultipliedAlpha (0.55f + 0.3f * juce::jmax (0.0f, q0))); stroke (g, e, 1.2f);
     }
     for (int b = 0; b < nb; ++b)   // the sound: each band's share of it in the band's colour
     {
@@ -141,21 +153,50 @@ void SplitView::paint (juce::Graphics& g)
     for (auto [f, t] : std::initializer_list<std::pair<double, const char*>> { { 50, "50" }, { 100, "100" }, { 500, "500" }, { 1000, "1 kHz" }, { 5000, "5 kHz" }, { 10000, "10 kHz" } }) word (g, t, R (60, 16).withCentre ({ xOf (f), base + 14.0f }), body (11.0f), W (0.42f), juce::Justification::centred);
     for (int k = 0; k < nb - 1; ++k)
     {
-        const double f = k ? f2 : f1; const float x = xOf (f), big = hot == k || held == k ? 1.5f : 0.0f; g.setColour (W (big > 0 ? 0.85f : 0.55f)); for (float y = r.getY() + 34.0f; y < base; y += 7.0f) g.fillRect (x - 0.65f, y, 1.3f, 3.6f); g.setColour (W()); g.fillEllipse (R (12 + big * 2, 12 + big * 2).withCentre ({ x, base })); g.drawEllipse (x - 5, r.getY() + 44, 10, 10, 2); g.setColour (juce::Colour (0xff0b0b0e)); g.fillEllipse (x - 3.6f, r.getY() + 45.4f, 7.2f, 7.2f);
-        const R pill = R (70, 22).withCentre ({ x, base - 24.0f }); g.setColour (juce::Colour (0xf0101014)); g.fillRoundedRectangle (pill, 6.0f); word (g, formatHz (f), pill, body (12.5f, true), W (0.95f), juce::Justification::centred); word (g, fx->mode == 1 ? "48 dB" : "24 dB", R (x + 12, r.getY() + 40, 50, 18), body (11.5f), W (0.6f));
+        const bool mine = held >= 0 ? held == k : hot == k; const auto what = held >= 0 ? heldPart : hotPart; const float x = xOf (freq (k)), big = mine && what == line ? 1.5f : 0.0f; g.setColour (W (mine ? 0.85f : 0.55f)); for (float y = r.getY() + 34.0f; y < base; y += 7.0f) g.fillRect (x - 0.65f, y, 1.3f, 3.6f);
+        g.setColour (W()); g.fillEllipse (R (12 + big * 2, 12 + big * 2).withCentre ({ x, base }));
+        const auto d = dot (k); const bool on = mine && what == slope; const float rr = on ? 6.2f : 5.0f; const auto tint = bandTint (k + 1, nb, colour).brighter (0.55f); g.setColour (juce::Colour (0xff0b0b0e)); g.fillEllipse (R (rr * 2 + 2, rr * 2 + 2).withCentre (d)); g.setColour (on ? tint : W()); g.drawEllipse (R (rr * 2, rr * 2).withCentre (d), 2.0f);
+        const R pill = R (70, 22).withCentre ({ x, base - 24.0f }); g.setColour (juce::Colour (0xf0101014)); g.fillRoundedRectangle (pill, 6.0f); word (g, formatHz (freq (k)), pill, body (12.5f, true), W (0.95f), juce::Justification::centred);
+        const auto w = words (k); const bool left = w.getX() < d.x; const auto t = juce::String (Slope::db (fx->slopes[(size_t) k])) + " dB/oct"; const auto ink = mine && (what == slope || what == list) ? tint : W (0.62f); const auto f = body (11.5f, mine); const float tw = juce::GlyphArrangement::getStringWidth (f, t); const float tx = left ? w.getRight() - 14 - tw : w.getX(); word (g, t, R (tx, w.getY(), tw + 2, w.getHeight()), f, ink, juce::Justification::centredLeft);
+        juce::Path c; const float cx = tx + tw + 10, cy = w.getCentreY(); c.startNewSubPath (cx - 3.2f, cy - 1.6f); c.lineTo (cx, cy + 1.6f); c.lineTo (cx + 3.2f, cy - 1.6f); g.setColour (ink.withMultipliedAlpha (0.8f)); stroke (g, c, 1.3f);
     }
 }
-int SplitView::find (P p) const { if (fx == nullptr) return -1; const float a = std::abs (p.x - xOf (fx->crossover (0))), b = fx->three ? std::abs (p.x - xOf (fx->crossover (1))) : 1.0e9f; return juce::jmin (a, b) > 40.0f ? -1 : (a <= b ? 0 : 1); }
-void SplitView::mouseMove (const juce::MouseEvent& e) { const int h = find (e.position); if (h != hot) { hot = h; repaint(); } setMouseCursor (h >= 0 ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::NormalCursor); }
-void SplitView::mouseExit (const juce::MouseEvent&) { hot = -1; repaint(); }
-void SplitView::mouseDown (const juce::MouseEvent& e) { held = find (e.position); if (held >= 0 && e.position.y < 62.0f && std::abs (e.position.x - xOf (fx->crossover (held))) < 62.0f) { held = -1; change ([this] { fx->mode = 1 - juce::jlimit (0, 1, fx->mode); }); } }   // (on "24 dB": 48)
+int SplitView::find (P p) const
+{
+    if (fx == nullptr) return -1; const int n = fx->numBands() - 1; for (int k = 0; k < n; ++k) if (dot (k).getDistanceFrom (p) < 15.0f) return k; for (int k = 0; k < n; ++k) if (words (k).contains (p)) return k;
+    const float a = std::abs (p.x - xOf (freq (0))), b = fx->three ? std::abs (p.x - xOf (freq (1))) : 1.0e9f; return juce::jmin (a, b) > 40.0f ? -1 : (a <= b ? 0 : 1);
+}
+SplitView::Part SplitView::partAt (P p, int k) const { return k < 0 ? none : dot (k).getDistanceFrom (p) < 15.0f ? slope : words (k).contains (p) ? list : line; }
+void SplitView::mouseMove (const juce::MouseEvent& e)
+{
+    const int h = find (e.position); const auto q = partAt (e.position, h); if (h != hot || q != hotPart) { hot = h; hotPart = q; repaint(); }
+    setMouseCursor (q == slope ? juce::MouseCursor::UpDownResizeCursor : q == list ? juce::MouseCursor::PointingHandCursor : q == line ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::NormalCursor);
+}
+void SplitView::mouseExit (const juce::MouseEvent&) { hot = -1; hotPart = none; repaint(); }
+void SplitView::mouseDown (const juce::MouseEvent& e)
+{
+    held = find (e.position); heldPart = partAt (e.position, held); if (held < 0) return; if (e.mods.isPopupMenu()) heldPart = list; grabY = e.position.y; grabSlope = fx->slopes[(size_t) held]; if (heldPart == slope) litAt = held;
+    if (heldPart == list) { const int k = held; held = -1; heldPart = none; menuColour() = colour; juce::Component::SafePointer<SplitView> me (this); menu (k).showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (localAreaToGlobal (words (k).toNearestInt())).withMinimumWidth (150), [me, k] (int res) { if (me != nullptr && res > 0) me->picked (k, res); }); }
+    repaint();
+}
 void SplitView::mouseDrag (const juce::MouseEvent& e)
 {
-    if (held < 0 || fx == nullptr) return; double f = juce::jlimit (30.0, 16000.0, hzAt (e.position.x)); if (fx->three) f = held == 0 ? juce::jmin (f, (double) fx->crossover (1) / 1.25) : juce::jmax (f, (double) fx->crossover (0) * 1.25);
+    if (held < 0 || fx == nullptr) return;
+    if (heldPart == slope) { const int s = Slope::fit (grabSlope + juce::roundToInt ((e.position.y - grabY) / 6.0f)); if (s != fx->slopes[(size_t) held]) change ([this, s] { fx->setSlope (held, s); }); return; }   // down is harder, 6 pixels a step, as in Triad
+    double f = juce::jlimit (30.0, 16000.0, hzAt (e.position.x)); if (fx->three) f = held == 0 ? juce::jmin (f, (double) fx->crossover (1) / 1.25) : juce::jmax (f, (double) fx->crossover (0) * 1.25);
     change ([this, f] { fx->params[(size_t) held].value = (float) f; });
 }
-void SplitView::mouseUp (const juce::MouseEvent&) { held = -1; repaint(); }
-void SplitView::mouseDoubleClick (const juce::MouseEvent& e) { const int h = find (e.position); if (h >= 0) change ([this, h] { auto& q = fx->params[(size_t) h]; q.value = q.def; }); }
+void SplitView::mouseUp (const juce::MouseEvent& e) { held = -1; heldPart = none; hot = find (e.position); hotPart = partAt (e.position, hot); repaint(); }
+void SplitView::mouseDoubleClick (const juce::MouseEvent& e)
+{
+    const int h = find (e.position); if (h < 0) return; const auto q = partAt (e.position, h); if (q == slope) change ([this, h] { fx->setSlope (h, Slope::usual); }); else if (q == line) change ([this, h] { auto& v = fx->params[(size_t) h]; v.value = v.def; });
+}
+juce::PopupMenu SplitView::menu (int k) const
+{
+    juce::PopupMenu m; if (fx == nullptr) return m; for (int s = Slope::softest; s <= Slope::hardest; ++s) { if (s == 9) m.addColumnBreak(); m.addItem (s, juce::String (Slope::db (s)) + " dB/oct" + (s == 1 ? "  soft" : s == Slope::usual ? "  usual" : s == Slope::hardest ? "  wall" : ""), true, fx->slopes[(size_t) k] == s); }
+    if (fx->three) { m.addSeparator(); m.addItem (50, "Same for both", fx->slopes[0] != fx->slopes[1]); } return m;
+}
+void SplitView::picked (int k, int res) { if (fx == nullptr) return; change ([this, k, res] { if (res == 50) fx->setSlope (1 - k, fx->slopes[(size_t) k]); else if (res <= Slope::hardest) fx->setSlope (k, res); }); }
 // ---- EqView -----------------------------------------------------------------------------------------------------------------
 juce::Colour EqView::bandColourFor (int b) { const juce::uint32 c[] { 0xffe07a5f, 0xffb466e0, 0xff6c8cf0, 0xff4fc3c7, 0xffe879b9, 0xffe8b15c, 0xff8fce6a, 0xffc9ccd4 }; return juce::Colour (c[(size_t) juce::jlimit (0, 7, b)]); }
 float EqView::xOf (double hz) const { return (float) (std::log (hz / 20.0) / std::log (1000.0)) * (float) getWidth(); }

@@ -1,6 +1,7 @@
 #include "PluginEditor.h"
 #include "MacKeys.h"
 #include "NightIcons.h"
+#include "Presets.h"
 
 using namespace ss::ui;
 
@@ -110,7 +111,7 @@ struct SoundStitchEditor::Content final : public juce::Component
         swap.textSize = 20.0f;
         swap.setTooltip ("Swap A and B: the hit comes from the other sound (each keeps its own effects)");
         for (auto* b : { &tabStitch, &tabBlend, &tabFx, &tabInst, &advancedN, &swapN, &undoN, &redoN }) addChildComponent (*b);
-        addChildComponent (presetBar);
+        addChildComponent (presetBar); addChildComponent (presetBox);
         tabInst.later = true; tabInst.setEnabled (false); tabInst.setTooltip ("The instrument: coming soon");
         advancedN.fontSize = 17.0f; advancedN.iconW = advancedN.iconH = 28.0f;
         advancedN.setTooltip ("Advanced: every control (the window grows). Click again for the Simple view");
@@ -119,6 +120,7 @@ struct SoundStitchEditor::Content final : public juce::Component
         for (auto* b : { &undoN, &redoN }) { b->showWord = false; b->iconW = b->iconH = 32.0f; }
         undoN.setTooltip (undoButton.getTooltip()); redoN.setTooltip (redoButton.getTooltip());
         presetBar.setTooltip ("Presets: the arrows step through them, click the name for the list");
+        setHint (undoN, "Undo", "Cmd Z"); setHint (redoN, "Redo", "Cmd Shift Z"); setHint (savePreset, "Save preset"); setHint (settings, "Settings"); addAndMakeVisible (hints);
     }
     void paintLookPage (juce::Graphics& g)
     {
@@ -268,7 +270,7 @@ struct SoundStitchEditor::Content final : public juce::Component
         combined.setBounds (r);
         blendPanel.setBounds (r);
         effects.setBounds (page_.withTrimmedBottom (0));
-        if (overlay != nullptr) overlay->setBounds (getLocalBounds());
+        if (overlay != nullptr) overlay->setBounds (getLocalBounds()); hints.setBounds (getLocalBounds());
         if (themePanel != nullptr) themePanel->setBounds (getLocalBounds());
     }
     void layoutNightPages()
@@ -291,7 +293,7 @@ struct SoundStitchEditor::Content final : public juce::Component
         if (adv) r.removeFromBottom (AdvancedStrip::height);
         advStitch.setVisible (adv && t == 0); advBlend.setVisible (adv && t == 1);
         combined.setBounds (r); blendPanel.setBounds (r);
-        if (overlay != nullptr) overlay->setBounds (getLocalBounds());
+        if (overlay != nullptr) overlay->setBounds (getLocalBounds()); hints.setBounds (getLocalBounds());
         if (themePanel != nullptr) themePanel->setBounds (getLocalBounds());
     }
     void layoutNightBar()
@@ -309,7 +311,7 @@ struct SoundStitchEditor::Content final : public juce::Component
         int rx = W - 22;
         settings.setBounds (rx - 23, (barH - 23) / 2, 23, 23); rx -= 23 + 16;
         savePreset.setBounds (rx - 26, (barH - 26) / 2, 26, 26); rx -= 26 + 14;
-        presetBar.setBounds (rx - 236, barH / 2 - 25, 236, 50); rx -= 236 + 14;
+        presetBar.setBounds (rx - 288, barH / 2 - 25, 288, 50); rx -= 288 + 10;
         redoN.setBounds (rx - 34, (barH - 34) / 2, 34, 34); rx -= 34 + 4;
         undoN.setBounds (rx - 34, (barH - 34) / 2, 34, 34); rx -= 34 + 6;
         const int sw = (int) swapN.idealWidth();
@@ -356,7 +358,7 @@ struct SoundStitchEditor::Content final : public juce::Component
     // night: the top bar picked in the mockups (icons with their words beside them, Advanced over Sound B, Swap by undo)
     NightButton tabStitch { "Stitch", nightui::stitch }, tabBlend { "Blend", nightui::blend }, tabFx { "FX", nightui::fx }, tabInst { "Instrument", nightui::instrument },
                 advancedN { "Advanced", nightui::advanced }, swapN { "Swap", nightui::swap }, undoN { "Undo", nightui::undo }, redoN { "Redo", nightui::redo };
-    NightPresetBar presetBar;
+    NightPresetBar presetBar; PresetBox presetBox; Hints hints;
     std::function<bool()> blendSwappedForLabel = [] { return false; };
     std::unique_ptr<Overlay> overlay;
     std::unique_ptr<triad::ui::ThemePanel> themePanel;
@@ -384,8 +386,8 @@ SoundStitchEditor::SoundStitchEditor (SoundStitchProcessor& p)
     content->presetButton.onClick = [this] { showPresetMenu(); };
     content->savePreset.onClick = [this]
     {
-        auto* w = question (*this, "Save preset", "The settings and effects (not the sounds), to use again.");
-        w->addTextEditor ("name", proc.currentPreset.isNotEmpty() ? proc.currentPreset : "My stitch");
+        auto* w = question (*this, "Save preset", "Only the effects, to use again.");
+        w->addTextEditor ("name", proc.currentPreset.isNotEmpty() ? proc.currentPreset : "My stitch"); if (ss::ui::night()) ss::ui::typeLook (*w->getTextEditor ("name"), ss::ui::soundColours().c, juce::Justification::centredLeft, ss::ui::menuBack());
         w->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
         w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
         w->enterModalState (true, juce::ModalCallbackFunction::create ([this, w] (int r) { if (r == 1) proc.savePreset (w->getTextEditorContents ("name")); refreshAll(); }), true);
@@ -409,7 +411,8 @@ SoundStitchEditor::SoundStitchEditor (SoundStitchProcessor& p)
     content->redoN.onClick = [this] { proc.redo(); };
     content->swapN.onClick = [this] { const int t = content->tabs.selected; if (t == 1 || (t == 3 && proc.getSettings().mode == 1)) proc.swapBlend(); else proc.swapSounds(); };
     content->presetBar.onStep = [this] (int d) { stepPreset (d); };
-    content->presetBar.onName = [this] { showPresetMenu(); };
+    content->presetBar.onName = [this] { showPresetMenu(); }; content->presetBox.bar = &content->presetBar;
+    content->presetBox.onPick = [this] (int id) { juce::Array<juce::File> f; presetMenu (f); presetPicked (id, f); };
     ctx.simple = prefs().getBoolValue ("simpleDefault", true);
     content->blendSwappedForLabel = [this] { return proc.getSettings().blendSwapped; };
     content->tabs.onChange = [this] (int t) { showTab (t); };
@@ -506,12 +509,8 @@ void SoundStitchEditor::refreshAll()
         // night: the preset bar shows the name, and where it sits in the list (Init first)
         auto files = SoundStitchProcessor::presetFolder().findChildFiles (juce::File::findFiles, false, "*.sspreset");
         files.sort();
-        int idx = 0;
-        for (int i = 0; i < files.size(); ++i) if (files[i].getFileNameWithoutExtension() == proc.currentPreset) idx = i + 1;
-        content->presetBar.name = proc.currentPreset.isNotEmpty() ? proc.currentPreset : "Init";
-        content->presetBar.count = juce::jmin (9, files.size() + 1);
-        content->presetBar.index = juce::jmin (idx, content->presetBar.count - 1);
-        content->presetBar.repaint();
+        content->presetBar.count = 5; content->presetBar.show (proc.currentPreset.isNotEmpty() ? proc.currentPreset : "Init", presetPlace (files) % 5);   // (five dots, round and round: there are too many presets for one each)
+        if (content->presetBox.isOpen()) content->presetBox.setCurrent (proc.currentPreset);
     }
     content->presetButton.setButtonText (juce::String ("Preset  ") + (proc.currentPreset.isNotEmpty() ? proc.currentPreset : "Init") + juce::String::fromUTF8 ("  \xe2\x96\xbe"));
     content->hq.tinted = proc.hq.load();
@@ -543,24 +542,41 @@ void SoundStitchEditor::openThemeEditor()
     content->themePanel->open();
 }
 
+// V13: the presets that come with it, folder by folder, then one's own (effects only, all of them)
+juce::PopupMenu SoundStitchEditor::presetMenu (juce::Array<juce::File>& files)
+{
+    juce::PopupMenu m; menuColour() = accent(); if (! ss::ui::night()) m.addSectionHeader ("PRESETS"); m.addItem (1, "Init", true, proc.currentPreset.isEmpty()); m.addSeparator();
+    const auto& all = ss::presets::all(); for (const auto& f : ss::presets::folders()) { juce::PopupMenu in; bool here = false; for (int i = 0; i < (int) all.size(); ++i) if (all[(size_t) i].folder == f) { const bool on = all[(size_t) i].name == proc.currentPreset; here = here || on; in.addItem (1000 + i, all[(size_t) i].name, true, on); } m.addSubMenu (f, in, true, nullptr, here); }
+    files = SoundStitchProcessor::presetFolder().findChildFiles (juce::File::findFiles, false, "*.sspreset"); files.sort();
+    { juce::PopupMenu mine; bool here = false; for (int i = 0; i < files.size(); ++i) { const bool on = files[i].getFileNameWithoutExtension() == proc.currentPreset && ss::presets::find (proc.currentPreset) < 0; here = here || on; mine.addItem (100000 + i, files[i].getFileNameWithoutExtension(), true, on); } m.addSubMenu ("Mine", mine, ! files.isEmpty(), nullptr, here); }
+    m.addSeparator(); m.addItem (2, "Show my folder"); m.addItem (3, "Reset everything"); return m;
+}
+void SoundStitchEditor::presetPicked (int r, const juce::Array<juce::File>& files)
+{
+    if (r == 1) proc.initPreset(); else if (r == 2) { SoundStitchProcessor::presetFolder().createDirectory(); SoundStitchProcessor::presetFolder().revealToUser(); } else if (r == 3) proc.resetAll();
+    else if (r >= 100000 && r - 100000 < files.size()) proc.loadPreset (files[r - 100000]); else if (r >= 1000) proc.loadFactory (r - 1000); else return;
+    refreshAll(); content->effects.rebuild();
+}
+std::vector<ss::ui::PresetBox::Folder> SoundStitchEditor::presetFolders()
+{
+    std::vector<ss::ui::PresetBox::Folder> v; const auto& all = ss::presets::all();
+    for (const auto& f : ss::presets::folders()) { ss::ui::PresetBox::Folder o; o.name = f; for (int i = 0; i < (int) all.size(); ++i) if (all[(size_t) i].folder == f) o.items.push_back ({ all[(size_t) i].name, ss::presets::effectsOf (i), 1000 + i }); v.push_back (std::move (o)); }
+    juce::Array<juce::File> files; presetMenu (files); ss::ui::PresetBox::Folder mine; mine.name = "Mine";
+    for (int i = 0; i < files.size(); ++i)
+    {
+        ss::ui::PresetBox::Item it; it.name = files[i].getFileNameWithoutExtension(); it.id = 100000 + i;
+        if (auto xml = juce::parseXML (files[i])) { ss::Settings s; s.fromTree (juce::ValueTree::fromXml (*xml).getChildWithName ("SETTINGS")); for (auto* c : { &s.chainA, &s.chainB, &s.chainC }) for (auto& e : c->effects) it.effects.push_back (e->type); }
+        mine.items.push_back (std::move (it));
+    }
+    v.push_back (std::move (mine)); return v;
+}
+ss::ui::PresetBox& SoundStitchEditor::presetBoxForTests() { return content->presetBox; }
+ss::ui::Hints& SoundStitchEditor::hintsForTests() { return content->hints; }
 void SoundStitchEditor::showPresetMenu()
 {
-    juce::PopupMenu m; menuColour() = accent();
-    if (! ss::ui::night()) m.addSectionHeader ("PRESETS");
-    m.addItem (1, "Init (start fresh)");
-    auto files = SoundStitchProcessor::presetFolder().findChildFiles (juce::File::findFiles, false, "*.sspreset");
-    files.sort();
-    for (int i = 0; i < files.size(); ++i) m.addItem (100 + i, files[i].getFileNameWithoutExtension(), true, files[i].getFileNameWithoutExtension() == proc.currentPreset);
-    m.addSeparator();
-    m.addItem (2, "Show presets folder");
-    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (ss::ui::night() ? static_cast<juce::Component*> (&content->presetBar) : &content->presetButton), [this, files] (int r)
-    {
-        if (r == 1) proc.initPreset();
-        else if (r == 2) { SoundStitchProcessor::presetFolder().createDirectory(); SoundStitchProcessor::presetFolder().revealToUser(); }
-        else if (r >= 100 && r - 100 < files.size()) proc.loadPreset (files[r - 100]);
-        refreshAll();
-        content->effects.rebuild();
-    });
+    if (ss::ui::night()) { auto& b = content->presetBox; if (b.isOpen()) { b.close(); return; } b.setBounds (content->getLocalBounds().withTrimmedTop (58)); b.open (presetFolders(), proc.currentPreset); return; }
+    juce::Array<juce::File> files; auto m = presetMenu (files); juce::Component::SafePointer<SoundStitchEditor> me (this);
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (ss::ui::night() ? static_cast<juce::Component*> (&content->presetBar) : &content->presetButton), [me, files] (int r) { if (me != nullptr && r > 0) me->presetPicked (r, files); });
 }
 
 void SoundStitchEditor::mockInstrumentTabForTests()
@@ -573,15 +589,16 @@ juce::Rectangle<int> SoundStitchEditor::combinedBoundsForTests() const { return 
 juce::Rectangle<int> SoundStitchEditor::exportBarBoundsForTests() const { return getLocalArea (&content->exportBar, content->exportBar.getLocalBounds()); }
 void SoundStitchEditor::stepPreset (int d)
 {
-    // the preset bar's arrows: Init, then the saved presets in name order, round and round
-    auto files = SoundStitchProcessor::presetFolder().findChildFiles (juce::File::findFiles, false, "*.sspreset");
-    files.sort();
-    int cur = 0;
-    for (int i = 0; i < files.size(); ++i) if (files[i].getFileNameWithoutExtension() == proc.currentPreset) cur = i + 1;
-    const int n = files.size() + 1, next = ((cur + d) % n + n) % n;
-    if (next == 0) proc.initPreset(); else proc.loadPreset (files[next - 1]);
+    // the preset bar's arrows: Init, the ones that come with it, then one's own, round and round
+    juce::Array<juce::File> files; presetMenu (files); const int made = (int) ss::presets::all().size(), n = made + files.size() + 1, next = ((presetPlace (files) + d) % n + n) % n;
+    if (next == 0) proc.initPreset(); else if (next <= made) proc.loadFactory (next - 1); else proc.loadPreset (files[next - 1 - made]);
     refreshAll();
     content->effects.rebuild();
+}
+int SoundStitchEditor::presetPlace (const juce::Array<juce::File>& files) const
+{
+    if (proc.currentPreset.isEmpty()) return 0; if (const int k = ss::presets::find (proc.currentPreset); k >= 0) return k + 1;
+    for (int i = 0; i < files.size(); ++i) if (files[i].getFileNameWithoutExtension() == proc.currentPreset) return (int) ss::presets::all().size() + 1 + i; return 0;
 }
 void SoundStitchEditor::showTab (int t)
 {
