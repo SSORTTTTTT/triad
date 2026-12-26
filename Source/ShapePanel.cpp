@@ -1304,7 +1304,7 @@ ShapePanel::ShapePanel()
             typing->setInputRestrictions (5, "0123456789");
             typing->setText (juce::String (palettePage + 1), false);
             typing->setJustification (juce::Justification::centred);
-            typing->selectAll();
+            typing->setCaretPosition (0); typing->setHighlightedRegion ({ 0, typing->getTotalNumChars() });
         }
     };
     pageLabel.onTextChange = [this]

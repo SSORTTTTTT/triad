@@ -436,6 +436,8 @@ int main (int argc, char** argv)
             for (const char* h : { "How much of it you hear", "Drag to move the split", "Open its window", "Hear only this band", "How loud this band", "Effects before", "The delay it adds", "Another band" }) { if (auto* c = byHint (e, h)) { look (e, c); shot (e, "1 hint " + juce::String (h)); } else std::cout << "not found: " << h << std::endl; }
             look (e, nullptr); auto* d = findIn<CrossoverDisplay> (e, [] (CrossoverDisplay&) { return true; }); d->typeFrequency (0); shot (e, "2 typing a frequency"); d->getTypingBox()->onEscapeKey(); d->typeSlope (1); shot (e, "2 typing a slope"); d->getTypingBox()->onEscapeKey();
             if (auto* k = findIn<triad::stitch::ValueSlider> (e, [] (triad::stitch::ValueSlider& c) { return c.isShowing(); })) { k->startTyping(); shot (e, "2 typing an effect's share"); k->typingBox()->onEscapeKey(); }
+            if (auto* l = dynamic_cast<juce::Label*> (byHint (e, "Type where it ends"))) { l->showEditor(); wait (40); shot (e, "2 typing a band's end"); l->hideEditor (true); }
+            if (auto* k = dynamic_cast<juce::Slider*> (byHint (e, "How loud this band"))) { const auto now = juce::Time::getCurrentTime(); const auto at = k->getLocalBounds().getCentre().toFloat(); k->mouseDown ({ juce::Desktop::getInstance().getMainMouseSource(), at, juce::ModifierKeys (juce::ModifierKeys::rightButtonModifier), 1, 0, 0, 0, 0, k, k, now, at, now, 1, false }); wait (40); shot (e, "2 typing a volume"); e.grabKeyboardFocus(); wait (40); }
             e.loadPreset (root.getChildFile ("Bass").getChildFile ("Wobble.triadpreset")); wait (60); e.refreshNow(); stitch::openPresetMenu (e.getPresetMenu(), e.presetFolders(), "Wobble"); wait (900); shot (e, "3 preset menu"); stitch::closePresetMenu (e.getPresetMenu()); wait (500);
             if (auto* save = dynamic_cast<juce::Button*> (byHint (e, "Save preset"))) { save->onClick(); wait (60); shot (e, "3 saving a preset"); }
         }
@@ -443,6 +445,7 @@ int main (int argc, char** argv)
             TriadProcessor p; p.prepareToPlay (48000.0, 512); TriadEditor e (p); e.setTopLeftPosition (0, 0); e.addToDesktop (0); e.setVisible (true); p.linkEdgesToLfo (0, 1); e.setTab (TriadEditor::Tab::lfo); wait (100); e.refreshNow();
             for (const char* h : { "How long, ", "Twice in", "Which band", "Double-click", "The page after", "Use this shape", "Another folder" }) { if (auto* c = byHint (e, h)) { look (e, c); shot (e, "4 LFO " + juce::String (h).trim().removeCharacters (",")); } else std::cout << "not found: " << h << std::endl; }
             look (e, nullptr); auto* shapes = findIn<ShapePanel> (e, [] (ShapePanel&) { return true; }); shapes->typeLength(); shot (e, "4 typing a length"); shapes->getTypingBox()->onEscapeKey();
+            if (auto* l = dynamic_cast<juce::Label*> (byHint (e, "Click to type a page"))) { l->showEditor(); wait (40); shot (e, "4 typing a page"); l->hideEditor (true); } else std::cout << "no page label" << std::endl;
             for (auto icon : { GenerateDrawer::Icon::dice, GenerateDrawer::Icon::routing })
                 if (auto* x = findIn<GenerateDrawer> (e, [&] (GenerateDrawer& g) { return g.getIcon() == icon; }))
                 {

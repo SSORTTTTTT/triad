@@ -284,7 +284,7 @@ BandStrip::BandStrip (TriadProcessor& p, StripHost& h, int b)
             {
                 stitch::typeLook (*t, colour, juce::Justification::centredLeft);
                 label->setSize (juce::jmax (72, label->getWidth()), label->getHeight());   // (room to type; placeRange puts it back)
-                t->setBounds (label->getLocalBounds().withTrimmedLeft (-2)); t->selectAll();
+                t->setBounds (label->getLocalBounds().withTrimmedLeft (-2)); t->setCaretPosition (0); t->setHighlightedRegion ({ 0, t->getTotalNumChars() });
             }
         };
     for (auto* label : { &startLabel, &endLabel }) label->onEditorHide = [this] { if (streamlined) placeRange(); };
