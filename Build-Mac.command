@@ -9,7 +9,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 ROOT="$PWD"
 
-VERSION="0.25.0"
+VERSION="$(sed -n 's/^project(Triad VERSION \([0-9.]*\).*/\1/p' "$ROOT/CMakeLists.txt")"   # (the one place it stands)
 PRODUCT="Triad v26"                 # bundle and display name (plug-in IDs unchanged from Triad 0.1)
 JUCE_COMMIT="29396c22c93392d6738e021b83196283d6e4d850"   # JUCE 8.0.12
 CMAKE_FALLBACK_VERSION="3.31.9"
