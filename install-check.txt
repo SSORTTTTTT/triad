@@ -1,0 +1,12 @@
+Before: Triad Split.vst3,Triad Time.vst3,Triad v22.vst3,
+In Windows' list of apps:
+Triad v22 (VST3)
+Triad Split (VST3)
+Triad Time (VST3)
+After: Triad Split.vst3,Triad Time.vst3,Triad v26.vst3,
+In Windows' list of apps:
+Triad v26, Triad Time and Triad Split (VST3)
+Triad
+Installed: Triad v26, Triad Time, Triad Split; Triad v22 removed; one entry in Windows' list of apps
+After uninstalling: 
+Uninstalled and installed again

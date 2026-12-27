@@ -1,0 +1,959 @@
+/c/Program Files/Microsoft Visual Studio/2022/Enterprise/VC/Tools/Llvm/x64/bin/clang-cl
+/c/Program Files/Microsoft Visual Studio/2022/Enterprise/VC/Tools/Llvm/x64/bin/lld-link
+/c/Program Files (x86)/Windows Kits/10/bin/10.0.26100.0/x64/rc
+/c/Program Files (x86)/Windows Kits/10/bin/10.0.26100.0/x64/mt
+/c/Program Files/Microsoft Visual Studio/2022/Enterprise/Common7/IDE/CommonExtensions/Microsoft/CMake/Ninja/ninja
+-- The C compiler identification is Clang 19.1.5 with MSVC-like command-line
+-- The CXX compiler identification is Clang 19.1.5 with MSVC-like command-line
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: C:/Program Files/Microsoft Visual Studio/2022/Enterprise/VC/Tools/Llvm/x64/bin/clang-cl.exe - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: C:/Program Files/Microsoft Visual Studio/2022/Enterprise/VC/Tools/Llvm/x64/bin/clang-cl.exe - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Configuring juceaide
+-- Building juceaide
+-- Exporting juceaide
+-- Testing juceaide
+-- Finished setting up juceaide
+-- Configuring done (82.3s)
+-- Generating done (0.1s)
+-- Build files have been written to: D:/a/triad/triad/build
+[0/2] Re-checking globbed directories...
+[1/214] Generating TriadScanner_artefacts/JuceLibraryCode/TriadScanner_resources.rc
+[2/214] Generating juce_binarydata_TriadStitchFonts/JuceLibraryCode/BinaryData1.cpp, juce_binarydata_TriadStitchFonts/JuceLibraryCode/BinaryData2.cpp, juce_binarydata_TriadStitchFonts/JuceLibraryCode/BinaryData3.cpp, juce_binarydata_TriadStitchFonts/JuceLibraryCode/BinaryData4.cpp, juce_binarydata_TriadStitchFonts/JuceLibraryCode/BinaryData5.cpp, juce_binarydata_TriadStitchFonts/JuceLibraryCode/BinaryData6.cpp, juce_binarydata_TriadStitchFonts/JuceLibraryCode/BinaryData7.cpp, juce_binarydata_TriadStitchFonts/JuceLibraryCode/BinaryData8.cpp, juce_binarydata_TriadStitchFonts/JuceLibraryCode/BinaryData9.cpp, juce_binarydata_TriadStitchFonts/JuceLibraryCode/BinaryData10.cpp, juce_binarydata_TriadStitchFonts/JuceLibraryCode/BinaryData11.cpp, juce_binarydata_TriadStitchFonts/JuceLibraryCode/BinaryData12.cpp, juce_binarydata_TriadStitchFonts/JuceLibraryCode/BinaryData13.cpp, juce_binarydata_TriadStitchFonts/JuceLibraryCode/BinaryData.h
+[3/214] Generating Triad_artefacts/JuceLibraryCode/Triad_resources.rc
+[4/214] Building CXX object CMakeFiles\TriadStitchFonts.dir\juce_binarydata_TriadStitchFonts\JuceLibraryCode\BinaryData1.cpp.obj
+[5/214] Building CXX object CMakeFiles\TriadScanner.dir\Source\Scanner.cpp.obj
+[6/214] Building CXX object CMakeFiles\TriadStitchFonts.dir\juce_binarydata_TriadStitchFonts\JuceLibraryCode\BinaryData2.cpp.obj
+[7/214] Building CXX object CMakeFiles\TriadStitchFonts.dir\juce_binarydata_TriadStitchFonts\JuceLibraryCode\BinaryData3.cpp.obj
+[8/214] Building CXX object CMakeFiles\TriadStitchFonts.dir\juce_binarydata_TriadStitchFonts\JuceLibraryCode\BinaryData4.cpp.obj
+[9/214] Building CXX object CMakeFiles\TriadStitchFonts.dir\juce_binarydata_TriadStitchFonts\JuceLibraryCode\BinaryData5.cpp.obj
+[10/214] Building CXX object CMakeFiles\TriadStitchFonts.dir\juce_binarydata_TriadStitchFonts\JuceLibraryCode\BinaryData6.cpp.obj
+[11/214] Building CXX object CMakeFiles\TriadStitchFonts.dir\juce_binarydata_TriadStitchFonts\JuceLibraryCode\BinaryData8.cpp.obj
+[12/214] Building CXX object CMakeFiles\Triad_vst3_helper.dir\_deps\juce-src\modules\juce_audio_plugin_client\VST3\juce_VST3ManifestHelper.cpp.obj
+[13/214] Building CXX object CMakeFiles\TriadTime_vst3_helper.dir\_deps\juce-src\modules\juce_audio_plugin_client\VST3\juce_VST3ManifestHelper.cpp.obj
+[14/214] Building CXX object CMakeFiles\TriadStitchFonts.dir\juce_binarydata_TriadStitchFonts\JuceLibraryCode\BinaryData7.cpp.obj
+[15/214] Building CXX object CMakeFiles\TriadSplit_vst3_helper.dir\_deps\juce-src\modules\juce_audio_plugin_client\VST3\juce_VST3ManifestHelper.cpp.obj
+[16/214] Building CXX object CMakeFiles\TriadStitchFonts.dir\juce_binarydata_TriadStitchFonts\JuceLibraryCode\BinaryData10.cpp.obj
+[17/214] Building CXX object CMakeFiles\TriadStitchFonts.dir\juce_binarydata_TriadStitchFonts\JuceLibraryCode\BinaryData9.cpp.obj
+[18/214] Building CXX object CMakeFiles\TriadStitchFonts.dir\juce_binarydata_TriadStitchFonts\JuceLibraryCode\BinaryData13.cpp.obj
+[19/214] Building CXX object CMakeFiles\TriadStitchFonts.dir\juce_binarydata_TriadStitchFonts\JuceLibraryCode\BinaryData11.cpp.obj
+[20/214] Building CXX object CMakeFiles\TriadScanner.dir\_deps\juce-src\modules\juce_audio_processors_headless\juce_audio_processors_headless_ara.cpp.obj
+[21/214] Building CXX object CMakeFiles\TriadScanner.dir\_deps\juce-src\modules\juce_audio_processors_headless\juce_audio_processors_headless_lv2_libs.cpp.obj
+[22/214] Building CXX object CMakeFiles\TriadScanner.dir\_deps\juce-src\modules\juce_core\juce_core_CompilationTime.cpp.obj
+[23/214] Building CXX object CMakeFiles\TriadStitchFonts.dir\juce_binarydata_TriadStitchFonts\JuceLibraryCode\BinaryData12.cpp.obj
+[24/214] Building RC object CMakeFiles\TriadScanner_rc_lib.dir\TriadScanner_artefacts\JuceLibraryCode\TriadScanner_resources.rc.res
+[25/214] Building CXX object CMakeFiles\TriadScanner.dir\_deps\juce-src\modules\juce_events\juce_events.cpp.obj
+[26/214] Building CXX object CMakeFiles\TriadScanner.dir\_deps\juce-src\modules\juce_audio_basics\juce_audio_basics.cpp.obj
+[27/214] Building CXX object CMakeFiles\Triad.dir\Source\PluginEditor.cpp.obj
+In file included from D:\a\triad\triad\Source\PluginEditor.cpp:1:
+In file included from D:\a\triad\triad\Source\PluginEditor.h:9:
+D:\a\triad\triad\Source\PluginSearch.h(78,10): warning: 'triad::search::Panel::keyPressed' hides overloaded virtual function [-Woverloaded-virtual]
+   78 |     bool keyPressed (const juce::KeyPress&, juce::Component*) override;
+      |          ^
+D:\a\triad\triad\build\_deps\juce-src\modules\juce_gui_basics\components/juce_Component.h(1922,18): note: hidden overloaded virtual function 'juce::Component::keyPressed' declared here: different number of parameters (1 vs 2)
+ 1922 |     virtual bool keyPressed (const KeyPress& key);
+      |                  ^
+1 warning generated.
+[28/214] Building CXX object CMakeFiles\Triad.dir\Source\PluginProcessor.cpp.obj
+In file included from D:\a\triad\triad\Source\PluginProcessor.cpp:2:
+In file included from D:\a\triad\triad\Source\PluginEditor.h:9:
+D:\a\triad\triad\Source\PluginSearch.h(78,10): warning: 'triad::search::Panel::keyPressed' hides overloaded virtual function [-Woverloaded-virtual]
+   78 |     bool keyPressed (const juce::KeyPress&, juce::Component*) override;
+      |          ^
+D:\a\triad\triad\build\_deps\juce-src\modules\juce_gui_basics\components/juce_Component.h(1922,18): note: hidden overloaded virtual function 'juce::Component::keyPressed' declared here: different number of parameters (1 vs 2)
+ 1922 |     virtual bool keyPressed (const KeyPress& key);
+      |                  ^
+1 warning generated.
+[29/214] Building CXX object CMakeFiles\Triad.dir\Source\CrossoverDisplay.cpp.obj
+D:\a\triad\triad\Source\CrossoverDisplay.cpp(362,16): warning: unused variable 'plot' [-Wunused-variable]
+  362 |     const auto plot = plotBounds();
+      |                ^~~~
+D:\a\triad\triad\Source\CrossoverDisplay.cpp(363,15): warning: unused variable 'count' [-Wunused-variable]
+  363 |     const int count = host.getBandCount();
+      |               ^~~~~
+2 warnings generated.
+[30/214] Building CXX object CMakeFiles\Triad.dir\Source\AudioUnitList.cpp.obj
+[31/214] Building CXX object CMakeFiles\Triad.dir\Source\Modulation.cpp.obj
+[32/214] Building CXX object CMakeFiles\Triad.dir\Source\Settings.cpp.obj
+[33/214] Building CXX object CMakeFiles\Triad.dir\Source\BandStrip.cpp.obj
+[34/214] Building CXX object CMakeFiles\Triad.dir\Source\PluginCatalog.cpp.obj
+[35/214] Building CXX object CMakeFiles\Triad.dir\Source\Widgets.cpp.obj
+[36/214] Building CXX object CMakeFiles\Triad.dir\Source\MovingIcons.cpp.obj
+[37/214] Building CXX object CMakeFiles\Triad.dir\Source\Look.cpp.obj
+[38/214] Building CXX object CMakeFiles\TriadScanner.dir\_deps\juce-src\modules\juce_audio_processors_headless\juce_audio_processors_headless.cpp.obj
+[39/214] Building CXX object CMakeFiles\TriadScanner.dir\_deps\juce-src\modules\juce_core\juce_core.cpp.obj
+[40/214] Building CXX object CMakeFiles\Triad.dir\Source\TriadSigns.cpp.obj
+[41/214] Building CXX object CMakeFiles\Triad.dir\Source\SettingsPanel.cpp.obj
+[42/214] Building CXX object CMakeFiles\Triad.dir\Source\ShapeLibrary.cpp.obj
+[43/214] Building CXX object CMakeFiles\Triad.dir\Source\MatrixPage.cpp.obj
+[44/214] Building CXX object CMakeFiles\Triad.dir\Source\PlatformWindows.cpp.obj
+[45/214] Building CXX object CMakeFiles\Triad.dir\Source\LfoPage.cpp.obj
+[46/214] Building CXX object CMakeFiles\Triad.dir\Source\Generator.cpp.obj
+[47/214] Building CXX object CMakeFiles\Triad.dir\Source\LookColours.cpp.obj
+[48/214] Building CXX object CMakeFiles\Triad.dir\Source\Theme.cpp.obj
+[49/214] Building CXX object CMakeFiles\Triad.dir\Source\ShapePanel.cpp.obj
+[50/214] Building CXX object CMakeFiles\Triad.dir\Source\TriadTime.cpp.obj
+[51/214] Building CXX object CMakeFiles\Triad.dir\Source\PluginSearch.cpp.obj
+In file included from D:\a\triad\triad\Source\PluginSearch.cpp:1:
+D:\a\triad\triad\Source\PluginSearch.h(78,10): warning: 'triad::search::Panel::keyPressed' hides overloaded virtual function [-Woverloaded-virtual]
+   78 |     bool keyPressed (const juce::KeyPress&, juce::Component*) override;
+      |          ^
+D:\a\triad\triad\build\_deps\juce-src\modules\juce_gui_basics\components/juce_Component.h(1922,18): note: hidden overloaded virtual function 'juce::Component::keyPressed' declared here: different number of parameters (1 vs 2)
+ 1922 |     virtual bool keyPressed (const KeyPress& key);
+      |                  ^
+1 warning generated.
+[52/214] Building CXX object CMakeFiles\Triad.dir\SoundStitch\Source\Caps.cpp.obj
+D:\a\triad\triad\SoundStitch\Source\Caps.cpp(16,3): warning: unused function 'mixd' [-Wunused-function]
+   16 | d mixd (d a, d b, d t) { return a + (b - a) * t; }
+      |   ^~~~
+1 warning generated.
+[53/214] Building CXX object CMakeFiles\Triad.dir\SoundStitch\Source\NightIcons.cpp.obj
+D:\a\triad\triad\SoundStitch\Source\NightIcons.cpp(26,12): warning: unused function 'fnPath' [-Wunused-function]
+   26 | juce::Path fnPath (float x0, float x1, float y, float amp, const std::function<float (float)>& fn, int n = 120)
+      |            ^~~~~~
+D:\a\triad\triad\SoundStitch\Source\NightIcons.cpp(32,12): warning: unused function 'waveP' [-Wunused-function]
+   32 | juce::Path waveP (float x0, float x1, float y, float amp, float cycles, float fade = 0.0f, float phase = 0.0f)
+      |            ^~~~~
+2 warnings generated.
+[54/214] Building CXX object CMakeFiles\Triad.dir\SoundStitch\Source\Signs.cpp.obj
+[55/214] Building CXX object CMakeFiles\Triad.dir\SoundStitch\Source\Ui.cpp.obj
+D:\a\triad\triad\SoundStitch\Source\Ui.cpp(77,21): warning: missing field 'page' initializer [-Wmissing-field-initializers]
+   77 |         { "Classic" },
+      |                     ^
+D:\a\triad\triad\SoundStitch\Source\Ui.cpp(23,28): warning: unused function 'iSemi' [-Wunused-function]
+   23 | const juce::Typeface::Ptr& iSemi()      { static auto f = face (BinaryData::InterSemiBold_otf, BinaryData::InterSemiBold_otfSize); return f; }
+      |                            ^~~~~
+2 warnings generated.
+[56/214] Building CXX object CMakeFiles\Triad.dir\SoundStitch\Source\Hints.cpp.obj
+[57/214] Building CXX object CMakeFiles\Triad.dir\Source\Stitch\LiveVerb.cpp.obj
+[58/214] Building CXX object CMakeFiles\Triad.dir\SoundStitch\Source\Impulse.cpp.obj
+[59/214] Building CXX object CMakeFiles\Triad.dir\SoundStitch\Source\Engine.cpp.obj
+[60/214] Building CXX object CMakeFiles\Triad.dir\Source\Stitch\LiveFilter.cpp.obj
+[61/214] Building CXX object CMakeFiles\Triad.dir\Source\Stitch\LiveFx.cpp.obj
+D:\a\triad\triad\Source\Stitch\LiveFx.cpp(196,17): warning: use of bitwise '|' with boolean operands [-Wbitwise-instead-of-logical]
+  196 |             if (glide (m) | changed.exchange (false)) set();
+      |                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+      |                           ||
+D:\a\triad\triad\Source\Stitch\LiveFx.cpp(196,17): note: cast one or both operands to int to silence this warning
+1 warning generated.
+[62/214] Building CXX object CMakeFiles\Triad.dir\Source\Stitch\StitchBridge.cpp.obj
+[63/214] Building CXX object CMakeFiles\Triad.dir\Source\Stitch\ChoiceSigns.cpp.obj
+[64/214] Building CXX object CMakeFiles\Triad.dir\Source\Stitch\StitchWidgets.cpp.obj
+[65/214] Building CXX object CMakeFiles\Triad.dir\SoundStitch\Source\FxArt.cpp.obj
+D:\a\triad\triad\SoundStitch\Source\FxArt.cpp(22,10): warning: unused function 'N' [-Wunused-function]
+   22 | inline d N (d rate, d i) { return hs (i * 7.13 + floor (p * rate) * 3.77); }   // random, changing rate times a loop
+      |          ^
+D:\a\triad\triad\SoundStitch\Source\FxArt.cpp(23,71): warning: unused function 'pol' [-Wunused-function]
+   23 | inline P pt (d x, d y) { return { (float) x, (float) y }; }  inline P pol (d r, d th, d sx = 1, d sy = 1) { return pt (cos (th) * r * sx, sin (th) * r * sy); }
+      |                                                                       ^~~
+D:\a\triad\triad\SoundStitch\Source\FxArt.cpp(42,13): warning: unused function 'ply' [-Wunused-function]
+   42 | inline void ply (std::initializer_list<P> v, d al = 1, d w = 1.2, int wh = 0, bool closed = true, d fill = 0)
+      |             ^~~
+D:\a\triad\triad\SoundStitch\Source\FxArt.cpp(44,13): warning: unused function 'tx' [-Wunused-function]
+   44 | inline void tx (d x, d y, const char* s, d al = 0.5, d size = 9) { G->setColour (C (al, 1)); G->setFont (ss::ui::body ((float) size)); G->drawText (s, juce::Rectangle<float> (60, 12).withCentre (pt (x, y)), juce::Justification::centred); }
+      |             ^~
+4 warnings generated.
+[66/214] Building CXX object CMakeFiles\Triad.dir\SoundStitch\Source\FxEditor.cpp.obj
+[67/214] Building CXX object CMakeFiles\Triad.dir\SoundStitch\Source\FxViews.cpp.obj
+[68/214] Building CXX object CMakeFiles\Triad.dir\SoundStitch\Source\FxSpaces.cpp.obj
+D:\a\triad\triad\SoundStitch\Source\FxSpaces.cpp(16,14): warning: unused function 'hs' [-Wunused-function]
+   16 | inline float hs (float n) { const int q = juce::roundToInt (n * 64.0f); juce::uint32 h = (juce::uint32) q * 374761393u; h = (h ^ (h >> 13)) * 1274126177u; h ^= h >> 16; return (float) (h & 0xffffff) / 16777216.0f; }
+      |              ^~
+1 warning generated.
+[69/214] Building CXX object CMakeFiles\Triad.dir\SoundStitch\Source\FxLive.cpp.obj
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(479,258): warning: misleading indentation; statement is not part of the previous 'for' [-Wmisleading-indentation]
+  479 |         case 63: for (int k = 2; k >= 0; --k) for (int e = -1; e <= 1; e += 2) jaw (e, row (7.5 + 2 * k, 1.7, .3 * k + (e > 0 ? .55 : 0), k * 31 + (e > 0 ? 9 : 0), .15), (20 - 5 * k) * bite * S - 4, (74 - 16 * k) * S, k ? .42 - .12 * k : .9, k ? .9 : 1.7); break;
+      |                                                                                                                                                                                                                                                                  ^
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(475,5): note: previous statement is here
+  475 |     else switch (look)
+      |     ^
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(493,79): warning: unused variable 'v' [-Wunused-variable]
+  493 |         const d A = (62 - 5 * k) * (look == 67 ? .72 : look == 70 ? .86 : 1), v = 1 - k / 5.0; auto sg0 = [=] (d u) { return Sm (u * 6.2 + T * .55 - k * .10 + 9, 0, 1) * 1.05; }; auto folded = [=] (d u) { const d q = sg0 (u); return flip (q) * (q < 0 ? 1 + .3 * sin (PI * sm (D)) : 1); };
+      |                                                                               ^
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(443,79): warning: unused variable 'rnd' [-Wunused-variable]
+  443 |     const d Y = mix (22, look == 66 ? -6 : look == 68 ? -8 : 2, sm (w)); auto rnd = [&] (d i) { return hs (i * 1.9 + seed); }; 
+      |                                                                               ^~~
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(269,3): warning: unused function 'spike' [-Wunused-function]
+  269 | d spike (d x, d t, d s, int wrap = 0) { return mix (.35 + .35 * Sm (x * .5, t, s, wrap / 2), pow (.5 + .5 * J (x * 1.4, t, s, wrap ? (int) (wrap * 1.4) : 0), 4.5) * 2.1 + .05, D); }
+      |   ^~~~~
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(291,3): warning: unused function 'fb2' [-Wunused-function]
+  291 | d fb2 (d x, d y) { return .62 * nz (x, y) + .38 * nz (x * 2.1 + 7, y * 2.1 + 3); }
+      |   ^~~
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(292,6): warning: unused function 'tri3' [-Wunused-function]
+  292 | void tri3 (P a1, P b1, P c1, juce::Colour c) { juce::Path q; q.addTriangle (a1, b1, c1); G->setColour (c); G->fillPath (q); } void quad (P a1, P b1, P c1, P e1, juce::Colour c) { juce::Path q; q.addQuadrilateral (a1.x, a1.y, b1.x, b1.y, c1.x, c1.y, e1.x, e1.y); G->setColour (c); G->fillPath (q); }
+      |      ^~~~
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(294,3): warning: unused function 'sf' [-Wunused-function]
+  294 | d sf (d v) { return sin (v * (1.25 + 6.3 * D)); }                                                      // Sin Fold: over the top it rolls back down, round
+      |   ^~
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(297,3): warning: unused function 'hold' [-Wunused-function]
+  297 | d hold (d u, d n) { return (floor ((u - .5) * n) + .5) / n + .5; } d pts (d lo = 6) { return mix (110, lo, pow (D, .42)); }   // Downsample: fewer and fewer points
+      |   ^~~~
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(297,70): warning: unused function 'pts' [-Wunused-function]
+  297 | d hold (d u, d n) { return (floor ((u - .5) * n) + .5) / n + .5; } d pts (d lo = 6) { return mix (110, lo, pow (D, .42)); }   // Downsample: fewer and fewer points
+      |                                                                      ^~~
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(299,3): warning: unused function 'wrapS' [-Wunused-function]
+  299 | d wrapS (d x, d t, d s, int w) { return Sm (x, t, s, w); }
+      |   ^~~~~
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(305,19): warning: unused variable 'none' [-Wunused-const-variable]
+  305 | inline const auto none = [] (d, d, d, d) {};
+      |                   ^~~~
+11 warnings generated.
+[70/214] Building CXX object CMakeFiles\Triad.dir\SoundStitch\Source\PresetBox.cpp.obj
+[71/214] Building CXX object CMakeFiles\Triad.dir\Source\Stitch\StitchFace.cpp.obj
+[72/214] Building CXX object CMakeFiles\Triad.dir\Source\Stitch\StitchPresets.cpp.obj
+[73/214] Building CXX object CMakeFiles\Triad.dir\Source\Stitch\StitchFx.cpp.obj
+[74/214] Building C object CMakeFiles\Triad.dir\_deps\juce-src\modules\juce_graphics\juce_graphics_Sheenbidi.c.obj
+[75/214] Building CXX object CMakeFiles\Triad.dir\_deps\juce-src\modules\juce_gui_extra\juce_gui_extra.cpp.obj
+[76/214] Building CXX object CMakeFiles\Triad.dir\_deps\juce-src\modules\juce_events\juce_events.cpp.obj
+[77/214] Building CXX object CMakeFiles\Triad.dir\_deps\juce-src\modules\juce_audio_processors\juce_audio_processors.cpp.obj
+[78/214] Building CXX object CMakeFiles\Triad.dir\_deps\juce-src\modules\juce_core\juce_core_CompilationTime.cpp.obj
+[79/214] Building CXX object CMakeFiles\Triad.dir\_deps\juce-src\modules\juce_data_structures\juce_data_structures.cpp.obj
+[80/214] Building CXX object CMakeFiles\Triad.dir\_deps\juce-src\modules\juce_audio_processors_headless\juce_audio_processors_headless_ara.cpp.obj
+[81/214] Building CXX object CMakeFiles\Triad.dir\_deps\juce-src\modules\juce_audio_processors_headless\juce_audio_processors_headless_lv2_libs.cpp.obj
+[82/214] Building CXX object CMakeFiles\Triad.dir\_deps\juce-src\modules\juce_audio_basics\juce_audio_basics.cpp.obj
+[83/214] Building CXX object CMakeFiles\Triad.dir\_deps\juce-src\modules\juce_audio_processors_headless\juce_audio_processors_headless.cpp.obj
+[84/214] Building CXX object CMakeFiles\Triad.dir\_deps\juce-src\modules\juce_core\juce_core.cpp.obj
+[85/214] Building CXX object CMakeFiles\Triad.dir\_deps\juce-src\modules\juce_graphics\juce_graphics_Harfbuzz.cpp.obj
+[86/214] Linking CXX executable Triad_vst3_helper.exe
+[87/214] Building CXX object CMakeFiles\Triad.dir\_deps\juce-src\modules\juce_graphics\juce_graphics.cpp.obj
+[88/214] Building CXX object CMakeFiles\Triad.dir\_deps\juce-src\modules\juce_dsp\juce_dsp.cpp.obj
+[89/214] Linking CXX static library TriadStitchFonts.lib
+[90/214] Building CXX object CMakeFiles\Triad.dir\_deps\juce-src\modules\juce_audio_formats\juce_audio_formats.cpp.obj
+[91/214] Building CXX object CMakeFiles\TriadTime.dir\Source\TriadSigns.cpp.obj
+[92/214] Building CXX object CMakeFiles\TriadTime.dir\Source\TriadTime.cpp.obj
+[93/214] Building CXX object CMakeFiles\TriadTime.dir\Source\SettingsPanel.cpp.obj
+[94/214] Building CXX object CMakeFiles\Triad.dir\_deps\juce-src\modules\juce_gui_basics\juce_gui_basics.cpp.obj
+D:\a\triad\triad\build\_deps\juce-src\modules\juce_gui_basics\juce_gui_basics.cpp(61,2): warning: This version of JUCE does not use the splash screen, the flag JUCE_DISPLAY_SPLASH_SCREEN is ignored [-W#pragma-messages]
+   61 |  JUCE_COMPILER_WARNING ("This version of JUCE does not use the splash screen, the flag JUCE_DISPLAY_SPLASH_SCREEN is ignored")
+      |  ^
+D:\a\triad\triad\build\_deps\juce-src\modules\juce_core\system\juce_PlatformDefs.h(292,38): note: expanded from macro 'JUCE_COMPILER_WARNING'
+  292 |  #define JUCE_COMPILER_WARNING(msg)  _Pragma (JUCE_STRINGIFY (message (msg)))
+      |                                      ^
+<scratch space>(294,2): note: expanded from here
+  294 |  message ("This version of JUCE does not use the splash screen, the flag JUCE_DISPLAY_SPLASH_SCREEN is ignored")
+      |  ^
+1 warning generated.
+[95/214] Building CXX object CMakeFiles\TriadTime.dir\Source\Modulation.cpp.obj
+[96/214] Building CXX object CMakeFiles\TriadTime.dir\Source\MovingIcons.cpp.obj
+[97/214] Building CXX object CMakeFiles\TriadTime.dir\Source\Look.cpp.obj
+[98/214] Building CXX object CMakeFiles\TriadTime.dir\Source\Settings.cpp.obj
+[99/214] Building CXX object CMakeFiles\TriadTime.dir\Source\ShapeLibrary.cpp.obj
+[100/214] Building CXX object CMakeFiles\TriadTime.dir\Source\Generator.cpp.obj
+[101/214] Building CXX object CMakeFiles\TriadTime.dir\Source\Theme.cpp.obj
+[102/214] Building CXX object CMakeFiles\TriadTime.dir\Source\LookColours.cpp.obj
+[103/214] Building CXX object CMakeFiles\TriadTime.dir\Source\ShapePanel.cpp.obj
+[104/214] Building CXX object CMakeFiles\TriadTime.dir\SoundStitch\Source\Caps.cpp.obj
+D:\a\triad\triad\SoundStitch\Source\Caps.cpp(16,3): warning: unused function 'mixd' [-Wunused-function]
+   16 | d mixd (d a, d b, d t) { return a + (b - a) * t; }
+      |   ^~~~
+1 warning generated.
+[105/214] Building CXX object CMakeFiles\TriadTime.dir\SoundStitch\Source\NightIcons.cpp.obj
+D:\a\triad\triad\SoundStitch\Source\NightIcons.cpp(26,12): warning: unused function 'fnPath' [-Wunused-function]
+   26 | juce::Path fnPath (float x0, float x1, float y, float amp, const std::function<float (float)>& fn, int n = 120)
+      |            ^~~~~~
+D:\a\triad\triad\SoundStitch\Source\NightIcons.cpp(32,12): warning: unused function 'waveP' [-Wunused-function]
+   32 | juce::Path waveP (float x0, float x1, float y, float amp, float cycles, float fade = 0.0f, float phase = 0.0f)
+      |            ^~~~~
+2 warnings generated.
+[106/214] Building CXX object CMakeFiles\TriadTime.dir\SoundStitch\Source\Ui.cpp.obj
+D:\a\triad\triad\SoundStitch\Source\Ui.cpp(77,21): warning: missing field 'page' initializer [-Wmissing-field-initializers]
+   77 |         { "Classic" },
+      |                     ^
+D:\a\triad\triad\SoundStitch\Source\Ui.cpp(23,28): warning: unused function 'iSemi' [-Wunused-function]
+   23 | const juce::Typeface::Ptr& iSemi()      { static auto f = face (BinaryData::InterSemiBold_otf, BinaryData::InterSemiBold_otfSize); return f; }
+      |                            ^~~~~
+2 warnings generated.
+[107/214] Building CXX object CMakeFiles\TriadTime.dir\SoundStitch\Source\Hints.cpp.obj
+[108/214] Building CXX object CMakeFiles\TriadTime.dir\SoundStitch\Source\Signs.cpp.obj
+[109/214] Building CXX object CMakeFiles\TriadTime.dir\SoundStitch\Source\Impulse.cpp.obj
+[110/214] Building CXX object CMakeFiles\TriadTime.dir\Source\Stitch\LiveVerb.cpp.obj
+[111/214] Building CXX object CMakeFiles\TriadTime.dir\SoundStitch\Source\Engine.cpp.obj
+[112/214] Building CXX object CMakeFiles\TriadTime.dir\Source\Stitch\LiveFilter.cpp.obj
+[113/214] Building CXX object CMakeFiles\TriadTime.dir\Source\Stitch\LiveFx.cpp.obj
+D:\a\triad\triad\Source\Stitch\LiveFx.cpp(196,17): warning: use of bitwise '|' with boolean operands [-Wbitwise-instead-of-logical]
+  196 |             if (glide (m) | changed.exchange (false)) set();
+      |                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+      |                           ||
+D:\a\triad\triad\Source\Stitch\LiveFx.cpp(196,17): note: cast one or both operands to int to silence this warning
+1 warning generated.
+[114/214] Building CXX object CMakeFiles\TriadTime.dir\Source\Stitch\StitchBridge.cpp.obj
+[115/214] Building CXX object CMakeFiles\TriadTime.dir\Source\Stitch\ChoiceSigns.cpp.obj
+[116/214] Building CXX object CMakeFiles\TriadTime.dir\Source\Stitch\StitchWidgets.cpp.obj
+[117/214] Building C object CMakeFiles\TriadTime.dir\_deps\juce-src\modules\juce_graphics\juce_graphics_Sheenbidi.c.obj
+[118/214] Building CXX object CMakeFiles\TriadTime.dir\_deps\juce-src\modules\juce_audio_processors\juce_audio_processors.cpp.obj
+[119/214] Building CXX object CMakeFiles\TriadTime.dir\_deps\juce-src\modules\juce_gui_extra\juce_gui_extra.cpp.obj
+[120/214] Building CXX object CMakeFiles\TriadTime.dir\_deps\juce-src\modules\juce_core\juce_core_CompilationTime.cpp.obj
+[121/214] Building CXX object CMakeFiles\TriadTime.dir\_deps\juce-src\modules\juce_events\juce_events.cpp.obj
+[122/214] Building CXX object CMakeFiles\TriadTime.dir\_deps\juce-src\modules\juce_data_structures\juce_data_structures.cpp.obj
+[123/214] Building CXX object CMakeFiles\TriadTime.dir\_deps\juce-src\modules\juce_audio_processors_headless\juce_audio_processors_headless_ara.cpp.obj
+[124/214] Building CXX object CMakeFiles\TriadTime.dir\_deps\juce-src\modules\juce_audio_processors_headless\juce_audio_processors_headless_lv2_libs.cpp.obj
+[125/214] Building CXX object CMakeFiles\TriadTime.dir\_deps\juce-src\modules\juce_audio_processors_headless\juce_audio_processors_headless.cpp.obj
+[126/214] Building CXX object CMakeFiles\TriadTime.dir\_deps\juce-src\modules\juce_audio_basics\juce_audio_basics.cpp.obj
+[127/214] Building CXX object CMakeFiles\TriadTime.dir\_deps\juce-src\modules\juce_core\juce_core.cpp.obj
+[128/214] Building CXX object CMakeFiles\TriadTime.dir\_deps\juce-src\modules\juce_dsp\juce_dsp.cpp.obj
+[129/214] Linking CXX executable TriadTime_vst3_helper.exe
+[130/214] Building CXX object CMakeFiles\TriadTime.dir\_deps\juce-src\modules\juce_audio_formats\juce_audio_formats.cpp.obj
+[131/214] Building CXX object CMakeFiles\TriadTime.dir\_deps\juce-src\modules\juce_graphics\juce_graphics.cpp.obj
+[132/214] Building CXX object CMakeFiles\TriadTime.dir\_deps\juce-src\modules\juce_graphics\juce_graphics_Harfbuzz.cpp.obj
+[133/214] Building CXX object CMakeFiles\TriadSplit.dir\Source\MovingIcons.cpp.obj
+[134/214] Building CXX object CMakeFiles\TriadSplit.dir\Source\Modulation.cpp.obj
+[135/214] Building CXX object CMakeFiles\TriadSplit.dir\Source\SettingsPanel.cpp.obj
+[136/214] Building CXX object CMakeFiles\TriadSplit.dir\Source\ShapeLibrary.cpp.obj
+[137/214] Building CXX object CMakeFiles\TriadSplit.dir\Source\SplitLink.cpp.obj
+[138/214] Building CXX object CMakeFiles\TriadSplit.dir\Source\Generator.cpp.obj
+[139/214] Building CXX object CMakeFiles\TriadSplit.dir\Source\TriadSplit.cpp.obj
+D:\a\triad\triad\Source\TriadSplit.cpp(189,21): warning: lambda capture 'this' is not used [-Wunused-lambda-capture]
+  189 |     auto gesture = [this] (juce::RangedAudioParameter* p, float value)
+      |                     ^~~~
+In file included from D:\a\triad\triad\Source\TriadSplit.cpp:1:
+D:\a\triad\triad\Source\TriadSplit.h(125,43): warning: private field 'appliedSlopes' is not used [-Wunused-private-field]
+  125 |     std::array<int, triad::maxCrossovers> appliedSlopes {};
+      |                                           ^
+2 warnings generated.
+[140/214] Building CXX object CMakeFiles\TriadTime.dir\_deps\juce-src\modules\juce_gui_basics\juce_gui_basics.cpp.obj
+D:\a\triad\triad\build\_deps\juce-src\modules\juce_gui_basics\juce_gui_basics.cpp(61,2): warning: This version of JUCE does not use the splash screen, the flag JUCE_DISPLAY_SPLASH_SCREEN is ignored [-W#pragma-messages]
+   61 |  JUCE_COMPILER_WARNING ("This version of JUCE does not use the splash screen, the flag JUCE_DISPLAY_SPLASH_SCREEN is ignored")
+      |  ^
+D:\a\triad\triad\build\_deps\juce-src\modules\juce_core\system\juce_PlatformDefs.h(292,38): note: expanded from macro 'JUCE_COMPILER_WARNING'
+  292 |  #define JUCE_COMPILER_WARNING(msg)  _Pragma (JUCE_STRINGIFY (message (msg)))
+      |                                      ^
+<scratch space>(294,2): note: expanded from here
+  294 |  message ("This version of JUCE does not use the splash screen, the flag JUCE_DISPLAY_SPLASH_SCREEN is ignored")
+      |  ^
+1 warning generated.
+[141/214] Building CXX object CMakeFiles\TriadSplit.dir\Source\ShapePanel.cpp.obj
+[142/214] Building CXX object CMakeFiles\TriadSplit.dir\Source\Settings.cpp.obj
+[143/214] Building CXX object CMakeFiles\TriadSplit.dir\Source\CrossoverDisplay.cpp.obj
+D:\a\triad\triad\Source\CrossoverDisplay.cpp(362,16): warning: unused variable 'plot' [-Wunused-variable]
+  362 |     const auto plot = plotBounds();
+      |                ^~~~
+D:\a\triad\triad\Source\CrossoverDisplay.cpp(363,15): warning: unused variable 'count' [-Wunused-variable]
+  363 |     const int count = host.getBandCount();
+      |               ^~~~~
+2 warnings generated.
+[144/214] Building CXX object CMakeFiles\TriadSplit.dir\Source\TriadSigns.cpp.obj
+[145/214] Building CXX object CMakeFiles\TriadSplit.dir\Source\Look.cpp.obj
+[146/214] Building CXX object CMakeFiles\TriadSplit.dir\Source\Theme.cpp.obj
+[147/214] Building CXX object CMakeFiles\TriadSplit.dir\Source\LookColours.cpp.obj
+[148/214] Building CXX object CMakeFiles\TriadSplit.dir\SoundStitch\Source\Caps.cpp.obj
+D:\a\triad\triad\SoundStitch\Source\Caps.cpp(16,3): warning: unused function 'mixd' [-Wunused-function]
+   16 | d mixd (d a, d b, d t) { return a + (b - a) * t; }
+      |   ^~~~
+1 warning generated.
+[149/214] Building CXX object CMakeFiles\TriadSplit.dir\SoundStitch\Source\NightIcons.cpp.obj
+D:\a\triad\triad\SoundStitch\Source\NightIcons.cpp(26,12): warning: unused function 'fnPath' [-Wunused-function]
+   26 | juce::Path fnPath (float x0, float x1, float y, float amp, const std::function<float (float)>& fn, int n = 120)
+      |            ^~~~~~
+D:\a\triad\triad\SoundStitch\Source\NightIcons.cpp(32,12): warning: unused function 'waveP' [-Wunused-function]
+   32 | juce::Path waveP (float x0, float x1, float y, float amp, float cycles, float fade = 0.0f, float phase = 0.0f)
+      |            ^~~~~
+2 warnings generated.
+[150/214] Building CXX object CMakeFiles\TriadSplit.dir\SoundStitch\Source\Signs.cpp.obj
+[151/214] Building CXX object CMakeFiles\TriadSplit.dir\SoundStitch\Source\Hints.cpp.obj
+[152/214] Building CXX object CMakeFiles\TriadSplit.dir\Source\Stitch\LiveVerb.cpp.obj
+[153/214] Building CXX object CMakeFiles\TriadSplit.dir\SoundStitch\Source\Ui.cpp.obj
+D:\a\triad\triad\SoundStitch\Source\Ui.cpp(77,21): warning: missing field 'page' initializer [-Wmissing-field-initializers]
+   77 |         { "Classic" },
+      |                     ^
+D:\a\triad\triad\SoundStitch\Source\Ui.cpp(23,28): warning: unused function 'iSemi' [-Wunused-function]
+   23 | const juce::Typeface::Ptr& iSemi()      { static auto f = face (BinaryData::InterSemiBold_otf, BinaryData::InterSemiBold_otfSize); return f; }
+      |                            ^~~~~
+2 warnings generated.
+[154/214] Building CXX object CMakeFiles\TriadSplit.dir\SoundStitch\Source\Impulse.cpp.obj
+[155/214] Building CXX object CMakeFiles\TriadSplit.dir\Source\Stitch\LiveFilter.cpp.obj
+[156/214] Building CXX object CMakeFiles\TriadSplit.dir\Source\Stitch\ChoiceSigns.cpp.obj
+[157/214] Building CXX object CMakeFiles\TriadSplit.dir\SoundStitch\Source\Engine.cpp.obj
+[158/214] Building CXX object CMakeFiles\TriadSplit.dir\Source\Stitch\LiveFx.cpp.obj
+D:\a\triad\triad\Source\Stitch\LiveFx.cpp(196,17): warning: use of bitwise '|' with boolean operands [-Wbitwise-instead-of-logical]
+  196 |             if (glide (m) | changed.exchange (false)) set();
+      |                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+      |                           ||
+D:\a\triad\triad\Source\Stitch\LiveFx.cpp(196,17): note: cast one or both operands to int to silence this warning
+1 warning generated.
+[159/214] Building CXX object CMakeFiles\TriadSplit.dir\Source\Stitch\StitchBridge.cpp.obj
+[160/214] Building CXX object CMakeFiles\TriadSplit.dir\Source\Stitch\StitchWidgets.cpp.obj
+[161/214] Building C object CMakeFiles\TriadSplit.dir\_deps\juce-src\modules\juce_graphics\juce_graphics_Sheenbidi.c.obj
+[162/214] Building CXX object CMakeFiles\TriadSplit.dir\_deps\juce-src\modules\juce_audio_processors\juce_audio_processors.cpp.obj
+[163/214] Building CXX object CMakeFiles\TriadSplit.dir\_deps\juce-src\modules\juce_gui_extra\juce_gui_extra.cpp.obj
+[164/214] Building CXX object CMakeFiles\TriadSplit.dir\_deps\juce-src\modules\juce_core\juce_core_CompilationTime.cpp.obj
+[165/214] Building CXX object CMakeFiles\TriadSplit.dir\_deps\juce-src\modules\juce_events\juce_events.cpp.obj
+[166/214] Building CXX object CMakeFiles\TriadSplit.dir\_deps\juce-src\modules\juce_data_structures\juce_data_structures.cpp.obj
+[167/214] Building CXX object CMakeFiles\TriadSplit.dir\_deps\juce-src\modules\juce_audio_processors_headless\juce_audio_processors_headless_ara.cpp.obj
+[168/214] Building CXX object CMakeFiles\TriadSplit.dir\_deps\juce-src\modules\juce_audio_processors_headless\juce_audio_processors_headless_lv2_libs.cpp.obj
+[169/214] Building CXX object CMakeFiles\TriadSplit.dir\_deps\juce-src\modules\juce_audio_processors_headless\juce_audio_processors_headless.cpp.obj
+[170/214] Building CXX object CMakeFiles\TriadSplit.dir\_deps\juce-src\modules\juce_audio_basics\juce_audio_basics.cpp.obj
+[171/214] Building CXX object CMakeFiles\TriadSplit.dir\_deps\juce-src\modules\juce_core\juce_core.cpp.obj
+[172/214] Building CXX object CMakeFiles\TriadSplit.dir\_deps\juce-src\modules\juce_dsp\juce_dsp.cpp.obj
+[173/214] Building CXX object CMakeFiles\TriadSplit.dir\_deps\juce-src\modules\juce_audio_formats\juce_audio_formats.cpp.obj
+[174/214] Linking CXX executable TriadSplit_vst3_helper.exe
+[175/214] Generating TriadTime_artefacts/JuceLibraryCode/TriadTime_resources.rc
+[176/214] Generating TriadSplit_artefacts/JuceLibraryCode/TriadSplit_resources.rc
+[177/214] Linking CXX static library "Triad_artefacts\Release\Triad v26_SharedCode.lib"
+[178/214] Linking CXX executable "TriadScanner_artefacts\Release\Triad Scanner.exe"
+[179/214] Building CXX object CMakeFiles\Triad_VST3.dir\_deps\juce-src\modules\juce_audio_plugin_client\juce_audio_plugin_client_AAX.cpp.obj
+[180/214] Building RC object CMakeFiles\Triad_rc_lib.dir\Triad_artefacts\JuceLibraryCode\Triad_resources.rc.res
+[181/214] Building CXX object CMakeFiles\Triad_VST3.dir\_deps\juce-src\modules\juce_audio_plugin_client\juce_audio_plugin_client_AAX_utils.cpp.obj
+[182/214] Building CXX object CMakeFiles\Triad_VST3.dir\_deps\juce-src\modules\juce_audio_plugin_client\juce_audio_plugin_client_ARA.cpp.obj
+[183/214] Building CXX object CMakeFiles\Triad_VST3.dir\_deps\juce-src\modules\juce_audio_plugin_client\juce_audio_plugin_client_LV2.cpp.obj
+[184/214] Building CXX object CMakeFiles\Triad_VST3.dir\_deps\juce-src\modules\juce_audio_plugin_client\juce_audio_plugin_client_Standalone.cpp.obj
+[185/214] Building CXX object CMakeFiles\Triad_VST3.dir\_deps\juce-src\modules\juce_audio_plugin_client\juce_audio_plugin_client_Unity.cpp.obj
+[186/214] Linking CXX static library "TriadTime_artefacts\Release\Triad Time_SharedCode.lib"
+[187/214] Building CXX object CMakeFiles\Triad_VST3.dir\_deps\juce-src\modules\juce_audio_plugin_client\juce_audio_plugin_client_VST2.cpp.obj
+[188/214] Building CXX object CMakeFiles\TriadTime_VST3.dir\_deps\juce-src\modules\juce_audio_plugin_client\juce_audio_plugin_client_AAX.cpp.obj
+[189/214] Building CXX object CMakeFiles\TriadTime_VST3.dir\_deps\juce-src\modules\juce_audio_plugin_client\juce_audio_plugin_client_AAX_utils.cpp.obj
+[190/214] Building CXX object CMakeFiles\TriadTime_VST3.dir\_deps\juce-src\modules\juce_audio_plugin_client\juce_audio_plugin_client_LV2.cpp.obj
+[191/214] Building CXX object CMakeFiles\TriadTime_VST3.dir\_deps\juce-src\modules\juce_audio_plugin_client\juce_audio_plugin_client_ARA.cpp.obj
+[192/214] Building CXX object CMakeFiles\TriadTime_VST3.dir\_deps\juce-src\modules\juce_audio_plugin_client\juce_audio_plugin_client_Standalone.cpp.obj
+[193/214] Building CXX object CMakeFiles\TriadSplit.dir\_deps\juce-src\modules\juce_graphics\juce_graphics.cpp.obj
+[194/214] Building CXX object CMakeFiles\TriadTime_VST3.dir\_deps\juce-src\modules\juce_audio_plugin_client\juce_audio_plugin_client_Unity.cpp.obj
+[195/214] Building CXX object CMakeFiles\TriadTime_VST3.dir\_deps\juce-src\modules\juce_audio_plugin_client\juce_audio_plugin_client_VST2.cpp.obj
+[196/214] Building CXX object CMakeFiles\TriadSplit.dir\_deps\juce-src\modules\juce_graphics\juce_graphics_Harfbuzz.cpp.obj
+[197/214] Building CXX object CMakeFiles\TriadSplit_VST3.dir\_deps\juce-src\modules\juce_audio_plugin_client\juce_audio_plugin_client_AAX_utils.cpp.obj
+[198/214] Building CXX object CMakeFiles\TriadSplit_VST3.dir\_deps\juce-src\modules\juce_audio_plugin_client\juce_audio_plugin_client_AAX.cpp.obj
+[199/214] Building RC object CMakeFiles\TriadTime_rc_lib.dir\TriadTime_artefacts\JuceLibraryCode\TriadTime_resources.rc.res
+[200/214] Building CXX object CMakeFiles\TriadSplit_VST3.dir\_deps\juce-src\modules\juce_audio_plugin_client\juce_audio_plugin_client_ARA.cpp.obj
+[201/214] Building CXX object CMakeFiles\TriadSplit_VST3.dir\_deps\juce-src\modules\juce_audio_plugin_client\juce_audio_plugin_client_LV2.cpp.obj
+[202/214] Building CXX object CMakeFiles\TriadSplit_VST3.dir\_deps\juce-src\modules\juce_audio_plugin_client\juce_audio_plugin_client_Unity.cpp.obj
+[203/214] Building CXX object CMakeFiles\TriadSplit_VST3.dir\_deps\juce-src\modules\juce_audio_plugin_client\juce_audio_plugin_client_Standalone.cpp.obj
+[204/214] Building CXX object CMakeFiles\TriadSplit_VST3.dir\_deps\juce-src\modules\juce_audio_plugin_client\juce_audio_plugin_client_VST2.cpp.obj
+[205/214] Building RC object CMakeFiles\TriadSplit_rc_lib.dir\TriadSplit_artefacts\JuceLibraryCode\TriadSplit_resources.rc.res
+[206/214] Building CXX object CMakeFiles\Triad_VST3.dir\_deps\juce-src\modules\juce_audio_plugin_client\juce_audio_plugin_client_VST3.cpp.obj
+[207/214] Linking CXX shared module "Triad_artefacts\Release\VST3\Triad v26.vst3\Contents\x86_64-win\Triad v26.vst3"
+removing moduleinfo.json
+creating D:/a/triad/triad/build/Triad_artefacts/Release/VST3/Triad v26.vst3
+[208/214] Building CXX object CMakeFiles\TriadSplit.dir\_deps\juce-src\modules\juce_gui_basics\juce_gui_basics.cpp.obj
+D:\a\triad\triad\build\_deps\juce-src\modules\juce_gui_basics\juce_gui_basics.cpp(61,2): warning: This version of JUCE does not use the splash screen, the flag JUCE_DISPLAY_SPLASH_SCREEN is ignored [-W#pragma-messages]
+   61 |  JUCE_COMPILER_WARNING ("This version of JUCE does not use the splash screen, the flag JUCE_DISPLAY_SPLASH_SCREEN is ignored")
+      |  ^
+D:\a\triad\triad\build\_deps\juce-src\modules\juce_core\system\juce_PlatformDefs.h(292,38): note: expanded from macro 'JUCE_COMPILER_WARNING'
+  292 |  #define JUCE_COMPILER_WARNING(msg)  _Pragma (JUCE_STRINGIFY (message (msg)))
+      |                                      ^
+<scratch space>(294,2): note: expanded from here
+  294 |  message ("This version of JUCE does not use the splash screen, the flag JUCE_DISPLAY_SPLASH_SCREEN is ignored")
+      |  ^
+1 warning generated.
+[209/214] Linking CXX static library "TriadSplit_artefacts\Release\Triad Split_SharedCode.lib"
+[210/214] Building CXX object CMakeFiles\TriadTime_VST3.dir\_deps\juce-src\modules\juce_audio_plugin_client\juce_audio_plugin_client_VST3.cpp.obj
+[211/214] Building CXX object CMakeFiles\TriadSplit_VST3.dir\_deps\juce-src\modules\juce_audio_plugin_client\juce_audio_plugin_client_VST3.cpp.obj
+[212/214] Linking CXX shared module "TriadTime_artefacts\Release\VST3\Triad Time.vst3\Contents\x86_64-win\Triad Time.vst3"
+removing moduleinfo.json
+creating D:/a/triad/triad/build/TriadTime_artefacts/Release/VST3/Triad Time.vst3
+[213/214] Linking CXX shared module "TriadSplit_artefacts\Release\VST3\Triad Split.vst3\Contents\x86_64-win\Triad Split.vst3"
+removing moduleinfo.json
+creating D:/a/triad/triad/build/TriadSplit_artefacts/Release/VST3/Triad Split.vst3
+[0/2] Re-checking globbed directories...
+[1/112] Building CXX object CMakeFiles\TriadTestEffect.dir\Tests\TestEffect.cpp.obj
+[2/112] Building CXX object CMakeFiles\TriadTestSynth_vst3_helper.dir\_deps\juce-src\modules\juce_audio_plugin_client\VST3\juce_VST3ManifestHelper.cpp.obj
+[3/112] Building CXX object CMakeFiles\TriadTestEffect_vst3_helper.dir\_deps\juce-src\modules\juce_audio_plugin_client\VST3\juce_VST3ManifestHelper.cpp.obj
+[4/112] Building CXX object CMakeFiles\TriadTestEffect.dir\_deps\juce-src\modules\juce_audio_processors\juce_audio_processors.cpp.obj
+[5/112] Building C object CMakeFiles\TriadTestEffect.dir\_deps\juce-src\modules\juce_graphics\juce_graphics_Sheenbidi.c.obj
+[6/112] Building CXX object CMakeFiles\TriadTestEffect.dir\_deps\juce-src\modules\juce_gui_extra\juce_gui_extra.cpp.obj
+[7/112] Building CXX object CMakeFiles\TriadTestEffect.dir\_deps\juce-src\modules\juce_core\juce_core_CompilationTime.cpp.obj
+[8/112] Building CXX object CMakeFiles\TriadTestEffect.dir\_deps\juce-src\modules\juce_events\juce_events.cpp.obj
+[9/112] Building CXX object CMakeFiles\TriadTestEffect.dir\_deps\juce-src\modules\juce_data_structures\juce_data_structures.cpp.obj
+[10/112] Building CXX object CMakeFiles\TriadTestEffect.dir\_deps\juce-src\modules\juce_audio_processors_headless\juce_audio_processors_headless_ara.cpp.obj
+[11/112] Building CXX object CMakeFiles\TriadTestEffect.dir\_deps\juce-src\modules\juce_audio_processors_headless\juce_audio_processors_headless_lv2_libs.cpp.obj
+[12/112] Building CXX object CMakeFiles\TriadTestEffect.dir\_deps\juce-src\modules\juce_audio_processors_headless\juce_audio_processors_headless.cpp.obj
+[13/112] Building CXX object CMakeFiles\TriadTestEffect.dir\_deps\juce-src\modules\juce_audio_basics\juce_audio_basics.cpp.obj
+[14/112] Building CXX object CMakeFiles\TriadTestEffect.dir\_deps\juce-src\modules\juce_audio_utils\juce_audio_utils.cpp.obj
+[15/112] Building CXX object CMakeFiles\TriadTestEffect.dir\_deps\juce-src\modules\juce_core\juce_core.cpp.obj
+[16/112] Linking CXX executable TriadTestEffect_vst3_helper.exe
+[17/112] Building CXX object CMakeFiles\TriadTestEffect.dir\_deps\juce-src\modules\juce_audio_devices\juce_audio_devices.cpp.obj
+[18/112] Building CXX object CMakeFiles\TriadTestSynth.dir\Tests\TestSynth.cpp.obj
+[19/112] Building CXX object CMakeFiles\TriadTestEffect.dir\_deps\juce-src\modules\juce_graphics\juce_graphics.cpp.obj
+[20/112] Building CXX object CMakeFiles\TriadTestEffect.dir\_deps\juce-src\modules\juce_graphics\juce_graphics_Harfbuzz.cpp.obj
+[21/112] Building CXX object CMakeFiles\TriadTestEffect.dir\_deps\juce-src\modules\juce_audio_formats\juce_audio_formats.cpp.obj
+[22/112] Building CXX object CMakeFiles\TriadTestEffect.dir\_deps\juce-src\modules\juce_gui_basics\juce_gui_basics.cpp.obj
+[23/112] Building CXX object CMakeFiles\TriadTestSynth.dir\_deps\juce-src\modules\juce_audio_processors\juce_audio_processors.cpp.obj
+[24/112] Building C object CMakeFiles\TriadTestSynth.dir\_deps\juce-src\modules\juce_graphics\juce_graphics_Sheenbidi.c.obj
+[25/112] Building CXX object CMakeFiles\TriadTestSynth.dir\_deps\juce-src\modules\juce_gui_extra\juce_gui_extra.cpp.obj
+[26/112] Building CXX object CMakeFiles\TriadTestSynth.dir\_deps\juce-src\modules\juce_core\juce_core_CompilationTime.cpp.obj
+[27/112] Building CXX object CMakeFiles\TriadTestSynth.dir\_deps\juce-src\modules\juce_events\juce_events.cpp.obj
+[28/112] Building CXX object CMakeFiles\TriadTestSynth.dir\_deps\juce-src\modules\juce_data_structures\juce_data_structures.cpp.obj
+[29/112] Building CXX object CMakeFiles\TriadTestSynth.dir\_deps\juce-src\modules\juce_audio_processors_headless\juce_audio_processors_headless_ara.cpp.obj
+[30/112] Building CXX object CMakeFiles\TriadTestSynth.dir\_deps\juce-src\modules\juce_audio_processors_headless\juce_audio_processors_headless_lv2_libs.cpp.obj
+[31/112] Building CXX object CMakeFiles\TriadTestSynth.dir\_deps\juce-src\modules\juce_audio_processors_headless\juce_audio_processors_headless.cpp.obj
+[32/112] Building CXX object CMakeFiles\TriadTestSynth.dir\_deps\juce-src\modules\juce_audio_basics\juce_audio_basics.cpp.obj
+[33/112] Building CXX object CMakeFiles\TriadTestSynth.dir\_deps\juce-src\modules\juce_audio_utils\juce_audio_utils.cpp.obj
+[34/112] Building CXX object CMakeFiles\TriadTestSynth.dir\_deps\juce-src\modules\juce_core\juce_core.cpp.obj
+[35/112] Linking CXX executable TriadTestSynth_vst3_helper.exe
+[36/112] Building CXX object CMakeFiles\TriadTestSynth.dir\_deps\juce-src\modules\juce_graphics\juce_graphics.cpp.obj
+[37/112] Building CXX object CMakeFiles\TriadTestSynth.dir\_deps\juce-src\modules\juce_graphics\juce_graphics_Harfbuzz.cpp.obj
+[38/112] Building CXX object CMakeFiles\TriadCrashFixture.dir\Tests\CrashFixture.cpp.obj
+D:\a\triad\triad\Tests\CrashFixture.cpp(12,14): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+   12 |     if (std::getenv ("TRIAD_FIXTURE_HANG") != nullptr)
+      |              ^
+C:\Program Files (x86)\Windows Kits\10\include\10.0.26100.0\ucrt\stdlib.h(1183,20): note: 'getenv' has been explicitly marked deprecated here
+ 1183 |     _Check_return_ _CRT_INSECURE_DEPRECATE(_dupenv_s)
+      |                    ^
+C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Tools\MSVC\14.44.35207\include\vcruntime.h(368,55): note: expanded from macro '_CRT_INSECURE_DEPRECATE'
+  368 |         #define _CRT_INSECURE_DEPRECATE(_Replacement) _CRT_DEPRECATE_TEXT(    \
+      |                                                       ^
+C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Tools\MSVC\14.44.35207\include\vcruntime.h(358,47): note: expanded from macro '_CRT_DEPRECATE_TEXT'
+  358 | #define _CRT_DEPRECATE_TEXT(_Text) __declspec(deprecated(_Text))
+      |                                               ^
+1 warning generated.
+[39/112] Generating TriadTestEffect_artefacts/JuceLibraryCode/TriadTestEffect_resources.rc
+[40/112] Generating TriadTests_artefacts/JuceLibraryCode/TriadTests_resources.rc
+[41/112] Generating TriadTestSynth_artefacts/JuceLibraryCode/TriadTestSynth_resources.rc
+[42/112] Building CXX object CMakeFiles\TriadTestEffect_VST3.dir\_deps\juce-src\modules\juce_audio_plugin_client\juce_audio_plugin_client_AAX.cpp.obj
+[43/112] Generating TriadStress_artefacts/JuceLibraryCode/TriadStress_resources.rc
+[44/112] Building CXX object CMakeFiles\TriadTestEffect_VST3.dir\_deps\juce-src\modules\juce_audio_plugin_client\juce_audio_plugin_client_AAX_utils.cpp.obj
+[45/112] Building CXX object CMakeFiles\TriadTestEffect_VST3.dir\_deps\juce-src\modules\juce_audio_plugin_client\juce_audio_plugin_client_ARA.cpp.obj
+[46/112] Building CXX object CMakeFiles\TriadTestEffect_VST3.dir\_deps\juce-src\modules\juce_audio_plugin_client\juce_audio_plugin_client_LV2.cpp.obj
+[47/112] Linking CXX static library "TriadTestEffect_artefacts\Release\Triad Test Effect_SharedCode.lib"
+[48/112] Building CXX object CMakeFiles\TriadTestEffect_VST3.dir\_deps\juce-src\modules\juce_audio_plugin_client\juce_audio_plugin_client_Standalone.cpp.obj
+[49/112] Building CXX object CMakeFiles\TriadTestEffect_VST3.dir\_deps\juce-src\modules\juce_audio_plugin_client\juce_audio_plugin_client_Unity.cpp.obj
+[50/112] Building CXX object CMakeFiles\TriadTestEffect_VST3.dir\_deps\juce-src\modules\juce_audio_plugin_client\juce_audio_plugin_client_VST2.cpp.obj
+[51/112] Building CXX object CMakeFiles\TriadTestSynth_VST3.dir\_deps\juce-src\modules\juce_audio_plugin_client\juce_audio_plugin_client_AAX.cpp.obj
+[52/112] Building CXX object CMakeFiles\TriadTestSynth_VST3.dir\_deps\juce-src\modules\juce_audio_plugin_client\juce_audio_plugin_client_AAX_utils.cpp.obj
+[53/112] Building CXX object CMakeFiles\TriadTestSynth_VST3.dir\_deps\juce-src\modules\juce_audio_plugin_client\juce_audio_plugin_client_ARA.cpp.obj
+[54/112] Building CXX object CMakeFiles\TriadTestSynth.dir\_deps\juce-src\modules\juce_audio_devices\juce_audio_devices.cpp.obj
+[55/112] Building CXX object CMakeFiles\TriadTestSynth_VST3.dir\_deps\juce-src\modules\juce_audio_plugin_client\juce_audio_plugin_client_LV2.cpp.obj
+[56/112] Building RC object CMakeFiles\TriadTestEffect_rc_lib.dir\TriadTestEffect_artefacts\JuceLibraryCode\TriadTestEffect_resources.rc.res
+[57/112] Building CXX object CMakeFiles\TriadTestSynth_VST3.dir\_deps\juce-src\modules\juce_audio_plugin_client\juce_audio_plugin_client_Unity.cpp.obj
+[58/112] Building CXX object CMakeFiles\TriadTestSynth_VST3.dir\_deps\juce-src\modules\juce_audio_plugin_client\juce_audio_plugin_client_Standalone.cpp.obj
+[59/112] Building CXX object CMakeFiles\TriadTestSynth_VST3.dir\_deps\juce-src\modules\juce_audio_plugin_client\juce_audio_plugin_client_VST2.cpp.obj
+[60/112] Building RC object CMakeFiles\TriadTestSynth_rc_lib.dir\TriadTestSynth_artefacts\JuceLibraryCode\TriadTestSynth_resources.rc.res
+[61/112] Building CXX object CMakeFiles\TriadTestSynth.dir\_deps\juce-src\modules\juce_audio_formats\juce_audio_formats.cpp.obj
+[62/112] Linking CXX shared module "fixtures\Triad Crash Fixture.vst3\Contents\x86_64-win\Triad Crash Fixture.vst3"
+[63/112] Building CXX object CMakeFiles\TriadTests.dir\Source\SplitLink.cpp.obj
+In file included from <built-in>:454:
+<command line>(23,9): warning: 'JUCE_STANDALONE_APPLICATION' macro redefined [-Wmacro-redefined]
+   23 | #define JUCE_STANDALONE_APPLICATION JucePlugin_Build_Standalone
+      |         ^
+<command line>(22,9): note: previous definition is here
+   22 | #define JUCE_STANDALONE_APPLICATION 1
+      |         ^
+1 warning generated.
+[64/112] Building CXX object CMakeFiles\TriadTests.dir\Source\TriadSplit.cpp.obj
+In file included from <built-in>:454:
+<command line>(23,9): warning: 'JUCE_STANDALONE_APPLICATION' macro redefined [-Wmacro-redefined]
+   23 | #define JUCE_STANDALONE_APPLICATION JucePlugin_Build_Standalone
+      |         ^
+<command line>(22,9): note: previous definition is here
+   22 | #define JUCE_STANDALONE_APPLICATION 1
+      |         ^
+D:\a\triad\triad\Source\TriadSplit.cpp(189,21): warning: lambda capture 'this' is not used [-Wunused-lambda-capture]
+  189 |     auto gesture = [this] (juce::RangedAudioParameter* p, float value)
+      |                     ^~~~
+In file included from D:\a\triad\triad\Source\TriadSplit.cpp:1:
+D:\a\triad\triad\Source\TriadSplit.h(125,43): warning: private field 'appliedSlopes' is not used [-Wunused-private-field]
+  125 |     std::array<int, triad::maxCrossovers> appliedSlopes {};
+      |                                           ^
+3 warnings generated.
+[65/112] Building CXX object CMakeFiles\TriadTestSynth.dir\_deps\juce-src\modules\juce_gui_basics\juce_gui_basics.cpp.obj
+[66/112] Linking CXX static library "TriadTestSynth_artefacts\Release\Triad Test Synth_SharedCode.lib"
+[67/112] Building CXX object CMakeFiles\TriadTests.dir\_deps\juce-src\modules\juce_audio_utils\juce_audio_utils.cpp.obj
+In file included from <built-in>:454:
+<command line>(23,9): warning: 'JUCE_STANDALONE_APPLICATION' macro redefined [-Wmacro-redefined]
+   23 | #define JUCE_STANDALONE_APPLICATION JucePlugin_Build_Standalone
+      |         ^
+<command line>(22,9): note: previous definition is here
+   22 | #define JUCE_STANDALONE_APPLICATION 1
+      |         ^
+1 warning generated.
+[68/112] Building CXX object CMakeFiles\TriadTestEffect_VST3.dir\_deps\juce-src\modules\juce_audio_plugin_client\juce_audio_plugin_client_VST3.cpp.obj
+[69/112] Building CXX object CMakeFiles\TriadTestSynth_VST3.dir\_deps\juce-src\modules\juce_audio_plugin_client\juce_audio_plugin_client_VST3.cpp.obj
+[70/112] Building CXX object CMakeFiles\TriadTests.dir\_deps\juce-src\modules\juce_audio_processors\juce_audio_processors.cpp.obj
+In file included from <built-in>:454:
+<command line>(23,9): warning: 'JUCE_STANDALONE_APPLICATION' macro redefined [-Wmacro-redefined]
+   23 | #define JUCE_STANDALONE_APPLICATION JucePlugin_Build_Standalone
+      |         ^
+<command line>(22,9): note: previous definition is here
+   22 | #define JUCE_STANDALONE_APPLICATION 1
+      |         ^
+1 warning generated.
+[71/112] Building CXX object CMakeFiles\TriadTests.dir\_deps\juce-src\modules\juce_gui_extra\juce_gui_extra.cpp.obj
+In file included from <built-in>:454:
+<command line>(23,9): warning: 'JUCE_STANDALONE_APPLICATION' macro redefined [-Wmacro-redefined]
+   23 | #define JUCE_STANDALONE_APPLICATION JucePlugin_Build_Standalone
+      |         ^
+<command line>(22,9): note: previous definition is here
+   22 | #define JUCE_STANDALONE_APPLICATION 1
+      |         ^
+1 warning generated.
+[72/112] Building C object CMakeFiles\TriadTests.dir\_deps\juce-src\modules\juce_graphics\juce_graphics_Sheenbidi.c.obj
+In file included from <built-in>:385:
+<command line>(23,9): warning: 'JUCE_STANDALONE_APPLICATION' macro redefined [-Wmacro-redefined]
+   23 | #define JUCE_STANDALONE_APPLICATION JucePlugin_Build_Standalone
+      |         ^
+<command line>(22,9): note: previous definition is here
+   22 | #define JUCE_STANDALONE_APPLICATION 1
+      |         ^
+1 warning generated.
+[73/112] Building CXX object CMakeFiles\TriadTests.dir\_deps\juce-src\modules\juce_events\juce_events.cpp.obj
+In file included from <built-in>:454:
+<command line>(23,9): warning: 'JUCE_STANDALONE_APPLICATION' macro redefined [-Wmacro-redefined]
+   23 | #define JUCE_STANDALONE_APPLICATION JucePlugin_Build_Standalone
+      |         ^
+<command line>(22,9): note: previous definition is here
+   22 | #define JUCE_STANDALONE_APPLICATION 1
+      |         ^
+1 warning generated.
+[74/112] Building CXX object CMakeFiles\TriadTests.dir\_deps\juce-src\modules\juce_core\juce_core_CompilationTime.cpp.obj
+In file included from <built-in>:454:
+<command line>(23,9): warning: 'JUCE_STANDALONE_APPLICATION' macro redefined [-Wmacro-redefined]
+   23 | #define JUCE_STANDALONE_APPLICATION JucePlugin_Build_Standalone
+      |         ^
+<command line>(22,9): note: previous definition is here
+   22 | #define JUCE_STANDALONE_APPLICATION 1
+      |         ^
+1 warning generated.
+[75/112] Building CXX object CMakeFiles\TriadTests.dir\Tests\Tests.cpp.obj
+In file included from <built-in>:454:
+<command line>(23,9): warning: 'JUCE_STANDALONE_APPLICATION' macro redefined [-Wmacro-redefined]
+   23 | #define JUCE_STANDALONE_APPLICATION JucePlugin_Build_Standalone
+      |         ^
+<command line>(22,9): note: previous definition is here
+   22 | #define JUCE_STANDALONE_APPLICATION 1
+      |         ^
+In file included from D:\a\triad\triad\Tests\Tests.cpp:3:
+In file included from D:\a\triad\triad\Tests\../Source/PluginEditor.h:9:
+D:\a\triad\triad\Tests\../Source\PluginSearch.h(78,10): warning: 'triad::search::Panel::keyPressed' hides overloaded virtual function [-Woverloaded-virtual]
+   78 |     bool keyPressed (const juce::KeyPress&, juce::Component*) override;
+      |          ^
+D:\a\triad\triad\build\_deps\juce-src\modules\juce_gui_basics\components/juce_Component.h(1922,18): note: hidden overloaded virtual function 'juce::Component::keyPressed' declared here: different number of parameters (1 vs 2)
+ 1922 |     virtual bool keyPressed (const KeyPress& key);
+      |                  ^
+2 warnings generated.
+[76/112] Building CXX object CMakeFiles\TriadTests.dir\_deps\juce-src\modules\juce_data_structures\juce_data_structures.cpp.obj
+In file included from <built-in>:454:
+<command line>(23,9): warning: 'JUCE_STANDALONE_APPLICATION' macro redefined [-Wmacro-redefined]
+   23 | #define JUCE_STANDALONE_APPLICATION JucePlugin_Build_Standalone
+      |         ^
+<command line>(22,9): note: previous definition is here
+   22 | #define JUCE_STANDALONE_APPLICATION 1
+      |         ^
+1 warning generated.
+[77/112] Building CXX object CMakeFiles\TriadTests.dir\_deps\juce-src\modules\juce_audio_processors_headless\juce_audio_processors_headless_ara.cpp.obj
+In file included from <built-in>:454:
+<command line>(23,9): warning: 'JUCE_STANDALONE_APPLICATION' macro redefined [-Wmacro-redefined]
+   23 | #define JUCE_STANDALONE_APPLICATION JucePlugin_Build_Standalone
+      |         ^
+<command line>(22,9): note: previous definition is here
+   22 | #define JUCE_STANDALONE_APPLICATION 1
+      |         ^
+1 warning generated.
+[78/112] Building CXX object CMakeFiles\TriadTests.dir\_deps\juce-src\modules\juce_audio_processors_headless\juce_audio_processors_headless_lv2_libs.cpp.obj
+In file included from <built-in>:454:
+<command line>(23,9): warning: 'JUCE_STANDALONE_APPLICATION' macro redefined [-Wmacro-redefined]
+   23 | #define JUCE_STANDALONE_APPLICATION JucePlugin_Build_Standalone
+      |         ^
+<command line>(22,9): note: previous definition is here
+   22 | #define JUCE_STANDALONE_APPLICATION 1
+      |         ^
+1 warning generated.
+[79/112] Building CXX object CMakeFiles\TriadTests.dir\_deps\juce-src\modules\juce_audio_basics\juce_audio_basics.cpp.obj
+In file included from <built-in>:454:
+<command line>(23,9): warning: 'JUCE_STANDALONE_APPLICATION' macro redefined [-Wmacro-redefined]
+   23 | #define JUCE_STANDALONE_APPLICATION JucePlugin_Build_Standalone
+      |         ^
+<command line>(22,9): note: previous definition is here
+   22 | #define JUCE_STANDALONE_APPLICATION 1
+      |         ^
+1 warning generated.
+[80/112] Building CXX object CMakeFiles\TriadTests.dir\_deps\juce-src\modules\juce_core\juce_core.cpp.obj
+In file included from <built-in>:454:
+<command line>(23,9): warning: 'JUCE_STANDALONE_APPLICATION' macro redefined [-Wmacro-redefined]
+   23 | #define JUCE_STANDALONE_APPLICATION JucePlugin_Build_Standalone
+      |         ^
+<command line>(22,9): note: previous definition is here
+   22 | #define JUCE_STANDALONE_APPLICATION 1
+      |         ^
+1 warning generated.
+[81/112] Building CXX object CMakeFiles\TriadTests.dir\_deps\juce-src\modules\juce_audio_processors_headless\juce_audio_processors_headless.cpp.obj
+In file included from <built-in>:454:
+<command line>(23,9): warning: 'JUCE_STANDALONE_APPLICATION' macro redefined [-Wmacro-redefined]
+   23 | #define JUCE_STANDALONE_APPLICATION JucePlugin_Build_Standalone
+      |         ^
+<command line>(22,9): note: previous definition is here
+   22 | #define JUCE_STANDALONE_APPLICATION 1
+      |         ^
+1 warning generated.
+[82/112] Building CXX object CMakeFiles\TriadTests.dir\_deps\juce-src\modules\juce_graphics\juce_graphics.cpp.obj
+In file included from <built-in>:454:
+<command line>(23,9): warning: 'JUCE_STANDALONE_APPLICATION' macro redefined [-Wmacro-redefined]
+   23 | #define JUCE_STANDALONE_APPLICATION JucePlugin_Build_Standalone
+      |         ^
+<command line>(22,9): note: previous definition is here
+   22 | #define JUCE_STANDALONE_APPLICATION 1
+      |         ^
+1 warning generated.
+[83/112] Building CXX object CMakeFiles\TriadTests.dir\_deps\juce-src\modules\juce_graphics\juce_graphics_Harfbuzz.cpp.obj
+In file included from <built-in>:454:
+<command line>(23,9): warning: 'JUCE_STANDALONE_APPLICATION' macro redefined [-Wmacro-redefined]
+   23 | #define JUCE_STANDALONE_APPLICATION JucePlugin_Build_Standalone
+      |         ^
+<command line>(22,9): note: previous definition is here
+   22 | #define JUCE_STANDALONE_APPLICATION 1
+      |         ^
+1 warning generated.
+[84/112] Building RC object CMakeFiles\TriadTests_rc_lib.dir\TriadTests_artefacts\JuceLibraryCode\TriadTests_resources.rc.res
+[85/112] Building CXX object CMakeFiles\TriadTests.dir\_deps\juce-src\modules\juce_audio_devices\juce_audio_devices.cpp.obj
+In file included from <built-in>:454:
+<command line>(23,9): warning: 'JUCE_STANDALONE_APPLICATION' macro redefined [-Wmacro-redefined]
+   23 | #define JUCE_STANDALONE_APPLICATION JucePlugin_Build_Standalone
+      |         ^
+<command line>(22,9): note: previous definition is here
+   22 | #define JUCE_STANDALONE_APPLICATION 1
+      |         ^
+1 warning generated.
+[86/112] Building CXX object CMakeFiles\TriadTests.dir\_deps\juce-src\modules\juce_dsp\juce_dsp.cpp.obj
+In file included from <built-in>:454:
+<command line>(23,9): warning: 'JUCE_STANDALONE_APPLICATION' macro redefined [-Wmacro-redefined]
+   23 | #define JUCE_STANDALONE_APPLICATION JucePlugin_Build_Standalone
+      |         ^
+<command line>(22,9): note: previous definition is here
+   22 | #define JUCE_STANDALONE_APPLICATION 1
+      |         ^
+1 warning generated.
+[87/112] Building CXX object CMakeFiles\TriadTests.dir\_deps\juce-src\modules\juce_audio_formats\juce_audio_formats.cpp.obj
+In file included from <built-in>:454:
+<command line>(23,9): warning: 'JUCE_STANDALONE_APPLICATION' macro redefined [-Wmacro-redefined]
+   23 | #define JUCE_STANDALONE_APPLICATION JucePlugin_Build_Standalone
+      |         ^
+<command line>(22,9): note: previous definition is here
+   22 | #define JUCE_STANDALONE_APPLICATION 1
+      |         ^
+1 warning generated.
+[88/112] Building CXX object CMakeFiles\TriadTests.dir\_deps\juce-src\modules\juce_gui_basics\juce_gui_basics.cpp.obj
+In file included from <built-in>:454:
+<command line>(23,9): warning: 'JUCE_STANDALONE_APPLICATION' macro redefined [-Wmacro-redefined]
+   23 | #define JUCE_STANDALONE_APPLICATION JucePlugin_Build_Standalone
+      |         ^
+<command line>(22,9): note: previous definition is here
+   22 | #define JUCE_STANDALONE_APPLICATION 1
+      |         ^
+D:\a\triad\triad\build\_deps\juce-src\modules\juce_gui_basics\juce_gui_basics.cpp(61,2): warning: This version of JUCE does not use the splash screen, the flag JUCE_DISPLAY_SPLASH_SCREEN is ignored [-W#pragma-messages]
+   61 |  JUCE_COMPILER_WARNING ("This version of JUCE does not use the splash screen, the flag JUCE_DISPLAY_SPLASH_SCREEN is ignored")
+      |  ^
+D:\a\triad\triad\build\_deps\juce-src\modules\juce_core\system\juce_PlatformDefs.h(292,38): note: expanded from macro 'JUCE_COMPILER_WARNING'
+  292 |  #define JUCE_COMPILER_WARNING(msg)  _Pragma (JUCE_STRINGIFY (message (msg)))
+      |                                      ^
+<scratch space>(294,2): note: expanded from here
+  294 |  message ("This version of JUCE does not use the splash screen, the flag JUCE_DISPLAY_SPLASH_SCREEN is ignored")
+      |  ^
+2 warnings generated.
+[89/112] Building CXX object CMakeFiles\TriadStress.dir\Tests\Stress.cpp.obj
+In file included from <built-in>:454:
+<command line>(23,9): warning: 'JUCE_STANDALONE_APPLICATION' macro redefined [-Wmacro-redefined]
+   23 | #define JUCE_STANDALONE_APPLICATION JucePlugin_Build_Standalone
+      |         ^
+<command line>(22,9): note: previous definition is here
+   22 | #define JUCE_STANDALONE_APPLICATION 1
+      |         ^
+In file included from D:\a\triad\triad\Tests\Stress.cpp:15:
+In file included from D:\a\triad\triad\Tests\../Source/PluginEditor.h:9:
+D:\a\triad\triad\Tests\../Source\PluginSearch.h(78,10): warning: 'triad::search::Panel::keyPressed' hides overloaded virtual function [-Woverloaded-virtual]
+   78 |     bool keyPressed (const juce::KeyPress&, juce::Component*) override;
+      |          ^
+D:\a\triad\triad\build\_deps\juce-src\modules\juce_gui_basics\components/juce_Component.h(1922,18): note: hidden overloaded virtual function 'juce::Component::keyPressed' declared here: different number of parameters (1 vs 2)
+ 1922 |     virtual bool keyPressed (const KeyPress& key);
+      |                  ^
+D:\a\triad\triad\Tests\Stress.cpp(221,57): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+  221 |     static const double cap = [] { const char* v = std::getenv ("TRIAD_STRESS_STEP_LIMIT"); return v != nullptr ? std::atof (v) : 0.0; }();
+      |                                                         ^
+C:\Program Files (x86)\Windows Kits\10\include\10.0.26100.0\ucrt\stdlib.h(1183,20): note: 'getenv' has been explicitly marked deprecated here
+ 1183 |     _Check_return_ _CRT_INSECURE_DEPRECATE(_dupenv_s)
+      |                    ^
+C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Tools\MSVC\14.44.35207\include\vcruntime.h(368,55): note: expanded from macro '_CRT_INSECURE_DEPRECATE'
+  368 |         #define _CRT_INSECURE_DEPRECATE(_Replacement) _CRT_DEPRECATE_TEXT(    \
+      |                                                       ^
+C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Tools\MSVC\14.44.35207\include\vcruntime.h(358,47): note: expanded from macro '_CRT_DEPRECATE_TEXT'
+  358 | #define _CRT_DEPRECATE_TEXT(_Text) __declspec(deprecated(_Text))
+      |                                               ^
+D:\a\triad\triad\Tests\Stress.cpp(2182,23): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+ 2182 |         else if (std::getenv ("TRIAD_STRESS_EDITS_IN_CHILD") != nullptr)   // to check the child-process path without real plug-ins
+      |                       ^
+C:\Program Files (x86)\Windows Kits\10\include\10.0.26100.0\ucrt\stdlib.h(1183,20): note: 'getenv' has been explicitly marked deprecated here
+ 1183 |     _Check_return_ _CRT_INSECURE_DEPRECATE(_dupenv_s)
+      |                    ^
+C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Tools\MSVC\14.44.35207\include\vcruntime.h(368,55): note: expanded from macro '_CRT_INSECURE_DEPRECATE'
+  368 |         #define _CRT_INSECURE_DEPRECATE(_Replacement) _CRT_DEPRECATE_TEXT(    \
+      |                                                       ^
+C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Tools\MSVC\14.44.35207\include\vcruntime.h(358,47): note: expanded from macro '_CRT_DEPRECATE_TEXT'
+  358 | #define _CRT_DEPRECATE_TEXT(_Text) __declspec(deprecated(_Text))
+      |                                               ^
+4 warnings generated.
+[90/112] Building CXX object CMakeFiles\TriadStress.dir\_deps\juce-src\modules\juce_audio_utils\juce_audio_utils.cpp.obj
+In file included from <built-in>:454:
+<command line>(23,9): warning: 'JUCE_STANDALONE_APPLICATION' macro redefined [-Wmacro-redefined]
+   23 | #define JUCE_STANDALONE_APPLICATION JucePlugin_Build_Standalone
+      |         ^
+<command line>(22,9): note: previous definition is here
+   22 | #define JUCE_STANDALONE_APPLICATION 1
+      |         ^
+1 warning generated.
+[91/112] Building C object CMakeFiles\TriadStress.dir\_deps\juce-src\modules\juce_graphics\juce_graphics_Sheenbidi.c.obj
+In file included from <built-in>:385:
+<command line>(23,9): warning: 'JUCE_STANDALONE_APPLICATION' macro redefined [-Wmacro-redefined]
+   23 | #define JUCE_STANDALONE_APPLICATION JucePlugin_Build_Standalone
+      |         ^
+<command line>(22,9): note: previous definition is here
+   22 | #define JUCE_STANDALONE_APPLICATION 1
+      |         ^
+1 warning generated.
+[92/112] Building CXX object CMakeFiles\TriadStress.dir\_deps\juce-src\modules\juce_gui_extra\juce_gui_extra.cpp.obj
+In file included from <built-in>:454:
+<command line>(23,9): warning: 'JUCE_STANDALONE_APPLICATION' macro redefined [-Wmacro-redefined]
+   23 | #define JUCE_STANDALONE_APPLICATION JucePlugin_Build_Standalone
+      |         ^
+<command line>(22,9): note: previous definition is here
+   22 | #define JUCE_STANDALONE_APPLICATION 1
+      |         ^
+1 warning generated.
+[93/112] Building CXX object CMakeFiles\TriadStress.dir\_deps\juce-src\modules\juce_audio_processors\juce_audio_processors.cpp.obj
+In file included from <built-in>:454:
+<command line>(23,9): warning: 'JUCE_STANDALONE_APPLICATION' macro redefined [-Wmacro-redefined]
+   23 | #define JUCE_STANDALONE_APPLICATION JucePlugin_Build_Standalone
+      |         ^
+<command line>(22,9): note: previous definition is here
+   22 | #define JUCE_STANDALONE_APPLICATION 1
+      |         ^
+1 warning generated.
+[94/112] Building CXX object CMakeFiles\TriadStress.dir\_deps\juce-src\modules\juce_core\juce_core_CompilationTime.cpp.obj
+In file included from <built-in>:454:
+<command line>(23,9): warning: 'JUCE_STANDALONE_APPLICATION' macro redefined [-Wmacro-redefined]
+   23 | #define JUCE_STANDALONE_APPLICATION JucePlugin_Build_Standalone
+      |         ^
+<command line>(22,9): note: previous definition is here
+   22 | #define JUCE_STANDALONE_APPLICATION 1
+      |         ^
+1 warning generated.
+[95/112] Building CXX object CMakeFiles\TriadStress.dir\_deps\juce-src\modules\juce_events\juce_events.cpp.obj
+In file included from <built-in>:454:
+<command line>(23,9): warning: 'JUCE_STANDALONE_APPLICATION' macro redefined [-Wmacro-redefined]
+   23 | #define JUCE_STANDALONE_APPLICATION JucePlugin_Build_Standalone
+      |         ^
+<command line>(22,9): note: previous definition is here
+   22 | #define JUCE_STANDALONE_APPLICATION 1
+      |         ^
+1 warning generated.
+[96/112] Building CXX object CMakeFiles\TriadStress.dir\_deps\juce-src\modules\juce_data_structures\juce_data_structures.cpp.obj
+In file included from <built-in>:454:
+<command line>(23,9): warning: 'JUCE_STANDALONE_APPLICATION' macro redefined [-Wmacro-redefined]
+   23 | #define JUCE_STANDALONE_APPLICATION JucePlugin_Build_Standalone
+      |         ^
+<command line>(22,9): note: previous definition is here
+   22 | #define JUCE_STANDALONE_APPLICATION 1
+      |         ^
+1 warning generated.
+[97/112] Building CXX object CMakeFiles\TriadStress.dir\_deps\juce-src\modules\juce_audio_processors_headless\juce_audio_processors_headless_ara.cpp.obj
+In file included from <built-in>:454:
+<command line>(23,9): warning: 'JUCE_STANDALONE_APPLICATION' macro redefined [-Wmacro-redefined]
+   23 | #define JUCE_STANDALONE_APPLICATION JucePlugin_Build_Standalone
+      |         ^
+<command line>(22,9): note: previous definition is here
+   22 | #define JUCE_STANDALONE_APPLICATION 1
+      |         ^
+1 warning generated.
+[98/112] Building CXX object CMakeFiles\TriadStress.dir\_deps\juce-src\modules\juce_audio_processors_headless\juce_audio_processors_headless_lv2_libs.cpp.obj
+In file included from <built-in>:454:
+<command line>(23,9): warning: 'JUCE_STANDALONE_APPLICATION' macro redefined [-Wmacro-redefined]
+   23 | #define JUCE_STANDALONE_APPLICATION JucePlugin_Build_Standalone
+      |         ^
+<command line>(22,9): note: previous definition is here
+   22 | #define JUCE_STANDALONE_APPLICATION 1
+      |         ^
+1 warning generated.
+[99/112] Building CXX object CMakeFiles\TriadStress.dir\_deps\juce-src\modules\juce_audio_basics\juce_audio_basics.cpp.obj
+In file included from <built-in>:454:
+<command line>(23,9): warning: 'JUCE_STANDALONE_APPLICATION' macro redefined [-Wmacro-redefined]
+   23 | #define JUCE_STANDALONE_APPLICATION JucePlugin_Build_Standalone
+      |         ^
+<command line>(22,9): note: previous definition is here
+   22 | #define JUCE_STANDALONE_APPLICATION 1
+      |         ^
+1 warning generated.
+[100/112] Building CXX object CMakeFiles\TriadStress.dir\_deps\juce-src\modules\juce_core\juce_core.cpp.obj
+In file included from <built-in>:454:
+<command line>(23,9): warning: 'JUCE_STANDALONE_APPLICATION' macro redefined [-Wmacro-redefined]
+   23 | #define JUCE_STANDALONE_APPLICATION JucePlugin_Build_Standalone
+      |         ^
+<command line>(22,9): note: previous definition is here
+   22 | #define JUCE_STANDALONE_APPLICATION 1
+      |         ^
+1 warning generated.
+[101/112] Building CXX object CMakeFiles\TriadStress.dir\_deps\juce-src\modules\juce_audio_processors_headless\juce_audio_processors_headless.cpp.obj
+In file included from <built-in>:454:
+<command line>(23,9): warning: 'JUCE_STANDALONE_APPLICATION' macro redefined [-Wmacro-redefined]
+   23 | #define JUCE_STANDALONE_APPLICATION JucePlugin_Build_Standalone
+      |         ^
+<command line>(22,9): note: previous definition is here
+   22 | #define JUCE_STANDALONE_APPLICATION 1
+      |         ^
+1 warning generated.
+[102/112] Building RC object CMakeFiles\TriadStress_rc_lib.dir\TriadStress_artefacts\JuceLibraryCode\TriadStress_resources.rc.res
+[103/112] Building CXX object CMakeFiles\TriadStress.dir\_deps\juce-src\modules\juce_audio_devices\juce_audio_devices.cpp.obj
+In file included from <built-in>:454:
+<command line>(23,9): warning: 'JUCE_STANDALONE_APPLICATION' macro redefined [-Wmacro-redefined]
+   23 | #define JUCE_STANDALONE_APPLICATION JucePlugin_Build_Standalone
+      |         ^
+<command line>(22,9): note: previous definition is here
+   22 | #define JUCE_STANDALONE_APPLICATION 1
+      |         ^
+1 warning generated.
+[104/112] Building CXX object CMakeFiles\TriadStress.dir\_deps\juce-src\modules\juce_graphics\juce_graphics.cpp.obj
+In file included from <built-in>:454:
+<command line>(23,9): warning: 'JUCE_STANDALONE_APPLICATION' macro redefined [-Wmacro-redefined]
+   23 | #define JUCE_STANDALONE_APPLICATION JucePlugin_Build_Standalone
+      |         ^
+<command line>(22,9): note: previous definition is here
+   22 | #define JUCE_STANDALONE_APPLICATION 1
+      |         ^
+1 warning generated.
+[105/112] Building CXX object CMakeFiles\TriadStress.dir\_deps\juce-src\modules\juce_graphics\juce_graphics_Harfbuzz.cpp.obj
+In file included from <built-in>:454:
+<command line>(23,9): warning: 'JUCE_STANDALONE_APPLICATION' macro redefined [-Wmacro-redefined]
+   23 | #define JUCE_STANDALONE_APPLICATION JucePlugin_Build_Standalone
+      |         ^
+<command line>(22,9): note: previous definition is here
+   22 | #define JUCE_STANDALONE_APPLICATION 1
+      |         ^
+1 warning generated.
+[106/112] Linking CXX executable "TriadTests_artefacts\Release\Triad Tests.exe"
+[107/112] Linking CXX shared module "TriadTestEffect_artefacts\Release\VST3\Triad Test Effect.vst3\Contents\x86_64-win\Triad Test Effect.vst3"
+removing moduleinfo.json
+creating D:/a/triad/triad/build/TriadTestEffect_artefacts/Release/VST3/Triad Test Effect.vst3
+[108/112] Linking CXX shared module "TriadTestSynth_artefacts\Release\VST3\Triad Test Synth.vst3\Contents\x86_64-win\Triad Test Synth.vst3"
+removing moduleinfo.json
+creating D:/a/triad/triad/build/TriadTestSynth_artefacts/Release/VST3/Triad Test Synth.vst3
+[109/112] Building CXX object CMakeFiles\TriadStress.dir\_deps\juce-src\modules\juce_audio_formats\juce_audio_formats.cpp.obj
+In file included from <built-in>:454:
+<command line>(23,9): warning: 'JUCE_STANDALONE_APPLICATION' macro redefined [-Wmacro-redefined]
+   23 | #define JUCE_STANDALONE_APPLICATION JucePlugin_Build_Standalone
+      |         ^
+<command line>(22,9): note: previous definition is here
+   22 | #define JUCE_STANDALONE_APPLICATION 1
+      |         ^
+1 warning generated.
+[110/112] Building CXX object CMakeFiles\TriadStress.dir\_deps\juce-src\modules\juce_gui_basics\juce_gui_basics.cpp.obj
+In file included from <built-in>:454:
+<command line>(23,9): warning: 'JUCE_STANDALONE_APPLICATION' macro redefined [-Wmacro-redefined]
+   23 | #define JUCE_STANDALONE_APPLICATION JucePlugin_Build_Standalone
+      |         ^
+<command line>(22,9): note: previous definition is here
+   22 | #define JUCE_STANDALONE_APPLICATION 1
+      |         ^
+D:\a\triad\triad\build\_deps\juce-src\modules\juce_gui_basics\juce_gui_basics.cpp(61,2): warning: This version of JUCE does not use the splash screen, the flag JUCE_DISPLAY_SPLASH_SCREEN is ignored [-W#pragma-messages]
+   61 |  JUCE_COMPILER_WARNING ("This version of JUCE does not use the splash screen, the flag JUCE_DISPLAY_SPLASH_SCREEN is ignored")
+      |  ^
+D:\a\triad\triad\build\_deps\juce-src\modules\juce_core\system\juce_PlatformDefs.h(292,38): note: expanded from macro 'JUCE_COMPILER_WARNING'
+  292 |  #define JUCE_COMPILER_WARNING(msg)  _Pragma (JUCE_STRINGIFY (message (msg)))
+      |                                      ^
+<scratch space>(294,2): note: expanded from here
+  294 |  message ("This version of JUCE does not use the splash screen, the flag JUCE_DISPLAY_SPLASH_SCREEN is ignored")
+      |  ^
+2 warnings generated.
+[111/112] Linking CXX executable "TriadStress_artefacts\Release\Triad Stress.exe"
+Triad v26.vst3 needs: ole32.dll KERNEL32.dll SHELL32.dll USER32.dll ADVAPI32.dll GDI32.dll OLEAUT32.dll COMDLG32.dll WININET.dll WS2_32.dll VERSION.dll SHLWAPI.dll WINMM.dll dbghelp.dll d2d1.dll dxgi.dll d3d11.dll dcomp.dll IMM32.dll COMCTL32.dll dwmapi.dll
+Triad Time.vst3 needs: KERNEL32.dll USER32.dll ole32.dll SHELL32.dll ADVAPI32.dll GDI32.dll OLEAUT32.dll COMDLG32.dll WININET.dll WS2_32.dll VERSION.dll SHLWAPI.dll WINMM.dll dbghelp.dll d2d1.dll dxgi.dll d3d11.dll dcomp.dll IMM32.dll COMCTL32.dll dwmapi.dll
+Triad Split.vst3 needs: KERNEL32.dll USER32.dll ole32.dll SHELL32.dll ADVAPI32.dll GDI32.dll OLEAUT32.dll COMDLG32.dll WININET.dll WS2_32.dll VERSION.dll SHLWAPI.dll WINMM.dll dbghelp.dll d2d1.dll dxgi.dll d3d11.dll dcomp.dll IMM32.dll COMCTL32.dll dwmapi.dll
+Triad Scanner.exe needs: KERNEL32.dll USER32.dll SHELL32.dll ole32.dll ADVAPI32.dll WININET.dll WS2_32.dll VERSION.dll SHLWAPI.dll WINMM.dll dbghelp.dll
