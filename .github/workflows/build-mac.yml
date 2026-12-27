@@ -6,11 +6,11 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: "Apple Silicon runner (macos-15 normally; macos-26 when GitHub has no macos-15 free)"
+        description: "macos-15 (or macos-26) for Apple Silicon; macos-15-intel makes and tests the one for both chips"
         required: false
         default: macos-15
       quick:
-        description: "yes: only the drawing tests (how long a frame takes on a Mac), no installers"
+        description: "yes: only the drawing tests (how long a frame takes on a Mac), no installers; stress: only the stress test with real plug-ins, without the Chowdhury ones"
         required: false
         default: "no"
 
@@ -29,17 +29,43 @@ jobs:
         run: |
           set -euo pipefail
           git clone -q --depth 1 --branch 8.0.12 https://github.com/juce-framework/JUCE.git "$RUNNER_TEMP/JUCE"
-          cmake -S . -B build-tests -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 \
+          cmake -S . -B build-tests -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="$(uname -m)" \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 -DTRIAD_BUILD_TESTS=ON -DJUCE_SOURCE_DIR="$RUNNER_TEMP/JUCE"
           cmake --build build-tests --config Release --target TriadTests --parallel "$(sysctl -n hw.ncpu)" > build.log 2>&1 || { tail -40 build.log; exit 1; }
           exe="$(find build-tests/TriadTests_artefacts -type f -perm -u+x -name 'Triad*Tests' | head -n 1)"
           TRIAD_TESTS_ONLY=looks "$exe" none none none none "$PWD/ci-ui/preview.png"
 
+  stress:
+    name: Stress test with real plug-ins, without the Chowdhury ones
+    if: ${{ inputs.quick == 'stress' }}
+    runs-on: ${{ inputs.runner || 'macos-15' }}
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build it and run it
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          git clone -q --depth 1 --branch 8.0.12 https://github.com/juce-framework/JUCE.git "$RUNNER_TEMP/JUCE"
+          cmake -S . -B build-tests -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="$(uname -m)" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 -DTRIAD_BUILD_TESTS=ON -DJUCE_SOURCE_DIR="$RUNNER_TEMP/JUCE"
+          cmake --build build-tests --config Release --target TriadStress TriadScanner TriadCrashFixture TriadTestEffect_VST3 \
+            --parallel "$(sysctl -n hw.ncpu)" > build.log 2>&1 || { tail -40 build.log; exit 1; }
+          bash ci/install-free-plugins.sh 2>&1 | tail -20
+          exe="$(find build-tests/TriadStress_artefacts -type f -perm -u+x -name 'Triad*Stress' | head -n 1)"
+          "$exe" "$PWD/build-tests/TriadTestEffect_artefacts/Release/VST3/Triad Test Effect.vst3" "$PWD/build-tests/fixtures/Triad Crash Fixture.vst3" \
+                 "$(find "$PWD/build-tests/TriadScanner_artefacts" -type f -perm -u+x -name 'Triad*Scanner' | head -n 1)" \
+                 "$PWD/stress-real.txt" 777 --real --without-chow
+
   build:
-    name: Build, package and validate (Apple Silicon)
-    if: ${{ inputs.quick != 'yes' }}
+    name: Build, package and validate (${{ contains(inputs.runner, 'intel') && 'Intel' || 'Apple Silicon' }})
+    if: ${{ inputs.quick != 'yes' && inputs.quick != 'stress' }}
     runs-on: ${{ inputs.runner || 'macos-15' }}   # Apple Silicon (macos-14 is being retired by GitHub: 2026-11-02)
-    timeout-minutes: 130
+    timeout-minutes: 200
+    env:   # on an Intel Mac: the installer for both chips, tested there and then (the job "apple") on Apple Silicon; its results on a branch of its own
+      TRIAD_ARCHS: ${{ contains(inputs.runner, 'intel') && 'arm64;x86_64' || 'arm64' }}
+      RESULTS: ${{ contains(inputs.runner, 'intel') && 'ci-results-intel' || 'ci-results' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -49,7 +75,7 @@ jobs:
       - name: Upload installer
         uses: actions/upload-artifact@v4
         with:
-          name: Triad-macOS-AppleSilicon-pkg
+          name: Triad-macOS-${{ contains(inputs.runner, 'intel') && 'both-chips' || 'AppleSilicon' }}-pkg
           path: Installer/*.pkg
           if-no-files-found: error
 
@@ -133,10 +159,10 @@ jobs:
           auval -v aufx TrSp Tsrt | tee auval-split.log
           grep -q "AU VALIDATION SUCCEEDED" auval-split.log
 
-      - name: Integration tests (native arm64)
+      - name: Integration tests (built for this Mac's own chip)
         run: |
           set -euo pipefail
-          cmake -S . -B build-tests -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 \
+          cmake -S . -B build-tests -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="$(uname -m)" \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 -DTRIAD_BUILD_TESTS=ON -DJUCE_SOURCE_DIR="$PWD/deps/JUCE"
           cmake --build build-tests --config Release --target TriadTests TriadStress TriadScanner TriadCrashFixture \
             TriadTestEffect_VST3 TriadTestSynth_VST3 Triad_VST3 --parallel "$(sysctl -n hw.ncpu)"
@@ -254,7 +280,7 @@ jobs:
             ci-ui/*.png
           if-no-files-found: ignore
 
-      - name: Publish logs and installer to the ci-results branch
+      - name: Publish logs and installer to the results branch
         if: always()
         env:
           TOKEN: ${{ github.token }}
@@ -265,7 +291,33 @@ jobs:
           cp -f Installer/*.pkg ci-ui/*.png "$out/" 2>/dev/null || true
           echo "run=${{ github.run_id }} sha=${{ github.sha }} job_status=${{ job.status }}" > "$out/RUN.txt"
           cd "$out"
-          git init -q -b ci-results
+          git init -q -b "$RESULTS"
           git add -A
           git -c user.name="Triad CI" -c user.email="actions@users.noreply.github.com" commit -q -m "CI results for ${{ github.sha }} (${{ job.status }})"
-          git push -q -f "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" ci-results
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" "$RESULTS"
+
+  apple:
+    name: The installer for both chips on Apple Silicon
+    if: ${{ contains(inputs.runner, 'intel') && inputs.quick != 'yes' && inputs.quick != 'stress' }}
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Triad-macOS-both-chips-pkg
+      - name: Install and validate it here
+        run: |
+          set -euo pipefail
+          sw_vers; uname -m; shasum -a 256 *.pkg
+          sudo installer -pkg Triad-v26-*.pkg -target / -verboseR
+          sleep 5
+          for c in Trid TrTm TrSp; do auval -v aufx $c Tsrt > auval.log 2>&1 || true; tail -3 auval.log; grep -q "AU VALIDATION SUCCEEDED" auval.log; done
+          curl -fsSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip && unzip -q pluginval.zip
+          for name in "Triad v26" "Triad Time" "Triad Split"; do
+            for b in "/Library/Audio/Plug-Ins/VST3/$name.vst3" "/Library/Audio/Plug-Ins/Components/$name.component"; do
+              lipo -archs "$b/Contents/MacOS/$name"; codesign --verify --deep --strict "$b"
+              pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --skip-gui-tests --validate "$b" | tail -1
+            done
+          done
+          echo "Apple Silicon: all six validated"

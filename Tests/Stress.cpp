@@ -2092,18 +2092,20 @@ int main (int argc, char** argv)
     juce::File reportFile;
     try
     {
-        require (argc >= 4, "Usage: TriadStress <Test Effect.vst3> <Crash Fixture.vst3> <Triad Scanner> [report.txt] [seed] [--real] [--live]");
+        require (argc >= 4, "Usage: TriadStress <Test Effect.vst3> <Crash Fixture.vst3> <Triad Scanner> [report.txt] [seed] [--real] [--without-chow] [--live]");
         const juce::File effect (juce::String::fromUTF8 (argv[1]));
         const juce::File crashFixture (juce::String::fromUTF8 (argv[2]));
         const juce::File scanner (juce::String::fromUTF8 (argv[3]));
         // --real: use every effect installed on this computer instead of the test effect + Apple's AUs.
         bool real = false, liveOnly = false;   // --live: only the live-monitoring section
+        bool withoutChow = false;              // --without-chow: every section without the Chowdhury plug-ins (they crash in their own message queues, more often on an Intel Mac)
         bool recordingOnly = false;            // --recording: only the recording and pitch-correction sections (7 and 8)
         juce::int64 seed = 20261015;
         for (int i = 4; i < argc; ++i)
         {
             const auto arg = juce::String::fromUTF8 (argv[i]);
             if (arg == "--real") real = true;
+            else if (arg == "--without-chow") withoutChow = true;
             else if (arg == "--live") liveOnly = true;
             else if (arg == "--recording") recordingOnly = true;
             else if (arg.containsOnly ("0123456789")) seed = arg.getLargeIntValue();
@@ -2114,7 +2116,16 @@ int main (int argc, char** argv)
         say ("Triad stress test" + juce::String (real ? " with the plug-ins installed on this computer" : "") + ", Triad " TRIAD_VERSION " ("
              + juce::SystemStats::getOperatingSystemName() + ", " + juce::SystemStats::getCpuModel() + ", "
              + juce::String (juce::SystemStats::getNumCpus()) + " cores)");
-        const auto pool = real ? buildRealPool (scanner) : buildPool (effect, scanner);
+        const auto isChow = [] (const juce::PluginDescription& d) { return d.manufacturerName.containsIgnoreCase ("chowdsp") || d.name.startsWithIgnoreCase ("chow") || d.name.containsIgnoreCase ("BYOD"); };
+        auto pool = real ? buildRealPool (scanner) : buildPool (effect, scanner);
+        if (withoutChow)
+        {
+            Pool rest; rest.openGlWindows = pool.openGlWindows; juce::StringArray leftOut;
+            for (size_t e = 0; e < pool.effects.size(); ++e)
+                if (isChow (pool.effects[e])) leftOut.addIfNotAlreadyThere (pool.effects[e].name);
+                else { rest.effects.push_back (pool.effects[e]); rest.names.add (pool.names[(int) e]); }
+            pool = rest; say ("Left out: " + leftOut.joinIntoString (", "));
+        }
         if (recordingOnly)
         {
             recordingStress (pool, real);
@@ -2160,20 +2171,20 @@ int main (int argc, char** argv)
             // one of their message queues, or FILT-R's): does the crash follow them?
             if (! failed.empty())
             {
-                Pool withoutChow;
-                withoutChow.openGlWindows = working.openGlWindows;
+                Pool others;
+                others.openGlWindows = working.openGlWindows;
                 juce::StringArray leftOut;
                 for (size_t e = 0; e < working.effects.size(); ++e)
                 {
                     const auto& d = working.effects[e];
-                    if (d.manufacturerName.containsIgnoreCase ("chowdsp") || d.name.startsWithIgnoreCase ("chow") || d.name.containsIgnoreCase ("BYOD"))
+                    if (isChow (d))
                         leftOut.addIfNotAlreadyThere (d.name);
-                    else { withoutChow.effects.push_back (d); withoutChow.names.add (working.names[(int) e]); }
+                    else { others.effects.push_back (d); others.names.add (working.names[(int) e]); }
                 }
                 say ("\nThe sequences that failed, again without the Chowdhury plug-ins (" + leftOut.joinIntoString (", ") + "):");
                 for (const auto& [failedSeed, format] : failed)
                 {
-                    const bool passed = editsInOwnProcess (withoutChow, failedSeed, 480.0, format);
+                    const bool passed = editsInOwnProcess (others, failedSeed, 480.0, format);
                     say ("Seed " + juce::String (failedSeed) + " (" + format + ") without them: " + (passed ? "passed" : "failed too"));
                     failedSequences.add ("seed " + juce::String (failedSeed) + " (" + format + (passed ? "; passed without the Chowdhury plug-ins)" : "; failed without them too)"));
                 }

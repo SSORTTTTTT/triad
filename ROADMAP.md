@@ -11,7 +11,8 @@ PAST VERSIONS, for every version.
 
 One installer (Thomas, 2026-12-27): "instead of it being 3 installers, can we just make it all into one where it installs all 3 at the same time". Since 0.26.0 `Triad-vN-...pkg`
 installs Triad, Triad Time and Triad Split; on Windows too (`Triad-v26-0.26.0-Windows-x64-Setup.exe`, 2026-12-27: "Can you work on a Windows installer for v26, please?"),
-where it also takes over from 0.22.0's three.
+where it also takes over from 0.22.0's three. For Intel Macs (2026-12-27: "Can we also make a version for Mac Intel chips?") the same three in
+`Triad-v26-0.26.0-macOS-Intel-and-AppleSilicon.pkg`, which runs on both chips.
 
 ## Next — 0.27.0 ("Triad v27"), collected so far
 
