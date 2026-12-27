@@ -531,7 +531,7 @@ void SoundStitchEditor::refreshAll()
 void SoundStitchEditor::openOverlay (std::unique_ptr<Overlay> o)
 {
     content->overlay = std::move (o);
-    content->overlay->onClose = [this] { juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<SoundStitchEditor> (this)] { if (safe) safe->closeOverlay(); }); };
+    content->overlay->onClose = [this] { juce::Component::SafePointer<SoundStitchEditor> safe (this); juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->closeOverlay(); }); };
     content->addAndMakeVisible (*content->overlay);
     content->overlay->setBounds (content->getLocalBounds());
 }

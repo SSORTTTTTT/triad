@@ -65,7 +65,7 @@ void drawLitWord (juce::Graphics& g, juce::Rectangle<float> area, const juce::St
 }
 void drawLitWordAt (juce::Graphics& g, juce::Rectangle<float> area, const juce::String& word, const juce::Font& font, juce::Justification j, juce::Colour rest, juce::Colour click, int side, float on, double sinceOver, double tClick)
 {
-    const float size = font.getHeight(), h = on * on * (3.0f - 2.0f * on), dir = (float) side; constexpr float pi = juce::MathConstants<float>::pi; auto bump = [] (float x, float w) { return std::exp (-(x * x) / (w * w)); };
+    const float size = font.getHeight(), h = on * on * (3.0f - 2.0f * on), dir = (float) side; auto bump = [] (float x, float w) { return std::exp (-(x * x) / (w * w)); };
     juce::GlyphArrangement ga; ga.addLineOfText (font, word, 0.0f, 0.0f); const float w = juce::GlyphArrangement::getStringWidth (font, word), up = size * 0.36f, base = area.getCentreY() - size * 0.5f + font.getAscent();
     const float cx = j.testFlags (juce::Justification::horizontallyCentred) ? area.getCentreX() : j.testFlags (juce::Justification::right) ? area.getRight() - w * 0.5f : area.getX() + w * 0.5f; ga.moveRangeOfGlyphs (0, -1, -w * 0.5f, up); juce::Path p; ga.createPath (p);
     const float run = (float) std::fmod (juce::jmax (0.0, sinceOver) / 1.25, 1.0) * 1.8f - 0.4f, c = tClick < 0.45 ? (float) (tClick / 0.45) * 1.7f - 0.35f : 9.0f, tint = tClick < 5.0 ? std::exp ((float) -tClick / 0.38f) : 0.0f; auto knock = [tClick] (float len) { return tClick < len ? std::sin (pi * (float) tClick / len) : 0.0f; };
