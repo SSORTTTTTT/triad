@@ -4,6 +4,7 @@
 #include "Stitch/StitchWidgets.h"
 #include "Theme.h"
 #include "SettingsPanel.h"
+#include "UpdateDot.h"
 #include "TriadSigns.h"
 #include <thread>
 
@@ -671,7 +672,7 @@ public:
         linkButton.onClick = [this] { showLinkMenu(); }; linkButton.setLookAndFeel (&triad::stitch::words()); linkButton.getProperties().set ("signChoice", true);
         addAndMakeVisible (linkButton);
         gearButton.onClick = [this] { settingsPanel.open(); };
-        addAndMakeVisible (gearButton);
+        addAndMakeVisible (gearButton); updateDot.over (gearButton);
         addAndMakeVisible (mark);
         SettingsPanel::apply (*settings); settingsPanel.window.changed = [this] { themeChanged(); }; addChildComponent (settingsPanel);
         for (int play = TriadSplit::playAll; play <= TriadSplit::playNone; ++play)
@@ -720,7 +721,7 @@ public:
         hints->setBounds (getLocalBounds());
         auto r = getLocalBounds().reduced (16, 0);
         auto header = r.removeFromTop (48);
-        gearButton.setBounds (header.removeFromRight (30).withSizeKeepingCentre (30, 28));
+        gearButton.setBounds (header.removeFromRight (30).withSizeKeepingCentre (30, 28)); updateDot.follow (gearButton);
         header.removeFromRight (8);
         linkButton.setBounds (header.removeFromRight (110).withSizeKeepingCentre (110, triad::signs::signHeight).translated (0, 1));
         mark.setBounds (3, 0, mark.width(), 50);
@@ -825,7 +826,7 @@ private:
     juce::String infoText;
     int laidOutBands = -1, shownPlay = -1;
     std::unique_ptr<stitch::Hints> hints;   // only the word (0.25.0)
-    std::unique_ptr<juce::Button> gearOwner { stitch::makeSignButton (stitch::SignButton::gear, "Settings") }; juce::Button& gearButton { *gearOwner };
+    std::unique_ptr<juce::Button> gearOwner { stitch::makeSignButton (stitch::SignButton::gear, "Settings") }; juce::Button& gearButton { *gearOwner }; UpdateDot updateDot;
     juce::SharedResourcePointer<TriadSettings> settings; SettingsPanel settingsPanel { SettingsPanel::For::split };
     triad::ui::ThemeWatcher themeWatcher { [this] { themeChanged(); }, triad::ui::LookOwner::split };   // last: the window is built when it first calls
 };

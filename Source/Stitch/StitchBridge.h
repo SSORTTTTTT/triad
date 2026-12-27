@@ -45,7 +45,7 @@ void setKnobCaret (juce::Slider&, std::function<void()>);   // a little caret by
 void setKnobLit (juce::Slider&, bool);              // the light it has under the mouse, for one that does not take the mouse itself
 void setKnobHoverForTests (juce::Slider&, float);   // (mockups: as if the mouse were on it)
 // The page's own colours: background, panels and menus, knobs and sliders, displays, grid lines, text, accent (Sound Stitch's
-// "Additional colours"). Changed here they are Triad's alone: nothing is written into Sound Stitch's settings.
+// "Additional colors"). Changed here they are Triad's alone: nothing is written into Sound Stitch's settings.
 using PageColours = std::array<juce::Colour, 7>;
 PageColours pageColours();
 void setPageColours (const PageColours&);

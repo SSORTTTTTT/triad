@@ -1,0 +1,40 @@
+# Stands in the downloads page's repository (triad-downloads) as .github/workflows/publish.yml, not in this one. What is pushed to the branch "incoming" (the installers and
+# latest.json, made by tools/release/latest.py) becomes a release: the newest one, whose latest.json Triad's updater reads. Older releases stay.
+name: Publish
+on:
+  push:
+    branches: [incoming]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: incoming }
+      - name: Every file is what latest.json says
+        run: |
+          python3 - <<'P'
+          import hashlib, json, os
+          d = json.load(open("latest.json")); every = list(d["triad"]["files"].values()) + [p["file"] for p in d["presets"]]
+          for f in every:
+              name = f["url"].rsplit("/", 1)[1]; b = open(name, "rb").read()
+              assert len(b) == f["size"] and hashlib.sha256(b).hexdigest() == f["sha256"], name
+              assert f["url"].startswith("https://github.com/" + os.environ["GITHUB_REPOSITORY"] + "/releases/download/v" + d["triad"]["version"] + "/"), f["url"]
+              print("right:", name)
+          P
+      - name: The release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$(python3 -c 'import json; print(json.load(open("latest.json"))["triad"]["version"])')"
+          name="$(python3 -c 'import json; print(json.load(open("latest.json"))["triad"]["name"])')"
+          files=(); for f in *.pkg *.exe *.zip; do [ -f "$f" ] && files+=("$f"); done
+          # The installers first and latest.json last, so that nobody is sent to something that is not there yet.
+          gh release view "v$version" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 || gh release create "v$version" -R "$GITHUB_REPOSITORY" --target main --title "$name" --notes "Triad, Triad Time and Triad Split" --draft
+          gh release upload "v$version" "${files[@]}" -R "$GITHUB_REPOSITORY" --clobber
+          gh release upload "v$version" latest.json -R "$GITHUB_REPOSITORY" --clobber
+          gh release edit "v$version" -R "$GITHUB_REPOSITORY" --draft=false --latest
+          sleep 10
+          curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/latest.json" | cmp - latest.json && echo "The updater sees $name"

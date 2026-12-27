@@ -396,7 +396,7 @@ void addThemeItems (juce::PopupMenu& menu, int firstId, bool full)
     juce::SharedResourcePointer<TriadSettings> settings;
     if (settings->getCustomTheme().isNotEmpty() || current.name == "Custom")
         addItemWithRight (menu, firstId + 200, "Custom", menuSwatches (themeSwatches (themeNamed ("Custom"))), true, current.name == "Custom");
-    if (full) menu.addItem (firstId + 201, "Edit colours...");
+    if (full) menu.addItem (firstId + 201, "Edit colors...");
 }
 bool handleThemeChoice (int choice, int firstId, const std::function<void()>& openEditor)
 {
@@ -417,7 +417,7 @@ bool handleThemeChoice (int choice, int firstId, const std::function<void()>& op
 // RANDOM COLOURWAY: a dice and the words.
 struct ThemePanel::RandomButton final : public juce::Button
 {
-    RandomButton() : Button ("Random colourway") { ::stitch::setHint (*this, "New colours by chance"); }
+    RandomButton() : Button ("Random colorway") { ::stitch::setHint (*this, "New colors by chance"); }
     void paintButton (juce::Graphics& g, bool over, bool down) override
     {
         const auto r = getLocalBounds().toFloat().reduced (0.5f);
@@ -708,7 +708,7 @@ ThemePanel::ThemePanel()
     ::stitch::typeLook (saveName, menuColours().chosen, juce::Justification::centredLeft, menuColours().back);
     saveName.onReturnKey = [this] { saveButton.triggerClick(); };
     addAndMakeVisible (saveName);
-    ::stitch::setHint (saveButton, "Keep these colours");
+    ::stitch::setHint (saveButton, "Keep these colors");
     saveButton.onClick = [this]
     {
         const auto name = juce::File::createLegalFileName (saveName.getText().trim());
@@ -813,7 +813,7 @@ void ThemePanel::cancel()
 }
 void ThemePanel::randomise()
 {
-    note = "A random colourway, clear of the band colours: roll again, change any colour, or SAVE AS to name it";
+    note = "A random colorway, clear of the band colors: roll again, change any color, or SAVE AS to name it";
     edit (randomTheme (random), false);
 }
 void ThemePanel::selectRole (int role)
@@ -831,8 +831,8 @@ void ThemePanel::setRoleColour (int role, juce::Colour colour)
     if (t[role] != wanted)
     {
         const int band = nearestBand (wanted);
-        note = isBackgroundRole (role) ? Theme::roleName (role) + " made darker so every band colour shows on it"
-                                       : Theme::roleName (role) + " moved a little away from Band " + juce::String (band + 1) + "'s colour (band colours are kept for the bands)";
+        note = isBackgroundRole (role) ? Theme::roleName (role) + " made darker so every band color shows on it"
+                                       : Theme::roleName (role) + " moved a little away from Band " + juce::String (band + 1) + "'s color (band colors are kept for the bands)";
     }
     t.name = "Custom";
     selected = role;
@@ -880,7 +880,7 @@ void ThemePanel::refresh()
     problems.setText (! issues.isEmpty() ? issues.joinIntoString ("; ") + "."
                                          : note.isNotEmpty() ? note + "."
                                                              : juce::String ("The theme you leave here is used by every Triad, Triad Time and Triad Split. "
-                                                                             "Band colours never change; theme colours keep clear of them."),
+                                                                             "Band colors never change; theme colors keep clear of them."),
                       juce::dontSendNotification);
     fixButton.setEnabled (! issues.isEmpty());
     repaint();

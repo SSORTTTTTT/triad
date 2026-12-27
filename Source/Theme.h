@@ -69,9 +69,9 @@ private:
     const LookOwner owner;
 };
 
-// The THEME part of a settings (gear) menu: the ready-made themes, saved ones, Custom, "Edit colours...".
+// The THEME part of a settings (gear) menu: the ready-made themes, saved ones, Custom, "Edit colors...".
 // The themes as menu items, each with its colours as small squares (0.16.0); `full`: with the THEME title, Custom and
-// "Edit colours..." (Triad Time's and Triad Split's gear menus), else just the themes (Triad's gear: Theme >).
+// "Edit colors..." (Triad Time's and Triad Split's gear menus), else just the themes (Triad's gear: Theme >).
 void addThemeItems (juce::PopupMenu&, int firstId, bool full = true);
 juce::Array<juce::Colour> themeSwatches (const Theme&);   // the four colours a theme is shown by (background, buttons, accent, line)
 juce::String themeDisplayName (const Theme&);             // "Plum", "Custom", a saved theme's own name
@@ -92,7 +92,7 @@ public:
     void setRoleColour (int role, juce::Colour);       // as if picked (tests use it)
     const Theme& getEditedTheme() const noexcept { return edited; }
     int getSelectedRole() const noexcept { return selected; }
-    juce::String getNote() const { return note; }      // e.g. "moved away from Band 1's colour"
+    juce::String getNote() const { return note; }      // e.g. "moved away from Band 1's color"
     void paint (juce::Graphics&) override;
     void resized() override;
     void mouseDown (const juce::MouseEvent&) override;

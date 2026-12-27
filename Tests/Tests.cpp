@@ -26,6 +26,7 @@ void require (bool b, const char* message) { if (! b) throw std::runtime_error (
 #include "LookTests.h"
 #include "PickTests.h"
 #include "New26Tests.h"
+#include "New27Tests.h"
 #include "SplitTests.h"
 #include "FrameTests.h"
 #include "ThemeTests.h"
@@ -399,6 +400,7 @@ int main (int argc, char** argv)
         if (juce::SystemStats::getEnvironmentVariable ("TRIAD_TESTS_ONLY", {}) == "looks") { testStage = "the look"; lookTests::run(); return 0; }   // (how long the pictures take)
         require (crashFixture.exists() && scannerHelper.existsAsFile(), "Crash fixture and scanner helper are built");
         if (juce::SystemStats::getEnvironmentVariable ("TRIAD_TESTS_ONLY", {}) == "new") { testStage = "0.26.0"; new26Tests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); return 0; }
+        if (juce::SystemStats::getEnvironmentVariable ("TRIAD_TESTS_ONLY", {}) == "updater") { testStage = "the updater"; new27Tests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); return 0; }
         if (juce::SystemStats::getEnvironmentVariable ("TRIAD_TESTS_ONLY", {}) == "effects") { testStage = "built-in effects"; pickTests::run(); lookTests::run(); editTests::run(); knobTests::run(); fxTests::run(); return 0; }   // (while working on them)
         // (Windows' CI: TRIAD_KEEP_GOING goes on with the next suite after a failure, so one run shows them all; it still fails at the end)
         const bool keepGoing = juce::SystemStats::getEnvironmentVariable ("TRIAD_KEEP_GOING", {}).isNotEmpty();
@@ -425,6 +427,7 @@ int main (int argc, char** argv)
         suite ([&] { pickTests::run(); });
         testStage = "0.26.0: settings, shapes, dots";
         suite ([&] { new26Tests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); });
+        suite ([&] { new27Tests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); });
         testStage = "Triad Split";
         suite ([&] { splitTests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); });
         suite ([&] { if (splitVst3.exists()) splitTests::runHosted (splitVst3); });

@@ -64,6 +64,12 @@ public:
     void setFastPictures (bool on)   { setFlag ("fastPictures", on); }
     bool getCheckKeeps() const       { return flag ("checkKeeps", true); }
     void setCheckKeeps (bool on)     { setFlag ("checkKeeps", on); }
+    // 0.27.0, the updater: looks by itself (to start with: yes), when it last did, and what it found (latest.json).
+    bool getLooksForUpdates() const  { return flag ("looksForUpdates", true); }
+    void setLooksForUpdates (bool on) { setFlag ("looksForUpdates", on); }
+    juce::int64 getUpdatesLookedAt() const;
+    juce::String getUpdateNews() const;
+    void setUpdateNews (const juce::String& json, juce::int64 when);
     juce::String getColours (const juce::String& whose = {}) const;   // LookColours as text ("": as Sound Stitch's); whose: "" Triad's, "Time", "Split" ("": as Triad's)
     void setColours (const juce::String&, const juce::String& whose = {});
     juce::Time lastChange() const;                   // when the file was written (another Triad may have done it)
@@ -105,6 +111,7 @@ public:
     juce::String getFavouriteType (const juce::String& key) const;            // "" = the plug-in's own
     void setFavouriteType (const juce::String& key, const juce::String& type); // "" = back to the plug-in's own
 
+    static juce::File settingsFolder();      // where Triad.settings is
     static juce::File presetFolder();        // ~/Music/Triad/Presets
     static juce::File chainFolder();         // ~/Music/Triad/Chains
     static juce::File lfoShapeFolder();      // ~/Music/Triad/LFO Shapes (the LFO palette's USER folder)

@@ -2884,7 +2884,7 @@ void TriadProcessor::cancelParameterLearn()
 {
     if (learn == nullptr) return;
     endParameterLearn();
-    setStatus ("LEARN cancelled");
+    setStatus ("LEARN canceled");
 }
 int TriadProcessor::pollParameterLearn()
 {

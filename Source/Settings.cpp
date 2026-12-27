@@ -42,11 +42,15 @@ float TriadSettings::number (const char* name, float made) const { reload(); ret
 void TriadSettings::setNumber (const char* name, float v) { reload(); file->setValue (name, (double) juce::jlimit (0.0f, 1.0f, v)); file->saveIfNeeded(); loadedModification = options().getDefaultFile().getLastModificationTime(); }
 juce::String TriadSettings::getColours (const juce::String& whose) const { reload(); return file->getValue ("lookColours" + whose); }
 void TriadSettings::setColours (const juce::String& t, const juce::String& whose) { reload(); if (t.isEmpty()) file->removeValue ("lookColours" + whose); else file->setValue ("lookColours" + whose, t); file->saveIfNeeded(); loadedModification = options().getDefaultFile().getLastModificationTime(); }
+juce::File TriadSettings::settingsFolder() { const TriadSettings s; return s.options().getDefaultFile().getParentDirectory(); }
+juce::int64 TriadSettings::getUpdatesLookedAt() const { reload(); return file->getValue ("updatesLookedAt").getLargeIntValue(); }
+juce::String TriadSettings::getUpdateNews() const { reload(); return file->getValue ("updateNews"); }
+void TriadSettings::setUpdateNews (const juce::String& json, juce::int64 when) { reload(); file->setValue ("updateNews", json); file->setValue ("updatesLookedAt", juce::String (when)); file->saveIfNeeded(); loadedModification = options().getDefaultFile().getLastModificationTime(); }
 juce::Time TriadSettings::lastChange() const { return options().getDefaultFile().getLastModificationTime(); }
 void TriadSettings::forgetEverything()
 {
     reload();
-    for (const char* name : { "sortBy", "autoCheck", "scale", "tallSound", "soundFall", "hints", "fastPictures", "checkKeeps", "lookColours", "lookColoursTime", "lookColoursSplit", "gridStrength", "soundStrength", "pitchLabels" }) file->removeValue (name);
+    for (const char* name : { "sortBy", "autoCheck", "scale", "tallSound", "soundFall", "hints", "fastPictures", "checkKeeps", "lookColours", "lookColoursTime", "lookColoursSplit", "gridStrength", "soundStrength", "pitchLabels", "looksForUpdates" }) file->removeValue (name);
     file->saveIfNeeded();
     loadedModification = options().getDefaultFile().getLastModificationTime();
     setTheme ("Triad", {}); setStartupPreset ({}); setGhostMovement (true); setFavouritesByType (true); setLfoFullSpectrum (false);

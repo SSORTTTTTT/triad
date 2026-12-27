@@ -11,6 +11,7 @@
 #include "../Source/ViewPanel.h"
 #include "Mock26c.h"
 #include "Mock42.h"
+#include "Mock45.h"
 #include <iostream>
 
 namespace mockpointer { bool available(); void moveTo (int x, int y); void button (bool down); }
@@ -443,7 +444,7 @@ int main (int argc, char** argv)
         if (films && part.isNotEmpty()) mock26::films (dir, part, bands, after, lfo, matrix);
         if (part.isEmpty() || part.contains ("settings"))
         {
-            Settings z; z.window = bands; for (int page = 0; page < 3; ++page) { z.page = page; z.tall = page == 1; still (dir, S (45 + page) + " Settings " + S (page == 0 ? "Bands" : page == 1 ? "Additional colours" : "More"), 1000, 700, [&] (G& g) { z.paint (g, 1.37); }); }
+            Settings z; z.window = bands; for (int page = 0; page < 3; ++page) { z.page = page; z.tall = page == 1; still (dir, S (45 + page) + " Settings " + S (page == 0 ? "Bands" : page == 1 ? "Additional colors" : "More"), 1000, 700, [&] (G& g) { z.paint (g, 1.37); }); }
         }
         if (part.isEmpty() || part.contains ("search")) for (int k = 0; k < 3; ++k) for (const char* q : { "", "del" }) { Search z; z.window = bands; z.kind = k; z.typed = q; still (dir, S (48 + k) + " Search" + (*q ? " typed" : ""), 1000, 700, [&] (G& g) { z.paint (g); }); }
         if (part.isEmpty() || part.contains ("shapes")) for (int k = 0; k < 3; ++k) { Shapes z; z.window = lfo; z.kind = k; z.at = { 44, folder.y - 8 }; still (dir, S (51 + k) + " Shapes", 1000, 700, [&] (G& g) { z.paint (g); }); }
@@ -564,6 +565,12 @@ int main (int argc, char** argv)
         const auto wait = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }; TriadProcessor p; p.prepareToPlay (48000.0, 512); TriadEditor e (p); e.setTopLeftPosition (0, 0); e.addToDesktop (0); e.setVisible (true); wait (100);
         const auto shot = [&] (const juce::String& n) { savePng (e.createComponentSnapshot (e.getLocalBounds(), true, 2.0f), dir.getChildFile (n + ".png")); };
         for (const char* name : { "Chrome Edge", "Swamp Talker", "Rewind Room" }) { e.loadFactoryPreset (triad::factoryPresets::find (name)); wait (200); e.refreshNow(); stitch::openPresetMenu (e.getPresetMenu(), e.presetFolders(), name); wait (1500); shot (juce::String ("Menu ") + name); stitch::closePresetMenu (e.getPresetMenu()); wait (500); }
+    }
+    if (what.startsWith ("45"))   // 27 December, 22:05: the drop-down menus that are left
+    {
+        const auto wait = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }; TriadProcessor p; p.prepareToPlay (48000.0, 512); TriadEditor e (p); e.setTopLeftPosition (0, 0); e.addToDesktop (0); e.setVisible (true); wait (100);
+        int slot = 0; for (const char* f : { "Filter", "Distortion", "Delay" }) { while (p.getSlotCount (1) <= slot) p.addSlot (1); p.loadEffect (1, slot++, StitchFx::makeDescription (f), false); } wait (600); for (const auto& q : p.getEffectParameters (1, 0)) if (q.second.contains ("Cutoff")) { p.setLfoOn (1, 0, true); p.addRoute (1, 0, q.first); break; }
+        e.setTab (TriadEditor::Tab::lfo); e.getLfoPage().select (1, 0); wait (200); e.refreshNow(); mock45::make (dir, e.createComponentSnapshot (e.getLocalBounds(), true, 2.0f), p, 1, triad::ui::bandColour (1));
     }
     if (what.startsWith ("42")) { triad::stitch::enabled() = true; triad::stitch::applyPalette(); mock42::make (dir, what.fromFirstOccurrenceOf (":", false, false)); }
     if (what.startsWith ("41")) { triad::stitch::enabled() = true; triad::stitch::applyPalette(); mock41::make (dir, what.fromFirstOccurrenceOf (":", false, false)); }

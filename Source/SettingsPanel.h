@@ -3,6 +3,7 @@
 #include "MovingIcons.h"
 #include "Settings.h"
 #include "Stitch/StitchWidgets.h"
+#include "Updater.h"
 
 // Triad's settings (0.26.0, Thomas: "the settings menu ... how it's laid out" in Sound Stitch, SettingsOverlay): one box in front of the window with
 // three pages. Bands: the ten bands' colours. Additional colours: the page's and Triad Time's lines. More settings: the sound's line, tall or
@@ -54,7 +55,7 @@ private:
     struct Bar { juce::Rectangle<float> line; juce::ColourGradient colours; double value = 0.0; std::function<void (double, bool)> set; juce::String name; };
     void timerCallback() override;
     void layout();
-    void layoutColours (float x, float top), layoutMore (float x, float top), layoutOptions (float x, float y);
+    void layoutColours (float x, float top), layoutMore (float x, float top), layoutOptions (float x, float y), layoutUpdates (float x1, float y1, float x2, float y2);
     juce::Rectangle<float> frame() const;
     int find (juce::Point<float>) const;
     int barAt (juce::Point<float>) const;
@@ -66,6 +67,7 @@ private:
     void paintBands (juce::Graphics&, double t) const;           // mountains, their light adding up where they cross (his pick 103)
     void paintRole (juce::Graphics&, juce::Rectangle<float>, int, bool on, float over, double t) const;
     juce::SharedResourcePointer<TriadSettings> settings;
+    juce::SharedResourcePointer<triad::Updater> updater; juce::String shownOffer; int shownStep = -1; void useUpdater(); juce::String updateHint() const;   // (0.27.0)
     const triad::ui::LookOwner owner;                                       // whose colours these are: Triad Time and Triad Split can have their own
     const bool forTime, forSplit;                                // (forTime: not Triad itself)
     Page page = bands;

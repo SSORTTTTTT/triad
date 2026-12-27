@@ -11,6 +11,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 option(TRIAD_BUILD_TESTS "Build integration tests and a test effect" ON)
 option(TRIAD_BUILD_STANDALONE "Also build a standalone app (development only, not shipped)" OFF)
 option(TRIAD_BUILD_MOCKUPS "Mock-up renderer: pictures of the window drawn by Triad's own code (development only)" OFF)
+# Where the updater looks (0.27.0): latest.json beside the newest installers, on a page of its own, so that the code can be private. Empty: no updater at all.
+set(TRIAD_UPDATE_ADDRESS "https://github.com/SSORTTTTTT/triad-downloads/releases/latest/download/latest.json" CACHE STRING "The updater's address")
 option(TRIAD_SIZE_OPTIMISED "Optimise framework/UI code for size (audio path stays -O3) and use LTO" ON)
 set(JUCE_SOURCE_DIR "" CACHE PATH "Existing JUCE 8.0.12 checkout (optional)")
 if(JUCE_SOURCE_DIR)
@@ -38,7 +40,7 @@ juce_add_plugin(Triad
     MICROPHONE_PERMISSION_TEXT "Triad uses audio input to process your sound.")
 target_sources(Triad PRIVATE Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/CrossoverDisplay.cpp
     Source/BandStrip.cpp Source/PluginCatalog.cpp Source/AudioUnitList.cpp Source/Modulation.cpp Source/Settings.cpp
-    Source/Widgets.cpp Source/Look.cpp Source/MovingIcons.cpp Source/SettingsPanel.cpp Source/TriadSigns.cpp Source/ShapePanel.cpp Source/LfoPage.cpp Source/MatrixPage.cpp Source/PlatformWindows.cpp
+    Source/Widgets.cpp Source/Look.cpp Source/MovingIcons.cpp Source/SettingsPanel.cpp Source/Updater.cpp Source/TriadSigns.cpp Source/ShapePanel.cpp Source/LfoPage.cpp Source/MatrixPage.cpp Source/PlatformWindows.cpp
     Source/Generator.cpp Source/ShapeLibrary.cpp Source/TriadTime.cpp Source/Theme.cpp Source/LookColours.cpp Source/PluginSearch.cpp Source/FactoryPresets.cpp)
 if(APPLE)
     target_sources(Triad PRIVATE Source/PlatformWindowsMac.mm)
@@ -47,10 +49,10 @@ target_compile_definitions(Triad PUBLIC
     JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_PLUGINHOST_VST3=1
     JUCE_PLUGINHOST_AU=$<IF:$<PLATFORM_ID:Darwin>,1,0> JUCE_PLUGINHOST_VST=0
     JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0
-    TRIAD_PRODUCT_NAME="${TRIAD_PRODUCT_NAME}" TRIAD_VERSION="${PROJECT_VERSION}")
+    TRIAD_PRODUCT_NAME="${TRIAD_PRODUCT_NAME}" TRIAD_VERSION="${PROJECT_VERSION}" TRIAD_UPDATE_ADDRESS="${TRIAD_UPDATE_ADDRESS}")
 # Only the JUCE modules the plugin uses: plugin hosting + UI. No juce_audio_utils / juce_dsp
 # (they add audio-device I/O and the FLAC/Ogg/WAV/AIFF codecs, none of which Triad needs).
-target_link_libraries(Triad PRIVATE juce::juce_audio_processors PUBLIC juce::juce_recommended_warning_flags)
+target_link_libraries(Triad PRIVATE juce::juce_audio_processors juce::juce_cryptography PUBLIC juce::juce_recommended_warning_flags)
 # Sound Stitch's look (Source/Stitch/StitchBridge.h): its own knobs, faders, menus, colours and type, compiled from
 # SoundStitch/Source as they are, not copied. Its copy of Triad's Look / Theme / Settings is Triad's own files here.
 set(TRIAD_SS "${CMAKE_CURRENT_SOURCE_DIR}/SoundStitch")
@@ -112,14 +114,14 @@ juce_add_plugin(TriadTime
     IS_SYNTH FALSE NEEDS_MIDI_INPUT FALSE NEEDS_MIDI_OUTPUT FALSE
     IS_MIDI_EFFECT FALSE EDITOR_WANTS_KEYBOARD_FOCUS FALSE
     COPY_PLUGIN_AFTER_BUILD FALSE VST3_CATEGORIES Fx)
-target_sources(TriadTime PRIVATE Source/TriadTime.cpp Source/SettingsPanel.cpp Source/TriadSigns.cpp Source/ShapePanel.cpp Source/Look.cpp Source/MovingIcons.cpp Source/Modulation.cpp
+target_sources(TriadTime PRIVATE Source/TriadTime.cpp Source/SettingsPanel.cpp Source/Updater.cpp Source/TriadSigns.cpp Source/ShapePanel.cpp Source/Look.cpp Source/MovingIcons.cpp Source/Modulation.cpp
     Source/Generator.cpp Source/ShapeLibrary.cpp Source/Settings.cpp Source/Theme.cpp Source/LookColours.cpp)
 triad_add_stitch(TriadTime)   # Sound Stitch's look (Triad Time's window has it)
 target_compile_definitions(TriadTime PUBLIC
     JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_PLUGINHOST_VST3=0 JUCE_PLUGINHOST_AU=0 JUCE_PLUGINHOST_VST=0
     JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0 TRIAD_TIME_PLUGIN=1
-    TRIAD_VERSION="${PROJECT_VERSION}")
-target_link_libraries(TriadTime PRIVATE juce::juce_audio_processors PUBLIC juce::juce_recommended_warning_flags)
+    TRIAD_VERSION="${PROJECT_VERSION}" TRIAD_UPDATE_ADDRESS="${TRIAD_UPDATE_ADDRESS}")
+target_link_libraries(TriadTime PRIVATE juce::juce_audio_processors juce::juce_cryptography PUBLIC juce::juce_recommended_warning_flags)
 # "Triad Split": Triad's band split as a plug-in of its own (split mode): one band per track or mixer insert,
 # with linked dividers, and every band on its own output.
 juce_add_plugin(TriadSplit
@@ -129,7 +131,7 @@ juce_add_plugin(TriadSplit
     IS_SYNTH FALSE NEEDS_MIDI_INPUT FALSE NEEDS_MIDI_OUTPUT FALSE
     IS_MIDI_EFFECT FALSE EDITOR_WANTS_KEYBOARD_FOCUS FALSE
     COPY_PLUGIN_AFTER_BUILD FALSE VST3_CATEGORIES Fx Tools)
-target_sources(TriadSplit PRIVATE Source/SettingsPanel.cpp Source/ShapePanel.cpp Source/MovingIcons.cpp Source/Modulation.cpp Source/Generator.cpp Source/ShapeLibrary.cpp   # (its settings, as Triad's)
+target_sources(TriadSplit PRIVATE Source/SettingsPanel.cpp Source/Updater.cpp Source/ShapePanel.cpp Source/MovingIcons.cpp Source/Modulation.cpp Source/Generator.cpp Source/ShapeLibrary.cpp   # (its settings, as Triad's)
     Source/TriadSplit.cpp Source/SplitLink.cpp Source/CrossoverDisplay.cpp Source/Look.cpp Source/TriadSigns.cpp
     Source/Settings.cpp Source/Theme.cpp Source/LookColours.cpp)
 triad_add_stitch(TriadSplit)   # Sound Stitch's look (0.26.0: Triad Split's window has it too)
@@ -139,8 +141,8 @@ endif()
 target_compile_definitions(TriadSplit PUBLIC
     JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_PLUGINHOST_VST3=0 JUCE_PLUGINHOST_AU=0 JUCE_PLUGINHOST_VST=0
     JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0 TRIAD_SPLIT_PLUGIN=1
-    TRIAD_VERSION="${PROJECT_VERSION}")
-target_link_libraries(TriadSplit PRIVATE juce::juce_audio_processors PUBLIC juce::juce_recommended_warning_flags)
+    TRIAD_VERSION="${PROJECT_VERSION}" TRIAD_UPDATE_ADDRESS="${TRIAD_UPDATE_ADDRESS}")
+target_link_libraries(TriadSplit PRIVATE juce::juce_audio_processors juce::juce_cryptography PUBLIC juce::juce_recommended_warning_flags)
 # "Triad Scanner": a small helper that opens a plug-in in its own process when Triad cannot tell
 # from disk whether it is an effect, so a plug-in that crashes while being checked cannot take
 # the DAW down. It is copied into every plug-in bundle as Contents/Helpers/Triad Scanner.

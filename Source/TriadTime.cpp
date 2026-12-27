@@ -4,6 +4,7 @@
 #include "Theme.h"
 #include "TriadIdentity.h"
 #include "SettingsPanel.h"
+#include "UpdateDot.h"
 #include "TriadSigns.h"
 #include "ViewPanel.h"
 #if ! TRIAD_TIME_PLUGIN
@@ -823,7 +824,7 @@ public:
         drawer.onOpen = [this] { mixDrawer.setOpen (false); };
         shapes.setOneRow (true, 112);
         gearButton.onClick = [this] { settingsPanel.open(); };
-        addAndMakeVisible (gearButton);
+        addAndMakeVisible (gearButton); updateDot.over (gearButton);
         addAndMakeVisible (mark);
         SettingsPanel::apply (*settings);
         startGrid = settings->getTimeStart();
@@ -975,7 +976,7 @@ private:
     {
         auto r = getLocalBounds().reduced (16, 0);
         auto header = r.removeFromTop (headerHeight);
-        gearButton.setBounds (header.removeFromRight (32).withSizeKeepingCentre (32, 30));
+        gearButton.setBounds (header.removeFromRight (32).withSizeKeepingCentre (32, 30)); updateDot.follow (gearButton);
         settingsPanel.setBounds (getLocalBounds());
         const bool words = triad::stitch::enabled();   // Sound Stitch's look: the tabs are words
         mark.setBounds (header.removeFromLeft (words ? 284 : 290).withTrimmedRight (1).translated (-13, 0));   // Triad Time by Thomas Ross
@@ -1103,7 +1104,7 @@ private:
     int shown[2] { -1, -1 };
     EnvelopeHost timeHost { processor, TriadTime::timeEnvelope }, volumeHost { processor, TriadTime::volumeEnvelope };
     triad::stitch::NameWord timeTab { "TIME" }, volumeTab { "VOLUME" };
-    std::unique_ptr<juce::Button> gearOwner { stitch::makeSignButton (stitch::SignButton::gear, "Settings") }; juce::Button& gearButton { *gearOwner };
+    std::unique_ptr<juce::Button> gearOwner { stitch::makeSignButton (stitch::SignButton::gear, "Settings") }; juce::Button& gearButton { *gearOwner }; UpdateDot updateDot;
     juce::SharedResourcePointer<TriadSettings> settings;
     int settingsTicks = 0;
     triad::stitch::TypeButton patternButton;

@@ -2,6 +2,7 @@
 #include "CrossoverDisplay.h"
 #include "BandStrip.h"
 #include "SettingsPanel.h"
+#include "UpdateDot.h"
 #include "TriadSigns.h"
 #include "LfoPage.h"
 #include "MatrixPage.h"
@@ -183,7 +184,7 @@ private:
     int presetIndex() const;                                  // the shown preset in the menu's order, from 1; 0: none of them (Init)
     int presetScan = 0;
     std::unique_ptr<juce::Button> gearOwner { stitch::makeSignButton (stitch::SignButton::gear, "Settings") }, saveOwner { stitch::makeSignButton (stitch::SignButton::save, "Save preset") };
-    juce::Button& gearButton { *gearOwner };
+    juce::Button& gearButton { *gearOwner }; UpdateDot updateDot;   // (0.27.0: there is a newer Triad, or new presets)
     std::unique_ptr<juce::Button> undoOwner { stitch::makeUndo (false) }, redoOwner { stitch::makeUndo (true) };   // his pick 350
     juce::Button &undoButton { *undoOwner }, &redoButton { *redoOwner };
     juce::Button& saveButton { *saveOwner };

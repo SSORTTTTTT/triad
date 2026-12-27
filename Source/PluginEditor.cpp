@@ -201,7 +201,7 @@ TriadEditor::TriadEditor (TriadProcessor& p)
     };
     content.addAndMakeVisible (saveButton);
     gearButton.onClick = [this] { openSettings(); };
-    content.addAndMakeVisible (gearButton);
+    content.addAndMakeVisible (gearButton); updateDot.over (gearButton);
     undoButton.onClick = [this] { undo(); };
     redoButton.onClick = [this] { redo(); };
     content.addAndMakeVisible (undoButton);
@@ -297,7 +297,7 @@ void TriadEditor::layoutContent()
     for (auto* t : tabButtons) { t->setBounds (x, 11, t->width(), 32); x += t->width() + 10; }
     presetBar->setBounds (logicalWidth / 2 + 54, 3, 288, 50);   // as wide as in Sound Stitch
     presetButton.setBounds (presetBar->getBounds());
-    gearButton.setBounds (logicalWidth - margin - 26, 14, 26, 26);
+    gearButton.setBounds (logicalWidth - margin - 26, 14, 26, 26); updateDot.follow (gearButton);
     saveButton.setBounds (gearButton.getX() - 36, 14, 26, 26);
     redoButton.setBounds (presetBar->getX() - 46, 14, 34, 26);
     undoButton.setBounds (redoButton.getX() - 38, 14, 34, 26);
@@ -311,7 +311,7 @@ void TriadEditor::layoutContent()
     viewport.setBounds (0, frequencyDisplay.getBottom() + 8, page.getWidth(), page.getHeight() - frequencyDisplay.getBottom() - 8);
     status.setBounds (margin, logicalHeight - 28, logicalWidth - 2 * margin, 24);
     prompt.setBounds (0, 0, logicalWidth, logicalHeight);
-    settingsPanel.setBounds (0, 0, logicalWidth, logicalHeight);
+    settingsPanel.setBounds (0, 0, logicalWidth, logicalHeight); if (settingsPanel.isVisible()) settingsPanel.toFront (false);
     pluginSearch.setBounds (0, 0, logicalWidth, logicalHeight);
     presetMenu->setBounds (0, headerHeight, logicalWidth, logicalHeight - headerHeight);
     hints->setBounds (0, 0, logicalWidth, logicalHeight);
@@ -758,8 +758,9 @@ std::vector<stitch::PresetFolder> TriadEditor::presetFolders()
     std::vector<stitch::PresetFolder> list; const auto& own = triad::factoryPresets::list();
     for (int i = 0; i < (int) own.size(); ++i)
     {
-        const auto& e = own[(size_t) i]; if (list.empty() || list.back().section != e.section || list.back().name != e.category) list.push_back ({ e.section, e.category, {} });
-        list.back().items.push_back ({ e.name, e.effects, firstFactoryId + i });
+        const auto& e = own[(size_t) i]; auto to = std::find_if (list.begin(), list.end(), [&e] (const auto& f) { return f.section == e.section && f.name == e.category; });
+        if (to == list.end()) { auto last = std::find_if (list.rbegin(), list.rend(), [&e] (const auto& f) { return f.section == e.section; }); to = list.insert (last == list.rend() ? list.end() : last.base(), { e.section, e.category, {} }); }
+        to->items.push_back ({ e.name, e.effects, firstFactoryId + i });   // (one that came later stands with the others of its category)
     }
     const auto root = TriadSettings::presetFolder(); const auto files = presetFiles(); stitch::PresetFolder mine { "Mine", "My presets", {} }; std::vector<stitch::PresetFolder> others;
     for (int i = 0; i < files.size(); ++i)

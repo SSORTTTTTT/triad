@@ -18,8 +18,11 @@ where it also takes over from 0.22.0's three. For Intel Macs (2026-12-27: "Can w
 
 - **Presets**: his sections, categories and rules are in docs/V27-PRESETS.md. The first 46 are in the plug-in (nothing to install), 2,170 in all are planned. The menu under the name has Mix,
   Motion, Time and Mine over the categories, and the icon of every effect; Triad Time's is the half circle.
-- **Before there is an installer** (Thomas, 27 December, 19:34: "don't finish the builder for v27 yet I still want that updater system as well as the activation code on 3 computers each"):
-  the updater, and the activation: a code works on three computers.
+- **The updater** (done; Thomas, 27 December, 13:53: "can we just have an updater change all this in the build", 22:02: "Let's do the activation for v28 but updater capabilities for v27"):
+  a dot on the gear of all three plug-ins when there is a newer Triad, one click in the settings downloads the installer, checks it (size and SHA-256) and opens it. New presets can come
+  without an installer. It reads one small file, latest.json, at most twice a day (a switch in More settings), and sends nothing. Source/Updater.h, tools/release. The address
+  (TRIAD_UPDATE_ADDRESS in CMakeLists.txt) is a page of its own, triad-downloads, so that the code can be private; Thomas makes it.
+- **The activation** (a code works on three computers) comes with 0.28.0.
 - **The colors of the bands everywhere** (done, 27 December; his picture of v26 with other colors): the strips (names, slots, knobs, faders) kept the old ones when a preset
   was clicked in the settings, because they waited for the mouse to be let go and nothing came back for them. Now at once, also in the matrix. The pages' signs (Bands,
   LFO, Matrix) go with the first three bands, and so does the logo ("make the triad logo change colors with the three bands").
@@ -28,7 +31,7 @@ where it also takes over from 0.22.0's three. For Intel Macs (2026-12-27: "Can w
   Move to grid, Paste here and Reset wave as words, instead of the drop-down menu.
 - **The drop-down menus** (Thomas, 2026-12-27, on the "Route to" list: "just looks really ugly"): a new look for every remaining one (Route to, an effect's types and note values,
   Triad Time's patterns), numbered mock-ups first.
-- American spelling in the settings ("Additional colours", "Colour", "New colours by chance" should say "color").
+- American spelling: color, everywhere on screen (done).
 
 ## Current testing version — 0.26.0 ("Triad v26", delivered 2026-12-27)
 

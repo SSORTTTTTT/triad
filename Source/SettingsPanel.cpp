@@ -58,7 +58,7 @@ void SettingsPanel::apply (const TriadSettings& s)
 SettingsPanel::SettingsPanel (For what) : owner (what == For::time ? LookOwner::time : what == For::split ? LookOwner::split : LookOwner::triad), forTime (what != For::triad), forSplit (what == For::split)
 {
     setWantsKeyboardFocus (true); stitch::setSurface (*this, juce::Colours::black);
-    stitch::setHint (die, "New colours by chance"); die.onClick = [this] { press ("random"); }; addChildComponent (die); folderSign->onClick = [this] { if (window.addFolder) window.addFolder(); if (window.changed) window.changed(); layout(); repaint(); }; addChildComponent (*folderSign);
+    stitch::setHint (die, "New colors by chance"); die.onClick = [this] { press ("random"); }; addChildComponent (die); folderSign->onClick = [this] { if (window.addFolder) window.addFolder(); if (window.changed) window.changed(); layout(); repaint(); }; addChildComponent (*folderSign);
 }
 void SettingsPanel::open (Page p) { sure = false; if (forTime && ! forSplit && p == bands) p = colours; setVisible (true); toFront (false); setPage (p); if (isShowing()) grabKeyboardFocus(); startTimerHz (30); }
 void SettingsPanel::close() { typing.close(); stopTimer(); setVisible (false); if (window.changed) window.changed(); }
@@ -80,9 +80,13 @@ void SettingsPanel::layout()
     spots.clear(); words.clear(); arrows.clear(); bars.clear(); blocks.clear(); if (getWidth() <= 0) return;
     const auto f = frame(); const float x = f.getCentreX() - inner * 0.5f, top = f.getY();
     words.push_back ({ "Settings", { x, top + 21.0f, 150.0f, 40.0f }, 27.0f, 4, -1, false });
-    float at = x + 136.0f; static const char* const pages[] { "Bands", "Additional colours", "More settings" }; static const char* const what[] { "A colour for each band", "The page and Triad Time", "Everything else" };
+    float at = x + 136.0f; static const char* const pages[] { "Bands", "Additional colors", "More settings" }; static const char* const what[] { "A color for each band", "The page and Triad Time", "Everything else" };
     for (int i = forTime && ! forSplit ? 1 : 0; i < numPages; ++i) { const float w = widthOf (pages[i], 15.0f); spots.push_back ({ "page:" + S (i), { at - 8.0f, top + 28.0f, w + 16.0f, 30.0f }, [this, i] { setPage ((Page) i); }, what[i] }); words.push_back ({ pages[i], { at, top + 28.0f, w + 4.0f, 30.0f }, 15.0f, i == page ? 2 : 1, (int) spots.size() - 1, false }); at += w + 30.0f; }
     { const float w = widthOf ("Done", 15.0f); spots.push_back ({ "done", { x + inner - w - 8.0f, top + 28.0f, w + 16.0f, 30.0f }, [this] { close(); }, forSplit ? "Back to Triad Split" : forTime ? "Back to Triad Time" : "Back to Triad" }); words.push_back ({ "Done", { x + inner - w - 4.0f, top + 28.0f, w + 4.0f, 30.0f }, 15.0f, 2, (int) spots.size() - 1, true }); }
+    // A newer Triad or new presets: the word that gets them, left of Done, on every page (0.27.0). Under More settings also what there is when there is nothing new.
+    shownOffer = updater->offer(); shownStep = (int) updater->getStep(); using U = triad::Updater;
+    if (const auto s = updater->getStep(); shownOffer.isNotEmpty() && s != U::Step::looking && ! (s == U::Step::failed && ! updater->getNews().any()))
+    { const float w = widthOf (shownOffer, 15.0f), right = x + inner - widthOf ("Done", 15.0f) - 34.0f; spots.push_back ({ "update", { right - w - 8.0f, top + 28.0f, w + 16.0f, 30.0f }, [this] { useUpdater(); }, updateHint() }); words.push_back ({ shownOffer, { right - w - 4.0f, top + 28.0f, w + 4.0f, 30.0f }, 15.0f, s == U::Step::loading ? 1 : 3, (int) spots.size() - 1, true }); }
     ruleY = top + 370.0f; hexArea = {}; if (page == more) layoutMore (x, top); else layoutColours (x, top); sendBars();
     die.setVisible (page != more); folderSign->setVisible (page == more && ! forTime); if (hot >= (int) spots.size()) hot = -1;
 }
@@ -92,16 +96,16 @@ void SettingsPanel::layoutColours (float x, float top)
     for (int i = 0; i < n; ++i)
     {
         // The first three, which Triad opens with, large; the seven one can add small under them.
-        const float wide = inner / (i < 3 ? 3.0f : 7.0f); const R r = page == bands ? R (x + wide * (float) (i < 3 ? i : i - 3), top + (i < 3 ? 74.0f : 199.0f), wide, i < 3 ? 97.0f : 30.0f) : R (x + (w + gap) * (float) i, top + 82.0f, w, 138.0f); spots.push_back ({ "colour:" + S (i), r.withBottom (r.getBottom() + 28.0f), [this, i] { chooseColour (i); }, page == bands ? "Band " + S (i + 1) + "'s colour" : S() }); blocks.push_back ({ r, (int) spots.size() - 1 });
+        const float wide = inner / (i < 3 ? 3.0f : 7.0f); const R r = page == bands ? R (x + wide * (float) (i < 3 ? i : i - 3), top + (i < 3 ? 74.0f : 199.0f), wide, i < 3 ? 97.0f : 30.0f) : R (x + (w + gap) * (float) i, top + 82.0f, w, 138.0f); spots.push_back ({ "colour:" + S (i), r.withBottom (r.getBottom() + 28.0f), [this, i] { chooseColour (i); }, page == bands ? "Band " + S (i + 1) + "'s color" : S() }); blocks.push_back ({ r, (int) spots.size() - 1 });
     }
     const float y = top + 298.0f; const auto c = chosenColour(); juce::ColourGradient wheel; for (int k = 0; k <= 12; ++k) wheel.addColour (k / 12.0, juce::Colour::fromHSV ((float) (k % 12) / 12.0f, 0.7f, 0.9f, 1.0f));
     const auto now = [this] { return juce::Colour::fromHSV (juce::jlimit (0.0f, 0.999f, hue), strength, bright, 1.0f); };
-    bars.push_back ({ { x, y, barWidth, 0.0f }, wheel, hue, [this, now] (double v, bool f) { hue = (float) v; setColour (now(), f); }, "Colour" });
+    bars.push_back ({ { x, y, barWidth, 0.0f }, wheel, hue, [this, now] (double v, bool f) { hue = (float) v; setColour (now(), f); }, "Color" });
     bars.push_back ({ { x + column, y, barWidth, 0.0f }, juce::ColourGradient (juce::Colour::fromHSV (hue, 0.0f, bright, 1.0f), 0, 0, juce::Colour::fromHSV (hue, 1.0f, bright, 1.0f), 1, 0, false), strength, [this, now] (double v, bool f) { strength = (float) v; setColour (now(), f); }, "Strength" });
     bars.push_back ({ { x + column * 2.0f, y, barWidth, 0.0f }, juce::ColourGradient (juce::Colours::black, 0, 0, juce::Colour::fromHSV (hue, strength, 1.0f, 1.0f), 1, 0, false), bright, [this, now] (double v, bool f) { bright = (float) v; setColour (now(), f); }, "Brightness" });
-    { const auto t = "#" + c.toDisplayString (false); const float ww = widthOf (t, 12.5f); hexArea = { x + inner - ww - 6.0f, y - 32.0f, ww + 10.0f, 22.0f }; spots.push_back ({ "hex", hexArea, [this] { typeHex(); }, "Type a colour" }); words.push_back ({ t, hexArea.withTrimmedRight (4.0f), 12.5f, 1, (int) spots.size() - 1, true }); }
+    { const auto t = "#" + c.toDisplayString (false); const float ww = widthOf (t, 12.5f); hexArea = { x + inner - ww - 6.0f, y - 32.0f, ww + 10.0f, 22.0f }; spots.push_back ({ "hex", hexArea, [this] { typeHex(); }, "Type a color" }); words.push_back ({ t, hexArea.withTrimmedRight (4.0f), 12.5f, 1, (int) spots.size() - 1, true }); }
     // the presets, then what makes new ones
-    const float py = top + 329.0f; float end = x + inner; const char* const names[] { "Save as preset", "Make legible", "Randomize" }; const char* const ids[] { "save", "legible", "random" }; const char* const tips[] { "Keep these colours", "Easier to read", "New colours by chance" };
+    const float py = top + 329.0f; float end = x + inner; const char* const names[] { "Save as preset", "Make legible", "Randomize" }; const char* const ids[] { "save", "legible", "random" }; const char* const tips[] { "Keep these colors", "Easier to read", "New colors by chance" };
     const std::function<void()> does[] { [this] { typeName(); },
                                          [this] { use (legibleLook (currentLook(), page == bands), true); chooseColour (getChosen()); }, [this] { die.play(); use (randomLook (currentLook(), page == bands, juce::Random::getSystemRandom()), true); chooseColour (getChosen()); } };
     for (int k = 0; k < 3; ++k) { const float ww = widthOf (names[k], 14.0f); spots.push_back ({ ids[k], { end - ww - 7.0f, py, ww + 14.0f, 28.0f }, does[k], tips[k] }); words.push_back ({ names[k], { end - ww - 4.0f, py, ww + 4.0f, 28.0f }, 14.0f, 3, (int) spots.size() - 1, true }); end -= ww + 24.0f; }
@@ -109,7 +113,7 @@ void SettingsPanel::layoutColours (float x, float top)
     const bool own = hasOwnLook (owner); float at = x;
     if (owner != LookOwner::triad)   // Triad Time and Triad Split go with Triad until they are given colours of their own
     {
-        const float ww = widthOf ("Match Triad", 14.0f); spots.push_back ({ "same", { at - 7.0f, py, ww + 14.0f, 28.0f }, [this] { shareLook (owner); if (window.changed) window.changed(); chooseColour (getChosen()); }, "Back to Triad's colours" }); words.push_back ({ "Match Triad", { at, py, ww + 4.0f, 28.0f }, 14.0f, own ? 1 : 2, (int) spots.size() - 1, false }); at += ww + 20.0f;
+        const float ww = widthOf ("Match Triad", 14.0f); spots.push_back ({ "same", { at - 7.0f, py, ww + 14.0f, 28.0f }, [this] { shareLook (owner); if (window.changed) window.changed(); chooseColour (getChosen()); }, "Back to Triad's colors" }); words.push_back ({ "Match Triad", { at, py, ww + 4.0f, 28.0f }, 14.0f, own ? 1 : 2, (int) spots.size() - 1, false }); at += ww + 20.0f;
     }
     const auto all = lookPresetNames(); const auto cur = own ? currentLook().name : S(); int shown = 0; for (float q = at; shown < all.size(); ++shown) { q += widthOf (all[shown], 14.0f) + 20.0f; if (q > end - 50.0f) break; }
     for (int i = 0; i < shown; ++i) { const auto n_ = all[i]; const float ww = widthOf (n_, 14.0f); spots.push_back ({ "preset:" + n_, { at - 7.0f, py, ww + 14.0f, 28.0f }, [this, n_] { use (lookPreset (n_), true); chooseColour (getChosen()); }, isOwnLookPreset (n_) ? S ("Right-click: take it away") : S() }); words.push_back ({ n_, { at, py, ww + 4.0f, 28.0f }, 14.0f, n_ == cur ? 2 : 1, (int) spots.size() - 1, false }); at += ww + 20.0f; }
@@ -190,7 +194,7 @@ void SettingsPanel::layoutMore (float x, float top)
     const auto name = [&] (const S& t, float X, float Y) { words.push_back ({ t, { X, Y - 12.0f, 260.0f, 24.0f }, 12.0f, 0, -1, false }); };
     const auto word = [&] (const S& id, const S& t, float X, float Y, int style, std::function<void()> f, const S& tip) { const float ww = widthOf (t, 14.0f); spots.push_back ({ id, { X - 7.0f, Y - 14.0f, ww + 14.0f, 28.0f }, [this, f] { f(); if (window.changed) window.changed(); if (isVisible()) { layout(); repaint(); } }, tip }); words.push_back ({ t, { X, Y - 14.0f, ww + 4.0f, 28.0f }, 14.0f, style, (int) spots.size() - 1, false }); return X + ww + 18.0f; };
     const auto onOff = [&] (const S& id, float X, float Y, const S& title, bool on, std::function<void (bool)> set, const juce::StringArray& t = { "On", "Off" }) { name (title, X, Y); float at = X; for (int i = 0; i < 2; ++i) at = word (id + ":" + S (i), t[i], at, Y + 21.0f, (i == 0) == on ? 2 : 1, [set, i] { set (i == 0); }, {}); };
-    if (forTime) { onOff ("hints", x, y, "Hints", s.getHints(), [this] (bool on) { settings->setHints (on); apply (*settings); }); onOff ("pictures", c2, y, "Pictures a second", ! s.getFastPictures(), [this] (bool sixty) { settings->setFastPictures (! sixty); apply (*settings); }, { "60", "120" }); if (! forSplit) onOff ("check", c3, y, "A shape I check", s.getCheckKeeps(), [this] (bool on) { settings->setCheckKeeps (on); }, { "Is saved", "Only teaches the dice" }); return; }
+    if (forTime) { onOff ("hints", x, y, "Hints", s.getHints(), [this] (bool on) { settings->setHints (on); apply (*settings); }); onOff ("pictures", c2, y, "Pictures a second", ! s.getFastPictures(), [this] (bool sixty) { settings->setFastPictures (! sixty); apply (*settings); }, { "60", "120" }); if (! forSplit) onOff ("check", c3, y, "A shape I check", s.getCheckKeeps(), [this] (bool on) { settings->setCheckKeeps (on); }, { "Is saved", "Only teaches the dice" }); if (forSplit) layoutUpdates (-1.0f, 0.0f, c3, y); else layoutUpdates (x, y + dy, c2, y + dy); return; }   // (Triad Split's window has room for one row: whether to look by itself is set in Triad)
     onOff ("look", x, y, "New plug-ins", s.getAutoCheck(), [this] (bool on) { settings->setAutoCheck (on); if (on && window.configureList) window.configureList(); }, { "Look when Triad opens", "By hand" });
     name (shownProgress.isNotEmpty() ? shownProgress : S ("The list"), x, y + dy);
     word ("rescan", "Rescan everything", word ("refresh", "Look for new", x, y + dy + 21.0f, 1, [this] { if (window.lookForPlugins) window.lookForPlugins(); }, "Only what is new"), y + dy + 21.0f, 1, [this] { if (window.rescanPlugins) window.rescanPlugins(); }, "Every plug-in again");
@@ -208,7 +212,32 @@ void SettingsPanel::layoutMore (float x, float top)
         sure = false; settings->forgetEverything(); for (const auto o : { LookOwner::time, LookOwner::split }) shareLook (o); applyLook (standardLook(), true); settings->setColours ({}); apply (*settings); CrossoverDisplay::ghostMovement = true; if (window.setScale) window.setScale (settings->getScale());
     }, "Saved things and hearts stay");
     name ("Chains", c3, y + dy * 2.0f); word ("chainFolder", "Triad / Chains", c3, y + dy * 2.0f + 21.0f, 3, [] { TriadSettings::chainFolder().createDirectory(); TriadSettings::chainFolder().revealToUser(); }, "Show the folder");
-    name ("This Triad", c3, y + dy * 3.0f); words.push_back ({ TRIAD_VERSION, { c3, y + dy * 3.0f + 7.0f, 120.0f, 28.0f }, 14.0f, 3, -1, false });
+    layoutUpdates (c2, y + dy * 2.0f, c3, y + dy * 3.0f);
+}
+// Whether Triad looks for updates, which one this is, and looking now (0.27.0).
+void SettingsPanel::layoutUpdates (float ax, float ay, float bx, float by)
+{
+    using U = triad::Updater; const auto name = [&] (const S& t, float X, float Y) { words.push_back ({ t, { X, Y - 12.0f, 260.0f, 24.0f }, 12.0f, 0, -1, false }); };
+    const auto word = [&] (const S& id, const S& t, float X, float Y, int style, std::function<void()> f, const S& tip) { const float ww = widthOf (t, 14.0f); if (f) spots.push_back ({ id, { X - 7.0f, Y - 14.0f, ww + 14.0f, 28.0f }, [this, f] { f(); layout(); repaint(); }, tip }); words.push_back ({ t, { X, Y - 14.0f, ww + 4.0f, 28.0f }, 14.0f, style, f ? (int) spots.size() - 1 : -1, false }); return X + ww + 18.0f; };
+    if (U::isOn() && ax >= 0.0f)
+    {
+        const bool on = settings->getLooksForUpdates(); name ("Updates", ax, ay); const float at = word ("updates:0", "Look by itself", ax, ay + 21.0f, on ? 2 : 1, [this] { settings->setLooksForUpdates (true); updater->windowOpened(); }, "Nothing is sent"); word ("updates:1", "By hand", at, ay + 21.0f, on ? 1 : 2, [this] { settings->setLooksForUpdates (false); }, "Only when you click");
+    }
+    name (forSplit ? "This Triad Split" : forTime ? "This Triad Time" : "This Triad", bx, by); const float at = word ({}, TRIAD_VERSION, bx, by + 21.0f, 3, nullptr, {}); if (! U::isOn()) return;
+    const auto s = updater->getStep(); const bool plain = ! updater->getNews().any() && s != U::Step::looking && s != U::Step::loading && s != U::Step::ready;
+    if (s == U::Step::newest) word ({}, "The newest", at, by + 21.0f, 0, nullptr, {});
+    else if (s == U::Step::looking) word ({}, "Looking", at, by + 21.0f, 0, nullptr, {});
+    else if (plain) word ("look", s == U::Step::failed ? updater->offer() : S ("Look for an update"), at, by + 21.0f, 1, [this] { updater->look(); }, "Is there a newer one");
+    else word ("updateHere", updater->offer(), at, by + 21.0f, s == U::Step::loading ? 1 : 2, [this] { useUpdater(); }, updateHint());
+}
+void SettingsPanel::useUpdater()
+{
+    using U = triad::Updater; const auto s = updater->getStep(); if (s == U::Step::loading) { updater->stop(); return; } if (updater->getNews().any()) updater->get(); else updater->look();
+}
+S SettingsPanel::updateHint() const
+{
+    using U = triad::Updater; const auto s = updater->getStep(); const auto& n = updater->getNews(); if (s == U::Step::loading) return "Click to stop"; if (s == U::Step::ready) return "Close your DAW, then install";
+    if (n.hasTriad()) return n.words.isNotEmpty() ? n.words : S ("Downloads and opens it"); return "No installer needed";
 }
 // ---- painting ------------------------------------------------------------------------------------------------------------------------------
 void SettingsPanel::paint (juce::Graphics& g)
@@ -240,6 +269,7 @@ void SettingsPanel::paint (juce::Graphics& g)
         const auto font = w.style == 4 ? stitch::light (w.size) : stitch::body (w.size, true); const auto just = w.right ? juce::Justification::centredRight : juce::Justification::centredLeft; const auto rest = w.style == 0 ? ink (0.42f) : w.style == 1 ? ink (0.6f) : w.style == 2 ? accent_ : ink (0.92f);
         if (w.spot < 0) { g.setColour (rest); g.setFont (font); g.drawText (w.text, w.area, just, false); } else lights.draw (g, w.spot, w.area, w.text, font, just, rest, accent_, w.area.getCentreX() < (float) getWidth() * 0.5f ? -1 : 1);
     }
+    if (const auto r = spot ("update"); ! r.isEmpty() && updater->hasNews() && updater->getStep() == triad::Updater::Step::available) { const float breath = 0.5f + 0.5f * (float) std::sin (t * juce::MathConstants<double>::twoPi / 2.8); const P c (r.getX() - 5.0f, r.getCentreY() + 0.5f); stitch::drawGlow (g, c, 9.0f, accent_.brighter (0.2f), 0.30f + 0.35f * breath); g.setColour (accent_.brighter (0.2f)); g.fillEllipse (R (6.0f, 6.0f).withCentre (c)); }
     if (naming && typing.box() != nullptr) { const auto b = typing.box()->getBounds().toFloat(); stitch::drawPen (g, { b.getX() - 9.0f, b.getCentreY() }, accent_, 1.0f, -1.0); }
     for (const auto& a : arrows) { const auto c = a.area.getCentre(); const float d = (float) a.way * 2.6f; juce::Path p; p.startNewSubPath (c.x - d, c.y - 5.0f); p.lineTo (c.x + d, c.y); p.lineTo (c.x - d, c.y + 5.0f); g.setColour (ink (hot == a.spot ? 0.95f : 0.55f)); g.strokePath (p, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); }
 }
@@ -317,7 +347,7 @@ void SettingsPanel::typeName()
     naming = true;
     // (right where the word was: a name, Return, saved)
     const auto now = currentLook().name; const auto r = spot ("save");
-    typing.open (*this, r.withLeft (r.getX() - 40.0f).toNearestInt().reduced (0, 2), isOwnLookPreset (now) ? now : S ("My colours"), lit(), juce::Justification::centredRight, [this] (const S& t) { const LookScope mine (owner); if (t.trim().isNotEmpty() && saveLookPreset (t.trim(), currentLook())) { auto l = currentLook(); l.name = t.trim(); use (l, true); } });
+    typing.open (*this, r.withLeft (r.getX() - 40.0f).toNearestInt().reduced (0, 2), isOwnLookPreset (now) ? now : S ("My colors"), lit(), juce::Justification::centredRight, [this] (const S& t) { const LookScope mine (owner); if (t.trim().isNotEmpty() && saveLookPreset (t.trim(), currentLook())) { auto l = currentLook(); l.name = t.trim(); use (l, true); } });
 }
 void SettingsPanel::typeHex()
 {
@@ -341,7 +371,8 @@ void SettingsPanel::drive()
 }
 void SettingsPanel::timerCallback()
 {
-    if (! isShowing()) return;
+    if (! isShowing()) return; if (shownStep != (int) updater->getStep() || shownOffer != updater->offer()) { layout(); repaint(); }
     const auto f = frame(); if (held < 0) repaint (f.withBottom (f.getY() + (page == more ? 292.0f : 262.0f)).withTrimmedTop (70.0f).getSmallestIntegerContainer());
+    if (updater->hasNews()) if (const auto r = spot ("update"); ! r.isEmpty()) repaint (r.expanded (16.0f, 6.0f).getSmallestIntegerContainer());
     if (page == more && window.progress && ++progressAt > 15.0) { progressAt = 0.0; if (const auto p = window.progress(); p != shownProgress) { shownProgress = p; layout(); repaint(); } }
 }

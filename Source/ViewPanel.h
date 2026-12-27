@@ -67,7 +67,7 @@ public:
         juce::DropShadow (juce::Colours::black.withAlpha (0.6f), 22, { 0, 8 }).drawForPath (g, round);
         g.setColour (juce::Colour (0xff141414)); g.fillPath (round);
         g.setColour (triad::stitch::quiet (0.95f)); g.setFont (stitch::light (18.0f));
-        g.drawText (colours ? "Colours and clarity" : "Clarity", b.getX() + 20, b.getY() + 12, 260, 26, juce::Justification::centredLeft, false);
+        g.drawText (colours ? "Colors and clarity" : "Clarity", b.getX() + 20, b.getY() + 12, 260, 26, juce::Justification::centredLeft, false);
         if (! colours) return;
         for (int line = 0; line < 2; ++line)
         {
@@ -84,7 +84,7 @@ public:
             }
         }
     }
-    void mouseMove (const juce::MouseEvent& e) override { const int h = hit (e.getPosition()); if (h != hover) { hover = h; repaint(); stitch::setHint (*this, h < 0 ? "" : h < 100 ? "Colour of Time" : "Colour of Volume"); } setMouseCursor (h >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor); }
+    void mouseMove (const juce::MouseEvent& e) override { const int h = hit (e.getPosition()); if (h != hover) { hover = h; repaint(); stitch::setHint (*this, h < 0 ? "" : h < 100 ? "Color of Time" : "Color of Volume"); } setMouseCursor (h >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor); }
     void mouseDown (const juce::MouseEvent& e) override
     {
         if (! box().contains (e.getPosition())) { setVisible (false); return; }
