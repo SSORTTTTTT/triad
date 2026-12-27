@@ -38,7 +38,7 @@ Every preset uses only the built-in effects and Triad Time.
 | Volume with LFO motion | 100 |
 | Time and Volume with LFO motion | 100 |
 
-2,170 in all.
+2,170 in all (approved 27 December; "if anything the amount will only increase", so the menu and the folders must take more).
 
 ## Rules
 
