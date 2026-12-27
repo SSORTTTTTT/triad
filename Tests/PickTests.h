@@ -1,4 +1,7 @@
 #pragma once
+#include "../Source/FactoryPresets.h"
+#include "../Source/TriadTime.h"
+#include <set>
 #include "LookTests.h"
 #include "../Source/MatrixPage.h"
 #include "../Source/BandStrip.h"
@@ -161,22 +164,45 @@ inline void presets()
         TriadProcessor p; p.prepareToPlay (48000.0, 512); TriadEditor e (p); e.addToDesktop (0); e.setVisible (true);
         const auto save = [&] (const juce::File& folder, const juce::String& name, const juce::String& fx, float hz) { TriadProcessor q; q.prepareToPlay (48000.0, 512); if (fx.isNotEmpty()) q.loadEffect (0, 0, StitchFx::makeDescription (fx), false); { auto* cut = q.crossoverParameter (0); cut->setValueNotifyingHost (cut->convertTo0to1 (hz)); } check (q.createPresetXml()->writeTo (folder.getChildFile (name + ".triadpreset")), "A preset is written"); };
         save (a, "One", "Reverb", 101.0f); save (a, "Two", "Distortion", 102.0f); save (b, "One", {}, 103.0f);
-        const auto folders = e.presetFolders(); check (folders.size() >= 3 && folders[0].name == "Aa Pick Test" && folders[1].name == "Ab Pick Test" && folders.back().name == "Mine", "The folders, then one's own");
+        const auto every = e.presetFolders(); std::vector<stitch::PresetFolder> folders; for (const auto& f : every) if (f.section == "Mine") folders.push_back (f); std::rotate (folders.begin(), folders.begin() + 1, folders.end());   // (here: the two folders, then one's own)
+        check (folders.size() >= 3 && folders[0].name == "Aa Pick Test" && folders[1].name == "Ab Pick Test" && folders.back().name == "My presets", "One's own presets, and the folders beside them");
         check (folders[0].items.size() == 2 && folders[0].items[0].name == "One" && folders[0].items[0].effects == std::vector<juce::String> { "Reverb" } && folders[0].items[1].effects == std::vector<juce::String> { "Distortion" } && folders[1].items[0].effects.empty(), "...with their presets, and which effects are in each");
         const auto hz = [&] { return (int) std::lround (p.effectiveCrossovers()[0]); };
         e.presetPicked (folders[0].items[1].id); check (p.getPresetName() == "Two" && hz() == 102, "Picking one loads it");
-        e.stepPreset (1); check (p.getPresetName() == "One" && hz() == 103, "Next: the folder after it (" + juce::String (hz()) + ")"); e.stepPreset (-1); check (hz() == 102, "Prev: back"); e.stepPreset (-1); check (hz() == 101, "...and again"); e.stepPreset (-1); check (p.getPresetName() == "Init", "Before the first: Init"); e.stepPreset (1); check (hz() == 101, "...and on");
+        e.stepPreset (1); check (p.getPresetName() == "One" && hz() == 103, "Next: the folder after it (" + juce::String (hz()) + ")"); e.stepPreset (-1); check (hz() == 102, "Prev: back"); e.stepPreset (-1); check (hz() == 101, "...and again");
+        const auto& own = triad::factoryPresets::list(); e.stepPreset (-1); check (own.size() >= 46 && p.getPresetName() == own.back().name, "Before one's own: the last of Triad's"); e.stepPreset (1); check (hz() == 101, "...and on"); e.presetPicked (1); check (p.getPresetName() == "Init", "Init"); e.stepPreset (1); check (p.getPresetName() == own.front().name, "After Init: the first of Triad's"); e.stepPreset (-1); check (p.getPresetName() == "Init", "...and back"); e.presetPicked (folders[0].items[0].id); check (hz() == 101, "One's own again");
         // The menu itself: opened by the name, folders on the left, a click on one shows its presets, a click on one of those loads it.
         pump (30); auto& menu = e.getPresetMenu(); stitch::openPresetMenu (menu, e.presetFolders(), "One"); pump (500); check (stitch::isPresetMenuOpen (menu) && menu.isVisible(), "The menu is open");
         everywhere (e, "Triad with the preset menu");
         const auto click = [&] (juce::Point<float> at) { const auto now = juce::Time::getCurrentTime(); const auto source = juce::Desktop::getInstance().getMainMouseSource(); const juce::MouseEvent down (source, at, juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier), 1, 0, 0, 0, 0, &menu, &menu, now, at, now, 1, false), move (source, at, juce::ModifierKeys(), 0, 0, 0, 0, 0, &menu, &menu, now, at, now, 0, false); menu.mouseMove (move); pump (40); menu.mouseDown (down); menu.mouseUp (down); pump (400); };
-        click (stitch::presetMenuSpot (menu, 1, 0)); check (stitch::isPresetMenuOpen (menu) && hz() == 101, "A click on a folder shows it and loads nothing");
+        click (stitch::presetMenuSpot (menu, 2, 0)); check (stitch::isPresetMenuOpen (menu) && hz() == 101, "A click on a folder shows it and loads nothing");
         click (stitch::presetMenuSpot (menu, -1, 0)); check (hz() == 103, "...a click on a preset loads it (" + juce::String (hz()) + ")");
         stitch::closePresetMenu (menu); pump (400); check (! stitch::isPresetMenuOpen (menu), "...and it closes");
         // Undo and redo do what they did.
         e.undo(); check (hz() != 103 || p.getPresetName() != "One", "Undo"); e.redo(); check (hz() == 103, "Redo");
+        // The sections: Mix, Motion, Time, Mine; a click on one shows its categories, a preset of Triad's is loaded from there.
+        stitch::openPresetMenu (menu, every, {}); pump (500); { const auto box = stitch::presetMenuBox (menu); check (menu.getLocalBounds().toFloat().contains (box), "The menu is in the window"); for (int k = 0; k < 4; ++k) check (box.contains (stitch::presetMenuSpot (menu, -1, 0, k)), "Four sections"); }
+        click (stitch::presetMenuSpot (menu, -1, 0, 1)); check (stitch::isPresetMenuOpen (menu), "A click on a section loads nothing"); click (stitch::presetMenuSpot (menu, 3, 0)); click (stitch::presetMenuSpot (menu, -1, 1)); check (p.getPresetName() == "Neon Stairs", "Motion, Arps, the second: " + p.getPresetName()); stitch::closePresetMenu (menu); pump (400);
     }
     a.deleteRecursively(); b.deleteRecursively();
+}
+// Every preset Triad comes with opens, with nothing missing, and keeps the rules (docs/V27-PRESETS.md).
+inline void factory()
+{
+    const auto& all = triad::factoryPresets::list(); std::set<juce::String> names; juce::StringArray sections; check (all.size() >= 46, "They are in the plug-in: " + juce::String ((int) all.size()));
+    for (int i = 0; i < (int) all.size(); ++i)
+    {
+        const auto& e = all[(size_t) i]; sections.addIfNotAlreadyThere (e.section); check (names.insert (e.name).second, "One name, one preset: " + e.name); check (! e.effects.empty() && triad::factoryPresets::find (e.name) == i, "...found by it"); const auto xml = triad::factoryPresets::load (i); check (xml != nullptr, "It is there: " + e.name);
+        TriadProcessor p; p.prepareToPlay (48000.0, 512); p.loadPresetXml (*xml); check (p.getPresetName() == e.name && p.getBandCount() == 3, "Three bands: " + e.name); std::set<juce::String> seen; int moving = 0;
+        for (int b : { TriadProcessor::preBand, 0, 1, 2, TriadProcessor::postBand })
+        {
+            for (int s = 0; s < p.getSlotCount (b); ++s) if (const auto info = p.getSlotInfo (b, s); info.hasContent) { check (info.loaded && info.format == "Triad", "Triad's own effects: " + e.name + ", " + info.name); seen.insert (info.name); if (auto* t = dynamic_cast<TriadTime*> (p.getHostedEffect (b, s)); t != nullptr && ! TriadProcessor::isExtraChain (b)) for (const auto& q : t->getShape (0, t->getSlot (0))) check (q.y > 0.999f, "Time only in Pre or Post: " + e.name); }
+            for (int l = 0; l < p.getLfoCount (b); ++l) if (p.isLfoOn (b, l)) { ++moving; const double bars = triad::mod::lengthInBeats (p.getLfoInfo (b, l).length, 4.0) / 4.0; check (bars == 2.0 || bars == 4.0 || bars == 8.0, "2, 4 or 8 bars: " + e.name); }
+        }
+        check (seen == std::set<juce::String> (e.effects.begin(), e.effects.end()), "Its icons are its effects: " + e.name); if (e.section == "Mix") check (moving == 0, "Mix: nothing on the LFOs: " + e.name); if (e.section == "Motion") check (moving > 0, "Motion moves: " + e.name);
+        juce::AudioBuffer<float> x (2, 512); juce::MidiBuffer m; juce::Random r (i); float most = 0; for (int k = 0; k < 60; ++k) { for (int c = 0; c < 2; ++c) for (int n = 0; n < 512; ++n) x.setSample (c, n, 0.2f * (r.nextFloat() * 2 - 1)); p.processBlock (x, m); most = juce::jmax (most, x.getMagnitude (0, 512)); } check (std::isfinite (most) && most < 8.0f, "It sounds: " + e.name);
+    }
+    check (sections == juce::StringArray { "Mix", "Motion", "Time" }, "Mix, Motion, Time"); std::cout << "PASS: " << all.size() << " presets in the plug-in" << std::endl;
 }
 
 inline void signs()
@@ -217,7 +243,7 @@ inline void distortion()
 }
 inline void run()
 {
-    signs(); hints(); typing(); presets(); distortion();
+    signs(); hints(); typing(); presets(); factory(); distortion();
     std::cout << "PASS: hints, typed values, undo and redo, Prev and Next, the preset menu, the Distortion's pictures" << std::endl;
 }
 }

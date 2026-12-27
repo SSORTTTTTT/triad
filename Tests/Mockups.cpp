@@ -2,6 +2,7 @@
 // TriadMockups <outDir> <what>: the real window in a chosen state, saved as PNG at twice the size (Retina).
 // Needs a display (on Linux: Xvfb). No DAW, no plug-ins: the slots show names as a mock-up would.
 #include "../Source/PluginEditor.h"
+#include "../Source/FactoryPresets.h"
 #include "../Source/TriadSplit.h"
 #include "../Source/Stitch/StitchFx.h"
 #include "../Source/TriadTime.h"
@@ -557,6 +558,12 @@ int main (int argc, char** argv)
             using namespace triad::ui; e.setTab (TriadEditor::Tab::bands); p.loadEffect (0, 0, StitchFx::makeDescription ("Saturation"), false); p.loadEffect (1, 0, StitchFx::makeDescription ("Reverb"), false); p.loadEffect (2, 0, StitchFx::makeDescription ("Chorus"), false); wait (1500); e.refreshNow(); shot (e, "Colors before");
             auto l = lookPreset ("Neon"); l.bands[0] = juce::Colour (0xffd8504c); l.bands[1] = juce::Colour (0xff7cc4ec); l.bands[2] = juce::Colour (0xff9a48c0); l.name = "Custom"; applyLook (l, false); wait (300); shot (e, "Colors after"); e.setTab (TriadEditor::Tab::lfo); wait (200); shot (e, "Colors LFO"); e.setTab (TriadEditor::Tab::matrix); wait (200); shot (e, "Colors Matrix"); applyLook (standardLook(), false);
         }
+    }
+    if (what.startsWith ("44"))   // 27 December, 20:30: the preset menu with its sections
+    {
+        const auto wait = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }; TriadProcessor p; p.prepareToPlay (48000.0, 512); TriadEditor e (p); e.setTopLeftPosition (0, 0); e.addToDesktop (0); e.setVisible (true); wait (100);
+        const auto shot = [&] (const juce::String& n) { savePng (e.createComponentSnapshot (e.getLocalBounds(), true, 2.0f), dir.getChildFile (n + ".png")); };
+        for (const char* name : { "Chrome Edge", "Swamp Talker", "Rewind Room" }) { e.loadFactoryPreset (triad::factoryPresets::find (name)); wait (200); e.refreshNow(); stitch::openPresetMenu (e.getPresetMenu(), e.presetFolders(), name); wait (1500); shot (juce::String ("Menu ") + name); stitch::closePresetMenu (e.getPresetMenu()); wait (500); }
     }
     if (what.startsWith ("42")) { triad::stitch::enabled() = true; triad::stitch::applyPalette(); mock42::make (dir, what.fromFirstOccurrenceOf (":", false, false)); }
     if (what.startsWith ("41")) { triad::stitch::enabled() = true; triad::stitch::applyPalette(); mock41::make (dir, what.fromFirstOccurrenceOf (":", false, false)); }

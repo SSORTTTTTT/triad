@@ -1,0 +1,46 @@
+Mix|Vocal Chain|Studio Take|EQ, Compressor, Saturation, Reverb
+Mix|Vocal Chain|Front Row|EQ, Compressor, Saturation, Distortion, Clipper, Reverb
+Mix|Leads|Chrome Edge|Distortion, Chorus, Hyper / Dimension, Delay, Reverb
+Mix|Leads|Velvet Siren|Saturation, Phaser, Filter, Chorus, Delay, Reverb
+Mix|Plucks and Keys|Glass Drops|Chorus, Delay, Hyper / Dimension, Reverb, EQ
+Mix|Plucks and Keys|Paper Keys|Saturation, Compressor, Filter, Convolve, Chorus
+Mix|Pads|Cloud Bank|Chorus, Reverb, Hyper / Dimension, EQ
+Mix|Pads|Slow Ember|Saturation, Phaser, Filter, Convolve
+Mix|Synth Bass|Clean Floor|Utility, Compressor, Distortion, Chorus
+Mix|Synth Bass|Rust Engine|Distortion, Utility, Waveshaper, Clipper
+Mix|808 and Kick|Deep Clean|Utility, Compressor, Saturation, Distortion, EQ
+Mix|808 and Kick|Red Line|Distortion, Utility, Clipper
+Mix|Drums and Loops|Knuckle Room|Compressor, Saturation, Convolve, Distortion, EQ
+Mix|Drums and Loops|Scissor Kit|Compressor, Distortion, Triad Time, Flanger, Reverb
+Mix|Lo-fi|Basement Tape|Saturation, Distortion, Filter, Chorus, EQ
+Mix|Lo-fi|Fogged Window|Filter, Saturation, Distortion, Convolve
+Mix|Space|Blue Cavern|Delay, Reverb, Chorus
+Mix|Space|Orbit Echo|Delay, Bode, Hyper / Dimension, Reverb
+Motion|Moving Leads|Laser Tide|Filter, Distortion, Phaser, Delay, Reverb
+Motion|Moving Leads|Heat Shimmer|Flanger, Saturation, Chorus, Reverb, Delay
+Motion|Moving Plucks|Skipping Stones|Filter, Delay, Hyper / Dimension, Reverb
+Motion|Moving Plucks|Prism Walk|Phaser, Utility, Bode, Delay, Reverb
+Motion|Moving Pads|Tidal Glow|Filter, Chorus, Reverb
+Motion|Moving Pads|Breathing Glass|Phaser, Saturation, Hyper / Dimension, Chorus, Convolve
+Motion|Arps|Stepladder|Filter, Delay, Reverb, Clipper
+Motion|Arps|Neon Stairs|Filter, Distortion, Hyper / Dimension, Delay, Reverb, Clipper
+Motion|Wobble and Growl|Swamp Talker|Utility, Compressor, Distortion, Filter, Clipper
+Motion|Wobble and Growl|Iron Throat|Utility, Waveshaper, Filter, Distortion, Flanger, Clipper
+Motion|Filter Moves|Long Climb|Filter, Flanger, Reverb
+Motion|Filter Moves|Jet Door|Filter, Flanger, Reverb
+Motion|Moving Drums|Loose Wires|Compressor, Distortion, Reverb, Utility, Delay
+Motion|Moving Drums|Drain Pipe|Compressor, Filter, Convolve
+Motion|Vocal FX|Chop Shop|Distortion, Delay, Reverb
+Motion|Vocal FX|Ghost Throw|Saturation, Delay, Reverb, Bode, Distortion
+Time|Time only|Falling Floor|Triad Time, Saturation, Chorus, Reverb
+Time|Time only|Card Cutter|Compressor, Hyper / Dimension, Triad Time, Reverb
+Time|Volume only|Gate Keeper|Triad Time, Delay, Reverb
+Time|Volume only|Strobe Choir|Chorus, Hyper / Dimension, Triad Time, Reverb, Clipper
+Time|Time and Volume|Rewind Room|Saturation, Reverb, Triad Time
+Time|Time and Volume|Rubber Clock|Triad Time, Chorus, Hyper / Dimension, Delay, Reverb
+Time|Time with Motion|Sky Elevator|Triad Time, Filter, Reverb, Delay
+Time|Time with Motion|Melted Tape|Triad Time, Saturation, Phaser, Filter, Reverb
+Time|Volume with Motion|Pulse Garden|Triad Time, Filter, Phaser, Delay, Reverb
+Time|Volume with Motion|Cut Glass|Triad Time, Distortion, Utility, Delay, Reverb, Clipper
+Time|Time and Volume with Motion|Last Train|Triad Time, Filter, Reverb, Flanger
+Time|Time and Volume with Motion|Paper Planes|Triad Time, Filter, Delay, Utility, Hyper / Dimension, Reverb

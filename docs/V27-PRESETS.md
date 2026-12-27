@@ -1,6 +1,7 @@
 # The presets of 0.27.0: Thomas's rules (27 December 2026)
 
-Only the rules. **No preset is made until he says so** ("Don't make any presets yet tho I just want to define the rules").
+The first 46, two of each category, are made (27 December 19:23, "Yes start with the 45") and in the plug-in (Presets/, tools/presets/recipes.py, Tests/PresetKit.cpp); the rest once he
+has heard them.
 Every preset uses only the built-in effects and Triad Time.
 
 ## Sections, categories, how many
@@ -50,3 +51,5 @@ Every preset uses only the built-in effects and Triad Time.
 6. MIX has nothing on the LFOs at all.
 7. The menu shows the icon of every effect in a preset; Triad Time's is the half circle (534).
 8. Other companies' presets are not copied. Nothing twice of the 42 presets of the branch `triad-v26-presets`.
+9. Every preset is about as loud as the sound without it.
+10. Plain names for the categories, names with a picture in them for the presets; no name twice.

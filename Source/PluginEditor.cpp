@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "FactoryPresets.h"
 #include "TriadTime.h"
 #include "Stitch/StitchFx.h"
 #include <map>
@@ -667,7 +668,7 @@ bool TriadEditor::savePreset (const juce::String& name)
     const auto folder = TriadSettings::presetFolder();
     folder.createDirectory();
     processor.setPresetName (name);
-    lastPreset = folder.getChildFile (name + ".triadpreset");
+    lastPreset = folder.getChildFile (name + ".triadpreset"); lastFactory = -1;
     const bool ok = processor.createPresetXml()->writeTo (lastPreset);
     processor.setStatus (ok ? "Saved preset " + name : "Could not save the preset in " + folder.getFullPathName());
     return ok;
@@ -695,7 +696,7 @@ bool TriadEditor::loadPreset (const juce::File& file)
     if (xml == nullptr || ! xml->hasTagName ("TriadState")) { processor.setStatus ("This is not a Triad preset."); return false; }
     xml->setAttribute ("preset", file.getFileNameWithoutExtension());
     processor.loadPresetXml (*xml);
-    lastPreset = file; shownPreset.clear();
+    lastPreset = file; lastFactory = -1; shownPreset.clear();
     rebuildStrips();
     return true;
 }
@@ -717,7 +718,7 @@ bool TriadEditor::loadChain (int band, const juce::File& file)
     processor.setStatus (error.isEmpty() ? "Loaded chain " + file.getFileNameWithoutExtension() + " into band " + juce::String (band + 1) : error);
     return error.isEmpty();
 }
-// The menu (his pick 300): the folders inside the presets folder, each with its presets, then one's own.
+// The menu: Triad's own presets by section and category (0.27.0: FactoryPresets), then the folders inside the presets folder and what one saved.
 juce::Array<juce::File> TriadEditor::presetFiles() const
 {
     const auto root = TriadSettings::presetFolder();
@@ -727,6 +728,11 @@ juce::Array<juce::File> TriadEditor::presetFiles() const
     for (const auto& f : folders) all.addArray (filesIn (f, "*.triadpreset"));
     all.addArray (filesIn (root, "*.triadpreset"));
     return all;
+}
+bool TriadEditor::loadFactoryPreset (int index)
+{
+    const auto xml = triad::factoryPresets::load (index); if (xml == nullptr) { processor.setStatus ("This preset could not be read."); return false; }
+    processor.loadPresetXml (*xml); lastPreset = juce::File(); lastFactory = index; shownPreset.clear(); rebuildStrips(); return true;
 }
 namespace
 {
@@ -743,28 +749,26 @@ std::vector<juce::String> effectsIn (const juce::File& file)
         for (auto* band : xml->getChildIterator())
             for (auto* slot : band->getChildWithTagNameIterator ("Slot"))
                 if (auto* d = slot->getChildByName ("PLUGIN"))
-                    if (const auto type = StitchFx::typeOf (d->getStringAttribute ("file")); type.isNotEmpty() && std::find (r.effects.begin(), r.effects.end(), type) == r.effects.end()) r.effects.push_back (type);
+                    if (const auto id = d->getStringAttribute ("file"), type = id == TriadTime::identifier ? juce::String ("Triad Time") : StitchFx::typeOf (id); type.isNotEmpty() && std::find (r.effects.begin(), r.effects.end(), type) == r.effects.end()) r.effects.push_back (type);
     return r.effects;
 }
 }
 std::vector<stitch::PresetFolder> TriadEditor::presetFolders()
 {
-    const auto root = TriadSettings::presetFolder();
-    const auto files = presetFiles();
-    std::vector<stitch::PresetFolder> list;
-    stitch::PresetFolder mine; mine.name = "Mine";
+    std::vector<stitch::PresetFolder> list; const auto& own = triad::factoryPresets::list();
+    for (int i = 0; i < (int) own.size(); ++i)
+    {
+        const auto& e = own[(size_t) i]; if (list.empty() || list.back().section != e.section || list.back().name != e.category) list.push_back ({ e.section, e.category, {} });
+        list.back().items.push_back ({ e.name, e.effects, firstFactoryId + i });
+    }
+    const auto root = TriadSettings::presetFolder(); const auto files = presetFiles(); stitch::PresetFolder mine { "Mine", "My presets", {} }; std::vector<stitch::PresetFolder> others;
     for (int i = 0; i < files.size(); ++i)
     {
-        const auto folder = files[i].getParentDirectory();
-        auto* to = &mine;
-        if (folder != root)
-        {
-            if (list.empty() || list.back().name != folder.getFileName()) list.push_back ({ folder.getFileName(), {} });
-            to = &list.back();
-        }
+        const auto folder = files[i].getParentDirectory(); auto* to = &mine;
+        if (folder != root) { if (others.empty() || others.back().name != folder.getFileName()) others.push_back ({ "Mine", folder.getFileName(), {} }); to = &others.back(); }
         to->items.push_back ({ files[i].getFileNameWithoutExtension(), effectsIn (files[i]), 1000 + i });
     }
-    list.push_back (std::move (mine));
+    list.push_back (std::move (mine)); for (auto& o : others) list.push_back (std::move (o));
     return list;
 }
 void TriadEditor::showPresetMenu()
@@ -778,23 +782,27 @@ void TriadEditor::presetPicked (int id)
     const auto files = presetFiles();
     if (id == 1 || id == 3) { processor.initialize(); rebuildStrips(); }
     else if (id == 2) { TriadSettings::presetFolder().createDirectory(); TriadSettings::presetFolder().revealToUser(); }
+    else if (id >= firstFactoryId) loadFactoryPreset (id - firstFactoryId);
     else if (id >= 1000 && id - 1000 < files.size()) loadPreset (files[id - 1000]);
     timerCallback();
 }
+// Init (0), Triad's own presets, then the files, in the menu's order. A name that is there twice: the one that was loaded last.
 int TriadEditor::presetIndex() const
 {
-    const auto files = presetFiles(); const auto name = processor.getPresetName(); int index = 0;
-    for (int i = 0; i < files.size(); ++i) if (files[i].getFileNameWithoutExtension() == name && (index == 0 || files[i] == lastPreset)) index = i + 1;
-    return index;
+    const auto name = processor.getPresetName(); const auto& own = triad::factoryPresets::list(); const int count = (int) own.size();
+    if (juce::isPositiveAndBelow (lastFactory, count) && own[(size_t) lastFactory].name == name) return lastFactory + 1;
+    const auto files = presetFiles(); int index = 0; for (int i = 0; i < files.size(); ++i) if (files[i].getFileNameWithoutExtension() == name && (index == 0 || files[i] == lastPreset)) index = count + i + 1;
+    return index > 0 ? index : triad::factoryPresets::find (name) + 1;
 }
 void TriadEditor::stepPreset (int step)
 {
-    // Init, then every preset in the menu's order; Prev and Next step through them and round.
-    const auto files = presetFiles();
+    // Prev and Next step through all of them and round.
+    const auto files = presetFiles(); const int own = (int) triad::factoryPresets::list().size();
     const int index = presetIndex();
-    const int count = files.size() + 1, next = ((index + step) % count + count) % count;
+    const int count = own + files.size() + 1, next = ((index + step) % count + count) % count;
     if (next == 0) { processor.initialize(); rebuildStrips(); }
-    else loadPreset (files[next - 1]);
+    else if (next <= own) loadFactoryPreset (next - 1);
+    else loadPreset (files[next - own - 1]);
     timerCallback();
 }
 void TriadEditor::showChainMenu (int band, juce::Component& target, bool atMouse)

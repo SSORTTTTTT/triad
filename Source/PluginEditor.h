@@ -118,7 +118,9 @@ public:
     // The presets there are, in the menu's order: every folder inside the presets folder, then one's own ("Mine").
     std::vector<stitch::PresetFolder> presetFolders();
     void presetPicked (int id);
-    juce::Array<juce::File> presetFiles() const;
+    juce::Array<juce::File> presetFiles() const;                // one's own
+    bool loadFactoryPreset (int index);                          // one of Triad's (FactoryPresets)
+    static constexpr int firstFactoryId = 1000000;               // their ids in the menu
     void stepPreset (int step);   // Prev and Next: the previous / next preset
     bool loadChain (int band, const juce::File&);
     // Plug-in search (0.14.0): the magnifying glass at the top of the effect menu, or typing while it is open (no Cmd+F:
@@ -176,8 +178,9 @@ private:
     std::unique_ptr<juce::Component> presetBar, presetMenu;   // his picks 372 (Prev, Next) and 300 (folders beside the presets)
     std::unique_ptr<stitch::Hints> hints;                     // 304: only the word
     juce::String shownPreset;
+    int lastFactory = -1;                                     // which of Triad's own is loaded
     juce::File lastPreset;                                    // (two folders may hold presets of the same name)
-    int presetIndex() const;                                  // the shown preset among presetFiles(), from 1; 0: none of them
+    int presetIndex() const;                                  // the shown preset in the menu's order, from 1; 0: none of them (Init)
     int presetScan = 0;
     std::unique_ptr<juce::Button> gearOwner { stitch::makeSignButton (stitch::SignButton::gear, "Settings") }, saveOwner { stitch::makeSignButton (stitch::SignButton::save, "Save preset") };
     juce::Button& gearButton { *gearOwner };

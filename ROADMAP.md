@@ -16,7 +16,10 @@ where it also takes over from 0.22.0's three. For Intel Macs (2026-12-27: "Can w
 
 ## Next — 0.27.0 ("Triad v27"), collected so far
 
-- **Presets**: his sections, categories and rules are in docs/V27-PRESETS.md. None is made until he says so.
+- **Presets**: his sections, categories and rules are in docs/V27-PRESETS.md. The first 46 are in the plug-in (nothing to install), 2,170 in all are planned. The menu under the name has Mix,
+  Motion, Time and Mine over the categories, and the icon of every effect; Triad Time's is the half circle.
+- **Before there is an installer** (Thomas, 27 December, 19:34: "don't finish the builder for v27 yet I still want that updater system as well as the activation code on 3 computers each"):
+  the updater, and the activation: a code works on three computers.
 - **The colors of the bands everywhere** (done, 27 December; his picture of v26 with other colors): the strips (names, slots, knobs, faders) kept the old ones when a preset
   was clicked in the settings, because they waited for the mouse to be let go and nothing came back for them. Now at once, also in the matrix. The pages' signs (Bands,
   LFO, Matrix) go with the first three bands, and so does the logo ("make the triad logo change colors with the three bands").

@@ -39,7 +39,7 @@ juce_add_plugin(Triad
 target_sources(Triad PRIVATE Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/CrossoverDisplay.cpp
     Source/BandStrip.cpp Source/PluginCatalog.cpp Source/AudioUnitList.cpp Source/Modulation.cpp Source/Settings.cpp
     Source/Widgets.cpp Source/Look.cpp Source/MovingIcons.cpp Source/SettingsPanel.cpp Source/TriadSigns.cpp Source/ShapePanel.cpp Source/LfoPage.cpp Source/MatrixPage.cpp Source/PlatformWindows.cpp
-    Source/Generator.cpp Source/ShapeLibrary.cpp Source/TriadTime.cpp Source/Theme.cpp Source/LookColours.cpp Source/PluginSearch.cpp)
+    Source/Generator.cpp Source/ShapeLibrary.cpp Source/TriadTime.cpp Source/Theme.cpp Source/LookColours.cpp Source/PluginSearch.cpp Source/FactoryPresets.cpp)
 if(APPLE)
     target_sources(Triad PRIVATE Source/PlatformWindowsMac.mm)
 endif()
@@ -72,11 +72,19 @@ function(triad_add_stitch target)
     target_link_libraries(${target} PRIVATE TriadStitchFonts juce::juce_gui_extra juce::juce_audio_formats juce::juce_dsp)
 endfunction()
 triad_add_stitch(Triad)
+# The presets Triad comes with (0.27.0): the files in Presets/ as one zip inside the plug-in (Source/FactoryPresets.cpp reads it). Presets/index.txt says which there are.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Presets/index.txt")
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/presets")
+execute_process(COMMAND "${CMAKE_COMMAND}" -E tar cf "${CMAKE_CURRENT_BINARY_DIR}/presets/TriadPresets.zip" --format=zip index.txt Mix Motion Time
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/Presets" COMMAND_ERROR_IS_FATAL ANY)
+juce_add_binary_data(TriadPresetPack HEADER_NAME TriadPresetPack.h NAMESPACE TriadPresetPack SOURCES "${CMAKE_CURRENT_BINARY_DIR}/presets/TriadPresets.zip")
+set_target_properties(TriadPresetPack PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_link_libraries(Triad PRIVATE TriadPresetPack)
 # Sound Stitch's effects, built in (0.24.0): LiveFx plays them, StitchFace has their knobs and pictures (Sound Stitch's own
 # files, unchanged), StitchFx is the plug-in Triad loads.
 set(TRIAD_FX_FACES "${TRIAD_SS}/Source/FxArt.cpp" "${TRIAD_SS}/Source/FxLive.cpp" "${TRIAD_SS}/Source/FxEditor.cpp" "${TRIAD_SS}/Source/FxViews.cpp"
     "${TRIAD_SS}/Source/FxSpaces.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/StitchFace.cpp"
-    "${TRIAD_SS}/Source/PresetBox.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/StitchPresets.cpp")   # (0.25.0) the preset menu: folders beside the presets
+    "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/StitchPresets.cpp")   # the preset menu (0.27.0: Triad's own, with sections)
 set_source_files_properties(${TRIAD_FX_FACES} PROPERTIES INCLUDE_DIRECTORIES "${TRIAD_SS}/Source;${TRIAD_SS}/Source/Triad")
 if(NOT MSVC)   # (as SoundStitch/CMakeLists.txt) the pictures' square roots: several points at once; at full speed also in the small build
     set_source_files_properties("${TRIAD_SS}/Source/FxLive.cpp" "${TRIAD_SS}/Source/FxSpaces.cpp" PROPERTIES COMPILE_OPTIONS "-fno-math-errno;$<$<CONFIG:Release>:-O3>")
