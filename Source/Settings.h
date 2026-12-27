@@ -8,7 +8,7 @@ class TriadSettings final
 public:
     TriadSettings();
 
-    enum class Sort { company, alphabetical };
+    enum class Sort { company, alphabetical, favourites, type };   // (favourites first: to start with, 0.26.0)
     Sort getSort() const;
     void setSort (Sort);
     bool getAutoCheck() const;               // look for new plug-ins each time Triad opens
@@ -52,6 +52,23 @@ public:
     void setGridStrength (float);
     float getSoundStrength() const;
     void setSoundStrength (float);
+    // 0.26.0, the settings menu. The sound's line short (as 0.24 and Sound Stitch's splitter, to start with) or tall (as 0.25), and
+    // how fast it falls (0..1; 0.5 as made); hints; 60 or 120 pictures a second; the check by the dice keeps the shape too.
+    bool getTallSound() const        { return flag ("tallSound", false); }
+    void setTallSound (bool on)      { setFlag ("tallSound", on); }
+    float getSoundFall() const       { return number ("soundFall", 0.5f); }
+    void setSoundFall (float v)      { setNumber ("soundFall", v); }
+    bool getHints() const            { return flag ("hints", true); }
+    void setHints (bool on)          { setFlag ("hints", on); }
+    bool getFastPictures() const     { return flag ("fastPictures", true); }
+    void setFastPictures (bool on)   { setFlag ("fastPictures", on); }
+    bool getCheckKeeps() const       { return flag ("checkKeeps", true); }
+    void setCheckKeeps (bool on)     { setFlag ("checkKeeps", on); }
+    juce::String getColours (const juce::String& whose = {}) const;   // LookColours as text ("": as Sound Stitch's); whose: "" Triad's, "Time", "Split" ("": as Triad's)
+    void setColours (const juce::String&, const juce::String& whose = {});
+    juce::Time lastChange() const;                   // when the file was written (another Triad may have done it)
+    void forgetEverything();                         // every setting back to how it came (hearts, folders and saved things stay)
+
     // What a new Triad Time opens with (0.25.0): the length of both patterns (a place in mod::lengths()) and the grid.
     struct TimeStart { int length = 12, grid = 16; bool triplet = false; };   // to start with: 2 bars, 1/16
     TimeStart getTimeStart() const;
@@ -95,6 +112,10 @@ public:
     static juce::File themeFolder();         // ~/Music/Triad/Themes (saved colour themes, .triadtheme)
 
 private:
+    bool flag (const char* name, bool made) const;
+    void setFlag (const char* name, bool);
+    float number (const char* name, float made) const;
+    void setNumber (const char* name, float);
     TimeStart startOf (const juce::String& name, TimeStart made) const;
     void setStart (const juce::String& name, TimeStart);
     void reload() const;

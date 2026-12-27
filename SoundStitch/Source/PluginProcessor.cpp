@@ -701,6 +701,7 @@ void SoundStitchProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     }
     renderVoices (cursor, n);
     loudness = juce::jmax (buffer.getMagnitude (0, n), loudness.load() * (float) std::exp (-12.0 * n / sr));
+    tones.process (buffer, n, sr);
     const VoiceState* shown = nullptr;
     for (auto& v : voices) if (v.on() && v.stage != 5 && (shown == nullptr || v.age > shown->age)) shown = &v;
     playPos = shown != nullptr && shown->buf != nullptr ? shown->pos / shown->buf->sampleRate : -1.0;

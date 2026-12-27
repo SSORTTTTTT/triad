@@ -1,4 +1,5 @@
 #include "Widgets.h"
+#include "TriadSigns.h"
 
 namespace triad::ui
 {
@@ -76,7 +77,7 @@ RouteRow::RouteRow (TriadProcessor& p, int b, int r, bool withSource, juce::Colo
     amount.typeArea = [this] { return amount.getBounds().withSizeKeepingCentre (juce::jmax (52, amount.getWidth()), 22); };
     amount.onValueChange = [this] { processor.setRouteAmount (band, route, (float) amount.getValue() * 0.01f); repaint(); };
     addAndMakeVisible (amount);
-    invert.setClickingTogglesState (true);
+    invert.setClickingTogglesState (true); if (! showSource) { triad::signs::setSign (invert, triad::signs::Sign::invert, "Invert"); triad::signs::setSign (lock, triad::signs::Sign::lock, "Lock"); }
     ::stitch::setHint (invert, "Upside down");
     invert.onClick = [this] { processor.setRouteInvert (band, route, invert.getToggleState()); };
     addAndMakeVisible (invert);
@@ -169,6 +170,12 @@ void RouteRow::resized()
         return;
     }
     // A ROUTING card (0.16.1): the light, where it goes and remove on top; the amount box and INV under them.
+    if (triad::stitch::enabled())   // (0.26.0: Lock and Invert as signs with their words, as high as the card; the light, where it goes and how far beside them)
+    {
+        auto card = getLocalBounds().reduced (8, 5); remove.setBounds (card.removeFromRight (16).removeFromTop (18)); card.removeFromRight (2);
+        auto signs = card.withSizeKeepingCentre (card.getWidth(), triad::signs::signHeight); invert.setBounds (signs.removeFromRight (42)); if (lock.isVisible()) lock.setBounds (signs.removeFromRight (38)); card.setRight (signs.getRight() - 8);
+        auto name = card.removeFromTop (18); light.setBounds (name.removeFromLeft (16).withSizeKeepingCentre (16, 16)); name.removeFromLeft (4); destination.setBounds (name); amount.setBounds (card.withTrimmedLeft (4)); return;
+    }
     auto r = getLocalBounds().reduced (8, 5);
     auto top = r.removeFromTop (18);
     light.setBounds (top.removeFromLeft (16).withSizeKeepingCentre (16, 16));

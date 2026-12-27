@@ -3,13 +3,12 @@
 #include "PluginCatalog.h"
 #include "UiCommon.h"
 #include "Look.h"
-#include "Stitch/StitchBridge.h"
+#include "Settings.h"
+#include "Stitch/StitchWidgets.h"
 
-// Plug-in search (Thomas, 0.14.0: "a little search bar where we can search just the plugin name ... similar ... like at
-// Ableton when you press Command F"). The magnifying glass at the top of the add / replace effect menu (or just typing
-// while that menu is open) lays a search box over Triad's window: type part of a name (or the maker) and the list
-// narrows as you type; Up / Down, Return loads, Esc closes. The A-Z and by-company menus stay as they were. No Cmd+F
-// (Thomas: it would be confusing next to Ableton's own).
+// The plug-ins (0.26.0, Thomas's pick 48: "when you hit the plus button, it just automatically goes to that search function"): the + of a band lays
+// this over Triad's window. Large thin letters to type into, the folders at the left (the chosen one bulges out), the plug-ins at the right.
+// Typing searches all of them; Up / Down, Return or a click loads, Tab goes to the next folder, Esc closes. No Cmd+F (it would clash with Ableton's).
 namespace triad::search
 {
 // The plug-ins matching `query`, best first: the name itself, names starting with it, a word of the name starting with
@@ -18,72 +17,88 @@ namespace triad::search
 // scanner are left out. An empty query lists every plug-in (favourites first, then A to Z).
 std::vector<int> match (const std::vector<EffectEntry>&, const juce::String& query, const std::function<bool (const EffectEntry&)>& isFavourite = {});
 
-// The magnifying-glass item at the top of the effect menu. Typing a letter or digit while the menu is open closes the
-// menu and opens the search with what was typed.
-class MenuItem final : public juce::PopupMenu::CustomComponent, private juce::KeyListener
-{
-public:
-    explicit MenuItem (std::function<void (const juce::String& typed)> openSearch);
-    ~MenuItem() override;
-    void getIdealSize (int& width, int& height) override { width = 300; height = 40; }
-    void paint (juce::Graphics&) override;
-    void parentHierarchyChanged() override;
-private:
-    bool keyPressed (const juce::KeyPress&, juce::Component*) override;
-    std::function<void (const juce::String&)> open;
-    juce::Component::SafePointer<juce::Component> window;
-    bool opening = false;
-};
-
 void drawMagnifier (juce::Graphics&, juce::Rectangle<float> area, juce::Colour);
 
-// The search box and its results, laid over a window (as the name prompt and the colour editor are).
+// The folders, the plug-ins of the one chosen, and what one types.
 class Panel final : public juce::Component, private juce::ListBoxModel, private juce::KeyListener
 {
 public:
     Panel();
     ~Panel() override;
-    // Opens over its parent: `target` names where the effect goes ("Band 2  /  Slot 3"); `choose` gets the chosen
-    // entry's index in `entries`.
-    // The heart on each row (0.15.0) marks a favourite through `setFavourite` (the same favourites as the effect menu's).
+    // What only the window it lies over can do (each may be missing).
+    struct Window
+    {
+        std::function<juce::String (const EffectEntry&)> typeOf;       // DELAY, REVERB ... (triad::effectTypes())
+        std::function<void()> lookForNew, rescan, browse, addEmptySlot;
+        std::function<juce::String()> progress;                         // looking for plug-ins: how far; empty: not looking
+        std::function<std::shared_ptr<std::vector<EffectEntry>>()> entriesNow;   // the list again, once the looking is done
+    } window;
+    juce::Colour tint { juce::Colours::white };                         // the band's
+    // Opens over its parent: `target` names where the effect goes ("Band 2"); `choose` gets the chosen entry's index in `entries`.
+    // The heart on each row (0.15.0) marks a favourite through `setFavourite`.
     void open (std::shared_ptr<std::vector<EffectEntry>> entries, const juce::String& target, const juce::String& initialText,
                std::function<bool (const EffectEntry&)> isFavourite, std::function<void (int)> choose,
                std::function<void (const EffectEntry&, bool)> setFavourite = {});
     void toggleFavourite (int row);                 // the heart on a row of getResults()
-    void setFavouritesOnly (bool);                  // the FAVORITES button: only the favourites
-    bool isFavouritesOnly() const noexcept { return favouritesButton.getToggleState(); }
+    void setFavouritesOnly (bool);                  // the folder Favorites, or Everything
+    bool isFavouritesOnly() const { return folderName() == "Favorites"; }
     bool isFavouriteRow (int row) const;
     void close();
     void setQuery (const juce::String&);            // as if typed
     juce::String getQuery() const { return box.getText(); }
     const std::vector<int>& getResults() const noexcept { return results; }
+    const EffectEntry* getEntry (int index) const { return list != nullptr && index >= 0 && index < (int) list->size() ? &(*list)[(size_t) index] : nullptr; }   // (what `choose` got)
     int getSelectedResult() const;                  // a row of getResults(), -1 for none
     void selectResult (int row);
     bool chooseSelected();                          // Return: loads the selected plug-in; false if there is none
-    bool handleKey (const juce::KeyPress& k) { return keyPressed (k, &box); }   // Up / Down / Page Up / Page Down
+    bool handleKey (const juce::KeyPress& k) { return keyPressed (k, &box); }   // Up / Down / Page Up / Page Down / Tab
     juce::TextEditor& getTextBox() noexcept { return box; }
+    juce::StringArray getFolders() const;
+    bool openFolder (const juce::String& name);
+    juce::String folderName() const;
+    juce::Rectangle<int> rowArea (int result) const;                    // where a plug-in's row is (films, tests)
+    juce::Rectangle<float> spot (const juce::String& word) const;       // a word at the foot: "A to Z", "Look for new" ...
+    bool press (const juce::String& word);
+    triad::stitch::GrowList& getSide() noexcept { return side; }
     void paint (juce::Graphics&) override;
-    void paintOverChildren (juce::Graphics&) override;   // the magnifying glass, in the box
+    void paintOverChildren (juce::Graphics&) override;   // "Search", until something is typed
     void resized() override;
-    void mouseDown (const juce::MouseEvent&) override;   // outside the box: close
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
+    void mouseDown (const juce::MouseEvent&) override;                  // outside the box: close
 private:
-    int getNumRows() override { return (int) results.size(); }
+    struct Line { juce::String heading; int result = -1; };              // a quiet word over a group, or a plug-in
+    struct Word { juce::String text; juce::Rectangle<float> area; bool chosen, right; std::function<void()> click; };
+    int getNumRows() override { return (int) lines.size(); }
     void paintListBoxItem (int row, juce::Graphics&, int width, int height, bool selected) override;
-    void listBoxItemDoubleClicked (int row, const juce::MouseEvent&) override;
     void listBoxItemClicked (int row, const juce::MouseEvent&) override;
+    void selectedRowsChanged (int row) override;
     void returnKeyPressed (int) override { chooseSelected(); }
+    juce::MouseCursor getMouseCursorForRow (int) override { return juce::MouseCursor::PointingHandCursor; }
     bool keyPressed (const juce::KeyPress&, juce::Component*) override;
-    void update();
+    void makeFolders(), findTypes();
+    void update (bool keepPlace = false);
+    void layoutWords();
+    void moreMenu();
+    bool isFavourite (int entry) const { return favourite != nullptr && list != nullptr && favourite ((*list)[(size_t) entry]); }
     juce::Rectangle<int> frame() const;
-    static constexpr int heartColumn = 34;   // the heart, at the left of each row (pixels from the row's left)
+    static constexpr int heartColumn = 30;   // the heart, at the right of each row
+    juce::SharedResourcePointer<TriadSettings> settings;
     std::shared_ptr<std::vector<EffectEntry>> list;
+    std::vector<juce::String> types;         // each plug-in's, as the folders are called
     std::function<bool (const EffectEntry&)> favourite;
     std::function<void (const EffectEntry&, bool)> markFavourite;
     std::function<void (int)> onChoose;
     std::vector<int> results;
-    juce::String targetText;
+    std::vector<Line> lines;
+    std::vector<Word> words;
+    juce::String targetText, progressShown;
+    int folder = 0, before = 0, lastResult = -1; bool filling = false;
     juce::TextEditor box;
     juce::ListBox rows { "Plug-ins", this };
-    juce::TextButton closeButton { "CLOSE" }, favouritesButton;
+    triad::stitch::GrowList side;
+    triad::stitch::LitWords lights { *this, 1 };
+    std::unique_ptr<juce::Button> fileSign { stitch::makeSignButton (stitch::SignButton::load, "Choose a plug-in file") };
+    struct Watch final : juce::Timer { Panel& p; explicit Watch (Panel& x) : p (x) {} void timerCallback() override; } watch { *this };   // the looking's progress
 };
 }

@@ -10,7 +10,6 @@ namespace
 constexpr int margin = 24, headerHeight = 52, stripGap = 10, minStripWidth = 196, maxStripWidth = 420;
 // 0.18.0 (Thomas): the frequency panel 1.5 times as tall (was 210); the band footers take half the room they did.
 constexpr int displayHeight = 315;
-enum MenuIds { scanningId = 1000001, noneId, browseId, refreshId, rescanId, emptySlotId, searchId };
 juce::Array<juce::File> filesIn (const juce::File& folder, const juce::String& pattern)
 {
     auto files = folder.findChildFiles (juce::File::findFiles, false, pattern);
@@ -82,6 +81,7 @@ NamePrompt::NamePrompt()
     setInterceptsMouseClicks (true, true);
     text.onReturnKey = [this] { finish (true); };
     text.onEscapeKey = [this] { finish (false); };
+    text.onTextChange = [this] { repaint (text.getBounds()); };   // (the pen goes along)
     addAndMakeVisible (text);
     saveButton.onClick = [this] { finish (true); };
     cancelButton.onClick = [this] { finish (false); };
@@ -109,42 +109,41 @@ void NamePrompt::finish (bool save)
 }
 void NamePrompt::paint (juce::Graphics& g)
 {
-    // As Sound Stitch's questions (0.25.0): the menus' box, the title in light type, the name typed with no field round it.
-    g.fillAll (juce::Colours::black.withAlpha (0.55f));
-    const auto box = getLocalBounds().withSizeKeepingCentre (400, 150).toFloat();
-    g.setColour (stitch::menuBack()); g.fillRoundedRectangle (box, 14.0f);
-    g.setColour (triad::stitch::quiet (0.95f)); g.setFont (stitch::light (19.0f));
-    g.drawText (title, box.reduced (22.0f, 16.0f).removeFromTop (26.0f), juce::Justification::centredLeft, false);
+    // As Sound Stitch asks for a name (862): no box, a quiet question, the name in large thin letters.
+    g.fillAll (juce::Colours::black.withAlpha (0.88f));
+    g.setColour (triad::stitch::quiet (0.5f)); g.setFont (stitch::body (14.0f, true));
+    g.drawText (title, text.getBounds().translated (0, -34).withHeight (24), juce::Justification::centred, false);
+}
+// The pen (862): lit while the name is being typed, there under the mouse too; it nods when the mouse comes.
+juce::Point<float> NamePrompt::penPlace() const
+{
+    const auto r = text.getBounds().toFloat(); const float w = juce::jmin (r.getWidth() - 60.0f, juce::GlyphArrangement::getStringWidth (stitch::light (34.0f), text.getText()));
+    return { r.getCentreX() + w * 0.5f + 26.0f, r.getCentreY() };
+}
+void NamePrompt::timerCallback()
+{
+    const bool in = text.isMouseOver (true); const float was = penShown(); if (in && over <= 0.0f) overSince = juce::Time::getMillisecondCounterHiRes() * 0.001;
+    over = juce::jlimit (0.0f, 1.0f, over + (in ? 1.0f : -1.0f) / (60.0f * 0.18f)); if (over > 0.0f || ! juce::exactlyEqual (was, penShown())) repaint (text.getBounds());
+}
+void NamePrompt::paintOverChildren (juce::Graphics& g)
+{
+    const bool typing = text.hasKeyboardFocus (true); stitch::drawPen (g, penPlace(), typing ? stitch::accent() : triad::stitch::quiet (0.97f), penShown(), over > 0.0f ? juce::Time::getMillisecondCounterHiRes() * 0.001 - overSince : -1.0);
 }
 void NamePrompt::resized()
 {
-    auto box = getLocalBounds().withSizeKeepingCentre (400, 150).reduced (22, 16);
-    box.removeFromTop (38);
-    text.setBounds (box.removeFromTop (28).withTrimmedLeft (-2));
-    box.removeFromTop (18);
-    auto buttons = box.removeFromTop (30);
-    saveButton.setBounds (buttons.removeFromRight (56));
-    buttons.removeFromRight (8);
-    cancelButton.setBounds (buttons.removeFromRight (64));
+    text.setBounds (getLocalBounds().withSizeKeepingCentre (juce::jmin (720, getWidth() - 60), 54).translated (0, -14));
+    const int y = text.getBottom() + 14, middle = getWidth() / 2; cancelButton.setBounds (middle - 76, y, 70, 30); saveButton.setBounds (middle + 10, y, 60, 30);
 }
 void NamePrompt::lookAndFeelChanged()
 {
-    stitch::setSurface (*this, stitch::menuBack());
+    stitch::setSurface (*this, juce::Colours::black);
     for (auto* b : { &saveButton, &cancelButton }) { b->setLookAndFeel (&triad::stitch::words()); b->setColour (juce::TextButton::buttonOnColourId, stitch::accent()); }
     saveButton.setToggleState (true, juce::dontSendNotification);   // (the one Return presses: lit)
-    stitch::typeLook (text, stitch::accent(), juce::Justification::centredLeft);
+    stitch::typeLook (text, stitch::accent(), juce::Justification::centred, juce::Colours::black);
+    text.applyFontToAllText (stitch::light (34.0f), true); text.setColour (juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack);
 }
 
 // ---- Header buttons ---------------------------------------------------------------------------------
-void TriadEditor::TabButton::paintButton (juce::Graphics& g, bool over, bool)
-{
-    const bool on = getToggleState();
-    // Sound Stitch's look: the word alone; quiet, white under the mouse, in the accent colour when chosen.
-    g.setColour (on ? stitch::accent() : over ? triad::stitch::quiet (0.95f) : triad::stitch::quiet (0.55f));
-    g.setFont (stitch::body (15.0f, on));
-    const auto word = getName() == "LFO" ? getName() : getName().substring (0, 1) + getName().substring (1).toLowerCase();   // Bands, LFO, Matrix
-    g.drawText (word, getLocalBounds(), juce::Justification::centred, false);
-}
 void TriadEditor::PresetButton::paintButton (juce::Graphics& g, bool over, bool)
 {
     auto r = getLocalBounds().toFloat();
@@ -179,6 +178,7 @@ TriadEditor::TriadEditor (TriadProcessor& p)
         tabButtons[(size_t) i]->onClick = [this, i] { setTab ((Tab) i); };
         content.addAndMakeVisible (*tabButtons[(size_t) i]);
     }
+    content.addAndMakeVisible (mark);
     stitch::setHint (*tabButtons[0], "Split it, add effects");
     stitch::setHint (*tabButtons[1], "Draw how knobs move");
     stitch::setHint (*tabButtons[2], "Which LFO moves what");
@@ -199,7 +199,7 @@ TriadEditor::TriadEditor (TriadProcessor& p)
                      [safe] (const juce::String& name) { if (safe != nullptr) safe->savePreset (name); });
     };
     content.addAndMakeVisible (saveButton);
-    gearButton.onClick = [this] { showGearMenu(); };
+    gearButton.onClick = [this] { openSettings(); };
     content.addAndMakeVisible (gearButton);
     undoButton.onClick = [this] { undo(); };
     redoButton.onClick = [this] { redo(); };
@@ -227,10 +227,17 @@ TriadEditor::TriadEditor (TriadProcessor& p)
     status.setColour (juce::Label::textColourId, triad::stitch::quiet (0.45f));
     content.addAndMakeVisible (status);
     content.addChildComponent (prompt);
-    content.addChildComponent (themePanel);
-    ViewPanel::apply (*settings);
-    view.onChange = [this] { lfoPage.repaint(); };
-    content.addChildComponent (view);
+    SettingsPanel::apply (*settings);
+    startGrid = settings->getLfoStart();
+    settingsPanel.window.setScale = [this] (double s) { setScale (s); };
+    settingsPanel.window.changed = [this] { settingsChanged(); };
+    settingsPanel.window.keepAsStart = [this] { useCurrentSettingsAtStartup(); };
+    settingsPanel.window.lookForPlugins = [this] { catalog->refresh(); };
+    settingsPanel.window.rescanPlugins = [this] { catalog->rescanAll(); };
+    settingsPanel.window.addFolder = [this] { addPluginFolder(); };
+    settingsPanel.window.configureList = [this] { catalog->configure (settings->getFolders(), settings->getAutoCheck()); };
+    settingsPanel.window.progress = [this] { return catalog->getProgress(); };
+    content.addChildComponent (settingsPanel);
     content.addChildComponent (pluginSearch);
     content.addChildComponent (*presetMenu);
     hints = stitch::makeHints (content);   // (the last: over everything)
@@ -261,6 +268,11 @@ void TriadEditor::themeChanged()
     // A new theme (chosen here, in another Triad, Triad Time or Triad Split): re-colour and redraw everything.
     if (triad::stitch::enabled()) triad::stitch::applyPalette();   // (Sound Stitch's look: its colours)
     look.applyTheme();
+    if (drawnBands != triad::ui::bandPalette() && builtCount > 0 && ! juce::Component::isMouseButtonDownAnywhere())   // (other colours for the bands: what holds one is made again, once the slider is let go)
+    {
+        drawnBands = triad::ui::bandPalette();
+        rebuildStrips(); matrixPage.rebuild(); lfoPage.select (lfoPage.getBand(), lfoPage.getLfo());
+    }
     sendLookAndFeelChange();
     repaint();
 }
@@ -271,23 +283,13 @@ void TriadEditor::resized()
 }
 void TriadEditor::paintContent (juce::Graphics& g)
 {
-    // Sound Stitch's look: the page, the name in light type and the version small beside it. Nothing else.
-    g.fillAll (stitch::page());
-    {
-        const auto name = juce::String ("Triad");
-        g.setColour (triad::stitch::quiet (0.95f));
-        g.setFont (stitch::light (24.0f));
-        g.drawText (name, margin, 12, 90, 30, juce::Justification::centredLeft, false);
-        const float w = juce::GlyphArrangement::getStringWidth (stitch::light (24.0f), name);
-        g.setColour (triad::stitch::quiet (0.40f));
-        g.setFont (stitch::body (10.0f));
-        g.drawText (juce::String (TRIAD_PRODUCT_NAME).fromLastOccurrenceOf (" ", false, false).toLowerCase(), juce::roundToInt ((float) margin + w + 7.0f), 20, 40, 18, juce::Justification::centredLeft, false);
-    }
+    g.fillAll (stitch::page());   // (the mark, the name and the version are the HeaderMark's)
 }
 void TriadEditor::layoutContent()
 {
-    int x = 150;
-    for (auto* t : tabButtons) { t->setBounds (x, 12, 70, 30); x += 74; }
+    mark.setBounds (margin - 15, 2, mark.width(), 50);
+    int x = juce::jmax (172, mark.getRight() + 2);
+    for (auto* t : tabButtons) { t->setBounds (x, 11, t->width(), 32); x += t->width() + 10; }
     presetBar->setBounds (logicalWidth / 2 + 54, 3, 288, 50);   // as wide as in Sound Stitch
     presetButton.setBounds (presetBar->getBounds());
     gearButton.setBounds (logicalWidth - margin - 26, 14, 26, 26);
@@ -304,8 +306,7 @@ void TriadEditor::layoutContent()
     viewport.setBounds (0, frequencyDisplay.getBottom() + 8, page.getWidth(), page.getHeight() - frequencyDisplay.getBottom() - 8);
     status.setBounds (margin, logicalHeight - 28, logicalWidth - 2 * margin, 24);
     prompt.setBounds (0, 0, logicalWidth, logicalHeight);
-    themePanel.setBounds (0, 0, logicalWidth, logicalHeight);
-    view.setBounds (0, 0, logicalWidth, logicalHeight);
+    settingsPanel.setBounds (0, 0, logicalWidth, logicalHeight);
     pluginSearch.setBounds (0, 0, logicalWidth, logicalHeight);
     presetMenu->setBounds (0, headerHeight, logicalWidth, logicalHeight - headerHeight);
     hints->setBounds (0, 0, logicalWidth, logicalHeight);
@@ -467,6 +468,11 @@ void TriadEditor::animate (double frameTime)
     if (! pacer->due (lastFrame, frameTime)) return;
     const FramePacer::Timed timed (*pacer);
     const auto meters = processor.takeMeters();
+    {
+        // The mark's three mounds: the lows, the middle and the highs (three bands: each its own).
+        std::array<float, 3> peaks {}; const int n = juce::jmax (1, processor.getBandCount()); for (int b = 0; b < n; ++b) { auto& p = peaks[(size_t) juce::jlimit (0, 2, n == 1 ? 1 : juce::roundToInt (2.0f * (float) b / (float) (n - 1)))]; p = juce::jmax (p, meters.bands[(size_t) b]); }
+        mark.hear (peaks);
+    }
     pacer->setAudioLoad (meters.cpu);
     frequencyDisplay.setMeters (meters.input, meters.output, meters.cpu, dt);
     if (tab == Tab::bands)
@@ -608,181 +614,35 @@ void TriadEditor::openPluginSearch (int band, int slot, const juce::String& type
 {
     if (! TriadProcessor::isExtraChain (band)) band = juce::jlimit (0, juce::jmax (0, processor.getBandCount() - 1), band);
     const bool newSlot = slot >= processor.getSlotCount (band);
-    const auto target = (TriadProcessor::isExtraChain (band) ? TriadProcessor::chainName (band) : "Band " + juce::String (band + 1)) + "  /  "
-                        + (newSlot ? juce::String ("new slot") : "slot " + juce::String (slot + 1));
+    const auto name = TriadProcessor::isExtraChain (band) ? TriadProcessor::chainName (band) : "Band " + juce::String (band + 1);
     auto list = effectList();
     juce::Component::SafePointer<TriadEditor> safe (this);
-    pluginSearch.open (list, target, typed,
+    // What each does: a VST3 says it itself; an Audio Unit is what its VST3 is.
+    auto kinds = std::make_shared<std::map<juce::String, juce::String>>(); for (const auto& e : *list) if (e.format == "VST3") kinds->emplace (e.name.toLowerCase(), e.description.category);
+    pluginSearch.window.typeOf = [safe, kinds] (const EffectEntry& e)
+    {
+        if (safe != nullptr) if (const auto set = safe->settings->getFavouriteType (TriadSettings::favouriteKey (e.format, e.name)); triad::effectTypes().contains (set)) return set;
+        const auto same = e.format == "AU" ? kinds->find (e.name.toLowerCase()) : kinds->end(); return triad::effectType (same != kinds->end() ? same->second : e.description.category, e.name);
+    };
+    pluginSearch.window.lookForNew = [safe] { if (safe != nullptr) safe->catalog->refresh(); };
+    pluginSearch.window.rescan = [safe] { if (safe != nullptr) safe->catalog->rescanAll(); };
+    pluginSearch.window.browse = [safe, band, slot] { if (safe != nullptr) safe->browse (band, slot); };
+    pluginSearch.window.addEmptySlot = nullptr;
+    if (newSlot) pluginSearch.window.addEmptySlot = [safe, band] { if (safe != nullptr) { safe->processor.addSlot (band); safe->timerCallback(); } };
+    pluginSearch.window.entriesNow = [safe] { return safe != nullptr ? safe->effectList() : std::make_shared<std::vector<EffectEntry>>(); };
+    pluginSearch.window.progress = [safe] { return safe != nullptr && safe->catalog->isScanning() ? safe->catalog->getProgress() : juce::String(); };
+    pluginSearch.tint = TriadProcessor::isExtraChain (band) ? triad::stitch::accent() : triad::ui::bandColour (band);
+    pluginSearch.open (list, newSlot ? name : name + ", slot " + juce::String (slot + 1), typed,
                        [safe] (const EffectEntry& e) { return safe != nullptr && safe->isFavourite (e.format, e.name); },
-                       [safe, list, band, slot] (int index)
+                       [safe, band, slot] (int index)
                        {
-                           if (safe == nullptr || index < 0 || index >= (int) list->size()) return;
-                           safe->loadEntry (band, slot, (*list)[(size_t) index]);
+                           if (safe == nullptr) return;
+                           if (const auto* e = safe->pluginSearch.getEntry (index)) { const auto entry = *e; safe->loadEntry (band, slot, entry); }
                        },
                        [safe] (const EffectEntry& e, bool on) { if (safe != nullptr) safe->setFavourite (e.format, e.name, on); });
 }
-void TriadEditor::chooseEffect (int band, int slot, juce::Component& target)
-{
-    int builtIns = 0;
-    auto list = effectList (&builtIns);
-    const bool newSlot = slot >= processor.getSlotCount (band);
-    const bool alphabetical = settings->getSort() == TriadSettings::Sort::alphabetical;
-    const auto tagFor = [] (const EffectEntry& e) { return triad::ui::menuTag (e.format == "AU" ? juce::String ("AU") : e.format == "VST3" ? e.format : juce::String ("TRIAD")); };
-    juce::PopupMenu menu;
-    menu.addSectionHeader ((TriadProcessor::isExtraChain (band) ? TriadProcessor::chainName (band) : "Band " + juce::String (band + 1)) + "  /  "
-                           + (newSlot ? juce::String ("New slot") : "Slot " + juce::String (slot + 1)));
-    // The search first (the magnifying glass; or just start typing while the menu is open).
-    {
-        juce::Component::SafePointer<TriadEditor> safe (this);
-        menu.addCustomItem (searchId, std::make_unique<triad::search::MenuItem> ([safe, band, slot] (const juce::String& typed)
-        {
-            if (safe != nullptr) safe->openPluginSearch (band, slot, typed);
-        }), nullptr, "Search plug-ins");
-    }
-    // Favourites first: one click away (0.16.0: all of them A-Z, and by type, each opening to the side).
-    const auto favourites = settings->getFavourites();
-    std::vector<int> favouriteItems;
-    for (int i = 0; i < (int) list->size(); ++i)
-        if (const auto& e = (*list)[(size_t) i]; e.verified && favourites.contains (TriadSettings::favouriteKey (e.format, e.name)))
-            favouriteItems.push_back (i);
-    std::sort (favouriteItems.begin(), favouriteItems.end(),
-               [&list] (int a, int b) { return (*list)[(size_t) a].name.compareIgnoreCase ((*list)[(size_t) b].name) < 0; });
-    const auto heart = u8 ("\xe2\x99\xa5 ");
-    if (! favouriteItems.empty())
-    {
-        menu.addSectionHeader (u8 ("\xe2\x99\xa5 FAVORITES"));
-        if (settings->getFavouritesByType())
-        {
-            juce::PopupMenu all;
-            for (int i : favouriteItems) triad::ui::addItemWithRight (all, i + 1, heart + (*list)[(size_t) i].name, tagFor ((*list)[(size_t) i]));
-            triad::ui::addSubMenu (menu, heart + "FAVORITES", std::move (all), juce::String ((int) favouriteItems.size()));
-            for (const auto& type : triad::effectTypes())
-            {
-                juce::PopupMenu ofType;
-                int count = 0;
-                ofType.addSectionHeader (type);
-                for (int i : favouriteItems)
-                    if (favouriteTypeOf ((*list)[(size_t) i], *list) == type)
-                    {
-                        triad::ui::addItemWithRight (ofType, i + 1, heart + (*list)[(size_t) i].name, tagFor ((*list)[(size_t) i]));
-                        ++count;
-                    }
-                if (count > 0) triad::ui::addSubMenu (menu, type, std::move (ofType), juce::String (count));
-            }
-        }
-        else
-            for (int i : favouriteItems) triad::ui::addItemWithRight (menu, i + 1, heart + (*list)[(size_t) i].name, tagFor ((*list)[(size_t) i]));
-        menu.addSeparator();
-    }
-    menu.addSectionHeader ("BUILT IN");
-    // Triad Time, and the effects (0.24.0) in one list to the side, by what they do.
-    triad::ui::addItemWithRight (menu, 1, (*list)[0].name, tagFor ((*list)[0]));
-    {
-        juce::PopupMenu effects;
-        for (const auto& [heading, names] : StitchFx::groups())
-        {
-            if (heading == "MODULATION") effects.addColumnBreak();
-            effects.addSectionHeader (heading);
-            for (int i = 1; i < builtIns; ++i)
-                if (names.contains ((*list)[(size_t) i].name)) effects.addItem (i + 1, (*list)[(size_t) i].name);
-        }
-        triad::ui::addSubMenu (menu, "Effects", std::move (effects), juce::String (builtIns - 1));
-    }
-    menu.addSeparator();
-    menu.addSectionHeader ("ALL PLUG-INS");
-    for (const juce::String format : { "VST3", "AU" })
-    {
-        juce::PopupMenu formatMenu;
-        std::vector<int> items;
-        for (int i = 0; i < (int) list->size(); ++i)
-            if (const auto& e = (*list)[(size_t) i]; e.format == format && e.verified) items.push_back (i);
-        if (items.empty()) continue;
-        if (alphabetical)
-        {
-            // A to Z by plug-in name; long lists are split by first letter.
-            formatMenu.addSectionHeader (format == "AU" ? juce::String ("AUDIO UNITS  A-Z") : juce::String ("VST3  A-Z"));
-            std::sort (items.begin(), items.end(), [&list] (int a, int b) { return (*list)[(size_t) a].name.compareIgnoreCase ((*list)[(size_t) b].name) < 0; });
-            const bool byLetter = items.size() > 40;
-            juce::PopupMenu letterMenu;
-            juce::String letter;
-            int inLetter = 0;
-            auto flush = [&]
-            {
-                if (letterMenu.getNumItems() > 0) triad::ui::addSubMenu (formatMenu, letter, std::move (letterMenu), juce::String (inLetter));
-                letterMenu = juce::PopupMenu();
-                inLetter = 0;
-            };
-            for (int i : items)
-            {
-                const auto& e = (*list)[(size_t) i];
-                if (! byLetter) { triad::ui::addItemWithRight (formatMenu, i + 1, e.name, e.manufacturer); continue; }
-                auto first = e.name.substring (0, 1).toUpperCase();
-                if (! juce::CharacterFunctions::isLetter (first[0])) first = "#";
-                if (first != letter) { flush(); letter = first; }
-                triad::ui::addItemWithRight (letterMenu, i + 1, e.name, e.manufacturer);
-                ++inLetter;
-            }
-            if (byLetter) flush();
-        }
-        else
-        {
-            formatMenu.addSectionHeader (format == "AU" ? juce::String ("AUDIO UNITS  BY COMPANY") : juce::String ("VST3  BY COMPANY"));
-            juce::PopupMenu makerMenu;
-            juce::String maker;
-            bool any = false;
-            int inMaker = 0;
-            auto flush = [&]
-            {
-                if (makerMenu.containsAnyActiveItems())
-                    triad::ui::addSubMenu (formatMenu, maker.isNotEmpty() ? maker : "Other", std::move (makerMenu), juce::String (inMaker));
-                makerMenu = juce::PopupMenu();
-                inMaker = 0;
-            };
-            for (int i : items)
-            {
-                const auto& e = (*list)[(size_t) i];
-                if (! any || e.manufacturer != maker) { flush(); maker = e.manufacturer; makerMenu.addSectionHeader (maker.isNotEmpty() ? maker.toUpperCase() : "OTHER"); }
-                makerMenu.addItem (i + 1, e.name);
-                ++inMaker;
-                any = true;
-            }
-            flush();
-        }
-        triad::ui::addSubMenu (menu, format == "AU" ? "Audio Units" : "VST3", std::move (formatMenu), juce::String ((int) items.size()));
-    }
-    {
-        // Plug-ins Triad could not check (no time, or they crashed its scanner) are kept apart.
-        juce::PopupMenu unchecked;
-        int count = 0;
-        for (int i = 0; i < (int) list->size(); ++i)
-            if (const auto& e = (*list)[(size_t) i]; ! e.verified)
-            {
-                unchecked.addItem (i + 1, e.name + (e.crashed ? juce::String (" (crashed when checked)") : juce::String()), ! e.crashed);
-                ++count;
-            }
-        if (count > 0) triad::ui::addSubMenu (menu, "Not checked", std::move (unchecked), juce::String (count));
-    }
-    if (catalog->isScanning()) menu.addItem (scanningId, catalog->getProgress(), false);
-    else if (list->empty()) menu.addItem (noneId, "No effects found", false);
-    menu.addSeparator();
-    if (newSlot) menu.addItem (emptySlotId, "Add an empty slot");
-    menu.addItem (browseId, "Browse for a plug-in file...");
-    menu.addItem (refreshId, "Refresh plug-in list");
-    menu.addItem (rescanId, "Rescan all plug-ins");
-    juce::Component::SafePointer<TriadEditor> safe (this);
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&target), [safe, list, band, slot] (int choice)
-    {
-        if (safe == nullptr || choice == 0) return;
-        auto& self = *safe;
-        if (choice == searchId) { self.openPluginSearch (band, slot); return; }
-        if (choice == browseId) { self.browse (band, slot); return; }
-        if (choice == emptySlotId) { self.processor.addSlot (band); self.timerCallback(); return; }
-        if (choice == refreshId) { self.catalog->refresh(); return; }
-        if (choice == rescanId) { self.catalog->rescanAll(); return; }
-        if (choice < 1 || choice > (int) list->size()) return;
-        self.loadEntry (band, slot, (*list)[(size_t) choice - 1]);
-    });
-}
+// The + (and "Replace"): the search opens at once (0.26.0).
+void TriadEditor::chooseEffect (int band, int slot, juce::Component&) { openPluginSearch (band, slot); }
 void TriadEditor::browse (int band, int slot)
 {
     chooser = std::make_unique<juce::FileChooser> ("Select a VST3 or AU effect", juce::File(), "*.vst3;*.component");
@@ -1029,180 +889,14 @@ void TriadEditor::addPluginFolder()
         safe->catalog->configure (folders, safe->settings->getAutoCheck());
     });
 }
-void TriadEditor::showGearMenu()
+void TriadEditor::openSettings (SettingsPanel::Page page)
 {
-    enum { sortCompany = 1, sortAZ, autoCheck, refreshList, rescanAll, addFolder, presetsFolder, chainsFolder,
-           startupUseCurrent, startupInit, startupCurrentSettings, favouritesByType, windowSize, scaleBase = 100, removeFolderBase = 200,
-           startupBase = 1000, pitchLabelsBase = 900000, themeBase = 800000, backdropSongBase = 700000, backdropAudioBase = 700010,
-           timeBackdropBase = 700020, ghostMovementId = 700030, viewId = 700040 };   // (700100 to 700399: startMenu)
-    const auto folders = settings->getFolders();
-    // 0.16.0: grouped as in Thomas's picture, each group's details opening to the side.
-    juce::PopupMenu menu;
-    menu.addSectionHeader ("EFFECT LIST");
-    {
-        juce::PopupMenu list, removeMenu;
-        list.addSectionHeader ("EFFECT LIST");
-        list.addItem (sortCompany, "Sort by company", true, settings->getSort() == TriadSettings::Sort::company);
-        list.addItem (sortAZ, "Sort A-Z by name", true, settings->getSort() == TriadSettings::Sort::alphabetical);
-        list.addItem (autoCheck, "Look for new plug-ins each time Triad opens", true, settings->getAutoCheck());
-        list.addSeparator();
-        list.addItem (refreshList, "Rescan for new plug-ins");
-        list.addItem (rescanAll, "Rescan everything");
-        list.addSeparator();
-        list.addItem (addFolder, "Add a plug-in folder...");
-        for (int i = 0; i < folders.size(); ++i) removeMenu.addItem (removeFolderBase + i, folders[i]);
-        triad::ui::addSubMenu (list, "Remove a plug-in folder", std::move (removeMenu), {}, ! folders.isEmpty());
-        list.addSeparator();
-        list.addItem (-1, catalog->getProgress(), false);
-        triad::ui::addSubMenu (menu, "Sorting, folders and rescans", std::move (list));
-    }
-    menu.addSeparator();
-    menu.addSectionHeader ("FAVORITES");
-    menu.addItem (favouritesByType, "Favorites by type (DELAY, DISTORTION ...)", true, settings->getFavouritesByType());
-    menu.addSeparator();
-    menu.addSectionHeader ("WINDOW SIZE");
-    const juce::StringArray sizes { "75%", "90%", "100%", "125%", "150%" };
-    const int percents[] { 75, 90, 100, 125, 150 };
-    auto pickedSize = std::make_shared<int> (-1);
-    {
-        int now = -1;
-        for (int i = 0; i < 5; ++i) if (juce::roundToInt (scale * 100.0) == percents[i]) now = i;
-        menu.addCustomItem (windowSize, std::make_unique<triad::ui::MenuChips> (sizes, now, pickedSize), nullptr, "Window size");
-    }
-    if (! triad::stitch::enabled())   // (Sound Stitch's look has its own colours: no themes)
-    {
-        menu.addSeparator();
-        menu.addSectionHeader ("COLOURS");
-        juce::PopupMenu themes;
-        triad::ui::addThemeItems (themes, themeBase, false);
-        triad::ui::addSubMenu (menu, "Theme", std::move (themes), triad::ui::themeDisplayName (triad::ui::currentTheme()));
-        menu.addItem (themeBase + 201, "Edit the colours...");
-    }
-    menu.addSeparator();
-    const auto backdropName = [] (TriadSettings::Backdrop b)
-    {
-        return b == TriadSettings::Backdrop::waveform ? juce::String ("Waveform") : b == TriadSettings::Backdrop::spectrum ? juce::String ("Spectrum") : juce::String ("Nothing");
-    };
-    menu.addSectionHeader ("BANDS TAB");
-    triad::ui::addItemWithRight (menu, ghostMovementId, triad::ui::menuLfo ("Ghost movement"), "LFOs on the band edges", true, settings->getGhostMovement());
-    menu.addSeparator();
-    menu.addSectionHeader ("LFO TAB: BEHIND THE GRID");
-    {
-        // What is drawn behind each LFO's grid: the sound coming into its band (0.15.0).
-        const auto addChoices = [&] (juce::PopupMenu& m, const juce::String& title, int base, TriadSettings::Backdrop now)
-        {
-            m.addSectionHeader (title);
-            m.addItem (base + 0, "Nothing", true, now == TriadSettings::Backdrop::off);
-            m.addItem (base + 1, "The waveform (the sound across the LFO's cycle)", true, now == TriadSettings::Backdrop::waveform);
-            m.addItem (base + 2, "The spectrum (as on the BANDS tab, the band's range lit)", true, now == TriadSettings::Backdrop::spectrum);
-        };
-        juce::PopupMenu song, audio;
-        addChoices (song, "BANDS ON TRIGGER: SONG", backdropSongBase, settings->getLfoBackdrop (false));
-        addChoices (audio, "BANDS ON TRIGGER: AUDIO", backdropAudioBase, settings->getLfoBackdrop (true));
-        triad::ui::addSubMenu (menu, "Bands on TRIGGER: SONG", std::move (song), backdropName (settings->getLfoBackdrop (false)));
-        triad::ui::addSubMenu (menu, "Bands on TRIGGER: AUDIO", std::move (audio), backdropName (settings->getLfoBackdrop (true)));
-    }
-    menu.addItem (viewId, "Grid and sound: how clear...");
-    startMenu.add (menu, settings->getLfoStart());
-    menu.addSeparator();
-    menu.addSectionHeader ("TRIAD TIME");
-    {
-        const auto now = settings->getTimeBackdrop();
-        juce::PopupMenu sound;
-        sound.addSectionHeader ("BEHIND THE GRID");
-        sound.addItem (timeBackdropBase + 0, "Nothing", true, now == TriadSettings::Backdrop::off);
-        sound.addItem (timeBackdropBase + 1, "The waveform (the sound coming in, across the pattern)", true, now == TriadSettings::Backdrop::waveform);
-        sound.addItem (timeBackdropBase + 2, "The spectrum (as Triad's)", true, now == TriadSettings::Backdrop::spectrum);
-        triad::ui::addSubMenu (menu, "Behind the grid", std::move (sound), backdropName (now));
-    }
-    {
-        juce::PopupMenu labels;
-        const auto mode = settings->getPitchLabels();
-        labels.addSectionHeader ("PITCH LABELS (FWD / REV, SEMITONES)");
-        labels.addItem (pitchLabelsBase + 0, "Off", true, mode == TriadSettings::PitchLabels::off);
-        labels.addItem (pitchLabelsBase + 1, "While dragging a point", true, mode == TriadSettings::PitchLabels::dragging);
-        labels.addItem (pitchLabelsBase + 2, "Always, on every line", true, mode == TriadSettings::PitchLabels::always);
-        triad::ui::addSubMenu (menu, "Pitch labels on the TIME lines", std::move (labels),
-                               mode == TriadSettings::PitchLabels::off ? "Off" : mode == TriadSettings::PitchLabels::always ? "Always" : "Dragging");
-    }
-    menu.addSeparator();
-    menu.addSectionHeader ("PRESETS");
-    const auto presetFiles = filesIn (TriadSettings::presetFolder(), "*.triadpreset");
-    const auto startup = settings->getStartupPreset();
-    {
-        juce::PopupMenu startupMenu;
-        startupMenu.addSectionHeader ("STARTUP PRESET");
-        startupMenu.addItem (startupInit, "Init (an empty Triad)", true, startup.isEmpty());
-        if (TriadSettings::startupSettingsFile().existsAsFile())
-            startupMenu.addItem (startupCurrentSettings, "My startup settings (saved with \"Use the current settings\")", true,
-                                 startup == TriadSettings::currentSettings);
-        if (! presetFiles.isEmpty()) startupMenu.addSectionHeader ("SAVED PRESETS");
-        for (int i = 0; i < presetFiles.size(); ++i)
-            startupMenu.addItem (startupBase + i, presetFiles[i].getFileNameWithoutExtension(), true, presetFiles[i].getFileNameWithoutExtension() == startup);
-        const auto label = startup.isEmpty() ? juce::String ("Init") : startup == TriadSettings::currentSettings ? juce::String ("Mine") : startup;
-        triad::ui::addSubMenu (menu, "Startup preset", std::move (startupMenu), label);
-    }
-    menu.addItem (startupUseCurrent, "Use the current settings as the startup preset");
-    menu.addItem (presetsFolder, "Show presets folder");
-    menu.addItem (chainsFolder, "Show chain presets folder");
-    juce::Component::SafePointer<TriadEditor> safe (this);
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&gearButton), [safe, folders, presetFiles, pickedSize] (int choice)
-    {
-        if (safe == nullptr || choice == 0) return;
-        auto& self = *safe;
-        auto& s = *self.settings;
-        if (choice == windowSize)
-        {
-            const int percent[] { 75, 90, 100, 125, 150 };
-            if (*pickedSize >= 0 && *pickedSize < 5) { s.setScale (percent[*pickedSize] / 100.0); self.setScale (s.getScale()); }
-            return;
-        }
-        if (choice == favouritesByType) { s.setFavouritesByType (! s.getFavouritesByType()); return; }
-        if (choice == ghostMovementId)
-        {
-            s.setGhostMovement (! s.getGhostMovement());
-            CrossoverDisplay::ghostMovement = s.getGhostMovement();
-            self.frequencyDisplay.repaint();
-            return;
-        }
-        if (choice == startupInit || choice == startupCurrentSettings || (choice >= startupBase && choice - startupBase < presetFiles.size()))
-        {
-            self.setStartupPreset (choice == startupInit ? juce::String() : choice == startupCurrentSettings ? juce::String (TriadSettings::currentSettings)
-                                                                         : presetFiles[choice - startupBase].getFileNameWithoutExtension());
-            return;
-        }
-        if (choice == startupUseCurrent) { self.useCurrentSettingsAtStartup(); return; }
-        if (triad::ui::handleThemeChoice (choice, themeBase, [&self] { self.openThemePanel(); })) return;
-        if (choice >= pitchLabelsBase && choice <= pitchLabelsBase + 2) { s.setPitchLabels ((TriadSettings::PitchLabels) (choice - pitchLabelsBase)); return; }
-        if (choice == viewId) { self.view.open(); return; }
-        if (auto start = s.getLfoStart(); self.startMenu.chosen (choice, start, self.processor.getLfoInfo (self.lfoPage.getBand(), self.lfoPage.getLfo()).length, self.lfoPage.getEditor()))
-        {
-            s.setLfoStart (start);
-            auto& grid = self.lfoPage.getEditor(); grid.gridDivision = start.grid; grid.triplet = start.triplet; grid.repaint();   // (seen at once)
-            return;
-        }
-        if (choice >= backdropSongBase && choice <= backdropSongBase + 2) { s.setLfoBackdrop (false, (TriadSettings::Backdrop) (choice - backdropSongBase)); return; }
-        if (choice >= backdropAudioBase && choice <= backdropAudioBase + 2) { s.setLfoBackdrop (true, (TriadSettings::Backdrop) (choice - backdropAudioBase)); return; }
-        if (choice >= timeBackdropBase && choice <= timeBackdropBase + 2) { s.setTimeBackdrop ((TriadSettings::Backdrop) (choice - timeBackdropBase)); return; }
-        if (choice == sortCompany) s.setSort (TriadSettings::Sort::company);
-        else if (choice == sortAZ) s.setSort (TriadSettings::Sort::alphabetical);
-        else if (choice == autoCheck)
-        {
-            s.setAutoCheck (! s.getAutoCheck());
-            if (s.getAutoCheck()) self.catalog->configure (s.getFolders(), true);
-        }
-        else if (choice == refreshList) self.catalog->refresh();
-        else if (choice == rescanAll) self.catalog->rescanAll();
-        else if (choice == addFolder) self.addPluginFolder();
-        else if (choice == presetsFolder) { TriadSettings::presetFolder().createDirectory(); TriadSettings::presetFolder().revealToUser(); }
-        else if (choice == chainsFolder) { TriadSettings::chainFolder().createDirectory(); TriadSettings::chainFolder().revealToUser(); }
-        else if (choice > scaleBase && choice < removeFolderBase) { s.setScale ((choice - scaleBase) / 100.0); self.setScale (s.getScale()); }
-        else if (choice >= removeFolderBase && choice - removeFolderBase < folders.size())
-        {
-            auto next = folders;
-            next.remove (choice - removeFolderBase);
-            s.setFolders (next);
-            self.catalog->configure (next, s.getAutoCheck());
-        }
-    });
+    settingsPanel.open (page);
+}
+void TriadEditor::settingsChanged()
+{
+    // Whatever was chosen shows at once: the grid new LFOs get, the pictures.
+    const auto start = settings->getLfoStart(); auto& grid = lfoPage.getEditor();
+    if (start.grid != startGrid.grid || start.triplet != startGrid.triplet) { grid.gridDivision = start.grid; grid.triplet = start.triplet; lfoPage.refresh(); }
+    startGrid = start; repaint();
 }

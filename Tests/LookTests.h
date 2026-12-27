@@ -70,11 +70,11 @@ inline void icons()
         }
         check (dots == n, "The number it says is the one in front (" + juce::String (n) + ": " + juce::String (dots) + " dots)");
     }
-    // ---- The check, the X and the two lenses: still at rest, moving, and at rest again where they may stop ----
+    // ---- The check, the X, Time and Volume's rings: still at rest, moving, and at rest again where they may stop ----
     struct Icon { const char* name; std::function<void (juce::Graphics&, double)> draw; double stops; };
     const Icon list[] { { "The check", [] (juce::Graphics& g, double t) { drawCheck (g, { 12, 40, 40, 40 }, t, juce::Colours::limegreen, 0.0f); }, 2.2 },
                         { "The X", [] (juce::Graphics& g, double t) { drawCross (g, { 12, 40, 40, 40 }, t, juce::Colours::red, 0.0f); }, 2.2 },
-                        { "The two lenses", [] (juce::Graphics& g, double t) { drawLenses (g, { 4, 42, 56, 36 }, t, juce::Colour (0xff8b63e8), juce::Colour (0xffe9794f), 0.0f); }, lensPeriod },
+                        { "Time and Volume's rings", [] (juce::Graphics& g, double t) { drawTimeAndVolume (g, { 2, 42, 60, 36 }, t, juce::Colour (0xff8b63e8), juce::Colour (0xffe9794f), 0.0f); }, ringsPeriod },
                         { "Trigger and routing", [] (juce::Graphics& g, double t) { drawRouting (g, { 8, 40, 48, 32 }, { t, -1.0, 0.0f, 0.0f }, juce::Colours::white, juce::Colours::violet); }, routingPeriod },
                         { "Trigger and routing, open", [] (juce::Graphics& g, double t) { drawRouting (g, { 8, 40, 48, 32 }, { t, -1.0, 1.0f, 0.0f }, juce::Colours::white, juce::Colours::violet); }, routingPeriod } };
     {
@@ -115,6 +115,7 @@ inline void feed()
 {
     // The line of sound (one copy for every picture): a peak stands where its note is, taller than before, never cut off.
     using triad::ui::SoundFeed; constexpr int size = 8192;
+    const bool wasShort = triad::ui::shortSound().exchange (false);   // (tall first; short, which Triad opens with, below)
     std::vector<std::complex<float>> bins ((size_t) size); double sum = 0;
     const auto take = [&] (SoundFeed& f, double hz, double gain)
     {
@@ -126,12 +127,15 @@ inline void feed()
         SoundFeed f; take (f, hz, 0.25); const auto& l = f.line(); const auto top = std::max_element (l.begin(), l.end());
         const double at = f.hzAt ((double) (top - l.begin())); check (std::abs (std::log2 (at / hz)) < 0.12, "The peak stands at its note: " + juce::String (hz) + " Hz (" + juce::String (at, 1) + ")");
         check (*top > 0.45f && *top < 1.0f, "...tall, and not cut off (" + juce::String (*top, 2) + ")");
+        triad::ui::shortSound() = true; SoundFeed low; take (low, hz, 0.25); const auto& m = low.line(); const auto peak = std::max_element (m.begin(), m.end()); const double there = low.hzAt ((double) (peak - m.begin())); triad::ui::shortSound() = false;
+        check (std::abs (std::log2 (there / hz)) < 0.2 && *peak > 0.15f && *peak < *top, "Short: at its note too, and lower than tall: " + juce::String (hz) + " Hz (" + juce::String (there, 1) + ", " + juce::String (*peak, 2) + ")");
         // it stands alone: two octaves away there is nothing
         for (int i = 0; i < SoundFeed::points; ++i) if (std::abs (std::log2 (f.hzAt (i) / hz)) > 2.0) check (l[(size_t) i] < 0.12f, "...and nothing two octaves away");
         SoundFeed loud; take (loud, hz, 1.0); check (*std::max_element (loud.line().begin(), loud.line().end()) > *top && *std::max_element (loud.line().begin(), loud.line().end()) <= 1.0f, "Louder is taller, up to the top");
     }
     float last = -1.0f; for (float v = 0.0f; v <= 1.0f; v += 0.01f) { const float h = triad::ui::peakHeight (v); check (h >= last && h <= 1.0f && (v < 0.15f || v > 0.95f || h > v), "Every loudness is as tall as it was or taller, in order"); last = h; }
     SoundFeed quiet; take (quiet, 500.0, 0.3); quiet.silence(); for (int k = 0; k < 40; ++k) quiet.move (0.05); check (*std::max_element (quiet.line().begin(), quiet.line().end()) < 0.01f, "Silence sinks to the floor");
+    triad::ui::shortSound() = wasShort;
 }
 
 inline bool inside (juce::Component& window, juce::Component& c) { return window.getLocalArea (&c, c.getLocalBounds()).getWidth() > 8 && window.getLocalBounds().contains (window.getLocalArea (&c, c.getLocalBounds())); }
@@ -145,9 +149,10 @@ inline void time()
     for (auto* d : drawers) line.push_back (&d->getButton());
     check (line.size() >= 23, "The folder, the search, the pages and the tools are on the line (" + juce::String ((int) line.size()) + ")");
     const auto where = [&] (juce::Component* c) { return w->getLocalArea (c, c->getLocalBounds()); };
+    const auto level = [&] (juce::Component* c) { const auto r = where (c); return c->getProperties().contains ("triadSign") ? r.getY() + 8 : r.getCentreY(); };   // (a sign has its word under it: its picture is level with the others)
     for (size_t i = 0; i < line.size(); ++i)
     {
-        check (inside (*w, *line[i]) && std::abs (where (line[i]).getCentreY() - where (line[0]).getCentreY()) <= 1, "On one line, in the window: " + line[i]->getName());
+        check (inside (*w, *line[i]) && std::abs (level (line[i]) - level (line[0])) <= 1, "On one line, in the window: " + line[i]->getName());
         for (size_t k = 0; k < i; ++k) check (! where (line[i]).intersects (where (line[k])), "...and beside each other: " + line[i]->getName() + " / " + line[k]->getName());
     }
     const auto tiles = panel.getBrowser().getLocalBounds(); for (int i = 0; i < panel.getNumPaletteButtons(); ++i) check (tiles.contains (panel.getPaletteButton (i)->getBounds()) && panel.getPaletteButton (i)->getHeight() >= 53, "The presets are a tenth taller and whole");

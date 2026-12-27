@@ -1222,8 +1222,7 @@ void CrossoverDisplay::paintStaticLayer (juce::Graphics& g)
         for (float x : { x1, x2 }) g.drawDashedLine (juce::Line<float> (x, top, x, plot.getBottom()), dash, 2, 1.0f);
         const float y = slopeY (host.getCrossoverSlope (j));
         const auto tag = juce::Rectangle<float> (xs[(size_t) j + 1] - 38.0f, y - 7.5f, 24.0f, 15.0f);
-        g.setColour (currentPalette.grid.withAlpha (0.92f)); g.fillRoundedRectangle (tag, 4.5f);
-        g.setColour (colour.withAlpha (0.6f)); g.drawRoundedRectangle (tag.reduced (0.5f), 4.5f, 1.0f);
+        if (! triad::stitch::enabled()) { g.setColour (currentPalette.grid.withAlpha (0.92f)); g.fillRoundedRectangle (tag, 4.5f); g.setColour (colour.withAlpha (0.6f)); g.drawRoundedRectangle (tag.reduced (0.5f), 4.5f, 1.0f); }   // (no box round a sign)
         IconButton::drawIcon (g, IconButton::Icon::lfo, tag.reduced (5.0f, 4.0f), colour);
     }
     // The lane under the spectrum (design, Thomas): each moved divider's range as a line with end caps, in the colour of
@@ -1352,9 +1351,11 @@ void CrossoverDisplay::paint (juce::Graphics& g)
                 inked.push_back (share > 0.374f ? 1 : 0);   // (0.06 of the sound)
             }
             if (! line.empty() && line.back().x < plot.getRight()) { line.push_back ({ plot.getRight(), line.back().y }); inked.push_back (inked.back()); }   // (20 kHz to the end of the picture: level)
-            drawSoundLine (g, this, line, inked, bottom, juce::ColourGradient (colour.withMultipliedAlpha (heard ? 0.62f : 0.3f), 0.0f, bottom - height,
-                                                                              colour.withMultipliedAlpha (heard ? 0.16f : 0.06f), 0.0f, bottom, false),
-                           colour.withMultipliedAlpha (heard ? 0.95f : 0.4f), 1.3f);
+            // The louder, the brighter (0.26.0, as Sound Stitch's V15): from quiet, darker than before, over the middle to loud, where its line goes towards white.
+            float top = 0.0f; for (int i = 0; i < (int) shares.size(); ++i) top = juce::jmax (top, sound[(size_t) i] * shares[(size_t) i]); const float light = heard ? soundLight (top) : 1.0f; const auto ink = light > 1.0f ? colour.interpolatedWith (juce::Colours::white, (light - 1.0f) * 0.9f) : colour;
+            drawSoundLine (g, this, line, inked, bottom, juce::ColourGradient (ink.withMultipliedAlpha (heard ? juce::jmin (0.85f, 0.62f * light) : 0.3f), 0.0f, bottom - height,
+                                                                              colour.withMultipliedAlpha (heard ? 0.16f * light : 0.06f), 0.0f, bottom, false),
+                           ink.withMultipliedAlpha (heard ? juce::jmin (1.0f, 0.95f * light) : 0.4f), 1.3f);
         }
     }
     if (splitter) paintFrequencies (g);

@@ -2,7 +2,7 @@
 
 Version 0.15.0 ("Triad v14") for Thomas Ross. Split your sound into up to 10 bands and run a chain of as many VST3 or Audio Unit effects as you like on each band, FL Studio mixer style, with a mix knob on every slot, a mix and volume on every band, and LFOs you draw on a grid to move them in time with your song.
 
-**This package is source code.** `Build-Mac.command` compiles the Apple Silicon AU and VST3 and wraps them in a standard macOS installer package (`Installer/Triad-v14-0.15.0-macOS-AppleSilicon.pkg`), **Triad Time** (its time / volume gate) as a plug-in of its own (`Installer/Triad-Time-0.15.0-macOS-AppleSilicon.pkg`), and **Triad Split** (split mode: one band per mixer insert or track) as a plug-in of its own (`Installer/Triad-Split-0.15.0-macOS-AppleSilicon.pkg`). DAW validation on your Mac is still required.
+**This package is source code.** `Build-Mac.command` compiles the Apple Silicon AU and VST3 of **Triad**, **Triad Time** (its time / volume gate as a plug-in of its own) and **Triad Split** (split mode: one band per mixer insert or track) and wraps them in one standard macOS installer package (`Installer/Triad-v26-0.26.0-macOS-AppleSilicon.pkg`). DAW validation on your Mac is still required.
 
 ## What it does
 
@@ -43,7 +43,7 @@ Three tabs at the top: **BANDS**, **LFO** and **MATRIX**.
 
 Triad's band split as a plug-in of its own, by Thomas Ross, so each band can go to its own mixer insert or track and your
 DAW's own plug-ins can work on one band: Gross Beat or a Fruity plug-in on the highs in FL Studio, Saturator or EQ Eight on
-the mids in Ableton. Installed with its own installer (**Triad Split**, VST3 and AU).
+the mids in Ableton. Installed with Triad, in the same installer (**Triad Split**, VST3 and AU).
 
 - **The same split as Triad**: the same display (live spectrum, draggable dividers, slope dots, double-click or **+ BAND** to
   add a band, right-click to remove one), the same crossovers (6 to 96 dB/oct), up to 10 bands. With nothing after them,
@@ -212,13 +212,13 @@ Split on the computer (new windows open in it too); **CANCEL** goes back to the 
    - **CMake 3.22+**: uses one from Homebrew or `/Applications/CMake.app` if present; otherwise it downloads the official CMake 3.31.9 into `deps/` (checksum-verified) for this build only.
    - **JUCE 8.0.12**: downloaded into `deps/JUCE` at the pinned commit on the first run.
    - An internet connection is needed for the first run. A full log is written to `build-mac.log`.
-4. When it finishes, Finder shows `Installer/Triad-v14-0.15.0-macOS-AppleSilicon.pkg` (and `Installer/Triad-Time-0.15.0-macOS-AppleSilicon.pkg` and `Installer/Triad-Split-0.15.0-macOS-AppleSilicon.pkg`, Triad Time and Triad Split on their own). Quit your DAWs, double-click the package and follow the installer. It installs, for all users:
+4. When it finishes, Finder shows `Installer/Triad-v26-0.26.0-macOS-AppleSilicon.pkg`: one installer for Triad, Triad Time and Triad Split (since 0.26.0). Quit your DAWs, double-click the package and follow the installer. It installs, for all users:
    - `/Library/Audio/Plug-Ins/Components/Triad v14.component` (AU)
    - `/Library/Audio/Plug-Ins/VST3/Triad v14.vst3` (VST3)
 
    It shows up in your DAW as **Triad v14**. It replaces an earlier "Triad", "Triad v2" ... "Triad v14" (the installer removes those bundles first, so hosts never see two copies of the same plug-in), and projects made with them open in Triad v14. The Triad Time and Triad Split packages install `Triad Time.component` / `Triad Time.vst3` and `Triad Split.component` / `Triad Split.vst3` the same way. Quit your DAW completely before installing: macOS keeps an already-loaded plug-in running until the app quits.
 
-   Use **Customize** in the installer to install only one format.
+   Use **Customize** in the installer to leave one of the three plug-ins out.
 
    **Size.** Triad is built to stay small: it links only the JUCE modules it uses (plugin hosting and UI; no audio-device or audio-file-codec code), uses its own compact Linkwitz–Riley crossover instead of the `juce_dsp` module, compiles framework/UI code for size with link-time optimisation while the audio path stays at full `-O3` speed, and dead-strips and symbol-strips the shipped binaries. `cmake -DTRIAD_SIZE_OPTIMISED=OFF` restores a plain `-O3` build.
 

@@ -104,7 +104,7 @@ private:
 class ShapeEditor final : public juce::Component, public juce::TooltipClient
 {
 public:
-    ShapeEditor() { setWantsKeyboardFocus (true); setTitle ("Shape"); if (triad::stitch::enabled()) stitch::setSurface (*this, stitch::display()); }
+    ShapeEditor() { addChildComponent (signs); signs.can = [this] (int k) { return canDo (k); }; signs.onDo = [this] (int k) { doSign (k); }; setWantsKeyboardFocus (true); setTitle ("Shape"); if (triad::stitch::enabled()) stitch::setSurface (*this, stitch::display()); }
     juce::String getTooltip() override;              // the hint: what the mouse can do where it is
     static inline const juce::Component* drawing = nullptr;   // the grid being painted (what is behind it is drawn on its pixels)
     void setHost (ShapeHost*);
@@ -119,6 +119,11 @@ public:
     void mouseMove (const juce::MouseEvent&) override;
     bool keyPressed (const juce::KeyPress&) override;
     void showMenu();
+    void duplicateSelected();                        // once more, right after it (0.26.0; what was copied stays)
+    void fadeSelected (bool in);                     // rising from nothing, or sinking to it
+    stitch::EditSigns& getSigns() noexcept { return signs; }   // over two points or more selected: Cut, Copy, Paste ...
+    void updateSigns();
+    void resized() override { signs.setBounds (getLocalBounds()); updateSigns(); }
     void selectAll();
     void deleteSelected();
     // Move the wave, or the points selected, one grid step left (-1) or right (+1); fine: an eighth of a step
@@ -163,6 +168,10 @@ private:
     void commit (bool undoable);
     juce::Colour shapeColour() const;
     bool isSquareGrid() const;
+    bool canDo (int sign) const;
+    void doSign (int sign);
+    std::pair<float, float> selectedStretch() const;
+    stitch::EditSigns signs;
 
     ShapeHost* host = nullptr;
     triad::mod::Shape shape { triad::mod::flat() }, dragStart;
@@ -189,8 +198,10 @@ private:
 namespace triad::userShapes
 {
 struct Entry { juce::String name; triad::mod::Shape shape; juce::File file; };
-std::vector<Entry> load();                                              // sorted by name
-juce::File save (const juce::String& name, const triad::mod::Shape&);   // a new name if it is taken; {} on failure
+// Two folders (0.26.0): the shapes saved by name, and those kept from the dice (Save under it, the check), in "Generated" beside them.
+juce::File folder (bool generated);
+std::vector<Entry> load (bool generated = false);                       // sorted by name
+juce::File save (const juce::String& name, const triad::mod::Shape&, bool generated = false);   // a new name if it is taken; {} on failure
 bool rename (const juce::File&, const juce::String& newName);
 bool remove (const juce::File&);                                        // to the Trash when there is one
 }
@@ -229,7 +240,7 @@ public:
     void setLayout (Layout);
     Layout getLayout() const noexcept { return layout; }
     juce::Component& getBrowser();
-    static constexpr int browserPageSize = 10, browserToolbarHeight = 40, browserToolbarGap = 2;
+    static constexpr int browserPageSize = 10, browserToolbarHeight = 42, browserToolbarGap = 2;
     int pageSize() const noexcept { return layout == Layout::browser ? browserColumns * 2 : paletteSize; }
     // 0.23.0 mock-up (Generate in a drawer): the browser's tiles across (5; 7 with the whole width) and room at the right
     // of its top row for the drawer's button.
@@ -246,7 +257,14 @@ public:
     juce::Button& getMoveLeftButton() noexcept { return moveLeftButton; }
     juce::Button& getMoveRightButton() noexcept { return moveRightButton; }
     bool isPaletteCurrent (int paletteButton) const;       // the shape on the grid (outlined)
-    static constexpr int userFolder = 1000;   // the USER folder (saved shapes), after the preset folders
+    // The folders (0.26.0, Thomas: "extra" was confusing): the shapes by type, seven of them, whoever drew them (by hand, or the dice); then
+    // one's own.
+    static constexpr int numTypes = 7;        // Basic, Squares, Steps, Triangles, Angles, Hard + curve, Soft
+    static const std::vector<int>& presetsOf (int type);      // what is in one, in its order
+    static juce::String presetTitle (int type, int position); // and as what
+    static int typeOf (const triad::mod::Shape&);             // where a shape belongs
+    static constexpr int userFolder = 1000;   // Saved: the shapes saved by name
+    static constexpr int generatedFolder = 5000;   // Generated: those kept from the dice
     static constexpr int timeFolder = 2000;   // Triad Time's TIME folders: timeFolder + 0 ... (first in the menu for TIME)
     static constexpr int allFolder = 3000;    // ALL: every preset together (Triad's shapes and the TIME patterns)
     static constexpr int favouritesFolder = 4000;   // FAVORITES: the shapes marked with the heart (newest first)
@@ -262,7 +280,18 @@ public:
     juce::Button* getPaletteButton (int i) const { return i >= 0 && i < (int) presetButtons.size() ? presetButtons[(size_t) i].get() : nullptr; }
     // SAVE: keeps the shape in the USER folder (asks for a name through askName, when set).
     std::function<void (const juce::String& title, const juce::String& initial, std::function<void (const juce::String&)>)> askName;
-    juce::File saveShapeToUser (const juce::String& name);   // then shows USER on the page with it
+    juce::File saveShapeToUser (const juce::String& name);   // then shows Saved on the page with it
+    juce::File keepGenerated();                              // the dice's shape into Generated (once; what is there already is given back)
+    // The folders' menu (his pick 52), over the window: the folders at the left, the shapes of the one under the mouse at the right.
+    void showCategoryMenu();
+    void closeMenu();
+    bool isMenuOpen() const;
+    juce::Component* getMenu() const;
+    juce::StringArray getMenuFolders() const;
+    bool lookAt (const juce::String& folder);                // as if the mouse rested on it
+    bool pickFolder (const juce::String& folder);            // as if clicked
+    juce::Button* getMenuShape (int i) const;                // the shapes shown (a click uses it)
+    static constexpr int menuWidth = 620, menuHeight = 340;
     juce::Button& getSaveButton() noexcept { return saveButton; }
     void showUserShapeMenu (const juce::File&);
     std::function<void()> onChange;           // the shape or the length changed
@@ -292,11 +321,16 @@ public:
 private:
     void showGridMenu();
     void stepLength (int direction);
-    void showCategoryMenu();
     void rebuildPalette();
     struct PaletteShape { juce::String name; triad::mod::Shape shape; juce::File file; };
-    std::vector<PaletteShape> paletteShapes() const;   // the shapes in the open folder
-    juce::String paletteFolderName() const;
+    std::vector<PaletteShape> shapesOf (int category, int first, int count) const;   // some of a folder's (all of the search's: category -1)
+    int countOf (int category) const;
+    static juce::String folderName (int category);
+    juce::String paletteFolderName() const { return folderName (paletteCategory); }
+    std::unique_ptr<juce::Button> makeTile (const PaletteShape&, bool named, std::function<void()> used);
+    struct Menu;
+    friend struct Menu;
+    std::unique_ptr<juce::Component> menu;   // (a Menu)
     bool isTimeFolder (int category) const noexcept { return category >= timeFolder && category < allFolder; }
     bool timeHost() const { return host != nullptr && host->offersTimePresets(); }
     int validCategory (int category) const;
@@ -350,7 +384,10 @@ class GeneratorPanel final : public juce::Component
 {
 public:
     GeneratorPanel();
-    static constexpr int preferredHeight = 198;
+    static constexpr int preferredHeight = 250;
+    void keep();                                 // the save sign, or the check: the shape on the grid is kept (0.26.0)
+    std::function<void()> onKeep;
+    juce::Button& getKeepButton() noexcept { return *keepButton; }
     // The presets the dice draws from (FROM: chips): Triad's LFOs INFILTRATOR or SHAPERBOX; Triad Time's TIME GROSS BEAT or
     // TIME PRESETS; its VOLUME GROSS BEAT or INFILTRATOR. The first is the default; each dice (taste key) remembers its own.
     void setSources (const std::vector<triad::mod::Source>&);
@@ -381,8 +418,13 @@ private:
     void showTasteMenu();
     ShapeEditor* target = nullptr;
     juce::String tasteKey { "lfo" };
-    std::unique_ptr<juce::Button> likeButton, dislikeButton;
+    std::unique_ptr<juce::Button> likeButton, dislikeButton, keepButton;
     triad::stitch::ValueSlider angularSlider, softSlider, chaosSlider;
+    // Hard, Mix and Soft: the faders drive there, as a mixing desk's motorised ones; a hand on one stops its motor.
+    std::array<triad::stitch::ValueSlider*, 3> faders() { return { &angularSlider, &softSlider, &chaosSlider }; }
+    std::array<triad::stitch::Motor, 3> motors;
+    void drive(), letGo (juce::Slider&);
+    juce::VBlankAttachment frames { this, [this] (double) { drive(); } };
     juce::TextButton hardStyleButton { "HARD" }, mixStyleButton { "MIX" }, softStyleButton { "SOFT" };
     std::vector<triad::mod::Source> sources { triad::mod::Source::infiltrator };
     triad::mod::Source source = triad::mod::Source::infiltrator;

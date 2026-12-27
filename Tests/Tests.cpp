@@ -25,6 +25,7 @@ void require (bool b, const char* message) { if (! b) throw std::runtime_error (
 #include "EditTests.h"
 #include "LookTests.h"
 #include "PickTests.h"
+#include "New26Tests.h"
 #include "SplitTests.h"
 #include "FrameTests.h"
 #include "ThemeTests.h"
@@ -396,6 +397,7 @@ int main (int argc, char** argv)
         const juce::File splitVst3 = argc >= 8 ? juce::File (juce::String::fromUTF8 (argv[7])) : juce::File();
         if (juce::SystemStats::getEnvironmentVariable ("TRIAD_TESTS_ONLY", {}) == "looks") { testStage = "the look"; lookTests::run(); return 0; }   // (how long the pictures take)
         require (crashFixture.exists() && scannerHelper.existsAsFile(), "Crash fixture and scanner helper are built");
+        if (juce::SystemStats::getEnvironmentVariable ("TRIAD_TESTS_ONLY", {}) == "new") { testStage = "0.26.0"; new26Tests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); return 0; }
         if (juce::SystemStats::getEnvironmentVariable ("TRIAD_TESTS_ONLY", {}) == "effects") { testStage = "built-in effects"; pickTests::run(); lookTests::run(); editTests::run(); knobTests::run(); fxTests::run(); return 0; }   // (while working on them)
         runCrossoverTests();
         generatorTests::run();
@@ -410,6 +412,8 @@ int main (int argc, char** argv)
         testStage = "the look of 0.25.0";
         lookTests::run();
         pickTests::run();
+        testStage = "0.26.0: settings, shapes, dots";
+        new26Tests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File());
         testStage = "Triad Split";
         splitTests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File());
         if (splitVst3.exists()) splitTests::runHosted (splitVst3);
@@ -2103,15 +2107,13 @@ int main (int argc, char** argv)
                     require (diceClassed >= diceLines * 80 / 100, "The dice's lines run at 30/45/60/75 degrees on the grid as shown");
                 }
                 // The preset palette: a category at a time, a page at a time; a click replaces the shape.
-                int generatedFolders = 0;
-                for (int c = 0; c < mod::numPresetCategories(); ++c)
+                int inFolders = 0;
+                for (int c = 0; c < ShapePanel::numTypes; ++c)
                 {
                     page.setPaletteCategory (c);
-                    const auto list = mod::presetsIn (c);
+                    const auto& list = ShapePanel::presetsOf (c); inFolders += (int) list.size();
                     const int pages = ((int) list.size() + LfoPage::paletteSize - 1) / LfoPage::paletteSize;
                     require (page.getPalettePage() == 0 && page.getNumPalettePages() == pages, "A folder opens on page 1, with every page");
-                    generatedFolders += mod::isGeneratedCategory (c);
-                    if (mod::isGeneratedCategory (c)) require (pages >= 3, "Generated folders have several pages");
                     std::set<int> seen;
                     for (int pg = 0; pg < pages; ++pg)
                     {
@@ -2130,7 +2132,14 @@ int main (int argc, char** argv)
                     page.setPalettePage (pages + 3);
                     require (page.getPalettePage() == pages - 1, "Pages stop at the last one");
                 }
-                require (generatedFolders >= 5, "The palette has the generated folders");
+                // 0.26.0: every shape there is has its place in one of the seven (the folder that had some twice is gone); the folders of before lead there.
+                {
+                    std::set<juce::String> all, sorted; const auto key = [] (int i) { return triad::favouriteShapes::keyOf (mod::preset (i)); };
+                    for (int i = 0; i < mod::numPresets(); ++i) all.insert (key (i)); for (int c = 0; c < ShapePanel::numTypes; ++c) for (int i : ShapePanel::presetsOf (c)) sorted.insert (key (i));
+                    require (all == sorted, "Every shape is in a folder by type"); int right = 0, drawn = 0; for (int c = 1; c < ShapePanel::numTypes; ++c) for (int i : ShapePanel::presetsOf (c)) { ++drawn; right += ShapePanel::typeOf (mod::preset (i)) == c; }
+                    std::cout << "LFO shapes: " << inFolders << " in " << ShapePanel::numTypes << " folders; " << right << " of " << drawn << " are where their lines say" << std::endl;
+                    for (int c = 0; c < mod::numPresetCategories(); ++c) { page.setPaletteCategory (c); require (page.getPaletteCategory() < ShapePanel::numTypes, "A folder of before opens the one its shapes are in now"); }
+                }
                 // USER: SAVE keeps the LFO's shape in the USER folder; rename, delete, pages.
                 {
                     std::set<juce::String> existing;
@@ -2166,8 +2175,7 @@ int main (int argc, char** argv)
                              "The USER folder lists the savedShape shapes, a page at a time");
                 }
                 // The mouse wheel over the palette turns the pages.
-                for (int c = 0; c < mod::numPresetCategories(); ++c)
-                    if (mod::isGeneratedCategory (c)) { page.setPaletteCategory (c); break; }
+                page.setPaletteCategory (1);
                 {
                     // 0.23.0 (Thomas: "it doesn't save what page I'm on"): a folder opens on the page it was left on.
                     const int folder = page.getPaletteCategory();
@@ -2192,8 +2200,7 @@ int main (int argc, char** argv)
                     require (page.getPalettePage() == 0, "Mouse wheel up: previous page");
                 }
                 // The screenshot shows a generated folder's second page.
-                for (int c = 0; c < mod::numPresetCategories(); ++c)
-                    if (mod::presetCategoryName (c) == "GEN: ANGLES") page.setPaletteCategory (c);
+                page.setPaletteCategory (4);
                 page.setPalettePage (1);
                 // A generated shape for the screenshot: hard angles into curves.
                 page.setGeneratorSeed (132);

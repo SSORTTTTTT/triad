@@ -88,6 +88,7 @@ class MatrixPage final : public juce::Component
 public:
     explicit MatrixPage (TriadProcessor&);
     void refresh();
+    void rebuild() { builtCount = -1; refresh(); }   // (the bands' colours changed)
     void resized() override;
     int getNumPanels() const noexcept { return (int) panels.size(); }
     BandMatrix* getPanel (int band) const

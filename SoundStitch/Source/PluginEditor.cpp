@@ -85,6 +85,26 @@ struct TabBar final : public juce::Component
 static int nightPageHeight (int tab, bool simple) { return tab == 3 ? 1052 : (simple || tab == 2 ? 996 : 996 + ss::ui::AdvancedStrip::height); }
 static int advancedExtra (int tab) { return tab == 0 ? 52 + 64 : (tab == 1 ? 94 + 74 : (tab == 3 ? 52 + 96 : 0)); }   // tab 3: INSTRUMENT (cards' ADSR rows + its strip)
 
+// V15 (1023): the mark, the name and the version. The light in the two beams keeps running; under the mouse Thomas's figure pops up in their place and the name moves over a little
+struct HeaderMark final : public juce::Component, public juce::SettableTooltipClient, private juce::Timer
+{
+    HeaderMark() { setName ("Sound Stitch"); setInterceptsMouseClicks (true, false); }
+    double since = -1.0, left = -1.0; WordLight word; static double clock() { return juce::Time::getMillisecondCounterHiRes() * 0.001; }
+    void visibilityChanged() override { isVisible() ? startTimerHz (30) : stopTimer(); }
+    void mouseEnter (const juce::MouseEvent&) override { since = clock(); left = -1.0; word.hover (true); startTimerHz (60); }
+    void mouseExit (const juce::MouseEvent&) override { left = clock(); word.hover (false); }
+    void timerCallback() override { if (! isShowing()) return; word.step (getTimerInterval() * 0.001); if (left >= 0.0 && clock() - left > 0.6) { left = since = -1.0; startTimerHz (30); } repaint(); }
+    float pop() const { if (since < 0.0) return 0.0f; const double t = clock() - since, up = 1.0 - std::exp (-6.5 * t) * std::cos (9.0 * t); if (left < 0.0) return (float) up; const double u = juce::jlimit (0.0, 1.0, (clock() - left) / 0.25); return (float) (up * (1.0 - u * u * (3.0 - 2.0 * u))); }
+    void paint (juce::Graphics& g) override
+    {
+        const float h = (float) getHeight(), cy = h * 0.5f, p = pop(), x = 28.0f + 0.0f * p; nightui::drawBeams (g, { x, cy }, 1.03f, clock(), 1.0f - juce::jlimit (0.0f, 1.0f, p));
+        if (p > 0.02f) { juce::Graphics::ScopedSaveState k (g); const juce::Point<float> c (x, cy); g.addTransform (juce::AffineTransform::scale (p, p, c.x, c.y + 16.0f)); nightui::drawFigure (g, juce::Rectangle<float> (48.0f, 46.0f).withCentre (c), 1.55f); }
+        const auto f = ss::ui::body (20.0f, true); const float at = 56.0f + 9.0f * p, w = juce::GlyphArrangement::getStringWidth (f, "Sound Stitch"), o = 0.35f * word.on; drawLitWordAt (g, { at, 0.0f, w + 6.0f, h }, "Sound Stitch", f, juce::Justification::centredLeft, text(), menuLit (soundColours().c), 1, o, sinceOver (word), 99.0);
+       #ifdef SS_GEN
+        g.setColour (dim()); g.setFont (ss::ui::body (11.0f)); g.drawText ("V" + juce::String (SS_GEN), juce::Rectangle<float> (at + w + 12.0f, 3.0f, 40.0f, h), juce::Justification::centredLeft, false);
+       #endif
+    }
+};
 struct SoundStitchEditor::Content final : public juce::Component
 {
     explicit Content (Context& c) : ctx (c), hit (c, 0), combined (c), body (c, 1), blendA (c, 0, true), blendB (c, 1, true), blendPanel (c), exportBar (c), effects (c),
@@ -110,7 +130,7 @@ struct SoundStitchEditor::Content final : public juce::Component
         swap.bigText = true;
         swap.textSize = 20.0f;
         swap.setTooltip ("Swap A and B: the hit comes from the other sound (each keeps its own effects)");
-        for (auto* b : { &tabStitch, &tabBlend, &tabFx, &tabInst, &advancedN, &swapN, &undoN, &redoN }) addChildComponent (*b);
+        for (auto* b : { &tabStitch, &tabBlend, &tabFx, &tabInst, &advancedN, &swapN, &undoN, &redoN }) addChildComponent (*b); addChildComponent (mark);
         addChildComponent (presetBar); addChildComponent (presetBox);
         tabInst.later = true; tabInst.setEnabled (false); tabInst.setTooltip ("The instrument: coming soon");
         advancedN.fontSize = 17.0f; advancedN.iconW = advancedN.iconH = 28.0f;
@@ -162,17 +182,6 @@ struct SoundStitchEditor::Content final : public juce::Component
     {
         if (ss::ui::night())
         {
-            // the temporary mark (two beams meeting in a point of light), the name, the version
-            const float barH = 52.0f;
-            nightui::drawLogo (g, juce::Rectangle<float> (40.0f, 40.0f).withCentre ({ 44.0f, barH * 0.5f }));
-            g.setColour (text());
-            g.setFont (ss::ui::body (20.0f, true));
-            g.drawText ("Sound Stitch", 74, 0, 160, (int) barH, juce::Justification::centredLeft);
-           #ifdef SS_GEN
-            g.setColour (dim());
-            g.setFont (ss::ui::body (11.0f));
-            g.drawText ("V" + juce::String (SS_GEN), 74 + juce::GlyphArrangement::getStringWidthInt (ss::ui::body (20.0f, true), "Sound Stitch") + 12, 3, 40, (int) barH, juce::Justification::centredLeft);
-           #endif
             return;
         }
         const auto& l = ss::ui::look();
@@ -218,7 +227,7 @@ struct SoundStitchEditor::Content final : public juce::Component
         auto r = getLocalBounds().reduced (lk ? 18 : 22, 0);
         auto top = r.removeFromTop (nt ? 52 : (lk ? 62 : 66)).withTrimmedTop (lk ? 12 : 14).withTrimmedBottom (lk ? 10 : 10);
         for (auto* c : std::initializer_list<juce::Component*> { &tabs, &presetButton, &hq, &undoButton, &redoButton, &advanced }) c->setVisible (! nt);
-        for (auto* c : std::initializer_list<juce::Component*> { &tabStitch, &tabBlend, &tabFx, &tabInst, &advancedN, &swapN, &undoN, &redoN, &presetBar }) c->setVisible (nt);
+        for (auto* c : std::initializer_list<juce::Component*> { &tabStitch, &tabBlend, &tabFx, &tabInst, &advancedN, &swapN, &undoN, &redoN, &presetBar, &mark }) c->setVisible (nt);
         if (nt) layoutNightBar();
         else {
         top.removeFromLeft (262);
@@ -288,7 +297,7 @@ struct SoundStitchEditor::Content final : public juce::Component
         instA.setBounds (hit.getBounds()); instB.setBounds (body.getBounds());
         swap.setBounds ({}); times.setBounds ({});
         r.removeFromTop (8);
-        if (inst) { instStrip.setBounds (r.removeFromBottom (86).withX (18)); r.removeFromBottom (4); }
+        if (inst) { instStrip.setBounds (r.removeFromBottom (112).withX (18)); r.removeFromBottom (4); }
         if (adv) for (auto* s : { &advStitch, &advBlend }) s->setBounds (r.withX (0).withWidth (W).withTop (r.getBottom() - AdvancedStrip::height));
         if (adv) r.removeFromBottom (AdvancedStrip::height);
         advStitch.setVisible (adv && t == 0); advBlend.setVisible (adv && t == 1);
@@ -298,11 +307,11 @@ struct SoundStitchEditor::Content final : public juce::Component
     }
     void layoutNightBar()
     {
-        const int barH = 52, W = getWidth();
-        int x = 270;
+        const int barH = 52, W = getWidth(); mark.setBounds (18, 0, 238, barH);
+        int x = 262;
         for (auto* b : { &tabStitch, &tabBlend, &tabFx, &tabInst, &advancedN })
         {
-            b->fontSize = 15.5f; b->iconW = 36.0f; b->iconH = 28.0f; b->gap = 7.0f;
+            b->fontSize = 15.5f; b->iconW = b == &tabStitch ? 52.0f : 36.0f; b->iconH = b == &tabStitch ? 34.0f : 28.0f; b->gap = b == &tabStitch ? 11.0f : 7.0f;   // (the Stitch sign needs room to come apart)
             const int w = (int) b->idealWidth();
             b->setBounds (x, 9, w, barH - 18);
             x += w + 14;
@@ -350,7 +359,7 @@ struct SoundStitchEditor::Content final : public juce::Component
     ExportBar exportBar;
     EffectsPage effects;
     SoundPanel instA, instB;        // the INSTRUMENT tab: Sound A and Sound B with their envelopes
-    InstrumentStrip instStrip;
+    InstrumentStrip instStrip; HeaderMark mark;
     AdvancedStrip advStitch, advBlend;     // night, Advanced: under the combined sound
     FlatButton presetButton { "Preset  Init" }, savePreset { "Save preset" }, hq { "HQ  2x" }, settings { juce::String::fromUTF8 ("\xe2\x9a\x99") },
                undoButton { juce::String::fromUTF8 ("\xe2\x86\xb6 Undo") }, redoButton { juce::String::fromUTF8 ("\xe2\x86\xb7 Redo") },

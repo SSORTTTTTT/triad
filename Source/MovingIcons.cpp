@@ -4,7 +4,7 @@
 #include <vector>
 
 // Thomas's picks of 25 Dec 2026 (dice 30 of the last thirty, "Black, the lines light too"; check 9 "Echoes up"; X 4 "Turns,
-// solid"; Time and Volume 7 "Two lenses"; the LFO page's side menu 3 "Knobs become sliders"); the others he chose from are in
+// solid"; Time and Volume "Two lenses", since 0.26.0 six rings each (526); the LFO page's side menu 3 "Knobs become sliders"); the others he chose from are in
 // Tests/IconSheets.h and in this file's history.
 namespace triad::moving
 {
@@ -297,27 +297,36 @@ void drawCross (juce::Graphics& g, R area, double seconds, juce::Colour colour, 
     }
 }
 
-// ---- Two colours mixing ----------------------------------------------------------------------------------------------------
-void drawLenses (juce::Graphics& g, R area, double seconds, juce::Colour a, juce::Colour b, float lit)
+// ---- Time and Volume (526) -----------------------------------------------------------------------------------------------------
+void drawRings (juce::Graphics& g, R area, double seconds, juce::Colour colour, bool volume, float lit, float alpha, float wide)
 {
-    // Two lenses, and where they overlap both lights add up; they slide into each other and apart.
-    const float t = (float) juce::jmax (0.0, seconds), h = juce::jmin (area.getHeight(), area.getWidth() / 1.6f), radius = h * 0.46f;
-    const float apart = h * (0.30f - 0.20f * (0.5f - 0.5f * std::cos (t * tau / (float) lensPeriod)));
-    const auto c = area.getCentre();
-    const auto A = a.brighter (0.10f * lit), B = b.brighter (0.10f * lit);
-    juce::Path left, right;
-    left.addEllipse (R (radius * 2, radius * 2).withCentre ({ c.x - apart, c.y })); right.addEllipse (R (radius * 2, radius * 2).withCentre ({ c.x + apart, c.y }));
-    g.setColour (A.withMultipliedAlpha (0.92f)); g.fillPath (left);
-    g.setColour (B.withMultipliedAlpha (0.92f)); g.fillPath (right);
-    // (the overlap: two arcs that meet at the crossings)
-    const float half = std::acos (juce::jlimit (0.0f, 1.0f, apart / radius));
-    juce::Path both;
-    both.addCentredArc (c.x - apart, c.y, radius, radius, 0.0f, pi * 0.5f - half, pi * 0.5f + half, true);
-    both.addCentredArc (c.x + apart, c.y, radius, radius, 0.0f, pi * 1.5f - half, pi * 1.5f + half, false);
-    both.closeSubPath();
-    const auto sum = [] (float x, float y) { return 1.0f - (1.0f - x) * (1.0f - y) * 0.8f; };
-    g.setColour (juce::Colour::fromFloatRGBA (sum (A.getFloatRed(), B.getFloatRed()), sum (A.getFloatGreen(), B.getFloatGreen()), sum (A.getFloatBlue(), B.getFloatBlue()), 1.0f));
-    g.fillPath (both);
+    // The corner at Time's right (Volume's left) end; between two rings a gap of the same width all along, through which one sees what is behind.
+    constexpr int count = 6, steps = 40;
+    const float high = juce::jmin (area.getHeight(), area.getWidth() / wide), side = volume ? 1.0f : -1.0f, pitch = high / ((float) count + 0.5f), gap = pitch * 0.26f;
+    const P corner (area.getCentreX() - side * high * wide * 0.5f, area.getCentreY() + high * 0.5f);
+    const auto ink = colour.brighter (0.10f * lit), white = juce::Colours::white.withAlpha (0.95f);
+    const float along = 0.24f + (float) (juce::jmax (0.0, seconds) / ringsPeriod);   // at rest the light stands in the middle
+    const auto arc = [&] (juce::Path& p, float r, float out, bool back)
+    {
+        for (int k = 0; k <= steps; ++k)
+        {
+            const float a = pi * 0.5f * (float) (back ? steps - k : k) / (float) steps, x = std::sin (a), y = std::cos (a), nx = x, ny = y * wide, n = std::sqrt (nx * nx + ny * ny);   // (from the top down; the way out of an ellipse)
+            const P q (corner.x + side * (r * wide * x + out * nx / n), corner.y - (r * y + out * ny / n));
+            if (k == 0 && ! back) p.startNewSubPath (q); else p.lineTo (q);
+        }
+    };
+    for (int i = 0; i < count; ++i)
+    {
+        const float r = pitch * ((float) i + 1.5f), late = 0.48f * (float) (volume ? i : count - 1 - i) / (float) (count - 1), hit = std::pow (0.5f + 0.5f * std::cos (tau * (along - late)), 3.0f);
+        juce::Path ring; arc (ring, r, 0.0f, false); if (i > 0) arc (ring, r - pitch, gap, true); else ring.lineTo (corner); ring.closeSubPath();
+        const auto light = ink.interpolatedWith (white, 0.62f * hit);
+        g.setGradientFill ({ light.withMultipliedAlpha ((0.40f + 0.60f * hit) * alpha), 0.0f, corner.y - r, light.withMultipliedAlpha ((0.08f + 0.16f * hit) * alpha), 0.0f, corner.y, false }); g.fillPath (ring);
+    }
+}
+void drawTimeAndVolume (juce::Graphics& g, R area, double seconds, juce::Colour time, juce::Colour volume, float lit, float wide, float apart)
+{
+    const float share = (2.0f + apart) * wide, high = juce::jmin (area.getHeight(), area.getWidth() / share); auto r = area.withSizeKeepingCentre (high * share, high);
+    drawRings (g, r.removeFromLeft (high * wide), seconds, time, false, lit, 1.0f, wide); drawRings (g, r.removeFromRight (high * wide), seconds, volume, true, lit, 1.0f, wide);
 }
 
 // ---- Trigger and routing: the LFO's wave runs into lines that end at the knobs it moves -----------------------------------------

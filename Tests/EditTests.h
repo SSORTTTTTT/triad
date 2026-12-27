@@ -86,8 +86,8 @@ inline void run()
     // ---- Its window -------------------------------------------------------------------------------------------------------------
     settings->setTimeStart ({ 11, 16, false });
     TriadTime t; std::unique_ptr<juce::AudioProcessorEditor> window (t.createEditorIfNeeded()); window->addToDesktop (0); window->setVisible (true);
-    std::vector<ShapeEditor*> found; std::vector<ViewPanel*> views; fxTests::findAll (*window, found); fxTests::findAll (*window, views);
-    check (found.size() == 1 && views.size() == 1, "Triad Time's window has its grid and its clarity panel");
+    std::vector<ShapeEditor*> found; std::vector<SettingsPanel*> views; fxTests::findAll (*window, found); fxTests::findAll (*window, views);
+    check (found.size() == 1 && views.size() == 1, "Triad Time's window has its grid and its settings");
     auto& e = *found.front(); auto& view = *views.front();
     check (e.gridDivision == 16 && e.plot().getWidth() * e.plot().getHeight() > 1.35f * 1020.0f * 293.0f, "The grid opens at 1/16, and is much larger than it was (" + juce::String (e.plot().getWidth(), 0) + " x " + juce::String (e.plot().getHeight(), 0) + ")");
     std::cout << "  window " << window->getWidth() << " x " << window->getHeight() << ", grid " << e.plot().getWidth() << " x " << e.plot().getHeight() << std::endl;
@@ -116,13 +116,13 @@ inline void run()
     {
         const auto energy = [&] { const auto shot = e.createComponentSnapshot (e.getLocalBounds()); double sum = 0; for (int y = 0; y < shot.getHeight(); y += 2) for (int x = 0; x < shot.getWidth(); ++x) sum += shot.getPixelAt (x, y).getBrightness(); return sum; };
         t.setShape (0, 0, mod::flat(), false); e.reload();
-        view.open(); check (view.isVisible() && std::abs (view.getGrid().getValue() - 50.0) < 0.5, "Colours and clarity opens with what is set");
-        view.getGrid().setValue (0.0, juce::sendNotificationSync); const double faint = energy(); view.getGrid().setValue (50.0, juce::sendNotificationSync); const double made = energy(); view.getGrid().setValue (100.0, juce::sendNotificationSync); const double sharp = energy();
+        settings->setGridStrength (0.5f); view.open (SettingsPanel::more); check (view.isVisible() && view.getPage() == SettingsPanel::more, "The settings open");
+        view.setBar (0, 0.0, true); const double faint = energy(); view.setBar (0, 0.5, true); const double made = energy(); view.setBar (0, 1.0, true); const double sharp = energy();
         check (faint < made * 0.9 && sharp > made * 1.2 && std::abs (settings->getGridStrength() - 1.0f) < 0.01f, "The grid's lines go from faint to sharp, and it is kept (" + juce::String (faint, 0) + ", " + juce::String (made, 0) + ", " + juce::String (sharp, 0) + ")");
-        view.getGrid().setValue (50.0, juce::sendNotificationSync);
-        const auto theme = triad::ui::currentTheme(); view.choose (0, 7); juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
-        check (triad::ui::currentPalette.timeLine == ViewPanel::choices()[7], "The TIME line takes the colour chosen"); triad::ui::applyTheme (theme, true);
-        view.setVisible (false);
+        view.setBar (0, 0.5, true);
+        const auto look = triad::ui::currentLook(); view.press ("page:1"); view.press ("colour:7"); view.setBar (0, 0.9, true); view.setBar (1, 0.6, true); view.setBar (2, 0.95, true); juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+        { const triad::ui::LookScope scope (triad::ui::LookOwner::time); check (std::abs (triad::ui::currentPalette.timeLine.getHue() - 0.9f) < 0.02f && triad::ui::currentPalette.timeLine == triad::ui::currentLook().time, "The TIME line takes the colour chosen"); triad::ui::shareLook (triad::ui::LookOwner::time); check (triad::ui::currentPalette.timeLine == look.time, "...and goes back"); }
+        view.close();
     }
     window.reset(); settings->setTimeStart (before);
     std::cout << "PASS: Triad Time's arrows, cut / copy / paste, start and clarity" << std::endl;

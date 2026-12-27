@@ -583,9 +583,9 @@ inline void run (const juce::File& screenshotFolder)
         {
             // ALL: every preset together (Triad's shapes and the 10,000 TIME patterns).
             shapes->setPaletteCategory (ShapePanel::allFolder);
-            const int everything = triad::mod::numPresets() + triad::timePresets::numPresets;
+            int everything = triad::timePresets::numPresets; for (int c = 0; c < ShapePanel::numTypes; ++c) everything += (int) ShapePanel::presetsOf (c).size();   // (each once, 0.26.0)
             std::cout << "ALL folder: " << everything << " presets, " << shapes->getNumPalettePages() << " pages" << std::endl;
-            require (shapes->getPaletteCategory() == ShapePanel::allFolder && shapes->getNumPalettePages() == (everything + 13) / 14 && everything > 11000,
+            require (shapes->getPaletteCategory() == ShapePanel::allFolder && shapes->getNumPalettePages() == (everything + 13) / 14 && everything > 10650,
                      "ALL has every preset together, page by page");
             shapes->setPalettePage (shapes->getNumPalettePages() - 1);
             shapes->getPaletteButton (shapes->getNumPaletteButtons() - 1)->onClick();

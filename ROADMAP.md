@@ -9,7 +9,36 @@ Delivery (Thomas, 2026-12-26): "every time that there's a new version of an inst
 move all the oldest ones." The newest installers in his Documents/Triad-Mac-Build, all older ones moved (never deleted) into its
 PAST VERSIONS, for every version.
 
-## Current testing version — 0.25.0 ("Triad v25", delivered 2026-12-26)
+One installer (Thomas, 2026-12-27): "instead of it being 3 installers, can we just make it all into one where it installs all 3 at the same time". Since 0.26.0 `Triad-vN-...pkg`
+installs Triad, Triad Time and Triad Split; the next Windows version should do the same (ci/windows/plugin.iss still makes three).
+
+## Current testing version — 0.26.0 ("Triad v26", delivered 2026-12-27)
+
+Everything from Sound Stitch V15 (merged from `sound-stitch`, 179469a) and Thomas's picks. His words and numbers: Tests/Mock27.h to Mock42.h.
+- **Triad's official logo and icons** ("keep these three as the official logos and icons"): the logo 164 (one white mound becomes three, seven seconds a round,
+  each rising with its band), Bands 1, LFO 140, Matrix 181 (TriadSigns.cpp), always green, blue and purple. Under the mouse Thomas's own figure pops up in the
+  logo's place and the name makes room, as in Sound Stitch's header.
+- **The settings**: one menu of three pages (Bands 103, Additional colours, More settings) in Triad, Triad Time and Triad Split. Waveform view: Short
+  (as in the splitter) or Tall.
+- **Choose an effect** (48) and **the shapes' folders** (52, "Generated" for what the dice's check keeps); the dots beside an LFO's name show what it moves (31).
+- **Signs with their word under them** (Stitch/ChoiceSigns.cpp): Song 294, Audio 293, This band 302, Full sound 306, Every hit 307, After a pause 311, Route to 318,
+  Learn 322, Invert 323, Lock 327, Spectrum 356, Full spectrum 360, Snap 366, 2x 367, 1/2 371, Hard / Mix / Soft 377, Triad Split's Play 379 and Link 382.
+  Spectrum and This band have the band's place and colour (band 3's place for every later one). On the bar under the grid they are as large as the arrows
+  (`barScale`), and stand where Thomas put them. Mute, Solo, + Band, Pre, Post and Live stay words.
+- **Trigger** in the LFO page's side menu: every choice in sight, with its threshold (no menu any more).
+- **Time and Volume** have an icon each (526): six rings round a corner, the light through them from left to right once in three seconds while the mouse is over them,
+  in the two lines' own colours. The button that opens them beside the dice is both together (534). The two names grow and shrink as they are chosen.
+- **Triad, Triad Time and Triad Split can each have their own colours**: another preset, or a colour changed, in Triad Time's settings is Triad Time's alone;
+  "Match Triad" goes back to Triad's and follows them. Also where Triad Time's window is open inside Triad (LookScope, LookColours.cpp). Neon, Ice and Ember
+  now change the accent and Triad Time's two lines as well.
+- **Faders with motors** ("like a motorized or flying fader"; Motor in Stitch/StitchWidgets): Hard, Mix and Soft in the dice's panel, and every preset, Randomize, Make legible,
+  Match Triad and another colour in the settings drive the faders into place; the values are there at once, a hand on a fader stops its motor.
+- **The bar under the grid**: Spectrum and Full spectrum exactly in its middle, the slope left of them.
+- **Over points selected**: Cut, Copy, Paste, Duplicate, Delete, Fade in, Fade out; From, To, Length, Points; labels step aside.
+- Every word one can click lights up; names that are typed have a pen, no box; a folder sign where files are loaded; the louder, the brighter (Bands, Filter, EQ, Waveshaper).
+- **Triad Split** has the look of the others, also when it is opened alone.
+
+## Earlier — 0.25.0 ("Triad v25", delivered 2026-12-26)
 
 0.25.0 (2026-12-26), from Thomas's three screen recordings of v24 and his drawings on the pictures.
 - **Triad**: an LFO turns the knob it moves (slot mix, band mix) and moves the volume fader, numbers too; no dots beside

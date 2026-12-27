@@ -1,4 +1,5 @@
 #include "Theme.h"
+#include "LookColours.h"
 #include "Look.h"
 #include "Stitch/StitchWidgets.h"
 
@@ -290,12 +291,13 @@ Theme randomTheme (juce::Random& r)
 
 // ---- The current theme --------------------------------------------------------------------------------------------
 const Theme& currentTheme() { return state().current; }
+Theme& themeInUse() { return state().current; }
 void applyTheme (const Theme& theme, bool save)
 {
     auto& s = state();
     s.current = theme;
     currentPalette = paletteFor (theme);
-    ++themeGeneration;
+    nextGeneration();
     if (save)
     {
         juce::SharedResourcePointer<TriadSettings> settings;
@@ -303,9 +305,13 @@ void applyTheme (const Theme& theme, bool save)
         s.lastSeen = settingsKey (*settings);
         s.loaded = true;
     }
-    const auto watchers = s.watchers;   // a window may close while another redraws
+    tellWindows (whoseLook());
+}
+void tellWindows (LookOwner whose)
+{
+    auto& s = state(); const auto watchers = s.watchers;   // a window may close while another redraws
     for (auto* w : watchers)
-        if (std::find (s.watchers.begin(), s.watchers.end(), w) != s.watchers.end()) w->notify();
+        if (std::find (s.watchers.begin(), s.watchers.end(), w) != s.watchers.end() && lookWornBy (w->getOwner()) == whose) w->notify();
 }
 Theme themeNamed (const juce::String& name)
 {
@@ -339,14 +345,15 @@ void syncThemeFromSettings()
     juce::SharedResourcePointer<TriadSettings> settings;
     auto& s = state();
     const auto key = settingsKey (*settings);
-    if (s.loaded && key == s.lastSeen) return;
+    if (s.loaded && key == s.lastSeen) { syncLook(); return; }
     s.loaded = true;
     s.lastSeen = key;
     const auto theme = themeNamed (settings->getThemeName());
-    if (! theme.sameColours (s.current) || theme.name != s.current.name) applyTheme (theme, false);
+    { const LookScope scope (LookOwner::triad); if (! theme.sameColours (s.current) || theme.name != s.current.name) applyTheme (theme, false); }
+    syncLook();   // (the bands' colours and the page's: LookColours.h)
 }
 
-ThemeWatcher::ThemeWatcher (std::function<void()> changed) : onChange (std::move (changed))
+ThemeWatcher::ThemeWatcher (std::function<void()> changed, LookOwner whose) : onChange (std::move (changed)), owner (whose)
 {
     syncThemeFromSettings();   // before joining: the window colours itself once it is built
     state().watchers.push_back (this);

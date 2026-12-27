@@ -1,6 +1,7 @@
 #include "Look.h"
 #include "Theme.h"
 #include "Stitch/StitchWidgets.h"
+#include "TriadSigns.h"
 
 namespace triad::ui
 {
@@ -387,7 +388,7 @@ void TriadLook::drawLinearSlider (juce::Graphics& g, int x, int y, int w, int h,
         // Sound Stitch's fader: a mixing-board cap over a thin line of light.
         const float hover = slider.isMouseOverOrDragging() && slider.isEnabled() ? 1.0f : 0.0f, scale = 0.72f;
         const auto colour = slider.findColour (juce::Slider::trackColourId).withMultipliedAlpha (slider.isEnabled() ? 1.0f : 0.45f);
-        const float value = (float) slider.valueToProportionOfLength (slider.getValue());
+        const float value = (float) triad::stitch::drawnAt (slider);   // (on its way there, when its motor moves it)
         const auto track = r.withSizeKeepingCentre (juce::jmax (10.0f, r.getWidth() - 4.0f), 4.0f);
         stitch::drawFaderLine (g, track, value, colour, hover, scale);
         stitch::drawFaderCap (g, { track.getX() + track.getWidth() * value, track.getCentreY() }, scale, hover);
@@ -425,6 +426,7 @@ void TriadLook::drawButtonText (juce::Graphics& g, juce::TextButton& b, bool ove
     const auto align = b.getProperties().getWithDefault ("triadAlign", {}).toString();
     if (stitchLook())
     {
+        if (triad::signs::paintSign (g, b, litColourOf (b))) return;   // a sign with its word under it (0.26.0)
         // The word: quiet, white under the mouse, lit in its colour when on. A button whose own colour is a colour (the
         // generator's tick and cross) says it in that colour.
         const auto own = b.findColour (juce::TextButton::buttonColourId);
@@ -610,6 +612,7 @@ juce::Component* TriadLook::getParentComponentForMenuOptions (const juce::PopupM
 }
 void TriadLook::drawPopupMenuBackgroundWithOptions (juce::Graphics& g, int width, int height, const juce::PopupMenu::Options&)
 {
+    const triad::ui::LookScope scope (owner);
     if (stitchLook())   // Sound Stitch's menus: dark, round corners, no edge
     {
         // (A menu inside the window, as the mock-up films have them, shows the window round its corners.)
@@ -689,6 +692,7 @@ static void drawStitchMenuItem (juce::Graphics& g, const juce::Rectangle<int>& a
 void TriadLook::drawPopupMenuItemWithOptions (juce::Graphics& g, const juce::Rectangle<int>& area, bool isHighlighted,
                                               const juce::PopupMenu::Item& item, const juce::PopupMenu::Options&)
 {
+    const triad::ui::LookScope scope (owner);
     if (stitchLook()) { drawStitchMenuItem (g, area, isHighlighted, item); return; }
     const auto m = menuColours();
     if (item.isSeparator)
@@ -807,6 +811,7 @@ void TriadLook::drawPopupMenuItemWithOptions (juce::Graphics& g, const juce::Rec
 void TriadLook::drawPopupMenuSectionHeaderWithOptions (juce::Graphics& g, const juce::Rectangle<int>& area, const juce::String& text,
                                                        const juce::PopupMenu::Options&)
 {
+    const triad::ui::LookScope scope (owner);
     if (stitchLook())
     {
         // A quiet small word (a name, such as a plug-in's, a little brighter), an LFO's wave first when it is about one.
@@ -871,6 +876,7 @@ void TriadLook::getIdealPopupMenuSectionHeaderSizeWithOptions (const juce::Strin
 }
 void TriadLook::drawPopupMenuColumnSeparatorWithOptions (juce::Graphics& g, const juce::Rectangle<int>& bounds, const juce::PopupMenu::Options&)
 {
+    const triad::ui::LookScope scope (owner);
     if (stitchLook()) return;   // no lines
     g.setColour (menuColours().line);
     g.fillRect (bounds.toFloat().withSizeKeepingCentre (1.0f, juce::jmax (0.0f, (float) bounds.getHeight() - 20.0f)));

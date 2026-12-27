@@ -3,6 +3,8 @@
 #include "Look.h"
 #include "Stitch/StitchWidgets.h"
 #include "Theme.h"
+#include "SettingsPanel.h"
+#include "TriadSigns.h"
 #include <thread>
 
 namespace L = triad::link;
@@ -635,33 +637,21 @@ private:
     TriadSplit& split;
 };
 
-// A PLAY button: ALL, a band (in its colour) or NONE; a small number shows how many other linked Triad Splits play it.
-class PlayButton final : public juce::Button
+// What this track hears: all the bands, one, or none, each a sign with its word (379); a dot for every other linked Triad Split that plays the same band.
+class PlayButton final : public juce::TextButton
 {
 public:
-    explicit PlayButton (int which) : juce::Button (TriadSplit::playName (which)), play (which) {}
+    explicit PlayButton (int which) : juce::TextButton (TriadSplit::playName (which)), play (which)
+    {
+        const bool all = play == TriadSplit::playAll, none = play == TriadSplit::playNone; triad::signs::setSign (*this, triad::signs::Sign::play, all ? juce::String ("All") : none ? juce::String ("None") : juce::String (play));
+        triad::signs::setSignBand (*this, all ? -1 : none ? -2 : play - 1); getProperties().set ("signChoice", true); setLookAndFeel (&triad::stitch::words());
+    }
+    ~PlayButton() override { setLookAndFeel (nullptr); }
     void setOthers (int n) { if (n != others) { others = n; repaint(); } }
     void paintButton (juce::Graphics& g, bool over, bool down) override
     {
-        const auto r = getLocalBounds().toFloat().reduced (1.0f);
-        const auto colour = play > TriadSplit::playAll && play < TriadSplit::playNone ? bandColour (play - 1) : juce::Colour (0xffd9dcd6);
-        const bool on = getToggleState();
-        g.setColour (on ? colour : over ? slotRowHover : slotRow);
-        g.fillRoundedRectangle (r, 5.0f);
-        if (! on) { g.setColour (colour.withAlpha (down ? 0.9f : 0.55f)); g.drawRoundedRectangle (r.reduced (0.5f), 5.0f, 1.2f); }
-        g.setColour (on ? inkColour : colour);
-        g.setFont (juce::FontOptions (play == TriadSplit::playAll || play == TriadSplit::playNone ? 13.0f : 16.0f, juce::Font::bold));
-        const auto label = play == TriadSplit::playAll ? juce::String ("ALL") : play == TriadSplit::playNone ? juce::String ("NONE") : juce::String (play);
-        g.drawText (label, r, juce::Justification::centred);
-        if (others > 0)
-        {
-            const auto badge = juce::Rectangle<float> (16.0f, 16.0f).withPosition (r.getRight() - 18.0f, r.getY() + 2.0f);
-            g.setColour (inkColour.withAlpha (on ? 0.75f : 1.0f));
-            g.fillEllipse (badge);
-            g.setColour (colour);
-            g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
-            g.drawText (juce::String (others), badge, juce::Justification::centred);
-        }
+        const bool band = play > TriadSplit::playAll && play < TriadSplit::playNone; const auto colour = band ? bandColour (play - 1) : stitch::accent(); setColour (juce::TextButton::buttonOnColourId, colour); juce::TextButton::paintButton (g, over, down);
+        const int n = juce::jmin (others, 4); for (int i = 0; i < n; ++i) { g.setColour (colour.withAlpha (0.9f)); g.fillEllipse (juce::Rectangle<float> (3.6f, 3.6f).withCentre ({ (float) getWidth() * 0.5f + 6.0f * ((float) i - 0.5f * (float) (n - 1)), (float) getHeight() - 2.5f })); }
     }
     const int play;
 private:
@@ -673,14 +663,17 @@ class TriadSplitEditor final : public juce::AudioProcessorEditor, private juce::
 public:
     explicit TriadSplitEditor (TriadSplit& p) : AudioProcessorEditor (p), split (p), display (std::make_unique<SplitCrossoverHost> (p))
     {
+        wearLook (*this, LookOwner::split); look.owner = LookOwner::split;
+        triad::stitch::enabled() = true; triad::stitch::applyPalette(); look.applyTheme(); look.setDefaultSansSerifTypeface (stitch::body (13.0f, true).getTypefacePtr());   // Sound Stitch's look, as Triad's and Triad Time's (0.26.0)
         setLookAndFeel (&look);
         addAndMakeVisible (display);
         stitch::setHint (linkButton, "Share its bands with others");
-        linkButton.onClick = [this] { showLinkMenu(); };
+        linkButton.onClick = [this] { showLinkMenu(); }; linkButton.setLookAndFeel (&triad::stitch::words()); linkButton.getProperties().set ("signChoice", true);
         addAndMakeVisible (linkButton);
-        gearButton.onClick = [this] { showGearMenu(); };
+        gearButton.onClick = [this] { settingsPanel.open(); };
         addAndMakeVisible (gearButton);
-        addChildComponent (themePanel);
+        addAndMakeVisible (mark);
+        SettingsPanel::apply (*settings); settingsPanel.window.changed = [this] { themeChanged(); }; addChildComponent (settingsPanel);
         for (int play = TriadSplit::playAll; play <= TriadSplit::playNone; ++play)
         {
             auto b = std::make_unique<PlayButton> (play);
@@ -696,40 +689,30 @@ public:
         {
             display.refreshIfChanged();
             display.getPacer().setAudioLoad (split.getCpuLoad());
-            display.setMeters (split.takeInputPeak(), split.takeOutputPeak(), split.getCpuLoad(), dt);
+            const float in = split.takeInputPeak(); display.setMeters (in, split.takeOutputPeak(), split.getCpuLoad(), dt); mark.hear ({ in, in, in });
             if (split.getPlay() != shownPlay || split.getBandCount() != laidOutBands) refresh();
         };
         hints = stitch::makeHints (*this);
         surfaces();
-        setSize (980, 520);
+        setSize (980, 486);
         refresh();
         startTimerHz (15);
     }
-    ~TriadSplitEditor() override { setLookAndFeel (nullptr); }
+    ~TriadSplitEditor() override { linkButton.setLookAndFeel (nullptr); setLookAndFeel (nullptr); }
     CrossoverDisplay& getDisplay() noexcept { return display; }
     juce::Button* getPlayButton (int play) const { return play >= 0 && play < (int) playButtons.size() ? playButtons[(size_t) play].get() : nullptr; }
     juce::String getInfoText() const { return infoText; }
     juce::String getLinkText() const { return linkButton.getButtonText(); }
     void paint (juce::Graphics& g) override
     {
-        g.fillAll (background);
+        g.fillAll (stitch::page());
         auto header = getLocalBounds().removeFromTop (48).reduced (16, 0);
-        g.setColour (textColour);
-        g.setFont (juce::FontOptions (19.0f, juce::Font::bold));
-        g.drawText ("TRIAD SPLIT", header.removeFromLeft (150), juce::Justification::centredLeft);
-        g.setColour (dimTextColour);
-        g.setFont (juce::FontOptions (12.0f));
-        g.drawText ("by Thomas Ross", header.removeFromLeft (110), juce::Justification::centredLeft);
-        g.setColour (panel);
-        g.fillRoundedRectangle (playArea.toFloat(), 7.0f);
-        g.setColour (accent);
-        g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
-        g.drawText ("PLAY", playArea.reduced (14, 0).removeFromTop (30), juce::Justification::centredLeft);
-        g.setColour (dimTextColour);
-        g.setFont (juce::FontOptions (11.0f));
-        g.drawText ("which band this track hears", playArea.reduced (14, 0).removeFromTop (30).withTrimmedLeft (44), juce::Justification::centredLeft);
-        g.setColour (textColour);
-        g.setFont (juce::FontOptions (12.5f));
+        juce::ignoreUnused (header);   // (the mark, the name and who made it are the HeaderMark's)
+        g.setColour (stitch::accent());
+        g.setFont (stitch::light (19.0f));
+        g.drawText ("Play", playArea.reduced (14, 0).removeFromTop (30), juce::Justification::centredLeft);
+        g.setColour (triad::stitch::quiet (0.62f));
+        g.setFont (stitch::body (13.0f));
         g.drawFittedText (infoText, infoArea, juce::Justification::topLeft, 6, 1.0f);
     }
     void resized() override
@@ -739,15 +722,15 @@ public:
         auto header = r.removeFromTop (48);
         gearButton.setBounds (header.removeFromRight (30).withSizeKeepingCentre (30, 28));
         header.removeFromRight (8);
-        linkButton.setBounds (header.removeFromRight (170).withSizeKeepingCentre (170, 28));
-        themePanel.setBounds (getLocalBounds());
+        linkButton.setBounds (header.removeFromRight (110).withSizeKeepingCentre (110, triad::signs::signHeight).translated (0, 1));
+        mark.setBounds (3, 0, mark.width(), 50);
+        settingsPanel.setBounds (getLocalBounds());
         display.setBounds (r.removeFromTop (270));
         r.removeFromTop (10);
-        playArea = r.removeFromTop (96);
-        auto row = playArea.reduced (14, 0).withTrimmedTop (30).withTrimmedBottom (14);
+        playArea = r.removeFromTop (90);
+        auto row = playArea.reduced (14, 0).withTrimmedTop (34).withHeight (triad::signs::signHeight + 8);
         const int count = split.getBandCount();
-        const int wide = 72, gap = 6;
-        const int bandWidth = juce::jlimit (36, 84, (row.getWidth() - 2 * (wide + gap) - count * gap) / juce::jmax (1, count));
+        const int wide = 60, gap = 14, bandWidth = juce::jlimit (34, 60, (row.getWidth() - 2 * (wide + gap)) / juce::jmax (1, count) - gap);
         for (auto& b : playButtons)
         {
             const bool band = b->play > TriadSplit::playAll && b->play < TriadSplit::playNone;
@@ -761,22 +744,12 @@ public:
         laidOutBands = count;
     }
 private:
-    static constexpr int themeBase = 100;
-    void showGearMenu()
-    {
-        juce::PopupMenu menu;
-        triad::ui::addThemeItems (menu, themeBase);
-        juce::Component::SafePointer<TriadSplitEditor> safe (this);
-        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&gearButton), [safe] (int choice)
-        {
-            if (safe != nullptr) triad::ui::handleThemeChoice (choice, themeBase, [safe] { if (safe != nullptr) safe->themePanel.open(); });
-        });
-    }
     void surfaces() { stitch::setSurface (*this, background); stitch::setSurface (display, currentPalette.grid); }   // what the hints and typed values lie on
     void themeChanged()
     {
-        surfaces();
+        if (triad::stitch::enabled()) triad::stitch::applyPalette();   // (the look's own colours over a theme's)
         look.applyTheme();
+        surfaces();
         refresh();
         sendLookAndFeelChange();
         repaint();
@@ -803,26 +776,15 @@ private:
             safe->refresh();
         });
     }
-    juce::String rangeText (int band) const
-    {
-        const auto cuts = split.effectiveCrossovers();
-        const int count = (int) cuts.size() + 1;
-        if (band < 0 || band >= count) return {};
-        if (count == 1) return "the whole sound";
-        if (band == 0) return "below " + formatHz (cuts[0]);
-        if (band == count - 1) return "above " + formatHz (cuts[(size_t) band - 1]);
-        return formatHz (cuts[(size_t) band - 1]) + " to " + formatHz (cuts[(size_t) band]);
-    }
 public:
     void refresh()
     {
         const int group = split.getLinkGroup(), play = split.getPlay(), count = split.getBandCount();
         shownPlay = play;
         const int linked = split.getLinkedCount();
-        const auto linkText = group == 0 ? juce::String ("LINK: OFF") : "LINK " + L::groupName (group) + u8 ("  \xc2\xb7  ") + juce::String (linked);
-        if (linkButton.getButtonText() != linkText) linkButton.setButtonText (linkText);
-        linkButton.setColour (juce::TextButton::buttonColourId, group == 0 ? slotRow : accent.withAlpha (0.85f));
-        linkButton.setColour (juce::TextButton::textColourOffId, group == 0 ? textColour : inkColour);
+        const auto linkText = group == 0 ? juce::String ("Link") : "Link " + L::groupName (group) + u8 (" \xc2\xb7 ") + juce::String (linked);
+        if (linkButton.getButtonText() != linkText) { linkButton.setButtonText (linkText); triad::signs::setSign (linkButton, triad::signs::Sign::link, linkText); }
+        linkButton.setColour (juce::TextButton::buttonOnColourId, stitch::accent()); linkButton.setToggleState (group != 0, juce::dontSendNotification);
         for (auto& b : playButtons)
         {
             b->setToggleState (b->play == play, juce::dontSendNotification);
@@ -831,34 +793,18 @@ public:
             b->setOthers (others);
         }
         if (count != laidOutBands) resized();
-        // What this track hears, the link, and whether every band is on some track.
-        juce::String text;
-        if (play == TriadSplit::playAll) text = "This track hears every band (they add back up to the sound as it came in).";
-        else if (play == TriadSplit::playNone) text = "The main output is silent. Every band comes out on its own output (Band 1 = outputs 3-4, Band 2 = 5-6...).";
-        else if (play > count) text = "Band " + juce::String (play) + " does not exist (there are " + juce::String (count) + " bands): this track is silent.";
-        else text = "This track hears band " + juce::String (play) + " only: " + rangeText (play - 1) + ".";
-        text << "\n";
-        if (group == 0) text << "Not linked: these bands are this Triad Split's own.";
-        else
+        // Only what is not as one would expect (0.26.0: less text): a band that is not there, a silent main output, bands no linked track plays, or two play.
+        juce::StringArray lines;
+        if (play == TriadSplit::playNone) lines.add ("Every band comes out on its own output: band 1 on 3 and 4, band 2 on 5 and 6 ...");
+        else if (play > count) lines.add ("There is no band " + juce::String (play) + ": this track is silent");
+        if (group != 0 && linked > 1 && split.getPlayers (L::anyBand) == 0)
         {
-            text << "Linked (group " << L::groupName (group) << "): " << (linked <= 1 ? juce::String ("no other Triad Split in this group yet.")
-                                                                                    : juce::String (linked - 1) + (linked > 2 ? " other Triad Splits share these bands." : " other Triad Split shares these bands."));
-            if (linked > 1 && split.getPlayers (L::anyBand) == 0)
-            {
-                juce::StringArray missing, twice;
-                for (int b = 0; b < count; ++b)
-                {
-                    const int players = split.getPlayers (b);
-                    if (players == 0) missing.add (juce::String (b + 1));
-                    else if (players > 1) twice.add (juce::String (b + 1));
-                }
-                if (missing.isEmpty() && twice.isEmpty()) text << " Every band is on one track: together they add back up to the original.";
-                if (! missing.isEmpty()) text << "\nNot on any track yet: band " << missing.joinIntoString (", ") << ".";
-                if (! twice.isEmpty()) text << "\nOn more than one track: band " << twice.joinIntoString (", ") << " (it will be louder in the sum).";
-            }
+            juce::StringArray missing, twice;
+            for (int b = 0; b < count; ++b) { const int players = split.getPlayers (b); if (players == 0) missing.add (juce::String (b + 1)); else if (players > 1) twice.add (juce::String (b + 1)); }
+            if (! missing.isEmpty()) lines.add ("On no track yet: band " + missing.joinIntoString (", "));
+            if (! twice.isEmpty()) lines.add ("On two tracks or more: band " + twice.joinIntoString (", ") + " (louder in the sum)");
         }
-        if (play != TriadSplit::playNone && count > 1)
-            text << "\nEvery band also comes out on its own output (Band 1 = outputs 3-4, Band 2 = 5-6...), for FL's Patcher or mixer routing.";
+        const auto text = lines.joinIntoString ("\n");
         if (text != infoText) { infoText = text; repaint (infoArea); }
     }
 private:
@@ -871,6 +817,7 @@ private:
     TriadSplit& split;
     triad::ui::TriadLook look;
     CrossoverDisplay display;
+    triad::signs::HeaderMark mark { "Triad Split", "by Thomas Ross" };
     juce::TextButton linkButton;
     std::vector<std::unique_ptr<PlayButton>> playButtons;
     juce::Component info;
@@ -878,13 +825,13 @@ private:
     juce::String infoText;
     int laidOutBands = -1, shownPlay = -1;
     std::unique_ptr<stitch::Hints> hints;   // only the word (0.25.0)
-    triad::ui::IconButton gearButton { triad::ui::IconButton::Icon::gear, "Settings" };
-    triad::ui::ThemePanel themePanel;
-    triad::ui::ThemeWatcher themeWatcher { [this] { themeChanged(); } };   // last: the window is built when it first calls
+    std::unique_ptr<juce::Button> gearOwner { stitch::makeSignButton (stitch::SignButton::gear, "Settings") }; juce::Button& gearButton { *gearOwner };
+    juce::SharedResourcePointer<TriadSettings> settings; SettingsPanel settingsPanel { SettingsPanel::For::split };
+    triad::ui::ThemeWatcher themeWatcher { [this] { themeChanged(); }, triad::ui::LookOwner::split };   // last: the window is built when it first calls
 };
 }
 
-juce::AudioProcessorEditor* TriadSplit::createEditor() { return new TriadSplitEditor (*this); }
+juce::AudioProcessorEditor* TriadSplit::createEditor() { const triad::ui::LookScope scope (triad::ui::LookOwner::split); return new TriadSplitEditor (*this); }
 
 #if TRIAD_SPLIT_PLUGIN
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new TriadSplit(); }

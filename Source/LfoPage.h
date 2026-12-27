@@ -76,10 +76,10 @@ public:
     juce::Button& getAddRouteButton() noexcept { return addRouteButton; }
     juce::Button& getLearnButton() noexcept { return learnButton; }
     void showLearnMenu();          // LEARN: straight into the effect's window (several effects: pick one)
-    // TRIGGER (0.14.0), right of the LFO tabs: SONG or AUDIO for this band's LFOs (with what it listens to, the threshold
-    // and when a new sound restarts them); while AUDIO it shows the level, the threshold and a light at every restart.
-    juce::Button& getTriggerButton() noexcept;
-    void showTriggerMenu();
+    // Trigger (0.14.0; 0.26.0: on top of the side menu, every choice in sight): 0 Song, 1 Audio, 2 This band, 3 Full sound, 4 Every hit, 5 After a pause; the threshold.
+    juce::Component& getTriggerPanel() noexcept;
+    juce::Button& getTriggerChoice (int) noexcept;
+    juce::Slider& getTriggerThreshold() noexcept;
     int getNumPaletteButtons() const noexcept { return shapes.getNumPaletteButtons(); }
     juce::Button* getPaletteButton (int i) const { return shapes.getPaletteButton (i); }
     void resized() override;
@@ -145,8 +145,9 @@ private:
     juce::Component tabHolder;
     std::vector<std::unique_ptr<juce::Button>> tabs;
     triad::ui::IconButton addLfoButton { triad::ui::IconButton::Icon::plus, "Another LFO" };
-    class TriggerButton;
-    std::unique_ptr<TriggerButton> triggerButton;
+    class TriggerPanel;
+    std::unique_ptr<TriggerPanel> trigger;
+    int routingTop = 0;            // where Routing begins, under it
     LfoShapeHost host { processor, *this };
     struct Backdrop;
     std::unique_ptr<Backdrop> backdrop;
@@ -168,10 +169,21 @@ private:
     };
     Holder routingHolder;
     GenerateDrawer routingDrawer;
+    // What an LFO moves (0.26.0, his pick 31): three dots, as many lit as things it moves, each as large as the LFO is high there and then.
+public:
+    struct Moved { int on = 0; juce::String words; float value[3] { 0.5f, 0.5f, 0.5f }; };
+    static Moved whatItMoves (const TriadProcessor&, int band, int lfo);
+    static float drawMoved (juce::Graphics&, juce::Point<float> left, float size, const Moved&, juce::Colour);   // the dots; returns where they end
+private:
     // (mock-up) the band and the LFO as two drop-downs in one quiet row, in place of the chips and the cards.
-    struct Chooser final : public juce::Button
+    struct Chooser final : public juce::Button, private juce::Timer
     {
         Chooser() : juce::Button ({}) {}
+        ~Chooser() override { stopTimer(); }
+        std::function<Moved()> moved;            // an LFO's: what it moves, drawn between its name and that (0.26.0)
+        void follow() { if (moved && moved().on > 0) startTimerHz (30); else stopTimer(); repaint(); }
+        void timerCallback() override { if (isShowing() && ! dots.isEmpty()) repaint (dots.getSmallestIntegerContainer()); }
+        juce::Rectangle<float> dots;
         juce::String name, detail;
         juce::Colour colour;
         bool light = false, showLight = false;

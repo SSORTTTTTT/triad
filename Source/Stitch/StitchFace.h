@@ -45,6 +45,8 @@ public:
     virtual void refreshPicture() = 0;
     virtual void hear (const juce::AudioBuffer<float>& latest, double sampleRate) = 0;   // the last moment of sound, for pictures that show it
     std::function<int()> notesHeard;                                   // how many so far: the pictures with hits in them flash with each
+    virtual void comesOut (const juce::AudioBuffer<float>&, int n, double rate) noexcept = 0;   // the audio thread (0.26.0): how loud its lows ... highs are (ss::Tones): the light under the Filter's line
+    virtual float tone (int part) const noexcept = 0;                  // (0..7)
     std::function<float()> loudness;                                   // how loud it is right now (0..1): the Distortion's pictures move with it
     std::function<void()> onEdit;
     // Words under the picture (EQ: the band's type; Waveshaper: shapes to start from).

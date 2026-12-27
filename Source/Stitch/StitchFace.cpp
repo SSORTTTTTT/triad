@@ -4,6 +4,7 @@
 #include "FxArt.h"
 #include "Effects.h"
 #include "Impulse.h"
+#include "Tones.h"
 #include "StitchFace.h"
 
 namespace triad::live
@@ -73,14 +74,16 @@ public:
     juce::ValueTree save() const override { return fx->toTree(); }
     void load (const juce::ValueTree& t) override { fx->fromTree (t); refreshPicture(); }
 
+    void comesOut (const juce::AudioBuffer<float>& b, int n, double sr) noexcept override { tones.process (b, n, sr); }
+    float tone (int i) const noexcept override { return tones.get (i); }
     juce::Component* picture (juce::Colour c) override
     {
         colour = c;
-        auto wire = [this] (ss::ui::LiveView& v) { v.colour = colour; v.onChange = [this] { if (onEdit) onEdit(); }; v.playing = [this] { return heardAt; }; };
+        auto wire = [this] (ss::ui::LiveView& v) { v.colour = colour; v.onChange = [this] { if (onEdit) onEdit(); }; v.playing = [this] { return heardAt; }; v.loudness = [this] { return loudness ? loudness() : 0.0f; }; };
         if (eq != nullptr) { if (eqView == nullptr) { eqView = std::make_unique<ss::ui::EqView>(); wire (*eqView); eqView->onSelect = [this] { if (onEdit) onEdit(); }; } refreshPicture(); return eqView.get(); }
         if (shaper != nullptr) { if (shaperView == nullptr) { shaperView = std::make_unique<ss::ui::ShaperView>(); wire (*shaperView); } refreshPicture(); return shaperView.get(); }
         if (fx->type == "Utility") return nullptr;
-        if (anim == nullptr) { anim = std::make_unique<ss::ui::FxAnim>(); anim->notesPlayed = [this] { return notesHeard ? notesHeard() : 0; }; anim->loudness = [this] { return loudness ? loudness() : 0.0f; }; }
+        if (anim == nullptr) { anim = std::make_unique<ss::ui::FxAnim>(); anim->notesPlayed = [this] { return notesHeard ? notesHeard() : 0; }; anim->loudness = [this] { return loudness ? loudness() : 0.0f; }; anim->tone = [this] (int i) { return tone (i); }; }
         refreshPicture();
         return anim.get();
     }
@@ -129,6 +132,7 @@ private:
     int firstMode = 0;
     juce::Colour colour;
     std::unique_ptr<ss::ui::FxAnim> anim; std::unique_ptr<ss::ui::EqView> eqView; std::unique_ptr<ss::ui::ShaperView> shaperView;
+    ss::Tones tones;
     std::shared_ptr<juce::AudioBuffer<float>> sound; double rate = 48000.0, heardAt = -1.0;
 };
 }

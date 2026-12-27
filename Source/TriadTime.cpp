@@ -3,6 +3,8 @@
 #include "ShapePanel.h"
 #include "Theme.h"
 #include "TriadIdentity.h"
+#include "SettingsPanel.h"
+#include "TriadSigns.h"
 #include "ViewPanel.h"
 #if ! TRIAD_TIME_PLUGIN
  #include "Stitch/StitchFx.h"
@@ -137,12 +139,6 @@ const std::vector<int>& TriadTime::syncedLengths()
         return l;
     }();
     return list;
-}
-bool TriadTime::isTimeLength (int i)
-{
-    if (i < 0 || i >= (int) mod::lengths().size() || mod::lengths()[(size_t) i].column == 3) return false;
-    const auto beats = mod::lengthInBeats (i, 4.0);
-    return beats >= 0.25 && beats <= 32.0 * 4.0;   // 1/16 .. 32 bars (the buffer grows for the long ones)
 }
 bool TriadTime::isVolumeLength (int i)
 {
@@ -750,6 +746,7 @@ public:
     explicit TriadTimeEditor (TriadTime& p) : AudioProcessorEditor (p), processor (p)
     {
         // Sound Stitch's look (0.23.0): its colours, type and controls, as Triad's window.
+        wearLook (*this, LookOwner::time); look.owner = LookOwner::time;   // (its own colours, in Triad too)
         triad::stitch::enabled() = true;
         triad::stitch::applyPalette();
         look.applyTheme();
@@ -758,7 +755,10 @@ public:
         for (auto* tab : { &timeTab, &volumeTab })
         {
             tab->setClickingTogglesState (false);
-            tab->getProperties().set ("stitchFontSize", 16.0);
+            tab->onGrow = [this] { layoutNames(); };
+            // Their icons (526), in their lines' colours, whatever those are changed to.
+            tab->signSize = { 28.4f, 20.0f }; tab->signPeriod = triad::moving::ringsPeriod;
+            tab->sign = [volume = tab == &volumeTab] (juce::Graphics& g, juce::Rectangle<float> r, double t, juce::Colour c, float lit, float alpha) { triad::moving::drawRings (g, r, t, c, volume, lit, alpha); };
             addAndMakeVisible (*tab);
         }
         stitch::setHint (timeTab, "How far back it plays", "drag: which comes first");
@@ -772,6 +772,7 @@ public:
         stitch::setHint (patternButton, "Which of 12, right-click to type");
         patternButton.onType = [this]
         {
+            const LookScope scope (LookOwner::time);
             patternTyping.open (*this, patternButton.getBounds().withSizeKeepingCentre (60, 24), juce::String (processor.getSlot (envelope) + 1), envelope == TriadTime::timeEnvelope ? timeColour : volumeColour, juce::Justification::centred, [this] (const juce::String& text)
             {
                 double n = 0.0;
@@ -789,6 +790,7 @@ public:
         addAndMakeVisible (shapes);
         addAndMakeVisible (shapes.getBrowser());
         generator.setTarget (&shapes.getEditor());
+        generator.onKeep = [this] { shapes.keepGenerated(); };
         addAndMakeVisible (generator);
         if (GenerateDrawer::enabled)   // (0.23.0 mock-up: Generate in a drawer, the presets 7 across)
         {
@@ -819,13 +821,14 @@ public:
         addAndMakeVisible (mixDrawer.getButton());
         mixDrawer.onOpen = [this] { drawer.setOpen (false); };
         drawer.onOpen = [this] { mixDrawer.setOpen (false); };
-        shapes.setOneRow (true, 110);
-        gearButton.onClick = [this] { showGearMenu(); };
+        shapes.setOneRow (true, 112);
+        gearButton.onClick = [this] { settingsPanel.open(); };
         addAndMakeVisible (gearButton);
-        addChildComponent (themePanel);
-        ViewPanel::apply (*settings);
-        view.onChange = [this] { shapes.getEditor().repaint(); };
-        addChildComponent (view);
+        addAndMakeVisible (mark);
+        SettingsPanel::apply (*settings);
+        startGrid = settings->getTimeStart();
+        settingsPanel.window.changed = [this] { settingsChanged(); };
+        addChildComponent (settingsPanel);
         applyLabelMode (settings->getPitchLabels());
         applyBackdrop();
         showEnvelope (TriadTime::timeEnvelope);
@@ -844,6 +847,7 @@ public:
     }
     void showEnvelope (int e)
     {
+        const LookScope scope (LookOwner::time);
         envelope = e;
         generator.setTasteKey (e == TriadTime::timeEnvelope ? "time" : "volume");   // the check and the X train each its own taste
         // TIME's dice draws from the Gross Beat banks' time patterns or Triad Time's TIME presets; VOLUME's from the banks' volume ones.
@@ -853,7 +857,7 @@ public:
         volumeTab.setToggleState (e == TriadTime::volumeEnvelope, juce::dontSendNotification);
         for (auto* tab : { &timeTab, &volumeTab })
         {
-            const auto c = tab == &timeTab ? timeColour : volumeColour;
+            const auto c = tab == &timeTab ? timeColour : volumeColour; tab->colour = c;
             tab->setColour (juce::TextButton::buttonColourId, tab->getToggleState() ? c.withAlpha (0.85f) : slotRow);
             tab->setColour (juce::TextButton::buttonOnColourId, c.withAlpha (0.85f));
             tab->setColour (juce::TextButton::textColourOnId, inkColour);
@@ -869,15 +873,9 @@ public:
         auto header = getLocalBounds().removeFromTop (headerHeight).reduced (16, 0);
         if (triad::stitch::enabled())
         {
-            // Sound Stitch's look: the name in light type, "by Thomas Ross" quiet, no tips (the hints say them).
-            g.setColour (triad::stitch::quiet (0.95f));
-            g.setFont (stitch::light (25.0f));
-            g.drawText ("Triad Time", header.removeFromLeft (128), juce::Justification::centredLeft, false);
-            g.setColour (triad::stitch::quiet (0.42f));
-            g.setFont (stitch::body (12.0f));
-            g.drawText ("by Thomas Ross", header.removeFromLeft (110).translated (0, 2), juce::Justification::centredLeft, false);
+            // Sound Stitch's look: the name is the mark's (0.26.0), no tips (the hints say them).
             const auto& left = processor.isVolumeFirst() ? volumeTab : timeTab;
-            const float x = (float) left.getRight() + 3.0f, y = (float) left.getBounds().getCentreY();
+            const float x = (float) left.getRight() + 5.0f, y = (float) left.getBounds().getCentreY();
             juce::Path arrow;
             arrow.startNewSubPath (x, y - 4.0f); arrow.lineTo (x + 4.0f, y); arrow.lineTo (x, y + 4.0f);
             g.setColour (triad::stitch::quiet (0.35f));
@@ -907,7 +905,7 @@ public:
         g.drawFittedText (u8 ("Small dot: curve \xc2\xb7 Drag across: select points \xc2\xb7 Right-click: more"), tips.withTrimmedBottom (8),
                           juce::Justification::topRight, 1, 0.9f);
     }
-    // The pitch labels on the TIME lines: from the settings (shared with Triad's gear menu and every Triad Time).
+    // The pitch labels on the TIME lines: from the settings (shared with Triad's settings and every Triad Time).
     void applyLabelMode (TriadSettings::PitchLabels mode)
     {
         if (timeHost.labelMode == (int) mode) return;
@@ -927,54 +925,14 @@ public:
 public:
     TriadSettings::Backdrop getBackdrop() const noexcept { return timeHost.backdrop; }
 private:
-    void showGearMenu()
+    // Whatever was chosen in the settings shows at once.
+    void settingsChanged()
     {
-        const auto mode = settings->getPitchLabels();
-        juce::PopupMenu menu;
-        menu.addItem (viewId, "Colours and clarity...");
-        menu.addSeparator();
-        startMenu.add (menu, settings->getTimeStart());
-        menu.addSeparator();
-        menu.addSectionHeader ("PITCH LABELS (TIME)");
-        menu.addItem (1, "Off", true, mode == TriadSettings::PitchLabels::off);
-        menu.addItem (2, "While dragging a point", true, mode == TriadSettings::PitchLabels::dragging);
-        menu.addItem (3, "Always, on every line", true, mode == TriadSettings::PitchLabels::always);
-        menu.addItem (-1, "FWD / REV: which way it plays; st: semitones up or down", false);
-        menu.addSectionHeader ("BEHIND THE GRID");
-        const auto backdropNow = settings->getTimeBackdrop();
-        menu.addItem (10, "Nothing", true, backdropNow == TriadSettings::Backdrop::off);
-        menu.addItem (11, "The waveform (the sound coming in, across the pattern)", true, backdropNow == TriadSettings::Backdrop::waveform);
-        menu.addItem (12, "The spectrum (as Triad's)", true, backdropNow == TriadSettings::Backdrop::spectrum);
-        if (! triad::stitch::enabled()) triad::ui::addThemeItems (menu, themeBase);   // (Sound Stitch's look: its own colours)
-        juce::Component::SafePointer<TriadTimeEditor> safe (this);
-        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&gearButton), [safe] (int choice)
-        {
-            if (safe == nullptr) return;
-            if (safe->startChosen (choice)) return;
-            if (triad::ui::handleThemeChoice (choice, themeBase, [safe] { if (safe != nullptr) safe->openThemePanel(); })) return;
-            if (choice >= 10 && choice <= 12)
-            {
-                safe->settings->setTimeBackdrop ((TriadSettings::Backdrop) (choice - 10));
-                safe->applyBackdrop();
-                return;
-            }
-            if (choice < 1 || choice > 3) return;
-            const auto next = (TriadSettings::PitchLabels) (choice - 1);
-            safe->settings->setPitchLabels (next);
-            safe->applyLabelMode (next);
-        });
+        applyLabelMode (settings->getPitchLabels()); applyBackdrop();
+        const auto start = settings->getTimeStart(); auto& grid = shapes.getEditor();
+        if (start.grid != startGrid.grid || start.triplet != startGrid.triplet) { grid.gridDivision = start.grid; grid.triplet = start.triplet; }
+        startGrid = start; grid.repaint(); repaint();
     }
-    // The gear's first part: Colours and clarity, and what a new Triad Time opens with. True: it was one of those.
-    bool startChosen (int choice)
-    {
-        auto start = settings->getTimeStart();
-        if (choice == viewId) { view.open(); return true; }
-        if (! startMenu.chosen (choice, start, processor.getLength (envelope), shapes.getEditor())) return false;
-        settings->setTimeStart (start);
-        return true;
-    }
-    enum { viewId = 900 };
-    StartMenu startMenu { 1000, "WHEN YOU ADD A NEW ONE, IT OPENS WITH", "Length", [] (int i) { return TriadTime::isTimeLength (i); }, [] { return timeColour; } };
     // The grid's division is the plug-in's (kept with the song): to the window when it opens or a song is loaded, and back.
     void takeGrid()
     {
@@ -993,8 +951,6 @@ private:
     }
     int gridSeen = 64;
     bool tripletSeen = false;
-    // Colours (the gear's THEME: Edit colours...), over the whole window.
-    void openThemePanel() { themePanel.open(); }
     void themeChanged()
     {
         // A new theme (from here or another plug-in): re-colour what was set up once, then redraw everything.
@@ -1006,25 +962,25 @@ private:
         sendLookAndFeelChange();
         repaint();
     }
-    static constexpr int themeBase = 100;
     // 0.25.0 (Thomas): the header, the grid as large as the window lets it, everything to press on one line, the presets.
     static constexpr int windowWidth = 1300, windowHeight = 687, headerHeight = 54, presetsHeight = 130, bottomMargin = 8;
+    // Time and Volume, in the order the sound goes through them, left first: the one shown is larger, the other makes room.
+    void layoutNames()
+    {
+        auto& first = processor.isVolumeFirst() ? volumeTab : timeTab; auto& second = processor.isVolumeFirst() ? timeTab : volumeTab;
+        first.setBounds (namesArea.withWidth (first.width())); second.setBounds (namesArea.withX (first.getRight() + 20).withWidth (second.width())); repaint (namesArea);
+    }
+    juce::Rectangle<int> namesArea;
     void resized() override
     {
         auto r = getLocalBounds().reduced (16, 0);
         auto header = r.removeFromTop (headerHeight);
         gearButton.setBounds (header.removeFromRight (32).withSizeKeepingCentre (32, 30));
-        themePanel.setBounds (getLocalBounds());
+        settingsPanel.setBounds (getLocalBounds());
         const bool words = triad::stitch::enabled();   // Sound Stitch's look: the tabs are words
-        header.removeFromLeft (words ? 262 : 290);   // TRIAD TIME by Thomas Ross
+        mark.setBounds (header.removeFromLeft (words ? 284 : 290).withTrimmedRight (1).translated (-13, 0));   // Triad Time by Thomas Ross
         auto tabs = header.withSizeKeepingCentre (header.getWidth(), 36);
-        // In the order the sound goes through them, left first.
-        auto& first = processor.isVolumeFirst() ? volumeTab : timeTab;
-        auto& second = processor.isVolumeFirst() ? timeTab : volumeTab;
-        first.setBounds (tabs.removeFromLeft (words ? 66 : 112));
-        tabs.removeFromLeft (words ? 12 : 14);
-        second.setBounds (tabs.removeFromLeft (words ? 78 : 112));
-        tabs.removeFromLeft (words ? 18 : 12);
+        namesArea = tabs.removeFromLeft (250).withTrimmedRight (12); layoutNames();
         patternButton.setBounds (tabs.removeFromLeft (124).reduced (0, 3));
         tabs.removeFromLeft (4);
         patternHeart.setBounds (tabs.removeFromLeft (30).reduced (0, 3));
@@ -1033,19 +989,17 @@ private:
         shapes.getBrowser().setBounds (presets);
         shapes.setBrowserColumns (7, 0);
         shapes.setBounds (r);
-        view.setBounds (getLocalBounds());
         hints->setBounds (getLocalBounds());
         // The two drawers' icons end the line; open, they slide in over the presets' right end and the line.
         auto end = shapes.getToolbarEnd().translated (shapes.getX(), shapes.getY()).withTrimmedRight (6);
         drawer.getButton().setBounds (end.removeFromRight (48).withSizeKeepingCentre (48, 40));
-        mixDrawer.getButton().setBounds (end.removeFromRight (56).withSizeKeepingCentre (56, 34));
+        mixDrawer.getButton().setBounds (end.removeFromRight (58).withSizeKeepingCentre (58, 34));
         const auto open = [&presets] (int height) { return juce::Rectangle<int> (presets.getRight() - 300, presets.getBottom() - height - 12, 300, height + 12); };
         drawer.setOpenArea (open (GeneratorPanel::preferredHeight));
         mixDrawer.setOpenArea (open (MixPanel::preferredHeight));
         for (auto* d : { &drawer, &mixDrawer }) { d->toFront (false); d->getButton().toFront (false); }
         for (auto* d : { &drawer, &mixDrawer }) if (d->isOpen()) d->toFront (false);
-        view.toFront (false);
-        themePanel.toFront (false);
+        settingsPanel.toFront (false);
     }
     ShapePanel& getShapePanel() noexcept { return shapes; }
     // The heart on pattern button s (1-12) of the envelope shown: its shape into FAVORITES, or out again.
@@ -1122,7 +1076,7 @@ private:
         if (++settingsTicks >= 8)
         {
             settingsTicks = 0;
-            applyLabelMode (settings->getPitchLabels());   // changed in Triad's gear menu
+            applyLabelMode (settings->getPitchLabels());   // changed in Triad's settings
             applyBackdrop();
             if (ViewPanel::apply (*settings)) shapes.getEditor().repaint();   // moved in another window
             if (const auto v = triad::favouriteShapes::version(); v != favouritesSeen) { favouritesSeen = v; refreshSlots(); }   // hearts marked elsewhere
@@ -1148,8 +1102,8 @@ private:
     int envelope = TriadTime::timeEnvelope;
     int shown[2] { -1, -1 };
     EnvelopeHost timeHost { processor, TriadTime::timeEnvelope }, volumeHost { processor, TriadTime::volumeEnvelope };
-    juce::TextButton timeTab { "TIME" }, volumeTab { "VOLUME" };
-    triad::ui::IconButton gearButton { triad::ui::IconButton::Icon::gear, "Settings" };
+    triad::stitch::NameWord timeTab { "TIME" }, volumeTab { "VOLUME" };
+    std::unique_ptr<juce::Button> gearOwner { stitch::makeSignButton (stitch::SignButton::gear, "Settings") }; juce::Button& gearButton { *gearOwner };
     juce::SharedResourcePointer<TriadSettings> settings;
     int settingsTicks = 0;
     triad::stitch::TypeButton patternButton;
@@ -1165,13 +1119,14 @@ private:
     double lastFrame = 0.0;
     juce::SharedResourcePointer<triad::ui::FramePacer> pacer;
     juce::VBlankAttachment frames { this, [this] (double t) { frame (t); } };
-    triad::ui::ThemePanel themePanel;
-    ViewPanel view { true };
-    triad::ui::ThemeWatcher themeWatcher { [this] { themeChanged(); } };   // last: the window is built when it first calls
+    SettingsPanel settingsPanel { SettingsPanel::For::time };
+    triad::signs::HeaderMark mark { "Triad Time", "by Thomas Ross" };   // (164)
+    TriadSettings::TimeStart startGrid;
+    triad::ui::ThemeWatcher themeWatcher { [this] { themeChanged(); }, triad::ui::LookOwner::time };   // last: the window is built when it first calls
 };
 }
 
-juce::AudioProcessorEditor* TriadTime::createEditor() { return new TriadTimeEditor (*this); }
+juce::AudioProcessorEditor* TriadTime::createEditor() { const triad::ui::LookScope scope (triad::ui::LookOwner::time); return new TriadTimeEditor (*this); }
 
 // ---- Triad's built-in format ---------------------------------------------------------------------------------------
 std::vector<juce::PluginDescription> TriadBuiltInFormat::effects()

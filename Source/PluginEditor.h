@@ -1,7 +1,8 @@
 #pragma once
 #include "CrossoverDisplay.h"
 #include "BandStrip.h"
-#include "ViewPanel.h"
+#include "SettingsPanel.h"
+#include "TriadSigns.h"
 #include "LfoPage.h"
 #include "MatrixPage.h"
 #include "PluginCatalog.h"
@@ -16,17 +17,23 @@ using TriadLook = triad::ui::TriadLook;
 std::unique_ptr<CrossoverHost> makeCrossoverHost (TriadProcessor&);
 
 // A small "Save as" panel shown inside Triad's own window (typing works in every DAW).
-class NamePrompt final : public juce::Component
+class NamePrompt final : public juce::Component, private juce::Timer
 {
 public:
     NamePrompt();
     void show (const juce::String& title, const juce::String& initial, std::function<void (const juce::String&)> onSave);
     void paint (juce::Graphics&) override;
+    void paintOverChildren (juce::Graphics&) override;
+    void visibilityChanged() override { if (isVisible()) startTimerHz (60); else stopTimer(); }
     void resized() override;
     void lookAndFeelChanged() override;
     juce::TextEditor text;
+    juce::Point<float> penPlace() const;   // beside the name
+    float penShown() const { return text.hasKeyboardFocus (true) ? 1.0f : over; }
 private:
     void finish (bool save);
+    void timerCallback() override;
+    float over = 0.0f; double overSince = -1.0;
     juce::TextButton saveButton { "Save" }, cancelButton { "Cancel" };
     juce::String title;
     std::function<void (const juce::String&)> callback;
@@ -65,7 +72,8 @@ public:
     juce::String favouriteTypeOf (const EffectEntry&, const std::vector<EffectEntry>& all) const;
 
     void setTab (Tab);
-    void openGearMenu() { showGearMenu(); }   // tests
+    void openSettings (SettingsPanel::Page = SettingsPanel::bands);   // the gear (0.26.0)
+    SettingsPanel& getSettingsPanel() noexcept { return settingsPanel; }
     Tab getTab() const noexcept { return tab; }
     void setScale (double);
     double getScale() const noexcept { return scale; }
@@ -101,6 +109,8 @@ public:
     void undo();
     void redo();
     juce::Button& getUndoButton() noexcept { return undoButton; }
+    triad::signs::HeaderMark& getMark() noexcept { return mark; }
+    triad::signs::PageTab& getTabButton (int i) noexcept { return *tabButtons[(size_t) juce::jlimit (0, 2, i)]; }
     juce::Button& getRedoButton() noexcept { return redoButton; }
     juce::Component& getPresetBar() noexcept { return *presetBar; }
     juce::Component& getPresetMenu() noexcept { return *presetMenu; }
@@ -119,9 +129,6 @@ public:
     // Every plug-in the effect menu offers (Triad Time built in first); `builtIns` gets how many are built in.
     std::shared_ptr<std::vector<EffectEntry>> effectList (int* builtIns = nullptr) const;
     void loadEntry (int band, int slot, const EffectEntry&);
-    // Colours (the gear menu's THEME: Edit colours...), laid over the whole window.
-    void openThemePanel() { themePanel.open(); }
-    triad::ui::ThemePanel& getThemePanel() noexcept { return themePanel; }
 
 private:
     class Content final : public juce::Component
@@ -131,12 +138,6 @@ private:
         void paint (juce::Graphics& g) override { owner.paintContent (g); }
     private:
         TriadEditor& owner;
-    };
-    class TabButton final : public juce::Button
-    {
-    public:
-        explicit TabButton (const juce::String& name) : Button (name) { setRadioGroupId (1001); }
-        void paintButton (juce::Graphics&, bool over, bool down) override;
     };
     class PresetButton final : public juce::Button
     {
@@ -157,7 +158,7 @@ private:
     void layoutStrips();
     void browse (int band, int slot);
     void showPresetMenu();
-    void showGearMenu();
+    void settingsChanged();
     void addPluginFolder();
 
     TriadProcessor& processor;
@@ -167,8 +168,9 @@ private:
     juce::SharedResourcePointer<PluginCatalog> catalog;
     juce::SharedResourcePointer<TriadSettings> settings;
     Content content { *this };
-    TabButton bandsTab { "BANDS" }, lfoTab { "LFO" }, matrixTab { "MATRIX" };
-    std::array<TabButton*, 3> tabButtons { &bandsTab, &lfoTab, &matrixTab };
+    triad::signs::HeaderMark mark { "Triad", juce::String (TRIAD_PRODUCT_NAME).fromLastOccurrenceOf (" ", false, false).toLowerCase() };   // (164)
+    triad::signs::PageTab bandsTab { 0, "Bands" }, lfoTab { 1, "LFO" }, matrixTab { 2, "Matrix" };
+    std::array<triad::signs::PageTab*, 3> tabButtons { &bandsTab, &lfoTab, &matrixTab };
     PresetButton presetButton;   // (not shown: Sound Stitch's preset bar instead)
     std::unique_ptr<juce::Component> presetBar, presetMenu;   // his picks 372 (Prev, Next) and 300 (folders beside the presets)
     std::unique_ptr<stitch::Hints> hints;                     // 304: only the word
@@ -176,10 +178,11 @@ private:
     juce::File lastPreset;                                    // (two folders may hold presets of the same name)
     int presetIndex() const;                                  // the shown preset among presetFiles(), from 1; 0: none of them
     int presetScan = 0;
-    triad::stitch::IconButton gearButton { stitch::Icon::gear, "Settings" };
+    std::unique_ptr<juce::Button> gearOwner { stitch::makeSignButton (stitch::SignButton::gear, "Settings") }, saveOwner { stitch::makeSignButton (stitch::SignButton::save, "Save preset") };
+    juce::Button& gearButton { *gearOwner };
     std::unique_ptr<juce::Button> undoOwner { stitch::makeUndo (false) }, redoOwner { stitch::makeUndo (true) };   // his pick 350
     juce::Button &undoButton { *undoOwner }, &redoButton { *redoOwner };
-    triad::stitch::IconButton saveButton { stitch::Icon::save, "Save preset" };
+    juce::Button& saveButton { *saveOwner };
     juce::Component bandsPage;
     CrossoverDisplay frequencyDisplay;
     juce::Component stripHolder;
@@ -193,9 +196,9 @@ private:
     MatrixPage matrixPage;
     juce::Label status;
     NamePrompt prompt;
-    triad::ui::ThemePanel themePanel;
-    ViewPanel view { false };   // gear > Grid and sound: how strong they are drawn
-    StartMenu startMenu { 700100, "EVERY NEW LFO STARTS WITH", "Length", [] (int) { return true; }, [] { return triad::stitch::accent(); } };
+    SettingsPanel settingsPanel;
+    TriadSettings::TimeStart startGrid;
+    std::array<juce::Colour, 10> drawnBands = triad::ui::bandPalette();   // the bands' colours the strips were made with
     triad::search::Panel pluginSearch;
     std::unique_ptr<juce::FileChooser> chooser;
     Tab tab = Tab::bands;

@@ -84,8 +84,7 @@ inline void hints()
             pump (30); auto& grid = e.getLfoPage().getEditor(); shows (e, grid, "Double-click for a point", stitch::display(), "Over the grid");
         }
     }
-    std::vector<ViewPanel*> views; findAll (e, views); for (auto* v : views) { v->setVisible (true); n += everywhere (e, "Grid and sound"); v->setVisible (false); }
-    e.openThemePanel(); pump (60); n += everywhere (e, "The colours"); e.getThemePanel().cancel();
+    for (int k = 0; k < SettingsPanel::numPages; ++k) { e.openSettings ((SettingsPanel::Page) k); pump (30); n += everywhere (e, "The settings, page " + juce::String (k + 1)); } e.getSettingsPanel().close();
     e.setTab (TriadEditor::Tab::bands); e.openPluginSearch (0, 0); pump (40); n += everywhere (e, "The search"); e.getPluginSearch().close();
     daw.removeChildComponent (&e); juce::ignoreUnused (d);
 

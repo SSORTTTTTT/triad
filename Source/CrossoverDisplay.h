@@ -80,6 +80,7 @@ public:
     juce::String getTooltip() override;
     void refresh();
     void refreshIfChanged();   // refresh() only when the bands, crossovers or slopes changed
+    static float soundLight (float top) { return 0.55f + 0.85f * juce::jlimit (0.0f, 1.0f, (top - 0.10f) / 0.62f); }   // how bright a band's sound is drawn, from how high it stands (0..1): 1 at the middle
     // Peak levels since the last call (linear) and Triad's CPU share, once a frame (dt: seconds since the last).
     void setMeters (float input, float output, float cpu = 0.0f, double dt = 0.05);
     // Latency meter: what Triad reports to the DAW, and which effects add it (for its tooltip).

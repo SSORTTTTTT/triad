@@ -64,8 +64,19 @@ void BandsView::levels()
         for (int i = 0; i < n; i += per) level[b].push_back (juce::Decibels::gainToDecibels (t.getMagnitude (0, i, juce::jmin (per, n - i)), -100.0f)); for (int i = 0; i < 22; ++i) level[b].push_back (-100.0f);   // (a breath before it comes round again)
     }
 }
-void BandsView::show (Effect* e, std::shared_ptr<const juce::AudioBuffer<float>> b, double rate) { fx = e; if (b != buf) { buf = b; sr = rate; levels(); } repaint(); }
-void BandsView::tick (double dt) { place += dt * (playing && playing() >= 0.0 ? 40.0 : 22.0); repaint(); }
+void BandsView::show (Effect* e, std::shared_ptr<const juce::AudioBuffer<float>> b, double rate) { fx = e; if (b != buf) { buf = b; sr = rate; levels(); fill(); } repaint(); }
+float BandsView::loop (int b, long c) const { const auto& L = level[b]; const long n = (long) L.size(); return n == 0 ? -100.0f : L[(size_t) (((c % n) + n) % n)]; }
+float BandsView::ran (int b, long c) const { return run[b].empty() || c > newest || c <= newest - kept ? loop (b, c) : run[b][(size_t) (((c % kept) + kept) % kept)]; }
+void BandsView::fill() { newest = (long) std::floor (place); for (int b = 0; b < 3; ++b) { run[b].assign ((size_t) kept, -100.0f); for (long c = newest - kept + 1; c <= newest; ++c) run[b][(size_t) (((c % kept) + kept) % kept)] = loop (b, c); } }
+void BandsView::tick (double dt)
+{
+    const double now = playing ? playing() : -1.0; const bool on = now >= 0.0; if (run[0].empty()) fill(); place += dt * (on ? 40.0 : 22.0);
+    for (const long to = (long) std::floor (place); newest < to;)
+    {
+        ++newest; for (int b = 0; b < 3; ++b) { float v = loop (b, newest); if (on) { v = -100.0f; const auto& L = level[b]; const int last_ = (int) (now / 0.0125); for (int i = juce::jmax (0, last_ - 2); i <= last_ && i < (int) L.size(); ++i) v = juce::jmax (v, L[(size_t) i]); } run[b][(size_t) (((newest % kept) + kept) % kept)] = v; }
+    }
+    repaint();
+}
 void BandsView::paint (juce::Graphics& g)
 {
     if (fx == nullptr) return;
@@ -77,12 +88,12 @@ void BandsView::paint (juce::Graphics& g)
         auto bar = [&] (float x, float y0, float y1, juce::Colour q, float w) { g.setColour (q); g.fillRoundedRectangle (x - w * 0.5f, y0, w, juce::jmax (1.0f, y1 - y0), w * 0.5f); };
         for (int i = -24; i < n; ++i)
         {
-            const double raw = L.empty() ? -100.0 : (double) L[(size_t) (((first + i) % (int) L.size() + (int) L.size()) % (int) L.size())] + in; double want = 0;
+            const double raw = L.empty() ? -100.0 : (double) ran (b, (long) first + i - (n - 2)) + in; double want = 0;
             if (raw > hi) want = -(raw - hi) * juce::jmin (0.97, 0.9 * depth * soft * down); else if (raw < lo && raw > -84.0) want = juce::jmin (30.0, (lo - raw) * juce::jmin (0.92, 0.72 * depth * soft * up)) * juce::jlimit (0.0, 1.0, (raw + 84.0) / 24.0);
             g1 += (want - g1) * (want < g1 ? k0 : k1); if (i < 0) continue;
             const float x = r.getX() + (float) i * colW - slide, a0 = yOf (b, raw), a1 = yOf (b, raw + g1 + gain); const bool held_ = raw > hi, lifted = raw < lo && raw > floorDb;
             if (a0 > a1 + 1.0f) for (int q = -1; q <= 1; q += 2) bar (x, cy + (q > 0 ? a1 : -a0), cy + (q > 0 ? a0 : -a1), W (0.20f), 1.6f);
-            if (a1 > 0.3f) bar (x, cy - a1, cy + a1, c.withAlpha (held_ ? 0.95f : lifted ? 0.50f : 0.68f), 2.3f); if (lifted && a1 > a0 + 1.0f) for (int q = -1; q <= 1; q += 2) bar (x, cy + (q > 0 ? a0 : -a1), cy + (q > 0 ? a1 : -a0), c.brighter (0.7f).withAlpha (cl ((float) (0.35 + 0.55 * juce::jmin (1.0, up) * depth))), 2.3f);
+            if (a1 > 0.3f) bar (x, cy - a1, cy + a1, shineOn (c, held_ ? 0.95f : lifted ? 0.50f : 0.68f), 2.3f); if (lifted && a1 > a0 + 1.0f) for (int q = -1; q <= 1; q += 2) bar (x, cy + (q > 0 ? a0 : -a1), cy + (q > 0 ? a1 : -a0), shineOn (c.brighter (0.7f), cl ((float) (0.35 + 0.55 * juce::jmin (1.0, up) * depth))), 2.3f);
             if (held_ && a1 > 3.0f) for (int q = -1; q <= 1; q += 2) bar (x, cy + (q > 0 ? a1 - 3.0f : -a1), cy + (q > 0 ? a1 : -a1 + 3.0f), W(), 2.5f);
         }
         for (int q = -1; q <= 1; q += 2)
@@ -146,7 +157,7 @@ void SplitView::paint (juce::Graphics& g)
     {
         const bool off = fx->mute[(size_t) b]; const auto bc = bandTint (b, nb, colour).brighter (0.15f).withMultipliedAlpha (off ? 0.25f : 1.0f); const int m = SpectrumFeed::points; juce::Path q, e; q.startNewSubPath (X (0), base); bool down = false;
         for (int i = 0; i < m; ++i) { const double u = (double) i / (m - 1), pt_ = part (b, 20.0 * std::pow (1000.0, u)); const P z (X (u), base - (float) (feed.now[(size_t) i] * std::pow (pt_, 0.35)) * H * 0.93f); q.lineTo (z); if (pt_ > 0.06) { if (down) e.lineTo (z); else e.startNewSubPath (z); down = true; } else down = false; }
-        q.lineTo (X (1), base); q.closeSubPath(); g.setGradientFill (juce::ColourGradient (bc.withMultipliedAlpha (0.62f), 0, base - H, bc.withMultipliedAlpha (0.16f), 0, base, false)); g.fillPath (q); g.setColour (bc.withMultipliedAlpha (0.95f)); stroke (g, e, 1.3f);
+        q.lineTo (X (1), base); q.closeSubPath(); g.setGradientFill (juce::ColourGradient (shineOn (bc, 0.72f), 0, base - H, shineOn (bc, 0.18f), 0, base, false)); g.fillPath (q); g.setColour (shineOn (bc, 1.0f)); stroke (g, e, 1.3f);
     }
     auto at = [] (double f) { return std::log (f / 20.0) / std::log (1000.0); }; const char* n3[] { "Low", "Mid", "High" }; const char* n2[] { "Low", "High" }; const double mid3[] { at (f1) / 2, (at (f1) + at (f2)) / 2, (1 + at (f2)) / 2 }, mid2[] { at (f1) / 2, (1 + at (f1)) / 2 };
     for (int b = 0; b < nb; ++b) word (g, nb == 3 ? n3[b] : n2[b], R (120, 22).withCentre ({ X (nb == 3 ? mid3[b] : mid2[b]), r.getY() + 18.0f }), body (14.0f, true), bandTint (b, nb, colour).brighter (0.2f), juce::Justification::centred);
@@ -216,7 +227,7 @@ void EqView::paint (juce::Graphics& g)
     for (int pass = 0; pass < 2; ++pass)   // the sound: as it comes in, and as it goes out
     {
         juce::Path q, e; q.startNewSubPath (0, r.getBottom()); for (int i = 0; i < m; ++i) { const float s = feed.now[(size_t) i], v = cl (s + (pass ? (float) total[(size_t) i] / 66.0f * cl (s * 12.0f) : 0.0f)); const P z ((float) i / (float) (m - 1) * r.getWidth(), r.getBottom() - v * r.getHeight() * 0.84f); q.lineTo (z); if (i) e.lineTo (z); else e.startNewSubPath (z); } q.lineTo (r.getRight(), r.getBottom()); q.closeSubPath();
-        if (pass) { g.setGradientFill (juce::ColourGradient (colour.withAlpha (0.42f), 0, 40.0f, colour.withAlpha (0.06f), 0, r.getBottom(), false)); g.fillPath (q); g.setColour (colour.withAlpha (0.65f)); } else { g.setColour (W (0.05f)); g.fillPath (q); g.setColour (W (0.22f)); } g.strokePath (e, juce::PathStrokeType (1.0f));
+        if (pass) { g.setGradientFill (juce::ColourGradient (shineOn (colour, 0.52f), 0, 40.0f, shineOn (colour, 0.07f), 0, r.getBottom(), false)); g.fillPath (q); g.setColour (shineOn (colour, 0.75f)); } else { g.setColour (W (0.05f)); g.fillPath (q); g.setColour (W (0.22f)); } g.strokePath (e, juce::PathStrokeType (1.0f));
     }
     for (int b = 0; b < 8; ++b) if (fx->bands[(size_t) b].on) { juce::Path q; q.startNewSubPath (0, yOf (0)); for (int k = 0; k <= 200; ++k) { const double u = k / 200.0; q.lineTo ((float) u * r.getWidth(), yOf (juce::jlimit (-20.0, 20.0, fx->bands[(size_t) b].magnitudeDb (20.0 * std::pow (1000.0, u), rate)))); } q.lineTo (r.getRight(), yOf (0)); q.closeSubPath(); g.setColour (bandColourFor (b).withAlpha (b == hot || b == held || (hot < 0 && b == fx->selected) ? 0.32f : 0.12f)); g.fillPath (q); }
     juce::Path q; for (int k = 0; k <= 500; ++k) { const double u = k / 500.0; const P z ((float) u * r.getWidth(), yOf (juce::jlimit (-22.0, 22.0, fx->responseDb (20.0 * std::pow (1000.0, u), rate)))); if (k) q.lineTo (z); else q.startNewSubPath (z); } g.setColour (W (0.16f)); stroke (g, q, 6.0f); g.setColour (W()); stroke (g, q, 2.2f); }
@@ -267,13 +278,13 @@ void ShaperView::paint (juce::Graphics& g)
     for (int i = 0; i <= 8; ++i) { g.setColour (W (i == 4 ? 0.16f : 0.055f)); g.fillRect (f.getX() + f.getWidth() * (float) i / 8 - 0.5f, f.getY(), 1.0f, f.getHeight()); g.fillRect (f.getX(), f.getY() + f.getHeight() * (float) i / 8 - 0.5f, f.getWidth(), 1.0f); }
     { juce::Path q, dq; q.startNewSubPath (X (-1), Y (-1)); q.lineTo (X (1), Y (1)); const float da[] { 5, 5 }; juce::PathStrokeType (1.2f).createDashedStroke (dq, q, da, 2); g.setColour (W (0.28f)); g.fillPath (dq); }
     juce::Path q, u; u.startNewSubPath (X (-1), Y (0)); for (int i = 0; i <= 400; ++i) { const float x = -1 + (float) i / 200.0f; const P z (X (x), Y (at (x))); if (i) q.lineTo (z); else q.startNewSubPath (z); u.lineTo (z); } u.lineTo (X (1), Y (0)); u.closeSubPath();
-    g.setColour (colour.withAlpha (0.22f)); g.fillPath (u); if (level > 0.004) { juce::Graphics::ScopedSaveState s (g); const float l = cl ((float) level); g.reduceClipRegion (R (X (-l), f.getY() - 4, X (l) - X (-l), f.getHeight() + 8).toNearestInt()); g.setColour (colour.withAlpha (0.30f)); g.fillPath (u); }   // (how much of the curve the sound uses right now)
+    g.setColour (shineOn (colour, 0.26f)); g.fillPath (u); if (level > 0.004) { juce::Graphics::ScopedSaveState s (g); const float l = cl ((float) level); g.reduceClipRegion (R (X (-l), f.getY() - 4, X (l) - X (-l), f.getHeight() + 8).toNearestInt()); g.setColour (colour.withAlpha (0.30f)); g.fillPath (u); }   // (how much of the curve the sound uses right now)
     if (first || ! fx->from.empty())   // the other shape, quietly, and what AMOUNT makes of the two right now
     {
         const auto o = fx->shapeAt (! first); juce::Path oq, now, od; for (int i = 0; i <= 200; ++i) { const float x = -1 + (float) i / 100.0f; const P z (X (x), Y (cl (WaveshaperEffect::along (o, x), -1, 1))), n (X (x), Y (cl (fx->transfer (x), -1, 1))); if (i) { oq.lineTo (z); now.lineTo (n); } else { oq.startNewSubPath (z); now.startNewSubPath (n); } }
         const float da[] { 3, 5 }; juce::PathStrokeType (1.6f).createDashedStroke (od, oq, da, 2); g.setColour (colour.withAlpha (0.65f)); g.fillPath (od); g.setColour (W (0.85f)); stroke (g, now, 1.4f);
     }
-    g.setColour (colour.withAlpha (0.2f)); stroke (g, q, 7.0f); g.setColour (colour.brighter (0.2f)); stroke (g, q, 2.6f);
+    g.setColour (shineOn (colour, 0.24f)); stroke (g, q, 7.0f); g.setColour (shineOn (colour.brighter (0.2f), 1.12f)); stroke (g, q, 2.6f);
     for (size_t i = 0; i < v.size(); ++i)
     {
         if (i + 1 < v.size() && v[i + 1].x - v[i].x > 0.03f) { const float m = (v[i].x + v[i + 1].x) * 0.5f; const bool h = (int) i == (held >= 0 ? (heldBend ? held : -1) : (hotBend ? hot : -1)); const R b = R (h ? 10.0f : 7.0f, h ? 10.0f : 7.0f).withCentre ({ X (m), Y (at (m)) }); g.setColour (juce::Colour (0xff0b0b0e)); g.fillEllipse (b); g.setColour (colour.brighter (0.4f)); g.drawEllipse (b, 1.4f); }

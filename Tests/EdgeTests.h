@@ -861,9 +861,9 @@ inline void v22Tests()
             // 0.23.0: TRIGGER and ROUTING in a drawer, out of the way until its button is pressed.
             auto& drawer = page.getRoutingDrawer();
             drawer.setOpen (false, false);
-            require (! drawer.isVisible() && drawer.getButton().isVisible() && drawer.isParentOf (&page.getTriggerButton()), "TRIGGER and ROUTING wait in their drawer");
+            require (! drawer.isVisible() && drawer.getButton().isVisible() && drawer.isParentOf (&page.getTriggerPanel()), "TRIGGER and ROUTING wait in their drawer");
             drawer.setOpen (true, false);
-            require (drawer.isVisible() && page.getLocalBounds().contains (drawer.getBounds()) && page.getTriggerButton().getHeight() == 36, "...and slide in over the grid");
+            require (drawer.isVisible() && page.getLocalBounds().contains (drawer.getBounds()) && page.getTriggerPanel().getHeight() >= 60, "...and slide in over the grid");
             drawer.setOpen (false, false);
         }
         juce::MessageManager::getInstance()->runDispatchLoopUntil (100);

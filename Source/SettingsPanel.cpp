@@ -1,0 +1,347 @@
+#include "SettingsPanel.h"
+#include "CrossoverDisplay.h"
+#include "ShapePanel.h"
+#include "SoundPicture.h"
+#include "TriadSigns.h"
+#include "TriadTime.h"
+#include "ViewPanel.h"
+
+using namespace triad::ui;
+namespace
+{
+using R = juce::Rectangle<float>; using P = juce::Point<float>; using S = juce::String;
+juce::Colour ink (float a) { return stitch::paper().withAlpha (a); }
+juce::Colour lit() { return stitch::accent().brighter (0.15f); }
+float widthOf (const S& t, float size) { return juce::GlyphArrangement::getStringWidth (stitch::body (size, true), t); }
+constexpr float inner = 820.0f, column = 283.0f, barWidth = 254.0f, rowStep = 56.0f, optionsAt = 400.0f;
+constexpr float largeFoot = 172.0f, largeHigh = 98.0f, smallFoot = 236.0f, smallHigh = 38.0f;   // the bands' mountains: where they stand, from the box's top
+const int sizes[] { 75, 90, 100, 125, 150 };
+
+// A sound for the small pictures: how loud it is at u (0: 20 Hz, 1: 20 kHz), a beat, a bass, a chord and hats.
+float sound (float u, double t)
+{
+    const double beat = std::fmod (t * 2.0, 1.0), kick = std::exp (-beat * 5.0), hat = std::exp (-std::fmod (t * 4.0 + 0.5, 1.0) * 6.0); double v = 0.36 + 0.12 * std::sin (u * 9.0 + 0.7) - 0.22 * u;
+    const auto hill = [u] (double at, double w) { const double d = (u - at) / w; return std::exp (-d * d); };
+    v += (0.34 * kick + 0.10) * hill (0.155, 0.045) + 0.24 * hill (0.27, 0.03) * (0.7 + 0.3 * std::sin (t * 3.0)) + 0.18 * hat * hill (0.86, 0.11);
+    for (int k = 1; k < 11; ++k) v += (0.20 / std::sqrt ((double) k)) * hill (0.30 + std::log2 ((double) k) * 0.1003, 0.0075) * (0.75 + 0.25 * std::sin (t * 2.1 + k * 1.7));
+    v += 0.035 * std::sin (u * 311.0 + t * 7.0) + 0.028 * std::sin (u * 523.0 - t * 9.0) + 0.02 * std::sin (u * 977.0 + t * 5.0);
+    return juce::jlimit (0.0f, 0.98f, (float) v * 0.93f);
+}
+float share (float u, float lo, float hi) { const auto edge = [] (float d) { return 1.0f / (1.0f + std::exp (-d / 0.028f * 1.6f)); }; return (lo <= 0.0f ? 1.0f : edge (u - lo)) * (hi >= 1.0f ? 1.0f : edge (hi - u)); }
+// Three bands and the sound in them, tall or short: what the choice looks like.
+void drawLooks (juce::Graphics& g, R r, double t, bool tall, float strength)
+{
+    juce::Graphics::ScopedSaveState keep (g); juce::Path round; round.addRoundedRectangle (r, 12.0f); g.reduceClipRegion (round); g.setColour (stitch::display()); g.fillRect (r);
+    const float base = r.getBottom() - 1.0f, high = r.getHeight() - 16.0f, cuts[] { 0.0f, 0.366f, 0.70f, 1.0f }; constexpr int n = 260;
+    g.setColour (stitch::gridInk().withAlpha (0.05f)); for (float u : { 0.1326f, 0.2330f, 0.3333f, 0.4660f, 0.5663f, 0.6667f, 0.7993f, 0.8997f }) g.fillRect (r.getX() + u * r.getWidth(), r.getY(), 1.0f, r.getHeight());
+    for (int pass = 0; pass < 2; ++pass)
+        for (int b = 0; b < 3; ++b)
+        {
+            const auto c = bandColour (b).withMultipliedAlpha (strength); juce::Path fill, line; fill.startNewSubPath (r.getX(), base); bool down = false;
+            for (int i = 0; i <= n; ++i)
+            {
+                const float u = (float) i / n, s = share (u, cuts[b], cuts[b + 1]), x = r.getX() + u * r.getWidth();
+                float up = juce::jlimit (0.0f, 1.0f, 1.0f + std::log10 (s + 1.0e-5f) * 20.0f / 42.0f) * 0.98f;
+                if (pass == 1) { const float v = tall ? sound (u, t) : 0.25f * (sound (u - 0.004f, t) + 2.0f * sound (u, t) + sound (u + 0.004f, t)); up = (tall ? peakHeight (v) : v * 0.93f / 0.96f) * std::pow (s, 0.35f) * 0.96f; }
+                const P z (x, base - up * high); fill.lineTo (z); if (pass == 0 || s > 0.06f) { if (down) line.lineTo (z); else line.startNewSubPath (z); down = true; } else down = false;
+            }
+            fill.lineTo (r.getRight(), base); fill.closeSubPath();
+            if (pass == 0) { g.setColour (c.withMultipliedAlpha (0.10f)); g.fillPath (fill); g.setColour (c.withMultipliedAlpha (0.45f)); g.strokePath (line, juce::PathStrokeType (1.1f)); continue; }
+            const auto l = c.brighter (0.15f); g.setGradientFill (juce::ColourGradient (l.withMultipliedAlpha (0.62f), 0, base - high, l.withMultipliedAlpha (0.16f), 0, base, false)); g.fillPath (fill); g.setColour (c.brighter (0.2f)); g.strokePath (line, juce::PathStrokeType (1.25f));
+        }
+}
+}
+void SettingsPanel::apply (const TriadSettings& s)
+{
+    applyDrawing (s); ViewPanel::apply (s);
+}
+SettingsPanel::SettingsPanel (For what) : owner (what == For::time ? LookOwner::time : what == For::split ? LookOwner::split : LookOwner::triad), forTime (what != For::triad), forSplit (what == For::split)
+{
+    setWantsKeyboardFocus (true); stitch::setSurface (*this, juce::Colours::black);
+    stitch::setHint (die, "New colours by chance"); die.onClick = [this] { press ("random"); }; addChildComponent (die); folderSign->onClick = [this] { if (window.addFolder) window.addFolder(); if (window.changed) window.changed(); layout(); repaint(); }; addChildComponent (*folderSign);
+}
+void SettingsPanel::open (Page p) { sure = false; if (forTime && ! forSplit && p == bands) p = colours; setVisible (true); toFront (false); setPage (p); if (isShowing()) grabKeyboardFocus(); startTimerHz (30); }
+void SettingsPanel::close() { typing.close(); stopTimer(); setVisible (false); if (window.changed) window.changed(); }
+void SettingsPanel::setPage (Page p) { page = p; typing.close(); chooseColour (page == colours ? role : band); }
+void SettingsPanel::chooseColour (int i)
+{
+    (page == colours ? role : band) = juce::jlimit (0, page == colours ? LookColours::numRoles - 1 : 9, i);
+    chosenColour().getHSB (hue, strength, bright); layout(); repaint();
+}
+juce::Colour SettingsPanel::chosenColour() const { const LookScope scope (owner); const auto& l = currentLook(); if (page != colours) return l.bands[(size_t) band]; const auto c = l.role (role); return c.isTransparent() ? stitch::accent() : c; }
+void SettingsPanel::setColour (juce::Colour c, bool finished) { const LookScope scope (owner); auto l = currentLook(); (page == colours ? l.role (role) : l.bands[(size_t) band]) = c; l.name = "Custom"; use (l, finished); }
+void SettingsPanel::use (const LookColours& l, bool finished) { const LookScope scope (owner); applyLook (l, finished); if (window.changed) window.changed(); layout(); repaint(); }
+R SettingsPanel::frame() const { return R (boxWidth, juce::jmin (boxHeight, (float) getHeight() - 12.0f)).withCentre (getLocalBounds().toFloat().getCentre()).withY (juce::jmax (8.0f, juce::jmin (56.0f, (float) getHeight() - boxHeight - 8.0f))); }
+
+// ---- where everything is, and what a click does -------------------------------------------------------------------------------------------
+void SettingsPanel::layout()
+{
+    const LookScope scope (owner);
+    spots.clear(); words.clear(); arrows.clear(); bars.clear(); blocks.clear(); if (getWidth() <= 0) return;
+    const auto f = frame(); const float x = f.getCentreX() - inner * 0.5f, top = f.getY();
+    words.push_back ({ "Settings", { x, top + 21.0f, 150.0f, 40.0f }, 27.0f, 4, -1, false });
+    float at = x + 136.0f; static const char* const pages[] { "Bands", "Additional colours", "More settings" }; static const char* const what[] { "A colour for each band", "The page and Triad Time", "Everything else" };
+    for (int i = forTime && ! forSplit ? 1 : 0; i < numPages; ++i) { const float w = widthOf (pages[i], 15.0f); spots.push_back ({ "page:" + S (i), { at - 8.0f, top + 28.0f, w + 16.0f, 30.0f }, [this, i] { setPage ((Page) i); }, what[i] }); words.push_back ({ pages[i], { at, top + 28.0f, w + 4.0f, 30.0f }, 15.0f, i == page ? 2 : 1, (int) spots.size() - 1, false }); at += w + 30.0f; }
+    { const float w = widthOf ("Done", 15.0f); spots.push_back ({ "done", { x + inner - w - 8.0f, top + 28.0f, w + 16.0f, 30.0f }, [this] { close(); }, forSplit ? "Back to Triad Split" : forTime ? "Back to Triad Time" : "Back to Triad" }); words.push_back ({ "Done", { x + inner - w - 4.0f, top + 28.0f, w + 4.0f, 30.0f }, 15.0f, 2, (int) spots.size() - 1, true }); }
+    ruleY = top + 370.0f; hexArea = {}; if (page == more) layoutMore (x, top); else layoutColours (x, top); sendBars();
+    die.setVisible (page != more); folderSign->setVisible (page == more && ! forTime); if (hot >= (int) spots.size()) hot = -1;
+}
+void SettingsPanel::layoutColours (float x, float top)
+{
+    const int n = page == bands ? 10 : LookColours::numRoles; constexpr float gap = 9.0f; const float w = (inner - gap * (float) (n - 1)) / (float) n;
+    for (int i = 0; i < n; ++i)
+    {
+        // The first three, which Triad opens with, large; the seven one can add small under them.
+        const float wide = inner / (i < 3 ? 3.0f : 7.0f); const R r = page == bands ? R (x + wide * (float) (i < 3 ? i : i - 3), top + (i < 3 ? 74.0f : 199.0f), wide, i < 3 ? 97.0f : 30.0f) : R (x + (w + gap) * (float) i, top + 82.0f, w, 138.0f); spots.push_back ({ "colour:" + S (i), r.withBottom (r.getBottom() + 28.0f), [this, i] { chooseColour (i); }, page == bands ? "Band " + S (i + 1) + "'s colour" : S() }); blocks.push_back ({ r, (int) spots.size() - 1 });
+    }
+    const float y = top + 298.0f; const auto c = chosenColour(); juce::ColourGradient wheel; for (int k = 0; k <= 12; ++k) wheel.addColour (k / 12.0, juce::Colour::fromHSV ((float) (k % 12) / 12.0f, 0.7f, 0.9f, 1.0f));
+    const auto now = [this] { return juce::Colour::fromHSV (juce::jlimit (0.0f, 0.999f, hue), strength, bright, 1.0f); };
+    bars.push_back ({ { x, y, barWidth, 0.0f }, wheel, hue, [this, now] (double v, bool f) { hue = (float) v; setColour (now(), f); }, "Colour" });
+    bars.push_back ({ { x + column, y, barWidth, 0.0f }, juce::ColourGradient (juce::Colour::fromHSV (hue, 0.0f, bright, 1.0f), 0, 0, juce::Colour::fromHSV (hue, 1.0f, bright, 1.0f), 1, 0, false), strength, [this, now] (double v, bool f) { strength = (float) v; setColour (now(), f); }, "Strength" });
+    bars.push_back ({ { x + column * 2.0f, y, barWidth, 0.0f }, juce::ColourGradient (juce::Colours::black, 0, 0, juce::Colour::fromHSV (hue, strength, 1.0f, 1.0f), 1, 0, false), bright, [this, now] (double v, bool f) { bright = (float) v; setColour (now(), f); }, "Brightness" });
+    { const auto t = "#" + c.toDisplayString (false); const float ww = widthOf (t, 12.5f); hexArea = { x + inner - ww - 6.0f, y - 32.0f, ww + 10.0f, 22.0f }; spots.push_back ({ "hex", hexArea, [this] { typeHex(); }, "Type a colour" }); words.push_back ({ t, hexArea.withTrimmedRight (4.0f), 12.5f, 1, (int) spots.size() - 1, true }); }
+    // the presets, then what makes new ones
+    const float py = top + 329.0f; float end = x + inner; const char* const names[] { "Save as preset", "Make legible", "Randomize" }; const char* const ids[] { "save", "legible", "random" }; const char* const tips[] { "Keep these colours", "Easier to read", "New colours by chance" };
+    const std::function<void()> does[] { [this] { typeName(); },
+                                         [this] { use (legibleLook (currentLook(), page == bands), true); chooseColour (getChosen()); }, [this] { die.play(); use (randomLook (currentLook(), page == bands, juce::Random::getSystemRandom()), true); chooseColour (getChosen()); } };
+    for (int k = 0; k < 3; ++k) { const float ww = widthOf (names[k], 14.0f); spots.push_back ({ ids[k], { end - ww - 7.0f, py, ww + 14.0f, 28.0f }, does[k], tips[k] }); words.push_back ({ names[k], { end - ww - 4.0f, py, ww + 4.0f, 28.0f }, 14.0f, 3, (int) spots.size() - 1, true }); end -= ww + 24.0f; }
+    die.setBounds (juce::Rectangle<int> (30, 28).withCentre ({ juce::roundToInt (end + 5.0f), juce::roundToInt (py + 13.0f) })); end -= 28.0f;
+    const bool own = hasOwnLook (owner); float at = x;
+    if (owner != LookOwner::triad)   // Triad Time and Triad Split go with Triad until they are given colours of their own
+    {
+        const float ww = widthOf ("Match Triad", 14.0f); spots.push_back ({ "same", { at - 7.0f, py, ww + 14.0f, 28.0f }, [this] { shareLook (owner); if (window.changed) window.changed(); chooseColour (getChosen()); }, "Back to Triad's colours" }); words.push_back ({ "Match Triad", { at, py, ww + 4.0f, 28.0f }, 14.0f, own ? 1 : 2, (int) spots.size() - 1, false }); at += ww + 20.0f;
+    }
+    const auto all = lookPresetNames(); const auto cur = own ? currentLook().name : S(); int shown = 0; for (float q = at; shown < all.size(); ++shown) { q += widthOf (all[shown], 14.0f) + 20.0f; if (q > end - 50.0f) break; }
+    for (int i = 0; i < shown; ++i) { const auto n_ = all[i]; const float ww = widthOf (n_, 14.0f); spots.push_back ({ "preset:" + n_, { at - 7.0f, py, ww + 14.0f, 28.0f }, [this, n_] { use (lookPreset (n_), true); chooseColour (getChosen()); }, isOwnLookPreset (n_) ? S ("Right-click: take it away") : S() }); words.push_back ({ n_, { at, py, ww + 4.0f, 28.0f }, 14.0f, n_ == cur ? 2 : 1, (int) spots.size() - 1, false }); at += ww + 20.0f; }
+    if (shown < all.size())
+    {
+        juce::StringArray rest; for (int i = shown; i < all.size(); ++i) rest.add (all[i]); const float ww = widthOf ("More", 14.0f); const R r (at - 7.0f, py, ww + 14.0f, 28.0f);
+        spots.push_back ({ "presets", r, [this, rest, r, cur] { juce::PopupMenu m; for (int i = 0; i < rest.size(); ++i) m.addItem (i + 1, rest[i], true, rest[i] == cur); juce::Component::SafePointer<SettingsPanel> safe (this); m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (localAreaToGlobal (r.toNearestInt())), [safe, rest] (int k) { if (safe != nullptr && k > 0) { safe->use (lookPreset (rest[k - 1]), true); safe->chooseColour (safe->getChosen()); } }); }, "The other presets" });
+        words.push_back ({ "More", { at, py, ww + 4.0f, 28.0f }, 14.0f, rest.contains (cur) ? 2 : 1, (int) spots.size() - 1, false });
+    }
+    layoutOptions (x, top + optionsAt);
+}
+void SettingsPanel::layoutOptions (float x, float y)
+{
+    auto& s = *settings; const float c2 = x + column, c3 = x + column * 2.0f, dy = rowStep;
+    const auto name = [&] (const S& t, float X, float Y) { words.push_back ({ t, { X, Y - 12.0f, 260.0f, 24.0f }, 12.0f, 0, -1, false }); };
+    const auto choice = [&] (const S& id, float X, float Y, const S& title, const juce::StringArray& t, int on, std::function<void (int)> f, const juce::StringArray& tips = {})
+    { name (title, X, Y); for (int i = 0; i < t.size(); ++i) { const float ww = widthOf (t[i], 14.0f); spots.push_back ({ id + ":" + S (i), { X - 7.0f, Y + 7.0f, ww + 14.0f, 28.0f }, [this, f, i] { f (i); if (window.changed) window.changed(); layout(); repaint(); }, tips[i] }); words.push_back ({ t[i], { X, Y + 7.0f, ww + 4.0f, 28.0f }, 14.0f, i == on ? 2 : 1, (int) spots.size() - 1, false }); X += ww + 18.0f; } };
+    const auto stepper = [&] (const S& id, float X, float Y, const S& title, const S& value, float ww, std::function<void (int)> step, std::function<void()> press_, const S& tip)
+    {
+        name (title, X, Y); const auto go = [this, step] (int d) { step (d); if (window.changed) window.changed(); layout(); repaint(); };
+        for (int side : { -1, 1 }) { const R r (side < 0 ? X - 9.0f : X + ww - 17.0f, Y + 7.0f, 26.0f, 28.0f); spots.push_back ({ id + (side < 0 ? ":back" : ":next"), r, [go, side] { go (side); }, side < 0 ? "The one before" : "The one after" }); arrows.push_back ({ r, side, (int) spots.size() - 1 }); }
+        const R r (X + 17.0f, Y + 7.0f, ww - 34.0f, 28.0f); spots.push_back ({ id, r, std::move (press_), tip }); const float t = widthOf (value, 14.0f); words.push_back ({ value, { r.getCentreX() - t * 0.5f, r.getY(), t + 4.0f, 28.0f }, 14.0f, 3, (int) spots.size() - 1, false });
+    };
+    if (forSplit)
+    {
+        choice ("waveforms", x, y, "Waveform view", { "Tall", "Short" }, s.getTallSound() ? 0 : 1, [this] (int i) { settings->setTallSound (i == 0); apply (*settings); }, { "Tall, detailed peaks", "As in the splitter" });
+        choice ("hints", c2, y, "Hints", { "On", "Off" }, s.getHints() ? 0 : 1, [this] (int i) { settings->setHints (i == 0); apply (*settings); }); choice ("pictures", c3, y, "Pictures a second", { "60", "120" }, s.getFastPictures() ? 1 : 0, [this] (int i) { settings->setFastPictures (i == 1); apply (*settings); }); return;
+    }
+    const float up = forTime ? -2.0f * dy : 0.0f;   // (Triad Time has no window size and no start preset: its rows begin here)
+    if (! forTime)
+    {
+    int size = 2; for (int i = 0; i < 5; ++i) if (std::abs (sizes[i] - s.getScale() * 100.0) < std::abs (sizes[size] - s.getScale() * 100.0)) size = i;
+    const auto toSize = [this] (int i) { settings->setScale (sizes[juce::jlimit (0, 4, i)] / 100.0); if (window.setScale) window.setScale (settings->getScale()); };
+    stepper ("window", x, y, "Window", S (sizes[size]) + " %", 118.0f, [toSize, size] (int d) { toSize (size + d); }, [this, toSize, size]
+    {
+        juce::PopupMenu m; for (int i = 0; i < 5; ++i) m.addItem (i + 1, S (sizes[i]) + " %", true, i == size); juce::Component::SafePointer<SettingsPanel> safe (this);
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (localAreaToGlobal (spot ("window").toNearestInt())), [safe, toSize] (int k) { if (safe != nullptr && k > 0) { toSize (k - 1); safe->layout(); safe->repaint(); } });
+    }, "How large the window is");
+    {
+        const auto start = s.getStartupPreset(); juce::StringArray t { "Init", "My settings" }; int on = start.isEmpty() ? 0 : 1; if (start.isNotEmpty() && start != TriadSettings::currentSettings) { t.add (start.length() > 14 ? start.substring (0, 13).trim() + juce::String::fromUTF8 ("\xe2\x80\xa6") : start); on = 2; }
+        choice ("opens", x, y + dy, "Opens with", t, on, [this, start] (int i) { if (i == 0) settings->setStartupPreset ({}); if (i == 1) { if (window.keepAsStart && (! TriadSettings::startupSettingsFile().existsAsFile() || settings->getStartupPreset() == TriadSettings::currentSettings)) window.keepAsStart(); else settings->setStartupPreset (TriadSettings::currentSettings); } if (i == 2) settings->setStartupPreset (start); },
+                { "Empty", start == TriadSettings::currentSettings ? "Take what is open now" : TriadSettings::startupSettingsFile().existsAsFile() ? "What you kept" : "Take what is open now", "This preset" });
+    }
+    }
+    const auto getStart = [this] { return forTime ? settings->getTimeStart() : settings->getLfoStart(); }; const auto setStart = [this] (TriadSettings::TimeStart b) { if (forTime) settings->setTimeStart (b); else settings->setLfoStart (b); };
+    const auto begin = getStart(); const auto& lengths = triad::mod::lengths(); const int len = juce::jlimit (0, (int) lengths.size() - 1, begin.length);
+    // (the lengths by how long they are; the arrows go to the next longer or shorter one)
+    const auto stepLength = [this, len, getStart, setStart] (int d) { const auto& l = triad::mod::lengths(); int best = -1; for (int i = 0; i < (int) l.size(); ++i) { const double a = triad::mod::lengthInBeats (i, 4.0), now = triad::mod::lengthInBeats (len, 4.0); if (a <= 0.0 || (forTime && ! TriadTime::isTimeLength (i))) continue; if ((d > 0 ? a > now + 1.0e-6 : a < now - 1.0e-6) && (best < 0 || (d > 0 ? a < triad::mod::lengthInBeats (best, 4.0) : a > triad::mod::lengthInBeats (best, 4.0)))) best = i; } if (best >= 0) { auto b = getStart(); b.length = best; setStart (b); } };
+    stepper ("length", x, y + dy * 2.0f + up, forTime ? "New ones last" : "New LFOs last", lengths[(size_t) len].label, 118.0f, stepLength, [this, len, getStart, setStart]
+    { typing.open (*this, spot ("length").toNearestInt().reduced (0, 2), triad::mod::lengths()[(size_t) len].label, lit(), juce::Justification::centred, [this, getStart, setStart] (const S& t) { if (const int i = ShapePanel::lengthFromText (t); i >= 0 && (! forTime || TriadTime::isTimeLength (i))) { auto b = getStart(); b.length = i; setStart (b); layout(); repaint(); } }); }, "Click to type");
+    const auto grids = [] { std::vector<std::pair<int, bool>> g; for (int d : { 4, 8, 16, 32, 64 }) { g.push_back ({ d, false }); g.push_back ({ d, true }); } return g; }();
+    int gridNow = 4; for (int i = 0; i < (int) grids.size(); ++i) if (grids[(size_t) i] == std::pair { begin.grid, begin.triplet }) gridNow = i;
+    const auto toGrid = [getStart, setStart] (std::pair<int, bool> g) { auto b = getStart(); b.grid = g.first; b.triplet = g.second; setStart (b); };
+    stepper ("grid", x, y + dy * 3.0f + up, "Their grid size", "1/" + S (begin.grid) + (begin.triplet ? "T" : ""), 118.0f, [toGrid, grids, gridNow] (int d) { toGrid (grids[(size_t) juce::jlimit (0, (int) grids.size() - 1, gridNow + d)]); }, [this, begin, toGrid]
+    { typing.open (*this, spot ("grid").toNearestInt().reduced (0, 2), "1/" + S (begin.grid) + (begin.triplet ? "T" : ""), lit(), juce::Justification::centred, [this, toGrid] (const S& t) { const int d = t.fromLastOccurrenceOf ("/", false, false).retainCharacters ("0123456789").getIntValue(); if (d <= 0) return; int best = 4; for (int k : { 4, 8, 16, 32, 64 }) if (std::abs (std::log2 ((double) d / k)) < std::abs (std::log2 ((double) d / best))) best = k; toGrid ({ best, t.containsIgnoreCase ("t") }); if (window.changed) window.changed(); layout(); repaint(); }); }, "Click to type");
+    const juce::StringArray behind { "Nothing", "Waveform", "Spectrum" }; using B = TriadSettings::Backdrop;
+    choice ("waveforms", c2, y, "Waveform view", { "Tall", "Short" }, s.getTallSound() ? 0 : 1, [this] (int i) { settings->setTallSound (i == 0); apply (*settings); }, { "Tall, detailed peaks", "As in the splitter" });
+    if (forTime) { choice ("behindTime", c2, y + dy, "Behind the grid", behind, (int) s.getTimeBackdrop(), [this] (int i) { settings->setTimeBackdrop ((B) i); }); choice ("pitch", c3, y, "Pitch on its lines", { "Off", "While dragging", "Always" }, (int) s.getPitchLabels(), [this] (int i) { settings->setPitchLabels ((TriadSettings::PitchLabels) i); }); return; }
+    choice ("behind", c2, y + dy, "Behind an LFO", behind, (int) s.getLfoBackdrop (false), [this] (int i) { settings->setLfoBackdrop (false, (B) i); });
+    choice ("behindAudio", c2, y + dy * 2.0f, "When a sound starts it", behind, (int) s.getLfoBackdrop (true), [this] (int i) { settings->setLfoBackdrop (true, (B) i); });
+    choice ("ghost", c2, y + dy * 3.0f, "Bands that move light up", { "On", "Off" }, s.getGhostMovement() ? 0 : 1, [this] (int i) { settings->setGhostMovement (i == 0); CrossoverDisplay::ghostMovement = i == 0; });
+    choice ("behindTime", c3, y, "Behind Triad Time", behind, (int) s.getTimeBackdrop(), [this] (int i) { settings->setTimeBackdrop ((B) i); });
+    choice ("pitch", c3, y + dy, "Pitch on Triad Time's lines", { "Off", "While dragging", "Always" }, (int) s.getPitchLabels(), [this] (int i) { settings->setPitchLabels ((TriadSettings::PitchLabels) i); });
+    {
+        using O = TriadSettings::Sort; const auto o = s.getSort(); static const O order[] { O::favourites, O::alphabetical, O::company, O::type }; int on = 0; for (int i = 0; i < 4; ++i) if (order[i] == o) on = i;
+        choice ("sort", c3, y + dy * 2.0f, "Plug-ins", { "Favorites", "A to Z", "Company", "Type" }, on, [this] (int i) { static const O all[] { O::favourites, O::alphabetical, O::company, O::type }; settings->setSort (all[i]); }, { "Favorites first", "By name", "By who made them", "Delays, reverbs ..." });
+    }
+    name ("Presets", c3, y + dy * 3.0f); { const S t = "Triad / Presets"; const float ww = widthOf (t, 14.0f); spots.push_back ({ "presetFolder", { c3 - 7.0f, y + dy * 3.0f + 7.0f, ww + 14.0f, 28.0f }, [] { TriadSettings::presetFolder().createDirectory(); TriadSettings::presetFolder().revealToUser(); }, "Show the folder" }); words.push_back ({ t, { c3, y + dy * 3.0f + 7.0f, ww + 4.0f, 28.0f }, 14.0f, 3, (int) spots.size() - 1, false }); }
+}
+void SettingsPanel::layoutMore (float x, float top)
+{
+    auto& s = *settings; const float y = top + optionsAt, dy = rowStep, c2 = x + column, c3 = x + column * 2.0f;
+    for (int i = 0; i < 2; ++i) { const R r (x + 420.0f * (float) i, top + 82.0f, 400.0f, 176.0f); spots.push_back ({ i == 0 ? "tall" : "short", r.withBottom (r.getBottom() + 28.0f), [this, i] { settings->setTallSound (i == 0); apply (*settings); if (window.changed) window.changed(); layout(); repaint(); }, i == 0 ? "Tall, detailed peaks" : "As in the splitter" }); blocks.push_back ({ r, (int) spots.size() - 1 }); }
+    const juce::ColourGradient quiet (ink (0.15f), 0, 0, stitch::accent(), 1, 0, false); const float by = top + 335.0f;
+    bars.push_back ({ { x, by, barWidth, 0.0f }, quiet, s.getGridStrength(), [this] (double v, bool) { settings->setGridStrength ((float) v); apply (*settings); if (window.changed) window.changed(); }, "Grid lines" });
+    bars.push_back ({ { x + column, by, barWidth, 0.0f }, quiet, s.getSoundStrength(), [this] (double v, bool) { settings->setSoundStrength ((float) v); apply (*settings); if (window.changed) window.changed(); }, "Sound behind the grid" });
+    bars.push_back ({ { x + column * 2.0f, by, barWidth, 0.0f }, quiet, s.getSoundFall(), [this] (double v, bool) { settings->setSoundFall ((float) v); apply (*settings); }, "How fast it falls" });
+    const auto name = [&] (const S& t, float X, float Y) { words.push_back ({ t, { X, Y - 12.0f, 260.0f, 24.0f }, 12.0f, 0, -1, false }); };
+    const auto word = [&] (const S& id, const S& t, float X, float Y, int style, std::function<void()> f, const S& tip) { const float ww = widthOf (t, 14.0f); spots.push_back ({ id, { X - 7.0f, Y - 14.0f, ww + 14.0f, 28.0f }, [this, f] { f(); if (window.changed) window.changed(); if (isVisible()) { layout(); repaint(); } }, tip }); words.push_back ({ t, { X, Y - 14.0f, ww + 4.0f, 28.0f }, 14.0f, style, (int) spots.size() - 1, false }); return X + ww + 18.0f; };
+    const auto onOff = [&] (const S& id, float X, float Y, const S& title, bool on, std::function<void (bool)> set, const juce::StringArray& t = { "On", "Off" }) { name (title, X, Y); float at = X; for (int i = 0; i < 2; ++i) at = word (id + ":" + S (i), t[i], at, Y + 21.0f, (i == 0) == on ? 2 : 1, [set, i] { set (i == 0); }, {}); };
+    if (forTime) { onOff ("hints", x, y, "Hints", s.getHints(), [this] (bool on) { settings->setHints (on); apply (*settings); }); onOff ("pictures", c2, y, "Pictures a second", ! s.getFastPictures(), [this] (bool sixty) { settings->setFastPictures (! sixty); apply (*settings); }, { "60", "120" }); if (! forSplit) onOff ("check", c3, y, "A shape I check", s.getCheckKeeps(), [this] (bool on) { settings->setCheckKeeps (on); }, { "Is saved", "Only teaches the dice" }); return; }
+    onOff ("look", x, y, "New plug-ins", s.getAutoCheck(), [this] (bool on) { settings->setAutoCheck (on); if (on && window.configureList) window.configureList(); }, { "Look when Triad opens", "By hand" });
+    name (shownProgress.isNotEmpty() ? shownProgress : S ("The list"), x, y + dy);
+    word ("rescan", "Rescan everything", word ("refresh", "Look for new", x, y + dy + 21.0f, 1, [this] { if (window.lookForPlugins) window.lookForPlugins(); }, "Only what is new"), y + dy + 21.0f, 1, [this] { if (window.rescanPlugins) window.rescanPlugins(); }, "Every plug-in again");
+    onOff ("types", x, y + dy * 2.0f, "Favorites in types", s.getFavouritesByType(), [this] (bool on) { settings->setFavouritesByType (on); });
+    onOff ("hints", x, y + dy * 3.0f, "Hints", s.getHints(), [this] (bool on) { settings->setHints (on); apply (*settings); });
+    name ("Folders with plug-ins", c2, y); float at = y + 21.0f;
+    word ("folder:vst3", "VST3", c2, at, 3, [] { juce::File ("/Library/Audio/Plug-Ins/VST3").revealToUser(); }, "Show the folder"); word ("folder:au", "Audio Units", c2 + widthOf ("VST3", 14.0f) + 18.0f, at, 3, [] { juce::File ("/Library/Audio/Plug-Ins/Components").revealToUser(); }, "Show the folder"); at += 25.0f;
+    const auto folders = s.getFolders(); for (int i = 0; i < juce::jmin (2, folders.size()); ++i) { const auto f = folders[i]; word ("folder:" + S (i), juce::File (f).getFileName(), c2, at, 3, [this, f] { auto l = settings->getFolders(); l.removeString (f); settings->setFolders (l); if (window.configureList) window.configureList(); }, "Click: not this one any more"); at += 25.0f; }
+    word ("addFolder", "Add a folder", c2, at, 1, [this] { if (window.addFolder) window.addFolder(); }, "Plug-ins kept elsewhere"); folderSign->setBounds (juce::Rectangle<int> (38, 34).withCentre ({ juce::roundToInt (c2 + widthOf ("Add a folder", 14.0f) + 28.0f), juce::roundToInt (at - 2.0f) }));
+    onOff ("pictures", c2, y + dy * 3.0f, "Pictures a second", ! s.getFastPictures(), [this] (bool sixty) { settings->setFastPictures (! sixty); apply (*settings); }, { "60", "120" });
+    onOff ("check", c3, y, "A shape I check", s.getCheckKeeps(), [this] (bool on) { settings->setCheckKeeps (on); }, { "Is saved", "Only teaches the dice" });
+    name ("All settings", c3, y + dy); word ("reset", sure ? "Click again to be sure" : "Back to how they came", c3, y + dy + 21.0f, sure ? 2 : 1, [this]
+    {
+        if (! sure) { sure = true; return; }
+        sure = false; settings->forgetEverything(); for (const auto o : { LookOwner::time, LookOwner::split }) shareLook (o); applyLook (standardLook(), true); settings->setColours ({}); apply (*settings); CrossoverDisplay::ghostMovement = true; if (window.setScale) window.setScale (settings->getScale());
+    }, "Saved things and hearts stay");
+    name ("Chains", c3, y + dy * 2.0f); word ("chainFolder", "Triad / Chains", c3, y + dy * 2.0f + 21.0f, 3, [] { TriadSettings::chainFolder().createDirectory(); TriadSettings::chainFolder().revealToUser(); }, "Show the folder");
+    name ("This Triad", c3, y + dy * 3.0f); words.push_back ({ TRIAD_VERSION, { c3, y + dy * 3.0f + 7.0f, 120.0f, 28.0f }, 14.0f, 3, -1, false });
+}
+// ---- painting ------------------------------------------------------------------------------------------------------------------------------
+void SettingsPanel::paint (juce::Graphics& g)
+{
+    g.fillAll (juce::Colours::black.withAlpha (0.74f)); const auto f = frame(); g.setColour (juce::Colours::black); g.fillRoundedRectangle (f, 18.0f); const double t = clock(); const auto accent_ = lit(); const float top_ = f.getY();
+    if (g.getClipBounds().toFloat().getY() < ruleY)
+        for (size_t i = 0; i < blocks.size(); ++i)
+        {
+            const auto [r, at] = blocks[i]; const float over = hot == at ? 1.0f : 0.0f; const int k = (int) i;
+            if (page == more) { const bool on = (k == 0) == settings->getTallSound(); drawLooks (g, r, t, k == 0, on ? 1.0f : 0.5f + 0.35f * over); g.setColour (on ? accent_ : ink (0.5f + 0.45f * over)); g.setFont (stitch::body (14.0f, true)); g.drawText (k == 0 ? "Tall" : "Short", R (r.getX(), r.getBottom() + 4.0f, r.getWidth(), 26.0f), juce::Justification::centred, false); continue; }
+            const bool on = k == getChosen();
+            if (page == bands)
+            {
+                if (k == 0) paintBands (g, t);
+                const bool large = k < 3; g.setColour (on ? bandColour (k).brighter (0.25f) : ink (large ? 0.88f : 0.5f + 0.45f * over)); g.setFont (large ? stitch::light (19.0f) : stitch::body (13.0f, true)); g.drawText (S (k + 1), R (large ? r.getX() + 33.3f * (float) (1 - k) : r.getX(), top_ + (large ? largeFoot + 3.0f : smallFoot + 1.0f), r.getWidth(), 24.0f), juce::Justification::centred, false); continue;
+            }
+            { juce::Graphics::ScopedSaveState keep (g); juce::Path round; round.addRoundedRectangle (r, 12.0f); g.reduceClipRegion (round); paintRole (g, r, k, on, over, t); }
+            g.setColour (ink (on ? 0.95f : 0.5f + 0.45f * over)); g.setFont (stitch::body (12.5f, true)); g.drawText (LookColours::roleName (k), R (r.getX() - 4.0f, r.getBottom() + 4.0f, r.getWidth() + 8.0f, 26.0f), juce::Justification::centred, false);
+        }
+    for (int i = 0; i < (int) bars.size(); ++i)
+    {
+        const auto& b = bars[(size_t) i]; const float x = b.line.getX(), y = b.line.getY(), w = b.line.getWidth(), cx = x + w * (float) (i < 3 && motors[(size_t) i].wasSent() ? places[(size_t) i] : b.value); g.setColour (ink (0.42f)); g.setFont (stitch::body (12.0f, true)); g.drawText (b.name, R (x, y - 33.0f, 200.0f, 24.0f), juce::Justification::centredLeft, false);
+        auto c = b.colours; c.point1 = { x, y }; c.point2 = { x + w, y }; g.setGradientFill (c); if (cx - 15.0f > x + 2.0f) g.fillRoundedRectangle (x, y - 1.5f, cx - 15.0f - x, 3.0f, 1.5f); if (cx + 15.0f < x + w - 2.0f) g.fillRoundedRectangle (cx + 15.0f, y - 1.5f, x + w - cx - 15.0f, 3.0f, 1.5f); stitch::drawFaderCap (g, { cx, y }, 1.0f, held == i ? 1.0f : 0.0f);
+    }
+    g.setColour (ink (0.09f)); g.fillRect (f.getCentreX() - inner * 0.5f, ruleY, inner, 1.0f);
+    for (const auto& w : words)
+    {
+        if (w.spot >= 0 && typing.box() != nullptr && spots[(size_t) w.spot].area.intersects (typing.box()->getBounds().toFloat())) continue;   // (typed over)
+        const auto font = w.style == 4 ? stitch::light (w.size) : stitch::body (w.size, true); const auto just = w.right ? juce::Justification::centredRight : juce::Justification::centredLeft; const auto rest = w.style == 0 ? ink (0.42f) : w.style == 1 ? ink (0.6f) : w.style == 2 ? accent_ : ink (0.92f);
+        if (w.spot < 0) { g.setColour (rest); g.setFont (font); g.drawText (w.text, w.area, just, false); } else lights.draw (g, w.spot, w.area, w.text, font, just, rest, accent_, w.area.getCentreX() < (float) getWidth() * 0.5f ? -1 : 1);
+    }
+    if (naming && typing.box() != nullptr) { const auto b = typing.box()->getBounds().toFloat(); stitch::drawPen (g, { b.getX() - 9.0f, b.getCentreY() }, accent_, 1.0f, -1.0); }
+    for (const auto& a : arrows) { const auto c = a.area.getCentre(); const float d = (float) a.way * 2.6f; juce::Path p; p.startNewSubPath (c.x - d, c.y - 5.0f); p.lineTo (c.x + d, c.y); p.lineTo (c.x - d, c.y + 5.0f); g.setColour (ink (hot == a.spot ? 0.95f : 0.55f)); g.strokePath (p, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); }
+}
+// The first three large, side by side as they are in the window, the seven others small under them; each breathes on its own.
+void SettingsPanel::paintBands (juce::Graphics& g, double t) const
+{
+    const auto f = frame(); const float x = f.getCentreX() - inner * 0.5f, top = f.getY(); std::vector<triad::signs::Mound> large, small;
+    for (int i = 0; i < 10; ++i)
+    {
+        const bool main = i < 3, on = i == band; const float over = hot >= 0 && spots[(size_t) hot].id == "colour:" + S (i) ? 1.0f : 0.0f, high = main ? largeHigh : smallHigh; auto& to = main ? large : small;
+        const float light = on ? 0.95f : main ? 0.62f + 0.18f * over : 0.46f + 0.24f * over; to.push_back ({ main ? x + 50.0f + 720.0f * ((float) i + 0.5f) / 3.0f : x + inner * ((float) i - 2.5f) / 7.0f, main ? 215.0f : 100.0f, high * (0.80f + 0.16f * (float) std::sin (t * 2.6 - i * 1.1)), bandColour (i), light, light * 0.09f, on ? 0.95f : 0.0f });
+    }
+    triad::signs::drawMounds (g, R::leftTopRightBottom (f.getX() + 4.0f, top + largeFoot - largeHigh - 2.0f, f.getRight() - 4.0f, top + largeFoot), large); triad::signs::drawMounds (g, R::leftTopRightBottom (f.getX() + 4.0f, top + smallFoot - smallHigh - 2.0f, f.getRight() - 4.0f, top + smallFoot), small);
+}
+void SettingsPanel::paintRole (juce::Graphics& g, R r, int i, bool on, float over, double) const
+{
+    const auto& l = currentLook(); const auto m = r.getCentre(); const auto acc = stitch::accent(); g.setColour (i == 0 ? l.page[0] : i == 3 || i == 4 || i > 6 ? stitch::display() : juce::Colour (0xff0b0b0e)); g.fillRect (r); g.setColour (ink (on ? 0.06f : 0.035f * over)); g.fillRect (r);
+    const auto wave = [&] (float y, juce::Colour c, float h, float w) { juce::Path p; for (int k = 0; k <= 60; ++k) { const float u = (float) k / 60.0f; const P z (r.getX() + 12.0f + u * (r.getWidth() - 24.0f), y - h * std::exp (-u * 1.5f) * std::sin (u * 24.0f)); if (k) p.lineTo (z); else p.startNewSubPath (z); } g.setColour (c); g.strokePath (p, juce::PathStrokeType (w)); };
+    const auto word = [&] (const char* t, float y, float size, juce::Colour c, bool thin) { g.setColour (c); g.setFont (thin ? stitch::light (size) : stitch::body (size, true)); g.drawText (t, R (r.getWidth(), size * 1.6f).withCentre ({ m.x, y }), juce::Justification::centred, false); };
+    if (i == 0) for (int k = 0; k < 3; ++k) wave (r.getY() + 28.0f + 28.0f * (float) k, bandColour (k), 11.0f, 1.3f);
+    if (i == 1) { const auto q = R (r.getWidth() - 26.0f, 66.0f).withCentre (m); g.setColour (l.page[1]); g.fillRoundedRectangle (q, 8.0f); for (int k = 0; k < 3; ++k) { g.setColour (k == 1 ? acc : ink (0.8f)); g.fillRoundedRectangle (q.getX() + 10.0f, q.getY() + 15.0f + 16.0f * (float) k, k == 1 ? 36.0f : 28.0f, 4.0f, 2.0f); } }
+    if (i == 2) { stitch::drawKnob (g, { m.x, m.y - 12.0f }, 17.0f, 0.62f, acc, 0.0f); stitch::drawFaderCap (g, { m.x, r.getBottom() - 20.0f }, 0.8f, 0.0f); }
+    if (i == 3) wave (m.y, acc.brighter (0.2f), 26.0f, 1.6f);
+    if (i == 4) { g.setColour (stitch::gridInk().withAlpha (0.16f)); for (int k = 1; k < 4; ++k) { g.fillRect (r.getX() + r.getWidth() * (float) k / 4.0f, r.getY(), 1.0f, r.getHeight()); g.fillRect (r.getX(), r.getY() + r.getHeight() * (float) k / 4.0f, r.getWidth(), 1.0f); } wave (m.y, ink (0.9f), 0.0f, 1.5f); }
+    if (i == 5) { word ("Aa", m.y - 10.0f, 34.0f, ink (0.95f), true); word ("Mix", m.y + 24.0f, 12.0f, ink (0.95f), false); }
+    if (i == 6) { word ("Bands", m.y - 22.0f, 13.0f, acc.brighter (0.15f), false); word ("LFO", m.y, 13.0f, ink (0.5f), false); word ("Matrix", m.y + 22.0f, 13.0f, ink (0.5f), false); }
+    if (i > 6)
+    {
+        juce::Path p; const float x = r.getX() + 12.0f, w = r.getWidth() - 24.0f, top = r.getY() + 26.0f, low = r.getBottom() - 26.0f; p.startNewSubPath (x, top);
+        if (i == 7) { p.lineTo (x + w * 0.5f, low); p.lineTo (x + w * 0.5f, top); p.lineTo (x + w, low); } else { p.lineTo (x + w * 0.4f, top); p.lineTo (x + w * 0.4f, low); p.lineTo (x + w * 0.6f, low); p.lineTo (x + w * 0.6f, top); p.lineTo (x + w, top); }
+        g.setColour (l.role (i)); g.strokePath (p, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    }
+}
+// ---- the mouse, the keys --------------------------------------------------------------------------------------------------------------------
+int SettingsPanel::find (P p) const { for (int i = 0; i < (int) spots.size(); ++i) if (spots[(size_t) i].area.contains (p)) return i; return -1; }
+int SettingsPanel::barAt (P p) const { for (int i = 0; i < (int) bars.size(); ++i) if (bars[(size_t) i].line.withSizeKeepingCentre (barWidth + 30.0f, 26.0f).contains (p)) return i; return -1; }
+R SettingsPanel::spot (const S& id) const { for (const auto& s : spots) if (s.id == id) return s.area; return {}; }
+juce::StringArray SettingsPanel::spotNames() const { juce::StringArray n; for (const auto& s : spots) n.add (s.id); return n; }
+bool SettingsPanel::press (const S& id) { const LookScope scope (owner); if (id != "reset") sure = false; for (const auto& s : spots) if (s.id == id) { const auto f = s.click; if (f) f(); return true; } return false; }
+void SettingsPanel::setBar (int i, double v, bool finished) { const LookScope scope (owner); if (! juce::isPositiveAndBelow (i, (int) bars.size())) return; const auto f = bars[(size_t) i].set; f (juce::jlimit (0.0, 1.0, v), finished); layout(); repaint(); }
+void SettingsPanel::mouseMove (const juce::MouseEvent& e)
+{
+    const int i = find (e.position), b = barAt (e.position); setMouseCursor (i >= 0 || b >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+    if (i != hot) { hot = i; lights.over (i); repaint(); } stitch::setHint (*this, i >= 0 ? spots[(size_t) i].hint : b >= 0 ? S ("Drag, right-click to type") : S());
+}
+void SettingsPanel::mouseExit (const juce::MouseEvent&) { if (hot >= 0) { hot = -1; lights.over (-1); repaint(); } }
+void SettingsPanel::mouseDown (const juce::MouseEvent& e)
+{
+    const LookScope scope (owner);
+    typing.close(); naming = false; if (const int b = barAt (e.position); b >= 0)
+    {
+        if (e.mods.isPopupMenu()) { const auto& r = bars[(size_t) b]; typing.open (*this, juce::Rectangle<int> (60, 22).withCentre ({ juce::roundToInt (r.line.getRight() - 30.0f), juce::roundToInt (r.line.getY() - 22.0f) }), S (juce::roundToInt (r.value * 100.0)), lit(), juce::Justification::centredRight, [this, b] (const S& t) { double v = 0.0; if (triad::stitch::typedNumber (t, v)) setBar (b, v / 100.0, true); }); return; }
+        held = b; mouseDrag (e); return;
+    }
+    const int i = find (e.position);
+    if (i < 0) { if (! frame().contains (e.position)) close(); return; }
+    if (e.mods.isPopupMenu() && spots[(size_t) i].id.startsWith ("preset:"))
+    {
+        const auto name = spots[(size_t) i].id.fromFirstOccurrenceOf (":", false, false); if (! isOwnLookPreset (name)) return;
+        juce::PopupMenu m; m.addItem (1, "Remove " + name); juce::Component::SafePointer<SettingsPanel> safe (this); m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(), [safe, name] (int k) { if (safe != nullptr && k == 1) { removeLookPreset (name); safe->layout(); safe->repaint(); } }); return;
+    }
+    lights.press (i); press (S (spots[(size_t) i].id));
+}
+void SettingsPanel::mouseDrag (const juce::MouseEvent& e) { if (held >= 0) setBar (held, (e.position.x - bars[(size_t) held].line.getX()) / barWidth, false); }
+void SettingsPanel::mouseUp (const juce::MouseEvent&) { if (held < 0) return; const int b = held; held = -1; setBar (b, bars[(size_t) b].value, true); }
+bool SettingsPanel::keyPressed (const juce::KeyPress& k)
+{
+    if (k == juce::KeyPress::escapeKey) { close(); return true; }
+    if (k == juce::KeyPress::tabKey) { setPage (page == more ? (forTime && ! forSplit ? colours : bands) : (Page) (page + 1)); return true; }
+    return false;
+}
+void SettingsPanel::typeName()
+{
+    const LookScope scope (owner);
+    naming = true;
+    // (right where the word was: a name, Return, saved)
+    const auto now = currentLook().name; const auto r = spot ("save");
+    typing.open (*this, r.withLeft (r.getX() - 40.0f).toNearestInt().reduced (0, 2), isOwnLookPreset (now) ? now : S ("My colours"), lit(), juce::Justification::centredRight, [this] (const S& t) { const LookScope mine (owner); if (t.trim().isNotEmpty() && saveLookPreset (t.trim(), currentLook())) { auto l = currentLook(); l.name = t.trim(); use (l, true); } });
+}
+void SettingsPanel::typeHex()
+{
+    const LookScope scope (owner);
+    naming = false;
+    typing.open (*this, hexArea.expanded (6.0f, 0.0f).toNearestInt(), chosenColour().toDisplayString (false), lit(), juce::Justification::centredRight, [this] (const S& t) { const auto h = t.retainCharacters ("0123456789abcdefABCDEF"); if (h.length() == 6) { setColour (juce::Colour::fromString ("ff" + h), true); chooseColour (getChosen()); } });
+}
+void SettingsPanel::sendBars()
+{
+    S which; for (const auto& b : bars) which << b.name << "/"; const bool same = which == goalsOf && isShowing(); goalsOf = which;
+    for (size_t i = 0; i < 3 && i < bars.size(); ++i)
+    {
+        const double to = bars[i].value; if (! same || held >= 0) { motors[i].stop(); goals[i] = places[i] = to; continue; }   // (another page, or in the hand)
+        if (std::abs (to - goals[i]) < 1.0e-4) continue; const double from = motors[i].wasSent() ? places[i] : goals[i]; goals[i] = to; places[i] = from; motors[i].send (from, to);
+    }
+}
+void SettingsPanel::drive()
+{
+    bool any = false; for (size_t i = 0; i < 3; ++i) if (motors[i].wasSent()) { any = true; if (motors[i].isDriving()) places[i] = motors[i].at(); else { motors[i].stop(); places[i] = goals[i]; } }
+    if (any && ! bars.empty()) { const float y = bars[0].line.getY(); const auto f = frame(); repaint (f.withTop (y - 18.0f).withBottom (y + 18.0f).getSmallestIntegerContainer()); }
+}
+void SettingsPanel::timerCallback()
+{
+    if (! isShowing()) return;
+    const auto f = frame(); if (held < 0) repaint (f.withBottom (f.getY() + (page == more ? 292.0f : 262.0f)).withTrimmedTop (70.0f).getSmallestIntegerContainer());
+    if (page == more && window.progress && ++progressAt > 15.0) { progressAt = 0.0; if (const auto p = window.progress(); p != shownProgress) { shownProgress = p; layout(); repaint(); } }
+}

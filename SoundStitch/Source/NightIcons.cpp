@@ -1,4 +1,5 @@
 #include "NightIcons.h"
+#include "SignPen.h"
 
 // Ported from the mockup renderer (Tests.cpp, icon rounds 5-12): the same drawing, so the plugin matches the PNGs and GIFs.
 namespace ss::ui::nightui
@@ -63,25 +64,28 @@ juce::Path morphP (float x0, float x1, float y, float amp, float cycles, float m
 }
 
 // ---- Stitch: a kick into an 808, the X drawn as the two fades, both sounds glowing; hovered, the seam slides ----
+// V15 (1052): a kick and an 808, white, come together, a dot of light joins them, a zap: the ripple and the sparks throw red and blue over them, slowly they turn into the combined sound's colour. That stays six seconds,
+// then they go white and part again
+double stitchShape (double x) { const bool front = x < 0; const double u = front ? x + 1 : x, tau = 2 * juce::MathConstants<double>::pi; return front ? (1 - 0.12 * u) * std::sin (tau * 3.0 * std::pow (juce::jmax (0.0, u), 0.62)) : 0.92 * std::exp (-0.55 * x) * std::sin (tau * 0.98 * x); }
 void stitchIcon (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, double t)
 {
-    auto tA = [&] (juce::Colour x) { return x.interpolatedWith (colA(), 0.45f); };
-    auto tB = [&] (juce::Colour x) { return x.interpolatedWith (colB(), 0.45f); };
-    auto kickV = [] (float u) { const float cyc = 3.6f; const float ph = cyc * (0.55f * u + 0.45f * (1.0f - std::exp (-u * 4.0f)) / (1.0f - std::exp (-4.0f)));
-                                return std::sin (ph * PI2) * (1.0f - 0.45f * u) + (u < 0.04f ? 0.25f * (1.0f - u / 0.04f) : 0.0f); };
-    auto e808 = [] (float u, float cyc, float ph) { return std::sin ((u * cyc + ph) * PI2) * 0.55f * (1.0f - 0.55f * u); };
-    const double hv = ease (t / 0.3);
-    const float seam = 0.42f + (float) (hv * 0.12 * std::sin (juce::jmax (0.0, t - 0.3) * PI2 / 2.6));
-    const float x0 = r.getX() + r.getWidth() * 0.04f, xs = r.getX() + r.getWidth() * seam, x1 = r.getRight() - r.getWidth() * 0.04f, y = r.getCentreY(), amp = r.getHeight() * 0.42f;
-    const float w = r.getWidth() * 0.04f;
-    neonStroke (g, fnPath (x0, xs, y, amp, kickV), tA (c), w, 0.7f);
-    const float bw = (x1 - xs) / (x1 - x0);
-    neonStroke (g, fnPath (xs, x1, y, amp, [&] (float u) { return e808 (u, 2.2f * bw, (float) (t * 0.15)); }), tB (c), w, 1.0f);
-    const float h = r.getWidth() * 0.08f, top = r.getY() + r.getHeight() * 0.08f, bot = r.getBottom() - r.getHeight() * 0.08f;
-    juce::Path out; out.startNewSubPath (xs - h, top); out.quadraticTo (xs + h * 0.2f, top, xs + h, bot);
-    juce::Path in; in.startNewSubPath (xs - h, bot); in.quadraticTo (xs + h * 0.2f, bot, xs + h, top);
-    g.setColour (tA (c).brighter (0.2f)); g.strokePath (out, strk (1.5f));
-    g.setColour (tB (c).brighter (0.2f)); g.strokePath (in, strk (1.5f));
+    using namespace sign; const d s = juce::jmin (r.getWidth() / 82.0f, r.getHeight() / 48.0f), W = 30, H = 15; const P m = r.getCentre(); const float al = c.getFloatAlpha(); const auto red = colA().brighter (0.25f).withMultipliedAlpha (al), blue = colB().brighter (0.25f).withMultipliedAlpha (al), both = colC().brighter (0.25f).withMultipliedAlpha (al), white = juce::Colours::white.withMultipliedAlpha (al), pale = juce::Colours::white.withMultipliedAlpha (0.90f * al);
+    constexpr d start = .30, touch = .85, hold = 9.4, per = hold + .9; const bool still = t <= 0, opening = ! still && t < start; const d q = still || opening ? .25 : std::fmod (t - start + .25, per), T = still || opening ? -1 : q - touch;
+    const d away = T < 0 ? 0 : sm (cl ((q - hold) / .55)), come = T >= 0 ? 1 : cl ((q - .25) / (touch - .25)), gap = still ? 0 : opening ? 11 * sm (t / start) : T < 0 ? 11 * (1 - come * come) : 11 * away - 1.6 * std::exp (-T / .10) * std::sin (TAU * 3.2 * T), front = T < 0 ? 0 : T * 1.75, y0 = -H * stitchShape (.0001); const P seam = m + pt (0, y0 * s);
+    auto put = [&] (int side, juce::Colour own)
+    {
+        juce::Path o, f; const auto at = [&] (d u) { const d x = side * mx (u, .0001), kick = T > 0 ? 1 + .55 * std::exp (-std::pow ((u - front) / .16, 2.0)) * std::exp (-T * 1.5) : 1; return m + pt ((x * W + side * gap) * s, -H * stitchShape (x) * kick * s); }; f.startNewSubPath (m + pt (side * gap * s, 0)); for (int i = 0; i <= 80; ++i) { const P z = at (i / 80.0); i ? o.lineTo (z) : o.startNewSubPath (z); f.lineTo (z); } const P end = m + pt (side * (W + gap) * s, 0); f.lineTo (end); f.closeSubPath();
+        const float h = (float) (H * s); juce::ColourGradient z (own.withMultipliedAlpha (0.62f), 0, m.y - h, own.withMultipliedAlpha (0.62f), 0, m.y + h, false); z.addColour (0.5, own.withMultipliedAlpha (0.20f)); g.setGradientFill (z); g.fillPath (f); g.setColour (own.withMultipliedAlpha (0.85f)); g.drawLine (juce::Line<float> (m + pt (side * gap * s, 0), end), (float) (1.5 * s)); g.setColour (own); g.strokePath (o, strk ((float) (1.9 * s)));
+    };
+    for (int side = -1; side <= 1; side += 2)
+    {
+        const auto before = pale, after = (side < 0 ? red : blue).interpolatedWith (both, (float) sm (cl ((T - .9) / 1.7))).interpolatedWith (pale, (float) away); if (T < 0) { put (side, before); continue; } if (front >= 1.05) { put (side, after); continue; }
+        const float edge = m.x + (float) (side * front * (W + 1) * s), far = m.x + (float) (side * 200 * s), top = m.y - 200.0f; { juce::Graphics::ScopedSaveState z (g); juce::Path k; k.addRectangle (juce::jmin (edge, far), top, std::abs (far - edge), 400.0f); g.reduceClipRegion (k); put (side, before); } { juce::Graphics::ScopedSaveState z (g); juce::Path k; k.addRectangle (juce::jmin (edge, m.x), top, std::abs (edge - m.x), 400.0f); g.reduceClipRegion (k); put (side, after); }
+        if (front < 1) { const P e = m + pt (side * front * W * s, -H * stitchShape (side * mx (front, .0001)) * (1 + .55 * std::exp (-T * 1.5)) * s); const float rr = (float) (6.5 * s); juce::ColourGradient z (white.withMultipliedAlpha ((float) (.75 * std::exp (-T * 2.2))), e, white.withAlpha (0.0f), e + P (rr, 0), true); g.setGradientFill (z); g.fillEllipse (R (2 * rr, 2 * rr).withCentre (e)); }
+    }
+    const d k = still || opening ? 0 : T < 0 ? 2.6 * come * come : away > 0 ? 0 : 2.6 * std::exp (-T / .22) + 3.4 * std::exp (-std::pow ((T - .03) / .07, 2.0)); if (k > .15) { const float rr = (float) (k * 2.0 * s), dot = (float) (1.9 * mn (k, 4) * s); juce::ColourGradient z (white.withMultipliedAlpha ((float) cl (.45 * k / 4)), seam, white.withAlpha (0.0f), seam + P (rr, 0), true); g.setGradientFill (z); g.fillEllipse (R (2 * rr, 2 * rr).withCentre (seam)); g.setColour (white); g.fillEllipse (R (dot, dot).withCentre (seam)); }
+    if (T > 0 && T < .20) for (int i = 0; i < 5; ++i) { const int seed = (int) std::floor (q * 25) * 9 + i * 17; const d an = TAU * i / 5 + 1.0 * (hash01 (seed, 1) - .5), len = (6 + 9 * hash01 (seed, 2)) * (1 - .5 * T / .20); juce::Path p; for (int n = 0; n <= 4; ++n) { const d v = n / 4.0, off = n == 0 || n == 4 ? 0 : 3.4 * (hash01 (seed + n * 5, 3) - .5); const P e = seam + pt ((std::cos (an) * len * v - std::sin (an) * off) * s, (std::sin (an) * len * v + std::cos (an) * off) * s); n ? p.lineTo (e) : p.startNewSubPath (e); } g.setColour (white.withMultipliedAlpha ((float) (.9 * (1 - T / .26)))); g.strokePath (p, strk ((float) juce::jmax (0.6, .75 * s))); }
+    if (T > 0 && T < .85) for (int i = 0; i < 22; ++i) { const bool l = i % 2 == 0; const d life = .45 + .40 * hash01 (i, 5), v = T / life; if (v >= 1) continue; const d an = (l ? PI : 0) + 2.5 * (hash01 (i, 6) - .5), sp = (15 + 24 * hash01 (i, 7)) * (1 - .45 * v) * v, len = 3.0 * (1 - v); const P e = seam + pt (std::cos (an) * sp * s, (std::sin (an) * sp + 9 * v * v) * s); g.setColour (white.interpolatedWith (l ? red : blue, (float) mn (1, v * 2.2)).withMultipliedAlpha ((float) (1 - v))); g.drawLine (juce::Line<float> (e, e - pt (std::cos (an) * len * s, std::sin (an) * len * s)), (float) (1.5 * s)); }   // the sparks, red to the left, blue to the right
 }
 
 // ---- Blend: a wavetable scan, the frames slowly reshaping, neon fading back ----
@@ -295,6 +299,24 @@ void drawLogo (juce::Graphics& g, juce::Rectangle<float> r)
     g.setColour (a.interpolatedWith (b, 0.5f)); g.drawLine (c2.x, c2.y, r.getRight() - s * 0.06f, c2.y, s * 0.06f);
 }
 
+// V15 (1023): light runs in along the two beams, meets, and goes on as one
+void drawBeams (juce::Graphics& g, juce::Point<float> c, float scale, double t, float alpha)
+{
+    using namespace sign; if (alpha < 0.02f) return; const d s = scale; const bool layer = alpha < 0.995f; if (layer) g.beginTransparencyLayer (alpha); drawLogo (g, R ((float) (38 * s), (float) (38 * s)).withCentre (c));
+    const d q = std::fmod (t, 2.2), u = cl (q / .75), out = cl ((q - .80) / .45), flash = std::exp (-std::pow ((q - .80) / .13, 2.0)); const auto white = juce::Colours::white, purple = colC().brighter (0.25f); auto dot = [&] (P z, d size, juce::Colour own, d al) { g.setColour (own.withAlpha ((float) cl (al))); g.fillEllipse (R ((float) (size * s), (float) (size * s)).withCentre (z)); };
+    if (u < 1) for (int side = -1; side <= 1; side += 2) for (int i = 0; i < 9; ++i) { const d v = u - .035 * i; if (v >= 0) dot (c + pt (-17 * (1 - v) * s, side * 10.5 * (1 - v) * s), 3.2 * (1 - i / 12.0), side < 0 ? white : purple, (1 - i / 9.0) * .95 * sm (cl (v * 4))); }
+    if (flash > .02) { const float r = (float) ((3 + 9 * flash) * s); juce::ColourGradient z (white.withAlpha ((float) (.9 * flash)), c, white.withAlpha (0.0f), c + P (r, 0), true); g.setGradientFill (z); g.fillEllipse (R (2 * r, 2 * r).withCentre (c)); }
+    if (out > 0 && out < 1) for (int i = 0; i < 9; ++i) { const d v = out - .05 * i; if (v >= 0) dot (c + pt (17 * v * s, 0), 3.4 * (1 - i / 12.0), white, (1 - i / 9.0) * (1 - .4 * out)); } if (layer) g.endTransparencyLayer();
+}
+// Thomas's own logo, drawn after his picture (IMG_7963): three points, white and grey lines
+void drawFigure (juce::Graphics& g, juce::Rectangle<float> r, float thick)
+{
+    using P = juce::Point<float>; const float s = juce::jmin (r.getWidth() / 372.0f, r.getHeight() / 358.0f); const auto m = juce::AffineTransform::translation (-267.0f, -331.0f).scaled (s).translated (r.getCentreX(), r.getCentreY()); const juce::Colour w (0xfff2f2f2), q (0xff9b9b9d);
+    auto put = [&] (std::vector<P> z, juce::Colour c) { juce::Path p; p.startNewSubPath (z[0]); for (size_t i = 0; i + 1 < z.size(); ++i) { const P a = i ? z[i - 1] : z[i], b = z[i], n = z[i + 1], e = i + 2 < z.size() ? z[i + 2] : n; p.cubicTo (b + (n - a) / 6.0f, n - (e - b) / 6.0f, n); } p.applyTransform (m); g.setColour (c); g.strokePath (p, strk (6.6f * thick * s)); };
+    put ({ { 274, 160 }, { 279, 190 }, { 290, 220 }, { 312, 246 }, { 345, 264 }, { 390, 271 }, { 446, 271 } }, q); put ({ { 312, 246 }, { 322, 290 }, { 340, 330 }, { 362, 365 }, { 398, 402 }, { 440, 431 } }, q); put ({ { 210, 246 }, { 206, 336 }, { 200, 426 } }, q); put ({ { 203, 350 }, { 270, 353 }, { 339, 350 } }, q);
+    put ({ { 90, 239 }, { 118, 247 }, { 150, 250 }, { 185, 245 }, { 211, 234 }, { 240, 208 }, { 260, 183 }, { 274, 160 } }, w); put ({ { 93, 465 }, { 130, 447 }, { 165, 437 }, { 200, 434 }, { 232, 446 }, { 250, 472 }, { 259, 502 } }, w);
+    const float dots[3][3] { { 211, 246, 25 }, { 339, 349, 29.5f }, { 200, 426, 25 } }; g.setColour (w); for (auto& z : dots) { P c (z[0], z[1]); m.transformPoint (c.x, c.y); g.fillEllipse (juce::Rectangle<float> (2 * z[2] * s, 2 * z[2] * s).withCentre (c)); }
+}
 void drawChevrons (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, float hovL, float hovR, double tL, double tR)
 {
     const double period = 2.6;   // all three breathe together (pick D)

@@ -84,6 +84,7 @@ juce::Rectangle<float> valueBoxMeter (juce::Rectangle<float> knobBounds, bool ca
 class TriadLook : public juce::LookAndFeel_V4
 {
 public:
+    triad::ui::LookOwner owner = triad::ui::homeOwner;   // whose window: its menus are windows of their own
     TriadLook();                                     // in the theme stored in Triad.settings
     // JUCE draws menus and tooltips in windows of their own with the process's default look: while any window of this
     // plug-in is open, a TriadLook is that default (0.16.0; before, the menus were JUCE's own grey ones).

@@ -1,4 +1,5 @@
 #include "MatrixPage.h"
+#include "TriadSigns.h"
 
 using namespace triad::ui;
 using triad::stitch::quiet;
@@ -34,9 +35,7 @@ void RouteItem::paint (juce::Graphics& g)
     triad::ui::drawOnLight (g, { 17.0f, y }, colour, on);
     const auto ink = (chosen ? colour.brighter (0.35f) : quiet (over ? 1.0f : 0.9f)).withMultipliedAlpha (dim);
     IconButton::drawIcon (g, IconButton::Icon::lfo, { 32.0f, y - 4.5f, 16.0f, 9.0f }, ink);
-    g.setColour (ink);
-    g.setFont (stitch::body (14.0f));
-    g.drawText (info.sourceName, juce::Rectangle<float> (56.0f, 0.0f, 70.0f, h), juce::Justification::centredLeft, false);
+    triad::stitch::drawLitName (g, triad::stitch::lightOf (*this), { 56.0f, 0.0f, 70.0f, h }, info.sourceName, stitch::body (14.0f), ink, colour);
     g.setColour (quiet (0.45f).withMultipliedAlpha (dim));
     g.setFont (stitch::body (11.5f));
     const auto amountText = juce::String (juce::roundToInt (info.amount * 100.0f)) + "%" + (info.invert ? juce::String (" inv") : juce::String());
@@ -158,7 +157,7 @@ RouteCard::RouteCard (MatrixPage& m, TriadProcessor& p)
     source.onClick = [this] { if (route >= 0) showRouteSourceMenu (processor, band, route, source, [this] (int b, int l) { if (page.onEditLfo) page.onEditLfo (b, l); }); };
     destination.onClick = [this] { if (route >= 0) showRouteDestinationMenu (processor, band, route, destination); };
     invert.setClickingTogglesState (true);
-    stitch::setHint (invert, "Upside down");
+    stitch::setHint (invert, "Upside down"); triad::signs::setSign (invert, triad::signs::Sign::invert, "Invert"); triad::signs::setSign (lock, triad::signs::Sign::lock, "Lock");
     invert.onClick = [this] { if (route >= 0) processor.setRouteInvert (band, route, invert.getToggleState()); repaint(); };
     lock.setClickingTogglesState (true);
     stitch::setHint (lock, "Stay inside the band");
@@ -211,8 +210,8 @@ void RouteCard::resized()
     amount.setBounds (10, 60, 150, 190);
     int y = 82;
     for (auto* b : { &source, &destination }) { b->setBounds (230, y, 92, 28); y += 36; }
-    invert.setBounds (170, y + 4, 44, 26);
-    lock.setBounds (218, y + 4, 48, 26);
+    invert.setBounds (170, y + 4, 46, triad::signs::signHeight);
+    lock.setBounds (222, y + 4, 46, triad::signs::signHeight);
     remove.setBounds (getWidth() - 74, 8, 70, 28);
     edit.setBounds (remove.getX() - 84, 8, 80, 28);
 }
