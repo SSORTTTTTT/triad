@@ -1,0 +1,84 @@
+name: Triad v26 presets, update installers
+on:
+  push:
+    branches: [triad-v26-presets]
+    paths: ["TriadPresets/**", ".github/workflows/build-triad-presets.yml"]
+permissions:
+  contents: write
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash TriadPresets/Build-Mac.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: presets-mac, path: TriadPresets/Installer/*.pkg, if-no-files-found: error }
+      - name: Look at its pages
+        continue-on-error: true
+        run: |
+          mkdir -p shots; open TriadPresets/Installer/Triad-v26-Presets-macOS.pkg; sleep 8; screencapture -x shots/mac-1.png || true
+          for i in 2 3 4 5; do osascript -e 'tell application "Installer" to activate' -e 'delay 0.5' -e 'tell application "System Events" to key code 36' || true; sleep 4; screencapture -x shots/mac-$i.png || true; done
+          pkill -x Installer || true
+      - uses: actions/upload-artifact@v4
+        with: { name: shots-mac, path: shots }
+  mac-check:
+    needs: mac
+    strategy: { fail-fast: false, matrix: { runner: [macos-15, macos-15-intel] } }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: presets-mac }
+      - name: Install without a password, compare, install again
+        run: |
+          set -euo pipefail
+          uname -m; D="$HOME/Music/Triad/Presets"; rm -rf "$HOME/Music/Triad"; mkdir -p "$D"; echo "mine" > "$D/My own.triadpreset"
+          for go in 1 2; do
+            installer -pkg Triad-v26-Presets-macOS.pkg -target CurrentUserHomeDirectory
+            diff -r TriadPresets/Presets "$D" | tee d.txt || true
+            [ "$(cat d.txt)" = "Only in $D: My own.triadpreset" ]
+            [ "$(cat "$D/My own.triadpreset")" = "mine" ]
+          done
+          ls -ld "$D" "$D"/*; [ "$(stat -f %Su "$D/Kick/Big Room.triadpreset")" = "$USER" ]
+          echo "PRESETS OK: $(find "$D" -mindepth 2 -name '*.triadpreset' | wc -l) on $(uname -m)"
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          & $iscc TriadPresets\Presets.iss; if ($LASTEXITCODE) { exit 1 }
+      - name: Install, compare, install again
+        shell: pwsh
+        run: |
+          $music = [Environment]::GetFolderPath('MyMusic'); if (-not $music) { $music = "$env:USERPROFILE\Music" }
+          $d = "$music\Triad\Presets"; New-Item -ItemType Directory -Force $d | Out-Null; Set-Content "$d\My own.triadpreset" "mine"
+          foreach ($go in 1, 2) {
+            $p = Start-Process "TriadPresets\Installer\Triad-v26-Presets-Windows-Setup.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
+            if ($p.ExitCode) { throw "setup says $($p.ExitCode)" }
+            $src = Get-ChildItem TriadPresets\Presets -Recurse -File; $n = 0
+            foreach ($f in $src) { $r = $f.FullName.Substring((Resolve-Path TriadPresets\Presets).Path.Length + 1); if ((Get-FileHash $f.FullName).Hash -ne (Get-FileHash "$d\$r").Hash) { throw "differs: $r" }; $n++ }
+            if ((Get-Content "$d\My own.triadpreset") -ne "mine") { throw "own preset changed" }
+            $all = (Get-ChildItem $d -Recurse -File).Count; if ($all -ne $n + 1) { throw "$all files, expected $($n + 1)" }
+          }
+          Get-ChildItem $d | Select-Object Name; Write-Host "PRESETS OK: $n in $d"
+      - uses: actions/upload-artifact@v4
+        with: { name: presets-windows, path: TriadPresets/Installer/*.exe, if-no-files-found: error }
+  results:
+    needs: [mac, mac-check, windows]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: all, merge-multiple: true }
+      - env: { TOKEN: "${{ github.token }}" }
+        run: |
+          cd all; echo "sha=${{ github.sha }} mac=${{ needs.mac.result }} check=${{ needs.mac-check.result }} windows=${{ needs.windows.result }}" > RUN.txt
+          git init -q -b ci-results-triad-presets; git add -A; git -c user.name="Triad CI" -c user.email="actions@users.noreply.github.com" commit -q -m "Triad presets ${{ github.sha }}"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" ci-results-triad-presets
