@@ -12,6 +12,14 @@ PAST VERSIONS, for every version.
 One installer (Thomas, 2026-12-27): "instead of it being 3 installers, can we just make it all into one where it installs all 3 at the same time". Since 0.26.0 `Triad-vN-...pkg`
 installs Triad, Triad Time and Triad Split; the next Windows version should do the same (ci/windows/plugin.iss still makes three).
 
+## Next — 0.27.0 ("Triad v27"), collected so far
+
+- **The drop-down menus** (Thomas, 2026-12-27, on the "Route to" list): "That like drop down menu that comes in for Triad just looks really ugly. I think I
+  forgot to change that menu, honestly." A new look for every remaining drop-down (Route to, an effect's types and note values, Triad Time's patterns), numbered
+  mock-ups first.
+- American spelling in the settings ("Additional colours", "Colour", "New colours by chance" should say "color").
+- The Windows installer: one for all three, as on the Mac.
+
 ## Current testing version — 0.26.0 ("Triad v26", delivered 2026-12-27)
 
 Everything from Sound Stitch V15 (merged from `sound-stitch`, 179469a) and Thomas's picks. His words and numbers: Tests/Mock27.h to Mock42.h.
