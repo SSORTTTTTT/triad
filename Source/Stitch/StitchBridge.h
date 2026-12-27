@@ -90,23 +90,25 @@ class LitWords;
 std::unique_ptr<juce::Button> makeSignButton (SignButton, const juce::String& hint);
 void drawFigure (juce::Graphics&, juce::Rectangle<float>, float thick);   // Thomas's own figure
 void drawPen (juce::Graphics&, juce::Point<float> centre, juce::Colour, float shown, double sinceOver);   // beside a name that can be typed (862): it comes up and nods
-// Over the points selected in a grid: small signs that do what they stand for under the mouse, the word under each. Only they take the mouse. At the other end of the grid,
-// where the selection begins and ends (its words in `foot`: a quiet one, its value; the third in colour).
+// The bar over the points selected in a grid (0.27.0, Thomas: "these are the icons needed in the section not those other ones"): the bin, 2x, 1/2, the two arrows and the two flips as they are in the
+// row under the grid, a word or two under each, for the points selected; nothing behind them ("I want to be able to see the whole grid"). Where the grid is right-clicked (it was a drop-down menu until then) a row of words is there as well. Only they take the mouse.
 class EditSigns final : public juce::Component, private juce::Timer
 {
 public:
-    enum Do { cut = 0, copy, paste, duplicate, remove, fadeIn, fadeOut, count };
+    enum Do { remove = 0, twice, half, left, right, flipAcross, flipOver, selectAll, toGrid, paste, reset, count, icons = selectAll };
+    static inline float size = 1.0f;   // of the icons and their words
+    static std::function<void (juce::Graphics&, int, juce::Point<float>, float, juce::Colour, double)> picture;   // draws one of the seven (Triad's own signs: ShapePanel.cpp)
     EditSigns();
     ~EditSigns() override;
     std::function<void (int)> onDo;
-    std::function<bool (int)> can;
+    std::function<bool (int)> can;   // else it is there, but faint
+    std::function<bool (int)> has;   // else it is not there at all
     juce::Colour colour;
-    std::vector<std::pair<juce::String, juce::String>> foot;
-    void show (juce::Rectangle<float> plot, float fromX, float toX, const std::vector<juce::Point<float>>& points);   // (they stand where the fewest points are: the top, the foot or the middle)
+    void show (juce::Rectangle<float> plot, float fromX, float toX, const std::vector<juce::Point<float>>& points, bool words);   // (they stand where the fewest points are: the top, the foot or the middle)
     void hide();
     bool isShown() const noexcept { return shown; }
     bool covers (juce::Rectangle<float>) const;   // what is written there steps aside
-    int layout() const { return shown ? juce::roundToInt (rows.getX() * 7.0f + rows.getY() * 131.0f + footY * 17.0f) | 1 : 0; }   // (another number: they stand somewhere else)
+    int layout() const { return shown ? juce::roundToInt (rows.getX() * 7.0f + rows.getY() * 131.0f) | 1 : 0; }   // (another number: they stand somewhere else)
     juce::Rectangle<float> spot (int) const;   // (tests, films)
     void settle();
     void paint (juce::Graphics&) override;
@@ -119,7 +121,7 @@ private:
     void timerCallback() override;
     int at (juce::Point<float>) const;
     void over (int);
-    juce::Rectangle<float> cell[count], rows, plot; float from = 0, to = 0, in = 0; float footY = -1.0f; bool shown = false; int place = 0, on = -1, pressed = -1; double last = 0;
+    juce::Rectangle<float> cell[count], rows, plot; float in = 0; bool shown = false; int place = 0, on = -1, pressed = -1; double last = 0, since = 0;
     std::unique_ptr<LitWords> lights;
 };
 class LitWords

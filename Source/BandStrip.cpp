@@ -37,6 +37,7 @@ SlotRow::SlotRow (TriadProcessor& p, StripHost& h, int b, int s, juce::Colour c)
     addAndMakeVisible (knob);
     setTitle ("Band " + juce::String (band + 1) + " slot " + juce::String (slot + 1));
 }
+void SlotRow::recolour (juce::Colour c) { colour = c; knob.setColour (juce::Slider::rotarySliderFillColourId, c); repaint(); }
 double SlotRow::latencyMs (int samples) const { return 1000.0 * samples / juce::jmax (1.0, processor.getSampleRateForDisplay()); }
 juce::String SlotRow::latencyText (int samples) const
 {
@@ -295,24 +296,12 @@ BandStrip::BandStrip (TriadProcessor& p, StripHost& h, int b)
     slotHolder.addMouseListener (this, false);   // right-click the empty space under the slots: the band menu
     rebuildRows (processor.getSlotCount (band));
     if (isExtra()) return;   // PRE and POST have no band mix or volume: each slot has its own mix
-    {
-        stitch::KnobStyle k;
-        k.colour = colour; k.defaultValue = 100.0;
-        k.large = true;
-        if (stitchVariant == 1) { k.beside = true; k.ring = 11.0f; }   // B: name and value beside it
-        else k.ring = 14.0f;                                           // A: name over it, value under it
-        stitch::styleKnob (mix, k); stitch::styleKnob (*mixShown, k);
-    }
+    colourFooter();
     mix.setTitle ("Band " + juce::String (band + 1) + " mix");
     mix.getProperties().set ("triadLabel", "BAND MIX");   // drawn in its box
     stitch::setHint (mix, "How much of its effects");
     addAndMakeVisible (mix);
     mixAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (p.parameters, TriadProcessor::bandMixID (band), mix);
-    {
-        stitch::FaderStyle f;
-        f.colour = colour; f.capScale = 0.8f; f.textSize = 11.0f; f.defaultValue = 0.0;
-        stitch::styleFader (volume, f); stitch::styleFader (*volumeShown, f);
-    }
     volume.setTitle ("Band " + juce::String (band + 1) + " volume");
     stitch::setHint (volume, "How loud this band is");
     addAndMakeVisible (volume);
@@ -556,8 +545,28 @@ void BandStrip::placeRange()
     endLabel.setBounds (startLabel.getRight() + 16, at.y, widthOf (endLabel), 20);
     repaint (0, 0, getWidth(), headerHeight());
 }
+void BandStrip::colourFooter()
+{
+    stitch::KnobStyle k;
+    k.colour = colour; k.defaultValue = 100.0;
+    k.large = true;
+    if (stitchVariant == 1) { k.beside = true; k.ring = 11.0f; }   // B: name and value beside it
+    else k.ring = 14.0f;                                           // A: name over it, value under it
+    stitch::styleKnob (mix, k); stitch::styleKnob (*mixShown, k);
+    stitch::FaderStyle f;
+    f.colour = colour; f.capScale = 0.8f; f.textSize = 11.0f; f.defaultValue = 0.0;
+    stitch::styleFader (volume, f); stitch::styleFader (*volumeShown, f);
+}
 void BandStrip::lookAndFeelChanged()
 {
+    // 0.27.0 (Thomas: "when I change the color scheme, I want these ... to change color with that"): at once, also while the mouse
+    // is held down on a preset or a slider in the settings.
+    if (const auto now = bandColour (band); now != colour)
+    {
+        colour = now; addButton.recolour (now); for (auto& row : rows) row->recolour (now);
+        if (! isExtra()) colourFooter();
+        repaint();
+    }
     for (auto* label : { &startLabel, &endLabel })
     {
         label->setColour (juce::Label::textColourId, quiet (0.5f));

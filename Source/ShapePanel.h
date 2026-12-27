@@ -104,7 +104,7 @@ private:
 class ShapeEditor final : public juce::Component, public juce::TooltipClient
 {
 public:
-    ShapeEditor() { addChildComponent (signs); signs.can = [this] (int k) { return canDo (k); }; signs.onDo = [this] (int k) { doSign (k); }; setWantsKeyboardFocus (true); setTitle ("Shape"); if (triad::stitch::enabled()) stitch::setSurface (*this, stitch::display()); }
+    ShapeEditor() { addChildComponent (signs); signs.can = [this] (int k) { return canDo (k); }; signs.has = [this] (int k) { return k != stitch::EditSigns::reset || (host != nullptr && host->canResetShape()); }; stitch::EditSigns::picture = drawRowSign; signs.onDo = [this] (int k) { doSign (k); }; setWantsKeyboardFocus (true); setTitle ("Shape"); if (triad::stitch::enabled()) stitch::setSurface (*this, stitch::display()); }
     juce::String getTooltip() override;              // the hint: what the mouse can do where it is
     static inline const juce::Component* drawing = nullptr;   // the grid being painted (what is behind it is drawn on its pixels)
     void setHost (ShapeHost*);
@@ -118,10 +118,13 @@ public:
     void mouseDoubleClick (const juce::MouseEvent&) override;
     void mouseMove (const juce::MouseEvent&) override;
     bool keyPressed (const juce::KeyPress&) override;
-    void showMenu();
-    void duplicateSelected();                        // once more, right after it (0.26.0; what was copied stays)
-    void fadeSelected (bool in);                     // rising from nothing, or sinking to it
-    stitch::EditSigns& getSigns() noexcept { return signs; }   // over two points or more selected: Cut, Copy, Paste ...
+    // 0.27.0: the bar over two points or more selected, and where the grid is right-clicked (it was a drop-down menu until then). What it does is done
+    // to the points selected, or to the whole wave when none are.
+    void showBar (juce::Point<float> mouse);
+    stitch::EditSigns& getSigns() noexcept { return signs; }
+    void moveToGrid();
+    void flipOver();                                 // upside down: the points selected
+    void onStretch (const std::function<triad::mod::Shape (const triad::mod::Shape&)>&);   // from the first point selected to the last, as if it were a wave of its own
     void updateSigns();
     void resized() override { signs.setBounds (getLocalBounds()); updateSigns(); }
     void selectAll();
@@ -171,6 +174,8 @@ private:
     bool canDo (int sign) const;
     void doSign (int sign);
     std::pair<float, float> selectedStretch() const;
+    static void drawRowSign (juce::Graphics&, int, juce::Point<float>, float size, juce::Colour, double);   // the bar's seven, as in the row under the grid
+    float barAt = -1.0f;                             // right-clicked: where in the cycle (the bar is there until the next click)
     stitch::EditSigns signs;
 
     ShapeHost* host = nullptr;

@@ -40,6 +40,7 @@ public:
     void mouseEnter (const juce::MouseEvent&) override { hover = true; repaint(); }
     void mouseExit (const juce::MouseEvent&) override { hover = false; repaint(); }
     void showMenu();
+    void recolour (juce::Colour);   // (the band has another colour)
     void setLifted (bool on) { lifted = on; setAlpha (on ? 0.92f : 1.0f); repaint(); }   // drawn as picked up while dragged
     double latencyMs (int samples) const;
     void animate (double dt = 1.0 / 60.0);   // every frame: an LFO turns the knob (it glides between audio blocks)
@@ -90,6 +91,7 @@ class AddSlotButton final : public juce::Component
 public:
     AddSlotButton (StripHost&, int band, juce::Colour);
     void setSlotCount (int n) { count = n; }
+    void recolour (juce::Colour c) { colour = c; repaint(); }
     void paint (juce::Graphics&) override;
     void mouseUp (const juce::MouseEvent&) override;
     void mouseEnter (const juce::MouseEvent&) override { hover = true; repaint(); }
@@ -112,7 +114,8 @@ public:
     juce::Rectangle<int> peakTextArea() const;
     void paint (juce::Graphics&) override;
     void paintOverChildren (juce::Graphics&) override;
-    void lookAndFeelChanged() override;          // the theme changed: re-colour the frequency labels
+    void lookAndFeelChanged() override;          // other colours: the band's own on everything here, and the frequency labels
+    juce::Colour getColour() const noexcept { return colour; }
     void resized() override;
     void placeRange();   // (streamlined) the range under the name
     void mouseDown (const juce::MouseEvent&) override;
@@ -148,6 +151,7 @@ private:
     juce::String title() const;
     juce::Point<int> rangeAt() const;   // where the range's words start
     void rebuildRows (int count);
+    void colourFooter();   // the band mix and the volume in the band's colour
     void layoutRows();
     void refreshRows();
     TriadProcessor& processor;

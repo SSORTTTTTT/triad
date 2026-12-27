@@ -49,7 +49,8 @@ void setKnobLit (juce::Slider& s, bool on) { if (auto* k = dynamic_cast<ArcKnob*
 void setKnobHoverForTests (juce::Slider& s, float v) { if (auto* k = dynamic_cast<ArcKnob*> (&s)) { k->hover.jump (v); k->repaint(); } }
 
 PageColours pageColours() { init(); return nightColours().c; }
-void setPageColours (const PageColours& c) { sharedPageColours(); NightColours n; n.c = c; applyNight (n, false); }
+// What Sound Stitch draws in its third sound's colour (the dot under the preset's name, the small lights in its icons) goes with the accent (0.27.0); here only, nothing is saved.
+void setPageColours (const PageColours& c) { sharedPageColours(); static const auto first = soundColours().c; NightColours n; n.c = c; applyNight (n, false); soundColours().c = c[6].isTransparent() ? first : c[6]; }
 PageColours standardPageColours() { return standardNight().c; }
 PageColours sharedPageColours()
 {
@@ -139,54 +140,54 @@ void drawPen (juce::Graphics& g, juce::Point<float> c, juce::Colour colour, floa
 }
 void drawFigure (juce::Graphics& g, juce::Rectangle<float> r, float thick) { init(); nightui::drawFigure (g, r, thick); }
 // ---- Signs over what is selected ----
-namespace { const char* const editNames[] { "Cut", "Copy", "Paste", "Duplicate", "Delete", "Fade in", "Fade out" }; constexpr int editSign[] { 0, 1, 2, 3, 4, 6, 7 }; constexpr float editSize = 11.8f, editPicture = 22.0f; }
+namespace { const char* const editNames[] { "Delete", "Double", "Half", "Move left", "Move right", "Flip horizontal", "Flip vertical", "Select all", "Move to grid", "Paste here", "Reset wave" }; float editSize() { return 10.0f + 1.8f * EditSigns::size; } float iconHigh() { return 24.0f * EditSigns::size + editSize() * 1.45f + 8.0f; } float wordHigh() { return editSize() * 2.1f; } }
+std::function<void (juce::Graphics&, int, juce::Point<float>, float, juce::Colour, double)> EditSigns::picture;
 EditSigns::EditSigns() : lights (std::make_unique<LitWords> (*this, count)) { init(); setPaintingIsUnclipped (true); lights->area = [this] { return rows.getSmallestIntegerContainer().expanded (12, 8).getIntersection (getLocalBounds()); }; setVisible (false); }
 EditSigns::~EditSigns() { stopTimer(); }
 juce::Rectangle<float> EditSigns::spot (int i) const { return cell[juce::jlimit (0, (int) count - 1, i)]; }
-void EditSigns::show (juce::Rectangle<float> p, float x0, float x1, const std::vector<juce::Point<float>>& points)
+void EditSigns::show (juce::Rectangle<float> p, float x0, float x1, const std::vector<juce::Point<float>>& points, bool words)
 {
-    const auto font = body (editSize, true); float w[count], all = 0; for (int i = 0; i < count; ++i) { w[i] = juce::jmax (editSize * 1.9f, juce::GlyphArrangement::getStringWidth (font, editNames[i])); all += w[i]; }
-    const float room = p.getWidth() - 20.0f, gap = juce::jlimit (5.0f, 17.0f, (room - all) / (float) (count - 1)), wide = all + gap * (float) (count - 1), high = editPicture + editSize * 1.45f + 12.0f;
-    float x = juce::jlimit (p.getX() + 10.0f, juce::jmax (p.getX() + 10.0f, p.getRight() - 10.0f - wide), 0.5f * (x0 + x1) - 0.5f * wide);
-    const auto yAt = [&] (int k) { return k == 0 ? p.getY() + 8.0f : k == 1 ? p.getBottom() - high - 6.0f : p.getCentreY() - 0.5f * high; }; const auto under = [&] (int k) { int n = 0; const auto r = juce::Rectangle<float> (x, yAt (k), wide, high).expanded (9.0f, 7.0f); for (auto q : points) n += r.contains (q); return n; };
-    place = 0; for (int k : { 1, 2 }) if (under (k) < under (place)) place = k; const float y = yAt (place);
-    // The numbers at another place, where they cover no point (else none).
-    footY = -1.0f; for (float fy : { place == 1 ? p.getY() + 8.0f : p.getBottom() - 46.0f, place == 1 ? p.getCentreY() - 19.0f : p.getY() + 8.0f, p.getCentreY() - 19.0f }) { const auto r = juce::Rectangle<float> (x, fy, wide, 38.0f).expanded (6.0f, 6.0f); bool free = ! r.intersects (juce::Rectangle<float> (x, y, wide, high)); for (auto q : points) free = free && ! r.contains (q); if (free) { footY = fy; break; } }
-    for (int i = 0; i < count; ++i) { cell[i] = { x - gap * 0.5f, y, w[i] + gap, high }; x += w[i] + gap; }
-    rows = cell[0].getUnion (cell[count - 1]); plot = p; from = x0; to = x1; if (! shown) { shown = true; on = -1; setVisible (true); last = juce::Time::getMillisecondCounterHiRes(); startTimerHz (60); } repaint();
+    const auto font = body (editSize(), true); float w[count] {}, first = 0, second = 0; for (int i = 0; i < icons; ++i) { w[i] = juce::jmax (28.0f * size, juce::GlyphArrangement::getStringWidth (font, editNames[i])); first += w[i]; }
+    const float gap = juce::jlimit (6.0f, 18.0f, (p.getWidth() - 20.0f - first) / (float) icons); for (int i = 0; i < icons; ++i) w[i] += gap; first += gap * (float) icons;
+    if (words) for (int i = icons; i < count; ++i) if (! has || has (i)) { w[i] = juce::GlyphArrangement::getStringWidth (font, editNames[i]) + 20.0f; second += w[i]; }
+    const float wide = juce::jmax (first, second), high = iconHigh() + (words ? wordHigh() : 0.0f), lowest = p.getX() + 6.0f, furthest = juce::jmax (lowest, p.getRight() - 6.0f - wide), middle = juce::jlimit (lowest, furthest, 0.5f * (x0 + x1) - 0.5f * wide);
+    // At the top, the foot or in the middle, and up to its own width to a side: where it covers the least of the wave, and of those places the one nearest to what is selected.
+    const auto yAt = [&] (int k) { return k == 0 ? p.getY() + 6.0f : k == 1 ? p.getBottom() - high - 5.0f : p.getCentreY() - 0.5f * high; }; float x = middle, least = 1.0e9f;
+    for (int k = 0; k < 3; ++k) for (int step = -16; step <= 16; ++step)
+    {
+        const float at_ = middle + (float) step / 16.0f * wide; if (at_ < lowest || at_ > furthest) continue; const auto r = juce::Rectangle<float> (at_, yAt (k), wide, high).expanded (6.0f, 9.0f); int hit = 0; for (auto q : points) hit += r.contains (q);
+        if (const float cost = (float) hit + 0.12f * (float) std::abs (step) + 0.6f * (float) k; cost < least) { least = cost; x = at_; place = k; }
+    }
+    const float y = yAt (place); rows = { x, y, wide, high };
+    float at_ = x + 0.5f * (wide - first); for (int i = 0; i < icons; ++i) { cell[i] = { at_, y, w[i], iconHigh() }; at_ += w[i]; } at_ = x + 0.5f * (wide - second); for (int i = icons; i < count; ++i) { cell[i] = w[i] > 0.0f ? juce::Rectangle<float> (at_, y + iconHigh(), w[i], wordHigh()) : juce::Rectangle<float>(); at_ += w[i]; }
+    plot = p; if (! shown) { shown = true; on = -1; setVisible (true); last = juce::Time::getMillisecondCounterHiRes(); startTimerHz (60); } repaint();
 }
-bool EditSigns::covers (juce::Rectangle<float> r) const { return shown && (rows.expanded (10.0f, 2.0f).intersects (r) || (footY >= 0.0f && ! foot.empty() && plot.getHeight() >= 150.0f && juce::Rectangle<float> (rows.getX(), footY, rows.getWidth(), 38.0f).expanded (6.0f, 2.0f).intersects (r))); }
+bool EditSigns::covers (juce::Rectangle<float> r) const { return shown && rows.expanded (10.0f, 2.0f).intersects (r); }
 void EditSigns::hide() { if (! shown) return; shown = false; over (-1); pressed = -1; last = juce::Time::getMillisecondCounterHiRes(); startTimerHz (60); }
 void EditSigns::settle() { in = shown ? 1.0f : 0.0f; setVisible (shown); stopTimer(); repaint(); }
 void EditSigns::timerCallback()
 {
-    const double n = juce::Time::getMillisecondCounterHiRes(); const float d = (float) juce::jlimit (0.0, 0.05, (n - last) * 0.001); last = n; in = juce::jlimit (0.0f, 1.0f, in + (shown ? d / 0.30f : -d / 0.16f)); if (in <= 0.0f && ! shown) setVisible (false); if ((shown && in >= 1.0f) || (! shown && in <= 0.0f)) stopTimer(); repaint();
+    const double n = juce::Time::getMillisecondCounterHiRes(); const float d = (float) juce::jlimit (0.0, 0.05, (n - last) * 0.001); last = n; in = juce::jlimit (0.0f, 1.0f, in + (shown ? d / 0.30f : -d / 0.16f)); if (in <= 0.0f && ! shown) setVisible (false);
+    if (on < 0 && ((shown && in >= 1.0f) || (! shown && in <= 0.0f))) stopTimer(); repaint (rows.getSmallestIntegerContainer().expanded (46, 40).getIntersection (getLocalBounds()));   // (the sign under the mouse goes on moving)
 }
 void EditSigns::paint (juce::Graphics& g)
 {
-    const float a = in * in * (3.0f - 2.0f * in); if (a <= 0.0f) return; const auto dark = display(); const auto warm = menuLit (colour);
-    // The picture steps back behind them, softly (no box).
-    const auto back = [&] (juce::Rectangle<float> r, float much) { juce::Graphics::ScopedSaveState keep (g); g.reduceClipRegion (plot.getSmallestIntegerContainer()); for (int side = 0; side < 14; ++side) { const float e = 2.6f * (float) (13 - side); g.setColour (dark.withAlpha (much * a * 0.17f)); g.fillRoundedRectangle (r.expanded (e, e * 0.7f), 8.0f + e); } };
-    back (rows.expanded (2.0f, -4.0f), 1.0f);
+    const float a = in * in * (3.0f - 2.0f * in); if (a <= 0.0f) return; const auto warm = menuLit (colour); const double now = juce::Time::getMillisecondCounterHiRes();
     for (int i = 0; i < count; ++i)
     {
-        const float t = juce::jlimit (0.0f, 1.0f, in * 1.45f - 0.07f * (float) i), late = shown ? t * t * (3.0f - 2.0f * t) : a; if (late <= 0.0f) continue; const bool ok = ! can || can (i); const auto c = cell[i]; const float o = ok ? lights->strength (i) : 0.0f;
-        drawEditSign (g, editSign[i], { c.getCentreX(), c.getY() + 4.0f + editPicture * 0.5f + 4.0f * (1.0f - late) }, editPicture * (1.0f + 0.12f * o), paper().withAlpha (late * (ok ? 0.80f + 0.20f * o : 0.30f)), warm.withAlpha (late * (ok ? 0.92f : 0.36f)), ok && i == on ? juce::jlimit (0.0f, 1.0f, o * 1.1f) : 1.0f);
-        const auto word = juce::Rectangle<float> (c.getWidth(), editSize * 1.5f).withCentre ({ c.getCentreX(), c.getBottom() - editSize * 0.9f }); if (ok) lights->draw (g, i, word, editNames[i], body (editSize, true), juce::Justification::centred, paper().withAlpha (0.82f * late), warm.withAlpha (late), c.getCentreX() < plot.getCentreX() ? -1 : 1);
-        else { g.setFont (body (editSize, true)); g.setColour (paper().withAlpha (0.30f * late)); g.drawText (editNames[i], word, juce::Justification::centred, false); }
+        if (cell[i].isEmpty()) continue; const float t = juce::jlimit (0.0f, 1.0f, in * 1.45f - 0.07f * (float) (i < icons ? i : i - icons + 3)), late = shown ? t * t * (3.0f - 2.0f * t) : a; if (late <= 0.0f) continue; const bool ok = ! can || can (i); const auto c = cell[i]; const float o = ok ? lights->strength (i) : 0.0f;
+        if (i < icons && picture) picture (g, i, { c.getCentreX(), c.getY() + 4.0f + 12.0f * size + 4.0f * (1.0f - late) }, size * (1.0f + 0.07f * o), paper().interpolatedWith (warm, 0.85f * o).withAlpha (late * (ok ? 0.88f + 0.12f * o : 0.28f)), ok && i == on ? (now - since) * 0.001 : -1.0);
+        const auto word = i < icons ? c.withTop (c.getBottom() - editSize() * 1.45f - 2.0f) : c; const auto font = body (editSize(), true);
+        if (ok) lights->draw (g, i, word, editNames[i], font, juce::Justification::centred, paper().withAlpha (late * 0.88f), warm.withAlpha (late), 1);
+        else { g.setFont (font); g.setColour (paper().withAlpha (0.28f * late)); g.drawText (editNames[i], word, juce::Justification::centred, false); }
     }
-    if (foot.empty() || plot.getHeight() < 150.0f || footY < 0.0f) return;
-    // Small columns at the other end: a quiet word, its value under it.
-    const auto quietFont = body (11.5f), big = body (13.0f, true); std::vector<float> w; float all = 0; for (const auto& f : foot) { w.push_back (juce::jmax (44.0f, juce::GlyphArrangement::getStringWidth (quietFont, f.first), juce::GlyphArrangement::getStringWidth (big, f.second)) + 4.0f); all += w.back(); }
-    const float gap = 16.0f, wide = all + gap * (float) (foot.size() - 1), y = footY; float x = juce::jlimit (plot.getX() + 12.0f, juce::jmax (plot.getX() + 12.0f, plot.getRight() - 12.0f - wide), 0.5f * (from + to) - 0.5f * wide); back ({ x - 2.0f, y + 5.0f, wide + 2.0f, 28.0f }, 0.8f);
-    for (size_t i = 0; i < foot.size(); ++i) { g.setFont (quietFont); g.setColour (paper().withAlpha (0.50f * a)); g.drawText (foot[i].first, juce::Rectangle<float> (x, y + 2.0f, w[i] + 4.0f, 16.0f), juce::Justification::centredLeft, false); g.setFont (big); g.setColour ((i == 2 ? warm : paper().withAlpha (0.95f)).withMultipliedAlpha (a)); g.drawText (foot[i].second, juce::Rectangle<float> (x, y + 18.0f, w[i] + 4.0f, 18.0f), juce::Justification::centredLeft, false); x += w[i] + gap; }
 }
 int EditSigns::at (juce::Point<float> p) const { for (int i = 0; i < count; ++i) if (cell[i].contains (p)) return i; return -1; }
 bool EditSigns::hitTest (int x, int y) { return shown && at ({ (float) x, (float) y }) >= 0; }
 void EditSigns::over (int i)
 {
-    if (i == on) return; on = i; const bool ok = i >= 0 && (! can || can (i)); lights->over (ok ? i : -1); setMouseCursor (ok ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
-    static const char* const tips[] { "Take it out", "Keep a copy", "Put it here instead", "Once more, right after it", "Gone", "Rise from nothing", "Sink to nothing" }; stitch::setHint (*this, i >= 0 ? tips[i] : "", {});
+    if (i == on) return; on = i; const bool ok = i >= 0 && (! can || can (i)); lights->over (ok ? i : -1); setMouseCursor (ok ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor); since = last = juce::Time::getMillisecondCounterHiRes(); if (ok) startTimerHz (60);
+static const char* const tips[][2] { { "Take these points away", "Delete" }, { "Twice in the same time", "Shift: 3x" }, { "Only its first half", "" }, { "A step to the left", "Shift: a little" }, { "A step to the right", "Shift: a little" }, { "Backwards", "" }, { "Upside down", "" }, { "Every point of the wave", "Cmd A" }, { "Onto the grid's lines", "" }, { "What was copied, here", "Cmd V" }, { "Back to how it started", "" } }; stitch::setHint (*this, i >= 0 ? tips[i][0] : "", i >= 0 ? tips[i][1] : "");
 }
 void EditSigns::mouseMove (const juce::MouseEvent& e) { over (at (e.position)); }
 void EditSigns::mouseExit (const juce::MouseEvent&) { over (-1); }

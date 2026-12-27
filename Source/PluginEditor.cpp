@@ -268,13 +268,17 @@ void TriadEditor::themeChanged()
     // A new theme (chosen here, in another Triad, Triad Time or Triad Split): re-colour and redraw everything.
     if (triad::stitch::enabled()) triad::stitch::applyPalette();   // (Sound Stitch's look: its colours)
     look.applyTheme();
-    if (drawnBands != triad::ui::bandPalette() && builtCount > 0 && ! juce::Component::isMouseButtonDownAnywhere())   // (other colours for the bands: what holds one is made again, once the slider is let go)
-    {
-        drawnBands = triad::ui::bandPalette();
-        rebuildStrips(); matrixPage.rebuild(); lfoPage.select (lfoPage.getBand(), lfoPage.getLfo());
-    }
+    // (The strips and the matrix take the bands' colours in lookAndFeelChanged, at once. The LFO page is made again, once the mouse is let go: a preset
+    // in the settings is taken while the button is still down, and until 0.27.0 nothing came back for it.)
     sendLookAndFeelChange();
+    bandsRecoloured();
     repaint();
+}
+void TriadEditor::bandsRecoloured()
+{
+    if (drawnBands == triad::ui::bandPalette() || builtCount <= 0 || juce::Component::isMouseButtonDownAnywhere()) return;
+    drawnBands = triad::ui::bandPalette();
+    lfoPage.select (lfoPage.getBand(), lfoPage.getLfo());
 }
 void TriadEditor::resized()
 {
@@ -401,6 +405,7 @@ void TriadEditor::layoutStrips()
 void TriadEditor::timerCallback()
 {
     if (processor.getBandCount() != builtCount) rebuildStrips();
+    bandsRecoloured();
     {
         // What a click on the latency lists: each band's and the effects in it. Bands play side by side, so the slowest one
         // sets Triad's delay (the others wait for it).

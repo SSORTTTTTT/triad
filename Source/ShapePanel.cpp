@@ -374,7 +374,7 @@ void ShapeEditor::paint (juce::Graphics& g)
     triad::ui::drawPixelExact (g, layer, scale);
     const auto colour = shapeColour();
     // "4 points selected" under the selected points, in the grid's colour (0.16.1): the move buttons move them.
-    if (const int count = numSelected(); count >= 2 && drag != Drag::select && ! signs.isShown())   // (signs over it: the count stands in their columns)
+    if (const int count = numSelected(); count >= 2 && drag != Drag::select && ! signs.isShown())   // (not with the bar over them)
     {
         float lo = 1.0e9f, hi = -1.0e9f;
         for (size_t i = 0; i < shape.size(); ++i)
@@ -650,8 +650,9 @@ juce::String ShapeEditor::getTooltip()
 void ShapeEditor::mouseDown (const juce::MouseEvent& e)
 {
     if (isShowing()) grabKeyboardFocus();
-    if (e.mods.isPopupMenu()) { showMenu(); return; }
     if (selected.size() != shape.size()) selected.assign (shape.size(), false);
+    if (e.mods.isPopupMenu()) { showBar (e.position); return; }
+    barAt = -1.0f;
     mouseStart = e.position;
     dragStart = shape;
     if (const int p = hitPoint (e.position); p >= 0)
@@ -784,38 +785,88 @@ void ShapeEditor::selectAll() { selected.assign (shape.size(), true); updateSign
 std::pair<float, float> ShapeEditor::selectedStretch() const { float a = 1.0f, b = 0.0f; for (size_t i = 0; i < shape.size() && i < selected.size(); ++i) if (selected[i]) { a = juce::jmin (a, shape[i].x); b = juce::jmax (b, shape[i].x); } return { a, b }; }
 bool ShapeEditor::canDo (int sign) const
 {
-    using E = stitch::EditSigns; const auto [a, b] = selectedStretch();
+    using E = stitch::EditSigns;
+    if (sign == E::selectAll) return numSelected() < (int) shape.size();
+    if (sign == E::remove && copiesPart()) { for (size_t i = 1; i + 1 < shape.size(); ++i) if (selected[i]) return true; return false; }   // (the first and the last stay)
     if (sign == E::paste) return ! clipPart.points.empty() || clipboard.size() >= 2;
-    if (sign == E::duplicate) return b > a && b < 0.999f;
-    if (sign == E::fadeIn || sign == E::fadeOut) return b > a && host != nullptr && ! host->offersTimePresets();   // (Triad Time's TIME line is a place in the song, not a height)
     return true;
 }
 void ShapeEditor::doSign (int sign)
 {
-    using E = stitch::EditSigns; const float from = selectedStretch().first;
-    if (sign == E::cut) cutShape(); if (sign == E::copy) copyShape(); if (sign == E::paste) pasteShape (from); if (sign == E::duplicate) duplicateSelected(); if (sign == E::remove) deleteSelected(); if (sign == E::fadeIn || sign == E::fadeOut) fadeSelected (sign == E::fadeIn);
+    using E = stitch::EditSigns; const float here = barAt >= 0.0f ? barAt : selectedStretch().first; barAt = -1.0f;
+    const bool shift = juce::ModifierKeys::currentModifiers.isShiftDown();
+    switch (sign)
+    {
+        case E::remove: if (copiesPart()) deleteSelected(); else apply ([] (const mod::Shape&) { return mod::flat (1.0f); }); break;   // (all of it: as the bin under the grid)
+        case E::twice: { const int times = shift ? 3 : 2; onStretch ([times] (const mod::Shape& s) { return mod::repeated (s, times); }); break; }
+        case E::half: onStretch (mod::halved); break;
+        case E::left: moveWave (-1, shift); break;
+        case E::right: moveWave (1, shift); break;
+        case E::flipAcross: onStretch (mod::reversed); break;
+        case E::flipOver: flipOver(); break;
+        case E::selectAll: selectAll(); break;
+        case E::toGrid: moveToGrid(); break;
+        case E::paste: pasteShape (here); break;
+        case E::reset: if (host != nullptr) { host->resetShape(); reload(); if (onChange) onChange(); } break;
+        default: break;
+    }
     updateSigns(); repaint();
 }
 void ShapeEditor::updateSigns()
 {
-    const LookScope scope (*this);
-    if (! triad::stitch::enabled() || drag != Drag::none || numSelected() < 2) { signs.hide(); return; }
-    const auto [a, b] = selectedStretch(); const auto r = plot(); std::vector<juce::Point<float>> points; for (const auto& p : shape) points.push_back (toScreen (p));
-    const auto percent = [] (float v) { return juce::String (juce::roundToInt (v * 100.0f)) + " %"; }; signs.colour = shapeColour(); signs.foot = { { "From", percent (a) }, { "To", percent (b) }, { "Length", percent (b - a) }, { "Points", juce::String (numSelected()) } };
-    signs.show (r, r.getX() + a * r.getWidth(), r.getX() + b * r.getWidth(), points);
+    const LookScope scope (*this); const bool asked = barAt >= 0.0f, some = numSelected() >= 2;
+    if (! triad::stitch::enabled() || drag != Drag::none || (! some && ! asked)) { signs.hide(); return; }
+    const auto [a, b] = some ? selectedStretch() : std::pair<float, float> { barAt, barAt }; const auto r = plot(); std::vector<juce::Point<float>> points; for (const auto& p : shape) points.push_back (toScreen (p));
+    for (int i = 0; i <= 120; ++i) { const float x = (float) i / 120.0f; points.push_back (toScreen ({ x, mod::evaluate (shape, x), 0.0f })); }   // (nor where the line itself is, if there is room elsewhere: nothing is drawn behind them)
+    signs.colour = shapeColour(); signs.show (r, r.getX() + a * r.getWidth(), r.getX() + b * r.getWidth(), points, asked);
 }
-void ShapeEditor::duplicateSelected()
+void ShapeEditor::showBar (juce::Point<float> mouse) { const auto r = plot(); barAt = juce::jlimit (0.0f, 1.0f, snapPoint ({ (mouse.x - r.getX()) / r.getWidth(), 0.5f, 0.0f }, snap).x); updateSigns(); repaint(); }
+void ShapeEditor::moveToGrid()
 {
-    const auto [a, b] = selectedStretch(); if (b - a < 1.0e-4f || b >= 0.999f) return;
-    const float at = b; const auto piece = mod::part (shape, a, juce::jmin (b, a + 1.0f - b)); if (piece.size() < 2) return; const float width = piece.back().x - piece.front().x;
-    apply ([&] (const mod::Shape& s) { return mod::replaced (s, piece, at); });
-    selected.assign (shape.size(), false); for (size_t i = 0; i < shape.size(); ++i) selected[i] = shape[i].x >= at - 1.0e-4f && shape[i].x <= at + width + 1.0e-4f; updateSigns(); repaint();
+    const auto chosen = selected; const bool part = copiesPart(); const int cols = columns(), rows = snapRows();
+    if (! part) { apply ([cols, rows] (const mod::Shape& s) { return mod::snapped (s, cols, rows); }); return; }
+    // Only the points selected; none passes a point beside it that stays where it is.
+    apply ([&] (const mod::Shape& s)
+    {
+        auto n = s; const auto near = [] (float v, int steps) { return steps > 0 ? (float) juce::roundToInt (v * (float) steps) / (float) steps : v; };
+        for (size_t i = 0; i < n.size() && i < chosen.size(); ++i) if (chosen[i]) { n[i].y = near (n[i].y, rows); if (i > 0 && i + 1 < n.size()) n[i].x = juce::jlimit (n[i - 1].x, chosen[i + 1] ? 1.0f : s[i + 1].x, near (n[i].x, cols)); }
+        return n;
+    });
+    if (chosen.size() == shape.size()) selected = chosen;
 }
-void ShapeEditor::fadeSelected (bool in)
+void ShapeEditor::flipOver()
 {
-    const auto [a, b] = selectedStretch(); if (b - a < 1.0e-4f) return; const float from = a, wide = b - a; const auto chosen = selected;
-    apply ([&] (const mod::Shape& s) { auto n = s; for (size_t i = 0; i < n.size() && i < chosen.size(); ++i) if (n[i].x >= from - 1.0e-6f && n[i].x <= from + wide + 1.0e-6f && chosen[i]) { const float t = juce::jlimit (0.0f, 1.0f, (n[i].x - from) / wide); n[i].y *= in ? t : 1.0f - t; } return n; });
-    if (chosen.size() == shape.size()) selected = chosen; updateSigns(); repaint();
+    const auto chosen = selected; const bool part = copiesPart(), all = numSelected() == (int) shape.size();
+    apply ([&] (const mod::Shape& s) { if (! part) return mod::flippedVertical (s); auto n = s; for (size_t i = 0; i < n.size() && i < chosen.size(); ++i) if (chosen[i]) n[i].y = 1.0f - n[i].y; return n; });
+    if ((part || all) && chosen.size() == shape.size()) selected = chosen;
+}
+void ShapeEditor::onStretch (const std::function<mod::Shape (const mod::Shape&)>& operation)
+{
+    const auto [a, b] = selectedStretch(); const float from = a, wide = b - a;
+    if (! copiesPart()) { const bool all = numSelected() == (int) shape.size(); apply (operation); if (all) selectAll(); return; }
+    if (wide < 1.0e-4f) return;
+    auto piece = mod::part (shape, from, from + wide); if (piece.size() < 2) return;
+    for (auto& p : piece) p.x = juce::jlimit (0.0f, 1.0f, (p.x - from) / wide);
+    piece = operation (piece); if (piece.size() < 2) return; for (auto& p : piece) p.x = from + p.x * wide;
+    apply ([&] (const mod::Shape& s) { return mod::replaced (s, piece, from); });
+    selected.assign (shape.size(), false); for (size_t i = 0; i < shape.size(); ++i) selected[i] = shape[i].x >= from - 1.0e-4f && shape[i].x <= from + wide + 1.0e-4f;
+}
+void ShapeEditor::drawRowSign (juce::Graphics& g, int which, juce::Point<float> centre, float size, juce::Colour c, double t)
+{
+    using E = stitch::EditSigns; using I = triad::ui::IconButton; juce::Graphics::ScopedSaveState keep (g); g.addTransform (juce::AffineTransform::scale (size).translated (centre));
+    const auto box = [] (float w, float h, float dx = 0.0f, float dy = 0.0f) { return juce::Rectangle<float> (w, h).withCentre ({ dx, dy }); };
+    const float move = t < 0.0 ? 0.0f : (float) (2.2 * std::sin (juce::MathConstants<double>::twoPi * t * 1.3) * std::exp (-t * 0.9));   // under the mouse it nods the way it goes
+    switch (which)
+    {
+        case E::remove: I::drawIcon (g, I::Icon::trash, box (19.0f, 20.0f, 0.0f, move * 0.5f), c); break;
+        case E::twice: triad::signs::drawSign (g, triad::signs::Sign::twice, {}, 0.72f, c, c, -1, false, t); break;
+        case E::half: triad::signs::drawSign (g, triad::signs::Sign::half, {}, 0.72f, c, c, -1, false, t); break;
+        case E::left: I::drawIcon (g, I::Icon::moveLeft, box (20.0f, 20.0f, -std::abs (move)), c); break;
+        case E::right: I::drawIcon (g, I::Icon::moveRight, box (20.0f, 20.0f, std::abs (move)), c); break;
+        case E::flipAcross: I::drawIcon (g, I::Icon::reverse, box (22.0f, 18.0f, move), c); break;
+        case E::flipOver: I::drawIcon (g, I::Icon::flipVertical, box (18.0f, 21.0f, 0.0f, move), c); break;
+        default: break;
+    }
 }
 void ShapeEditor::deleteSelected()
 {
@@ -930,55 +981,6 @@ bool ShapeEditor::keyPressed (const juce::KeyPress& key)
     }
     return false;
 }
-void ShapeEditor::showMenu()
-{
-    enum { selectAllId = 1, toGridId, flipHId, flipVId, cutId, copyId, pasteId, deleteId, tripletId, snapId, resetId, gridBase = 100 };
-    juce::PopupMenu menu;
-    menu.addSectionHeader ("WAVE");
-    menu.addItem (selectAllId, "Select all points");
-    menu.addItem (toGridId, "Move points to grid");
-    menu.addItem (flipHId, "Flip horizontal");
-    menu.addItem (flipVId, "Flip vertical");
-    // (On a Mac the keys are written with Command's sign.)
-    const auto keys = [] (const char* letter) { return juce::KeyPress ((int) letter[0], juce::ModifierKeys::commandModifier, 0).getTextDescriptionWithIcons(); };
-    const juce::String what = copiesPart() ? (numSelected() == 1 ? " point" : " selected points") : " wave";
-    triad::ui::addItemWithRight (menu, cutId, "Cut" + what, keys ("X"));
-    triad::ui::addItemWithRight (menu, copyId, "Copy" + what, keys ("C"));
-    triad::ui::addItemWithRight (menu, pasteId, clipPart.points.empty() ? "Paste wave" : "Paste points here", keys ("V"), ShapeEditor::clipboard.size() >= 2 || juce::SystemClipboard::getTextFromClipboard().contains ("TriadLfoShape"));
-    menu.addItem (deleteId, "Delete selected points", std::count (selected.begin(), selected.end(), true) > 0);
-    if (host != nullptr && host->canResetShape()) menu.addItem (resetId, "Reset wave");
-    menu.addSectionHeader ("GRID");
-    menu.addItem (tripletId, "Triplet", true, triplet);
-    menu.addItem (snapId, "Snap to grid", true, snap);
-    for (int d : { 4, 8, 16, 32, 64 }) menu.addItem (gridBase + d, "Grid 1/" + juce::String (d), true, gridDivision == d);
-    const auto spot = getMouseXYRelative().toFloat();
-    const float menuPlace = snapPoint ({ (spot.x - plot().getX()) / plot().getWidth(), 0.5f, 0.0f }, snap).x;
-    juce::Component::SafePointer<ShapeEditor> safe (this);
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(), [safe, menuPlace] (int choice)
-    {
-        if (safe == nullptr || choice == 0) return;
-        auto& self = *safe;
-        const auto cols = self.columns();
-        switch (choice)
-        {
-            case selectAllId: self.selectAll(); break;
-            case toGridId: self.apply ([cols] (const mod::Shape& s) { return mod::snapped (s, cols, 16); }); break;
-            case flipHId: self.apply (mod::reversed); break;
-            case flipVId: self.apply (mod::flippedVertical); break;
-            case cutId: self.cutShape(); break;
-            case copyId: self.copyShape(); break;
-            case pasteId: self.pasteShape (menuPlace); break;
-            case deleteId: self.deleteSelected(); break;
-            case resetId: if (self.host != nullptr) { self.host->resetShape(); self.reload(); } break;
-            case tripletId: self.triplet = ! self.triplet; break;
-            case snapId: self.snap = ! self.snap; break;
-            default: if (choice > gridBase) self.gridDivision = choice - gridBase; break;
-        }
-        self.repaint();
-        if (self.onChange) self.onChange();
-    });
-}
-
 // ---- USER folder ------------------------------------------------------------------------------------------
 namespace triad::userShapes
 {

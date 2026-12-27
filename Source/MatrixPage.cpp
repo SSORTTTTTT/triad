@@ -81,6 +81,7 @@ BandMatrix::BandMatrix (MatrixPage& m, TriadProcessor& p, int b) : page (m), pro
     holder.addAndMakeVisible (addButton);
     refresh();
 }
+void BandMatrix::lookAndFeelChanged() { if (const auto now = bandColour (band); now != colour) { colour = now; for (auto& row : rows) row->recolour (now); repaint(); } }
 void BandMatrix::rebuild()
 {
     rows.clear();

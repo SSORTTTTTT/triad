@@ -20,6 +20,7 @@ public:
     void mouseEnter (const juce::MouseEvent&) override { repaint(); }
     void mouseExit (const juce::MouseEvent&) override { repaint(); }
     int getRoute() const noexcept { return route; }
+    void recolour (juce::Colour c) { colour = c; repaint(); }
 private:
     MatrixPage& page;
     TriadProcessor& processor;
@@ -37,6 +38,7 @@ public:
     void refresh();
     void resized() override;
     void paint (juce::Graphics&) override;
+    void lookAndFeelChanged() override;   // other colours for the bands
     int getNumRows() const noexcept { return (int) rows.size(); }
     int getBand() const noexcept { return band; }
     RouteItem* getRow (int route) const { return route >= 0 && route < (int) rows.size() ? rows[(size_t) route].get() : nullptr; }
@@ -60,6 +62,7 @@ class RouteCard final : public juce::Component, private juce::Timer
 public:
     RouteCard (MatrixPage&, TriadProcessor&);
     ~RouteCard() override;
+    void lookAndFeelChanged() override { show (band, route); }   // other colours for the bands
     void show (int band, int route);
     void update();
     void paint (juce::Graphics&) override;
@@ -88,7 +91,6 @@ class MatrixPage final : public juce::Component
 public:
     explicit MatrixPage (TriadProcessor&);
     void refresh();
-    void rebuild() { builtCount = -1; refresh(); }   // (the bands' colours changed)
     void resized() override;
     int getNumPanels() const noexcept { return (int) panels.size(); }
     BandMatrix* getPanel (int band) const

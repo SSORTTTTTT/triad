@@ -155,6 +155,7 @@ private:
     juce::VBlankAttachment frames { this, [this] (double t) { animate (t); } };
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
     void rebuildStrips();
+    void bandsRecoloured();   // what is made with the bands' colours, once the mouse is let go
     void layoutStrips();
     void browse (int band, int slot);
     void showPresetMenu();
@@ -198,7 +199,7 @@ private:
     NamePrompt prompt;
     SettingsPanel settingsPanel;
     TriadSettings::TimeStart startGrid;
-    std::array<juce::Colour, 10> drawnBands = triad::ui::bandPalette();   // the bands' colours the strips were made with
+    std::array<juce::Colour, 10> drawnBands = triad::ui::bandPalette();   // the bands' colours the LFO page was made with
     triad::search::Panel pluginSearch;
     std::unique_ptr<juce::FileChooser> chooser;
     Tab tab = Tab::bands;

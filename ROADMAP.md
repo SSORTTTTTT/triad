@@ -16,9 +16,15 @@ where it also takes over from 0.22.0's three. For Intel Macs (2026-12-27: "Can w
 
 ## Next — 0.27.0 ("Triad v27"), collected so far
 
-- **The drop-down menus** (Thomas, 2026-12-27, on the "Route to" list): "That like drop down menu that comes in for Triad just looks really ugly. I think I
-  forgot to change that menu, honestly." A new look for every remaining drop-down (Route to, an effect's types and note values, Triad Time's patterns), numbered
-  mock-ups first.
+- **Presets**: his sections, categories and rules are in docs/V27-PRESETS.md. None is made until he says so.
+- **The colors of the bands everywhere** (done, 27 December; his picture of v26 with other colors): the strips (names, slots, knobs, faders) kept the old ones when a preset
+  was clicked in the settings, because they waited for the mouse to be let go and nothing came back for them. Now at once, also in the matrix. The pages' signs (Bands,
+  LFO, Matrix) go with the first three bands; only the logo stays green, blue and purple.
+- **The bar over selected points** (done but for its size, 541 to 544): the bin, 2x, 1/2, the arrows and the flips of the row under the grid, a word or two under each, no shading behind
+  them ("I want to be able to see the whole grid"); in Triad and in Triad Time, not in Sound Stitch. What it does is done to the points selected. Right-click: the same, with Select all,
+  Move to grid, Paste here and Reset wave as words, instead of the drop-down menu.
+- **The drop-down menus** (Thomas, 2026-12-27, on the "Route to" list: "just looks really ugly"): a new look for every remaining one (Route to, an effect's types and note values,
+  Triad Time's patterns), numbered mock-ups first.
 - American spelling in the settings ("Additional colours", "Colour", "New colours by chance" should say "color").
 
 ## Current testing version — 0.26.0 ("Triad v26", delivered 2026-12-27)

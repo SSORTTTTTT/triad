@@ -529,6 +529,35 @@ int main (int argc, char** argv)
         }, 1.0f, 25, 9.6);
         Motor::clockForFilms = nullptr; triad::ui::applyLook (look, false);
     }
+    if (what.startsWith ("43"))   // 27 December, 18:42: the bar over selected points with the icons of the row under the grid, in four sizes; and the bands' colours everywhere
+    {
+        const auto wait = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }; const auto part = what.fromFirstOccurrenceOf (":", false, false);
+        const auto shot = [&] (juce::Component& c, const juce::String& n) { savePng (c.createComponentSnapshot (c.getLocalBounds(), true, 2.0f), dir.getChildFile (n + ".png")); };
+        TriadProcessor p; p.prepareToPlay (48000.0, 512); TriadEditor e (p); e.setTopLeftPosition (0, 0); e.addToDesktop (0); e.setVisible (true); wait (100); e.refreshNow();
+        if (part.contains ("bar"))
+        {
+            const triad::mod::Shape z { { 0, .78f, 0 }, { .25f, 0, 0 }, { .25f, .5f, 0 }, { .375f, .82f, 0 }, { .4375f, .30f, 0 }, { .5f, .62f, 0 }, { .625f, .18f, 0 }, { 1, .70f, 0 } };
+            e.setTab (TriadEditor::Tab::lfo); p.setLfoOn (0, 0, true); wait (80); e.refreshNow(); auto& grid = e.getLfoPage().getEditor(); grid.apply ([z] (const triad::mod::Shape&) { return z; }); const auto r = grid.plot(); const auto now = juce::Time::getCurrentTime();
+            const auto mouse = [&] (juce::Point<float> a, juce::Point<float> b, bool drag, bool rightButton = false) { return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), b, rightButton ? juce::ModifierKeys::rightButtonModifier : juce::ModifierKeys::leftButtonModifier, 0, 0, 0, 0, 0, &grid, &grid, now, a, now, 1, drag); };
+            const juce::Point<float> a (r.getX() + .31f * r.getWidth(), r.getY() + 2), b (r.getX() + .55f * r.getWidth(), r.getBottom() - 2); int n = 541;
+            for (float size : { 0.8f, 1.0f, 1.25f, 1.55f }) { stitch::EditSigns::size = size; grid.mouseDown (mouse (a, a, false)); grid.mouseDrag (mouse (a, b, true)); grid.mouseUp (mouse (a, b, true)); grid.getSigns().settle(); wait (30); shot (e, juce::String (n++)); }
+            stitch::EditSigns::size = 1.0f; grid.mouseDown (mouse (a, a, false)); grid.mouseUp (mouse (a, a, false)); const juce::Point<float> c (r.getX() + .5f * r.getWidth(), r.getCentreY()); grid.mouseDown (mouse (c, c, false, true)); grid.mouseUp (mouse (c, c, false, true)); grid.getSigns().settle(); wait (30); shot (e, "Right-click");
+        }
+        if (part.contains ("time"))   // Triad Time: the bar, and its colours changed while the button of the mouse is held (as a preset in the settings is)
+        {
+            using namespace triad::ui; juce::SharedResourcePointer<TriadSettings> settings; const triad::mod::Shape z { { 0, 0, 0 }, { .25f, .5f, 0 }, { .25f, .25f, 0 }, { .375f, .375f, 0 }, { .4375f, .10f, 0 }, { .5f, .5f, 0 }, { .625f, .625f, 0 }, { 1, 1, 0 } };
+            TriadTime t; t.prepareToPlay (48000.0, 512); std::unique_ptr<juce::AudioProcessorEditor> w (t.createEditorIfNeeded()); juce::Component holder; holder.setSize (w->getWidth(), w->getHeight()); holder.addAndMakeVisible (*w); holder.setTopLeftPosition (0, 0); holder.addToDesktop (0); holder.setVisible (true); wait (200); std::vector<ShapeEditor*> grids; std::function<void (juce::Component&)> find = [&] (juce::Component& c) { for (auto* k : c.getChildren()) { if (auto* q = dynamic_cast<ShapeEditor*> (k)) grids.push_back (q); find (*k); } }; find (*w); auto& grid = *grids.front();
+            const auto now = juce::Time::getCurrentTime(); const auto mouse = [&] (juce::Point<float> a, juce::Point<float> b, bool drag) { return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), b, juce::ModifierKeys::leftButtonModifier, 0, 0, 0, 0, 0, &grid, &grid, now, a, now, 1, drag); };
+            const auto pick = [&] { const auto r = grid.plot(); const juce::Point<float> a (r.getX() + .31f * r.getWidth(), r.getY() + 2), b (r.getX() + .55f * r.getWidth(), r.getBottom() - 2); grid.mouseDown (mouse (a, a, false)); grid.mouseDrag (mouse (a, b, true)); grid.mouseUp (mouse (a, b, true)); grid.getSigns().settle(); wait (60); };
+            grid.apply ([z] (const triad::mod::Shape&) { return z; }); pick(); shot (holder, "Time bar"); auto* volume = findIn<juce::TextButton> (*w, [] (juce::TextButton& b) { return b.getButtonText().equalsIgnoreCase ("volume"); }); if (volume != nullptr) { volume->onClick(); wait (100); grid.apply ([z] (const triad::mod::Shape&) { return z; }); pick(); } shot (holder, "Volume bar");
+            const auto held = juce::ModifierKeys::currentModifiers; juce::ModifierKeys::currentModifiers = held.withFlags (juce::ModifierKeys::leftButtonModifier); { const LookScope scope (LookOwner::time); applyLook (lookPreset ("Neon"), false); } wait (60); juce::ModifierKeys::currentModifiers = held; wait (300); shot (holder, "Volume Neon"); auto* time = findIn<juce::TextButton> (*w, [] (juce::TextButton& b) { return b.getButtonText().equalsIgnoreCase ("time"); }); if (time != nullptr) { time->onClick(); wait (200); } shot (holder, "Time Neon");
+        }
+        if (part.contains ("colours"))
+        {
+            using namespace triad::ui; e.setTab (TriadEditor::Tab::bands); p.loadEffect (0, 0, StitchFx::makeDescription ("Saturation"), false); p.loadEffect (1, 0, StitchFx::makeDescription ("Reverb"), false); p.loadEffect (2, 0, StitchFx::makeDescription ("Chorus"), false); wait (1500); e.refreshNow(); shot (e, "Colors before");
+            auto l = lookPreset ("Neon"); l.bands[0] = juce::Colour (0xffd8504c); l.bands[1] = juce::Colour (0xff7cc4ec); l.bands[2] = juce::Colour (0xff9a48c0); l.name = "Custom"; applyLook (l, false); wait (300); shot (e, "Colors after"); e.setTab (TriadEditor::Tab::lfo); wait (200); shot (e, "Colors LFO"); e.setTab (TriadEditor::Tab::matrix); wait (200); shot (e, "Colors Matrix"); applyLook (standardLook(), false);
+        }
+    }
     if (what.startsWith ("42")) { triad::stitch::enabled() = true; triad::stitch::applyPalette(); mock42::make (dir, what.fromFirstOccurrenceOf (":", false, false)); }
     if (what.startsWith ("41")) { triad::stitch::enabled() = true; triad::stitch::applyPalette(); mock41::make (dir, what.fromFirstOccurrenceOf (":", false, false)); }
     if (what.startsWith ("40")) { triad::stitch::enabled() = true; triad::stitch::applyPalette(); mock40::make (dir, what.fromFirstOccurrenceOf (":", false, false)); }
@@ -635,7 +664,6 @@ int main (int argc, char** argv)
             e.setTab (TriadEditor::Tab::lfo); p.setLfoOn (0, 0, true); wait (80); e.refreshNow(); auto& grid = e.getLfoPage().getEditor(); grid.apply ([z] (const triad::mod::Shape&) { return z; }); const auto r = grid.plot(); const auto now = juce::Time::getCurrentTime();
             const auto mouse = [&] (juce::Point<float> a, juce::Point<float> b, bool drag) { return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), b, juce::ModifierKeys::leftButtonModifier, 0, 0, 0, 0, 0, &grid, &grid, now, a, now, 1, drag); };
             const juce::Point<float> a (r.getX() + .2f * r.getWidth(), r.getY() + 2), b (r.getX() + .66f * r.getWidth(), r.getBottom() - 2); grid.mouseDown (mouse (a, a, false)); grid.mouseDrag (mouse (a, b, true)); grid.mouseUp (mouse (a, b, true)); grid.getSigns().settle(); wait (30); shot (e, "31 Points selected");
-            grid.getSigns().onDo (stitch::EditSigns::fadeIn); grid.getSigns().settle(); wait (30); shot (e, "32 Fade in"); grid.getSigns().onDo (stitch::EditSigns::duplicate); grid.getSigns().settle(); wait (30); shot (e, "33 Duplicate");
             if (auto* save = dynamic_cast<juce::Button*> (byHint (e, "Save preset"))) { save->onClick(); wait (60); shot (e, "34 A preset's name"); } e.setTab (TriadEditor::Tab::bands);
             StitchFx fx ("Convolve"); fx.prepareToPlay (48000.0, 512); std::unique_ptr<juce::AudioProcessorEditor> f (fx.createEditorIfNeeded()); f->setTopLeftPosition (0, 0); f->addToDesktop (0); f->setVisible (true); wait (60); shot (*f, "35 Convolve"); f.reset();
         }
