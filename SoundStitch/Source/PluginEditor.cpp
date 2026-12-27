@@ -89,17 +89,18 @@ static int advancedExtra (int tab) { return tab == 0 ? 52 + 64 : (tab == 1 ? 94 
 struct HeaderMark final : public juce::Component, public juce::SettableTooltipClient, private juce::Timer
 {
     HeaderMark() { setName ("Sound Stitch"); setInterceptsMouseClicks (true, false); }
-    double since = -1.0, left = -1.0; WordLight word; static double clock() { return juce::Time::getMillisecondCounterHiRes() * 0.001; }
-    void visibilityChanged() override { isVisible() ? startTimerHz (30) : stopTimer(); }
-    void mouseEnter (const juce::MouseEvent&) override { since = clock(); left = -1.0; word.hover (true); startTimerHz (60); }
+    static constexpr float unit = 0.60f, inset = 18.0f; static float middle() { return inset + nightui::markWidth (unit) * 0.5f; }     // (the figure pops up in its middle)
+    double since = -1.0, left = -1.0; bool calm = false; WordLight word; static double clock() { return juce::Time::getMillisecondCounterHiRes() * 0.001; }
+    void visibilityChanged() override { isVisible() ? startTimerHz (60) : stopTimer(); }
+    void mouseEnter (const juce::MouseEvent&) override { since = clock(); left = -1.0; word.hover (true); }
     void mouseExit (const juce::MouseEvent&) override { left = clock(); word.hover (false); }
-    void timerCallback() override { if (! isShowing()) return; word.step (getTimerInterval() * 0.001); if (left >= 0.0 && clock() - left > 0.6) { left = since = -1.0; startTimerHz (30); } repaint(); }
+    void timerCallback() override { if (! isShowing()) return; word.step (getTimerInterval() * 0.001); if (left >= 0.0 && clock() - left > 0.6) left = since = -1.0; const double q = std::fmod (clock(), nightui::markPeriod()) - nightui::markStar(); if (since < 0.0 && word.quiet() && (q < -0.1 || q > 0.9) && (calm = ! calm)) return; repaint(); }     // (60 pictures a second while the star bursts out or the mouse is here, 30 else)
     float pop() const { if (since < 0.0) return 0.0f; const double t = clock() - since, up = 1.0 - std::exp (-6.5 * t) * std::cos (9.0 * t); if (left < 0.0) return (float) up; const double u = juce::jlimit (0.0, 1.0, (clock() - left) / 0.25); return (float) (up * (1.0 - u * u * (3.0 - 2.0 * u))); }
     void paint (juce::Graphics& g) override
     {
-        const float h = (float) getHeight(), cy = h * 0.5f, p = pop(), x = 28.0f + 0.0f * p; nightui::drawBeams (g, { x, cy }, 1.03f, clock(), 1.0f - juce::jlimit (0.0f, 1.0f, p));
+        const float h = (float) getHeight(), cy = h * 0.5f, p = pop(), x = middle(); nightui::drawMark (g, { inset + 40.0f * unit, cy }, unit, clock(), 1.0f - juce::jlimit (0.0f, 1.0f, p), cy - 1.0f);
         if (p > 0.02f) { juce::Graphics::ScopedSaveState k (g); const juce::Point<float> c (x, cy); g.addTransform (juce::AffineTransform::scale (p, p, c.x, c.y + 16.0f)); nightui::drawFigure (g, juce::Rectangle<float> (48.0f, 46.0f).withCentre (c), 1.55f); }
-        const auto f = ss::ui::body (20.0f, true); const float at = 56.0f + 9.0f * p, w = juce::GlyphArrangement::getStringWidth (f, "Sound Stitch"), o = 0.35f * word.on; drawLitWordAt (g, { at, 0.0f, w + 6.0f, h }, "Sound Stitch", f, juce::Justification::centredLeft, text(), menuLit (soundColours().c), 1, o, sinceOver (word), 99.0);
+        const auto f = ss::ui::body (20.0f, true); const float at = inset + nightui::markWidth (unit) + 11.0f, w = juce::GlyphArrangement::getStringWidth (f, "Sound Stitch"), o = 0.35f * word.on; drawLitWordAt (g, { at, 0.0f, w + 6.0f, h }, "Sound Stitch", f, juce::Justification::centredLeft, text(), menuLit (soundColours().c), 1, o, sinceOver (word), 99.0);
        #ifdef SS_GEN
         g.setColour (dim()); g.setFont (ss::ui::body (11.0f)); g.drawText ("V" + juce::String (SS_GEN), juce::Rectangle<float> (at + w + 12.0f, 3.0f, 40.0f, h), juce::Justification::centredLeft, false);
        #endif
@@ -307,7 +308,7 @@ struct SoundStitchEditor::Content final : public juce::Component
     }
     void layoutNightBar()
     {
-        const int barH = 52, W = getWidth(); mark.setBounds (18, 0, 238, barH);
+        const int barH = 52, W = getWidth(); mark.setBounds (0, 0, 258, barH);
         int x = 262;
         for (auto* b : { &tabStitch, &tabBlend, &tabFx, &tabInst, &advancedN })
         {

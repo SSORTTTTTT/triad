@@ -57,7 +57,7 @@ void backlight (juce::Graphics&, juce::Component& parent);   // the looks: soft 
 struct NightColours;
 struct SoundColours
 {
-    juce::Colour a { 0xff9bd85c }, b { 0xff67c6b8 }, c { 0xffe8b15c };
+    juce::Colour a { 0xffe4574e }, b { 0xff5fb3d9 }, c { 0xffb466e0 };
     juce::Colour operator[] (int i) const { return i == 0 ? a : (i == 1 ? b : c); }
 };
 SoundColours& soundColours();

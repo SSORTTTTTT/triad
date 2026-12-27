@@ -271,7 +271,7 @@ SoundColours coloursFromText (const juce::String& t, SoundColours fallback = {})
 const std::vector<std::pair<juce::String, SoundColours>>& builtIn()
 {
     static const std::vector<std::pair<juce::String, SoundColours>> list {
-        { "Sound Blend", { juce::Colour (0xff9bd85c), juce::Colour (0xff67c6b8), juce::Colour (0xffe8b15c) } },
+        { "Sound Blend", { juce::Colour (0xffe4574e), juce::Colour (0xff5fb3d9), juce::Colour (0xffb466e0) } },     // the standard: red, blue, purple (27 December; green, teal, gold until then)
         { "Neon",        { juce::Colour (0xff7ff05a), juce::Colour (0xff5ab8f0), juce::Colour (0xfff05ad0) } },
         { "Ice",         { juce::Colour (0xffa8e6f0), juce::Colour (0xff6aa8e8), juce::Colour (0xffe7eae5) } },
         { "Ember",       { juce::Colour (0xfff0c35a), juce::Colour (0xffe8836a), juce::Colour (0xffe85a5a) } } };
@@ -280,7 +280,7 @@ const std::vector<std::pair<juce::String, SoundColours>>& builtIn()
 }
 SoundColours& soundColours()
 {
-    static SoundColours c = coloursFromText (prefs().getValue ("colours"), builtIn()[0].second);
+    static SoundColours c = [] { const auto saved = prefs().getValue ("colours"); return coloursFromText (saved.equalsIgnoreCase ("#9BD85C,#67C6B8,#E8B15C") ? juce::String() : saved, builtIn()[0].second); }();     // (the old standard, never changed: the new one)
     return c;
 }
 juce::StringArray colourPresetNames()
