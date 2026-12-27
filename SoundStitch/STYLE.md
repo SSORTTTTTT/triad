@@ -120,6 +120,8 @@ rather than copying it. Only one chat at a time changes it.
 
 - Faders with motors (27 December, copied from Triad v26: `Source/Motor.h`, change it in Triad first): anything but the hand on it changes a fader (undo, redo, a preset, Randomize, Make legible, another colour, a double-click, a typed number), the value is there at once and the cap drives there, its number with it: a sixth of a second for a little, just under half a second for all of it, over by a hair. Taken on its way it stops in the hand; sent somewhere else it turns round where it is. A page that opens: they are simply there. In code: `Fader::place()` for a refresh, `go()` for a new value from here, `firstLook()` when it means something else now. The film: `--tour <folder> <wav> win8`.
 
+- Windows (27 December): the same plug-in as a VST3, built by Visual Studio on GitHub (`build-sound-stitch-windows.yml`, on a push to the branch `sound-stitch-windows`; results on `ci-results-ss-windows`), its installer in `Windows/SoundStitch.iss`. Small letters must look as on the Mac: `Windows/PlainText.inc` goes into JUCE's text drawing while configuring. Keys are called Ctrl and Alt there (`SS_CMD`, `SS_ALT` in Ui.h). `--window <folder>` opens the real window and takes pictures of the screen.
+
 ## What goes over to Triad v26 (26 December 2026, his wish: every sign and every motif the two share looks the same)
 `main` and `sound-stitch` merge without a conflict (tried on 26 Dec). No new `.cpp` file for Triad's `CMakeLists.txt`, only the header `SignPen.h`, which `Signs.cpp` and `NightIcons.cpp` include. What Triad already has since v25 and only gets better by merging: undo and redo, Prev and Next, the preset menu, the hints, typed values.
 
