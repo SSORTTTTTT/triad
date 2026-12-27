@@ -183,8 +183,9 @@ inline void signs()
 {
     const auto draw = [] (bool redo, bool lit) { return lookTests::picture (80, 80, [&] (juce::Graphics& g) { stitch::drawSign (g, { 20, 20, 40, 40 }, redo, lit); }); };
     const auto undo = draw (false, false), redo = draw (true, false), lit = draw (false, true); check (light (undo) > 20.0 && apart (lit, undo) > 0.1 * light (undo), "Undo's sign is drawn, and lit under the mouse (" + juce::String (light (undo), 0) + ", " + juce::String (light (lit), 0) + ")");
-    auto turned = undo.createCopy(); { juce::Graphics g (turned); g.fillAll (juce::Colours::black); g.drawImageTransformed (undo, juce::AffineTransform::scale (-1.0f, 1.0f).translated (80.0f, 0.0f)); }
-    auto plain = redo.createCopy(); { juce::Graphics g (plain); g.fillAll (juce::Colours::black); g.drawImageAt (redo, 0, 0); }
+    // (compared point by point, without the drawing system, so it is the same check on a Mac and on Windows)
+    const auto onBlack = [] (const juce::Image& im, bool round) { juce::Image out (juce::Image::ARGB, 80, 80, true, juce::SoftwareImageType()); for (int y = 0; y < 80; ++y) for (int x = 0; x < 80; ++x) out.setPixelAt (x, y, juce::Colours::black.overlaidWith (im.getPixelAt (round ? 79 - x : x, y))); return out; };
+    const auto turned = onBlack (undo, true), plain = onBlack (redo, false);
     check (apart (turned, plain) < 0.12 * light (plain), "Redo is undo the other way round (" + juce::String (apart (turned, plain) / light (plain), 3) + ")");
     // Prev and Next: words, and what they do.
     int steps = 0; triad::stitch::StepWord prev (-1, "The page before"), next (1, "The page after"); prev.onClick = [&] { --steps; }; next.onClick = [&] { ++steps; }; prev.setSize (44, 24); next.setSize (44, 24);

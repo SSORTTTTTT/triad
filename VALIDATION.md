@@ -1,5 +1,22 @@
 # Validation — Triad
 
+## Triad v26 (0.26.0), Triad Time and Triad Split on Windows — 2026-12-27
+
+Commit `613b1a3` (branch v26-windows), run 52088008918 (windows-2022 runner, Clang 19 with Visual Studio 2022's libraries, x64): every step
+passed. The same 0.26.0 as on the Mac, as 64-bit VST3s, in one installer (results and installer on the branch `ci-results-windows-26`).
+
+| Check | Result |
+| --- | --- |
+| Installer `Triad-v26-0.26.0-Windows-x64-Setup.exe` (sha256 `c357550d...a9e6ce`): one for all three | Installed over the three real 0.22.0 installers: Triad v22 removed, one entry left in Windows' list of apps; uninstalled (all three gone) and installed again |
+| Dependencies | Only Windows' own DLLs (C++ runtime built in, checked with dumpbin) |
+| Integration tests | PASS: all integration tests (the same suite as the Mac's, the pictures drawn on Windows and looked at) |
+| Stress | 3,000 random edits while audio plays, 60 plug-ins with 20 that crash when loaded: PASS, no crashes, no NaN/Inf output |
+| pluginval (strictness 5) | SUCCESS for all three |
+
+Built with Clang since 0.26.0: Sound Stitch's files are shared as they are, and Microsoft's compiler refuses some of their lambdas. Ninja
+instead of Visual Studio's own build, so the test programs' files are linked before Triad's library.
+Not checked here: a real DAW on Windows and a real screen. Not code-signed: SmartScreen warns the first time.
+
 ## Triad v26 (0.26.0), Triad Time and Triad Split on macOS — 2026-12-27
 
 Commit `5e1ecae`, run 52021484252 (macos-15 runner, Apple Silicon). New in 0.26.0: see ROADMAP.md.

@@ -102,7 +102,7 @@ inline void run()
     {
         const auto s = e.getShape(); bool same = true;
         for (float x : { 0.26f, 0.3f, 0.37f, 0.42f, 0.49f }) same = same && std::abs (mod::evaluate (s, x + 0.25f) - mod::evaluate (start, x)) < 0.002f;
-        check (same && e.numSelected() == 3, "Cmd V lays them down again right after where they were, selected");
+        check (same && e.numSelected() == 3, "Cmd V lays them down again right after where they were, selected (" + juce::String (e.numSelected()) + " selected; the mouse at " + e.getMouseXYRelative().toString() + (e.isMouseOver() ? ", over it)" : ")"));
         check (std::abs (mod::evaluate (s, 0.2f) - 1.0f) < 1.0e-3f && std::abs (mod::evaluate (s, 0.9f) - 1.0f) < 1.0e-3f, "...the line around them untouched");
         press ('v'); const auto twice = e.getShape(); check (std::abs (mod::evaluate (twice, 0.75f + 0.12f) - mod::evaluate (start, 0.37f)) < 0.002f, "...and once more after that");
     }
