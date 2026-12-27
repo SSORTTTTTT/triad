@@ -7,7 +7,7 @@ permissions:
   contents: write
 jobs:
   mac:
-    runs-on: macos-15
+    runs-on: macos-15-intel   # (often free sooner; the package is the same for both chips)
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4

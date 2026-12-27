@@ -28,11 +28,11 @@ Source: "Presets\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ig
 [Code]
 // The Music folder as Windows has it (it may be moved, to OneDrive for example), where Triad looks.
 function PresetFolder (Param: String): String;
-var Music: String;
+var Music: String; Shell, Folder, Item: Variant;
 begin
   Music := '';
   try
-    Music := CreateOleObject ('Shell.Application').NameSpace (13).Self.Path;
+    Shell := CreateOleObject ('Shell.Application'); Folder := Shell.NameSpace (13); Item := Folder.Self; Music := Item.Path;
   except
   end;
   if Music = '' then Music := GetEnv ('USERPROFILE') + '\Music';
