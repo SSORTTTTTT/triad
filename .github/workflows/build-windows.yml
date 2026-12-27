@@ -76,6 +76,7 @@ jobs:
           test "$(ls ci/windows/Installer/*.exe | wc -l)" = 1
 
       - name: Install it on the runner (over the three separate 0.22.0 installers)
+        id: install
         run: |
           set -euo pipefail
           entries() { powershell -NoProfile -Command "Get-ItemProperty 'HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' | Where-Object Publisher -eq 'Thomas Ross' | ForEach-Object DisplayName" | tr -d '\r'; }
@@ -101,6 +102,8 @@ jobs:
           echo "Installed: $PRODUCT, Triad Time, Triad Split; Triad v22 removed; one entry in Windows' list of apps" | tee -a install-check.txt
 
       - name: Integration tests
+        env:
+          TRIAD_KEEP_GOING: "1"
         run: |
           set +e -o pipefail   # keep going after a failure, to report its exit code
           mkdir -p ci-ui
@@ -119,6 +122,7 @@ jobs:
           exit $status
 
       - name: Stress test (hundreds of effects, random edits while audio plays)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}   # (also after a failed test, so one run shows everything)
         run: |
           set +e -o pipefail
           "build/TriadStress_artefacts/Release/Triad Stress.exe" \
@@ -131,6 +135,7 @@ jobs:
           exit $status
 
       - name: pluginval (VST3, strictness 5)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}   # (also after a failed test, so one run shows everything)
         run: |
           set +e -uo pipefail
           curl -fsSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip
@@ -146,6 +151,7 @@ jobs:
           exit $fail
 
       - name: Uninstall (all three go), and install again
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}   # (also after a failed test, so one run shows everything)
         run: |
           set -euo pipefail
           "/c/Program Files/Thomas Ross/Triad/unins000.exe" //VERYSILENT //SUPPRESSMSGBOXES //NORESTART

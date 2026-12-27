@@ -351,6 +351,7 @@ juce::String writeImage (const juce::File& file, const juce::Image& image)
 
 // On a crash, says which part of the run it was in and prints the crashing thread's call stack.
 const char* volatile testStage = "starting";
+int failedSuites = 0;
 #if ! JUCE_WINDOWS
 void onTestCrash (int signal)
 {
@@ -399,40 +400,50 @@ int main (int argc, char** argv)
         require (crashFixture.exists() && scannerHelper.existsAsFile(), "Crash fixture and scanner helper are built");
         if (juce::SystemStats::getEnvironmentVariable ("TRIAD_TESTS_ONLY", {}) == "new") { testStage = "0.26.0"; new26Tests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); return 0; }
         if (juce::SystemStats::getEnvironmentVariable ("TRIAD_TESTS_ONLY", {}) == "effects") { testStage = "built-in effects"; pickTests::run(); lookTests::run(); editTests::run(); knobTests::run(); fxTests::run(); return 0; }   // (while working on them)
-        runCrossoverTests();
-        generatorTests::run();
+        // (Windows' CI: TRIAD_KEEP_GOING goes on with the next suite after a failure, so one run shows them all; it still fails at the end)
+        const bool keepGoing = juce::SystemStats::getEnvironmentVariable ("TRIAD_KEEP_GOING", {}).isNotEmpty();
+        const auto suite = [&] (const auto& run)
+        {
+            if (! keepGoing) { run(); return; }
+            try { run(); } catch (const std::exception& error) { ++failedSuites; std::cout << "FAIL (" << testStage << "): " << error.what() << std::endl; }
+        };
+       #if JUCE_WINDOWS
+        juce::Desktop::setMousePosition ({ 100000, 100000 });   // out of the way: a paste goes where the mouse is, and it may lie over the windows opened here
+       #endif
+        suite ([&] { runCrossoverTests(); });
+        suite ([&] { generatorTests::run(); });
         testStage = "Triad Time and band mute";
-        timeTests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File());
+        suite ([&] { timeTests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); });
         testStage = "built-in effects";
-        fxTests::run();
+        suite ([&] { fxTests::run(); });
         testStage = "knobs and their LFOs";
-        knobTests::run();
+        suite ([&] { knobTests::run(); });
         testStage = "Triad Time's editing";
-        editTests::run();
+        suite ([&] { editTests::run(); });
         testStage = "the look of 0.25.0";
-        lookTests::run();
-        pickTests::run();
+        suite ([&] { lookTests::run(); });
+        suite ([&] { pickTests::run(); });
         testStage = "0.26.0: settings, shapes, dots";
-        new26Tests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File());
+        suite ([&] { new26Tests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); });
         testStage = "Triad Split";
-        splitTests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File());
-        if (splitVst3.exists()) splitTests::runHosted (splitVst3);
+        suite ([&] { splitTests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); });
+        suite ([&] { if (splitVst3.exists()) splitTests::runHosted (splitVst3); });
         testStage = "frame rate and smooth motion";
-        frameTests::run();
+        suite ([&] { frameTests::run(); });
         testStage = "colour themes";
-        themeTests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File());
+        suite ([&] { themeTests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); });
         testStage = "plug-in search";
-        searchTests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File());
+        suite ([&] { searchTests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); });
         testStage = "audio trigger";
-        triggerTests::run();
+        suite ([&] { triggerTests::run(); });
         testStage = "favorites";
-        favouriteTests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File());
+        suite ([&] { favouriteTests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); });
         testStage = "behind the grid";
-        backdropTests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File());
+        suite ([&] { backdropTests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); });
         testStage = "menus and value boxes";
-        menuTests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File());
+        suite ([&] { menuTests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); });
         testStage = "SOLO and LFOs on the band edges";
-        edgeTests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File());
+        suite ([&] { edgeTests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); });
         testStage = "running the tests";
 
         // ---- Built-in Linkwitz-Riley filter equals JUCE's -----------------------------------
@@ -2369,6 +2380,7 @@ int main (int argc, char** argv)
         require (TriadProcessor::getIdleEffectCount() == 0 && SidechainEffect::live().empty(),
                  "Closing the last Triad deletes the effects it was keeping");
         std::cout << "Closing the last Triad deletes every effect it was keeping: passed" << std::endl;
+        require (failedSuites == 0, "Some suites failed (see above)");
         std::cout << "PASS: all integration tests" << std::endl;
         testStage = "shutting JUCE down, after all tests passed";
         return 0;
