@@ -139,7 +139,7 @@ jobs:
         run: |
           set +e -uo pipefail
           curl -fsSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip
-          unzip -q -o pluginval.zip
+          /c/Windows/System32/tar.exe -xf pluginval.zip
           fail=0
           for p in "$PRODUCT" "Triad Time" "Triad Split"; do
             ./pluginval.exe --strictness-level 5 --skip-gui-tests --validate "$VST3_DIR/$p.vst3" > "pluginval-$p.log" 2>&1
