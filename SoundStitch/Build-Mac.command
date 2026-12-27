@@ -14,9 +14,15 @@ JUCE_COMMIT="29396c22c93392d6738e021b83196283d6e4d850"   # JUCE 8.0.12 (as Triad
 BUILD_DIR="$ROOT/build-mac"
 DEPS_DIR="$ROOT/deps"
 OUT_DIR="$ROOT/Installer"
-PKG_PATH="$OUT_DIR/Sound-Stitch-V$GEN-macOS-AppleSilicon.pkg"
 LOG="$ROOT/build-mac.log"
-ARCHS="${SS_ARCHS:-arm64}"      # SS_ARCHS="arm64;x86_64" makes one that also runs on Intel Macs (used when no Apple Silicon runner is free)
+ARCHS="${SS_ARCHS:-arm64}"      # SS_ARCHS="arm64;x86_64" makes one that also runs on Intel Macs
+MIN_OS="${SS_MIN_OS:-12.0}"     # SS_MIN_OS="10.15": as far back as FL Studio goes (the Apple Silicon half starts at 11.0 by itself)
+if [[ "$ARCHS" == *x86_64* && "$MIN_OS" != "12.0" ]]; then
+    CHIPS="Intel-and-AppleSilicon"; BUILT_FOR="Runs on Macs with an Intel or an Apple chip (macOS $MIN_OS or later)."
+else
+    CHIPS="AppleSilicon"; BUILT_FOR="Built natively for Apple Silicon (macOS $MIN_OS or later)."
+fi
+PKG_PATH="$OUT_DIR/Sound-Stitch-V$GEN-macOS-$CHIPS.pkg"
 
 export PATH="/opt/homebrew/bin:/usr/local/bin:/Applications/CMake.app/Contents/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
 exec > >(tee "$LOG") 2>&1
@@ -64,9 +70,9 @@ else
     fi
 fi
 
-step "Configuring (Release, $ARCHS, macOS 12.0+)"
+step "Configuring (Release, $ARCHS, macOS $MIN_OS+)"
 cmake -S "$ROOT" -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="$ARCHS" \
-    -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 -DSS_BUILD_TESTS=OFF "${JUCE_ARGS[@]+"${JUCE_ARGS[@]}"}"
+    -DCMAKE_OSX_DEPLOYMENT_TARGET="$MIN_OS" -DSS_BUILD_TESTS=OFF "${JUCE_ARGS[@]+"${JUCE_ARGS[@]}"}"
 
 step "Building Sound Stitch (AU and VST3)"
 cmake --build "$BUILD_DIR" --config Release --target SoundStitch_VST3 SoundStitch_AU --parallel "$(sysctl -n hw.ncpu)"
@@ -86,6 +92,7 @@ stage_bundle()   # source destination
     [ -f "$binary" ] || fail "Plug-in binary missing: $binary"
     local archs; archs=$(lipo -archs "$binary")
     [[ " $archs " == *" arm64 "* ]] || fail "$binary is not an Apple Silicon binary (found: $archs)"
+    [[ "$ARCHS" != *x86_64* || " $archs " == *" x86_64 "* ]] || fail "$binary has no Intel half (found: $archs)"
     xcrun strip -x "$binary"
     codesign --force --deep --sign - "$2"     # local ad-hoc signature (no Developer ID); Apple Silicon needs one
     codesign --verify --deep --strict "$2"
@@ -125,7 +132,7 @@ levels, lines up their phase and crossfades them, with an effects chain on Sound
 <li><b>Audio Unit</b> (instrument) &rarr; /Library/Audio/Plug-Ins/Components/$PRODUCT.component</li>
 <li><b>VST3</b> (instrument) &rarr; /Library/Audio/Plug-Ins/VST3/$PRODUCT.vst3</li>
 </ul>
-<p>Built natively for Apple Silicon (macOS 12 or later). Quit your DAWs before installing.</p>
+<p>$BUILT_FOR Quit your DAWs before installing.</p>
 </body></html>
 EOF
 cat > "$PKG_WORK/resources/conclusion.html" <<EOF
@@ -144,7 +151,7 @@ cat > "$PKG_WORK/distribution.xml" <<EOF
     <conclusion file="conclusion.html" mime-type="text/html"/>
     <options customize="allow" require-scripts="false" hostArchitectures="${ARCHS//;/,}"/>
     <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
-    <volume-check><allowed-os-versions><os-version min="12.0"/></allowed-os-versions></volume-check>
+    <volume-check><allowed-os-versions><os-version min="$MIN_OS"/></allowed-os-versions></volume-check>
     <choices-outline><line choice="au"/><line choice="vst3"/></choices-outline>
     <choice id="au" title="$PRODUCT Audio Unit (AU)" description="Installs $PRODUCT.component in /Library/Audio/Plug-Ins/Components.">
         <pkg-ref id="audio.thomasross.soundstitch.v$GEN.au"/>

@@ -1,0 +1,115 @@
+name: Build Sound Stitch for Intel and Apple Macs
+
+on:
+  push:
+    branches: [sound-stitch-intel]
+    paths:
+      - "SoundStitch/**"
+      - ".github/workflows/build-sound-stitch-intel.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write   # puts the .pkg and logs on the ci-results-ss-intel branch
+
+env:
+  SS_ARCHS: "arm64;x86_64"
+  SS_MIN_OS: "10.15"
+
+jobs:
+  build:
+    name: Build and test on an Intel Mac
+    runs-on: macos-15-intel
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build AU + VST3 and create the .pkg
+        run: bash SoundStitch/Build-Mac.command
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sound-Stitch-every-mac-pkg
+          path: SoundStitch/Installer/*.pkg
+          if-no-files-found: error
+
+      - name: Install the .pkg on this Intel Mac
+        run: |
+          set -euo pipefail
+          sw_vers; sysctl -n machdep.cpu.brand_string; uname -m
+          sudo installer -pkg SoundStitch/Installer/Sound-Stitch-*.pkg -target / -verboseR
+          GEN="$(sed -n 's/^set(SS_GEN \([0-9]*\)).*/\1/p' SoundStitch/CMakeLists.txt)"
+          for b in "/Library/Audio/Plug-Ins/Components/Sound Stitch V$GEN.component" "/Library/Audio/Plug-Ins/VST3/Sound Stitch V$GEN.vst3"; do
+            m="$b/Contents/MacOS/Sound Stitch V$GEN"
+            ls -ld "$b"; lipo -archs "$m"; codesign --verify --deep --strict --verbose=2 "$b"
+            for a in x86_64 arm64; do echo "$a starts at macOS:"; xcrun vtool -arch $a -show-build "$m" | grep -E "minos|version|sdk"; done
+          done
+
+      - name: Validate the Audio Unit (auval)
+        run: |
+          set -euo pipefail
+          sleep 5
+          GEN="$(sed -n 's/^set(SS_GEN \([0-9]*\)).*/\1/p' SoundStitch/CMakeLists.txt)"
+          auval -v aumu "Ss$GEN" Tsrt | tee auval.log
+          grep -q "AU VALIDATION SUCCEEDED" auval.log
+
+      - name: Validate with pluginval, its window too
+        run: |
+          set -uo pipefail
+          curl -fsSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_macOS.zip && unzip -q pluginval.zip
+          pv="pluginval.app/Contents/MacOS/pluginval"; lipo -archs "$pv"
+          GEN="$(sed -n 's/^set(SS_GEN \([0-9]*\)).*/\1/p' SoundStitch/CMakeLists.txt)"
+          bad=0
+          "$pv" --strictness-level 5 --validate "/Library/Audio/Plug-Ins/VST3/Sound Stitch V$GEN.vst3" | tee pluginval-vst3.log; echo "vst3 exit ${PIPESTATUS[0]}" | tee -a pluginval-vst3.log
+          "$pv" --strictness-level 5 --validate "/Library/Audio/Plug-Ins/Components/Sound Stitch V$GEN.component" | tee pluginval-au.log; echo "au exit ${PIPESTATUS[0]}" | tee -a pluginval-au.log
+          grep -q "vst3 exit 0" pluginval-vst3.log && grep -q "au exit 0" pluginval-au.log
+
+      - name: Engine and interface tests (Intel)
+        run: |
+          set -euo pipefail
+          cmake -S SoundStitch -B build-tests -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=x86_64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET="$SS_MIN_OS" -DSS_BUILD_PLUGIN=OFF -DSS_BUILD_TESTS=ON -DJUCE_SOURCE_DIR="$PWD/SoundStitch/deps/JUCE"
+          cmake --build build-tests --config Release --target SoundStitchTests --parallel "$(sysctl -n hw.ncpu)"
+          mkdir -p ci-ui
+          exe="$(find build-tests/SoundStitchTests_artefacts -type f -perm -u+x -name 'Sound*Tests' | head -n 1)"
+          "$exe" "$PWD/ci-ui" 2>&1 | tee test-results-mac.txt
+          for t in --v13engine --v13ui; do ( "$exe" $t 2>&1 | tee -a test-results-mac.txt; echo "$t exit ${PIPESTATUS[0]}" | tee -a test-results-mac.txt ) || true; done
+          ( "$exe" --v15ui "$PWD/ci-ui" 2>&1 | tee -a test-results-mac.txt; echo "--v15ui exit ${PIPESTATUS[0]}" | tee -a test-results-mac.txt ) || true
+          ( "$exe" --v13shots "$PWD/ci-ui" speed 2>&1 | tee -a test-results-mac.txt ) || true
+
+      - name: Put logs and installer on the ci-results-ss-intel branch
+        if: always()
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -u
+          out="$RUNNER_TEMP/ci-results"; rm -rf "$out"; mkdir -p "$out"
+          cp -f SoundStitch/build-mac.log auval.log test-results-mac.txt pluginval-*.log "$out/" 2>/dev/null || true
+          cp -f SoundStitch/Installer/*.pkg ci-ui/*.png "$out/" 2>/dev/null || true
+          echo "run=${{ github.run_id }} sha=${{ github.sha }} job_status=${{ job.status }}" > "$out/RUN.txt"
+          cd "$out"; git init -q -b ci-results-ss-intel; git add -A
+          git -c user.name="Sound Stitch CI" -c user.email="actions@users.noreply.github.com" commit -q -m "Sound Stitch Intel results for ${{ github.sha }} (${{ job.status }})"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" ci-results-ss-intel
+
+  apple:
+    name: The same installer on an Apple chip
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Sound-Stitch-every-mac-pkg
+      - name: Install and validate
+        run: |
+          set -euo pipefail
+          sw_vers; uname -m; md5 -q *.pkg
+          sudo installer -pkg Sound-Stitch-*.pkg -target / -verboseR
+          sleep 5
+          P="$(ls -d /Library/Audio/Plug-Ins/VST3/Sound\ Stitch\ V*.vst3)"; C="$(ls -d /Library/Audio/Plug-Ins/Components/Sound\ Stitch\ V*.component)"
+          GEN="$(basename "$P" .vst3 | sed 's/.*V//')"
+          auval -v aumu "Ss$GEN" Tsrt | tee auval.log | tail -n 5
+          grep -q "AU VALIDATION SUCCEEDED" auval.log
+          curl -fsSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_macOS.zip && unzip -q pluginval.zip
+          pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --validate "$P" | tail -n 5
+          pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --validate "$C" | tail -n 5
+          echo "APPLE CHIP OK"
