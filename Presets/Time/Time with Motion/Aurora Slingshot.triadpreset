@@ -1,0 +1,221 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<TriadState version="4" bands="3" preset="Aurora Slingshot">
+  <Parameters>
+    <PARAM id="cross3" value="6000.00048828125"/>
+    <PARAM id="cross4" value="9000.0"/>
+    <PARAM id="cross5" value="11999.9990234375"/>
+    <PARAM id="cross6" value="14000.0"/>
+    <PARAM id="cross7" value="16000.0"/>
+    <PARAM id="cross8" value="17500.0"/>
+    <PARAM id="cross9" value="19000.0"/>
+    <PARAM id="gain0" value="1.5"/>
+    <PARAM id="gain1" value="1.5"/>
+    <PARAM id="gain2" value="2.700000762939453"/>
+    <PARAM id="gain3" value="0.0"/>
+    <PARAM id="gain4" value="0.0"/>
+    <PARAM id="gain5" value="0.0"/>
+    <PARAM id="gain6" value="0.0"/>
+    <PARAM id="gain7" value="0.0"/>
+    <PARAM id="gain8" value="0.0"/>
+    <PARAM id="gain9" value="0.0"/>
+    <PARAM id="highCut" value="2116.0"/>
+    <PARAM id="lowCut" value="214.0"/>
+    <PARAM id="mix0" value="100.0"/>
+    <PARAM id="mix1" value="100.0"/>
+    <PARAM id="mix2" value="100.0"/>
+    <PARAM id="mix3" value="100.0"/>
+    <PARAM id="mix4" value="100.0"/>
+    <PARAM id="mix5" value="100.0"/>
+    <PARAM id="mix6" value="100.0"/>
+    <PARAM id="mix7" value="100.0"/>
+    <PARAM id="mix8" value="100.0"/>
+    <PARAM id="mix9" value="100.0"/>
+    <PARAM id="mute0" value="0.0"/>
+    <PARAM id="mute1" value="0.0"/>
+    <PARAM id="mute2" value="0.0"/>
+    <PARAM id="mute3" value="0.0"/>
+    <PARAM id="mute4" value="0.0"/>
+    <PARAM id="mute5" value="0.0"/>
+    <PARAM id="mute6" value="0.0"/>
+    <PARAM id="mute7" value="0.0"/>
+    <PARAM id="mute8" value="0.0"/>
+    <PARAM id="mute9" value="0.0"/>
+    <PARAM id="slope0" value="4.0"/>
+    <PARAM id="slope1" value="4.0"/>
+    <PARAM id="slope2" value="4.0"/>
+    <PARAM id="slope3" value="4.0"/>
+    <PARAM id="slope4" value="4.0"/>
+    <PARAM id="slope5" value="4.0"/>
+    <PARAM id="slope6" value="4.0"/>
+    <PARAM id="slope7" value="4.0"/>
+    <PARAM id="slope8" value="4.0"/>
+    <PARAM id="solo0" value="0.0"/>
+    <PARAM id="solo1" value="0.0"/>
+    <PARAM id="solo2" value="0.0"/>
+    <PARAM id="solo3" value="0.0"/>
+    <PARAM id="solo4" value="0.0"/>
+    <PARAM id="solo5" value="0.0"/>
+    <PARAM id="solo6" value="0.0"/>
+    <PARAM id="solo7" value="0.0"/>
+    <PARAM id="solo8" value="0.0"/>
+    <PARAM id="solo9" value="0.0"/>
+  </Parameters>
+  <Band index="0" slots="1" nextSlot="2" nextLfo="3">
+    <Slot index="0" id="1" enabled="1" mix="100.0"/>
+    <Lfo id="1" slot="0" band="1" length="11" touched="0">
+      <Shape>
+        <P x="0.0" y="1.0"/>
+        <P x="1.0" y="1.0"/>
+      </Shape>
+    </Lfo>
+    <Lfo id="2" slot="1" band="0" length="11" touched="0">
+      <Shape>
+        <P x="0.0" y="1.0"/>
+        <P x="1.0" y="1.0"/>
+      </Shape>
+    </Lfo>
+    <Route lfo="1" kind="1" slot="0" amount="1.0" invert="0" muted="1" auto="1"/>
+    <Route lfo="2" kind="0" slot="1" amount="1.0" invert="0" muted="1" auto="1"/>
+  </Band>
+  <Band index="1" slots="2" nextSlot="3" nextLfo="4">
+    <Slot index="0" id="1" enabled="1" mix="100.0">
+      <PLUGIN name="Bode" format="Triad" category="Fx|Modulation" manufacturer="Thomas Ross"
+              version="0.26.0" file="triad:fx:bode" uniqueId="79bbfeca" isInstrument="0"
+              fileTime="0" infoUpdateTime="0" numInputs="2" numOutputs="2"
+              isShell="0" hasARAExtension="0" uid="79bbfeca"/>
+      <State>447.VMjLgXa....O+fWarAhckI2bo8la8HRLt.iHfTlai8FYo41Y8HRUTYTK3HxO9.BOTIWZgQlQ3AhckI2bo8la8HRLh.Bc4AWY8HhPuQVYh.RauQVY8HRLh3COK41ahARZj0iHqAiHfXWXrUWY8HBLtLyMvbyL0PiM1PCNvHSM0DiHu3COK41ahARZj0iHqEiHfXWXrUWY8HBLtLSMxjSN4jCN0HSL3.CM3DiHu3COK41ahARZj0iHqIiHfXWXrUWY8HBLtLiL1jSN4jSNxDyLxDCN1jiHu3COK41ahARZj0iHqMiHfXWXrUWY8HBLtTiHu3COK41ahARZj0iHqQiHfXWXrUWY8HBLt.iHu3COK41ahARZj0iHqUiHfXWXrUWY8HBLt.iHu3COK41ahARZj0iHqYiHfXWXrUWY8HBLt.iHu3COEYlYkMFc9viQXABc4AWY8HhPuQVYh.xat0iHwHBHs8FYk0iHwHBHvASOh.iKvHBHvESOh.iKvHBHvISOhDiKvHBHvMSOh.iK0HBHvQSOh.iKvHBHvUSOh.iKvHBHvYSOh.iKvHxK9vyKEYlYkMFc9vyKTIWZgQlQ34C.</State>
+    </Slot>
+    <Slot index="1" id="2" enabled="1" mix="100.0">
+      <PLUGIN name="Distortion" format="Triad" category="Fx|Distortion" manufacturer="Thomas Ross"
+              version="0.26.0" file="triad:fx:distortion" uniqueId="907e58d9"
+              isInstrument="0" fileTime="0" infoUpdateTime="0" numInputs="2"
+              numOutputs="2" isShell="0" hasARAExtension="0" uid="907e58d9"/>
+      <State>381.VMjLgPW....O+fWarAhckI2bo8la8HRLt.iHfTlai8FYo41Y8HRUTYTK3HxO9.BOTIWZgQlQ3AhckI2bo8la8HRLh.Bc4AWY8HBQoMGcuIGco8lah.RauQVY8HhLh3COK41ahARZj0iHqAiHfXWXrUWY8HBLtHSNzLiL1fCMwfyLwHCL2LiHu3COK41ahARZj0iHqEiHfXWXrUWY8HBLtfyMzDSMv.yL2biM0TCLxjiHu3COK41ahARZj0iHqIiHfXWXrUWY8HBLtHyMx.CLv.SLzbCNwjSMwjiHu3COK41ahARZj0iHqMiHfXWXrUWY8HBLt.iHu3COEYlYkMFc9viQXABc4AWY8HBQoMGcuIGco8lah.xat0iHwHBHs8FYk0iHxHBHvASOh.iK1.CLv.CLvHyL3PSL3TyM4HBHvESOhDCNv.CLt.iHf.mL8HRLt.iHf.2L8HRLt.iHfz1ajU1b8HRL1HxK9vyKEYlYkMFc9vyKTIWZgQlQ34C.</State>
+    </Slot>
+    <Lfo id="1" slot="0" band="1" length="11" touched="0">
+      <Shape>
+        <P x="0.0" y="1.0"/>
+        <P x="1.0" y="1.0"/>
+      </Shape>
+    </Lfo>
+    <Lfo id="2" slot="1" band="0" length="12" touched="1">
+      <Shape>
+        <P x="0.0" y="0.1400000005960464" c="2.559999942779541"/>
+        <P x="0.7699999809265137" y="0.949999988079071" c="-0.8899999856948853"/>
+        <P x="1.0" y="0.1400000005960464"/>
+      </Shape>
+    </Lfo>
+    <Lfo id="3" slot="2" band="0" length="12" touched="1">
+      <Shape>
+        <P x="0.0" y="1.0" c="-3.680000066757202"/>
+        <P x="0.03125" y="0.05999999865889549"/>
+        <P x="0.0625" y="0.05999999865889549"/>
+        <P x="0.0625" y="0.75" c="-3.680000066757202"/>
+        <P x="0.09375" y="0.05999999865889549"/>
+        <P x="0.125" y="0.05999999865889549"/>
+        <P x="0.125" y="1.0" c="-3.680000066757202"/>
+        <P x="0.15625" y="0.05999999865889549"/>
+        <P x="0.1875" y="0.05999999865889549"/>
+        <P x="0.1875" y="0.75" c="-3.680000066757202"/>
+        <P x="0.25" y="0.05999999865889549"/>
+        <P x="0.25" y="1.0" c="-3.680000066757202"/>
+        <P x="0.28125" y="0.05999999865889549"/>
+        <P x="0.28125" y="0.75" c="-3.680000066757202"/>
+        <P x="0.34375" y="0.05999999865889549"/>
+        <P x="0.34375" y="0.75" c="-3.680000066757202"/>
+        <P x="0.40625" y="0.05999999865889549"/>
+        <P x="0.40625" y="0.75" c="-3.680000066757202"/>
+        <P x="0.4375" y="0.05999999865889549"/>
+        <P x="0.46875" y="0.05999999865889549"/>
+        <P x="0.46875" y="0.75" c="-3.680000066757202"/>
+        <P x="0.5" y="0.05999999865889549"/>
+        <P x="0.5" y="1.0" c="-3.680000066757202"/>
+        <P x="0.53125" y="0.05999999865889549"/>
+        <P x="0.5625" y="0.05999999865889549"/>
+        <P x="0.5625" y="0.75" c="-3.680000066757202"/>
+        <P x="0.625" y="0.05999999865889549"/>
+        <P x="0.625" y="1.0" c="-3.680000066757202"/>
+        <P x="0.65625" y="0.05999999865889549"/>
+        <P x="0.6875" y="0.05999999865889549"/>
+        <P x="0.6875" y="0.75" c="-3.680000066757202"/>
+        <P x="0.75" y="0.05999999865889549"/>
+        <P x="0.75" y="1.0" c="-3.680000066757202"/>
+        <P x="0.78125" y="0.05999999865889549"/>
+        <P x="0.78125" y="0.75" c="-3.680000066757202"/>
+        <P x="0.84375" y="0.05999999865889549"/>
+        <P x="0.84375" y="0.75" c="-3.680000066757202"/>
+        <P x="0.875" y="0.05999999865889549"/>
+        <P x="0.90625" y="0.05999999865889549"/>
+        <P x="0.90625" y="0.75" c="-3.680000066757202"/>
+        <P x="0.9375" y="0.05999999865889549"/>
+        <P x="0.96875" y="0.05999999865889549"/>
+        <P x="0.96875" y="0.75" c="-3.680000066757202"/>
+        <P x="1.0" y="0.05999999865889549"/>
+      </Shape>
+    </Lfo>
+    <Route lfo="1" kind="1" slot="0" amount="1.0" invert="0" muted="1" auto="1"/>
+    <Route lfo="2" kind="3" slot="1" param="k0" paramIndex="0" base="0.5400651693344116"
+           amount="0.424121618270874" invert="0" muted="0" auto="0"/>
+    <Route lfo="3" kind="3" slot="2" param="k0" paramIndex="0" base="0.1769547313451767"
+           amount="0.2710000276565552" invert="0" muted="0" auto="0"/>
+  </Band>
+  <Band index="2" slots="1" nextSlot="2" nextLfo="3">
+    <Slot index="0" id="1" enabled="1" mix="100.0">
+      <PLUGIN name="Reverb" format="Triad" category="Fx|Reverb" manufacturer="Thomas Ross"
+              version="0.26.0" file="triad:fx:reverb" uniqueId="1580500e" isInstrument="0"
+              fileTime="0" infoUpdateTime="0" numInputs="2" numOutputs="2"
+              isShell="0" hasARAExtension="0" uid="1580500e"/>
+      <State>737.VMjLgfs....O+fWarAhckI2bo8la8HRLt.iHfTlai8FYo41Y8HRUTYTK3HxO9.BOTIWZgQlQ3AhckI2bo8la8HRLh.Bc4AWY8HhTkYWYxIlHfz1ajUVOhDiH9vyRt8lXfjFY8HxZvHBH1EFa0UVOh.iK3bSMh7hO7rjauIFHoQVOhrVLh.hcgwVck0iHv3RM4XSM4jSN4XCL3jSNyTyLh7hO7rjauIFHoQVOhrlLh.hcgwVck0iHv3RLvHSL0.yL2LSL1.CNyjSLh7hO7rjauIFHoQVOhr1Lh.hcgwVck0iHv3BLh7hO7rjauIFHoQVOhrFMh.hcgwVck0iHv3hMv.CLv.CLxLCNzDCN0bSNh7hO7rjauIFHoQVOhrVMh.hcgwVck0iHv3hL0HxK9vyRt8lXfjFY8HxZ1HBH1EFa0UVOh.iK2biL2DCLzPiL0PyLvHSN3HxK9vyRt8lXfjFY8HxZ2HBH1EFa0UVOh.iK2.SLwTyL2TSMwfyM4fCNyHxK9vyRt8lXfjFY8HxZ3HBH1EFa0UVOh.iKzPSN4jSN4fCNvbSNvbSLh7hO7rjauIFHoQVOhrVNh.hcgwVck0iHv3xL4HCM2HCL0fSMyPiMxHiLh7hO7rjauIFHoQVOhrVLvHBH1EFa0UVOh.iKvHxK9vSQlYVYiQmO7XDVfPWdvUVOhHUY1UlbhIBHu4VOhDiHfz1ajUVOhDiHf.GL8HBLtPCM4jSN4jCN3.yM4.yMwHBHvESOh.iK0HBHvISOh.iKyPSN4jSN4jCMvLSN0LSM0HBHvMSOh.iKvHBHvQSOh.iK1.CLv.CLvHyL3PSL3TyM4HBHvUSOh.iKxTiHf.mM8HRNv3BLh.Bb2ziH4.CLv3BLh.Bb3ziHv3BMzjSN4jSN3fCL2jCL2DiHf.WN8HBLtPCLv.CLv.CL0jiMvPiMzTiHf.WLvziHv3BLh7hO77RQlYVYiQmO77BUxkVXjYDd9..</State>
+    </Slot>
+    <Lfo id="1" slot="0" band="1" length="11" touched="0">
+      <Shape>
+        <P x="0.0" y="1.0"/>
+        <P x="1.0" y="1.0"/>
+      </Shape>
+    </Lfo>
+    <Lfo id="2" slot="1" band="0" length="12" touched="1">
+      <Shape>
+        <P x="0.0" y="0.09000000357627869" c="1.860000014305115"/>
+        <P x="0.4799999892711639" y="0.8799999952316284" c="-1.860000014305115"/>
+        <P x="1.0" y="0.09000000357627869"/>
+      </Shape>
+    </Lfo>
+    <Route lfo="1" kind="1" slot="0" amount="1.0" invert="0" muted="1" auto="1"/>
+    <Route lfo="2" kind="3" slot="1" param="k2" paramIndex="2" base="0.1170483455061913"
+           amount="0.6069999933242798" invert="0" muted="0" auto="0"/>
+  </Band>
+  <Pre slots="1" nextSlot="2" nextLfo="2">
+    <Slot index="0" id="1" enabled="1" mix="100.0">
+      <PLUGIN name="Triad Time" descriptiveName="Triad Time (time and volume gate)"
+              format="Triad" category="Fx" manufacturer="Thomas Ross" version="0.26.0"
+              file="triad:time" uniqueId="5472546d" isInstrument="0" fileTime="0"
+              infoUpdateTime="0" numInputs="2" numOutputs="2" isShell="0" hasARAExtension="0"
+              uid="5472546d"/>
+      <State>8548.VMjLgrUH...O+fWarAhckI2bo8la8HRLt.iHfTlai8FYo41Y8HRUTYTK3HxO9.BOTIWZgQFUo0VYfXWYxMWZu4VOhHiHfPWZsUFTgQGckIma8HBLt.iHfX2arUWakAUXzQWYx4VOh.iKvHBHzkVakwTYtcFcn0iHv3RL0LCNzXSL0jSM2byL1jyMh.hcuwVcsUFSk41YzgVOh.iKwTyL3PiMwTSN0byMyXSN2HBHzkVak0TZ30iHw3BLh.hcuwVcsUVSogWOhDiKvHBHy01auQGZo41Y8HBLtLSL1HiL2biMyfSNwHiLvDiHfDFczE1Xq0iHv3RLzPyM3PSL0HSMvbyM3HiHfHWYrUVXyUVOh.iKxDiL1byL0HSN4fiL0XiM3HBH18Fa00VYFklbyQWOh.iKvHBHmIWZj0iHwXiHfblboQFUxkFbrUFc8HBLh3COTkVakAxbr8Fc8HRLh3COPABd8HBLt.iHfjWOh.iK4LyM0HxK9vCTffWOh.iKwfyM0HBH40iHv3BNzLyM0HxK9vCTffWOh.iKwfyM0HBH40iHv3BNwHSMh7hO7.EH30iHv3hL0HBH40iHv3xM3DiL0HxK9vCTffWOh.iKxTiHfjWOhDiKvHxK9vCTffWOh.iKybSMh.Rd8HRLt.iHu3COPABd8HBLtTiHfjWOh.iK2TiHu3COPABd8HBLtTiHfjWOhDiKvHxK9vCTffWOh.iK0jyL2TiHfjWOh.iK2DCN2TiHu3COPABd8HBLtTSNybSMh.Rd8HRLt.iHu3COPABd8HBLtXCN2TiHfjWOh.iK2DCN2TiHu3COPABd8HBLtXCN2TiHfjWOhDiKvHxK9vCTffWOh.iK2TiHfjWOhDiKvHxK9vCTffWOh.iK3DiL0HBH40iHv3BN2TiHu3COPABd8HBLtfSLxTiHfjWOh.iK2fSLxTiHu3COPABd8HRLt.iHfjWOh.iK2fSLxTiHu3COuPUZsUlO7PUZsUFHyw1az0iHxHhO7.EH30iHv3BLh.Rd8HRLt.iHu3COPABd8HRLt.iHfjWOh.iK0HxK9vyKTkVak4COTkVakAxbr8Fc8HxLh3COPABd8HBLt.iHfjWOhDiKvHxK9vCTffWOh.iK0HBH40iHw3BLh7hO7.EH30iHw3BLh.Rd8HBLtbSMh7hO77BUo0VY9vCUo0VYfLGauQWOhPiH9vCTffWOh.iKvHBH40iHw3BLh7hO7.EH30iHv3xM0HBH40iHw3BLh.xX8HhLtDSN2HiLzXSL2.CLzLSN0HxK9vCTffWOhDiKvHBH40iHv3BN2TiHu3COuPUZsUlO7PUZsUFHyw1az0iH0HhO7.EH30iHv3BLh.Rd8HRLt.iHfLVOhHiKwjyMxHCM1DyMv.CMyjSMh7hO7.EH30iHw3BLh.Rd8HBLtTiHu3COuPUZsUlO7PUZsUFHyw1az0iH1HhO7.EH30iHv3BLh.Rd8HRLt.iHu3COPABd8HBLtfSLxTiHfjWOhDiKvHxK9vCTffWOh.iK3DiL0HBH40iHv3RNybSMh7hO7.EH30iHv3BN2TiHfjWOh.iK4LyM0HxK9vCTffWOh.iK3bSMh.Rd8HBLtfyM0HxK9vCTffWOh.iK4LyM0HBH40iHv3BN2TiHu3COPABd8HBLtjyL2TiHfjWOh.iK3DiL0HxK9vCTffWOhDiKvHBH40iHv3BNwHSMh7hO77BUo0VY9vCUo0VYfLGauQWOhbiH9vCTffWOh.iKvHBH40iHw3BLh7hO7.EH30iHv3hMxTiHfjWOhDiKvHxK9vCTffWOh.iK1HSMh.Rd8HBLtfyM0HxK9vCTffWOh.iK2TiHfjWOh.iK3bSMh7hO7.EH30iHv3xM0HBH40iHv3xM0HxK9vCTffWOh.iK3bSMh.Rd8HBLtbSMh7hO7.EH30iHv3BN2TiHfjWOh.iK1HSMh7hO7.EH30iHw3BLh.Rd8HBLtXiL0HxK9vyKTkVak4COTkVakAxbr8Fc8HBNh3COPABd8HBLt.iHfjWOhDiKvHxK9vCTffWOh.iKxTiHfjWOhDiKvHxK9vCTffWOh.iKxTiHfjWOh.iK2TiHu3COPABd8HBLtTiHfjWOh.iK2TiHu3COPABd8HBLtTiHfjWOh.iK0HxK9vCTffWOh.iK2TiHfjWOh.iK0HxK9vCTffWOh.iK2TiHfjWOh.iKxTiHu3COPABd8HRLt.iHfjWOh.iKxTiHu3COuPUZsUlO7PUZsUFHyw1az0iH4HhO7.EH30iHv3BLh.Rd8HRLt.iHu3COPABd8HBLtbSMh.Rd8HRLt.iHu3COPABd8HRLt.iHfjWOh.iK0HxK9vyKTkVak4COTkVakAxbr8Fc8HRLvHhO7.EH30iHv3BLh.Rd8HRLt.iHu3COPABd8HBLtTiHfjWOhDiKvHxK9vCTffWOhDiKvHBH40iHv3BLh7hO77BUo0VY9vCUo0VYfLGauQWOhDSLh3COPABd8HBLt.iHfjWOhDiKvHxK9vCTffWOh.iK0HBH40iHw3BLh7hO7.EH30iHv3RM1HSMh.Rd8HBLtfyM0HxK9vCTffWOh.iK1HSMh.Rd8HBLtjyL2TiHu3COPABd8HBLtXCN2TiHfjWOh.iK3DiL0HxK9vCTffWOh.iK2TiHfjWOh.iK3bSMh7hO7.EH30iHv3BNwHSMh.Rd8HBLtbSMh7hO7.EH30iHv3BN2TiHfjWOh.iK3DiL0HxK9vCTffWOh.iK4LyM0HBH40iHv3hM3bSMh7hO7.EH30iHw3BLh.Rd8HBLtbSMh7hO77BUo0VY9vCUo0VYfLGauQWOhDiLh3COPABd8HBLt.iHfjWOhDiKvHxK9vCTffWOh.iK2fSLxTiHfjWOhDiKvHxK9vCTffWOh.iK2fSLxTiHfjWOh.iK4XCN2TiHu3COPABd8HBLtfSLxTiHfjWOh.iK4XCN2TiHu3COPABd8HBLtfSLxTiHfjWOh.iK4LyM0HxK9vCTffWOh.iK3PyL2TiHfjWOh.iK4LyM0HxK9vCTffWOh.iK3PyL2TiHfjWOh.iK4.iMxTiHu3COPABd8HBLtfyM0HBH40iHv3RNvXiL0HxK9vCTffWOh.iK3bSMh.Rd8HBLtfyM0HxK9vCTffWOh.iK4.iMxTiHfjWOh.iK3bSMh7hO7.EH30iHv3RNvXiL0HBH40iHv3BNzLyM0HxK9vCTffWOh.iK4LyM0HBH40iHv3BNzLyM0HxK9vCTffWOh.iK4LyM0HBH40iHv3BNwHSMh7hO7.EH30iHv3RN1fyM0HBH40iHv3BNwHSMh7hO7.EH30iHv3RN1fyM0HBH40iHv3xM3DiL0HxK9vCTffWOhDiKvHBH40iHv3xM3DiL0HxK9vyKTkVak4COV8Fa00VYfLGauQWOhDiH9vCTffWOh.iKvHBH40iHw3BLh7hO7.EH30iHw3BLh.Rd8HRLt.iHu3COuX0arUWak4COV8Fa00VYfLGauQWOhHiH9vCTffWOh.iKvHBH40iHw3BLh7hO7.EH30iHv3BL1HSMh.Rd8HRLt.iHu3COPABd8HBLt.iMxTiHfjWOh.iKvHxK9vCTffWOh.iKwHSMh.Rd8HBLt.iHu3COPABd8HBLtDiL0HBH40iHw3BLh7hO7.EH30iHv3RL3bSMh.Rd8HRLt.iHu3COPABd8HBLtDCN2TiHfjWOh.iKvHxK9vCTffWOh.iKxTiHfjWOh.iKvHxK9vCTffWOh.iKxTiHfjWOhDiKvHxK9vCTffWOh.iKyDiL0HBH40iHw3BLh7hO7.EH30iHv3xLwHSMh.Rd8HBLt.iHu3COPABd8HBLtLyM0HBH40iHv3BLh7hO7.EH30iHv3xL2TiHfjWOhDiKvHxK9vCTffWOh.iKzLyM0HBH40iHw3BLh7hO7.EH30iHv3BMybSMh.Rd8HBLt.iHu3COPABd8HBLtTiHfjWOh.iKvHxK9vCTffWOh.iK0HBH40iHw3BLh7hO7.EH30iHv3RM1HSMh.Rd8HRLt.iHu3COPABd8HBLtTiMxTiHfjWOh.iKvHxK9vCTffWOh.iK1HSMh.Rd8HBLt.iHu3COPABd8HBLtXiL0HBH40iHw3BLh7hO7.EH30iHv3hM3bSMh.Rd8HRLt.iHu3COPABd8HBLtXCN2TiHfjWOh.iKvHxK9vCTffWOh.iK2TiHfjWOh.iKvHxK9vCTffWOh.iK2TiHfjWOhDiKvHxK9vCTffWOh.iK3DiL0HBH40iHw3BLh7hO7.EH30iHv3BNwHSMh.Rd8HBLt.iHu3COPABd8HBLtfyM0HBH40iHv3BLh7hO7.EH30iHv3BN2TiHfjWOhDiKvHxK9vCTffWOh.iK4LyM0HBH40iHw3BLh7hO7.EH30iHv3RNybSMh.Rd8HBLt.iHu3COPABd8HRLt.iHfjWOh.iKvHxK9vyKV8Fa00VY9viUuwVcsUFHyw1az0iHyHhO7.EH30iHv3BLh.Rd8HRLt.iHu3COPABd8HBLt.yLwHSMh.Rd8HRLt.iHu3COPABd8HBLt.yLwHSMh.Rd8HBLt.iHu3COPABd8HBLt.iMxTiHfjWOh.iKvHxK9vCTffWOh.iKvXiL0HBH40iHw3BLh7hO7.EH30iHv3BL4LyM0HBH40iHw3BLh7hO7.EH30iHv3BL4LyM0HBH40iHv3BLh7hO7.EH30iHv3RLxTiHfjWOh.iKvHxK9vCTffWOh.iKwHSMh.Rd8HRLt.iHu3COPABd8HBLtDSM1HSMh.Rd8HRLt.iHu3COPABd8HBLtDSM1HSMh.Rd8HBLt.iHu3COPABd8HBLtDCN2TiHfjWOh.iKvHxK9vCTffWOh.iKwfyM0HBH40iHw3BLh7hO7.EH30iHv3hLwfyM0HBH40iHw3BLh7hO7.EH30iHv3hLwfyM0HBH40iHv3BLh7hO7.EH30iHv3hL0HBH40iHv3BLh7hO7.EH30iHv3hL0HBH40iHw3BLh7hO7.EH30iHv3hL3DiL0HBH40iHw3BLh7hO7.EH30iHv3hL3DiL0HBH40iHv3BLh7hO7.EH30iHv3xLwHSMh.Rd8HBLt.iHu3COPABd8HBLtLSLxTiHfjWOhDiKvHxK9vCTffWOh.iKyPyL2TiHfjWOhDiKvHxK9vCTffWOh.iKyPyL2TiHfjWOh.iKvHxK9vCTffWOh.iKybSMh.Rd8HBLt.iHu3COPABd8HBLtLyM0HBH40iHw3BLh7hO7.EH30iHv3BMvXiL0HBH40iHw3BLh7hO7.EH30iHv3BMvXiL0HBH40iHv3BLh7hO7.EH30iHv3BMybSMh.Rd8HBLt.iHu3COPABd8HBLtPyL2TiHfjWOhDiKvHxK9vCTffWOh.iKzXCN2TiHfjWOhDiKvHxK9vCTffWOh.iKzXCN2TiHfjWOh.iKvHxK9vCTffWOh.iK0HBH40iHv3BLh7hO7.EH30iHv3RMh.Rd8HRLt.iHu3COPABd8HBLtTyLwHSMh.Rd8HRLt.iHu3COPABd8HBLtTyLwHSMh.Rd8HBLt.iHu3COPABd8HBLtTiMxTiHfjWOh.iKvHxK9vCTffWOh.iK0XiL0HBH40iHw3BLh7hO7.EH30iHv3RM4LyM0HBH40iHw3BLh7hO7.EH30iHv3RM4LyM0HBH40iHv3BLh7hO7.EH30iHv3hMxTiHfjWOh.iKvHxK9vCTffWOh.iK1HSMh.Rd8HRLt.iHu3COPABd8HBLtXSM1HSMh.Rd8HRLt.iHu3COPABd8HBLtXSM1HSMh.Rd8HBLt.iHu3COPABd8HBLtXCN2TiHfjWOh.iKvHxK9vCTffWOh.iK1fyM0HBH40iHw3BLh7hO7.EH30iHv3xMwfyM0HBH40iHw3BLh7hO7.EH30iHv3xMwfyM0HBH40iHv3BLh7hO7.EH30iHv3xM0HBH40iHv3BLh7hO7.EH30iHv3xM0HBH40iHw3BLh7hO7.EH30iHv3xM3DiL0HBH40iHw3BLh7hO7.EH30iHv3xM3DiL0HBH40iHv3BLh7hO7.EH30iHv3BNwHSMh.Rd8HBLt.iHu3COPABd8HBLtfSLxTiHfjWOhDiKvHxK9vCTffWOh.iK3PyL2TiHfjWOhDiKvHxK9vCTffWOh.iK3PyL2TiHfjWOh.iKvHxK9vCTffWOh.iK3bSMh.Rd8HBLt.iHu3COPABd8HBLtfyM0HBH40iHw3BLh7hO7.EH30iHv3RNvXiL0HBH40iHw3BLh7hO7.EH30iHv3RNvXiL0HBH40iHv3BLh7hO7.EH30iHv3RNybSMh.Rd8HBLt.iHu3COPABd8HBLtjyL2TiHfjWOhDiKvHxK9vCTffWOh.iK4XCN2TiHfjWOhDiKvHxK9vCTffWOh.iK4XCN2TiHfjWOh.iKvHxK9vCTffWOhDiKvHBH40iHv3BLh7hO77hUuwVcsUlO7X0arUWakAxbr8Fc8HBMh3COPABd8HBLt.iHfjWOh.iKvHBHi0iHsHiK0LSLyLiLzjiL3HCNyXSNh7hO7.EH30iHv3hL0HBH40iHw3BLh7hO7.EH30iHv3hL0HBH40iHv3BLh.xX8HRKx3RMyDyLyHCM4HCNxfyL1jiHu3COPABd8HBLtTiHfjWOhDiKvHxK9vCTffWOh.iK0HBH40iHv3BLh.xX8HRKx3RMyDyLyHCM4HCNxfyL1jiHu3COPABd8HBLtbSMh.Rd8HRLt.iHu3COPABd8HBLtbSMh.Rd8HBLt.iHfLVOhzhLtTyLwLyLxPSNxfiL3LiM4HxK9vCTffWOhDiKvHBH40iHw3BLh7hO77hUuwVcsUlO7X0arUWakAxbr8Fc8HRMh3COPABd8HBLt.iHfjWOh.iKvHxK9vCTffWOh.iKwHSMh.Rd8HBLt.iHu3COPABd8HBLtDiL0HBH40iHw3BLh7hO7.EH30iHv3hL0HBH40iHw3BLh7hO7.EH30iHv3hL0HBH40iHv3BLh7hO7.EH30iHv3xL2TiHfjWOh.iKvHxK9vCTffWOh.iKybSMh.Rd8HRLt.iHu3COPABd8HBLtTiHfjWOhDiKvHxK9vCTffWOh.iK0HBH40iHv3BLh7hO7.EH30iHv3hMxTiHfjWOh.iKvHxK9vCTffWOh.iK1HSMh.Rd8HRLt.iHu3COPABd8HBLtbSMh.Rd8HRLt.iHu3COPABd8HBLtbSMh.Rd8HBLt.iHu3COPABd8HBLtfyM0HBH40iHv3BLh7hO7.EH30iHv3BN2TiHfjWOhDiKvHxK9vCTffWOhDiKvHBH40iHw3BLh7hO77hUuwVcsUlO7X0arUWakAxbr8Fc8HhMh3COPABd8HBLt.iHfjWOhDiKvHxK9vCTffWOh.iKvXiL0HBH40iHw3BLh7hO7.EH30iHv3BL1HSMh.Rd8HBLt.iHu3COPABd8HBLtDiL0HBH40iHv3BLh7hO7.EH30iHv3RLxTiHfjWOhDiKvHxK9vCTffWOh.iKxTiHfjWOhDiKvHxK9vCTffWOh.iKxTiHfjWOh.iKvHxK9vCTffWOh.iKyDiL0HBH40iHv3BLh7hO7.EH30iHv3xLwHSMh.Rd8HRLt.iHu3COPABd8HBLtPyL2TiHfjWOhDiKvHxK9vCTffWOh.iKzLyM0HBH40iHv3BLh7hO7.EH30iHv3RMh.Rd8HBLt.iHu3COPABd8HBLtTiHfjWOhDiKvHxK9vCTffWOh.iK0XiL0HBH40iHw3BLh7hO7.EH30iHv3RM1HSMh.Rd8HBLt.iHu3COPABd8HBLtXiL0HBH40iHv3BLh7hO7.EH30iHv3hMxTiHfjWOhDiKvHxK9vCTffWOh.iK2TiHfjWOhDiKvHxK9vCTffWOh.iK2TiHfjWOh.iKvHxK9vCTffWOh.iK3DiL0HBH40iHv3BLh7hO7.EH30iHv3BNwHSMh.Rd8HRLt.iHu3COPABd8HBLtfyM0HBH40iHw3BLh7hO7.EH30iHv3BN2TiHfjWOh.iKvHxK9vCTffWOh.iK4LyM0HBH40iHv3BLh7hO7.EH30iHv3RNybSMh.Rd8HRLt.iHu3COPABd8HRLt.iHfjWOhDiKvHxK9vyKV8Fa00VY9viUuwVcsUFHyw1az0iH2HhO7.EH30iHv3BLh.Rd8HRLt.iHu3COPABd8HBLt.CMwXiM1XiM2jCL3PyLvDiHfjWOhDiKvHxK9vCTffWOh.iKvPSL1XiM1XyM4.CNzLCLwHBH40iHv3BLh7hO7.EH30iHv3BL3LyLyLyLyTCNwXCN1.iLh.Rd8HBLt.iHu3COPABd8HBLt.CNyLyLyLyL0fSL1fiMvHiHfjWOhDiKvHxK9vCTffWOh.iKwHSMh.Rd8HRLt.iHu3COPABd8HBLtDiL0HBH40iHv3BLh7hO7.EH30iHv3RL1XiM1XiM2DiMyLyMx.CMh.Rd8HBLt.iHu3COPABd8HBLtDiM1XiM1XyMwXyLybiLvPiHfjWOhDiKvHxK9vCTffWOh.iKx.CNyLyLyHCNyXiMxbSN1HBH40iHw3BLh7hO7.EH30iHv3hLvfyLyLyLxfyL1XiL2jiMh.Rd8HBLt.iHu3COPABd8HBLtHSMh.Rd8HBLt.iHu3COPABd8HBLtHSMh.Rd8HRLt.iHu3COPABd8HBLtHSNwXiM1XSM1byLxTSM4HiHfjWOhDiKvHxK9vCTffWOh.iKxjSL1XiM1TiM2LiL0TSNxHBH40iHv3BLh7hO7.EH30iHv3xLyLyLyLyLzLiL1bCMz.CNh.Rd8HBLt.iHu3COPABd8HBLtLyLyLyLyLCMyHiM2PCMvfiHfjWOhDiKvHxK9vCTffWOh.iKybSMh.Rd8HRLt.iHu3COPABd8HBLtLyM0HBH40iHv3BLh7hO7.EH30iHv3BMwXiM1XiM0XyMyHSM0jiLh.Rd8HBLt.iHu3COPABd8HBLtPSL1XiM1XSM1byLxTSM4HiHfjWOhDiKvHxK9vCTffWOh.iKzTCNyLyLyPyLxXyMzPCL3HBH40iHw3BLh7hO7.EH30iHv3BM0fyLyLyLzLiL1bCMz.CNh.Rd8HBLt.iHu3COPABd8HBLtTiHfjWOh.iKvHxK9vCTffWOh.iK0HBH40iHw3BLh7hO7.EH30iHv3RMzDiM1XiM3XSMyPCN3DiMh.Rd8HRLt.iHu3COPABd8HBLtTCMwXiM1XCN1TyLzfCNwXiHfjWOh.iKvHxK9vCTffWOh.iK0fyLyLyLyDyLzXSMwDCNzHBH40iHv3BLh7hO7.EH30iHv3RM3LyLyLyLwLCM1TSLwfCMh.Rd8HRLt.iHu3COPABd8HBLtXiL0HBH40iHw3BLh7hO7.EH30iHv3hMxTiHfjWOh.iKvHxK9vCTffWOh.iK1XiM1XiM1fiM0LCM3fSL1HBH40iHv3BLh7hO7.EH30iHv3hM1XiM1XiM3XSMyPCN3DiMh.Rd8HRLt.iHu3COPABd8HBLtbCL3LyLyLSLyPiM0DSL3PiHfjWOhDiKvHxK9vCTffWOh.iK2.CNyLyLyDyLzXSMwDCNzHBH40iHv3BLh7hO7.EH30iHv3xM0HBH40iHv3BLh7hO7.EH30iHv3xM0HBH40iHw3BLh7hO7.EH30iHv3xM4DiM1XiM3XSMyPCN3DiMh.Rd8HRLt.iHu3COPABd8HBLtbSNwXiM1XCN1TyLzfCNwXiHfjWOh.iKvHxK9vCTffWOh.iK3LyLyLyLyDyLzXSMwDCNzHBH40iHv3BLh7hO7.EH30iHv3BNyLyLyLyLwLCM1TSLwfCMh.Rd8HRLt.iHu3COPABd8HBLtfyM0HBH40iHw3BLh7hO7.EH30iHv3BN2TiHfjWOh.iKvHxK9vCTffWOh.iK4DiM1XiM1fiM0LCM3fSL1HBH40iHv3BLh7hO7.EH30iHv3RNwXiM1XiM3XSMyPCN3DiMh.Rd8HRLt.iHu3COPABd8HBLtjSM3LyLyLSLyPiM0DSL3PiHfjWOhDiKvHxK9vCTffWOh.iK4TCNyLyLyDyLzXSMwDCNzHBH40iHv3BLh7hO7.EH30iHw3BLh.Rd8HBLt.iHu3COuX0arUWak4COV8Fa00VYfLGauQWOhfiH9vCTffWOh.iKvHBH40iHw3BLh7hO7.EH30iHv3xM0HBH40iHw3BLh7hO7.EH30iHv3xM0HBH40iHv3BLh7hO7.EH30iHw3BLh.Rd8HBLt.iHu3COuX0arUWak4COV8Fa00VYfLGauQWOhjiH9vCTffWOh.iKvHBH40iHw3BLh7hO7.EH30iHw3BLh.Rd8HBLt.iHu3COuX0arUWak4COV8Fa00VYfLGauQWOhDCLh3COPABd8HBLt.iHfjWOh.iKvHBHi0iHx3RL4biLxPiMwbCLvPyL4TiHu3COPABd8HBLtHSMh.Rd8HRLt.iHu3COPABd8HBLtHSMh.Rd8HBLt.iHfLVOhHiKwjyMxHCM1DyMv.CMyjSMh7hO7.EH30iHv3RMh.Rd8HRLt.iHu3COPABd8HBLtTiHfjWOh.iKvHBHi0iHx3RL4biLxPiMwbCLvPyL4TiHu3COPABd8HBLtbSMh.Rd8HRLt.iHu3COPABd8HBLtbSMh.Rd8HBLt.iHfLVOhHiKwjyMxHCM1DyMv.CMyjSMh7hO7.EH30iHw3BLh.Rd8HRLt.iHu3COuX0arUWak4COV8Fa00VYfLGauQWOhDSLh3COPABd8HBLt.iHfjWOhDiKvHxK9vCTffWOh.iK2fSLxTiHfjWOhDiKvHxK9vCTffWOh.iK2fSLxTiHfjWOh.iKvHxK9vCTffWOh.iK3DiL0HBH40iHv3BLh7hO7.EH30iHv3BNwHSMh.Rd8HRLt.iHu3COPABd8HBLtfCMybSMh.Rd8HRLt.iHu3COPABd8HBLtfCMybSMh.Rd8HBLt.iHu3COPABd8HBLtfyM0HBH40iHv3BLh7hO7.EH30iHv3BN2TiHfjWOhDiKvHxK9vCTffWOh.iK4.iMxTiHfjWOhDiKvHxK9vCTffWOh.iK4.iMxTiHfjWOh.iKvHxK9vCTffWOh.iK4LyM0HBH40iHv3BLh7hO7.EH30iHv3RNybSMh.Rd8HRLt.iHu3COPABd8HBLtjiM3bSMh.Rd8HRLt.iHu3COPABd8HBLtjiM3bSMh.Rd8HBLt.iHu3COPABd8HRLt.iHfjWOh.iKvHxK9vyKV8Fa00VY9viUuwVcsUFHyw1az0iHwHiH9vCTffWOh.iKvHBH40iHw3BLh7hO7.EH30iHv3RMh.Rd8HRLt.iHu3COPABd8HBLtTiHfjWOh.iKvHxK9vCTffWOhDiKvHBH40iHv3BLh7hO77hUuwVcsUlO77BUxkVXjQUZsUlO..</State>
+    </Slot>
+    <Lfo id="1" slot="1" band="0" length="11" touched="0">
+      <Shape>
+        <P x="0.0" y="1.0"/>
+        <P x="1.0" y="1.0"/>
+      </Shape>
+    </Lfo>
+    <Route lfo="1" kind="0" slot="1" amount="1.0" invert="0" muted="1" auto="1"/>
+  </Pre>
+  <Post slots="1" nextSlot="2" nextLfo="2">
+    <Slot index="0" id="1" enabled="1" mix="100.0">
+      <PLUGIN name="Delay" format="Triad" category="Fx|Delay" manufacturer="Thomas Ross"
+              version="0.26.0" file="triad:fx:delay" uniqueId="bddb9bc7" isInstrument="0"
+              fileTime="0" infoUpdateTime="0" numInputs="2" numOutputs="2"
+              isShell="0" hasARAExtension="0" uid="bddb9bc7"/>
+      <State>373.VMjLgvV....O+fWarAhckI2bo8la8HRLt.iHfTlai8FYo41Y8HRUTYTK3HxO9.BOTIWZgQlQ3AhckI2bo8la8HRLh.Bc4AWY8HBQkwVX4IBHs8FYk0iHwHhO7rjauIFHoQVOhrFLh.hcgwVck0iHv3hMxbiMyXiL0LCNyLyM2.CNh.hauQWY8HRLvHBHlI2as0iHv3hMxbiMyXiL0LCNyLyM2.CNh7hO7rjauIFHoQVOhrVLh.hcgwVck0iHv3xLxPiLv.CLvPyLyjiLwfSLh7hO7rjauIFHoQVOhrlLh.hcgwVck0iHv3hLxHCLv.CLvHCN1DCLxHSNh7hO7TjYlU1Xz4COFgEHzkGbk0iHDUFagkmHf7la8HRLh.RauQVY8HRLh.BbvziHwfCLt.iHf.WL8HBLtLCL2jSNv.SLzTSMy.yMvDiHf.mL8HBLtHiLx.CLv.CLxfiMw.iLxjiHu3COuTjYlU1Xz4COuPkboEFYFgmO..</State>
+    </Slot>
+    <Lfo id="1" slot="1" band="0" length="11" touched="0">
+      <Shape>
+        <P x="0.0" y="1.0"/>
+        <P x="1.0" y="1.0"/>
+      </Shape>
+    </Lfo>
+    <Route lfo="1" kind="0" slot="1" amount="1.0" invert="0" muted="1" auto="1"/>
+  </Post>
+</TriadState>

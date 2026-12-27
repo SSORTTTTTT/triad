@@ -118,13 +118,13 @@ double loud (const juce::AudioBuffer<float>& b)   // the ear's weighting (the K 
     const double top = e.empty() ? 0.0 : *std::max_element (e.begin(), e.end()); double sum = 0; int n = 0; for (auto v : e) if (v > top * 0.02) { sum += v; ++n; } return 10.0 * std::log10 (juce::jmax (1.0e-9, sum / juce::jmax (1, n)));
 }
 // The sound twice through it: the second time counts (the tails of the end are there at the start, Triad Time knows what was before).
-juce::AudioBuffer<float> play (TriadProcessor& p, const juce::AudioBuffer<float>& in, int passes = 2)
+juce::AudioBuffer<float> play (TriadProcessor& p, const juce::AudioBuffer<float>& in, int before = 0)   // before: how much of its end is played first (0: all of it)
 {
-    SongHead head; p.setPlayHead (&head); juce::MidiBuffer m; juce::AudioBuffer<float> out (2, in.getNumSamples()), b (2, block); out.clear(); const int late = p.getLatencySamples(), n = in.getNumSamples(); double cost = 0; juce::ignoreUnused (cost);
-    for (int at = 0; at < n * passes + late + block; at += block)
+    SongHead head; p.setPlayHead (&head); juce::MidiBuffer m; juce::AudioBuffer<float> out (2, in.getNumSamples()), b (2, block); out.clear(); const int late = p.getLatencySamples(), n = in.getNumSamples(), lead = before > 0 ? before : n;
+    for (int at = 0; at < lead + n + late + block; at += block)
     {
-        for (int i = 0; i < block; ++i) for (int ch = 0; ch < 2; ++ch) b.setSample (ch, i, in.getSample (ch, (at + i) % n)); head.at = at * tempo / 60.0 / rate; p.processBlock (b, m); if (at % (block * 6) == 0) pump (1);
-        for (int i = 0; i < block; ++i) if (const int to = at + i - late - n * (passes - 1); to >= 0 && to < n) for (int ch = 0; ch < 2; ++ch) out.setSample (ch, to, b.getSample (ch, i));
+        const int place = at + n - lead; for (int i = 0; i < block; ++i) for (int ch = 0; ch < 2; ++ch) b.setSample (ch, i, in.getSample (ch, (place + i) % n)); head.at = place * tempo / 60.0 / rate; p.processBlock (b, m); if (at % (block * 6) == 0) pump (1);
+        for (int i = 0; i < block; ++i) if (const int to = at + i - late - lead; to >= 0 && to < n) for (int ch = 0; ch < 2; ++ch) out.setSample (ch, to, b.getSample (ch, i));
     }
     p.setPlayHead (nullptr); return out;
 }
@@ -140,6 +140,16 @@ void pictures (TriadProcessor& p, const V& r, const juce::File& to)
         e.setTab (TriadEditor::Tab::lfo); e.getLfoPage().select (band, which); pump (150); e.refreshNow(); savePng (e.createComponentSnapshot (e.getLocalBounds(), true, 1.5f), to.getSiblingFile (to.getFileName() + " b.png"));
     }
     made.reset();
+    if (const auto wish = r["pictureOf"].toString(); wish.isNotEmpty())   // the effects' own windows, of the band that has this one: " e1", " e2" ...
+        for (int b : { TriadProcessor::preBand, 0, 1, 2, TriadProcessor::postBand })
+        {
+            bool here = false; for (int k = 0; k < p.getSlotCount (b); ++k) if (auto* f = dynamic_cast<StitchFx*> (p.getHostedEffect (b, k)); f != nullptr && f->type() == wish) here = true; if (! here) continue; int n = 0;
+            for (int k = 0; k < p.getSlotCount (b); ++k) if (auto* f = dynamic_cast<StitchFx*> (p.getHostedEffect (b, k)); f != nullptr && (f->type() == wish || f->type() == "Distortion"))
+            {
+                std::unique_ptr<juce::AudioProcessorEditor> w (f->createEditorIfNeeded()); w->addToDesktop (0); w->setVisible (true); pump (250); savePng (w->createComponentSnapshot (w->getLocalBounds(), true, 1.5f), to.getSiblingFile (to.getFileName() + " e" + S (++n) + ".png")); f->editorBeingDeleted (w.get()); w.reset();
+            }
+            break;
+        }
     for (int b : { TriadProcessor::preBand, 0, 1, 2, TriadProcessor::postBand }) for (int s = 0; s < p.getSlotCount (b); ++s) if (auto* t = dynamic_cast<TriadTime*> (p.getHostedEffect (b, s)))
     {
         bool moves = false; for (const auto& q : t->getShape (TriadTime::timeEnvelope, 0)) moves = moves || q.y < 0.999f;
@@ -150,15 +160,22 @@ void pictures (TriadProcessor& p, const V& r, const juce::File& to)
     }
 }
 // What a saved preset is, read from Triad after opening the file.
-struct Seen { juce::StringArray effects; std::vector<double> lengths; int moving = 0; bool timeInBand = false, foreign = false, lowBand = false, usesTime = false, usesVolume = false; };
+struct Seen { int gentle = 0, harsh = 0; juce::StringArray effects; std::vector<double> lengths; int moving = 0; bool timeInBand = false, foreign = false, lowBand = false, usesTime = false, usesVolume = false; };
 Seen lookAt (TriadProcessor& p)
 {
-    Seen s; const auto note = [&] (int index) { s.lengths.push_back (triad::mod::lengthInBeats (index, 4.0) / 4.0); };
+    Seen s; const auto saved = p.createPresetXml(); const auto note = [&] (int index) { s.lengths.push_back (triad::mod::lengthInBeats (index, 4.0) / 4.0); };
     for (int b : { TriadProcessor::preBand, 0, 1, 2, TriadProcessor::postBand })
     {
         for (int k = 0; k < p.getSlotCount (b); ++k) if (const auto i = p.getSlotInfo (b, k); i.hasContent)
         {
             s.effects.add (i.name); if (! i.loaded || i.format != "Triad") s.foreign = true; if (b == 0) s.lowBand = true;
+            if (auto* f = dynamic_cast<StitchFx*> (p.getHostedEffect (b, k)); f != nullptr && f->type() == "Distortion")
+            {
+                const juce::XmlElement* part = nullptr; for (auto* x : saved->getChildIterator()) { const auto look = [&] (const juce::XmlElement& e) { if (b == TriadProcessor::preBand ? e.hasTagName ("Pre") : b == TriadProcessor::postBand ? e.hasTagName ("Post") : e.hasTagName ("Band") && e.getIntAttribute ("index") == b) part = &e; }; look (*x); for (auto* y : x->getChildIterator()) look (*y); }
+                int slotId = -1, nth = 0; if (part != nullptr) for (auto* x : part->getChildWithTagNameIterator ("Slot")) if (nth++ == k) slotId = x->getIntAttribute ("id");
+                const auto top = [&] (const S& knob) { const int n = knobOf (f->face(), knob); float v = f->knob (n).getValue(); if (part != nullptr) for (auto* x : part->getChildWithTagNameIterator ("Route")) if (x->getIntAttribute ("kind") == 3 && x->getIntAttribute ("slot") == slotId && x->getIntAttribute ("paramIndex") == n) v = (float) x->getDoubleAttribute ("base"); for (int r = 0; r < p.getRouteCount (b); ++r) { const auto q = p.getRouteInfo (b, r); if (! q.muted && q.destination.kind == TriadProcessor::Destination::effectParameter && q.destination.parameter == n && q.destinationName.startsWith (S (k + 1) + " ")) v = v + q.amount * (1.0f - v); } return v; };
+                if (top ("Drive") < 0.705f && top ("Mix") < 0.705f) ++s.gentle; else ++s.harsh;
+            }
             if (auto* t = dynamic_cast<TriadTime*> (p.getHostedEffect (b, k))) { bool a = false, v = false; for (const auto& q : t->getShape (0, t->getSlot (0))) a = a || q.y < 0.999f; for (const auto& q : t->getShape (1, t->getSlot (1))) v = v || q.y < 0.999f; s.usesTime |= a; s.usesVolume |= v; if (a && ! TriadProcessor::isExtraChain (b)) s.timeInBand = true; if (a) note (t->getLength (0)); if (v) note (t->getLength (1)); }
         }
         for (int l = 0; l < p.getLfoCount (b); ++l) if (p.isLfoOn (b, l)) { ++s.moving; note (p.getLfoInfo (b, l).length); }
@@ -206,7 +223,7 @@ int main (int argc, char** argv)
             const auto dry = readWav (sounds.getChildFile (r["sound"].toString() + ".wav")); const double was = loud (dry); juce::AudioBuffer<float> wet; const std::array<double, 3> given { r["gain"][0], r["gain"][1], r["gain"][2] }; double trim = r["trim"];
             for (int go = 0; go < 4; ++go)
             {
-                for (int b = 0; b < 3; ++b) setTo (*p, TriadProcessor::bandGainID (b), (float) (std::round ((given[(size_t) b] + trim) * 10.0) / 10.0)); pump (20); wet = play (*p, dry);
+                for (int b = 0; b < 3; ++b) setTo (*p, TriadProcessor::bandGainID (b), (float) (std::round ((given[(size_t) b] + trim) * 10.0) / 10.0)); pump (20); wet = play (*p, dry, r.hasProperty ("quick") ? (int) (rate * 60.0 / tempo * 8.0) : 0);
                 const double off = loud (wet) - was, peak = db (wet.getMagnitude (0, wet.getNumSamples())); if (go == 3 || (std::abs (off) < 0.4 && peak < -0.3)) break; trim -= juce::jmax (off, peak + 1.0); trim = juce::jlimit (-24.0, 10.0, trim);
             }
             const double off = loud (wet) - was, peak = db (wet.getMagnitude (0, wet.getNumSamples())); if (! fine (wet)) wrong (name + ": not a sound"); if (peak > 0.0) wrong (name + ": too loud a peak"); if (off < -3.5) wrong (name + ": quiet");
@@ -217,7 +234,7 @@ int main (int argc, char** argv)
     }
     if (what == "check")
     {
-        std::map<S, std::map<int, int>> byLength; std::map<S, int> low, melodic; int good = 0; std::set<S> names;
+        std::map<S, std::map<int, int>> byLength; std::map<S, int> low, melodic; int good = 0, movers = 0, dirty = 0; std::set<S> names;
         for (const auto& r : *list)
         {
             const S name = r["name"], section = r["section"], category = r["category"]; const auto f = out.getChildFile ("Presets").getChildFile (section).getChildFile (category).getChildFile (name + ".triadpreset"); const auto xml = juce::XmlDocument::parse (f); const int before = problems; if (xml == nullptr) { wrong (name + ": missing"); continue; } if (! names.insert (name.toLowerCase()).second) wrong (name + ": twice");
@@ -226,11 +243,12 @@ int main (int argc, char** argv)
             if (section == "Mix" && s.moving > 0) wrong (name + ": an LFO in Mix"); if (section == "Motion" && s.moving == 0) wrong (name + ": nothing moves"); if (section != "Time" && s.usesTime) wrong (name + ": Triad Time's time outside its section");
             const bool time = category.startsWith ("Time"), volume = category.contains ("Volume"), motion = category.contains ("Motion"); if (section == "Time" && (s.usesTime != time || s.usesVolume != volume || (s.moving > 0) != motion)) wrong (name + ": not what " + category + " says");
             for (auto l : s.lengths) if (l != 2.0 && l != 4.0 && l != 8.0) wrong (name + ": something is " + S (l) + " bars long"); if (s.moving > 0 || s.usesTime || s.usesVolume) ++byLength[section][(int) (s.lengths.empty() ? 0 : *std::max_element (s.lengths.begin(), s.lengths.end()))];
+            if (motion || section == "Motion") { ++movers; if (s.gentle > 0) ++dirty; if (s.harsh > 0 && r.hasProperty ("gentle")) wrong (name + ": distortion over 70 % drive or mix"); }
             if ((bool) r["melodic"]) { ++melodic[section]; if (s.lowBand) ++low[section]; }
             auto again = p->createPresetXml(); juce::StringArray a, b; std::function<void (const juce::XmlElement&, juce::StringArray&)> states = [&] (const juce::XmlElement& x, juce::StringArray& o) { for (auto* c : x.getChildIterator()) { if (c->hasTagName ("State")) o.add (c->getAllSubText().trim()); states (*c, o); } }; states (*xml, a); states (*again, b); if (a != b) wrong (name + ": other settings after opening");
             if (problems == before) ++good;
         }
-        std::cout << good << " of " << list->size() << " keep the rules" << std::endl; for (const auto& s : byLength) { std::cout << "  " << s.first << ":"; for (const auto& l : s.second) std::cout << " " << l.second << " of " << l.first << " bars,"; std::cout << std::endl; } for (const auto& m : melodic) std::cout << "  " << m.first << ": " << low[m.first] << " of " << m.second << " melodic ones have something on the low band" << std::endl;
+        std::cout << good << " of " << list->size() << " keep the rules" << std::endl; std::cout << "  " << dirty << " of " << movers << " moving ones have gentle distortion" << std::endl; for (const auto& s : byLength) { std::cout << "  " << s.first << ":"; for (const auto& l : s.second) std::cout << " " << l.second << " of " << l.first << " bars,"; std::cout << std::endl; } for (const auto& m : melodic) std::cout << "  " << m.first << ": " << low[m.first] << " of " << m.second << " melodic ones have something on the low band" << std::endl;
     }
     std::cout << (problems == 0 ? "PASS" : S (problems) + " problems") << std::endl; return problems == 0 ? 0 : 1;
 }

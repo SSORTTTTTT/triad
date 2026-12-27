@@ -189,7 +189,7 @@ inline void presets()
 // Every preset Triad comes with opens, with nothing missing, and keeps the rules (docs/V27-PRESETS.md).
 inline void factory()
 {
-    const auto& all = triad::factoryPresets::list(); std::set<juce::String> names; juce::StringArray sections; check (all.size() >= 46, "They are in the plug-in: " + juce::String ((int) all.size()));
+    const auto& all = triad::factoryPresets::list(); std::set<juce::String> names; juce::StringArray sections; check (all.size() >= 230, "They are in the plug-in: " + juce::String ((int) all.size()));
     for (int i = 0; i < (int) all.size(); ++i)
     {
         const auto& e = all[(size_t) i]; sections.addIfNotAlreadyThere (e.section); check (names.insert (e.name).second, "One name, one preset: " + e.name); check (! e.effects.empty() && triad::factoryPresets::find (e.name) == i, "...found by it"); const auto xml = triad::factoryPresets::load (i); check (xml != nullptr, "It is there: " + e.name);

@@ -1,0 +1,392 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<TriadState version="4" bands="3" preset="Lagoon Carousel">
+  <Parameters>
+    <PARAM id="cross3" value="6000.00048828125"/>
+    <PARAM id="cross4" value="9000.0"/>
+    <PARAM id="cross5" value="11999.9990234375"/>
+    <PARAM id="cross6" value="14000.0"/>
+    <PARAM id="cross7" value="16000.0"/>
+    <PARAM id="cross8" value="17500.0"/>
+    <PARAM id="cross9" value="19000.0"/>
+    <PARAM id="gain0" value="-2.399997711181641"/>
+    <PARAM id="gain1" value="-1.5"/>
+    <PARAM id="gain2" value="-5.100000381469727"/>
+    <PARAM id="gain3" value="0.0"/>
+    <PARAM id="gain4" value="0.0"/>
+    <PARAM id="gain5" value="0.0"/>
+    <PARAM id="gain6" value="0.0"/>
+    <PARAM id="gain7" value="0.0"/>
+    <PARAM id="gain8" value="0.0"/>
+    <PARAM id="gain9" value="0.0"/>
+    <PARAM id="highCut" value="2100.0"/>
+    <PARAM id="lowCut" value="240.0"/>
+    <PARAM id="mix0" value="100.0"/>
+    <PARAM id="mix1" value="100.0"/>
+    <PARAM id="mix2" value="100.0"/>
+    <PARAM id="mix3" value="100.0"/>
+    <PARAM id="mix4" value="100.0"/>
+    <PARAM id="mix5" value="100.0"/>
+    <PARAM id="mix6" value="100.0"/>
+    <PARAM id="mix7" value="100.0"/>
+    <PARAM id="mix8" value="100.0"/>
+    <PARAM id="mix9" value="100.0"/>
+    <PARAM id="mute0" value="0.0"/>
+    <PARAM id="mute1" value="0.0"/>
+    <PARAM id="mute2" value="0.0"/>
+    <PARAM id="mute3" value="0.0"/>
+    <PARAM id="mute4" value="0.0"/>
+    <PARAM id="mute5" value="0.0"/>
+    <PARAM id="mute6" value="0.0"/>
+    <PARAM id="mute7" value="0.0"/>
+    <PARAM id="mute8" value="0.0"/>
+    <PARAM id="mute9" value="0.0"/>
+    <PARAM id="slope0" value="4.0"/>
+    <PARAM id="slope1" value="4.0"/>
+    <PARAM id="slope2" value="4.0"/>
+    <PARAM id="slope3" value="4.0"/>
+    <PARAM id="slope4" value="4.0"/>
+    <PARAM id="slope5" value="4.0"/>
+    <PARAM id="slope6" value="4.0"/>
+    <PARAM id="slope7" value="4.0"/>
+    <PARAM id="slope8" value="4.0"/>
+    <PARAM id="solo0" value="0.0"/>
+    <PARAM id="solo1" value="0.0"/>
+    <PARAM id="solo2" value="0.0"/>
+    <PARAM id="solo3" value="0.0"/>
+    <PARAM id="solo4" value="0.0"/>
+    <PARAM id="solo5" value="0.0"/>
+    <PARAM id="solo6" value="0.0"/>
+    <PARAM id="solo7" value="0.0"/>
+    <PARAM id="solo8" value="0.0"/>
+    <PARAM id="solo9" value="0.0"/>
+  </Parameters>
+  <Band index="0" slots="1" nextSlot="2" nextLfo="3">
+    <Slot index="0" id="1" enabled="1" mix="100.0"/>
+    <Lfo id="1" slot="0" band="1" length="11" touched="0">
+      <Shape>
+        <P x="0.0" y="1.0"/>
+        <P x="1.0" y="1.0"/>
+      </Shape>
+    </Lfo>
+    <Lfo id="2" slot="1" band="0" length="11" touched="0">
+      <Shape>
+        <P x="0.0" y="1.0"/>
+        <P x="1.0" y="1.0"/>
+      </Shape>
+    </Lfo>
+    <Route lfo="1" kind="1" slot="0" amount="1.0" invert="0" muted="1" auto="1"/>
+    <Route lfo="2" kind="0" slot="1" amount="1.0" invert="0" muted="1" auto="1"/>
+  </Band>
+  <Band index="1" slots="2" nextSlot="3" nextLfo="4">
+    <Slot index="0" id="1" enabled="1" mix="100.0">
+      <PLUGIN name="Reverb" format="Triad" category="Fx|Reverb" manufacturer="Thomas Ross"
+              version="0.26.0" file="triad:fx:reverb" uniqueId="1580500e" isInstrument="0"
+              fileTime="0" infoUpdateTime="0" numInputs="2" numOutputs="2"
+              isShell="0" hasARAExtension="0" uid="1580500e"/>
+      <State>750.VMjLgTt....O+fWarAhckI2bo8la8HRLt.iHfTlai8FYo41Y8HRUTYTK3HxO9.BOTIWZgQlQ3AhckI2bo8la8HRLh.Bc4AWY8HhTkYWYxIlHfz1ajUVOhDiH9vyRt8lXfjFY8HxZvHBH1EFa0UVOh.iK3jCNv.CLv.SL4.yMyPCN1HxK9vyRt8lXfjFY8HxZwHBH1EFa0UVOh.iK0TyL1.CLvDyLxTiMvbyLh7hO7rjauIFHoQVOhrlLh.hcgwVck0iHv3BL1fCLvPSMxXSL4bSNw.yLwHxK9vyRt8lXfjFY8HxZyHBH1EFa0UVOh.iKvHxK9vyRt8lXfjFY8HxZzHBH1EFa0UVOh.iK1.CLv.CLvHyL3PSL3TyM4HxK9vyRt8lXfjFY8HxZ0HBH1EFa0UVOh.iKxTiHu3COK41ahARZj0iHqYiHfXWXrUWY8HBLtfCLxXSLvjSNyLCN0LSLzjiHu3COK41ahARZj0iHqciHfXWXrUWY8HBLtbCL3jCL2biLyPiL1fSL3fiHu3COK41ahARZj0iHqgiHfXWXrUWY8HBLtPCM4jSN4jCN3.yM4.yMwHxK9vyRt8lXfjFY8HxZ4HBH1EFa0UVOh.iKyjiLzbiLvTCN0LCM1HiLxHxK9vyRt8lXfjFY8HxZw.iHfXWXrUWY8HBLt.iHu3COEYlYkMFc9viQXABc4AWY8HhTkYWYxIlHf7la8HRLh.RauQVY8HRLh.BbvziHv3BMzjSN4jSN3fCL2jCL2DiHf.WL8HBLtTiHf.mL8HBLtLCM4jSN4jSNz.yL4TyL0TiHf.2L8HBLt.iHf.GM8HBLtXCLv.CLv.iLyfCMwfSM2jiHf.WM8HBLtHSMh.Bb1ziH4.iKvHBHvcSOhjCLv.iKvHBHvgSOh.iKzPSN4jSN4fCNvbSNvbSLh.Bb4ziHv3BMv.CLv.CLvTSN1.CM1PSMh.Bbw.SOh.iKvHxK9vyKEYlYkMFc9vyKTIWZgQlQ34C.</State>
+    </Slot>
+    <Slot index="1" id="2" enabled="1" mix="100.0">
+      <PLUGIN name="Distortion" format="Triad" category="Fx|Distortion" manufacturer="Thomas Ross"
+              version="0.26.0" file="triad:fx:distortion" uniqueId="907e58d9"
+              isInstrument="0" fileTime="0" infoUpdateTime="0" numInputs="2"
+              numOutputs="2" isShell="0" hasARAExtension="0" uid="907e58d9"/>
+      <State>381.VMjLgPW....O+fWarAhckI2bo8la8HRLt.iHfTlai8FYo41Y8HRUTYTK3HxO9.BOTIWZgQlQ3AhckI2bo8la8HRLh.Bc4AWY8HBQoMGcuIGco8lah.RauQVY8HhMh3COK41ahARZj0iHqAiHfXWXrUWY8HBLtTCMv.CLv.iLwPSM2XyMxDiHu3COK41ahARZj0iHqEiHfXWXrUWY8HBLtfSL0.CLxXyM4fiLzfiL4DiHu3COK41ahARZj0iHqIiHfXWXrUWY8HBLtDCNvXSMvjCLzbyMzXiM0fiHu3COK41ahARZj0iHqMiHfXWXrUWY8HBLt.iHu3COEYlYkMFc9viQXABc4AWY8HBQoMGcuIGco8lah.xat0iHwHBHs8FYk0iH1HBHvASOh.iK1.CLv.CLvHyL3PSL3TyM4HBHvESOhDCNv.CLt.iHf.mL8HRLt.iHf.2L8HRLt.iHfz1ajU1b8HRL1HxK9vyKEYlYkMFc9vyKTIWZgQlQ34C.</State>
+    </Slot>
+    <Lfo id="1" slot="0" band="1" length="11" touched="0">
+      <Shape>
+        <P x="0.0" y="1.0"/>
+        <P x="1.0" y="1.0"/>
+      </Shape>
+    </Lfo>
+    <Lfo id="2" slot="1" band="0" length="14" touched="1">
+      <Shape>
+        <P x="0.0" y="0.05999999865889549" c="1.549999952316284"/>
+        <P x="0.1700000017881393" y="0.9399999976158142" c="-1.450000047683716"/>
+        <P x="0.5" y="0.05999999865889549" c="1.720000028610229"/>
+        <P x="0.6549999713897705" y="0.9300000071525574" c="-2.130000114440918"/>
+        <P x="1.0" y="0.05999999865889549"/>
+      </Shape>
+    </Lfo>
+    <Lfo id="3" slot="2" band="0" length="14" touched="1">
+      <Shape>
+        <P x="0.0" y="0.1400000005960464" c="1.549999952316284"/>
+        <P x="0.1333333402872086" y="0.8600000143051147" c="-2.190000057220459"/>
+        <P x="0.3333333432674408" y="0.1400000005960464" c="1.279999971389771"/>
+        <P x="0.4433333277702332" y="0.9300000071525574" c="-1.740000009536743"/>
+        <P x="0.6666666865348816" y="0.1400000005960464" c="1.090000033378601"/>
+        <P x="0.8100000023841858" y="0.8299999833106995" c="-1.460000038146973"/>
+        <P x="1.0" y="0.1400000005960464"/>
+      </Shape>
+    </Lfo>
+    <Route lfo="1" kind="1" slot="0" amount="1.0" invert="0" muted="1" auto="1"/>
+    <Route lfo="2" kind="3" slot="1" param="k2" paramIndex="2" base="0.07430997490882874"
+           amount="0.5289999842643738" invert="0" muted="0" auto="0"/>
+    <Route lfo="3" kind="3" slot="2" param="k2" paramIndex="2" base="0.2318501174449921"
+           amount="0.5730000138282776" invert="0" muted="0" auto="0"/>
+  </Band>
+  <Band index="2" slots="1" nextSlot="2" nextLfo="3">
+    <Slot index="0" id="1" enabled="1" mix="100.0">
+      <PLUGIN name="Hyper / Dimension" format="Triad" category="Fx|Modulation"
+              manufacturer="Thomas Ross" version="0.26.0" file="triad:fx:hyperdimension"
+              uniqueId="b1e012b6" isInstrument="0" fileTime="0" infoUpdateTime="0"
+              numInputs="2" numOutputs="2" isShell="0" hasARAExtension="0"
+              uid="b1e012b6"/>
+      <State>359.VMjLg3U....O+fWarAhckI2bo8la8HRLt.iHfTlai8FYo41Y8HRUTYTK3HxO9.BOTIWZgQlQ3AhckI2bo8la8HRLh.Bc4AWY8HBR4AWYxAxKfPTZsUlayk1atIBHs8FYk0iHvHhO7rjauIFHoQVOhrFLh.hcgwVck0iHv3RLyTCN3fCNxjCNxbyLvfyMh7hO7rjauIFHoQVOhrVLh.hcgwVck0iHv3RM3HCLv.CLwbSL1XSLybyMh7hO7rjauIFHoQVOhrlLh.hcgwVck0iHv3RL2fSNzXSM0PiM1.yM4bSLh7hO7TjYlU1Xz4COFgEHzkGbk0iHHkGbkIGHu.BQo0VYtMWZu4lHf7la8HRLh.RauQVY8HBLh.BbvziHv3hL0HBHvESOh.iKz.CLv.CLv.SM4XCLzXCM0HBHvISOh.iKy.CLv.CLvDSL4HCL4HSNh7hO77RQlYVYiQmO77BUxkVXjYDd9..</State>
+    </Slot>
+    <Lfo id="1" slot="0" band="1" length="14" touched="1">
+      <Shape>
+        <P x="0.0" y="1.0" c="-2.309999942779541"/>
+        <P x="0.0078125" y="0.02999999932944775"/>
+        <P x="0.015625" y="0.02999999932944775"/>
+        <P x="0.015625" y="0.75" c="-2.309999942779541"/>
+        <P x="0.0234375" y="0.02999999932944775"/>
+        <P x="0.0234375" y="0.75" c="-2.309999942779541"/>
+        <P x="0.03125" y="0.02999999932944775"/>
+        <P x="0.0390625" y="0.02999999932944775"/>
+        <P x="0.0390625" y="0.75" c="-2.309999942779541"/>
+        <P x="0.046875" y="0.02999999932944775"/>
+        <P x="0.046875" y="0.75" c="-2.309999942779541"/>
+        <P x="0.0625" y="0.02999999932944775"/>
+        <P x="0.0625" y="1.0" c="-2.309999942779541"/>
+        <P x="0.0703125" y="0.02999999932944775"/>
+        <P x="0.0703125" y="0.75" c="-2.309999942779541"/>
+        <P x="0.078125" y="0.02999999932944775"/>
+        <P x="0.0859375" y="0.02999999932944775"/>
+        <P x="0.0859375" y="0.75" c="-2.309999942779541"/>
+        <P x="0.09375" y="0.02999999932944775"/>
+        <P x="0.09375" y="1.0" c="-2.309999942779541"/>
+        <P x="0.1015625" y="0.02999999932944775"/>
+        <P x="0.1015625" y="0.75" c="-2.309999942779541"/>
+        <P x="0.109375" y="0.02999999932944775"/>
+        <P x="0.1171875" y="0.02999999932944775"/>
+        <P x="0.1171875" y="0.75" c="-2.309999942779541"/>
+        <P x="0.125" y="0.02999999932944775"/>
+        <P x="0.125" y="1.0" c="-2.309999942779541"/>
+        <P x="0.1328125" y="0.02999999932944775"/>
+        <P x="0.140625" y="0.02999999932944775"/>
+        <P x="0.140625" y="0.75" c="-2.309999942779541"/>
+        <P x="0.1484375" y="0.02999999932944775"/>
+        <P x="0.1484375" y="0.75" c="-2.309999942779541"/>
+        <P x="0.15625" y="0.02999999932944775"/>
+        <P x="0.1640625" y="0.02999999932944775"/>
+        <P x="0.1640625" y="0.75" c="-2.309999942779541"/>
+        <P x="0.171875" y="0.02999999932944775"/>
+        <P x="0.171875" y="0.75" c="-2.309999942779541"/>
+        <P x="0.1875" y="0.02999999932944775"/>
+        <P x="0.1875" y="1.0" c="-2.309999942779541"/>
+        <P x="0.1953125" y="0.02999999932944775"/>
+        <P x="0.1953125" y="0.75" c="-2.309999942779541"/>
+        <P x="0.2109375" y="0.02999999932944775"/>
+        <P x="0.2109375" y="0.75" c="-2.309999942779541"/>
+        <P x="0.21875" y="0.02999999932944775"/>
+        <P x="0.21875" y="1.0" c="-2.309999942779541"/>
+        <P x="0.2265625" y="0.02999999932944775"/>
+        <P x="0.2265625" y="0.75" c="-2.309999942779541"/>
+        <P x="0.2421875" y="0.02999999932944775"/>
+        <P x="0.2421875" y="0.75" c="-2.309999942779541"/>
+        <P x="0.25" y="0.02999999932944775"/>
+        <P x="0.25" y="1.0" c="-2.309999942779541"/>
+        <P x="0.2578125" y="0.02999999932944775"/>
+        <P x="0.265625" y="0.02999999932944775"/>
+        <P x="0.265625" y="0.75" c="-2.309999942779541"/>
+        <P x="0.2734375" y="0.02999999932944775"/>
+        <P x="0.2734375" y="0.75" c="-2.309999942779541"/>
+        <P x="0.28125" y="0.02999999932944775"/>
+        <P x="0.2890625" y="0.02999999932944775"/>
+        <P x="0.2890625" y="0.75" c="-2.309999942779541"/>
+        <P x="0.296875" y="0.02999999932944775"/>
+        <P x="0.296875" y="0.75" c="-2.309999942779541"/>
+        <P x="0.3125" y="0.02999999932944775"/>
+        <P x="0.3125" y="1.0" c="-2.309999942779541"/>
+        <P x="0.3203125" y="0.02999999932944775"/>
+        <P x="0.3203125" y="0.75" c="-2.309999942779541"/>
+        <P x="0.328125" y="0.02999999932944775"/>
+        <P x="0.3359375" y="0.02999999932944775"/>
+        <P x="0.3359375" y="0.75" c="-2.309999942779541"/>
+        <P x="0.34375" y="0.02999999932944775"/>
+        <P x="0.34375" y="1.0" c="-2.309999942779541"/>
+        <P x="0.3515625" y="0.02999999932944775"/>
+        <P x="0.3515625" y="0.75" c="-2.309999942779541"/>
+        <P x="0.359375" y="0.02999999932944775"/>
+        <P x="0.3671875" y="0.02999999932944775"/>
+        <P x="0.3671875" y="0.75" c="-2.309999942779541"/>
+        <P x="0.375" y="0.02999999932944775"/>
+        <P x="0.375" y="1.0" c="-2.309999942779541"/>
+        <P x="0.390625" y="0.02999999932944775"/>
+        <P x="0.390625" y="0.75" c="-2.309999942779541"/>
+        <P x="0.3984375" y="0.02999999932944775"/>
+        <P x="0.3984375" y="0.75" c="-2.309999942779541"/>
+        <P x="0.40625" y="0.02999999932944775"/>
+        <P x="0.4140625" y="0.02999999932944775"/>
+        <P x="0.4140625" y="0.75" c="-2.309999942779541"/>
+        <P x="0.421875" y="0.02999999932944775"/>
+        <P x="0.421875" y="0.75" c="-2.309999942779541"/>
+        <P x="0.4296875" y="0.02999999932944775"/>
+        <P x="0.4375" y="0.02999999932944775"/>
+        <P x="0.4375" y="1.0" c="-2.309999942779541"/>
+        <P x="0.4453125" y="0.02999999932944775"/>
+        <P x="0.4453125" y="0.75" c="-2.309999942779541"/>
+        <P x="0.453125" y="0.02999999932944775"/>
+        <P x="0.4609375" y="0.02999999932944775"/>
+        <P x="0.4609375" y="0.75" c="-2.309999942779541"/>
+        <P x="0.46875" y="0.02999999932944775"/>
+        <P x="0.46875" y="1.0" c="-2.309999942779541"/>
+        <P x="0.484375" y="0.02999999932944775"/>
+        <P x="0.484375" y="0.75" c="-2.309999942779541"/>
+        <P x="0.4921875" y="0.02999999932944775"/>
+        <P x="0.4921875" y="0.75" c="-2.309999942779541"/>
+        <P x="0.5" y="0.02999999932944775"/>
+        <P x="0.5" y="1.0" c="-2.309999942779541"/>
+        <P x="0.5078125" y="0.02999999932944775"/>
+        <P x="0.515625" y="0.02999999932944775"/>
+        <P x="0.515625" y="0.75" c="-2.309999942779541"/>
+        <P x="0.5234375" y="0.02999999932944775"/>
+        <P x="0.5234375" y="0.75" c="-2.309999942779541"/>
+        <P x="0.53125" y="0.02999999932944775"/>
+        <P x="0.5390625" y="0.02999999932944775"/>
+        <P x="0.5390625" y="0.75" c="-2.309999942779541"/>
+        <P x="0.546875" y="0.02999999932944775"/>
+        <P x="0.546875" y="0.75" c="-2.309999942779541"/>
+        <P x="0.5625" y="0.02999999932944775"/>
+        <P x="0.5625" y="1.0" c="-2.309999942779541"/>
+        <P x="0.5703125" y="0.02999999932944775"/>
+        <P x="0.5703125" y="0.75" c="-2.309999942779541"/>
+        <P x="0.578125" y="0.02999999932944775"/>
+        <P x="0.5859375" y="0.02999999932944775"/>
+        <P x="0.5859375" y="0.75" c="-2.309999942779541"/>
+        <P x="0.59375" y="0.02999999932944775"/>
+        <P x="0.59375" y="1.0" c="-2.309999942779541"/>
+        <P x="0.6015625" y="0.02999999932944775"/>
+        <P x="0.6015625" y="0.75" c="-2.309999942779541"/>
+        <P x="0.609375" y="0.02999999932944775"/>
+        <P x="0.6171875" y="0.02999999932944775"/>
+        <P x="0.6171875" y="0.75" c="-2.309999942779541"/>
+        <P x="0.625" y="0.02999999932944775"/>
+        <P x="0.625" y="1.0" c="-2.309999942779541"/>
+        <P x="0.6328125" y="0.02999999932944775"/>
+        <P x="0.640625" y="0.02999999932944775"/>
+        <P x="0.640625" y="0.75" c="-2.309999942779541"/>
+        <P x="0.6484375" y="0.02999999932944775"/>
+        <P x="0.6484375" y="0.75" c="-2.309999942779541"/>
+        <P x="0.65625" y="0.02999999932944775"/>
+        <P x="0.6640625" y="0.02999999932944775"/>
+        <P x="0.6640625" y="0.75" c="-2.309999942779541"/>
+        <P x="0.671875" y="0.02999999932944775"/>
+        <P x="0.671875" y="0.75" c="-2.309999942779541"/>
+        <P x="0.6875" y="0.02999999932944775"/>
+        <P x="0.6875" y="1.0" c="-2.309999942779541"/>
+        <P x="0.6953125" y="0.02999999932944775"/>
+        <P x="0.6953125" y="0.75" c="-2.309999942779541"/>
+        <P x="0.7109375" y="0.02999999932944775"/>
+        <P x="0.7109375" y="0.75" c="-2.309999942779541"/>
+        <P x="0.71875" y="0.02999999932944775"/>
+        <P x="0.71875" y="1.0" c="-2.309999942779541"/>
+        <P x="0.7265625" y="0.02999999932944775"/>
+        <P x="0.7265625" y="0.75" c="-2.309999942779541"/>
+        <P x="0.7421875" y="0.02999999932944775"/>
+        <P x="0.7421875" y="0.75" c="-2.309999942779541"/>
+        <P x="0.75" y="0.02999999932944775"/>
+        <P x="0.75" y="1.0" c="-2.309999942779541"/>
+        <P x="0.765625" y="0.02999999932944775"/>
+        <P x="0.7734375" y="0.02999999932944775"/>
+        <P x="0.7734375" y="0.75" c="-2.309999942779541"/>
+        <P x="0.78125" y="0.02999999932944775"/>
+        <P x="0.796875" y="0.02999999932944775"/>
+        <P x="0.796875" y="0.75" c="-2.309999942779541"/>
+        <P x="0.8125" y="0.02999999932944775"/>
+        <P x="0.8125" y="1.0" c="-2.309999942779541"/>
+        <P x="0.8203125" y="0.02999999932944775"/>
+        <P x="0.8359375" y="0.02999999932944775"/>
+        <P x="0.8359375" y="0.75" c="-2.309999942779541"/>
+        <P x="0.84375" y="0.02999999932944775"/>
+        <P x="0.859375" y="0.02999999932944775"/>
+        <P x="0.859375" y="0.75" c="-2.309999942779541"/>
+        <P x="0.8671875" y="0.02999999932944775"/>
+        <P x="0.875" y="0.02999999932944775"/>
+        <P x="0.875" y="1.0" c="-2.309999942779541"/>
+        <P x="0.8828125" y="0.02999999932944775"/>
+        <P x="0.890625" y="0.02999999932944775"/>
+        <P x="0.890625" y="0.75" c="-2.309999942779541"/>
+        <P x="0.8984375" y="0.02999999932944775"/>
+        <P x="0.8984375" y="0.75" c="-2.309999942779541"/>
+        <P x="0.90625" y="0.02999999932944775"/>
+        <P x="0.90625" y="1.0" c="-2.309999942779541"/>
+        <P x="0.9140625" y="0.02999999932944775"/>
+        <P x="0.9140625" y="0.75" c="-2.309999942779541"/>
+        <P x="0.921875" y="0.02999999932944775"/>
+        <P x="0.9296875" y="0.02999999932944775"/>
+        <P x="0.9296875" y="0.75" c="-2.309999942779541"/>
+        <P x="0.9375" y="0.02999999932944775"/>
+        <P x="0.9375" y="1.0" c="-2.309999942779541"/>
+        <P x="0.9453125" y="0.02999999932944775"/>
+        <P x="0.9453125" y="0.75" c="-2.309999942779541"/>
+        <P x="0.953125" y="0.02999999932944775"/>
+        <P x="0.953125" y="0.75" c="-2.309999942779541"/>
+        <P x="0.9609375" y="0.02999999932944775"/>
+        <P x="0.9609375" y="0.75" c="-2.309999942779541"/>
+        <P x="0.96875" y="0.02999999932944775"/>
+        <P x="0.9765625" y="0.02999999932944775"/>
+        <P x="0.9765625" y="0.75" c="-2.309999942779541"/>
+        <P x="0.984375" y="0.02999999932944775"/>
+        <P x="0.984375" y="0.75" c="-2.309999942779541"/>
+        <P x="0.9921875" y="0.02999999932944775"/>
+        <P x="0.9921875" y="0.75" c="-2.309999942779541"/>
+        <P x="1.0" y="0.02999999932944775"/>
+      </Shape>
+    </Lfo>
+    <Lfo id="2" slot="1" band="0" length="14" touched="1">
+      <Shape>
+        <P x="0.0" y="0.119999997317791" c="2.269999980926514"/>
+        <P x="0.3300000131130219" y="0.949999988079071" c="-1.480000019073486"/>
+        <P x="1.0" y="0.119999997317791"/>
+      </Shape>
+    </Lfo>
+    <Route lfo="1" kind="2" slot="0" amount="0.8999999761581421" invert="0"
+           muted="0" auto="0"/>
+    <Route lfo="2" kind="3" slot="1" param="k0" paramIndex="0" base="0.1609498709440231"
+           amount="0.6209999918937683" invert="0" muted="0" auto="0"/>
+    <Route lfo="2" kind="3" slot="1" param="k2" paramIndex="2" base="0.2214532941579819"
+           amount="0.421999990940094" invert="0" muted="0" auto="0"/>
+  </Band>
+  <Pre slots="1" nextSlot="2" nextLfo="2">
+    <Slot index="0" id="1" enabled="1" mix="100.0"/>
+    <Lfo id="1" slot="1" band="0" length="11" touched="0">
+      <Shape>
+        <P x="0.0" y="1.0"/>
+        <P x="1.0" y="1.0"/>
+      </Shape>
+    </Lfo>
+    <Route lfo="1" kind="0" slot="1" amount="1.0" invert="0" muted="1" auto="1"/>
+  </Pre>
+  <Post slots="2" nextSlot="3" nextLfo="3">
+    <Slot index="0" id="1" enabled="1" mix="100.0">
+      <PLUGIN name="EQ" format="Triad" category="Fx|EQ" manufacturer="Thomas Ross"
+              version="0.26.0" file="triad:fx:eq" uniqueId="7f75f0e8" isInstrument="0"
+              fileTime="0" infoUpdateTime="0" numInputs="2" numOutputs="2"
+              isShell="0" hasARAExtension="0" uid="7f75f0e8"/>
+      <State>1624.VMjLg7jA...O+fWarAhckI2bo8la8HRLt.iHfTlai8FYo41Y8HRUTYTK3HxO9.BOTIWZgQlQ3AhckI2bo8la8HRLh.Bc4AWY8HRQQIBHs8FYk0iHvHhO7rjauIFHoQVOhrFLh.hcgwVck0iHv3xL3DCLvPSNxjSMzHSMzDSMh7hO7rjauIFHoQVOhrVLh.hcgwVck0iHv3RMh7hO7rjauIFHoQVOhrlLh.hcgwVck0iHv3xL2bCM0HSM0HyLwfSM2LiHu3COK41ahARZj0iHqMiHfXWXrUWY8HBLtbSN4LSLyLiM1PSLyDSL1TiHu3COK41ahARZj0iHqQiHfXWXrUWY8HBLtTyMxjSL1XCN1TyLzfCNwXiHu3COK41ahARZj0iHqUiHfXWXrUWY8HBLtLyM2PSMxTSMxLSL3TyMyHxK9vyRt8lXfjFY8HxZ1HBH1EFa0UVOh.iKzPCL2LSN2fCL1XCMzPCMh7hO7rjauIFHoQVOhr1Mh.hcgwVck0iHv3RMh7hO7rjauIFHoQVOhrFNh.hcgwVck0iHv3RMvfSL4jyLyPSLzPSM4HyLh7hO7rjauIFHoQVOhrVNh.hcgwVck0iHv3BNxTyMvbCL2bSN3.CLzDSMh7hO7rjauIFHoQVOhrVLvHBH1EFa0UVOh.iK0HxK9vyRt8lXfjFY8HxZwDiHfXWXrUWY8HBLtLyM2PSMxTSMxLSL3TyMyHxK9vyRt8lXfjFY8HxZwHiHfXWXrUWY8HBLtTiM1LiLyLyL4jyL4DSL2PiHu3COK41ahARZj0iHqEyLh.hcgwVck0iHv3RMh7hO7rjauIFHoQVOhrVLzHBH1EFa0UVOh.iKybyMzTiL0TiLyDCN0byLh7hO7rjauIFHoQVOhrVL0HBH1EFa0UVOh.iK1jCN4bCLvDSN3DyMyTiLyHxK9vyRt8lXfjFY8HxZwXiHfXWXrUWY8HBLtTiHu3COK41ahARZj0iHqEyMh.hcgwVck0iHv3xL2bCM0HSM0HyLwfSM2LiHu3COK41ahARZj0iHqECNh.hcgwVck0iHv3xMzbiM2jyL0HyM1.yLwPSNh7hO7rjauIFHoQVOhrVL4HBH1EFa0UVOh.iK0HxK9vyRt8lXfjFY8HxZx.iHfXWXrUWY8HBLtbSLvLiMx.SL2DSMzXSNyXiHu3COK41ahARZj0iHqISLh.hcgwVck0iHv3RN3PyMzbSMxjCLxjCNzXiLh7hO7rjauIFHoQVOhrlLxHBH1EFa0UVOh.iK0HxK9vyRt8lXfjFY8HxZxLiHfXWXrUWY8HBLtLyM2PSMxTSMxLSL3TyMyHxK9vSQlYVYiQmO7XDVfPWdvUVOhTTTh.xat0iHwHBHs8FYk0iHvHBHyUFakMFckQVOhHiH9viPA4DQf7la8HRLh.Bc4AWY8HBLh.hYxUVb8HhL2fiKvHBHmEVZt0iHv3BLh.Rb8HBLtbCL4jSN4jyM3TCMxLiL2jiHu3COBEjSDAxat0iHwHBHzkGbk0iHzHBHlIWYw0iH0.CLv3BLh.xYgkla8HxLtTiHfDWOh.iK2.SN4jSN4bCN0PiLyHyM4HxK9viPA4DQf7la8HBLh.Bc4AWY8HhLh.hYxUVb8HBMx.iKvHBHmEVZt0iHv3BLh.Rb8HRLtLSN4jSN4jyM1DSM3DCMxHxK9viPA4DQf7la8HBLh.Bc4AWY8HBMh.hYxUVb8HhMv.CLt.iHfbVXo4VOh.iKvHBHw0iHv3xMvjSN4jSN2fSMzHyLxbSNh7hO7HTPNQDHu4VOh.iHfPWdvUVOhHiHfXlbkEWOhDCLv.iKvHBHmEVZt0iHv3BLh.Rb8HBLtbCL4jSN4jyM3TCMxLiL2jiHu3COBEjSDAxat0iHvHBHzkGbk0iHxHBHlIWYw0iHxTCLv3BLh.xYgkla8HBLt.iHfDWOh.iK2.SN4jSN4bCN0PiLyHyM4HxK9viPA4DQf7la8HBLh.Bc4AWY8HxLh.hYxUVb8HxL0.CLt.iHfbVXo4VOh.iKvHBHw0iHz3BLh7hO7HTPNQDHu4VOh.iHfPWdvUVOhTiHfXlbkEWOhDCNv.CLt.iHfbVXo4VOh.iKvHBHw0iHv3xMvjSN4jSN2fSMzHyLxbSNh7hO77hQX4COuTjYlU1Xz4COuPkboEFYFgmO..</State>
+    </Slot>
+    <Slot index="1" id="2" enabled="1" mix="100.0">
+      <PLUGIN name="Delay" format="Triad" category="Fx|Delay" manufacturer="Thomas Ross"
+              version="0.26.0" file="triad:fx:delay" uniqueId="bddb9bc7" isInstrument="0"
+              fileTime="0" infoUpdateTime="0" numInputs="2" numOutputs="2"
+              isShell="0" hasARAExtension="0" uid="bddb9bc7"/>
+      <State>373.VMjLgvV....O+fWarAhckI2bo8la8HRLt.iHfTlai8FYo41Y8HRUTYTK3HxO9.BOTIWZgQlQ3AhckI2bo8la8HRLh.Bc4AWY8HBQkwVX4IBHs8FYk0iHvHhO7rjauIFHoQVOhrFLh.hcgwVck0iHv3hMxbiMyXiL0LCNyLyM2.CNh.hauQWY8HRLvHBHlI2as0iHv3hMxbiMyXiL0LCNyLyM2.CNh7hO7rjauIFHoQVOhrVLh.hcgwVck0iHv3RL4bCN4jSN4biLyPyLzPSMh7hO7rjauIFHoQVOhrlLh.hcgwVck0iHv3RL3jSN4jSN4biMwTCNwPiLh7hO7TjYlU1Xz4COFgEHzkGbk0iHDUFagkmHf7la8HRLh.RauQVY8HBLh.BbvziHwfCLt.iHf.WL8HBLtDCN3.CL0.CLvLSMxfSM4TiHf.mL8HBLtDCN4jSN4jSN2XSL0fSLzHiHu3COuTjYlU1Xz4COuPkboEFYFgmO..</State>
+    </Slot>
+    <Lfo id="1" slot="1" band="0" length="11" touched="0">
+      <Shape>
+        <P x="0.0" y="1.0"/>
+        <P x="1.0" y="1.0"/>
+      </Shape>
+    </Lfo>
+    <Lfo id="2" slot="2" band="0" length="11" touched="0">
+      <Shape>
+        <P x="0.0" y="1.0"/>
+        <P x="1.0" y="1.0"/>
+      </Shape>
+    </Lfo>
+    <Route lfo="1" kind="0" slot="1" amount="1.0" invert="0" muted="1" auto="1"/>
+    <Route lfo="2" kind="0" slot="2" amount="1.0" invert="0" muted="1" auto="1"/>
+  </Post>
+</TriadState>

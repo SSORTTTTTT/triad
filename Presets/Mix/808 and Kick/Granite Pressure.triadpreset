@@ -1,0 +1,216 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<TriadState version="4" bands="3" preset="Granite Pressure">
+  <Parameters>
+    <PARAM id="cross3" value="6000.00048828125"/>
+    <PARAM id="cross4" value="9000.0"/>
+    <PARAM id="cross5" value="11999.9990234375"/>
+    <PARAM id="cross6" value="14000.0"/>
+    <PARAM id="cross7" value="16000.0"/>
+    <PARAM id="cross8" value="17500.0"/>
+    <PARAM id="cross9" value="19000.0"/>
+    <PARAM id="gain0" value="1.200000762939453"/>
+    <PARAM id="gain1" value="-0.2000007629394531"/>
+    <PARAM id="gain2" value="7.900001525878906"/>
+    <PARAM id="gain3" value="0.0"/>
+    <PARAM id="gain4" value="0.0"/>
+    <PARAM id="gain5" value="0.0"/>
+    <PARAM id="gain6" value="0.0"/>
+    <PARAM id="gain7" value="0.0"/>
+    <PARAM id="gain8" value="0.0"/>
+    <PARAM id="gain9" value="0.0"/>
+    <PARAM id="highCut" value="1155.0"/>
+    <PARAM id="lowCut" value="101.0"/>
+    <PARAM id="mix0" value="100.0"/>
+    <PARAM id="mix1" value="100.0"/>
+    <PARAM id="mix2" value="100.0"/>
+    <PARAM id="mix3" value="100.0"/>
+    <PARAM id="mix4" value="100.0"/>
+    <PARAM id="mix5" value="100.0"/>
+    <PARAM id="mix6" value="100.0"/>
+    <PARAM id="mix7" value="100.0"/>
+    <PARAM id="mix8" value="100.0"/>
+    <PARAM id="mix9" value="100.0"/>
+    <PARAM id="mute0" value="0.0"/>
+    <PARAM id="mute1" value="0.0"/>
+    <PARAM id="mute2" value="0.0"/>
+    <PARAM id="mute3" value="0.0"/>
+    <PARAM id="mute4" value="0.0"/>
+    <PARAM id="mute5" value="0.0"/>
+    <PARAM id="mute6" value="0.0"/>
+    <PARAM id="mute7" value="0.0"/>
+    <PARAM id="mute8" value="0.0"/>
+    <PARAM id="mute9" value="0.0"/>
+    <PARAM id="slope0" value="4.0"/>
+    <PARAM id="slope1" value="4.0"/>
+    <PARAM id="slope2" value="4.0"/>
+    <PARAM id="slope3" value="4.0"/>
+    <PARAM id="slope4" value="4.0"/>
+    <PARAM id="slope5" value="4.0"/>
+    <PARAM id="slope6" value="4.0"/>
+    <PARAM id="slope7" value="4.0"/>
+    <PARAM id="slope8" value="4.0"/>
+    <PARAM id="solo0" value="0.0"/>
+    <PARAM id="solo1" value="0.0"/>
+    <PARAM id="solo2" value="0.0"/>
+    <PARAM id="solo3" value="0.0"/>
+    <PARAM id="solo4" value="0.0"/>
+    <PARAM id="solo5" value="0.0"/>
+    <PARAM id="solo6" value="0.0"/>
+    <PARAM id="solo7" value="0.0"/>
+    <PARAM id="solo8" value="0.0"/>
+    <PARAM id="solo9" value="0.0"/>
+  </Parameters>
+  <Band index="0" slots="2" nextSlot="3" nextLfo="4">
+    <Slot index="0" id="1" enabled="1" mix="100.0">
+      <PLUGIN name="Utility" format="Triad" category="Fx|Spatial" manufacturer="Thomas Ross"
+              version="0.26.0" file="triad:fx:utility" uniqueId="5220f2b0"
+              isInstrument="0" fileTime="0" infoUpdateTime="0" numInputs="2"
+              numOutputs="2" isShell="0" hasARAExtension="0" uid="5220f2b0"/>
+      <State>486.VMjLgzc....O+fWarAhckI2bo8la8HRLt.iHfTlai8FYo41Y8HRUTYTK3HxO9.BOTIWZgQlQ3AhckI2bo8la8HRLh.Bc4AWY8HRUzkFaoQWdh.RauQVY8HBLh3COK41ahARZj0iHqAiHfXWXrUWY8HBLtTiHu3COK41ahARZj0iHqEiHfXWXrUWY8HBLt.iHu3COK41ahARZj0iHqIiHfXWXrUWY8HBLtTiHu3COK41ahARZj0iHqMiHfXWXrUWY8HRLt.iHu3COK41ahARZj0iHqQiHfXWXrUWY8HBLt.iHu3COK41ahARZj0iHqUiHfXWXrUWY8HBLt.iHu3COK41ahARZj0iHqYiHfXWXrUWY8HRLt.iHu3COK41ahARZj0iHqciHfXWXrUWY8HBLt.iHu3COK41ahARZj0iHqgiHfXWXrUWY8HBLt.iHu3COEYlYkMFc9viQXABc4AWY8HRUzkFaoQWdh.xat0iHwHBHs8FYk0iHvHBHvASOh.iKvHBHvESOhDiKvHBHvISOh.iKvHBHvMSOhHCLv.CLt.iHf.GM8HhLv3BLh.Bb0ziHx.iKvHBHvYSOhDiKvHBHvcSOh.iKvHBHvgSOh.iKvHxK9vyKEYlYkMFc9vyKTIWZgQlQ34C.</State>
+    </Slot>
+    <Slot index="1" id="2" enabled="1" mix="100.0">
+      <PLUGIN name="Compressor" format="Triad" category="Fx|Dynamics" manufacturer="Thomas Ross"
+              version="0.26.0" file="triad:fx:compressor" uniqueId="d7569101"
+              isInstrument="0" fileTime="0" infoUpdateTime="0" numInputs="2"
+              numOutputs="2" isShell="0" hasARAExtension="0" uid="d7569101"/>
+      <State>305.VMjLgfR....O+fWarAhckI2bo8la8HRLt.iHfTlai8FYo41Y8HRUTYTK3HxO9.BOTIWZgQlQ3AhckI2bo8la8HRLh.Bc4AWY8HxPu0FbxU1by8lbh.RauQVY8HBLh3COK41ahARZj0iHqAiHfXWXrUWY8HBLtXiM1XiM1XCN1TyLzfCNwXiHu3COK41ahARZj0iHqEiHfXWXrUWY8HBLtDCL0HiMyDSM3XyM4.CL3TiHu3COK41ahARZj0iHqIiHfXWXrUWY8HBLt.iMxTiHu3COEYlYkMFc9viQXABc4AWY8HxPu0FbxU1by8lbh.xat0iHwHBHs8FYk0iHvHBHvASOhzRL33BLh.BbwziHz3BLh.BbxziHy3BLh7hO77RQlYVYiQmO77BUxkVXjYDd9..</State>
+    </Slot>
+    <Lfo id="1" slot="0" band="1" length="11" touched="0">
+      <Shape>
+        <P x="0.0" y="1.0"/>
+        <P x="1.0" y="1.0"/>
+      </Shape>
+    </Lfo>
+    <Lfo id="2" slot="1" band="0" length="11" touched="0">
+      <Shape>
+        <P x="0.0" y="1.0"/>
+        <P x="1.0" y="1.0"/>
+      </Shape>
+    </Lfo>
+    <Lfo id="3" slot="2" band="0" length="11" touched="0">
+      <Shape>
+        <P x="0.0" y="1.0"/>
+        <P x="1.0" y="1.0"/>
+      </Shape>
+    </Lfo>
+    <Route lfo="1" kind="1" slot="0" amount="1.0" invert="0" muted="1" auto="1"/>
+    <Route lfo="2" kind="0" slot="1" amount="1.0" invert="0" muted="1" auto="1"/>
+    <Route lfo="3" kind="0" slot="2" amount="1.0" invert="0" muted="1" auto="1"/>
+  </Band>
+  <Band index="1" slots="2" nextSlot="3" nextLfo="4">
+    <Slot index="0" id="1" enabled="1" mix="100.0">
+      <PLUGIN name="Convolve" format="Triad" category="Fx|Reverb" manufacturer="Thomas Ross"
+              version="0.26.0" file="triad:fx:convolve" uniqueId="a4c0d5bc"
+              isInstrument="0" fileTime="0" infoUpdateTime="0" numInputs="2"
+              numOutputs="2" isShell="0" hasARAExtension="0" uid="a4c0d5bc"/>
+      <State>537.VMjLg.g....O+fWarAhckI2bo8la8HRLt.iHfTlai8FYo41Y8HRUTYTK3HxO9.BOTIWZgQlQ3AhckI2bo8la8HRLh.Bc4AWY8HxPu4lcuwlckIBHs8FYk0iHzHhO7rjauIFHoQVOhrFLh.hcgwVck0iHv3BM2PSN4jSN4PCLyjSMyTSMh7hO7rjauIFHoQVOhrVLh.hcgwVck0iHv3RMwLSN4jSN4fSM1jCM3fSMh7hO7rjauIFHoQVOhrlLh.hcgwVck0iHv3RMyDCLv.CLwfSLwjCNwHiHu3COK41ahARZj0iHqMiHfXWXrUWY8HBLt.iHu3COK41ahARZj0iHqQiHfXWXrUWY8HBLtTiHu3COK41ahARZj0iHqUiHfXWXrUWY8HBLt.iHu3COK41ahARZj0iHqYiHfXWXrUWY8HBLt.iHu3COK41ahARZj0iHqciHfXWXrUWY8HBLtDiM1XiM1XyMwXyLybiLvPiHu3COEYlYkMFc9viQXABc4AWY8HxPu4lcuwlckIBHu4VOhDiHfz1ajUVOhPiHf.GL8HBLtTiHf.WL8HBLtTiHf.mL8HBLtHSMh.BbyziHv3BLh.BbzziHv3RMh.Bb0ziHv3BLh.Bb1ziHv3BLh.Bb2ziHv3BLh.RagQVY8HRLyHBHig1ayUla8HBLf.CHv.BLfXCHvHxK9vyKEYlYkMFc9vyKTIWZgQlQ34C.</State>
+    </Slot>
+    <Slot index="1" id="2" enabled="1" mix="100.0">
+      <PLUGIN name="Distortion" format="Triad" category="Fx|Distortion" manufacturer="Thomas Ross"
+              version="0.26.0" file="triad:fx:distortion" uniqueId="907e58d9"
+              isInstrument="0" fileTime="0" infoUpdateTime="0" numInputs="2"
+              numOutputs="2" isShell="0" hasARAExtension="0" uid="907e58d9"/>
+      <State>368.VMjLgbV....O+fWarAhckI2bo8la8HRLt.iHfTlai8FYo41Y8HRUTYTK3HxO9.BOTIWZgQlQ3AhckI2bo8la8HRLh.Bc4AWY8HBQoMGcuIGco8lah.RauQVY8HRLyHhO7rjauIFHoQVOhrFLh.hcgwVck0iHv3RMyHCLv.CLvTiLzTiLvfyMh7hO7rjauIFHoQVOhrVLh.hcgwVck0iHw3BLh7hO7rjauIFHoQVOhrlLh.hcgwVck0iHv3xMzPCLv.CLwbiMzHSN2PSNh7hO7rjauIFHoQVOhr1Lh.hcgwVck0iHv3BLh7hO7TjYlU1Xz4COFgEHzkGbk0iHDk1bz8lbzk1atIBHu4VOhDiHfz1ajUVOhDyLh.BbvziHv3hMv.CLv.CLxLCNzDCN0bSNh.BbwziHwfCLv.iKvHBHvISOhDiKvHBHvMSOhDiKvHBHs8FYkMWOhDiMh7hO77RQlYVYiQmO77BUxkVXjYDd9..</State>
+    </Slot>
+    <Lfo id="1" slot="0" band="1" length="11" touched="0">
+      <Shape>
+        <P x="0.0" y="1.0"/>
+        <P x="1.0" y="1.0"/>
+      </Shape>
+    </Lfo>
+    <Lfo id="2" slot="1" band="0" length="11" touched="0">
+      <Shape>
+        <P x="0.0" y="1.0"/>
+        <P x="1.0" y="1.0"/>
+      </Shape>
+    </Lfo>
+    <Lfo id="3" slot="2" band="0" length="11" touched="0">
+      <Shape>
+        <P x="0.0" y="1.0"/>
+        <P x="1.0" y="1.0"/>
+      </Shape>
+    </Lfo>
+    <Route lfo="1" kind="1" slot="0" amount="1.0" invert="0" muted="1" auto="1"/>
+    <Route lfo="2" kind="0" slot="1" amount="1.0" invert="0" muted="1" auto="1"/>
+    <Route lfo="3" kind="0" slot="2" amount="1.0" invert="0" muted="1" auto="1"/>
+  </Band>
+  <Band index="2" slots="3" nextSlot="4" nextLfo="5">
+    <Slot index="0" id="1" enabled="1" mix="100.0">
+      <PLUGIN name="Hyper / Dimension" format="Triad" category="Fx|Modulation"
+              manufacturer="Thomas Ross" version="0.26.0" file="triad:fx:hyperdimension"
+              uniqueId="b1e012b6" isInstrument="0" fileTime="0" infoUpdateTime="0"
+              numInputs="2" numOutputs="2" isShell="0" hasARAExtension="0"
+              uid="b1e012b6"/>
+      <State>359.VMjLg3U....O+fWarAhckI2bo8la8HRLt.iHfTlai8FYo41Y8HRUTYTK3HxO9.BOTIWZgQlQ3AhckI2bo8la8HRLh.Bc4AWY8HBR4AWYxAxKfPTZsUlayk1atIBHs8FYk0iHvHhO7rjauIFHoQVOhrFLh.hcgwVck0iHv3hL2LCLv.CLvDSNvbyLzfiMh7hO7rjauIFHoQVOhrVLh.hcgwVck0iHv3BMv.CLv.CLvTSN1.CM1PSMh7hO7rjauIFHoQVOhrlLh.hcgwVck0iHv3xLwjSN4jSN4HCNzbCMzHiMh7hO7TjYlU1Xz4COFgEHzkGbk0iHHkGbkIGHu.BQo0VYtMWZu4lHf7la8HRLh.RauQVY8HBLh.BbvziHv3hL0HBHvESOh.iKz.CLv.CLv.SM4XCLzXCM0HBHvISOh.iKy.CLv.CLvDSL4HCL4HSNh7hO77RQlYVYiQmO77BUxkVXjYDd9..</State>
+    </Slot>
+    <Slot index="1" id="2" enabled="1" mix="100.0">
+      <PLUGIN name="Distortion" format="Triad" category="Fx|Distortion" manufacturer="Thomas Ross"
+              version="0.26.0" file="triad:fx:distortion" uniqueId="907e58d9"
+              isInstrument="0" fileTime="0" infoUpdateTime="0" numInputs="2"
+              numOutputs="2" isShell="0" hasARAExtension="0" uid="907e58d9"/>
+      <State>383.VMjLgXW....O+fWarAhckI2bo8la8HRLt.iHfTlai8FYo41Y8HRUTYTK3HxO9.BOTIWZgQlQ3AhckI2bo8la8HRLh.Bc4AWY8HBQoMGcuIGco8lah.RauQVY8HRLyHhO7rjauIFHoQVOhrFLh.hcgwVck0iHv3RMyTCLv.CLxXiLxXCLzLyMh7hO7rjauIFHoQVOhrVLh.hcgwVck0iHv3xM2fiMzjiM3byM1bCLxfCNh7hO7rjauIFHoQVOhrlLh.hcgwVck0iHv3RM4TCLv.CLxfiMw.iLxjSMh7hO7rjauIFHoQVOhr1Lh.hcgwVck0iHv3BLh7hO7TjYlU1Xz4COFgEHzkGbk0iHDk1bz8lbzk1atIBHu4VOhDiHfz1ajUVOhDyLh.BbvziHv3hMv.CLv.CLxLCNzDCN0bSNh.BbwziHwfCLv.iKvHBHvISOhDiKvHBHvMSOhDiKvHBHs8FYkMWOhDiMh7hO77RQlYVYiQmO77BUxkVXjYDd9..</State>
+    </Slot>
+    <Slot index="2" id="3" enabled="1" mix="100.0">
+      <PLUGIN name="EQ" format="Triad" category="Fx|EQ" manufacturer="Thomas Ross"
+              version="0.26.0" file="triad:fx:eq" uniqueId="7f75f0e8" isInstrument="0"
+              fileTime="0" infoUpdateTime="0" numInputs="2" numOutputs="2"
+              isShell="0" hasARAExtension="0" uid="7f75f0e8"/>
+      <State>1668.VMjLgrmA...O+fWarAhckI2bo8la8HRLt.iHfTlai8FYo41Y8HRUTYTK3HxO9.BOTIWZgQlQ3AhckI2bo8la8HRLh.Bc4AWY8HRQQIBHs8FYk0iHvHhO7rjauIFHoQVOhrFLh.hcgwVck0iHv3xM4bSLxTyL4jSLwHyMvDCMh7hO7rjauIFHoQVOhrVLh.hcgwVck0iHv3hMxbCL3LyL1DSLzfCNyPiLh7hO7rjauIFHoQVOhrlLh.hcgwVck0iHv3xL2bCM0HSM0HyLwfSM2LiHu3COK41ahARZj0iHqMiHfXWXrUWY8HBLtLyL1jCL2jSMy.iLyjSLvTiHu3COK41ahARZj0iHqQiHfXWXrUWY8HBLtLCN2TCLv.SL2fCNwLSNyPiHu3COK41ahARZj0iHqUiHfXWXrUWY8HBLtLyM2PSMxTSMxLSL3TyMyHxK9vyRt8lXfjFY8HxZ1HBH1EFa0UVOh.iKzPCL2LSN2fCL1XCMzPCMh7hO7rjauIFHoQVOhr1Mh.hcgwVck0iHv3RMh7hO7rjauIFHoQVOhrFNh.hcgwVck0iHv3RMvfSL4jyLyPSLzPSM4HyLh7hO7rjauIFHoQVOhrVNh.hcgwVck0iHv3BNxTyMvbCL2bSN3.CLzDSMh7hO7rjauIFHoQVOhrVLvHBH1EFa0UVOh.iK0HxK9vyRt8lXfjFY8HxZwDiHfXWXrUWY8HBLtLyM2PSMxTSMxLSL3TyMyHxK9vyRt8lXfjFY8HxZwHiHfXWXrUWY8HBLtTiM1LiLyLyL4jyL4DSL2PiHu3COK41ahARZj0iHqEyLh.hcgwVck0iHv3RMh7hO7rjauIFHoQVOhrVLzHBH1EFa0UVOh.iKybyMzTiL0TiLyDCN0byLh7hO7rjauIFHoQVOhrVL0HBH1EFa0UVOh.iK1jCN4bCLvDSN3DyMyTiLyHxK9vyRt8lXfjFY8HxZwXiHfXWXrUWY8HBLtTiHu3COK41ahARZj0iHqEyMh.hcgwVck0iHv3xL2bCM0HSM0HyLwfSM2LiHu3COK41ahARZj0iHqECNh.hcgwVck0iHv3xMzbiM2jyL0HyM1.yLwPSNh7hO7rjauIFHoQVOhrVL4HBH1EFa0UVOh.iK0HxK9vyRt8lXfjFY8HxZx.iHfXWXrUWY8HBLtbSLvLiMx.SL2DSMzXSNyXiHu3COK41ahARZj0iHqISLh.hcgwVck0iHv3RN3PyMzbSMxjCLxjCNzXiLh7hO7rjauIFHoQVOhrlLxHBH1EFa0UVOh.iK0HxK9vyRt8lXfjFY8HxZxLiHfXWXrUWY8HBLtLyM2PSMxTSMxLSL3TyMyHxK9vSQlYVYiQmO7XDVfPWdvUVOhTTTh.xat0iHwHBHs8FYk0iHvHBHyUFakMFckQVOhHiH9viPA4DQf7la8HRLh.Bc4AWY8HBMh.hYxUVb8HBM4HSMt.iHfbVXo4VOhXiKvjSN4jSN4.CM1LiL0XCNh.Rb8HBLtbCL4jSN4jyM3TCMxLiL2jiHu3COBEjSDAxat0iHwHBHzkGbk0iHwHBHlIWYw0iHx.SMt.iHfbVXo4VOhzRMtPCLv.CLv.SN0LiM2PyLxHBHw0iHv3xMvjSN4jSN2fSMzHyLxbSNh7hO7HTPNQDHu4VOh.iHfPWdvUVOhHiHfXlbkEWOhPiLv3BLh.xYgkla8HBLt.iHfDWOhDiKyjSN4jSN4biMwTCNwPiLh7hO7HTPNQDHu4VOh.iHfPWdvUVOhPiHfXlbkEWOhXCLv.iKvHBHmEVZt0iHv3BLh.Rb8HBLtbCL4jSN4jyM3TCMxLiL2jiHu3COBEjSDAxat0iHvHBHzkGbk0iHxHBHlIWYw0iHw.CLv3BLh.xYgkla8HBLt.iHfDWOh.iK2.SN4jSN4bCN0PiLyHyM4HxK9viPA4DQf7la8HBLh.Bc4AWY8HhLh.hYxUVb8HhL0.CLt.iHfbVXo4VOh.iKvHBHw0iHv3xMvjSN4jSN2fSMzHyLxbSNh7hO7HTPNQDHu4VOh.iHfPWdvUVOhLiHfXlbkEWOhLSMv.iKvHBHmEVZt0iHv3BLh.Rb8HBMt.iHu3COBEjSDAxat0iHvHBHzkGbk0iH0HBHlIWYw0iHwfCLv.iKvHBHmEVZt0iHv3BLh.Rb8HBLtbCL4jSN4jyM3TCMxLiL2jiHu3COuXDV9vyKEYlYkMFc9vyKTIWZgQlQ34C.</State>
+    </Slot>
+    <Lfo id="1" slot="0" band="1" length="11" touched="0">
+      <Shape>
+        <P x="0.0" y="1.0"/>
+        <P x="1.0" y="1.0"/>
+      </Shape>
+    </Lfo>
+    <Lfo id="2" slot="1" band="0" length="11" touched="0">
+      <Shape>
+        <P x="0.0" y="1.0"/>
+        <P x="1.0" y="1.0"/>
+      </Shape>
+    </Lfo>
+    <Lfo id="3" slot="2" band="0" length="11" touched="0">
+      <Shape>
+        <P x="0.0" y="1.0"/>
+        <P x="1.0" y="1.0"/>
+      </Shape>
+    </Lfo>
+    <Lfo id="4" slot="3" band="0" length="11" touched="0">
+      <Shape>
+        <P x="0.0" y="1.0"/>
+        <P x="1.0" y="1.0"/>
+      </Shape>
+    </Lfo>
+    <Route lfo="1" kind="1" slot="0" amount="1.0" invert="0" muted="1" auto="1"/>
+    <Route lfo="2" kind="0" slot="1" amount="1.0" invert="0" muted="1" auto="1"/>
+    <Route lfo="3" kind="0" slot="2" amount="1.0" invert="0" muted="1" auto="1"/>
+    <Route lfo="4" kind="0" slot="3" amount="1.0" invert="0" muted="1" auto="1"/>
+  </Band>
+  <Pre slots="1" nextSlot="2" nextLfo="2">
+    <Slot index="0" id="1" enabled="1" mix="100.0"/>
+    <Lfo id="1" slot="1" band="0" length="11" touched="0">
+      <Shape>
+        <P x="0.0" y="1.0"/>
+        <P x="1.0" y="1.0"/>
+      </Shape>
+    </Lfo>
+    <Route lfo="1" kind="0" slot="1" amount="1.0" invert="0" muted="1" auto="1"/>
+  </Pre>
+  <Post slots="1" nextSlot="2" nextLfo="2">
+    <Slot index="0" id="1" enabled="1" mix="100.0">
+      <PLUGIN name="Compressor" format="Triad" category="Fx|Dynamics" manufacturer="Thomas Ross"
+              version="0.26.0" file="triad:fx:compressor" uniqueId="d7569101"
+              isInstrument="0" fileTime="0" infoUpdateTime="0" numInputs="2"
+              numOutputs="2" isShell="0" hasARAExtension="0" uid="d7569101"/>
+      <State>318.VMjLgTS....O+fWarAhckI2bo8la8HRLt.iHfTlai8FYo41Y8HRUTYTK3HxO9.BOTIWZgQlQ3AhckI2bo8la8HRLh.Bc4AWY8HxPu0FbxU1by8lbh.RauQVY8HhLh3COK41ahARZj0iHqAiHfXWXrUWY8HBLtbiM1XiM1XSMvbyMx.SNzbiHu3COK41ahARZj0iHqEiHfXWXrUWY8HBLt.SMxXyLwTyM4LyL4TCLzHCMh7hO7rjauIFHoQVOhrlLh.hcgwVck0iHv3BLzDiM1XiM1bSNvfCMy.SLh7hO7TjYlU1Xz4COFgEHzkGbk0iHC8VavIWYyM2axIBHu4VOhDiHfz1ajUVOhHiHf.GL8HRKwfiKvHBHvESOhPiKvHBHvISOhLiKvHxK9vyKEYlYkMFc9vyKTIWZgQlQ34C.</State>
+    </Slot>
+    <Lfo id="1" slot="1" band="0" length="11" touched="0">
+      <Shape>
+        <P x="0.0" y="1.0"/>
+        <P x="1.0" y="1.0"/>
+      </Shape>
+    </Lfo>
+    <Route lfo="1" kind="0" slot="1" amount="1.0" invert="0" muted="1" auto="1"/>
+  </Post>
+</TriadState>

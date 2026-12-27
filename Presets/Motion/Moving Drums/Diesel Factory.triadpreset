@@ -1,0 +1,374 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<TriadState version="4" bands="3" preset="Diesel Factory">
+  <Parameters>
+    <PARAM id="cross3" value="6000.00048828125"/>
+    <PARAM id="cross4" value="9000.0"/>
+    <PARAM id="cross5" value="11999.9990234375"/>
+    <PARAM id="cross6" value="14000.0"/>
+    <PARAM id="cross7" value="16000.0"/>
+    <PARAM id="cross8" value="17500.0"/>
+    <PARAM id="cross9" value="19000.0"/>
+    <PARAM id="gain0" value="0.0"/>
+    <PARAM id="gain1" value="0.0"/>
+    <PARAM id="gain2" value="2.600002288818359"/>
+    <PARAM id="gain3" value="0.0"/>
+    <PARAM id="gain4" value="0.0"/>
+    <PARAM id="gain5" value="0.0"/>
+    <PARAM id="gain6" value="0.0"/>
+    <PARAM id="gain7" value="0.0"/>
+    <PARAM id="gain8" value="0.0"/>
+    <PARAM id="gain9" value="0.0"/>
+    <PARAM id="highCut" value="2830.0"/>
+    <PARAM id="lowCut" value="159.0"/>
+    <PARAM id="mix0" value="100.0"/>
+    <PARAM id="mix1" value="100.0"/>
+    <PARAM id="mix2" value="100.0"/>
+    <PARAM id="mix3" value="100.0"/>
+    <PARAM id="mix4" value="100.0"/>
+    <PARAM id="mix5" value="100.0"/>
+    <PARAM id="mix6" value="100.0"/>
+    <PARAM id="mix7" value="100.0"/>
+    <PARAM id="mix8" value="100.0"/>
+    <PARAM id="mix9" value="100.0"/>
+    <PARAM id="mute0" value="0.0"/>
+    <PARAM id="mute1" value="0.0"/>
+    <PARAM id="mute2" value="0.0"/>
+    <PARAM id="mute3" value="0.0"/>
+    <PARAM id="mute4" value="0.0"/>
+    <PARAM id="mute5" value="0.0"/>
+    <PARAM id="mute6" value="0.0"/>
+    <PARAM id="mute7" value="0.0"/>
+    <PARAM id="mute8" value="0.0"/>
+    <PARAM id="mute9" value="0.0"/>
+    <PARAM id="slope0" value="4.0"/>
+    <PARAM id="slope1" value="4.0"/>
+    <PARAM id="slope2" value="4.0"/>
+    <PARAM id="slope3" value="4.0"/>
+    <PARAM id="slope4" value="4.0"/>
+    <PARAM id="slope5" value="4.0"/>
+    <PARAM id="slope6" value="4.0"/>
+    <PARAM id="slope7" value="4.0"/>
+    <PARAM id="slope8" value="4.0"/>
+    <PARAM id="solo0" value="0.0"/>
+    <PARAM id="solo1" value="0.0"/>
+    <PARAM id="solo2" value="0.0"/>
+    <PARAM id="solo3" value="0.0"/>
+    <PARAM id="solo4" value="0.0"/>
+    <PARAM id="solo5" value="0.0"/>
+    <PARAM id="solo6" value="0.0"/>
+    <PARAM id="solo7" value="0.0"/>
+    <PARAM id="solo8" value="0.0"/>
+    <PARAM id="solo9" value="0.0"/>
+  </Parameters>
+  <Band index="0" slots="1" nextSlot="2" nextLfo="3">
+    <Slot index="0" id="1" enabled="1" mix="100.0">
+      <PLUGIN name="Compressor" format="Triad" category="Fx|Dynamics" manufacturer="Thomas Ross"
+              version="0.26.0" file="triad:fx:compressor" uniqueId="d7569101"
+              isInstrument="0" fileTime="0" infoUpdateTime="0" numInputs="2"
+              numOutputs="2" isShell="0" hasARAExtension="0" uid="d7569101"/>
+      <State>317.VMjLgPS....O+fWarAhckI2bo8la8HRLt.iHfTlai8FYo41Y8HRUTYTK3HxO9.BOTIWZgQlQ3AhckI2bo8la8HRLh.Bc4AWY8HxPu0FbxU1by8lbh.RauQVY8HRLh3COK41ahARZj0iHqAiHfXWXrUWY8HBLtXyLyLyLyLiL0LCN1.CM2PiHu3COK41ahARZj0iHqEiHfXWXrUWY8HBLtDSLvTiL1LCL3PSL2LiLvLiHu3COK41ahARZj0iHqIiHfXWXrUWY8HBLtDSMzDiM1XiM3XSMyPCN3HiHu3COEYlYkMFc9viQXABc4AWY8HxPu0FbxU1by8lbh.xat0iHwHBHs8FYk0iHwHBHvASOhzRL33BLh.BbwziHz3BLh.BbxziHy3BLh7hO77RQlYVYiQmO77BUxkVXjYDd9..</State>
+    </Slot>
+    <Lfo id="1" slot="0" band="1" length="11" touched="0">
+      <Shape>
+        <P x="0.0" y="1.0"/>
+        <P x="1.0" y="1.0"/>
+      </Shape>
+    </Lfo>
+    <Lfo id="2" slot="1" band="0" length="11" touched="0">
+      <Shape>
+        <P x="0.0" y="1.0"/>
+        <P x="1.0" y="1.0"/>
+      </Shape>
+    </Lfo>
+    <Route lfo="1" kind="1" slot="0" amount="1.0" invert="0" muted="1" auto="1"/>
+    <Route lfo="2" kind="0" slot="1" amount="1.0" invert="0" muted="1" auto="1"/>
+  </Band>
+  <Band index="1" slots="2" nextSlot="3" nextLfo="4">
+    <Slot index="0" id="1" enabled="1" mix="100.0">
+      <PLUGIN name="Filter" format="Triad" category="Fx|EQ" manufacturer="Thomas Ross"
+              version="0.26.0" file="triad:fx:filter" uniqueId="13a31b4" isInstrument="0"
+              fileTime="0" infoUpdateTime="0" numInputs="2" numOutputs="2"
+              isShell="0" hasARAExtension="0" uid="13a31b4"/>
+      <State>413.VMjLgPY....O+fWarAhckI2bo8la8HRLt.iHfTlai8FYo41Y8HRUTYTK3HxO9.BOTIWZgQlQ3AhckI2bo8la8HRLh.Bc4AWY8HhQowFckImHfz1ajUVOhbiH9vyRt8lXfjFY8HxZvHBH1EFa0UVOh.iK1HSNyfyMwPCLxbCMvPyM4HxK9vyRt8lXfjFY8HxZwHBH1EFa0UVOh.iKyfCM4jSN4jCLzXyLxTiM3HxK9vyRt8lXfjFY8HxZxHBH1EFa0UVOh.iKvjyMv.CLv.iL3XSLvHiL4TiHu3COK41ahARZj0iHqMiHfXWXrUWY8HBLt.iHu3COK41ahARZj0iHqQiHfXWXrUWY8HRLt.iHu3COEYlYkMFc9viQXABc4AWY8HhQowFckImHf7la8HRLh.RauQVY8HxMh.BbvziHyHCLv3BLh.BbwziHv3hLv.CLv.CLvHSN3.iLyHiLh.BbxziHv3RLv.CLv.CLvDCM4.SLwXSLh.BbyziHv3BLh.BbzziHw3BLh7hO77RQlYVYiQmO77BUxkVXjYDd9..</State>
+    </Slot>
+    <Slot index="1" id="2" enabled="1" mix="100.0">
+      <PLUGIN name="Distortion" format="Triad" category="Fx|Distortion" manufacturer="Thomas Ross"
+              version="0.26.0" file="triad:fx:distortion" uniqueId="907e58d9"
+              isInstrument="0" fileTime="0" infoUpdateTime="0" numInputs="2"
+              numOutputs="2" isShell="0" hasARAExtension="0" uid="907e58d9"/>
+      <State>382.VMjLgTW....O+fWarAhckI2bo8la8HRLt.iHfTlai8FYo41Y8HRUTYTK3HxO9.BOTIWZgQlQ3AhckI2bo8la8HRLh.Bc4AWY8HBQoMGcuIGco8lah.RauQVY8HhMh3COK41ahARZj0iHqAiHfXWXrUWY8HBLtPyM4jSN4jCN4HyMwDiMyjiHu3COK41ahARZj0iHqEiHfXWXrUWY8HBLtfiMw.SN1TiMvjSM0.CM2XiHu3COK41ahARZj0iHqIiHfXWXrUWY8HBLt.iM3HCN4jSN0DSNyPCNwPSMh7hO7rjauIFHoQVOhr1Lh.hcgwVck0iHv3BLh7hO7TjYlU1Xz4COFgEHzkGbk0iHDk1bz8lbzk1atIBHu4VOhDiHfz1ajUVOhXiHf.GL8HBLtXCLv.CLv.iLyfCMwfSM2jiHf.WL8HRL3.CLv3BLh.BbxziHw3BLh.BbyziHw3BLh.RauQVYy0iHwXiHu3COuTjYlU1Xz4COuPkboEFYFgmO..</State>
+    </Slot>
+    <Lfo id="1" slot="0" band="1" length="12" touched="1">
+      <Shape>
+        <P x="0.0" y="1.0" c="-0.4099999964237213"/>
+        <P x="0.09375" y="0.0"/>
+        <P x="0.125" y="0.0"/>
+        <P x="0.125" y="1.0" c="-0.4099999964237213"/>
+        <P x="0.15625" y="0.0"/>
+        <P x="0.21875" y="0.0"/>
+        <P x="0.21875" y="0.75" c="-0.4099999964237213"/>
+        <P x="0.3125" y="0.0"/>
+        <P x="0.3125" y="0.75" c="-0.4099999964237213"/>
+        <P x="0.375" y="0.0"/>
+        <P x="0.40625" y="0.0"/>
+        <P x="0.40625" y="0.75" c="-0.4099999964237213"/>
+        <P x="0.4375" y="0.0"/>
+        <P x="0.5" y="0.0"/>
+        <P x="0.5" y="1.0" c="-0.4099999964237213"/>
+        <P x="0.5625" y="0.0"/>
+        <P x="0.5625" y="0.75" c="-0.4099999964237213"/>
+        <P x="0.59375" y="0.0"/>
+        <P x="0.625" y="0.0"/>
+        <P x="0.625" y="1.0" c="-0.4099999964237213"/>
+        <P x="0.65625" y="0.0"/>
+        <P x="0.6875" y="0.0"/>
+        <P x="0.6875" y="0.75" c="-0.4099999964237213"/>
+        <P x="0.71875" y="0.0"/>
+        <P x="0.71875" y="0.75" c="-0.4099999964237213"/>
+        <P x="0.75" y="0.0"/>
+        <P x="0.78125" y="0.0"/>
+        <P x="0.78125" y="0.75" c="-0.4099999964237213"/>
+        <P x="0.84375" y="0.0"/>
+        <P x="0.84375" y="0.75" c="-0.4099999964237213"/>
+        <P x="0.875" y="0.0"/>
+        <P x="0.90625" y="0.0"/>
+        <P x="0.90625" y="0.75" c="-0.4099999964237213"/>
+        <P x="0.9375" y="0.0"/>
+        <P x="0.9375" y="0.75" c="-0.4099999964237213"/>
+        <P x="0.96875" y="0.0"/>
+        <P x="1.0" y="0.0"/>
+      </Shape>
+    </Lfo>
+    <Lfo id="2" slot="1" band="0" length="12" touched="1">
+      <Shape>
+        <P x="0.0" y="0.3499999940395355"/>
+        <P x="0.08749999850988388" y="0.3499999940395355"/>
+        <P x="0.125" y="0.1700000017881393"/>
+        <P x="0.2125000059604645" y="0.1700000017881393"/>
+        <P x="0.25" y="0.0"/>
+        <P x="0.3375000059604645" y="0.0"/>
+        <P x="0.375" y="0.449999988079071"/>
+        <P x="0.4625000059604645" y="0.449999988079071"/>
+        <P x="0.5" y="0.3499999940395355"/>
+        <P x="0.5874999761581421" y="0.3499999940395355"/>
+        <P x="0.625" y="0.1700000017881393"/>
+        <P x="0.7124999761581421" y="0.1700000017881393"/>
+        <P x="0.75" y="0.8600000143051147"/>
+        <P x="0.8374999761581421" y="0.8600000143051147"/>
+        <P x="0.875" y="0.5600000023841858"/>
+        <P x="1.0" y="0.5600000023841858"/>
+      </Shape>
+    </Lfo>
+    <Lfo id="3" slot="2" band="0" length="12" touched="1">
+      <Shape>
+        <P x="0.0" y="0.1099999994039536"/>
+        <P x="0.03125" y="0.1099999994039536"/>
+        <P x="0.03125" y="0.75" c="-0.6499999761581421"/>
+        <P x="0.0625" y="0.1099999994039536"/>
+        <P x="0.0625" y="0.75" c="-0.6499999761581421"/>
+        <P x="0.125" y="0.1099999994039536"/>
+        <P x="0.125" y="1.0" c="-0.6499999761581421"/>
+        <P x="0.15625" y="0.1099999994039536"/>
+        <P x="0.15625" y="0.75" c="-0.6499999761581421"/>
+        <P x="0.21875" y="0.1099999994039536"/>
+        <P x="0.21875" y="0.75" c="-0.6499999761581421"/>
+        <P x="0.25" y="0.1099999994039536"/>
+        <P x="0.28125" y="0.1099999994039536"/>
+        <P x="0.28125" y="0.75" c="-0.6499999761581421"/>
+        <P x="0.3125" y="0.1099999994039536"/>
+        <P x="0.3125" y="0.75" c="-0.6499999761581421"/>
+        <P x="0.34375" y="0.1099999994039536"/>
+        <P x="0.375" y="0.1099999994039536"/>
+        <P x="0.375" y="1.0" c="-0.6499999761581421"/>
+        <P x="0.40625" y="0.1099999994039536"/>
+        <P x="0.40625" y="0.75" c="-0.6499999761581421"/>
+        <P x="0.46875" y="0.1099999994039536"/>
+        <P x="0.46875" y="0.75" c="-0.6499999761581421"/>
+        <P x="0.5" y="0.1099999994039536"/>
+        <P x="0.5" y="1.0" c="-0.6499999761581421"/>
+        <P x="0.5625" y="0.1099999994039536"/>
+        <P x="0.5625" y="0.75" c="-0.6499999761581421"/>
+        <P x="0.59375" y="0.1099999994039536"/>
+        <P x="0.59375" y="0.75" c="-0.6499999761581421"/>
+        <P x="0.625" y="0.1099999994039536"/>
+        <P x="0.65625" y="0.1099999994039536"/>
+        <P x="0.65625" y="0.75" c="-0.6499999761581421"/>
+        <P x="0.6875" y="0.1099999994039536"/>
+        <P x="0.6875" y="0.75" c="-0.6499999761581421"/>
+        <P x="0.71875" y="0.1099999994039536"/>
+        <P x="0.75" y="0.1099999994039536"/>
+        <P x="0.75" y="1.0" c="-0.6499999761581421"/>
+        <P x="0.78125" y="0.1099999994039536"/>
+        <P x="0.78125" y="0.75" c="-0.6499999761581421"/>
+        <P x="0.84375" y="0.1099999994039536"/>
+        <P x="0.84375" y="0.75" c="-0.6499999761581421"/>
+        <P x="0.875" y="0.1099999994039536"/>
+        <P x="0.875" y="1.0" c="-0.6499999761581421"/>
+        <P x="0.90625" y="0.1099999994039536"/>
+        <P x="0.9375" y="0.1099999994039536"/>
+        <P x="0.9375" y="0.75" c="-0.6499999761581421"/>
+        <P x="0.96875" y="0.1099999994039536"/>
+        <P x="0.96875" y="0.75" c="-0.6499999761581421"/>
+        <P x="1.0" y="0.1099999994039536"/>
+      </Shape>
+    </Lfo>
+    <Route lfo="1" kind="2" slot="0" amount="1.0" invert="0" muted="0" auto="0"/>
+    <Route lfo="2" kind="3" slot="1" param="k0" paramIndex="0" base="0.8430478572845459"
+           amount="0.4333468377590179" invert="0" muted="0" auto="0"/>
+    <Route lfo="3" kind="3" slot="2" param="k2" paramIndex="2" base="0.05519053712487221"
+           amount="0.238999992609024" invert="0" muted="0" auto="0"/>
+  </Band>
+  <Band index="2" slots="1" nextSlot="2" nextLfo="3">
+    <Slot index="0" id="1" enabled="1" mix="100.0">
+      <PLUGIN name="Delay" format="Triad" category="Fx|Delay" manufacturer="Thomas Ross"
+              version="0.26.0" file="triad:fx:delay" uniqueId="bddb9bc7" isInstrument="0"
+              fileTime="0" infoUpdateTime="0" numInputs="2" numOutputs="2"
+              isShell="0" hasARAExtension="0" uid="bddb9bc7"/>
+      <State>372.VMjLgrV....O+fWarAhckI2bo8la8HRLt.iHfTlai8FYo41Y8HRUTYTK3HxO9.BOTIWZgQlQ3AhckI2bo8la8HRLh.Bc4AWY8HBQkwVX4IBHs8FYk0iHvHhO7rjauIFHoQVOhrFLh.hcgwVck0iHv3hMxbiMyXiL0LCNyLyM2.CNh.hauQWY8HhMh.hYx8Va8HBLtXiL2XyL1HSMyfyLybyMvfiHu3COK41ahARZj0iHqEiHfXWXrUWY8HBLtTCL4jSMv.CMwbyMvjyL0DiHu3COK41ahARZj0iHqIiHfXWXrUWY8HBLtLCN4DCM1HiM3LiM2biM2LiHu3COEYlYkMFc9viQXABc4AWY8HBQkwVX4IBHu4VOhDiHfz1ajUVOh.iHf.GL8HRL3.iKvHBHvESOh.iKz.CLvPCM4byM1XCM4PyM0HBHvISOh.iKx.CLv.CLv.iL4fCLxLiLxHxK9vyKEYlYkMFc9vyKTIWZgQlQ34C.</State>
+    </Slot>
+    <Lfo id="1" slot="0" band="1" length="12" touched="1">
+      <Shape>
+        <P x="0.0" y="1.0" c="-3.319999933242798"/>
+        <P x="0.03125" y="0.1700000017881393"/>
+        <P x="0.03125" y="0.75" c="-3.319999933242798"/>
+        <P x="0.09375" y="0.1700000017881393"/>
+        <P x="0.09375" y="0.75" c="-3.319999933242798"/>
+        <P x="0.125" y="0.1700000017881393"/>
+        <P x="0.125" y="1.0" c="-3.319999933242798"/>
+        <P x="0.15625" y="0.1700000017881393"/>
+        <P x="0.1875" y="0.1700000017881393"/>
+        <P x="0.1875" y="0.75" c="-3.319999933242798"/>
+        <P x="0.21875" y="0.1700000017881393"/>
+        <P x="0.21875" y="0.75" c="-3.319999933242798"/>
+        <P x="0.28125" y="0.1700000017881393"/>
+        <P x="0.28125" y="0.75" c="-3.319999933242798"/>
+        <P x="0.3125" y="0.1700000017881393"/>
+        <P x="0.3125" y="0.75" c="-3.319999933242798"/>
+        <P x="0.34375" y="0.1700000017881393"/>
+        <P x="0.375" y="0.1700000017881393"/>
+        <P x="0.375" y="1.0" c="-3.319999933242798"/>
+        <P x="0.40625" y="0.1700000017881393"/>
+        <P x="0.40625" y="0.75" c="-3.319999933242798"/>
+        <P x="0.4375" y="0.1700000017881393"/>
+        <P x="0.4375" y="0.75" c="-3.319999933242798"/>
+        <P x="0.46875" y="0.1700000017881393"/>
+        <P x="0.5" y="0.1700000017881393"/>
+        <P x="0.5" y="1.0" c="-3.319999933242798"/>
+        <P x="0.53125" y="0.1700000017881393"/>
+        <P x="0.5625" y="0.1700000017881393"/>
+        <P x="0.5625" y="0.75" c="-3.319999933242798"/>
+        <P x="0.59375" y="0.1700000017881393"/>
+        <P x="0.59375" y="0.75" c="-3.319999933242798"/>
+        <P x="0.625" y="0.1700000017881393"/>
+        <P x="0.65625" y="0.1700000017881393"/>
+        <P x="0.65625" y="0.75" c="-3.319999933242798"/>
+        <P x="0.6875" y="0.1700000017881393"/>
+        <P x="0.6875" y="0.75" c="-3.319999933242798"/>
+        <P x="0.75" y="0.1700000017881393"/>
+        <P x="0.75" y="1.0" c="-3.319999933242798"/>
+        <P x="0.78125" y="0.1700000017881393"/>
+        <P x="0.78125" y="0.75" c="-3.319999933242798"/>
+        <P x="0.8125" y="0.1700000017881393"/>
+        <P x="0.84375" y="0.1700000017881393"/>
+        <P x="0.84375" y="0.75" c="-3.319999933242798"/>
+        <P x="0.875" y="0.1700000017881393"/>
+        <P x="0.875" y="1.0" c="-3.319999933242798"/>
+        <P x="0.90625" y="0.1700000017881393"/>
+        <P x="0.9375" y="0.1700000017881393"/>
+        <P x="0.9375" y="0.75" c="-3.319999933242798"/>
+        <P x="0.96875" y="0.1700000017881393"/>
+        <P x="0.96875" y="0.75" c="-3.319999933242798"/>
+        <P x="1.0" y="0.1700000017881393"/>
+      </Shape>
+    </Lfo>
+    <Lfo id="2" slot="1" band="0" length="12" touched="1">
+      <Shape>
+        <P x="0.0" y="1.0" c="-3.029999971389771"/>
+        <P x="0.03125" y="0.0"/>
+        <P x="0.03125" y="0.75" c="-3.029999971389771"/>
+        <P x="0.0625" y="0.0"/>
+        <P x="0.09375" y="0.0"/>
+        <P x="0.09375" y="0.75" c="-3.029999971389771"/>
+        <P x="0.125" y="0.0"/>
+        <P x="0.125" y="1.0" c="-3.029999971389771"/>
+        <P x="0.15625" y="0.0"/>
+        <P x="0.1875" y="0.0"/>
+        <P x="0.1875" y="0.75" c="-3.029999971389771"/>
+        <P x="0.21875" y="0.0"/>
+        <P x="0.21875" y="0.75" c="-3.029999971389771"/>
+        <P x="0.25" y="0.0"/>
+        <P x="0.28125" y="0.0"/>
+        <P x="0.28125" y="0.75" c="-3.029999971389771"/>
+        <P x="0.3125" y="0.0"/>
+        <P x="0.3125" y="0.75" c="-3.029999971389771"/>
+        <P x="0.34375" y="0.0"/>
+        <P x="0.375" y="0.0"/>
+        <P x="0.375" y="1.0" c="-3.029999971389771"/>
+        <P x="0.40625" y="0.0"/>
+        <P x="0.40625" y="0.75" c="-3.029999971389771"/>
+        <P x="0.4375" y="0.0"/>
+        <P x="0.4375" y="0.75" c="-3.029999971389771"/>
+        <P x="0.46875" y="0.0"/>
+        <P x="0.5" y="0.0"/>
+        <P x="0.5" y="1.0" c="-3.029999971389771"/>
+        <P x="0.53125" y="0.0"/>
+        <P x="0.5625" y="0.0"/>
+        <P x="0.5625" y="0.75" c="-3.029999971389771"/>
+        <P x="0.59375" y="0.0"/>
+        <P x="0.625" y="0.0"/>
+        <P x="0.625" y="1.0" c="-3.029999971389771"/>
+        <P x="0.65625" y="0.0"/>
+        <P x="0.65625" y="0.75" c="-3.029999971389771"/>
+        <P x="0.6875" y="0.0"/>
+        <P x="0.71875" y="0.0"/>
+        <P x="0.71875" y="0.75" c="-3.029999971389771"/>
+        <P x="0.75" y="0.0"/>
+        <P x="0.75" y="1.0" c="-3.029999971389771"/>
+        <P x="0.78125" y="0.0"/>
+        <P x="0.8125" y="0.0"/>
+        <P x="0.8125" y="0.75" c="-3.029999971389771"/>
+        <P x="0.875" y="0.0"/>
+        <P x="0.875" y="1.0" c="-3.029999971389771"/>
+        <P x="0.90625" y="0.0"/>
+        <P x="0.90625" y="0.75" c="-3.029999971389771"/>
+        <P x="0.9375" y="0.0"/>
+        <P x="0.96875" y="0.0"/>
+        <P x="0.96875" y="0.75" c="-3.029999971389771"/>
+        <P x="1.0" y="0.0"/>
+      </Shape>
+    </Lfo>
+    <Route lfo="1" kind="2" slot="0" amount="0.9900000095367432" invert="0"
+           muted="0" auto="0"/>
+    <Route lfo="2" kind="3" slot="1" param="k2" paramIndex="2" base="0.02481389604508877"
+           amount="0.5970000028610229" invert="0" muted="0" auto="0"/>
+    <Route lfo="2" kind="3" slot="1" param="k1" paramIndex="1" base="0.4007490873336792"
+           amount="0.4660000205039978" invert="0" muted="0" auto="0"/>
+  </Band>
+  <Pre slots="1" nextSlot="2" nextLfo="2">
+    <Slot index="0" id="1" enabled="1" mix="100.0"/>
+    <Lfo id="1" slot="1" band="0" length="11" touched="0">
+      <Shape>
+        <P x="0.0" y="1.0"/>
+        <P x="1.0" y="1.0"/>
+      </Shape>
+    </Lfo>
+    <Route lfo="1" kind="0" slot="1" amount="1.0" invert="0" muted="1" auto="1"/>
+  </Pre>
+  <Post slots="1" nextSlot="2" nextLfo="2">
+    <Slot index="0" id="1" enabled="1" mix="100.0">
+      <PLUGIN name="Reverb" format="Triad" category="Fx|Reverb" manufacturer="Thomas Ross"
+              version="0.26.0" file="triad:fx:reverb" uniqueId="1580500e" isInstrument="0"
+              fileTime="0" infoUpdateTime="0" numInputs="2" numOutputs="2"
+              isShell="0" hasARAExtension="0" uid="1580500e"/>
+      <State>749.VMjLgPt....O+fWarAhckI2bo8la8HRLt.iHfTlai8FYo41Y8HRUTYTK3HxO9.BOTIWZgQlQ3AhckI2bo8la8HRLh.Bc4AWY8HhTkYWYxIlHfz1ajUVOh.iH9vyRt8lXfjFY8HxZvHBH1EFa0UVOh.iKy.CLv.CLvDSL4HCL4HSNh7hO7rjauIFHoQVOhrVLh.hcgwVck0iHv3hL2HCLv.CLwPyM3DSN0DSNh7hO7rjauIFHoQVOhrlLh.hcgwVck0iHv3RLwPCLv.CLv.CL0jiMvPiMh7hO7rjauIFHoQVOhr1Lh.hcgwVck0iHv3BLh7hO7rjauIFHoQVOhrFMh.hcgwVck0iHv3hMv.CLv.CLxLCNzDCN0bSNh7hO7rjauIFHoQVOhrVMh.hcgwVck0iHv3hL0HxK9vyRt8lXfjFY8HxZ1HBH1EFa0UVOh.iK1jiLxLyM2jCMyjSNxXSL0HxK9vyRt8lXfjFY8HxZ2HBH1EFa0UVOh.iK2LyLzTSL1.CM3PyLwLSN1HxK9vyRt8lXfjFY8HxZ3HBH1EFa0UVOh.iKzPSN4jSN4fCNvbSNvbSLh7hO7rjauIFHoQVOhrVNh.hcgwVck0iHv3xL4HCM2HCL0fSMyPiMxHiLh7hO7rjauIFHoQVOhrVLvHBH1EFa0UVOh.iKvHxK9vSQlYVYiQmO7XDVfPWdvUVOhHUY1UlbhIBHu4VOhDiHfz1ajUVOh.iHf.GL8HBLtPCM4jSN4jCN3.yM4.yMwHBHvESOh.iK0HBHvISOh.iKyPSN4jSN4jCMvLSN0LSM0HBHvMSOh.iKvHBHvQSOh.iK1.CLv.CLvHyL3PSL3TyM4HBHvUSOh.iKxTiHf.mM8HRNv3BLh.Bb2ziH4.CLv3BLh.Bb3ziHv3BMzjSN4jSN3fCL2jCL2DiHf.WN8HBLtPCLv.CLv.CL0jiMvPiMzTiHf.WLvziHv3BLh7hO77RQlYVYiQmO77BUxkVXjYDd9..</State>
+    </Slot>
+    <Lfo id="1" slot="1" band="0" length="11" touched="0">
+      <Shape>
+        <P x="0.0" y="1.0"/>
+        <P x="1.0" y="1.0"/>
+      </Shape>
+    </Lfo>
+    <Route lfo="1" kind="0" slot="1" amount="1.0" invert="0" muted="1" auto="1"/>
+  </Post>
+</TriadState>

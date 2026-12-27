@@ -1,46 +1,230 @@
 Mix|Vocal Chain|Studio Take|EQ, Compressor, Saturation, Reverb
 Mix|Vocal Chain|Front Row|EQ, Compressor, Saturation, Distortion, Clipper, Reverb
+Mix|Vocal Chain|Crystal Balcony|EQ, Compressor, Hyper / Dimension, Reverb
+Mix|Vocal Chain|Prism Studio|EQ, Compressor, Saturation, Filter, Reverb
+Mix|Vocal Chain|Cellar Headline|EQ, Compressor, Distortion, Delay, Reverb
+Mix|Vocal Chain|Basalt Whisper|EQ, Compressor, Distortion, Filter, Reverb
+Mix|Vocal Chain|Moss Microphone|EQ, Compressor, Convolve
+Mix|Vocal Chain|Neon Line|EQ, Compressor, Saturation, Clipper
+Mix|Vocal Chain|Platinum Verse|EQ, Compressor, Chorus, Reverb, Delay
+Mix|Vocal Chain|Platinum Sunday|EQ, Compressor, Hyper / Dimension, Delay, Reverb
 Mix|Leads|Chrome Edge|Distortion, Chorus, Hyper / Dimension, Delay, Reverb
 Mix|Leads|Velvet Siren|Saturation, Phaser, Filter, Chorus, Delay, Reverb
+Mix|Leads|Hornet Rocket|Saturation, Phaser, Distortion, Filter, Flanger, EQ, Convolve, Delay
+Mix|Leads|Concrete Falcon|Distortion, Compressor, Bode, EQ, Convolve, Reverb
+Mix|Leads|Arctic Horizon|Saturation, Bode, Reverb, Distortion, Delay, Hyper / Dimension, EQ
+Mix|Leads|Silver Lightning|Convolve, Phaser, Filter, Bode, EQ, Reverb
+Mix|Leads|Polar Torch|Compressor, Saturation, EQ, Bode, Distortion, Reverb
+Mix|Leads|Concrete Anthem|Bode, Reverb, Delay
+Mix|Leads|Laser Blade|Waveshaper, Filter, Distortion, Hyper / Dimension, EQ, Delay, Reverb
+Mix|Leads|Mirror Arrow|Convolve, Phaser, Filter, Bode, EQ, Reverb
 Mix|Plucks and Keys|Glass Drops|Chorus, Delay, Hyper / Dimension, Reverb, EQ
 Mix|Plucks and Keys|Paper Keys|Saturation, Compressor, Filter, Convolve, Chorus
+Mix|Plucks and Keys|Seaside Beads|Saturation, Phaser, Filter, Flanger, Convolve, Delay
+Mix|Plucks and Keys|Pearl Icicle|Distortion, Compressor, Convolve, Reverb
+Mix|Plucks and Keys|Cocoa Chimes|Filter, Chorus, Convolve, EQ, Delay
+Mix|Plucks and Keys|Seaside Raindrop|Waveshaper, Filter, Distortion, Hyper / Dimension, EQ, Delay, Reverb
+Mix|Plucks and Keys|Amber Teacup|Compressor, Saturation, EQ, Reverb
+Mix|Plucks and Keys|Deepwater Keys|Saturation, Chorus, Distortion, Filter, EQ, Delay, Reverb
+Mix|Plucks and Keys|Liquid Bubble|Chorus, Utility, Hyper / Dimension, EQ, Delay, Reverb
+Mix|Plucks and Keys|Cocoa Pebbles|Distortion, Flanger, Hyper / Dimension, Delay, Reverb, EQ
 Mix|Pads|Cloud Bank|Chorus, Reverb, Hyper / Dimension, EQ
 Mix|Pads|Slow Ember|Saturation, Phaser, Filter, Convolve
+Mix|Pads|Cocoa Cathedral|Convolve, Phaser, Distortion, Filter, Bode, Reverb
+Mix|Pads|Rainy Ocean|Saturation, Compressor, EQ, Reverb
+Mix|Pads|Foggy Sunrise|Filter, Chorus, Delay, Distortion, Convolve, Reverb
+Mix|Pads|Orbit Horizon|Waveshaper, Filter, Distortion, Hyper / Dimension, Delay, Reverb
+Mix|Pads|Linen Sky|Saturation, Phaser, Distortion, Filter, Flanger, EQ, Convolve, Reverb
+Mix|Pads|Seaside Haven|Distortion, Compressor, EQ, Convolve, Reverb
+Mix|Pads|Deepwater Meadow|Distortion, Compressor, Delay, EQ, Convolve, Reverb
+Mix|Pads|Astral Mountain|Waveshaper, Filter, Distortion, Hyper / Dimension, EQ, Delay, Reverb
 Mix|Synth Bass|Clean Floor|Utility, Compressor, Distortion, Chorus
 Mix|Synth Bass|Rust Engine|Distortion, Utility, Waveshaper, Clipper
+Mix|Synth Bass|Granite Engine|Utility, Distortion, Filter, Hyper / Dimension, EQ, Compressor
+Mix|Synth Bass|Basalt Tunnel|Distortion, Utility, Compressor, Filter, Chorus, Reverb, Clipper
+Mix|Synth Bass|Platinum Cable|Utility, Compressor, Convolve, Distortion, Bode
+Mix|Synth Bass|Furnace Motor|Distortion, Utility, Compressor, Convolve, Delay, Clipper
+Mix|Synth Bass|Steel Pillar|Utility, Saturation, Convolve, Distortion, Flanger, EQ
+Mix|Synth Bass|Prism Piston|Distortion, Utility, Waveshaper, Saturation, Bode, Reverb, Clipper
+Mix|Synth Bass|Hornet Chassis|Utility, Saturation, Convolve, Distortion, Flanger, Compressor
+Mix|Synth Bass|Solar Generator|Distortion, Utility, Compressor, Filter, Bode, Delay, Reverb, Clipper
 Mix|808 and Kick|Deep Clean|Utility, Compressor, Saturation, Distortion, EQ
 Mix|808 and Kick|Red Line|Distortion, Utility, Clipper
+Mix|808 and Kick|Granite Pressure|Utility, Compressor, Convolve, Distortion, Hyper / Dimension, EQ
+Mix|808 and Kick|Stellar Gravity|Distortion, Utility, Filter, Bode, Reverb, Clipper
+Mix|808 and Kick|Stellar Drop|Utility, Saturation, Distortion, Filter
+Mix|808 and Kick|Barbed Knock|Distortion, Utility, Filter, Flanger, EQ, Delay, Reverb, Clipper
+Mix|808 and Kick|Jagged Basement|Utility, Compressor, Distortion, Filter, Bode
+Mix|808 and Kick|Stellar Boulder|Distortion, Utility, Compressor, Convolve, Chorus, EQ, Clipper
+Mix|808 and Kick|Steel Impact|Utility, Distortion, Filter, EQ
+Mix|808 and Kick|Distant Rumble|Distortion, Utility, Compressor, EQ, Delay, Reverb, Clipper
 Mix|Drums and Loops|Knuckle Room|Compressor, Saturation, Convolve, Distortion, EQ
 Mix|Drums and Loops|Scissor Kit|Compressor, Distortion, Triad Time, Flanger, Reverb
+Mix|Drums and Loops|Crooked Break|Compressor, Saturation, Distortion
+Mix|Drums and Loops|Mirror Garage|Compressor, Saturation, Convolve, Flanger, Distortion, EQ
+Mix|Drums and Loops|Bent Snap|Compressor, Triad Time, Distortion, Flanger, Reverb
+Mix|Drums and Loops|Arctic Crate|Compressor, Saturation, Distortion, Filter, Delay, Reverb
+Mix|Drums and Loops|Molten Rattle|Compressor, Saturation, Convolve, Flanger
+Mix|Drums and Loops|Diesel Kit|Compressor, Saturation, Filter, Distortion, Convolve, EQ
+Mix|Drums and Loops|Crystal Clap|Compressor, Triad Time, Distortion, Flanger, Reverb
+Mix|Drums and Loops|Arctic Sticks|Compressor, Saturation, Reverb, Hyper / Dimension, Delay, Distortion, Clipper
 Mix|Lo-fi|Basement Tape|Saturation, Distortion, Filter, Chorus, EQ
 Mix|Lo-fi|Fogged Window|Filter, Saturation, Distortion, Convolve
+Mix|Lo-fi|Worn Turntable|Saturation, Bode, Filter, Flanger, EQ, Reverb
+Mix|Lo-fi|Willow Notebook|Distortion, Reverb, Filter
+Mix|Lo-fi|Yellowed Hallway|Convolve, Distortion, Filter
+Mix|Lo-fi|Charcoal Bedroom|Distortion, Reverb, Delay, EQ, Filter
+Mix|Lo-fi|Umber Cassette|Convolve, Filter
+Mix|Lo-fi|Cotton Camcorder|Saturation, Bode, Distortion, Filter, Hyper / Dimension, EQ, Reverb
+Mix|Lo-fi|Feather Arcade|Convolve, Filter, EQ, Reverb
+Mix|Lo-fi|Cellar Rooftop|Saturation, Filter, Distortion, Delay, EQ, Convolve
 Mix|Space|Blue Cavern|Delay, Reverb, Chorus
 Mix|Space|Orbit Echo|Delay, Bode, Hyper / Dimension, Reverb
+Mix|Space|River Drift|Convolve, Distortion, Reverb, EQ, Delay
+Mix|Space|River Galaxy|Convolve, Delay, EQ
+Mix|Space|Zenith Temple|Convolve, Filter, Delay, Distortion, Chorus, EQ, Reverb
+Mix|Space|Polar Well|Convolve, Reverb, Delay
+Mix|Space|Liquid Station|Delay, Phaser, Distortion, Hyper / Dimension, EQ, Reverb
+Mix|Space|Boundless Abyss|Convolve, Filter, Chorus, Reverb
+Mix|Space|Basalt Echo|Convolve, Distortion, Delay, Phaser, Reverb
+Mix|Space|Lagoon Hangar|Convolve, Filter, Chorus, EQ, Reverb
 Motion|Moving Leads|Laser Tide|Filter, Distortion, Phaser, Delay, Reverb
 Motion|Moving Leads|Heat Shimmer|Flanger, Saturation, Chorus, Reverb, Delay
+Motion|Moving Leads|Restless Swallow|Filter, Distortion, Flanger, Reverb
+Motion|Moving Leads|Weightless Chase|Delay, Distortion, Filter, Reverb
+Motion|Moving Leads|Spinning Meteor|Flanger, Distortion, Filter, Bode, Delay, Reverb
+Motion|Moving Leads|Restless Circuit|Reverb, Distortion, Hyper / Dimension, EQ, Delay
+Motion|Moving Leads|Prism Kite|Filter, Distortion, Utility, Reverb
+Motion|Moving Leads|Laser Gust|Delay, Distortion, Utility, EQ, Reverb
+Motion|Moving Leads|Zenith Spark|Reverb, Distortion, Hyper / Dimension, Bode, Delay
+Motion|Moving Leads|Nebula Whip|Filter, Distortion, Delay, Utility, EQ, Reverb
 Motion|Moving Plucks|Skipping Stones|Filter, Delay, Hyper / Dimension, Reverb
 Motion|Moving Plucks|Prism Walk|Phaser, Utility, Bode, Delay, Reverb
+Motion|Moving Plucks|Surfing Dominoes|Utility, Distortion, Filter, EQ, Reverb
+Motion|Moving Plucks|Diamond Hopscotch|Filter, Distortion, Reverb
+Motion|Moving Plucks|Foggy Drizzle|Utility, Distortion, Bode, Delay, Reverb
+Motion|Moving Plucks|Pixel Jigsaw|Reverb, Distortion, Utility, Delay
+Motion|Moving Plucks|Lagoon Coins|Filter, Distortion, Delay, Reverb
+Motion|Moving Plucks|Shifting Fireworks|Filter, Distortion, Phaser, Delay, Reverb
+Motion|Moving Plucks|Coral Grasshopper|Convolve, Distortion, Filter, Reverb
+Motion|Moving Plucks|Lagoon Carousel|Reverb, Distortion, Hyper / Dimension, EQ, Delay
 Motion|Moving Pads|Tidal Glow|Filter, Chorus, Reverb
 Motion|Moving Pads|Breathing Glass|Phaser, Saturation, Hyper / Dimension, Chorus, Convolve
+Motion|Moving Pads|Cosmic Silk|Filter, Distortion, Utility, Reverb
+Motion|Moving Pads|River Glow|Filter, Distortion, Phaser, EQ, Reverb
+Motion|Moving Pads|Winding Lungs|Reverb, Distortion, Filter
+Motion|Moving Pads|Sliding Curtains|Phaser, Distortion, Delay, Utility, EQ, Reverb
+Motion|Moving Pads|Oceanic Weather|Hyper / Dimension, Distortion, Flanger, EQ, Reverb
+Motion|Moving Pads|Orbit Breath|Filter, Distortion, EQ, Reverb
+Motion|Moving Pads|Weightless Swell|Utility, Distortion, Filter, EQ, Reverb
+Motion|Moving Pads|Liquid Moon|Flanger, Distortion, Delay, Filter, EQ, Reverb
 Motion|Arps|Stepladder|Filter, Delay, Reverb, Clipper
 Motion|Arps|Neon Stairs|Filter, Distortion, Hyper / Dimension, Delay, Reverb, Clipper
+Motion|Arps|Bouncing Staircase|Filter, Distortion, Utility, Delay, Reverb, Clipper
+Motion|Arps|Skating Circuit|Filter, Distortion, Delay, Reverb, Clipper
+Motion|Arps|Winding Typewriter|Filter, Distortion, Phaser, Delay, Reverb, Clipper
+Motion|Arps|Boundless Hexagon|Filter, Distortion, Phaser, Delay, Reverb, Clipper
+Motion|Arps|Crystal Metronome|Filter, Distortion, Utility, Delay, Reverb, Clipper
+Motion|Arps|Far Zipper|Filter, Distortion, Delay, Reverb, Clipper
+Motion|Arps|Bouncing Matrix|Filter, Distortion, EQ, Delay, Reverb, Clipper
+Motion|Arps|Flickering Telegraph|Filter, Distortion, Hyper / Dimension, Delay, Reverb, Clipper
 Motion|Wobble and Growl|Swamp Talker|Utility, Compressor, Distortion, Filter, Clipper
 Motion|Wobble and Growl|Iron Throat|Utility, Waveshaper, Filter, Distortion, Flanger, Clipper
+Motion|Wobble and Growl|Graphite Gorilla|Utility, Waveshaper, Filter, Distortion, Bode, Clipper
+Motion|Wobble and Growl|Graphite Crocodile|Utility, Waveshaper, Filter, Distortion, Bode, Reverb, Clipper
+Motion|Wobble and Growl|Indigo Bear|Utility, Compressor, Filter, Distortion, Clipper
+Motion|Wobble and Growl|Marsh Dragon|Utility, Compressor, Waveshaper, Filter, Distortion, Bode, Delay, Reverb, Clipper
+Motion|Wobble and Growl|Umber Wolf|Utility, Compressor, Waveshaper, Filter, Distortion, Bode, Clipper
+Motion|Wobble and Growl|Waterfall Growler|Utility, Filter, Distortion, Reverb, Clipper
+Motion|Wobble and Growl|Glacier Bullfrog|Utility, Compressor, Waveshaper, Filter, Distortion, Bode, Clipper
+Motion|Wobble and Growl|Magnetic Gator|Utility, Filter, Distortion, Flanger, Reverb, Delay, Clipper
 Motion|Filter Moves|Long Climb|Filter, Flanger, Reverb
 Motion|Filter Moves|Jet Door|Filter, Flanger, Reverb
+Motion|Filter Moves|Comet Airlock|Filter, Distortion, Delay, Reverb
+Motion|Filter Moves|Coral Hatch|Flanger, Distortion, Filter, EQ, Reverb
+Motion|Filter Moves|Coral Periscope|Filter, Distortion, Reverb
+Motion|Filter Moves|Comet Submarine|Filter, Distortion, EQ, Delay, Reverb
+Motion|Filter Moves|Cosmic Sunroof|Filter, Flanger, Distortion, Delay, Reverb
+Motion|Filter Moves|Rolling Blinds|Filter, Distortion, Flanger, EQ, Reverb
+Motion|Filter Moves|Shifting Lens|Filter, Distortion, EQ, Delay, Reverb
+Motion|Filter Moves|Spinning Pipeline|Filter, Distortion, Delay, EQ, Reverb
 Motion|Moving Drums|Loose Wires|Compressor, Distortion, Reverb, Utility, Delay
 Motion|Moving Drums|Drain Pipe|Compressor, Filter, Convolve
+Motion|Moving Drums|Swinging Shuffle|Compressor, Reverb, Distortion, Utility
+Motion|Moving Drums|Static Breaker|Compressor, Filter, Distortion, Reverb
+Motion|Moving Drums|Bouncing Conveyor|Compressor, Convolve, Distortion, Reverb
+Motion|Moving Drums|Attic Robot|Compressor, Utility, Distortion, Filter, Delay, Reverb
+Motion|Moving Drums|Sepia Rollercoaster|Compressor, Delay, Distortion, Convolve
+Motion|Moving Drums|Copper Piston|Compressor, Flanger, Distortion, Convolve, EQ, Reverb
+Motion|Moving Drums|Diesel Factory|Compressor, Filter, Distortion, Delay, Reverb
+Motion|Moving Drums|Gravel Machine|Compressor, Reverb, Distortion, Utility, Delay, EQ
 Motion|Vocal FX|Chop Shop|Distortion, Delay, Reverb
 Motion|Vocal FX|Ghost Throw|Saturation, Delay, Reverb, Bode, Distortion
+Motion|Vocal FX|Hornet Scatter|Filter, Distortion, Reverb, EQ, Delay
+Motion|Vocal FX|Cosmic Glitch|Reverb, Distortion, Filter, Delay
+Motion|Vocal FX|Zenith Hologram|Convolve, Distortion, Filter, Delay, Reverb
+Motion|Vocal FX|Granite Shout|Filter, Distortion, Reverb, Delay
+Motion|Vocal FX|Late Chatter|Hyper / Dimension, Distortion, Delay, EQ, Reverb
+Motion|Vocal FX|Missing Choir|Filter, Distortion, Bode, Delay, Reverb
+Motion|Vocal FX|Drifting Phantom|Utility, Distortion, Hyper / Dimension, Delay, Reverb
+Motion|Vocal FX|Backward Echo|Delay, Distortion, Convolve, EQ, Reverb
 Time|Time only|Falling Floor|Triad Time, Saturation, Chorus, Reverb
 Time|Time only|Card Cutter|Compressor, Hyper / Dimension, Triad Time, Reverb
+Time|Time only|Winding Orbit|Triad Time, Waveshaper, Filter, Distortion, Delay, Reverb
+Time|Time only|Rewound Yesterday|Chorus, Utility, Distortion, Reverb, Hyper / Dimension, Triad Time, Delay
+Time|Time only|Astral Hourglass|Triad Time, Bode, Reverb, Delay
+Time|Time only|Orbit Tape|Filter, Chorus, Distortion, Convolve, Triad Time, Delay
+Time|Time only|Missing Reel|Triad Time, Saturation, Chorus, Filter, Reverb
+Time|Time only|Aurora Mirror|Triad Time, Distortion, Compressor, Convolve
+Time|Time only|Broken Dream|Triad Time, Compressor, Saturation, Reverb
+Time|Time only|Backward Staircase|Distortion, Hyper / Dimension, Triad Time, Delay, Reverb
 Time|Volume only|Gate Keeper|Triad Time, Delay, Reverb
 Time|Volume only|Strobe Choir|Chorus, Hyper / Dimension, Triad Time, Reverb, Clipper
+Time|Volume only|Sunken Beacon|Saturation, Filter, Triad Time, Reverb
+Time|Volume only|Restless Switch|Triad Time, Distortion, Convolve, Reverb
+Time|Volume only|Sapphire Pulse|Triad Time, Compressor, Reverb
+Time|Volume only|Skating Heartbeat|Distortion, Hyper / Dimension, Triad Time, Delay, Reverb
+Time|Volume only|Shadow Gate|Triad Time, Saturation, Filter, Convolve
+Time|Volume only|Mirror Flicker|Triad Time, Bode, Distortion, Delay, EQ, Reverb
+Time|Volume only|Racing Blinker|Waveshaper, Distortion, Triad Time, Delay
+Time|Volume only|Spiral Morse|Triad Time, Chorus, Distortion, Reverb, Hyper / Dimension, Delay
 Time|Time and Volume|Rewind Room|Saturation, Reverb, Triad Time
 Time|Time and Volume|Rubber Clock|Triad Time, Chorus, Hyper / Dimension, Delay, Reverb
+Time|Time and Volume|Halogen Patchwork|Bode, Reverb, Delay, Triad Time
+Time|Time and Volume|Delayed Mosaic|Triad Time, Filter, Chorus, Distortion, Convolve, Delay
+Time|Time and Volume|Turning Scissors|Saturation, Chorus, Filter, Triad Time, Reverb
+Time|Time and Volume|Diesel Shuffle|Distortion, Compressor, Delay, Triad Time, Convolve, Reverb
+Time|Time and Volume|Laser Remix|Compressor, Saturation, Triad Time, Reverb
+Time|Time and Volume|Folded Detour|Triad Time, Distortion, Phaser, Hyper / Dimension, Delay, Reverb
+Time|Time and Volume|Borrowed Cutout|Triad Time, Saturation, Phaser, Filter, Convolve
+Time|Time and Volume|Iron Origami|Triad Time, Convolve, Phaser, Distortion, Delay, Filter, Reverb
 Time|Time with Motion|Sky Elevator|Triad Time, Filter, Reverb, Delay
 Time|Time with Motion|Melted Tape|Triad Time, Saturation, Phaser, Filter, Reverb
+Time|Time with Motion|Astral Cyclone|Triad Time, Filter, Distortion, Utility, Reverb
+Time|Time with Motion|Weightless Freefall|Triad Time, Reverb, Distortion, Phaser
+Time|Time with Motion|Aurora Backflip|Triad Time, Flanger, Distortion, Utility, Reverb
+Time|Time with Motion|Stolen Undertow|Triad Time, Delay, Distortion, Phaser, Reverb
+Time|Time with Motion|Distant Gravity|Filter, Distortion, Hyper / Dimension, Triad Time, Reverb
+Time|Time with Motion|Turning Whirlpool|Phaser, Distortion, Chorus, Triad Time, Reverb
+Time|Time with Motion|Waterfall Riptide|Filter, Distortion, Hyper / Dimension, Triad Time, Reverb
+Time|Time with Motion|Aurora Slingshot|Triad Time, Bode, Distortion, Reverb, Delay
 Time|Volume with Motion|Pulse Garden|Triad Time, Filter, Phaser, Delay, Reverb
 Time|Volume with Motion|Cut Glass|Triad Time, Distortion, Utility, Delay, Reverb, Clipper
+Time|Volume with Motion|Oceanic Parade|Filter, Distortion, Reverb, Triad Time, Delay
+Time|Volume with Motion|Chrome Sprinkler|Triad Time, Reverb, Distortion, Utility
+Time|Volume with Motion|Waterfall Tremor|Triad Time, Flanger, Distortion, Reverb, Delay
+Time|Volume with Motion|Neon Lanterns|Delay, Distortion, Chorus, Triad Time, Reverb
+Time|Volume with Motion|Rainy Lasers|Triad Time, Filter, Distortion, Utility, Reverb
+Time|Volume with Motion|Chrome Kaleidoscope|Triad Time, Phaser, Distortion, Hyper / Dimension, Reverb
+Time|Volume with Motion|Chrome Windmill|Filter, Distortion, Phaser, Triad Time, Reverb
+Time|Volume with Motion|Tumbling Dynamo|Triad Time, Flanger, Distortion, Delay, Chorus, EQ, Reverb
 Time|Time and Volume with Motion|Last Train|Triad Time, Filter, Reverb, Flanger
 Time|Time and Volume with Motion|Paper Planes|Triad Time, Filter, Delay, Utility, Hyper / Dimension, Reverb
+Time|Time and Volume with Motion|Volcanic Labyrinth|Triad Time, Filter, Distortion, Phaser, Reverb
+Time|Time and Volume with Motion|Paused Maze|Reverb, Distortion, Hyper / Dimension, Triad Time
+Time|Time and Volume with Motion|Racing Express|Triad Time, Flanger, Distortion, Utility, Reverb
+Time|Time and Volume with Motion|Sliding Blackout|Delay, Distortion, Chorus, Triad Time, Reverb
+Time|Time and Volume with Motion|Iron Collapse|Triad Time, Filter, Distortion, Utility, Reverb
+Time|Time and Volume with Motion|Second Voyage|Phaser, Distortion, Utility, Triad Time, Reverb
+Time|Time and Volume with Motion|Shifting Rocket|Filter, Distortion, Phaser, Triad Time, Reverb
+Time|Time and Volume with Motion|Steel Portal|Bode, Distortion, Delay, Utility, Triad Time, Reverb

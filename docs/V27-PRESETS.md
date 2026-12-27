@@ -53,3 +53,12 @@ Every preset uses only the built-in effects and Triad Time.
 8. Other companies' presets are not copied. Nothing twice of the 42 presets of the branch `triad-v26-presets`.
 9. Every preset is about as loud as the sound without it.
 10. Plain names for the categories, names with a picture in them for the presets; no name twice.
+11. **None too close to another**: every preset is compared with the others that were heard on the same sound (`tools/presets/alike.py`: the sound in 20 bands, 32nd by 32nd, and the settings), those too alike are made again.
+
+## Batches
+
+- **Batch 1**, 46 (two of each category): "These presets so far are good" (27 December). Left as they are.
+- **Batch 2**, 184 (eight more of each): the leaning of this batch, "just for the next batch": distortion in every moving one, all 16 types in turn, drive and mix between 0 and 70 %, moved by the LFOs; one in four with distortion and reverb, one in four with distortion, reverb and delay; Bode on one-note sounds (the top end of basses, 808s, growls, leads), into the distortion or out of it.
+- **Next**: Thomas makes presets of his own as models for new versions. His files stay out of this repository unless he says otherwise.
+
+How a batch is made: `grow.py` (recipes by the rules and by chance), `rounds.sh` (builds, listens, compares, makes again), `pack.py` (into `Presets/`).
