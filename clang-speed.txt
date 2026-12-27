@@ -1,0 +1,84 @@
+1000 single lights: 89.1 ms
+speed Saturation Tape: 40.7 ms
+speed Saturation Tube: 48.2 ms
+speed Saturation Transformer: 32.5 ms
+speed Distortion Tube: 14.3 ms
+speed Distortion Soft Clip: 3.8 ms
+speed Distortion Hard Clip: 2.8 ms
+speed Distortion Diode 1: 5.3 ms
+speed Distortion Diode 2: 4.5 ms
+speed Distortion Linear Fold: 9.3 ms
+speed Distortion Sin Fold: 14.3 ms
+speed Distortion Zero-Square: 4.2 ms
+speed Distortion Downsample: 13.6 ms
+speed Distortion Asym: 9.0 ms
+speed Distortion Rectify: 11.2 ms
+speed Distortion Sine Shaper: 3.2 ms
+speed Distortion Stomp Box: 4.4 ms
+speed Distortion Tape Sat.: 4.5 ms
+speed Distortion Overdrive: 12.7 ms
+speed Distortion Soft Sat.: 25.1 ms
+speed Compressor Clean: 1.8 ms
+speed Compressor Punchy: 1.7 ms
+speed Compressor Glue: 1.8 ms
+speed Hyper / Dimension Wide: 4.8 ms
+speed Hyper / Dimension Classic: 4.7 ms
+speed Chorus Classic: 6.7 ms
+speed Chorus Wide: 5.3 ms
+speed Flanger Classic: 6.2 ms
+speed Flanger Through-zero: 6.3 ms
+speed Phaser 4-stage: 9.3 ms
+speed Phaser 8-stage: 14.1 ms
+speed Bode Shift: 8.6 ms
+speed Bode Stereo spread: 8.7 ms
+speed Bode Left down, right up: 11.7 ms
+speed Convolve Spring: 16.8 ms
+speed Convolve Room: 15.7 ms
+speed Convolve Plate: 17.6 ms
+speed Convolve Metal: 19.0 ms
+speed Convolve Cabs: 16.5 ms
+speed Convolve Weird: 20.6 ms
+speed Delay Stereo: 2.9 ms
+speed Delay Ping-pong: 2.8 ms
+speed Reverb Room: 13.3 ms
+speed Reverb Hall: 12.8 ms
+speed Reverb Plate: 12.7 ms
+speed Reverb Space: 17.6 ms
+speed Filter Low pass: 8.6 ms
+speed Filter High pass: 8.5 ms
+speed Filter Band pass: 8.5 ms
+Reverb Room feedback 0.2: 1.7 ms, at most 1.8
+Reverb Room feedback 0.9: 1.7 ms, at most 2.0
+Reverb Hall feedback 0.2: 1.3 ms, at most 1.4
+Reverb Hall feedback 0.9: 1.4 ms, at most 2.0
+Reverb Plate feedback 0.2: 2.0 ms, at most 2.2
+Reverb Plate feedback 0.9: 1.8 ms, at most 2.3
+Reverb Space feedback 0.2: 4.3 ms, at most 5.3
+Reverb Space feedback 0.9: 4.7 ms, at most 5.6
+Convolve Spring size 0: 4.8 ms, at most 5.5
+Convolve Spring size 0.5: 5.3 ms, at most 7.5
+Convolve Spring size 1: 5.2 ms, at most 5.6
+Convolve Room size 0: 2.0 ms, at most 2.6
+Convolve Room size 0.5: 3.2 ms, at most 3.4
+Convolve Room size 1: 3.9 ms, at most 4.3
+Convolve Plate size 0: 6.5 ms, at most 9.3
+Convolve Plate size 0.5: 6.0 ms, at most 6.5
+Convolve Plate size 1: 6.0 ms, at most 6.3
+Convolve Metal size 0: 7.2 ms, at most 7.8
+Convolve Metal size 0.5: 7.6 ms, at most 8.0
+Convolve Metal size 1: 7.8 ms, at most 8.2
+Convolve Cabs size 0: 4.1 ms, at most 6.2
+Convolve Cabs size 0.5: 4.3 ms, at most 4.4
+Convolve Cabs size 1: 8.6 ms, at most 9.1
+Convolve Weird size 0: 7.3 ms, at most 10.1
+Convolve Weird size 0.5: 7.1 ms, at most 10.5
+Convolve Weird size 1: 7.1 ms, at most 10.8
+Saturation Tape size 0: 27.5 ms, at most 36.7
+Saturation Tape size 0.5: 26.2 ms, at most 35.4
+Saturation Tape size 1: 26.8 ms, at most 35.8
+Saturation Tube size 0: 25.6 ms, at most 36.7
+Saturation Tube size 0.5: 28.3 ms, at most 42.4
+Saturation Tube size 1: 31.1 ms, at most 54.5
+Saturation Transformer size 0: 8.1 ms, at most 12.2
+Saturation Transformer size 0.5: 12.0 ms, at most 20.5
+Saturation Transformer size 1: 17.5 ms, at most 31.3

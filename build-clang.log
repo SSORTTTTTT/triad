@@ -1,0 +1,349 @@
+-- Selecting Windows SDK version 10.0.26100.0 to target Windows 10.0.20348.
+-- The C compiler identification is Clang 19.1.5 with MSVC-like command-line
+-- The CXX compiler identification is Clang 19.1.5 with MSVC-like command-line
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: C:/Program Files/Microsoft Visual Studio/2022/Enterprise/VC/Tools/Llvm/x64/bin/clang-cl.exe - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: C:/Program Files/Microsoft Visual Studio/2022/Enterprise/VC/Tools/Llvm/x64/bin/clang-cl.exe - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Configuring juceaide
+-- Building juceaide
+-- Exporting juceaide
+-- Testing juceaide
+-- Finished setting up juceaide
+-- Configuring done (116.2s)
+-- Generating done (0.1s)
+-- Build files have been written to: D:/a/triad/triad/build
+MSBuild version 17.14.60+43b635718 for .NET Framework
+
+  Checking File Globs
+  1>Checking Build System
+  Generating SoundStitchTests_artefacts/JuceLibraryCode/SoundStitchTests_resources.rc
+  Building Custom Rule D:/a/triad/triad/SoundStitch/CMakeLists.txt
+  SoundStitchTests_rc_lib.vcxproj -> D:\a\triad\triad\build\SoundStitchTests_rc_lib.dir\Release\SoundStitchTests_rc_lib.lib
+  Generating juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData1.cpp, juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData2.cpp, juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData3.cpp, juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData4.cpp, juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData5.cpp, juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData6.cpp, juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData7.cpp, juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData8.cpp, juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData9.cpp, juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData10.cpp, juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData11.cpp, juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData12.cpp, juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData13.cpp, juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData.h
+  Building Custom Rule D:/a/triad/triad/SoundStitch/CMakeLists.txt
+  SoundStitchFonts.vcxproj -> D:\a\triad\triad\build\Release\SoundStitchFonts.lib
+  Building Custom Rule D:/a/triad/triad/SoundStitch/CMakeLists.txt
+D:\a\triad\triad\SoundStitch\Tests\V11Engine.cpp(49,115): warning : 'createWriterFor' is deprecated: Use the function taking an AudioFormatWriterOptions instead. [-Wdeprecated-declarations] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+  D:\a\triad\triad\build\_deps\juce-src\modules\juce_audio_formats\format/juce_AudioFormat.h(178,7): note: 'createWriterFor' has been explicitly marked deprecated here
+  In file included from D:\a\triad\triad\SoundStitch\Tests\V11Ui.cpp:2:
+  In file included from D:\a\triad\triad\SoundStitch\Tests\../Source/PluginEditor.h:2:
+D:\a\triad\triad\SoundStitch\Tests\../Source\Panels.h(670,10): warning : 'ss::ui::SettingsOverlay::colourChanged' hides overloaded virtual function [-Woverloaded-virtual] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+  D:\a\triad\triad\build\_deps\juce-src\modules\juce_gui_basics\components/juce_Component.h(2365,18): note: hidden overloaded virtual function 'juce::Component::colourChanged' declared here: different number of parameters (0 vs 1)
+  In file included from D:\a\triad\triad\SoundStitch\Tests\Tests.cpp:6:
+  In file included from D:\a\triad\triad\SoundStitch\Source\PluginEditor.h:2:
+D:\a\triad\triad\SoundStitch\Source\Panels.h(670,10): warning : 'ss::ui::SettingsOverlay::colourChanged' hides overloaded virtual function [-Woverloaded-virtual] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\build\_deps\juce-src\modules\juce_gui_basics\components/juce_Component.h(2365,18): message : hidden overloaded virtual function 'juce::Component::colourChanged' declared here: different number of parameters (0 vs 1) [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\Tests.cpp(718,61): warning : 'createWriterFor' is deprecated: Use the function taking an AudioFormatWriterOptions instead. [-Wdeprecated-declarations] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\build\_deps\juce-src\modules\juce_audio_formats\format/juce_AudioFormat.h(178,7): message : 'createWriterFor' has been explicitly marked deprecated here [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\Tests.cpp(597,36): warning : initialization of pointer of type 'const XmlElement *' to null from a constant boolean expression [-Wbool-conversion] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\Tests.cpp(4605,36): warning : unused variable 'bgc' [-Wunused-variable] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\Tests.cpp(6880,51): warning : unused variable 'A' [-Wunused-variable] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\Tests.cpp(8467,190): warning : misleading indentation; statement is not part of the previous 'for' [-Wmisleading-indentation] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\Tests.cpp(8462,20): message : previous statement is here [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+  In file included from D:\a\triad\triad\SoundStitch\Tests\V12Ui.cpp:2:
+  In file included from D:\a\triad\triad\SoundStitch\Tests\../Source/PluginEditor.h:2:
+D:\a\triad\triad\SoundStitch\Tests\../Source\Panels.h(670,10): warning : 'ss::ui::SettingsOverlay::colourChanged' hides overloaded virtual function [-Woverloaded-virtual] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+  D:\a\triad\triad\build\_deps\juce-src\modules\juce_gui_basics\components/juce_Component.h(2365,18): note: hidden overloaded virtual function 'juce::Component::colourChanged' declared here: different number of parameters (0 vs 1)
+D:\a\triad\triad\SoundStitch\Tests\fxideas\a1.cpp(11,60): warning : lambda capture 'm' is not required to be captured for this use [-Wunused-lambda-capture] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\c1.cpp(75,93): warning : misleading indentation; statement is not part of the previous 'for' [-Wmisleading-indentation] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+  D:\a\triad\triad\SoundStitch\Tests\fxideas\c1.cpp(73,3): note: previous statement is here
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12react.cpp(7,3): warning : unused function 'n1' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12react.cpp(8,3): warning : unused function 'gau' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+  In file included from D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.cpp:8:
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(5,3): warning : unused function 'rough' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(7,3): warning : unused function 'spike' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(37,3): warning : unused function 'wrapS' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+  In file included from D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes2.cpp:7:
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(8,3): warning : unused function 'hump' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(30,132): warning : unused function 'quad' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(32,3): warning : unused function 'sf' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(33,3): warning : unused function 'zq' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(34,3): warning : unused function 'thorn' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(35,3): warning : unused function 'hold' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(35,70): warning : unused function 'pts' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(36,3): warning : unused function 'flip' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(37,3): warning : unused function 'wrapS' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+  In file included from D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes3.cpp:7:
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(5,3): warning : unused function 'rough' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(7,3): warning : unused function 'spike' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(8,69): warning : unused function 'sig' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(29,3): warning : unused function 'fb2' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(32,3): warning : unused function 'sf' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(33,3): warning : unused function 'zq' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(34,3): warning : unused function 'thorn' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(36,3): warning : unused function 'flip' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(37,3): warning : unused function 'wrapS' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+  In file included from D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes4.cpp:7:
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(5,3): warning : unused function 'rough' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(6,3): warning : unused function 'tongue' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(7,3): warning : unused function 'spike' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(29,3): warning : unused function 'fb2' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(30,6): warning : unused function 'tri3' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(32,3): warning : unused function 'sf' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(33,3): warning : unused function 'zq' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(34,3): warning : unused function 'thorn' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(35,3): warning : unused function 'hold' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(35,70): warning : unused function 'pts' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(36,3): warning : unused function 'flip' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(37,3): warning : unused function 'wrapS' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+  In file included from D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes5.cpp:8:
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(5,3): warning : unused function 'rough' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(6,3): warning : unused function 'tongue' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(7,3): warning : unused function 'spike' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(8,3): warning : unused function 'hump' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(29,3): warning : unused function 'fb2' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(30,6): warning : unused function 'tri3' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(32,3): warning : unused function 'sf' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(33,3): warning : unused function 'zq' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(34,3): warning : unused function 'thorn' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(35,3): warning : unused function 'hold' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(35,70): warning : unused function 'pts' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(36,3): warning : unused function 'flip' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(37,3): warning : unused function 'wrapS' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+  In file included from D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes5.cpp:9:
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12plane.h(2,30): warning : unused function 'operator+' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+  In file included from D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes6.cpp:8:
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(5,3): warning : unused function 'rough' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(6,3): warning : unused function 'tongue' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(7,3): warning : unused function 'spike' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(8,3): warning : unused function 'hump' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(29,3): warning : unused function 'fb2' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(30,6): warning : unused function 'tri3' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(30,132): warning : unused function 'quad' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(32,3): warning : unused function 'sf' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(33,3): warning : unused function 'zq' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(34,3): warning : unused function 'thorn' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(35,3): warning : unused function 'hold' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(35,70): warning : unused function 'pts' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(36,3): warning : unused function 'flip' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes.h(37,3): warning : unused function 'wrapS' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+  In file included from D:\a\triad\triad\SoundStitch\Tests\fxideas\v12modes6.cpp:9:
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12plane.h(2,30): warning : unused function 'operator+' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12plane.h(2,104): warning : unused function 'operator*' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12plane.h(32,6): warning : unused function 'haze' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12plane.h(33,6): warning : unused function 'ball' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12plane.h(35,6): warning : unused function 'prism' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12plane.h(41,17): warning : unused function 'square' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12plane.h(42,3): warning : unused function 'together' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12plane.h(43,3): warning : unused function 'pull' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12plane.h(45,41): warning : unused function 'pair' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12plane.h(46,3): warning : unused function 'peak' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12plane.h(46,82): warning : unused function 'belly' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+  In file included from D:\a\triad\triad\SoundStitch\Tests\fxideas\v12adv.cpp:8:
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12advkit.h(43,6): warning : unused function 'line' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12adv2.cpp(93,287): warning : unused variable 's0' [-Wunused-variable] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+  In file included from D:\a\triad\triad\SoundStitch\Tests\fxideas\v12adv2.cpp:8:
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12advkit.h(12,6): warning : unused function 'number' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12advkit.h(15,3): warning : unused function 'words' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12advkit.h(17,6): warning : unused function 'toggle' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12advkit.h(19,6): warning : unused function 'step' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12advkit.h(21,6): warning : unused function 'shape' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12advkit.h(39,6): warning : unused function 'hues' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12advkit.h(43,6): warning : unused function 'line' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12knobs.cpp(61,185): warning : unused variable 'none' [-Wunused-variable] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12caps.cpp(56,128): warning : unused variable 'plain' [-Wunused-variable] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12water.cpp(64,52): warning : unused variable 'yb' [-Wunused-variable] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12water.cpp(19,3): warning : unused function 'gau' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12water.cpp(31,3): warning : unused function 'toned' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v12water.cpp(89,6): warning : unused function 'blink' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms.cpp(12,57): warning : unused function 'sig' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(11,3): warning : unused function 'sq_' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(93,6): warning : unused function 'glass' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+  In file included from D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms3.cpp:3:
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(11,3): warning : unused function 'sq_' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(46,6): warning : unused function 'a140' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(47,6): warning : unused function 'a151' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(48,6): warning : unused function 'a152' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(49,6): warning : unused function 'a153' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(50,6): warning : unused function 'a154' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(55,6): warning : unused function 'a131' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(68,6): warning : unused function 'a155' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(69,6): warning : unused function 'a156' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(70,6): warning : unused function 'a157' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(71,6): warning : unused function 'a158' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(72,6): warning : unused function 'a160' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(77,6): warning : unused function 'a159' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(93,6): warning : unused function 'glass' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(96,6): warning : unused function 'w161' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(103,6): warning : unused function 'w162' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(109,6): warning : unused function 'w163' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(114,6): warning : unused function 'w164' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(119,6): warning : unused function 'w165' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(123,6): warning : unused function 'w166' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(128,6): warning : unused function 'w167' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(133,6): warning : unused function 'w168' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(138,6): warning : unused function 'w169' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(147,6): warning : unused function 'w170' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(165,6): warning : unused function 'a144' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(167,6): warning : unused function 'm172' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(168,6): warning : unused function 'm173' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(169,6): warning : unused function 'm174' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(170,6): warning : unused function 'm175' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(172,6): warning : unused function 'm176' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(173,6): warning : unused function 'm177' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(174,6): warning : unused function 'm178' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(175,6): warning : unused function 'm179' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(177,6): warning : unused function 'm181' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(178,6): warning : unused function 'm180' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms3.cpp(22,6): warning : unused function 'm171b' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+  In file included from D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms4.cpp:3:
+  In file included from D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms3.cpp:3:
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(11,3): warning : unused function 'sq_' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(46,6): warning : unused function 'a140' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(47,6): warning : unused function 'a151' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(48,6): warning : unused function 'a152' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(49,6): warning : unused function 'a153' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(50,6): warning : unused function 'a154' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(55,6): warning : unused function 'a131' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(68,6): warning : unused function 'a155' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(69,6): warning : unused function 'a156' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(70,6): warning : unused function 'a157' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(71,6): warning : unused function 'a158' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(72,6): warning : unused function 'a160' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(77,6): warning : unused function 'a159' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(93,6): warning : unused function 'glass' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(96,6): warning : unused function 'w161' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(103,6): warning : unused function 'w162' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(109,6): warning : unused function 'w163' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(114,6): warning : unused function 'w164' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(119,6): warning : unused function 'w165' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(123,6): warning : unused function 'w166' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(128,6): warning : unused function 'w167' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(133,6): warning : unused function 'w168' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(138,6): warning : unused function 'w169' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(147,6): warning : unused function 'w170' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(165,6): warning : unused function 'a144' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(167,6): warning : unused function 'm172' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(168,6): warning : unused function 'm173' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(169,6): warning : unused function 'm174' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(170,6): warning : unused function 'm175' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(172,6): warning : unused function 'm176' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(173,6): warning : unused function 'm177' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(174,6): warning : unused function 'm178' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(175,6): warning : unused function 'm179' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(177,6): warning : unused function 'm181' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms2.cpp(178,6): warning : unused function 'm180' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+  In file included from D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms4.cpp:3:
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms3.cpp(7,6): warning : unused function 'p190' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms3.cpp(22,6): warning : unused function 'm171b' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms3.cpp(36,6): warning : unused function 'g191' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms3.cpp(38,6): warning : unused function 'g192' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms3.cpp(39,6): warning : unused function 'g193' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms3.cpp(41,6): warning : unused function 'g194' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms3.cpp(42,6): warning : unused function 'g195' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms3.cpp(43,6): warning : unused function 'g196' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms3.cpp(50,6): warning : unused function 'g197' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms3.cpp(51,6): warning : unused function 'g198' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms3.cpp(54,6): warning : unused function 'g199' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms3.cpp(55,6): warning : unused function 'g200' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms3.cpp(69,6): warning : unused function 'c201' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms3.cpp(72,6): warning : unused function 'c202' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms3.cpp(73,6): warning : unused function 'c203' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms3.cpp(74,6): warning : unused function 'c204' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms3.cpp(75,6): warning : unused function 'c205' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms3.cpp(76,6): warning : unused function 'c206' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms3.cpp(77,6): warning : unused function 'c207' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms3.cpp(78,6): warning : unused function 'c208' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms3.cpp(79,6): warning : unused function 'c209' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms3.cpp(80,6): warning : unused function 'c210' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms3.cpp(83,6): warning : unused function 'x211' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms3.cpp(84,6): warning : unused function 'x212' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms3.cpp(85,6): warning : unused function 'x213' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms3.cpp(86,6): warning : unused function 'x214' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms3.cpp(87,6): warning : unused function 'x215' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms3.cpp(88,6): warning : unused function 'x216' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms3.cpp(89,6): warning : unused function 'x217' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms3.cpp(90,6): warning : unused function 'x218' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms3.cpp(91,6): warning : unused function 'x219' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v13rooms3.cpp(92,6): warning : unused function 'x220' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v14hits.cpp(31,250): warning : 'createWriterFor' is deprecated: Use the function taking an AudioFormatWriterOptions instead. [-Wdeprecated-declarations] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+  D:\a\triad\triad\build\_deps\juce-src\modules\juce_audio_formats\format/juce_AudioFormat.h(178,7): note: 'createWriterFor' has been explicitly marked deprecated here
+D:\a\triad\triad\SoundStitch\Tests\fxideas\v15h.cpp(12,3): warning : unused function 'saw' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\Sounds13.cpp(6,176): warning : 'createWriterFor' is deprecated: Use the function taking an AudioFormatWriterOptions instead. [-Wdeprecated-declarations] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+  D:\a\triad\triad\build\_deps\juce-src\modules\juce_audio_formats\format/juce_AudioFormat.h(178,7): note: 'createWriterFor' has been explicitly marked deprecated here
+  In file included from D:\a\triad\triad\SoundStitch\Tests\V13Ui.cpp:2:
+  In file included from D:\a\triad\triad\SoundStitch\Tests\../Source/PluginEditor.h:2:
+D:\a\triad\triad\SoundStitch\Tests\../Source\Panels.h(670,10): warning : 'ss::ui::SettingsOverlay::colourChanged' hides overloaded virtual function [-Woverloaded-virtual] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+  D:\a\triad\triad\build\_deps\juce-src\modules\juce_gui_basics\components/juce_Component.h(2365,18): note: hidden overloaded virtual function 'juce::Component::colourChanged' declared here: different number of parameters (0 vs 1)
+  In file included from D:\a\triad\triad\SoundStitch\Tests\V13More.cpp:2:
+  In file included from D:\a\triad\triad\SoundStitch\Tests\../Source/PluginEditor.h:2:
+D:\a\triad\triad\SoundStitch\Tests\../Source\Panels.h(670,10): warning : 'ss::ui::SettingsOverlay::colourChanged' hides overloaded virtual function [-Woverloaded-virtual] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+  D:\a\triad\triad\build\_deps\juce-src\modules\juce_gui_basics\components/juce_Component.h(2365,18): note: hidden overloaded virtual function 'juce::Component::colourChanged' declared here: different number of parameters (0 vs 1)
+  In file included from D:\a\triad\triad\SoundStitch\Tests\V13Tour.cpp:2:
+  In file included from D:\a\triad\triad\SoundStitch\Tests\../Source/PluginEditor.h:2:
+D:\a\triad\triad\SoundStitch\Tests\../Source\Panels.h(670,10): warning : 'ss::ui::SettingsOverlay::colourChanged' hides overloaded virtual function [-Woverloaded-virtual] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+  D:\a\triad\triad\build\_deps\juce-src\modules\juce_gui_basics\components/juce_Component.h(2365,18): note: hidden overloaded virtual function 'juce::Component::colourChanged' declared here: different number of parameters (0 vs 1)
+D:\a\triad\triad\SoundStitch\Tests\V13Tour.cpp(93,28): warning : lambda capture 'focus' is not used [-Wunused-lambda-capture] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\V13Tour.cpp(93,35): warning : lambda capture 'strip' is not used [-Wunused-lambda-capture] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\V13Tour.cpp(80,279): warning : unused variable 'over_' [-Wunused-variable] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\V13Tour.cpp(150,205): warning : 'createWriterFor' is deprecated: Use the function taking an AudioFormatWriterOptions instead. [-Wdeprecated-declarations] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+  D:\a\triad\triad\build\_deps\juce-src\modules\juce_audio_formats\format/juce_AudioFormat.h(178,7): note: 'createWriterFor' has been explicitly marked deprecated here
+D:\a\triad\triad\SoundStitch\Tests\V13Tour.cpp(164,533): warning : expression with side effects will be evaluated despite being used as an operand to 'typeid' [-Wpotentially-evaluated-expression] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\V13Tour.cpp(228,418): warning : 'createWriterFor' is deprecated: Use the function taking an AudioFormatWriterOptions instead. [-Wdeprecated-declarations] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+  D:\a\triad\triad\build\_deps\juce-src\modules\juce_audio_formats\format/juce_AudioFormat.h(178,7): note: 'createWriterFor' has been explicitly marked deprecated here
+D:\a\triad\triad\SoundStitch\Tests\V13Tour.cpp(173,10): warning : unused variable 'cap' [-Wunused-variable] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\V13Tour.cpp(173,152): warning : unused variable 'on' [-Wunused-variable] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Tests\V13Tour.cpp(175,215): warning : unused variable 'd5' [-Wunused-variable] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+  In file included from D:\a\triad\triad\SoundStitch\Tests\V15Ui.cpp:2:
+  In file included from D:\a\triad\triad\SoundStitch\Tests\../Source/PluginEditor.h:2:
+D:\a\triad\triad\SoundStitch\Tests\../Source\Panels.h(670,10): warning : 'ss::ui::SettingsOverlay::colourChanged' hides overloaded virtual function [-Woverloaded-virtual] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+  D:\a\triad\triad\build\_deps\juce-src\modules\juce_gui_basics\components/juce_Component.h(2365,18): note: hidden overloaded virtual function 'juce::Component::colourChanged' declared here: different number of parameters (0 vs 1)
+D:\a\triad\triad\SoundStitch\Source\Ui.cpp(3151,121): warning : 'hasMouseMovedSignificantlySincePressed' is deprecated: This method has been replaced with the isLongPressOrDrag and hasMovedSignificantlySincePressed methods. If you want the same behaviour you should use isLongPressOrDrag which accounts for the amount of time that the input source has been held down for, but if you only want to know whether it has been moved use hasMovedSignificantlySincePressed instead. [-Wdeprecated-declarations] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+  D:\a\triad\triad\build\_deps\juce-src\modules\juce_gui_basics\mouse/juce_MouseInputSource.h(289,7): note: 'hasMouseMovedSignificantlySincePressed' has been explicitly marked deprecated here
+D:\a\triad\triad\SoundStitch\Source\Ui.cpp(23,28): warning : unused function 'iSemi' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\NightIcons.cpp(26,12): warning : unused function 'fnPath' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\NightIcons.cpp(32,12): warning : unused function 'waveP' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxArt.cpp(22,10): warning : unused function 'N' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxArt.cpp(23,71): warning : unused function 'pol' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxArt.cpp(42,13): warning : unused function 'ply' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxArt.cpp(44,13): warning : unused function 'tx' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(479,258): warning : misleading indentation; statement is not part of the previous 'for' [-Wmisleading-indentation] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+  D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(475,5): note: previous statement is here
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(493,79): warning : unused variable 'v' [-Wunused-variable] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(443,79): warning : unused variable 'rnd' [-Wunused-variable] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+  In file included from D:\a\triad\triad\SoundStitch\Source\Panels.cpp:1:
+D:\a\triad\triad\SoundStitch\Source\Panels.h(670,10): warning : 'ss::ui::SettingsOverlay::colourChanged' hides overloaded virtual function [-Woverloaded-virtual] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+  D:\a\triad\triad\build\_deps\juce-src\modules\juce_gui_basics\components/juce_Component.h(2365,18): note: hidden overloaded virtual function 'juce::Component::colourChanged' declared here: different number of parameters (0 vs 1)
+D:\a\triad\triad\SoundStitch\Source\FxSpaces.cpp(16,14): warning : unused function 'hs' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(269,3): warning : unused function 'spike' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(291,3): warning : unused function 'fb2' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(292,6): warning : unused function 'tri3' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(294,3): warning : unused function 'sf' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(297,3): warning : unused function 'hold' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(297,70): warning : unused function 'pts' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(299,3): warning : unused function 'wrapS' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(305,19): warning : unused variable 'none' [-Wunused-const-variable] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+  In file included from D:\a\triad\triad\SoundStitch\Source\SpaceBox.cpp:1:
+D:\a\triad\triad\SoundStitch\Source\Panels.h(670,10): warning : 'ss::ui::SettingsOverlay::colourChanged' hides overloaded virtual function [-Woverloaded-virtual] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+  D:\a\triad\triad\build\_deps\juce-src\modules\juce_gui_basics\components/juce_Component.h(2365,18): note: hidden overloaded virtual function 'juce::Component::colourChanged' declared here: different number of parameters (0 vs 1)
+  In file included from D:\a\triad\triad\SoundStitch\Source\FxShelf.cpp:2:
+  In file included from D:\a\triad\triad\SoundStitch\Source\OpeningLight.cpp:2:
+D:\a\triad\triad\SoundStitch\Source\Panels.h(670,10): warning : 'ss::ui::SettingsOverlay::colourChanged' hides overloaded virtual function [-Woverloaded-virtual] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+  D:\a\triad\triad\build\_deps\juce-src\modules\juce_gui_basics\components/juce_Component.h(2365,18): note: hidden overloaded virtual function 'juce::Component::colourChanged' declared here: different number of parameters (0 vs 1)
+D:\a\triad\triad\SoundStitch\Source\Panels.h(670,10): warning : 'ss::ui::SettingsOverlay::colourChanged' hides overloaded virtual function [-Woverloaded-virtual] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+  D:\a\triad\triad\build\_deps\juce-src\modules\juce_gui_basics\components/juce_Component.h(2365,18): note: hidden overloaded virtual function 'juce::Component::colourChanged' declared here: different number of parameters (0 vs 1)
+  In file included from D:\a\triad\triad\SoundStitch\Source\Settings.cpp:2:
+D:\a\triad\triad\SoundStitch\Source\Panels.h(670,10): warning : 'ss::ui::SettingsOverlay::colourChanged' hides overloaded virtual function [-Woverloaded-virtual] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\build\_deps\juce-src\modules\juce_gui_basics\components/juce_Component.h(2365,18): message : hidden overloaded virtual function 'juce::Component::colourChanged' declared here: different number of parameters (0 vs 1) [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+  In file included from D:\a\triad\triad\SoundStitch\Source\Settings.cpp:2:
+D:\a\triad\triad\SoundStitch\Source\Panels.h(687,79): warning : private field 'since' is not used [-Wunused-private-field] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\Caps.cpp(16,3): warning : unused function 'mixd' [-Wunused-function] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+  In file included from D:\a\triad\triad\SoundStitch\Source\PluginEditor.cpp:1:
+  In file included from D:\a\triad\triad\SoundStitch\Source\PluginEditor.h:2:
+D:\a\triad\triad\SoundStitch\Source\Panels.h(670,10): warning : 'ss::ui::SettingsOverlay::colourChanged' hides overloaded virtual function [-Woverloaded-virtual] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+  D:\a\triad\triad\build\_deps\juce-src\modules\juce_gui_basics\components/juce_Component.h(2365,18): note: hidden overloaded virtual function 'juce::Component::colourChanged' declared here: different number of parameters (0 vs 1)
+  In file included from D:\a\triad\triad\SoundStitch\Source\PluginProcessor.cpp:4:
+  In file included from D:\a\triad\triad\SoundStitch\Source\PluginEditor.h:2:
+D:\a\triad\triad\SoundStitch\Source\Panels.h(670,10): warning : 'ss::ui::SettingsOverlay::colourChanged' hides overloaded virtual function [-Woverloaded-virtual] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+  D:\a\triad\triad\build\_deps\juce-src\modules\juce_gui_basics\components/juce_Component.h(2365,18): note: hidden overloaded virtual function 'juce::Component::colourChanged' declared here: different number of parameters (0 vs 1)
+D:\a\triad\triad\build\_deps\juce-src\modules\juce_gui_basics\juce_gui_basics.cpp(61,2): warning : This version of JUCE does not use the splash screen, the flag JUCE_DISPLAY_SPLASH_SCREEN is ignored [-W#pragma-messages] [D:\a\triad\triad\build\SoundStitchTests.vcxproj]
+  D:\a\triad\triad\build\_deps\juce-src\modules\juce_core\system\juce_PlatformDefs.h(292,38): note: expanded from macro 'JUCE_COMPILER_WARNING'
+  <scratch space>(69,2): note: expanded from here
+  SoundStitchTests.vcxproj -> D:\a\triad\triad\build\SoundStitchTests_artefacts\Release\SoundStitchTests.exe

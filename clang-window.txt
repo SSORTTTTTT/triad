@@ -1,0 +1,25 @@
+the real window: 997 x 689, Windows 10, scale 1
+drawn by Direct2D (of Software Renderer, Direct2D)
+  Stitch: 62 pictures a second, the longest wait 42.5007 ms
+  Blend: 61 pictures a second, the longest wait 48.8354 ms
+  FX: 62.5 pictures a second, the longest wait 28.522 ms
+  Instrument: 31 pictures a second, the longest wait 79.8257 ms
+  Stitch, Advanced: 60 pictures a second, the longest wait 42.3473 ms
+  Blend, Advanced: 60 pictures a second, the longest wait 44.5945 ms
+  FX, Advanced: 59 pictures a second, the longest wait 32.9106 ms
+  Instrument, Advanced: 31 pictures a second, the longest wait 71.6327 ms
+  Distortion: 28 pictures a second, the longest wait 204.706 ms
+  Saturation: 15.3333 pictures a second, the longest wait 153.206 ms
+  Convolve: 29.3333 pictures a second, the longest wait 129.585 ms
+  Reverb: 24.6667 pictures a second, the longest wait 94.546 ms
+  Phaser: 30 pictures a second, the longest wait 111.791 ms
+  Flanger: 31.3333 pictures a second, the longest wait 47.7806 ms
+  Bode: 31.3333 pictures a second, the longest wait 43.2145 ms
+  Multiband: 52 pictures a second, the longest wait 61.8698 ms
+  Splitter L/H: 62 pictures a second, the longest wait 33.565 ms
+  Settings: 30.6667 pictures a second, the longest wait 47.846 ms
+  ok    the sound itself: 0.017 ms a block of 11.6 ms
+  ok    Ctrl Z undoes
+  settings in C:\Users\runneradmin\AppData\Roaming\Sound Stitch\SoundStitch.settings
+  ok    its settings have a place
+THE WINDOW WORKS
