@@ -1,0 +1,12 @@
+Go Back=false; Continue=true; missing value=true; missing value=false; missing value=true; 
+Go Back=true; Install=true; missing value=true; missing value=false; missing value=true; 
+Go Back=false; Close=true; missing value=true; missing value=false; missing value=true; 
+Go Back=false; Close=true; missing value=true; missing value=false; missing value=true; 
+Go Back=false; Close=true; missing value=true; missing value=false; missing value=true; 
+808 and Bass
+Kick
+Lo-fi
+Percussion
+Space
+Synth
+Synth Colour
