@@ -10,7 +10,7 @@ on:
         required: false
         default: macos-15
       quick:
-        description: "yes: only the drawing tests (how long a frame takes on a Mac), no installers"
+        description: "yes: only the drawing tests (how long a frame takes on a Mac), no installers; stress: only the stress test with real plug-ins, without the Chowdhury ones"
         required: false
         default: "no"
 
@@ -35,9 +35,32 @@ jobs:
           exe="$(find build-tests/TriadTests_artefacts -type f -perm -u+x -name 'Triad*Tests' | head -n 1)"
           TRIAD_TESTS_ONLY=looks "$exe" none none none none "$PWD/ci-ui/preview.png"
 
+  stress:
+    name: Stress test with real plug-ins, without the Chowdhury ones
+    if: ${{ inputs.quick == 'stress' }}
+    runs-on: ${{ inputs.runner || 'macos-15' }}
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build it and run it
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          git clone -q --depth 1 --branch 8.0.12 https://github.com/juce-framework/JUCE.git "$RUNNER_TEMP/JUCE"
+          cmake -S . -B build-tests -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="$(uname -m)" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 -DTRIAD_BUILD_TESTS=ON -DJUCE_SOURCE_DIR="$RUNNER_TEMP/JUCE"
+          cmake --build build-tests --config Release --target TriadStress TriadScanner TriadCrashFixture TriadTestEffect_VST3 \
+            --parallel "$(sysctl -n hw.ncpu)" > build.log 2>&1 || { tail -40 build.log; exit 1; }
+          bash ci/install-free-plugins.sh 2>&1 | tail -20
+          exe="$(find build-tests/TriadStress_artefacts -type f -perm -u+x -name 'Triad*Stress' | head -n 1)"
+          "$exe" "$PWD/build-tests/TriadTestEffect_artefacts/Release/VST3/Triad Test Effect.vst3" "$PWD/build-tests/fixtures/Triad Crash Fixture.vst3" \
+                 "$(find "$PWD/build-tests/TriadScanner_artefacts" -type f -perm -u+x -name 'Triad*Scanner' | head -n 1)" \
+                 "$PWD/stress-real.txt" 777 --real --without-chow
+
   build:
     name: Build, package and validate (${{ contains(inputs.runner, 'intel') && 'Intel' || 'Apple Silicon' }})
-    if: ${{ inputs.quick != 'yes' }}
+    if: ${{ inputs.quick != 'yes' && inputs.quick != 'stress' }}
     runs-on: ${{ inputs.runner || 'macos-15' }}   # Apple Silicon (macos-14 is being retired by GitHub: 2026-11-02)
     timeout-minutes: 200
     env:   # on an Intel Mac: the installer for both chips, tested there and then (the job "apple") on Apple Silicon; its results on a branch of its own
@@ -275,7 +298,7 @@ jobs:
 
   apple:
     name: The installer for both chips on Apple Silicon
-    if: ${{ contains(inputs.runner, 'intel') && inputs.quick != 'yes' }}
+    if: ${{ contains(inputs.runner, 'intel') && inputs.quick != 'yes' && inputs.quick != 'stress' }}
     needs: build
     runs-on: macos-15
     timeout-minutes: 40

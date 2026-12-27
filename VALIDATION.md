@@ -1,5 +1,23 @@
 # Validation — Triad
 
+## Triad v26 (0.26.0), Triad Time and Triad Split for Intel Macs — 2026-12-27
+
+Commit `cc148bf` (branch v26-intel), run 52093106092 (macos-15-intel runner, then the same package on macos-15, Apple Silicon). The same
+0.26.0, compiled for both chips; macOS 10.15 or later.
+
+| Check | Result |
+| --- | --- |
+| Installer `Triad-v26-0.26.0-macOS-Intel-and-AppleSilicon.pkg` (sha256 `e8937bdf...b1ff1`): one for all three, one for both chips | Built and installed on the Intel Mac: all six plug-ins hold x86_64 and arm64, signatures OK; AU VALIDATION SUCCEEDED for all three; pluginval SUCCESS for all six |
+| The same file on Apple Silicon | Installed; AU VALIDATION SUCCEEDED for all three; pluginval SUCCESS for all six |
+| Integration tests (on the Intel Mac) | PASS: all integration tests |
+| Stress (on the Intel Mac) | 3,000 random edits while audio plays, 60 plug-ins with 20 that crash when loaded: PASS, no crashes, no NaN/Inf output |
+| Stress with other companies' real plug-ins, every LFO on | **Not passed with the Chowdhury plug-ins loaded**: two of five random sequences crashed (779, 780: SIGSEGV on the message thread, in FILT-R's own message queue), and "24 Triads" ended with "Pure virtual function called!" (no call stack; ChowMatrix is known to do that when it is deleted). The two sequences passed without the Chowdhury plug-ins |
+| The same without the Chowdhury plug-ins (run 52106757173, commit `b5b2868`, 56 effects) | No crash, no NaN/Inf output in any section, "24 Triads" too. One check failed in one of five sequences and passed when that sequence was run again unchanged: 777, removed effects deleted 3 s late or more (up to 291, the limit is 100). In that sequence 33 edits a second ran on a slow virtual Mac; memory stayed level and the waiting effects were deleted |
+
+On Apple Silicon the test with every real plug-in, Chowdhury's too, passes. Whether the Chowdhury crashes are only theirs is likely, not proven: they stop
+when those plug-ins are left out (`TriadStress ... --real --without-chow`; workflow input quick = stress).
+Not checked here: a real DAW on a real Intel Mac and screen, and macOS older than 15.
+
 ## Triad v26 (0.26.0), Triad Time and Triad Split on Windows — 2026-12-27
 
 Commit `613b1a3` (branch v26-windows), run 52088008918 (windows-2022 runner, Clang 19 with Visual Studio 2022's libraries, x64): every step
