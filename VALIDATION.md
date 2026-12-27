@@ -1,5 +1,18 @@
 # Validation — Triad
 
+## Triad v26 (0.26.0), Triad Time and Triad Split on macOS — 2026-12-27
+
+Commit `5e1ecae`, run 52021484252 (macos-15 runner, Apple Silicon). New in 0.26.0: see ROADMAP.md.
+
+| Check | Result |
+| --- | --- |
+| Installer `Triad-v26-0.26.0-macOS-AppleSilicon.pkg`: one for all three (since 0.26.0) | Built, its six packages checked, installed: Triad v26, Triad Time and Triad Split there as AU and VST3, signatures OK, "Triad" to "Triad v25" removed; AU VALIDATION SUCCEEDED for all three; pluginval SUCCESS for all six; integration tests passed |
+| Everything new (Tests/New26Tests.h) | The marks, the settings' three pages, shapes by type, the signs, Triad Split alone, Time and Volume's icons (526, 534), Triad and Triad Time side by side each in its own colours (to the pixel as when both have them), faders with motors, what a sound's loudness lights |
+| Stress | Random edits while audio plays, and real plug-ins with every LFO on: both PASS, no crashes, no NaN/Inf output, all checks held |
+
+Earlier run: 52011644161 on `4eb5960` passed clean too (before the icons for Time and Volume, the colours, the faders and the one installer; not delivered).
+Not checked here: a real DAW on a real Mac and screen.
+
 ## Triad v25 (0.25.0), Triad Time and Triad Split on macOS — 2026-12-26
 
 Commit `3d73ac7`, run 51877965305 (macos-15 runner, Apple Silicon). New in 0.25.0: see ROADMAP.md.

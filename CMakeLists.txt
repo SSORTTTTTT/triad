@@ -251,6 +251,12 @@ if(TRIAD_BUILD_MOCKUPS)
     endif()
     target_compile_definitions(TriadMockups PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1)
     target_link_libraries(TriadMockups PRIVATE Triad juce::juce_audio_utils)
+    if(UNIX AND NOT APPLE)   # Tests/Promo.cpp: films of the real windows for posting, from a script
+        juce_add_console_app(TriadPromo PRODUCT_NAME "Triad Promo")
+        target_sources(TriadPromo PRIVATE Tests/Promo.cpp Tests/MockPointer.cpp)
+        target_compile_definitions(TriadPromo PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1)
+        target_link_libraries(TriadPromo PRIVATE Triad juce::juce_audio_utils X11 Xtst ${CMAKE_DL_LIBS})
+    endif()
 endif()
 
 option(TRIAD_BUILD_LIVEFX_TESTS "The live effects against Sound Stitch's own (development)" OFF)

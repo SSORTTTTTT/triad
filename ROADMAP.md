@@ -12,7 +12,7 @@ PAST VERSIONS, for every version.
 One installer (Thomas, 2026-12-27): "instead of it being 3 installers, can we just make it all into one where it installs all 3 at the same time". Since 0.26.0 `Triad-vN-...pkg`
 installs Triad, Triad Time and Triad Split; the next Windows version should do the same (ci/windows/plugin.iss still makes three).
 
-## In work — 0.26.0 ("Triad v26", 26 and 27 December 2026)
+## Current testing version — 0.26.0 ("Triad v26", delivered 2026-12-27)
 
 Everything from Sound Stitch V15 (merged from `sound-stitch`, 179469a) and Thomas's picks. His words and numbers: Tests/Mock27.h to Mock42.h.
 - **Triad's official logo and icons** ("keep these three as the official logos and icons"): the logo 164 (one white mound becomes three, seven seconds a round,
@@ -38,7 +38,7 @@ Everything from Sound Stitch V15 (merged from `sound-stitch`, 179469a) and Thoma
 - Every word one can click lights up; names that are typed have a pen, no box; a folder sign where files are loaded; the louder, the brighter (Bands, Filter, EQ, Waveshaper).
 - **Triad Split** has the look of the others, also when it is opened alone.
 
-## Current testing version — 0.25.0 ("Triad v25", delivered 2026-12-26)
+## Earlier — 0.25.0 ("Triad v25", delivered 2026-12-26)
 
 0.25.0 (2026-12-26), from Thomas's three screen recordings of v24 and his drawings on the pictures.
 - **Triad**: an LFO turns the knob it moves (slot mix, band mix) and moves the volume fader, numbers too; no dots beside
