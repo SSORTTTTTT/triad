@@ -96,7 +96,7 @@ class EditSigns final : public juce::Component, private juce::Timer
 {
 public:
     enum Do { remove = 0, twice, half, left, right, flipAcross, flipOver, selectAll, toGrid, paste, reset, count, icons = selectAll };
-    static inline float size = 1.0f;   // of the icons and their words
+    float size = 1.0f;   // of the icons and their words: 1 in Triad Time (542), 0.8 in Triad's LFO tab (541; Thomas's picks of 27 December)
     static std::function<void (juce::Graphics&, int, juce::Point<float>, float, juce::Colour, double)> picture;   // draws one of the seven (Triad's own signs: ShapePanel.cpp)
     EditSigns();
     ~EditSigns() override;
@@ -121,6 +121,9 @@ private:
     void timerCallback() override;
     int at (juce::Point<float>) const;
     void over (int);
+    float editSize() const { return 10.0f + 1.8f * size; }
+    float iconHigh() const { return 24.0f * size + editSize() * 1.45f + 8.0f; }
+    float wordHigh() const { return editSize() * 2.1f; }
     juce::Rectangle<float> cell[count], rows, plot; float in = 0; bool shown = false; int place = 0, on = -1, pressed = -1; double last = 0, since = 0;
     std::unique_ptr<LitWords> lights;
 };

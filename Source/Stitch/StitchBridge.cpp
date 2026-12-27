@@ -140,7 +140,7 @@ void drawPen (juce::Graphics& g, juce::Point<float> c, juce::Colour colour, floa
 }
 void drawFigure (juce::Graphics& g, juce::Rectangle<float> r, float thick) { init(); nightui::drawFigure (g, r, thick); }
 // ---- Signs over what is selected ----
-namespace { const char* const editNames[] { "Delete", "Double", "Half", "Move left", "Move right", "Flip horizontal", "Flip vertical", "Select all", "Move to grid", "Paste here", "Reset wave" }; float editSize() { return 10.0f + 1.8f * EditSigns::size; } float iconHigh() { return 24.0f * EditSigns::size + editSize() * 1.45f + 8.0f; } float wordHigh() { return editSize() * 2.1f; } }
+namespace { const char* const editNames[] { "Delete", "Double", "Half", "Move left", "Move right", "Flip horizontal", "Flip vertical", "Select all", "Move to grid", "Paste here", "Reset wave" }; }
 std::function<void (juce::Graphics&, int, juce::Point<float>, float, juce::Colour, double)> EditSigns::picture;
 EditSigns::EditSigns() : lights (std::make_unique<LitWords> (*this, count)) { init(); setPaintingIsUnclipped (true); lights->area = [this] { return rows.getSmallestIntegerContainer().expanded (12, 8).getIntersection (getLocalBounds()); }; setVisible (false); }
 EditSigns::~EditSigns() { stopTimer(); }

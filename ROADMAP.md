@@ -20,7 +20,7 @@ where it also takes over from 0.22.0's three. For Intel Macs (2026-12-27: "Can w
 - **The colors of the bands everywhere** (done, 27 December; his picture of v26 with other colors): the strips (names, slots, knobs, faders) kept the old ones when a preset
   was clicked in the settings, because they waited for the mouse to be let go and nothing came back for them. Now at once, also in the matrix. The pages' signs (Bands,
   LFO, Matrix) go with the first three bands, and so does the logo ("make the triad logo change colors with the three bands").
-- **The bar over selected points** (done but for its size, 541 to 544): the bin, 2x, 1/2, the arrows and the flips of the row under the grid, a word or two under each, no shading behind
+- **The bar over selected points** (done; small in Triad's LFO tab, 541, and a size larger in Triad Time, 542): the bin, 2x, 1/2, the arrows and the flips of the row under the grid, a word or two under each, no shading behind
   them ("I want to be able to see the whole grid"); in Triad and in Triad Time, not in Sound Stitch. What it does is done to the points selected. Right-click: the same, with Select all,
   Move to grid, Paste here and Reset wave as words, instead of the drop-down menu.
 - **The drop-down menus** (Thomas, 2026-12-27, on the "Route to" list: "just looks really ugly"): a new look for every remaining one (Route to, an effect's types and note values,

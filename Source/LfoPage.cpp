@@ -698,6 +698,7 @@ LfoPage::LfoPage (TriadProcessor& p) : processor (p)
         else done (initial);
     };
     shapes.setLayout (ShapePanel::Layout::browser);   // 0.16.1: as Triad Time's (the browser under the grid)
+    shapes.getEditor().getSigns().size = 0.8f;       // 0.27.0: the bar over selected points smaller than in Triad Time (541)
     addAndMakeVisible (shapes);
     addAndMakeVisible (shapes.getBrowser());
     generator.setTarget (&shapes.getEditor());
