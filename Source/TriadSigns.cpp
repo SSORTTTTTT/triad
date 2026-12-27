@@ -7,8 +7,6 @@ using P = juce::Point<float>; using R = juce::Rectangle<float>;
 namespace
 {
 constexpr double tau = juce::MathConstants<double>::twoPi;
-// The logo: green, blue, purple, whatever colours the bands are given (Thomas: "keep that green blue and purple coloring for the logo", "the triad logo will stay the same").
-juce::Colour official (int i) { return triad::ui::standardBandColours()[(size_t) juce::jlimit (0, 2, i)]; }
 float mix (float a, float b, float t) { return a + (b - a) * t; }
 float ease (float t) { t = juce::jlimit (0.0f, 1.0f, t); return t * t * (3.0f - 2.0f * t); }
 }
@@ -57,11 +55,12 @@ void drawMark (juce::Graphics& g, P c, float s, float open, const std::array<flo
     for (int i = 0; i < 3; ++i)
     {
         const bool middle = i == 1; const float light = middle ? mix (0.96f, 0.86f, tint) : 0.86f * std::pow (juce::jlimit (0.0f, 1.0f, wide), 1.35f); if (light < 0.01f) continue;
-        m.push_back ({ c.x + (float) (i - 1) * 9.6f * wide * s, mix (10.4f, 9.8f, wide) * s, (middle ? 24.0f : mix (20.0f, 17.5f, wide)) * s * (1.0f + 0.30f * lift[(size_t) i]), white.interpolatedWith (official (i), middle ? tint : 0.55f + 0.45f * tint), light, light * (middle ? mix (0.20f, 0.10f, tint) : 0.10f) });
+        m.push_back ({ c.x + (float) (i - 1) * 9.6f * wide * s, mix (10.4f, 9.8f, wide) * s, (middle ? 24.0f : mix (20.0f, 17.5f, wide)) * s * (1.0f + 0.30f * lift[(size_t) i]), white.interpolatedWith (triad::ui::bandColour (i), middle ? tint : 0.55f + 0.45f * tint), light, light * (middle ? mix (0.20f, 0.10f, tint) : 0.10f) });
     }
     drawMounds (g, { c.x - 21.0f * s, c.y - 21.0f * s, 42.0f * s, 33.0f * s }, m);
 }
-// The three pages' signs: in the colours of the first three bands (0.27.0, Thomas: "change color with the changing of the color scheme of the bands").
+// The three pages' signs, as the logo over them: in the colours of the first three bands (0.27.0, Thomas: "change color with the changing of the color scheme of the bands",
+// "make the triad logo change colors with the three bands").
 void drawPage (juce::Graphics& g, int page, P c, float s, float light, float energy, double t)
 {
     const auto at = [&] (float x, float y) { return P (c.x + x * s, c.y + y * s); };
