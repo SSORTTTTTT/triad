@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: "Apple Silicon runner (macos-15 normally; macos-26 when GitHub has no macos-15 free)"
+        description: "macos-15 (or macos-26) for Apple Silicon; macos-15-intel builds and tests the Intel version"
         required: false
         default: macos-15
       quick:
@@ -29,17 +29,20 @@ jobs:
         run: |
           set -euo pipefail
           git clone -q --depth 1 --branch 8.0.12 https://github.com/juce-framework/JUCE.git "$RUNNER_TEMP/JUCE"
-          cmake -S . -B build-tests -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 \
+          cmake -S . -B build-tests -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="$(uname -m)" \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 -DTRIAD_BUILD_TESTS=ON -DJUCE_SOURCE_DIR="$RUNNER_TEMP/JUCE"
           cmake --build build-tests --config Release --target TriadTests --parallel "$(sysctl -n hw.ncpu)" > build.log 2>&1 || { tail -40 build.log; exit 1; }
           exe="$(find build-tests/TriadTests_artefacts -type f -perm -u+x -name 'Triad*Tests' | head -n 1)"
           TRIAD_TESTS_ONLY=looks "$exe" none none none none "$PWD/ci-ui/preview.png"
 
   build:
-    name: Build, package and validate (Apple Silicon)
+    name: Build, package and validate (${{ contains(inputs.runner, 'intel') && 'Intel' || 'Apple Silicon' }})
     if: ${{ inputs.quick != 'yes' }}
     runs-on: ${{ inputs.runner || 'macos-15' }}   # Apple Silicon (macos-14 is being retired by GitHub: 2026-11-02)
-    timeout-minutes: 130
+    timeout-minutes: 200
+    env:   # each chip is built and tested on a Mac that has it, with its results on a branch of its own
+      TRIAD_ARCH: ${{ contains(inputs.runner, 'intel') && 'x86_64' || 'arm64' }}
+      RESULTS: ${{ contains(inputs.runner, 'intel') && 'ci-results-intel' || 'ci-results' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -49,7 +52,7 @@ jobs:
       - name: Upload installer
         uses: actions/upload-artifact@v4
         with:
-          name: Triad-macOS-AppleSilicon-pkg
+          name: Triad-macOS-${{ contains(inputs.runner, 'intel') && 'Intel' || 'AppleSilicon' }}-pkg
           path: Installer/*.pkg
           if-no-files-found: error
 
@@ -133,10 +136,10 @@ jobs:
           auval -v aufx TrSp Tsrt | tee auval-split.log
           grep -q "AU VALIDATION SUCCEEDED" auval-split.log
 
-      - name: Integration tests (native arm64)
+      - name: Integration tests (built for this Mac's own chip)
         run: |
           set -euo pipefail
-          cmake -S . -B build-tests -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 \
+          cmake -S . -B build-tests -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="$(uname -m)" \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 -DTRIAD_BUILD_TESTS=ON -DJUCE_SOURCE_DIR="$PWD/deps/JUCE"
           cmake --build build-tests --config Release --target TriadTests TriadStress TriadScanner TriadCrashFixture \
             TriadTestEffect_VST3 TriadTestSynth_VST3 Triad_VST3 --parallel "$(sysctl -n hw.ncpu)"
@@ -254,7 +257,7 @@ jobs:
             ci-ui/*.png
           if-no-files-found: ignore
 
-      - name: Publish logs and installer to the ci-results branch
+      - name: Publish logs and installer to the results branch
         if: always()
         env:
           TOKEN: ${{ github.token }}
@@ -265,7 +268,24 @@ jobs:
           cp -f Installer/*.pkg ci-ui/*.png "$out/" 2>/dev/null || true
           echo "run=${{ github.run_id }} sha=${{ github.sha }} job_status=${{ job.status }}" > "$out/RUN.txt"
           cd "$out"
-          git init -q -b ci-results
+          git init -q -b "$RESULTS"
           git add -A
           git -c user.name="Triad CI" -c user.email="actions@users.noreply.github.com" commit -q -m "CI results for ${{ github.sha }} (${{ job.status }})"
-          git push -q -f "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" ci-results
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" "$RESULTS"
+
+  wrong-chip:
+    name: The Intel installer refuses an Apple Silicon Mac
+    if: ${{ contains(inputs.runner, 'intel') && inputs.quick != 'yes' }}
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Triad-macOS-Intel-pkg
+      - name: Try it
+        run: |
+          uname -m; ls -l
+          if sudo installer -pkg Triad-v26-*-Intel.pkg -target / -verboseR; then echo "::error::It installed on an Apple Silicon Mac"; exit 1; fi
+          test ! -e "/Library/Audio/Plug-Ins/VST3/Triad v26.vst3"
+          echo "Refused, nothing installed"
