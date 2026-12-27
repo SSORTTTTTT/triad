@@ -22,18 +22,31 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build the VST3s, the tests and the helper (Visual Studio 2022, x64)
+      - name: Visual Studio's tools on the command line
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do set "VS=%%i"
+          call "%VS%\VC\Auxiliary\Build\vcvars64.bat"
+          >>"%GITHUB_ENV%" echo INCLUDE=%INCLUDE%
+          >>"%GITHUB_ENV%" echo LIB=%LIB%
+          >>"%GITHUB_ENV%" echo LIBPATH=%LIBPATH%
+          >>"%GITHUB_PATH%" echo %WindowsSdkVerBinPath%x64
+          >>"%GITHUB_PATH%" echo %VCToolsInstallDir%bin\Hostx64\x64
+          >>"%GITHUB_PATH%" echo %VS%\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja
+          >>"%GITHUB_PATH%" echo %VS%\VC\Tools\Llvm\x64\bin
+
+      - name: Build the VST3s, the tests and the helper (Clang and Ninja, x64)
         run: |
           set -o pipefail
-          # Clang, as on the Mac (Sound Stitch's files are shared as they are, and Microsoft's compiler refuses some of their lambdas);
-          # Microsoft's linker: Clang's takes JUCE from Triad's library before the test programs' own, and then has it twice
-          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -T ClangCL -DTRIAD_BUILD_TESTS=ON 2>&1 | tee build-windows.log
-          cmake --build build --config Release --parallel --target Triad_VST3 TriadTime_VST3 TriadSplit_VST3 TriadScanner \
-            -- -v:minimal -p:UseLldLink=false 2>&1 | tee -a build-windows.log
-          fail=0   # each test program on its own, so one failure doesn't hide the others' errors
-          for t in TriadTests TriadStress TriadCrashFixture TriadTestEffect_VST3 TriadTestSynth_VST3; do
-            cmake --build build --config Release --parallel --target $t -- -v:minimal -p:UseLldLink=false 2>&1 | tee -a build-windows.log || fail=1
-          done
+          # Clang, as on the Mac: Sound Stitch's files are shared as they are, and Microsoft's compiler refuses some of their lambdas.
+          # Ninja: the test programs' own files come before Triad's library when they are linked (JUCE is in both).
+          which clang-cl lld-link rc mt ninja | tee build-windows.log
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl \
+                -DTRIAD_BUILD_TESTS=ON 2>&1 | tee -a build-windows.log
+          cmake --build build --target Triad_VST3 TriadTime_VST3 TriadSplit_VST3 TriadScanner -- -k 0 2>&1 | tee -a build-windows.log
+          fail=0
+          cmake --build build --target TriadTests TriadStress TriadCrashFixture TriadTestEffect_VST3 TriadTestSynth_VST3 -- -k 0 2>&1 \
+            | tee -a build-windows.log || fail=1
           ls -R "build/Triad_artefacts/Release/VST3" | head -40
           # The plug-ins must need nothing beyond Windows itself (no Visual C++ Redistributable).
           dumpbin="$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -find 'VC/Tools/MSVC/**/bin/Hostx64/x64/dumpbin.exe' | head -1 | tr -d '\r')"
