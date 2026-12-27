@@ -60,7 +60,7 @@ const juce::Colour pink { 0xffff74cc }, whiteLine { 0xfff4f4f6 }, dotAtRest { 0x
 // point is known at once; only the round edges are searched for.
 juce::Image body (int px, float unit, P middle, const M& m, float light)
 {
-    constexpr float round = 0.15f, flat = 1.0f - round, grey = 0.110f;
+    static constexpr float round = 0.15f, flat = 1.0f - round, grey = 0.110f;
     juce::Image image (juce::Image::ARGB, px, px, true);
     juce::Image::BitmapData data (image, juce::Image::BitmapData::writeOnly);
     const V alongX = m.in ({ 1, 0, 0 }), alongY = m.in ({ 0, 1, 0 }), towards = m.in ({ 0, 0, 1 });
