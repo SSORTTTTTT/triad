@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.22)
 # Every new build for Thomas is the next generation: Sound Stitch V2, V3, ... Each is its own plug-in (own name and codes),
 # so a DAW always shows the new one next to the old ones and never mixes them up. Raise SS_GEN for the next version.
 set(SS_GEN 15)
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")   # Windows: nothing else to install (no Visual C++ Redistributable)
 project(SoundStitch VERSION ${SS_GEN}.0.0 LANGUAGES C CXX)
 # Sound Stitch v1: the hit from one sound and the body from another, stitched in the middle.
 # Built like Triad (JUCE 8.0.12, AU + VST3, Apple Silicon .pkg from Build-Mac.command).
@@ -13,6 +14,9 @@ else()
 endif()
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(MSVC)
+    add_compile_options(/utf-8 /bigobj /MP)
+endif()
 option(SS_BUILD_TESTS "Build the engine and interface tests" ON)
 option(SS_BUILD_PLUGIN "Build the plug-in" ON)
 option(SS_ENGINE_ONLY "Tests: the engine only (no interface)" OFF)
@@ -23,6 +27,21 @@ else()
     include(FetchContent)
     FetchContent_Declare(JUCE GIT_REPOSITORY https://github.com/juce-framework/JUCE.git GIT_TAG 29396c22c93392d6738e021b83196283d6e4d850 GIT_SHALLOW FALSE)
     FetchContent_MakeAvailable(JUCE)
+endif()
+if(WIN32)   # Windows fits small letters to the pixel grid ("Drive" looked like "Dnve"): JUCE's text gets the letters' own shapes and places, as on the Mac
+    set(ss_d2d "${juce_SOURCE_DIR}/modules/juce_graphics/native/juce_Direct2DGraphicsContext_windows.cpp")
+    if(JUCE_SOURCE_DIR)
+        set(ss_d2d "${JUCE_SOURCE_DIR}/modules/juce_graphics/native/juce_Direct2DGraphicsContext_windows.cpp")
+    endif()
+    file(READ "${ss_d2d}" ss_text)
+    file(READ "${CMAKE_CURRENT_SOURCE_DIR}/Windows/PlainText.inc" ss_plain)
+    if(NOT ss_text MATCHES "Sound Stitch:")
+        string(REPLACE "    if (! tryDrawColourGlyphs())\n" "${ss_plain}    if (! tryDrawColourGlyphs())\n" ss_text "${ss_text}")
+        if(NOT ss_text MATCHES "Sound Stitch:")
+            message(FATAL_ERROR "JUCE's text drawing has changed: Windows/PlainText.inc finds no place")
+        endif()
+        file(WRITE "${ss_d2d}" "${ss_text}")
+    endif()
 endif()
 
 juce_add_binary_data(SoundStitchFonts SOURCES
@@ -76,6 +95,9 @@ if(SS_BUILD_TESTS)
     target_include_directories(SoundStitchTests PRIVATE Source Source/Triad)
     target_compile_definitions(SoundStitchTests PUBLIC ${SS_DEFS} SS_TESTS=1 JUCE_MODAL_LOOPS_PERMITTED=1 JucePlugin_Name="Sound Stitch"
         JucePlugin_IsSynth=1 JucePlugin_WantsMidiInput=1 JucePlugin_ProducesMidiOutput=0 JucePlugin_IsMidiEffect=0)
+    if(MSVC)   # the films' pipe to ffmpeg
+        target_compile_definitions(SoundStitchTests PRIVATE popen=_popen pclose=_pclose _CRT_SECURE_NO_WARNINGS=1)
+    endif()
     target_link_libraries(SoundStitchTests PRIVATE SoundStitchFonts juce::juce_audio_processors juce::juce_audio_formats
         juce::juce_dsp juce::juce_gui_extra PUBLIC juce::juce_recommended_config_flags)
 endif()

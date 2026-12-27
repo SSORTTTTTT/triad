@@ -21,7 +21,7 @@ juce::Colour bandTint (int b, int bands, juce::Colour c)
 // ---- SpectrumFeed -----------------------------------------------------------------------------------------------------------
 std::vector<float> SpectrumFeed::at (const juce::AudioBuffer<float>& b, double sr, double t)
 {
-    constexpr int order = 12, n = 1 << order; static juce::dsp::FFT fft (order); static const std::vector<float> win = [] { std::vector<float> w ((size_t) n); for (int i = 0; i < n; ++i) w[(size_t) i] = 0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * (float) i / (float) n); return w; }();
+    static constexpr int order = 12, n = 1 << order; static juce::dsp::FFT fft (order); static const std::vector<float> win = [] { std::vector<float> w ((size_t) n); for (int i = 0; i < n; ++i) w[(size_t) i] = 0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * (float) i / (float) n); return w; }();
     static thread_local std::vector<float> a; a.assign ((size_t) n * 2, 0.0f); const int from = (int) (t * sr) - n / 2, chans = b.getNumChannels();
     for (int i = 0; i < n; ++i) { const int k = from + i; if (k < 0 || k >= b.getNumSamples()) continue; float v = 0; for (int c = 0; c < chans; ++c) v += b.getSample (c, k); a[(size_t) i] = v / (float) juce::jmax (1, chans) * win[(size_t) i]; }
     fft.performFrequencyOnlyForwardTransform (a.data()); std::vector<float> o ((size_t) points);

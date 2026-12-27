@@ -5,7 +5,9 @@
 #include "../Source/NightIcons.h"
 #include "fxideas/v12.h"
 #include <iostream>
-#include <dlfcn.h>
+#if ! JUCE_WINDOWS
+ #include <dlfcn.h>
+#endif
 using namespace ss::ui;
 namespace
 {
@@ -197,7 +199,13 @@ int v15Promo (const juce::File& out, const juce::String& dir)
     then (0.4, pick ("tab:1", 0.34)); then (0.37, [&] { click(); }); then (0.2, pick ("random", 0.34)); for (int i = 0; i < 2; ++i) then (i ? 0.5 : 0.38, [&] { click(); }); then (0.5, pick ("preset:Sound Blend", 0.34)); then (0.38, [&] { click(); }); then (0.45, [&] { whole (1.8); }); then (0.0, pick ("done", 0.38)); then (0.42, [&] { click(); });
     // ---- the logo
     then (0.45, [&] { logoAt = t; fresh(); }); then (0.35 + nightui::markStar(), [] {}); then (2.2, [] {});
-    const double len = at, half = juce::SystemStats::getEnvironmentVariable ("PROMO_HALF", "0").getDoubleValue(); const int part = juce::SystemStats::getEnvironmentVariable ("PROMO_PART", "0").getIntValue(); size_t next = 0; auto pace = [] (double k) { static auto* f = (void (*) (double)) dlsym (RTLD_DEFAULT, "slow_set"); if (f != nullptr) f (k); }; const double steady = juce::SystemStats::getEnvironmentVariable ("SLOW", "1").getDoubleValue(); pace (1.0);
+    const double len = at, half = juce::SystemStats::getEnvironmentVariable ("PROMO_HALF", "0").getDoubleValue(); const int part = juce::SystemStats::getEnvironmentVariable ("PROMO_PART", "0").getIntValue(); size_t next = 0; auto pace = [] (double k) {
+#if JUCE_WINDOWS
+        juce::ignoreUnused (k);
+#else
+        static auto* f = (void (*) (double)) dlsym (RTLD_DEFAULT, "slow_set"); if (f != nullptr) f (k);
+#endif
+    }; const double steady = juce::SystemStats::getEnvironmentVariable ("SLOW", "1").getDoubleValue(); pace (1.0);
     while (std::fmod (juce::Time::getMillisecondCounterHiRes() * 0.001, nightui::markPeriod()) > 0.05) juce::MessageManager::getInstance()->runDispatchLoopUntil (4); pace (part == 2 ? 1.6 : steady); const double start = juce::Time::getMillisecondCounterHiRes(); std::vector<unsigned char> raw ((size_t) (W * H * 3)); int late = 0; std::cout << "length " << len << std::endl;
     for (int n = 0; n < (int) (len * fps); ++n)
     {
