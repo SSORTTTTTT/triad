@@ -2184,7 +2184,7 @@ CombinedPanel::CombinedPanel (Context& c)
     snapButton.onClick = [this] { ctx.edit ([] (Settings& s) { s.snapZero = ! s.snapZero; }); };
     matchButton.setTooltip ("Level A and B to each other at the seam");
     alignButton.setTooltip ("Slide B so its wave lines up with A's at the seam");
-    snapButton.setTooltip ("Cuts and selections land on zero crossings (hold Option to place freely)");
+    snapButton.setTooltip ("Cuts and selections land on zero crossings (hold " SS_ALT " to place freely)");
     addAndMakeVisible (keyMode);
     keyMode.onChange = [this] (int m) { ctx.edit ([m] (Settings& s) { s.keyAuto = m == 0; }); };
     static const char* notes[] { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
@@ -3309,7 +3309,7 @@ AdvancedStrip::AdvancedStrip (Context& c, SoundPanel& a, SoundPanel& b, Combined
         share (low, "Everything below 120 Hz during the hit: from A, from B, or both", &Settings::subFrom, &Settings::subMix); share (mids, "120 Hz to 1.5 kHz during the hit: from A, from B, or both", &Settings::midFrom, &Settings::midMix);
         dot ("Match levels", "Level A and B to each other at the seam", [this] { return ctx.proc.getSettings().autoMatch; }, [this] { ctx.edit ([] (Settings& s) { s.autoMatch = ! s.autoMatch; }); });
         dot ("Align phase", "Slide B so its wave lines up with A's at the seam", [this] { return ctx.proc.getSettings().phaseAlign; }, [this] { ctx.edit ([] (Settings& s) { s.phaseAlign = ! s.phaseAlign; }); });
-        dot ("Snap to zero", "Cuts and selections land where the wave crosses zero (hold Option to place them freely)", [this] { return ctx.proc.getSettings().snapZero; }, [this] { ctx.edit ([] (Settings& s) { s.snapZero = ! s.snapZero; }); });
+        dot ("Snap to zero", "Cuts and selections land where the wave crosses zero (hold " SS_ALT " to place them freely)", [this] { return ctx.proc.getSettings().snapZero; }, [this] { ctx.edit ([] (Settings& s) { s.snapZero = ! s.snapZero; }); });
     }
     dot ("Loop", "Play it round and round", [this] { return ctx.proc.loop.load(); }, [this] { ctx.proc.loop = ! ctx.proc.loop.load(); if (ctx.refresh) ctx.refresh(); });
 }
@@ -4368,7 +4368,7 @@ void TrimOverlay::paint (juce::Graphics& g)
     g.drawText (lookText ("THE SEAM  NO CLICK, NO CLIP"), seamWave.getX() - 2, seamWave.getY() - 36, 500, 28, juce::Justification::centredLeft);
     g.setColour (dim());
     g.setFont (mono (11.0f));
-    g.drawText ("Scroll or pinch to zoom, drag to move. Lines snap to zero crossings (hold Alt / Option to place them freely).",
+    g.drawText ("Scroll or pinch to zoom, drag to move. Lines snap to zero crossings (hold " SS_ALT " to place them freely).",
                 seamWave.getX(), seamWave.getBottom() + 10, seamWave.getWidth(), 14, juce::Justification::left);
 }
 void TrimOverlay::resized()

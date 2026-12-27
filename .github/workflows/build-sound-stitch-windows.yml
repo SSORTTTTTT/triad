@@ -1,0 +1,123 @@
+name: Build Sound Stitch Windows installer
+
+on:
+  push:
+    branches: [sound-stitch-windows]
+    paths:
+      - "SoundStitch/**"
+      - ".github/workflows/build-sound-stitch-windows.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: sound-stitch-windows
+  cancel-in-progress: true
+
+permissions:
+  contents: write   # publishes the installer and logs to the ci-results-ss-windows branch
+
+jobs:
+  build:
+    name: Build, package and test Sound Stitch (Windows x64)
+    runs-on: windows-2022
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      VST3_DIR: "C:/Program Files/Common Files/VST3"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Name and version
+        run: |
+          GEN="$(sed -n 's/^set(SS_GEN \([0-9]*\)).*/\1/p' SoundStitch/CMakeLists.txt | tr -d '\r')"
+          echo "GEN=$GEN" >> "$GITHUB_ENV"; echo "PRODUCT=Sound Stitch V$GEN" >> "$GITHUB_ENV"
+
+      - name: Build the VST3 (Visual Studio 2022, x64)
+        run: |
+          set -o pipefail
+          cmake -S SoundStitch -B build -G "Visual Studio 17 2022" -A x64 -DSS_BUILD_TESTS=ON 2>&1 | tee build-windows.log
+          cmake --build build --config Release --parallel --target SoundStitch_VST3 -- -v:minimal 2>&1 | tee -a build-windows.log
+          ls -R "build/SoundStitch_artefacts/Release/VST3" | head -30
+          # it must need nothing beyond Windows itself (no Visual C++ Redistributable)
+          dumpbin="$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -find 'VC/Tools/MSVC/**/bin/Hostx64/x64/dumpbin.exe' | head -1 | tr -d '\r')"
+          deps=$("$dumpbin" -nologo -dependents "$(cygpath -w "build/SoundStitch_artefacts/Release/VST3/$PRODUCT.vst3/Contents/x86_64-win/$PRODUCT.vst3")" | tr -d '\r' | grep -i '\.dll' | sed 's/^ *//')
+          echo "$PRODUCT needs: $(echo $deps)" | tee -a build-windows.log
+          if echo "$deps" | grep -qiE '^(vcruntime|msvcp|concrt|api-ms-win-crt|ucrtbase)'; then echo "error: it depends on the Visual C++ runtime" | tee -a build-windows.log; exit 1; fi
+
+      - name: Make the installer (Inno Setup)
+        env:
+          MSYS_NO_PATHCONV: "1"        # Git Bash would otherwise rewrite ISCC's /D options as file paths
+          MSYS2_ARG_CONV_EXCL: "*"
+        run: |
+          set -euo pipefail
+          iscc="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
+          if [ ! -x "$iscc" ]; then choco install innosetup -y --no-progress > /dev/null; fi
+          "$iscc" -Q "/DAppName=$PRODUCT" "/DAppVersion=$GEN.0.0" "/DBundleDir=$(cygpath -w "$PWD/build/SoundStitch_artefacts/Release/VST3/$PRODUCT.vst3")" \
+                  "/DBundleName=$PRODUCT.vst3" "/DOutBase=Sound-Stitch-V$GEN-Windows-x64-Setup" SoundStitch/Windows/SoundStitch.iss
+          ls -la SoundStitch/Windows/Installer
+
+      - name: Install it on the runner, take it off again, install it again
+        run: |
+          set -euo pipefail
+          setup="SoundStitch/Windows/Installer/Sound-Stitch-V$GEN-Windows-x64-Setup.exe"; bin="$VST3_DIR/$PRODUCT.vst3/Contents/x86_64-win/$PRODUCT.vst3"
+          "$setup" //VERYSILENT //SUPPRESSMSGBOXES //NORESTART //LOG="$(cygpath -w "$PWD/install.log")"
+          test -f "$bin"; ls -R "$VST3_DIR" | head -20
+          un="$(ls "/c/Program Files/Thomas Ross/$PRODUCT/"unins*.exe | head -1)"; "$un" //VERYSILENT //SUPPRESSMSGBOXES //NORESTART
+          for i in $(seq 1 30); do [ -e "$VST3_DIR/$PRODUCT.vst3" ] || break; sleep 1; done
+          if [ -e "$VST3_DIR/$PRODUCT.vst3" ]; then echo "error: uninstalling left it there"; exit 1; fi
+          "$setup" //VERYSILENT //SUPPRESSMSGBOXES //NORESTART
+          test -f "$bin"; echo "installs, uninstalls and installs again: ok" | tee install-check.txt
+
+      - name: pluginval (strictness 5, with its window)
+        if: always()
+        continue-on-error: true
+        run: |
+          set +e -uo pipefail
+          curl -fsSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip && unzip -q -o pluginval.zip
+          ./pluginval.exe --strictness-level 5 --skip-gui-tests --validate "$VST3_DIR/$PRODUCT.vst3" > pluginval.log 2>&1; a=$?
+          timeout 600 ./pluginval.exe --strictness-level 5 --timeout-ms 120000 --validate "$VST3_DIR/$PRODUCT.vst3" > pluginval-window.log 2>&1; b=$?
+          echo "pluginval: exit $a; with its window: exit $b" | tee pluginval-result.txt; tail -5 pluginval.log pluginval-window.log
+          [ $a -eq 0 ] && [ $b -eq 0 ]
+
+      - name: Build the tests
+        id: tests
+        if: always()
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          cmake --build build --config Release --parallel --target SoundStitchTests -- -v:minimal 2>&1 | tee build-tests.log
+
+      - name: Run the tests
+        if: always()
+        continue-on-error: true
+        run: |
+          set +e -o pipefail
+          mkdir -p ci-ui ci-window
+          exe="$(find build/SoundStitchTests_artefacts -name '*Tests.exe' | head -1)"; [ -n "$exe" ] || exit 1
+          : > test-results-windows.txt
+          run() { echo "== $*" >> test-results-windows.txt; timeout 900 "$exe" "$@" >> test-results-windows.txt 2>&1; echo "== exit $?" >> test-results-windows.txt; }
+          run --window "$(cygpath -w "$PWD/ci-window")"
+          run "$(cygpath -w "$PWD/ci-ui")"
+          run --v13engine
+          run --v13ui
+          run --v15ui "$(cygpath -w "$PWD/ci-ui")"
+          grep -E "^== |FAIL|PASSED|WORKS" test-results-windows.txt
+
+      - name: Publish logs and installer to the ci-results-ss-windows branch
+        if: always()
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -u
+          out="$RUNNER_TEMP/ci-results"; rm -rf "$out"; mkdir -p "$out"
+          cp -f build-windows.log build-tests.log install.log install-check.txt pluginval*.log pluginval-result.txt test-results-windows.txt "$out/" 2>/dev/null || true
+          cp -f SoundStitch/Windows/Installer/*.exe ci-window/*.png "$out/" 2>/dev/null || true
+          mkdir -p "$out/ui"; cp -f ci-ui/*.png "$out/ui/" 2>/dev/null || true
+          echo "run=${{ github.run_id }} sha=${{ github.sha }} job_status=${{ job.status }}" > "$out/RUN.txt"
+          cd "$out"
+          git init -q -b ci-results-ss-windows
+          git config core.autocrlf false
+          git add -A
+          git -c user.name="Sound Stitch CI" -c user.email="actions@users.noreply.github.com" commit -q -m "Sound Stitch Windows results for ${{ github.sha }} (${{ job.status }})"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" ci-results-ss-windows

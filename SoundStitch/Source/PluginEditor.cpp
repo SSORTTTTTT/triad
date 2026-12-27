@@ -122,8 +122,8 @@ struct SoundStitchEditor::Content final : public juce::Component
         settings.setTooltip ("Colours & settings");
         settings.icon = FlatButton::gear;   settings.bare = true;
         savePreset.icon = FlatButton::floppy; savePreset.bare = true; savePreset.setTooltip ("Save preset (the sounds, settings and effects)");
-        undoButton.icon = FlatButton::undo; undoButton.bare = true; undoButton.setTooltip ("Undo (Cmd+Z)");
-        redoButton.icon = FlatButton::redo; redoButton.bare = true; redoButton.setTooltip ("Redo (Cmd+Shift+Z)");
+        undoButton.icon = FlatButton::undo; undoButton.bare = true; undoButton.setTooltip ("Undo (" SS_CMD "+Z)");
+        redoButton.icon = FlatButton::redo; redoButton.bare = true; redoButton.setTooltip ("Redo (" SS_CMD "+Shift+Z)");
         advanced.setTooltip ("Advanced: every control (the window grows). Off: the Simple view, just the main ones");
         hq.setTooltip ("Render at twice the sample rate: cleaner distortion and clipping (a little slower)");
         undoButton.setTooltip (juce::String::fromUTF8 ("Undo (\xe2\x8c\x98Z: undo / redo the last change, \xe2\x8c\x98\xe2\x8c\xa5Z: step further back)"));
@@ -141,7 +141,7 @@ struct SoundStitchEditor::Content final : public juce::Component
         for (auto* b : { &undoN, &redoN }) { b->showWord = false; b->iconW = b->iconH = 32.0f; }
         undoN.setTooltip (undoButton.getTooltip()); redoN.setTooltip (redoButton.getTooltip());
         presetBar.setTooltip ("Presets: the arrows step through them, click the name for the list");
-        setHint (undoN, "Undo", "Cmd Z"); setHint (redoN, "Redo", "Cmd Shift Z"); setHint (savePreset, "Save preset"); setHint (settings, "Settings"); addAndMakeVisible (hints);
+        setHint (undoN, "Undo", SS_CMD " Z"); setHint (redoN, "Redo", SS_CMD " Shift Z"); setHint (savePreset, "Save preset"); setHint (settings, "Settings"); addAndMakeVisible (hints);
     }
     void paintLookPage (juce::Graphics& g)
     {

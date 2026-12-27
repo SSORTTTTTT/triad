@@ -68,6 +68,14 @@ juce::String currentColourPreset();
 void applyColours (const SoundColours&, const juce::String& presetName);   // stored for every Sound Stitch
 bool saveColourPreset (const juce::String& name);
 bool deleteColourPreset (const juce::String& name);
+// what the keys are called on this computer
+#if JUCE_WINDOWS
+ #define SS_CMD "Ctrl"
+ #define SS_ALT "Alt"
+#else
+ #define SS_CMD "Cmd"
+ #define SS_ALT "Option"
+#endif
 juce::PropertiesFile& prefs();                       // ~/Library/Application Support/Sound Stitch/SoundStitch.settings
 
 // The interface colours, from the Triad theme of the moment.
