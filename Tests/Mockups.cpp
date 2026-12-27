@@ -569,6 +569,7 @@ int main (int argc, char** argv)
     if (what.startsWith ("45"))   // 27 December, 22:05: the drop-down menus that are left
     {
         const auto wait = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }; TriadProcessor p; p.prepareToPlay (48000.0, 512); TriadEditor e (p); e.setTopLeftPosition (0, 0); e.addToDesktop (0); e.setVisible (true); wait (100);
+        triad::ui::applyLook (triad::ui::standardLook(), false);
         int slot = 0; for (const char* f : { "Filter", "Distortion", "Delay" }) { while (p.getSlotCount (1) <= slot) p.addSlot (1); p.loadEffect (1, slot++, StitchFx::makeDescription (f), false); } wait (600); for (const auto& q : p.getEffectParameters (1, 0)) if (q.second.contains ("Cutoff")) { p.setLfoOn (1, 0, true); p.addRoute (1, 0, q.first); break; }
         e.setTab (TriadEditor::Tab::lfo); e.getLfoPage().select (1, 0); wait (200); e.refreshNow(); mock45::make (dir, e.createComponentSnapshot (e.getLocalBounds(), true, 2.0f), p, 1, triad::ui::bandColour (1));
     }

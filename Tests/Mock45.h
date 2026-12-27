@@ -16,13 +16,14 @@ inline void sheet (G& g, R r) { juce::DropShadow (juce::Colours::black.withAlpha
 inline void wave (G& g, P c, C col) { Path p; for (int i = 0; i <= 24; ++i) { const float u = (float) i / 24.0f; const P q (c.x - 9 + 18 * u, c.y - 4.5f * std::sin (u * 12.566f)); if (i) p.lineTo (q); else p.startNewSubPath (q); } g.setColour (col); g.strokePath (p, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); }
 struct Knob { S name, value; float at; bool on; };
 struct Part { S name, type; std::vector<Knob> knobs; };
-inline S clean (S s) { for (int k = 0; k < 3; ++k) s = s.trim(); return s.substring (0, 1).toUpperCase() + s.substring (1).replace ("Move Edges", "Move both"); }
+inline S clean (S s) { for (int k = 0; k < 3; ++k) s = s.trim(); return s.substring (0, 1).toUpperCase() + s.substring (1); }
+inline S brief (const S& s) { return s.startsWith ("Sweep") ? S ("Sweep") : s.startsWith ("Widen") ? S ("Widen") : s.startsWith ("Low cut") ? S ("Low cut") : s.startsWith ("High cut") ? S ("High cut") : s; }
 // What an LFO of this band can be sent to, as Triad lists it.
 inline std::vector<Part> parts (TriadProcessor& p, int band)
 {
     std::vector<Part> all; Part own { "Band " + S (band + 1), {}, {} }; const auto linked = [&] (const TriadProcessor::Destination& d) { for (int r = 0; r < p.getRouteCount (band); ++r) { const auto q = p.getRouteInfo (band, r); if (! q.muted && q.destination == d) return true; } return false; };
     for (const auto& [d, name] : p.getDestinations (band)) if (d.kind != TriadProcessor::Destination::slotMix) own.knobs.push_back ({ clean (name.replace ("Band ", {}).replace ("band ", {})), {}, 0.7f, linked (d) }); std::swap (own.knobs[0], own.knobs[1]); all.push_back (own);
-    for (int s = 0; s < p.getSlotCount (band); ++s) if (auto* f = dynamic_cast<StitchFx*> (p.getHostedEffect (band, s))) { Part q { f->type(), f->type(), {} }; for (const auto& [d, name] : p.getEffectParameters (band, s)) { const float v = f->knob (d.parameter).getValue(); q.knobs.push_back ({ f->face().knobName (d.parameter), f->face().knobText (d.parameter, v), v, linked (d) }); } all.push_back (q); }
+    for (int s = 0; s < p.getSlotCount (band); ++s) if (auto* f = dynamic_cast<StitchFx*> (p.getHostedEffect (band, s))) { Part q { f->type(), f->type(), {} }; for (const auto& [d, name] : p.getEffectParameters (band, s)) { if (! f->face().knobUsed (d.parameter) || f->face().knobName (d.parameter).trim().isEmpty()) continue; const float v = f->knob (d.parameter).getValue(); q.knobs.push_back ({ f->face().knobName (d.parameter), f->face().knobText (d.parameter, v), v, linked (d) }); } all.push_back (q); }
     return all;
 }
 inline void learn (G& g, float x, float y) { stitch::drawKnob (g, { x + 9, y }, 8.0f, 0.3f, ink (0.8f), 0); say (g, "Learn", x + 26, y, 15, ink (.9f)); say (g, "turn a knob yourself", x + 26 + wide ("Learn", 15) + 12, y, 13, ink (.42f)); }
@@ -35,7 +36,7 @@ inline juce::Rectangle<int> routeColumns (G& g, const std::vector<Part>& all, C 
     for (size_t i = 0; i < all.size(); ++i)
     {
         const float x = r.getX() + 30 + col * (float) i; icon (g, { x + 11, r.getY() + 80 }, all[i].type, i == 0 ? band : ink (.75f)); say (g, all[i].name, x + 30, r.getY() + 80, 15, i == 0 ? band : W (.95f));
-        for (size_t k = 0; k < all[i].knobs.size(); ++k) { const auto& q = all[i].knobs[k]; const float y = r.getY() + 116 + row * (float) k; const bool over = i == 2 && k == 0; const float e = say (g, q.name, x, y, 15, q.on ? band : over ? lit() : ink (.72f)); if (q.on) wave (g, { e + 17, y }, band); if (over) pointer (g, { x + 40, y + 5 }); }
+        for (size_t k = 0; k < all[i].knobs.size(); ++k) { const auto& q = all[i].knobs[k]; const float y = r.getY() + 116 + row * (float) k; const bool over = i == 2 && k == 0; const float e = say (g, brief (q.name), x, y, 15, q.on ? band : over ? lit() : ink (.72f)); if (q.on) wave (g, { e + 17, y }, band); if (over) pointer (g, { x + 40, y + 5 }); }
     }
     learn (g, r.getX() + 30, r.getBottom() - 28); return r.toNearestInt();
 }
@@ -47,9 +48,11 @@ inline juce::Rectangle<int> routeKnobs (G& g, const std::vector<Part>& all, C ba
         const float y = r.getY() + 92 + row * (float) i; icon (g, { r.getX() + 41, y + 6 }, all[i].type, i == 0 ? band : ink (.75f)); say (g, all[i].name, r.getX() + 62, y + 6, 15, i == 0 ? band : W (.95f)); float x = r.getX() + 206;
         for (size_t k = 0; k < all[i].knobs.size() && x < r.getRight() - 30; ++k, x += step)
         {
-            const auto& q = all[i].knobs[k]; const bool over = i == 2 && k == 0; if (i == 0 && k == 0) stitch::drawFaderLine (g, { x - 22, y - 6, 44, 0 }, .7f, q.on ? band : ink (.7f), 0, .7f); else if (i == 0 && k > 1) { Path m; const float shift = k == 2 ? 5.0f : 0.0f; for (int s = 0; s <= 30; ++s) { const float u = (float) s / 30.0f; const P z (x - 17 + 34 * u, y + 4 - 16 * std::exp (-std::pow ((u - .5f) / (k == 3 ? .30f : .2f), 2.0f))); if (s) m.lineTo (z); else m.startNewSubPath (z); } g.setColour (ink (.7f)); g.strokePath (m, juce::PathStrokeType (1.5f)); juce::ignoreUnused (shift); }
+            const auto& q = all[i].knobs[k]; const bool over = i == 2 && k == 0; if (i == 0 && k == 0) stitch::drawFaderLine (g, { x - 22, y - 6, 44, 0 }, .7f, q.on ? band : ink (.7f), 0, .7f); else if (i == 0 && k > 1) { const auto mound = [&] (float from, float to, C c, float w) { Path m; for (int s_ = 0; s_ <= 30; ++s_) { const float u = from + (to - from) * (float) s_ / 30.0f; const P z (x - 17 + 34 * u, y + 4 - 16 * std::exp (-std::pow ((u - .5f) / .2f, 2.0f))); if (s_) m.lineTo (z); else m.startNewSubPath (z); } g.setColour (c); g.strokePath (m, juce::PathStrokeType (w, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); };
+                const auto arrow_ = [&] (float ax, float way) { Path q_; q_.startNewSubPath (ax - 3 * way, y - 3); q_.lineTo (ax + 2 * way, y); q_.lineTo (ax - 3 * way, y + 3); g.setColour (ink (.8f)); g.strokePath (q_, juce::PathStrokeType (1.4f)); }; const C dim = ink (.28f), full = ink (.8f);
+                if (k <= 3) mound (0, 1, full, 1.5f); else { mound (0, 1, dim, 1.5f); if (k == 4) mound (0, .5f, full, 1.7f); else mound (.5f, 1, full, 1.7f); } if (k == 2) { arrow_ (x - 19, -1); arrow_ (x + 19, 1); } if (k == 3) { arrow_ (x - 21, 1); arrow_ (x + 21, -1); } }
             else stitch::drawKnob (g, { x, y - 6 }, 14.0f, q.at, q.on ? band : over ? lit() : ink (.55f), over ? 1.0f : 0.0f);
-            say (g, q.name, x, y + 22, 12, q.on ? band : over ? lit() : ink (.62f), J_::centred); if (over) pointer (g, { x + 5, y });
+            say (g, brief (q.name), x, y + 22, 12, q.on ? band : over ? lit() : ink (.62f), J_::centred); if (over) pointer (g, { x + 5, y });
         }
     }
     learn (g, r.getX() + 30, r.getBottom() - 28); return r.toNearestInt();
@@ -86,23 +89,18 @@ inline std::vector<Type> types (const S& effect)
 }
 inline void picture (G& g, R r, const std::vector<float>& v, C c, bool filled) { Path p; for (size_t i = 0; i < v.size(); ++i) { const P q (r.getX() + r.getWidth() * (float) i / (float) (v.size() - 1), r.getBottom() - r.getHeight() * v[i]); if (i) p.lineTo (q); else p.startNewSubPath (q); } if (filled) { Path f (p); f.lineTo (r.getBottomRight()); f.lineTo (r.getBottomLeft()); f.closeSubPath(); g.setGradientFill ({ c.withAlpha (.20f), 0, r.getY(), c.withAlpha (0.0f), 0, r.getBottom(), false }); g.fillPath (f); } g.setColour (c); g.strokePath (p, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); }
 inline std::vector<std::pair<S, std::vector<const Type*>>> grouped (const std::vector<Type>& all) { std::vector<std::pair<S, std::vector<const Type*>>> o; for (const auto& t : all) { if (o.empty() || o.back().first != t.group) o.push_back ({ t.group, {} }); o.back().second.push_back (&t); } return o; }
-inline juce::Rectangle<int> typeWords (G& g, const S& effect, const std::vector<Type>& all, const S& now, P at)
+inline juce::Rectangle<int> typeSheet (G& g, const S& effect, const std::vector<Type>& all, const S& now, P at, bool pictures)
 {
-    // Columns under their headings; a long one goes on beside itself.
-    constexpr float row = 29, col = 158; constexpr int most = 9; const auto gr = grouped (all); const bool heads = gr.size() > 1; int cols = 0, high = 0; for (const auto& q : gr) { cols += ((int) q.second.size() + most - 1) / most; high = juce::jmax (high, juce::jmin (most, (int) q.second.size())); }
-    const float top = heads ? 104.0f : 80.0f; const R r (at.x, at.y, 40 + col * (float) cols, top + row * (float) high + 12); sheet (g, r); icon (g, { r.getX() + 41, r.getY() + 34 }, effect, lit()); say (g, effect, r.getX() + 62, r.getY() + 34, 21, W (.95f), J_::centredLeft, true); int c = 0;
-    for (const auto& q : gr) { const float x = r.getX() + 30 + col * (float) c; if (heads) say (g, q.first, x, r.getY() + 76, 12, ink (.42f)); for (size_t i = 0; i < q.second.size(); ++i) { const float X = x + col * (float) ((int) i / most), y = r.getY() + top + 2 + row * (float) ((int) i % most); say (g, q.second[i]->name, X, y, 15, q.second[i]->name == now ? lit() : ink (.78f)); } c += ((int) q.second.size() + most - 1) / most; }
-    return r.toNearestInt();
-}
-inline juce::Rectangle<int> typePictures (G& g, const S& effect, const std::vector<Type>& all, const S& now, P at, int across)
-{
-    const bool filter = effect == "Filter"; const auto gr = grouped (all); const bool heads = gr.size() > 1; const float w = filter ? 96.0f : 118.0f, h = filter ? 66.0f : 78.0f, side = heads ? 92.0f : 0.0f; int rows = 0; for (const auto& q : gr) rows += ((int) q.second.size() + across - 1) / across;
-    const R r (at.x, at.y, 44 + side + w * (float) across, 66 + h * (float) rows + 14); sheet (g, r); icon (g, { r.getX() + 41, r.getY() + 34 }, effect, lit()); say (g, effect, r.getX() + 62, r.getY() + 34, 21, W (.95f), J_::centredLeft, true); float y = r.getY() + 66;
-    for (const auto& q : gr)
+    const auto gr = grouped (all); const bool heads = gr.size() > 1; size_t in = 0; for (size_t i = 0; i < gr.size(); ++i) for (auto* t : gr[i].second) if (t->name == now) in = i; const auto& list = gr[in].second;
+    const int across = pictures ? (heads ? 5 : 4) : (heads ? 3 : 2); const float w = pictures ? 118.0f : 158.0f, h = pictures ? 80.0f : 32.0f, side = heads ? 172.0f : 0.0f; const int rows = ((int) list.size() + across - 1) / across; const float inside = juce::jmax (h * (float) rows, heads ? 36.0f * (float) gr.size() : 0.0f);
+    const R r (at.x, at.y, 40 + side + w * (float) across, 70 + inside + 16); sheet (g, r); icon (g, { r.getX() + 41, r.getY() + 34 }, effect, lit()); say (g, effect, r.getX() + 62, r.getY() + 34, 21, W (.95f), J_::centredLeft, true);
+    if (heads) for (size_t i = 0; i < gr.size(); ++i) { const float y = r.getY() + 88 + 36.0f * (float) i; say (g, gr[i].first, r.getX() + 30, y, 15, i == in ? lit() : ink (.72f)); say (g, S ((int) gr[i].second.size()), r.getX() + side - 12, y, 12, ink (.32f), J_::centredRight); }
+    for (size_t i = 0; i < list.size(); ++i)
     {
-        if (heads) say (g, q.first, r.getX() + 30, y + 22, 13, ink (.5f));
-        for (size_t i = 0; i < q.second.size(); ++i) { const R cell (r.getX() + 22 + side + w * (float) ((int) i % across), y + h * (float) ((int) i / across), w, h); const bool on = q.second[i]->name == now; const C c = on ? lit() : ink (.8f); picture (g, { cell.getX() + 12, cell.getY() + 4, w - 24, h - 34 }, q.second[i]->line, on ? c : ink (.62f), filter); g.setFont (stitch::body (filter ? 11.5f : 13.0f, true)); g.setColour (c); g.drawFittedText (q.second[i]->name, cell.withTop (cell.getBottom() - 26).withHeight (18).toNearestInt(), J_::centred, 1, .7f); }
-        y += h * (float) (((int) q.second.size() + across - 1) / across);
+        const bool on = list[i]->name == now; const C c = on ? lit() : ink (.8f);
+        if (! pictures) { say (g, list[i]->name, r.getX() + 30 + side + w * (float) ((int) i / rows), r.getY() + 88 + h * (float) ((int) i % rows), 15, c); continue; }
+        const R cell (r.getX() + 20 + side + w * (float) ((int) i % across), r.getY() + 70 + h * (float) ((int) i / across), w, h); if (on) { g.setColour (lit().withAlpha (.07f)); g.fillRoundedRectangle (cell.reduced (3), 9); }
+        picture (g, { cell.getX() + 16, cell.getY() + 13, w - 32, 34 }, list[i]->line, on ? c : ink (.62f), effect == "Filter"); g.setFont (stitch::body (12.5f, true)); g.setColour (c); g.drawFittedText (list[i]->name, cell.withTop (cell.getBottom() - 26).withHeight (18).reduced (4, 0).toNearestInt(), J_::centred, 1, .75f);
     }
     return r.toNearestInt();
 }
@@ -141,12 +139,12 @@ inline void make (const juce::File& dir, const juce::Image& page, TriadProcessor
     // Each on the window it opens over, cut to what matters.
     const auto on = [&] (const S& name, std::function<juce::Rectangle<int> (G&)> draw)
     {
-        const float scale = 2.0f; juce::Image im (juce::Image::RGB, 2200, 1800, true); juce::Rectangle<int> r; { G g (im); g.addTransform (juce::AffineTransform::scale (scale)); g.fillAll (juce::Colours::black); g.drawImage (page, R (1000.0f, 700.0f).withPosition (0, 40)); g.setColour (juce::Colours::black.withAlpha (.62f)); g.fillAll(); r = draw (g).expanded (26); say (g, name, (float) r.getX() + 8, (float) r.getY() - 8, 20, W (.95f)); }
-        r = r.withTop (r.getY() - 26); png (im.getClippedImage ((r * 2).getIntersection (im.getBounds())), dir.getChildFile (name.upToFirstOccurrenceOf (" ", false, false) + ".png"));
+        const float scale = 2.0f; juce::Image im (juce::Image::RGB, 2200, 1800, true); juce::Rectangle<int> r; { G g (im); g.addTransform (juce::AffineTransform::scale (scale)); g.fillAll (juce::Colours::black); g.drawImage (page, R (1000.0f, 700.0f)); g.setColour (juce::Colours::black.withAlpha (.62f)); g.fillAll(); r = draw (g).expanded (24); }
+        const auto cut = im.getClippedImage ((r * 2).getIntersection (im.getBounds())); juce::Image out (juce::Image::RGB, cut.getWidth(), cut.getHeight() + 84, true); { G g (out); g.fillAll (juce::Colours::black); g.drawImageAt (cut, 0, 84); g.addTransform (juce::AffineTransform::scale (scale)); say (g, name.replace ("a  ", "  ").replace ("b  ", "  "), 26, 22, 21, W (.95f)); } png (out, dir.getChildFile (name.upToFirstOccurrenceOf (" ", false, false) + ".png"));
     };
     const auto all = parts (p, band); const P at (60, 90); on ("545  Columns", [&] (G& g) { return routeColumns (g, all, bandColour, at); }); on ("546  Knobs", [&] (G& g) { return routeKnobs (g, all, bandColour, at); }); on ("547  Like the preset menu", [&] (G& g) { return routePanes (g, all, bandColour, at); });
     const auto filter = types ("Filter"), dist = types ("Distortion"); std::cout << filter.size() << " filters, " << dist.size() << " distortions" << std::endl;
-    on ("548a  Types as words", [&] (G& g) { return typeWords (g, "Filter", filter, "Low 24", at); }); on ("548b  Types as words", [&] (G& g) { return typeWords (g, "Distortion", dist, "Tube", at); }); on ("549a  Types as pictures", [&] (G& g) { return typePictures (g, "Filter", filter, "Low 24", at, 8); }); on ("549b  Types as pictures", [&] (G& g) { return typePictures (g, "Distortion", dist, "Tube", at, 4); });
+    on ("548a  Types as words", [&] (G& g) { return typeSheet (g, "Filter", filter, "Low 24", at, false); }); on ("548b  Types as words", [&] (G& g) { return typeSheet (g, "Distortion", dist, "Tube", at, false); }); on ("549a  Types as pictures", [&] (G& g) { return typeSheet (g, "Filter", filter, "Low 24", at, true); }); on ("549b  Types as pictures", [&] (G& g) { return typeSheet (g, "Distortion", dist, "Tube", at, true); });
     const auto notes = triad::live::Face::noteNames(); std::cout << notes.joinIntoString (", ") << std::endl; on ("550  Notes as a table", [&] (G& g) { return noteTable (g, notes, at); }); on ("551  Notes by length", [&] (G& g) { return noteBars (g, notes, at); });
     std::vector<triad::mod::Shape> s; const auto folder = triad::timePresets::presetsIn (3); for (int i = 0; i < 12; ++i) s.push_back (triad::timePresets::shape (folder[(size_t) (i * 9)])); const C line = triad::ui::currentLook().time; on ("552  Patterns as pictures", [&] (G& g) { return patternTiles (g, s, line, at); }); on ("553  Patterns in two columns", [&] (G& g) { return patternList (g, s, line, at); });
 }
