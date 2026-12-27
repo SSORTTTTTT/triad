@@ -1,20 +1,25 @@
-; Windows installer for one of Triad's plug-ins (Inno Setup 6). The CI passes:
-;   /DAppId=... /DAppName=... /DAppVersion=... /DBundleDir=<built .vst3 folder> /DBundleName=<installed .vst3 name>
-;   /DOutBase=<installer file name> /DReplaceOld=1 (Triad: remove earlier "Triad vN.vst3" so only one copy is installed)
-; The plug-in goes to the standard VST3 folder, C:\Program Files\Common Files\VST3.
+; Windows installer for Triad, Triad Time and Triad Split together (Inno Setup 6). One installer for all three since 0.26.0
+; (Thomas, 2026-12-27: "just triad, one installer, and it installs triad time as well, and it installs triad split at the same time").
+; The CI passes: /DProduct="Triad v26" /DAppVersion=0.26.0 /DBuildDir=<the build folder> /DOutBase=<installer file name>
+; The plug-ins go to the standard VST3 folder, C:\Program Files\Common Files\VST3.
+
+#define Vst3 "{commoncf64}\VST3"
+#define Ours "{commonpf64}\Thomas Ross"
 
 [Setup]
-AppId={#AppId}
-AppName={#AppName}
+; Triad's own id since 0.22.0, so this replaces the earlier Triad in Windows' list of apps.
+AppId={{416A03D1-AA27-4822-B7C8-864958C961FC}
+AppName={#Product}
 AppVersion={#AppVersion}
-AppVerName={#AppName} {#AppVersion}
+AppVerName={#Product} ({#AppVersion})
 AppPublisher=Thomas Ross
 DefaultDirName={commoncf64}\VST3
+UsePreviousAppDir=no
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 DisableReadyPage=no
-UninstallDisplayName={#AppName} (VST3)
-UninstallFilesDir={commonpf64}\Thomas Ross\{#AppName}
+UninstallDisplayName={#Product}, Triad Time and Triad Split (VST3)
+UninstallFilesDir={commonpf64}\Thomas Ross\Triad
 OutputDir=Installer
 OutputBaseFilename={#OutBase}
 ArchitecturesAllowed=x64compatible
@@ -26,17 +31,29 @@ WizardStyle=modern
 SetupLogging=yes
 
 [Messages]
-WelcomeLabel2=This installs [name/ver] as a VST3 plug-in in C:\Program Files\Common Files\VST3, where FL Studio, Ableton Live and other hosts find it.%n%nClose your DAW before continuing, then rescan plug-ins after installing.
+WelcomeLabel2=This installs {#Product}, Triad Time and Triad Split as VST3 plug-ins in C:\Program Files\Common Files\VST3, where FL Studio, Ableton Live and other hosts find them.%n%nClose your DAW before continuing, then rescan plug-ins after installing.
 
 [InstallDelete]
-#ifdef ReplaceOld
-; Earlier Triad releases ("Triad v21.vst3" ...): the plug-in IDs are the same, so projects open with this one.
-Type: filesandordirs; Name: "{commoncf64}\VST3\Triad v*.vst3"
-#endif
-Type: filesandordirs; Name: "{commoncf64}\VST3\{#BundleName}"
+; Earlier Triad releases ("Triad v22.vst3" ...): the plug-in IDs are the same, so projects open with this one.
+Type: filesandordirs; Name: "{#Vst3}\Triad v*.vst3"
+Type: filesandordirs; Name: "{#Vst3}\Triad Time.vst3"
+Type: filesandordirs; Name: "{#Vst3}\Triad Split.vst3"
+; The uninstallers of 0.22.0's three separate installers: this one's takes their place.
+Type: filesandordirs; Name: "{#Ours}\Triad v*"
+Type: filesandordirs; Name: "{#Ours}\Triad Time"
+Type: filesandordirs; Name: "{#Ours}\Triad Split"
+
+[Registry]
+; Triad Time's and Triad Split's own entries in Windows' list of apps (0.22.0): removing one would otherwise take away this one's plug-in.
+Root: HKLM64; Subkey: "Software\Microsoft\Windows\CurrentVersion\Uninstall\{{A483B147-7513-4FDE-AA98-D44D4AB751C8}_is1"; Flags: deletekey dontcreatekey
+Root: HKLM64; Subkey: "Software\Microsoft\Windows\CurrentVersion\Uninstall\{{59659C74-1238-44B1-9053-1D91B9F0262B}_is1"; Flags: deletekey dontcreatekey
 
 [Files]
-Source: "{#BundleDir}\*"; DestDir: "{commoncf64}\VST3\{#BundleName}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#BuildDir}\Triad_artefacts\Release\VST3\{#Product}.vst3\*"; DestDir: "{#Vst3}\{#Product}.vst3"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#BuildDir}\TriadTime_artefacts\Release\VST3\Triad Time.vst3\*"; DestDir: "{#Vst3}\Triad Time.vst3"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#BuildDir}\TriadSplit_artefacts\Release\VST3\Triad Split.vst3\*"; DestDir: "{#Vst3}\Triad Split.vst3"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [UninstallDelete]
-Type: filesandordirs; Name: "{commoncf64}\VST3\{#BundleName}"
+Type: filesandordirs; Name: "{#Vst3}\{#Product}.vst3"
+Type: filesandordirs; Name: "{#Vst3}\Triad Time.vst3"
+Type: filesandordirs; Name: "{#Vst3}\Triad Split.vst3"

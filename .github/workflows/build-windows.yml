@@ -1,10 +1,10 @@
-name: Build Windows installers
+name: Build the Windows installer
 
 on:
   workflow_dispatch:
 
 permissions:
-  contents: write   # lets the last step publish logs and the installers to the ci-results-windows branch
+  contents: write   # lets the last step publish logs and the installer to the ci-results-windows-26 branch
 
 jobs:
   build:
@@ -15,8 +15,9 @@ jobs:
       run:
         shell: bash
     env:
-      PRODUCT: "Triad v22"      # the installed Triad's name (the v number matches the version: vN = 0.N.0)
-      VERSION: "0.22.0"
+      PRODUCT: "Triad v26"      # the installed Triad's name (the v number matches the version: vN = 0.N.0)
+      VERSION: "0.26.0"
+      RESULTS: ci-results-windows-26   # one branch per version: the earlier installers stay on theirs
       VST3_DIR: "C:/Program Files/Common Files/VST3"
     steps:
       - uses: actions/checkout@v4
@@ -46,7 +47,7 @@ jobs:
           done
           exit $fail
 
-      - name: Make the installers (Inno Setup)
+      - name: Make the installer (Inno Setup; one for the three plug-ins)
         env:
           MSYS_NO_PATHCONV: "1"        # Git Bash would otherwise rewrite ISCC's /D options as file paths
           MSYS2_ARG_CONV_EXCL: "*"
@@ -54,33 +55,35 @@ jobs:
           set -euo pipefail
           iscc="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
           if [ ! -x "$iscc" ]; then choco install innosetup -y --no-progress > /dev/null; fi
-          make_installer() {   # app id, name, built bundle, installed bundle name, installer name, extra
-            "$iscc" -Q "/DAppId={{$1}" "/DAppName=$2" "/DAppVersion=$VERSION" "/DBundleDir=$(cygpath -w "$PWD/$3")" \
-                    "/DBundleName=$4" "/DOutBase=$5" $6 ci/windows/plugin.iss
-          }
-          make_installer 416A03D1-AA27-4822-B7C8-864958C961FC "$PRODUCT" "build/Triad_artefacts/Release/VST3/$PRODUCT.vst3" \
-                         "$PRODUCT.vst3" "Triad-v22-$VERSION-Windows-x64-Setup" /DReplaceOld=1
-          make_installer A483B147-7513-4FDE-AA98-D44D4AB751C8 "Triad Time" "build/TriadTime_artefacts/Release/VST3/Triad Time.vst3" \
-                         "Triad Time.vst3" "Triad-Time-$VERSION-Windows-x64-Setup" ""
-          make_installer 59659C74-1238-44B1-9053-1D91B9F0262B "Triad Split" "build/TriadSplit_artefacts/Release/VST3/Triad Split.vst3" \
-                         "Triad Split.vst3" "Triad-Split-$VERSION-Windows-x64-Setup" ""
+          "$iscc" -Q "/DProduct=$PRODUCT" "/DAppVersion=$VERSION" "/DBuildDir=$(cygpath -w "$PWD/build")" \
+                  "/DOutBase=${PRODUCT// /-}-$VERSION-Windows-x64-Setup" ci/windows/plugin.iss
           ls -la ci/windows/Installer
+          test "$(ls ci/windows/Installer/*.exe | wc -l)" = 1
 
-      - name: Install them on the runner (over a simulated earlier Triad)
+      - name: Install it on the runner (over the three separate 0.22.0 installers)
         run: |
           set -euo pipefail
-          mkdir -p "$VST3_DIR/Triad v21.vst3/Contents" && echo old > "$VST3_DIR/Triad v21.vst3/Contents/old.txt"
-          for f in ci/windows/Installer/*.exe; do
-            echo "Installing $f"
-            "$f" //VERYSILENT //SUPPRESSMSGBOXES //NORESTART //LOG="$(cygpath -w "$PWD/install-$(basename "$f" .exe).log")"
+          entries() { powershell -NoProfile -Command "Get-ItemProperty 'HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' | Where-Object Publisher -eq 'Thomas Ross' | ForEach-Object DisplayName" | tr -d '\r'; }
+          run() { "$1" //VERYSILENT //SUPPRESSMSGBOXES //NORESTART //LOG="$(cygpath -w "$PWD/install-$(basename "$1" .exe).log")"; }
+          git fetch -q --depth 1 origin ci-results-windows
+          mkdir -p old
+          for f in Triad-v22-0.22.0 Triad-Time-0.22.0 Triad-Split-0.22.0; do
+            git show "FETCH_HEAD:$f-Windows-x64-Setup.exe" > "old/$f-Windows-x64-Setup.exe"
+            run "old/$f-Windows-x64-Setup.exe"
           done
+          { echo "Before: $(ls "$VST3_DIR" | tr '\n' ',')"; echo "In Windows' list of apps:"; entries; } | tee install-check.txt
+          test -d "$VST3_DIR/Triad v22.vst3"; test "$(entries | wc -l)" = 3
+          run ci/windows/Installer/*.exe
           ls -R "$VST3_DIR" | head -60
+          { echo "After: $(ls "$VST3_DIR" | tr '\n' ',')"; echo "In Windows' list of apps:"; entries; ls "/c/Program Files/Thomas Ross"; } | tee -a install-check.txt
           test -f "$VST3_DIR/$PRODUCT.vst3/Contents/x86_64-win/$PRODUCT.vst3"
           test -f "$VST3_DIR/$PRODUCT.vst3/Contents/Helpers/Triad Scanner.exe"
           test -f "$VST3_DIR/Triad Time.vst3/Contents/x86_64-win/Triad Time.vst3"
           test -f "$VST3_DIR/Triad Split.vst3/Contents/x86_64-win/Triad Split.vst3"
-          if [ -e "$VST3_DIR/Triad v21.vst3" ]; then echo "The earlier Triad v21 was not removed"; exit 1; fi
-          echo "Installed: $PRODUCT, Triad Time, Triad Split; Triad v21 removed" | tee install-check.txt
+          cmp "$VST3_DIR/Triad Time.vst3/Contents/x86_64-win/Triad Time.vst3" "build/TriadTime_artefacts/Release/VST3/Triad Time.vst3/Contents/x86_64-win/Triad Time.vst3"
+          if [ -e "$VST3_DIR/Triad v22.vst3" ]; then echo "The earlier Triad v22 was not removed"; exit 1; fi
+          test "$(entries | wc -l)" = 1
+          echo "Installed: $PRODUCT, Triad Time, Triad Split; Triad v22 removed; one entry in Windows' list of apps" | tee -a install-check.txt
 
       - name: Integration tests
         run: |
@@ -127,15 +130,26 @@ jobs:
           done
           exit $fail
 
-      - name: Upload installers
+      - name: Uninstall (all three go), and install again
+        run: |
+          set -euo pipefail
+          "/c/Program Files/Thomas Ross/Triad/unins000.exe" //VERYSILENT //SUPPRESSMSGBOXES //NORESTART
+          for i in $(seq 1 30); do [ -e "/c/Program Files/Thomas Ross/Triad/unins000.exe" ] || break; sleep 1; done
+          echo "After uninstalling: $(ls "$VST3_DIR" 2>/dev/null | tr '\n' ',')" | tee -a install-check.txt
+          for p in "$PRODUCT" "Triad Time" "Triad Split"; do test ! -e "$VST3_DIR/$p.vst3"; done
+          for f in ci/windows/Installer/*.exe; do "$f" //VERYSILENT //SUPPRESSMSGBOXES //NORESTART; done
+          for p in "$PRODUCT" "Triad Time" "Triad Split"; do test -f "$VST3_DIR/$p.vst3/Contents/x86_64-win/$p.vst3"; done
+          echo "Uninstalled and installed again" | tee -a install-check.txt
+
+      - name: Upload the installer
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Triad-Windows-x64-installers
+          name: Triad-Windows-x64-installer
           path: ci/windows/Installer/*.exe
           if-no-files-found: ignore
 
-      - name: Publish logs and installers to the ci-results-windows branch
+      - name: Publish logs and the installer to the results branch
         if: always()
         env:
           TOKEN: ${{ github.token }}
@@ -146,7 +160,7 @@ jobs:
           cp -f ci/windows/Installer/*.exe ci-ui/*.png "$out/" 2>/dev/null || true
           echo "run=${{ github.run_id }} sha=${{ github.sha }} job_status=${{ job.status }}" > "$out/RUN.txt"
           cd "$out"
-          git init -q -b ci-results-windows
+          git init -q -b "$RESULTS"
           git add -A
           git -c user.name="Triad CI" -c user.email="actions@users.noreply.github.com" commit -q -m "Windows CI results for ${{ github.sha }} (${{ job.status }})"
-          git push -q -f "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" ci-results-windows
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" "$RESULTS"
