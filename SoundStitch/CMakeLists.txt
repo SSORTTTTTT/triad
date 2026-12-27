@@ -28,6 +28,21 @@ else()
     FetchContent_Declare(JUCE GIT_REPOSITORY https://github.com/juce-framework/JUCE.git GIT_TAG 29396c22c93392d6738e021b83196283d6e4d850 GIT_SHALLOW FALSE)
     FetchContent_MakeAvailable(JUCE)
 endif()
+if(WIN32)   # Windows fits small letters to the pixel grid ("Drive" looked like "Dnve"): JUCE's text gets the letters' own shapes and places, as on the Mac
+    set(ss_d2d "${juce_SOURCE_DIR}/modules/juce_graphics/native/juce_Direct2DGraphicsContext_windows.cpp")
+    if(JUCE_SOURCE_DIR)
+        set(ss_d2d "${JUCE_SOURCE_DIR}/modules/juce_graphics/native/juce_Direct2DGraphicsContext_windows.cpp")
+    endif()
+    file(READ "${ss_d2d}" ss_text)
+    file(READ "${CMAKE_CURRENT_SOURCE_DIR}/Windows/PlainText.inc" ss_plain)
+    if(NOT ss_text MATCHES "Sound Stitch:")
+        string(REPLACE "    if (! tryDrawColourGlyphs())\n" "${ss_plain}    if (! tryDrawColourGlyphs())\n" ss_text "${ss_text}")
+        if(NOT ss_text MATCHES "Sound Stitch:")
+            message(FATAL_ERROR "JUCE's text drawing has changed: Windows/PlainText.inc finds no place")
+        endif()
+        file(WRITE "${ss_d2d}" "${ss_text}")
+    endif()
+endif()
 
 juce_add_binary_data(SoundStitchFonts SOURCES
     Resources/Fonts/FiraSans-Regular.ttf Resources/Fonts/FiraSans-Medium.ttf Resources/Fonts/FiraSans-Bold.ttf

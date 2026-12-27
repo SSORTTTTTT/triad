@@ -28,6 +28,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: A screen as people have it
+        shell: pwsh
+        continue-on-error: true
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+
       - name: Name and version
         run: |
           GEN="$(sed -n 's/^set(SS_GEN \([0-9]*\)).*/\1/p' SoundStitch/CMakeLists.txt | tr -d '\r')"
@@ -74,10 +79,10 @@ jobs:
         continue-on-error: true
         run: |
           set +e -uo pipefail
-          curl -fsSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip && unzip -q -o pluginval.zip
+          curl -fsSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip && 7z x -y pluginval.zip > /dev/null
           ./pluginval.exe --strictness-level 5 --skip-gui-tests --validate "$VST3_DIR/$PRODUCT.vst3" > pluginval.log 2>&1; a=$?
           timeout 600 ./pluginval.exe --strictness-level 5 --timeout-ms 120000 --validate "$VST3_DIR/$PRODUCT.vst3" > pluginval-window.log 2>&1; b=$?
-          echo "pluginval: exit $a; with its window: exit $b" | tee pluginval-result.txt; tail -5 pluginval.log pluginval-window.log
+          echo "pluginval: exit $a; with its window: exit $b" | tee pluginval-result.txt; for f in pluginval.log pluginval-window.log; do tail -n 5 $f; done
           [ $a -eq 0 ] && [ $b -eq 0 ]
 
       - name: Build the tests
@@ -98,6 +103,8 @@ jobs:
           : > test-results-windows.txt
           run() { echo "== $*" >> test-results-windows.txt; timeout 900 "$exe" "$@" >> test-results-windows.txt 2>&1; echo "== exit $?" >> test-results-windows.txt; }
           run --window "$(cygpath -w "$PWD/ci-window")"
+          for m in 0 1; do mkdir -p ci-text$m; SS_TEXT=$m timeout 200 "$exe" --window "$(cygpath -w "$PWD/ci-text$m")" > text$m.txt 2>&1; for f in "Instrument (screen)" "FX Saturation (screen)" "Settings (screen)"; do cp "ci-text$m/$f.png" "ci-window/text $m $f.png"; done; done
+          run --v13shots "$(cygpath -w "$PWD/ci-ui")" speed
           run "$(cygpath -w "$PWD/ci-ui")"
           run --v13engine
           run --v13ui
@@ -111,7 +118,7 @@ jobs:
         run: |
           set -u
           out="$RUNNER_TEMP/ci-results"; rm -rf "$out"; mkdir -p "$out"
-          cp -f build-windows.log build-tests.log install.log install-check.txt pluginval*.log pluginval-result.txt test-results-windows.txt "$out/" 2>/dev/null || true
+          cp -f build-windows.log build-tests.log install.log install-check.txt pluginval*.log pluginval-result.txt test-results-windows.txt text*.txt "$out/" 2>/dev/null || true
           cp -f SoundStitch/Windows/Installer/*.exe ci-window/*.png "$out/" 2>/dev/null || true
           mkdir -p "$out/ui"; cp -f ci-ui/*.png "$out/ui/" 2>/dev/null || true
           echo "run=${{ github.run_id }} sha=${{ github.sha }} job_status=${{ job.status }}" > "$out/RUN.txt"
@@ -121,3 +128,32 @@ jobs:
           git add -A
           git -c user.name="Sound Stitch CI" -c user.email="actions@users.noreply.github.com" commit -q -m "Sound Stitch Windows results for ${{ github.sha }} (${{ job.status }})"
           git push -q -f "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" ci-results-ss-windows
+
+  clang:      # the same tests made with Clang: is it faster?
+    name: Speed with Clang (Windows x64)
+    runs-on: windows-2022
+    timeout-minutes: 60
+    continue-on-error: true
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and measure
+        run: |
+          set +e -o pipefail
+          cmake -S SoundStitch -B build -G "Visual Studio 17 2022" -A x64 -T ClangCL -DSS_BUILD_PLUGIN=OFF -DSS_BUILD_TESTS=ON > build-clang.log 2>&1
+          cmake --build build --config Release --parallel --target SoundStitchTests -- -v:minimal >> build-clang.log 2>&1
+          exe="$(find build/SoundStitchTests_artefacts -name '*Tests.exe' | head -1)"; mkdir -p shots
+          "$exe" --v13shots "$(cygpath -w "$PWD/shots")" speed > clang-speed.txt 2>&1
+          "$exe" --window "$(cygpath -w "$PWD/shots")" > clang-window.txt 2>&1
+          "$exe" "$(cygpath -w "$PWD/shots")" > clang-tests.txt 2>&1; tail -3 clang-tests.txt
+      - name: Publish
+        if: always()
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          out="$RUNNER_TEMP/r"; mkdir -p "$out"; cp -f build-clang.log clang-*.txt "$out/" 2>/dev/null; echo "sha=${{ github.sha }}" > "$out/RUN.txt"; cd "$out"
+          git init -q -b ci-results-ss-windows-clang; git config core.autocrlf false; git add -A
+          git -c user.name="Sound Stitch CI" -c user.email="actions@users.noreply.github.com" commit -q -m "Clang on Windows ${{ github.sha }}"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" ci-results-ss-windows-clang
