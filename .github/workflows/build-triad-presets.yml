@@ -18,13 +18,17 @@ jobs:
         continue-on-error: true
         run: |
           mkdir -p shots; open TriadPresets/Installer/Triad-v26-Presets-macOS.pkg; sleep 8; screencapture -x shots/mac-1.png || true
-          for i in 2 3 4 5; do osascript -e 'tell application "Installer" to activate' -e 'delay 0.5' -e 'tell application "System Events" to key code 36' || true; sleep 4; screencapture -x shots/mac-$i.png || true; done
+          for i in 2 3 4 5 6; do
+            osascript TriadPresets/click.applescript 2>&1 | tee -a shots/buttons.txt || true
+            sleep 4; screencapture -x shots/mac-$i.png || true
+          done
+          ls "$HOME/Music/Triad/Presets" 2>&1 | tee -a shots/buttons.txt || true
           pkill -x Installer || true
       - uses: actions/upload-artifact@v4
         with: { name: shots-mac, path: shots }
   mac-check:
     needs: mac
-    strategy: { fail-fast: false, matrix: { runner: [macos-15, macos-15-intel] } }
+    strategy: { fail-fast: false, matrix: { runner: [macos-14, macos-15, macos-15-intel] } }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:
@@ -71,7 +75,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: presets-windows, path: TriadPresets/Installer/*.exe, if-no-files-found: error }
   results:
-    needs: [mac, mac-check, windows]
+    needs: [mac, windows]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -79,6 +83,6 @@ jobs:
         with: { path: all, merge-multiple: true }
       - env: { TOKEN: "${{ github.token }}" }
         run: |
-          cd all; echo "sha=${{ github.sha }} mac=${{ needs.mac.result }} check=${{ needs.mac-check.result }} windows=${{ needs.windows.result }}" > RUN.txt
+          cd all; echo "sha=${{ github.sha }} mac=${{ needs.mac.result }} windows=${{ needs.windows.result }}" > RUN.txt
           git init -q -b ci-results-triad-presets; git add -A; git -c user.name="Triad CI" -c user.email="actions@users.noreply.github.com" commit -q -m "Triad presets ${{ github.sha }}"
           git push -q -f "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" ci-results-triad-presets
