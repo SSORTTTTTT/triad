@@ -80,6 +80,8 @@ set(TRIAD_FX_FACES "${TRIAD_SS}/Source/FxArt.cpp" "${TRIAD_SS}/Source/FxLive.cpp
 set_source_files_properties(${TRIAD_FX_FACES} PROPERTIES INCLUDE_DIRECTORIES "${TRIAD_SS}/Source;${TRIAD_SS}/Source/Triad")
 if(NOT MSVC)   # (as SoundStitch/CMakeLists.txt) the pictures' square roots: several points at once; at full speed also in the small build
     set_source_files_properties("${TRIAD_SS}/Source/FxLive.cpp" "${TRIAD_SS}/Source/FxSpaces.cpp" PROPERTIES COMPILE_OPTIONS "-fno-math-errno;$<$<CONFIG:Release>:-O3>")
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang")   # Clang on Windows: the same, in its spelling there
+    set_source_files_properties("${TRIAD_SS}/Source/FxLive.cpp" "${TRIAD_SS}/Source/FxSpaces.cpp" PROPERTIES COMPILE_OPTIONS "/clang:-fno-math-errno;$<$<CONFIG:Release>:/clang:-O3>")
 endif()
 target_sources(Triad PRIVATE ${TRIAD_FX_FACES} Source/Stitch/StitchFx.cpp)
 if(TRIAD_BUILD_STANDALONE)

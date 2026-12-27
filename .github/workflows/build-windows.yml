@@ -25,7 +25,8 @@ jobs:
       - name: Build the VST3s, the tests and the helper (Visual Studio 2022, x64)
         run: |
           set -o pipefail
-          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DTRIAD_BUILD_TESTS=ON 2>&1 | tee build-windows.log
+          # Clang, as on the Mac (Sound Stitch's files are shared as they are, and Microsoft's compiler refuses some of their lambdas)
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -T ClangCL -DTRIAD_BUILD_TESTS=ON 2>&1 | tee build-windows.log
           cmake --build build --config Release --parallel --target Triad_VST3 TriadTime_VST3 TriadSplit_VST3 TriadScanner \
             -- -v:minimal 2>&1 | tee -a build-windows.log
           fail=0   # each test program on its own, so one failure doesn't hide the others' errors
