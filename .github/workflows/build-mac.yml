@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: "macos-15 (or macos-26) for Apple Silicon; macos-15-intel builds and tests the Intel version"
+        description: "macos-15 (or macos-26) for Apple Silicon; macos-15-intel makes and tests the one for both chips"
         required: false
         default: macos-15
       quick:
@@ -40,8 +40,8 @@ jobs:
     if: ${{ inputs.quick != 'yes' }}
     runs-on: ${{ inputs.runner || 'macos-15' }}   # Apple Silicon (macos-14 is being retired by GitHub: 2026-11-02)
     timeout-minutes: 200
-    env:   # each chip is built and tested on a Mac that has it, with its results on a branch of its own
-      TRIAD_ARCH: ${{ contains(inputs.runner, 'intel') && 'x86_64' || 'arm64' }}
+    env:   # on an Intel Mac: the installer for both chips, tested there and then (the job "apple") on Apple Silicon; its results on a branch of its own
+      TRIAD_ARCHS: ${{ contains(inputs.runner, 'intel') && 'arm64;x86_64' || 'arm64' }}
       RESULTS: ${{ contains(inputs.runner, 'intel') && 'ci-results-intel' || 'ci-results' }}
     steps:
       - uses: actions/checkout@v4
@@ -52,7 +52,7 @@ jobs:
       - name: Upload installer
         uses: actions/upload-artifact@v4
         with:
-          name: Triad-macOS-${{ contains(inputs.runner, 'intel') && 'Intel' || 'AppleSilicon' }}-pkg
+          name: Triad-macOS-${{ contains(inputs.runner, 'intel') && 'both-chips' || 'AppleSilicon' }}-pkg
           path: Installer/*.pkg
           if-no-files-found: error
 
@@ -273,19 +273,28 @@ jobs:
           git -c user.name="Triad CI" -c user.email="actions@users.noreply.github.com" commit -q -m "CI results for ${{ github.sha }} (${{ job.status }})"
           git push -q -f "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git" "$RESULTS"
 
-  wrong-chip:
-    name: The Intel installer refuses an Apple Silicon Mac
+  apple:
+    name: The installer for both chips on Apple Silicon
     if: ${{ contains(inputs.runner, 'intel') && inputs.quick != 'yes' }}
     needs: build
     runs-on: macos-15
-    timeout-minutes: 15
+    timeout-minutes: 40
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: Triad-macOS-Intel-pkg
-      - name: Try it
+          name: Triad-macOS-both-chips-pkg
+      - name: Install and validate it here
         run: |
-          uname -m; ls -l
-          if sudo installer -pkg Triad-v26-*-Intel.pkg -target / -verboseR; then echo "::error::It installed on an Apple Silicon Mac"; exit 1; fi
-          test ! -e "/Library/Audio/Plug-Ins/VST3/Triad v26.vst3"
-          echo "Refused, nothing installed"
+          set -euo pipefail
+          sw_vers; uname -m; shasum -a 256 *.pkg
+          sudo installer -pkg Triad-v26-*.pkg -target / -verboseR
+          sleep 5
+          for c in Trid TrTm TrSp; do auval -v aufx $c Tsrt > auval.log 2>&1 || true; tail -3 auval.log; grep -q "AU VALIDATION SUCCEEDED" auval.log; done
+          curl -fsSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip && unzip -q pluginval.zip
+          for name in "Triad v26" "Triad Time" "Triad Split"; do
+            for b in "/Library/Audio/Plug-Ins/VST3/$name.vst3" "/Library/Audio/Plug-Ins/Components/$name.component"; do
+              lipo -archs "$b/Contents/MacOS/$name"; codesign --verify --deep --strict "$b"
+              pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --skip-gui-tests --validate "$b" | tail -1
+            done
+          done
+          echo "Apple Silicon: all six validated"

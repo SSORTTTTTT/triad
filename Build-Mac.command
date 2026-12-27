@@ -1,9 +1,10 @@
 #!/bin/bash
 # Triad — build the AU and VST3 for Apple Silicon and wrap them in an installer package.
 # Double-click in Finder, or run:  bash Build-Mac.command
-# For Macs with an Intel chip (Thomas, 27 December 2026: "Can we also make a version for Mac Intel chips?"):  TRIAD_ARCH=x86_64 bash Build-Mac.command
+# For Macs with an Intel chip too (Thomas, 27 December 2026: "Can we also make a version for Mac Intel chips?"):
+#   TRIAD_ARCHS="arm64;x86_64" bash Build-Mac.command   makes one that runs on both, from macOS 10.15 (as Sound Stitch's)
 #
-# Output: Installer/Triad-v26-<version>-macOS-AppleSilicon.pkg (or -macOS-Intel.pkg): one installer for Triad, Triad Time and Triad Split
+# Output: Installer/Triad-v26-<version>-macOS-AppleSilicon.pkg (or -macOS-Intel-and-AppleSilicon.pkg): one installer for Triad, Triad Time and Triad Split
 # (Thomas, 27 December 2026: "just triad, one installer, and it installs triad time as well, and it installs triad split")
 # A full log is written to build-mac.log next to this script.
 set -euo pipefail
@@ -18,13 +19,15 @@ CMAKE_FALLBACK_SHA256="eb9d0b2b6a5b900e2f5811326a86ea393a146e4cb2384d15512c226e9
 BUILD_DIR="$ROOT/build-mac"
 DEPS_DIR="$ROOT/deps"
 OUT_DIR="$ROOT/Installer"
-ARCH="${TRIAD_ARCH:-arm64}"
-case "$ARCH" in
-    arm64)  CHIP="Apple Silicon"; CHIP_FILE="AppleSilicon"; MIN_MACOS="12.0"; MIN_MACOS_TEXT="macOS 12" ;;
-    x86_64) CHIP="Intel";         CHIP_FILE="Intel";        MIN_MACOS="10.15"; MIN_MACOS_TEXT="macOS 10.15 (Catalina)" ;;   # (many Intel Macs stay on an older macOS)
-    *) echo "TRIAD_ARCH is arm64 or x86_64"; exit 1 ;;
+ARCHS="${TRIAD_ARCHS:-arm64}"
+case "$ARCHS" in
+    arm64)          CHIPS="AppleSilicon"; MIN_MACOS="12.0"
+                    BUILT_FOR="For Apple Silicon, macOS 12 or later." ;;
+    "arm64;x86_64") CHIPS="Intel-and-AppleSilicon"; MIN_MACOS="10.15"   # (many Intel Macs stay on an older macOS; the Apple Silicon half starts at 11 by itself)
+                    BUILT_FOR="For Macs with an Intel or an Apple chip, macOS 10.15 (Catalina) or later." ;;
+    *) echo "TRIAD_ARCHS is \"arm64\" or \"arm64;x86_64\""; exit 1 ;;
 esac
-PKG_NAME="Triad-v26-$VERSION-macOS-$CHIP_FILE.pkg"
+PKG_NAME="Triad-v26-$VERSION-macOS-$CHIPS.pkg"
 TIME_PRODUCT="Triad Time"            # Triad's time / volume gate as a plug-in of its own
 SPLIT_PRODUCT="Triad Split"          # split mode: one band per track or mixer insert
 PKG_PATH="$OUT_DIR/$PKG_NAME"
@@ -64,7 +67,7 @@ version_at_least_3_22()
 # ---------------------------------------------------------------------------
 step "Checking dependencies"
 echo "macOS $(sw_vers -productVersion) ($(sw_vers -buildVersion)), $(sysctl -n machdep.cpu.brand_string 2>/dev/null || uname -m)"
-echo "Building for:    $CHIP ($ARCH)"
+echo "Building for:    $ARCHS"
 
 if ! xcode-select -p >/dev/null 2>&1 || ! xcrun --find clang >/dev/null 2>&1; then
     echo "Apple's Command Line Tools are required. A macOS window will offer to install them:"
@@ -129,10 +132,10 @@ fi
 [ ${#JUCE_ARGS[@]} -gt 0 ] && echo "JUCE:            $JUCE_DIR"
 
 # ---------------------------------------------------------------------------
-step "Configuring (Release, $ARCH, macOS $MIN_MACOS+)"
+step "Configuring (Release, $ARCHS, macOS $MIN_MACOS+)"
 "$CMAKE" -S "$ROOT" -B "$BUILD_DIR" \
     -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_OSX_ARCHITECTURES="$ARCH" \
+    -DCMAKE_OSX_ARCHITECTURES="$ARCHS" \
     -DCMAKE_OSX_DEPLOYMENT_TARGET="$MIN_MACOS" \
     -DTRIAD_BUILD_TESTS=OFF \
     "${JUCE_ARGS[@]+"${JUCE_ARGS[@]}"}"
@@ -152,6 +155,7 @@ AU_ROOT="$PKG_WORK/au-root"
 mkdir -p "$VST3_ROOT/Library/Audio/Plug-Ins/VST3" "$AU_ROOT/Library/Audio/Plug-Ins/Components" \
          "$PKG_WORK/components" "$PKG_WORK/scripts-au" "$PKG_WORK/resources" "$OUT_DIR"
 
+has_every_chip() { local a; for a in ${ARCHS//;/ }; do [[ " $(lipo -archs "$1") " == *" $a "* ]] || return 1; done; }   # binary
 stage_bundle()   # source destination
 {
     [ -d "$1" ] || fail "Expected build output is missing: $1"
@@ -160,7 +164,7 @@ stage_bundle()   # source destination
     local binary="$2/Contents/MacOS/$PRODUCT"
     [ -f "$binary" ] || fail "Plugin binary missing: $binary"
     local archs; archs=$(lipo -archs "$binary")
-    [ "$archs" = "$ARCH" ] || fail "$binary is not for $CHIP (found: $archs)"
+    has_every_chip "$binary" || fail "$binary is not for $ARCHS (found: $archs)"
     # Remove local debug symbols from the shipped copy only (the build folder keeps the original).
     local before; before=$(stat -f %z "$binary")
     xcrun strip -x "$binary"
@@ -168,7 +172,7 @@ stage_bundle()   # source destination
     # The plug-in scanner helper (checks plug-ins in its own process, so a bad plug-in cannot crash the DAW).
     local helper="$2/Contents/Helpers/Triad Scanner"
     [ -x "$helper" ] || fail "Plug-in scanner helper missing: $helper"
-    [ "$(lipo -archs "$helper")" = "$ARCH" ] || fail "$helper is not for $CHIP"
+    has_every_chip "$helper" || fail "$helper is not for $ARCHS"
     xcrun strip -x "$helper"
     echo "  Triad Scanner helper: $(( $(stat -f %z "$helper") / 1024 )) KB"
     # Local ad-hoc signature (no Developer ID). Apple Silicon requires every binary to be signed.
@@ -257,7 +261,7 @@ add_plugin()
         binary="$destination/Contents/MacOS/$product"
         [ -f "$binary" ] || fail "Plugin binary missing: $binary"
         archs=$(lipo -archs "$binary")
-        [ "$archs" = "$ARCH" ] || fail "$binary is not for $CHIP (found: $archs)"
+        has_every_chip "$binary" || fail "$binary is not for $ARCHS (found: $archs)"
         xcrun strip -x "$binary"
         codesign --force --deep --sign - "$destination"
         codesign --verify --deep --strict "$destination"
@@ -284,7 +288,7 @@ cat > "$PKG_WORK/resources/welcome.html" <<EOF
 <li><b>$SPLIT_PRODUCT</b>: one band for each track or mixer insert</li>
 </ul>
 <p>Earlier versions are replaced; your projects, presets and settings stay.</p>
-<p>For Macs with an $CHIP chip, $MIN_MACOS_TEXT or later. Quit your DAWs before installing.</p>
+<p>$BUILT_FOR Quit your DAWs before installing.</p>
 </body></html>
 EOF
 cat > "$PKG_WORK/resources/conclusion.html" <<EOF
@@ -293,32 +297,13 @@ cat > "$PKG_WORK/resources/conclusion.html" <<EOF
 <p>Open your DAW and rescan plug-ins if needed.</p>
 </body></html>
 EOF
-# The Intel installer would open on Apple Silicon too (with Rosetta) and put plug-ins there that the DAWs can't load: it says so instead.
-CHIP_CHECK=""
-if [ "$ARCH" = x86_64 ]; then
-    CHIP_CHECK='
-    <installation-check script="rightChip()"/>
-    <script><![CDATA[
-function rightChip()
-{
-    if (system.sysctl("hw.optional.arm64") == 1)
-    {
-        my.result.title = "This Mac has an Apple chip";
-        my.result.message = "This installer is for Macs with an Intel chip. Use the one for Apple Silicon.";
-        my.result.type = "Fatal";
-        return false;
-    }
-    return true;
-}
-]]></script>'
-fi
 cat > "$PKG_WORK/distribution.xml" <<EOF
 <?xml version="1.0" encoding="utf-8"?>
 <installer-gui-script minSpecVersion="2">
     <title>$PRODUCT ($VERSION)</title>
     <welcome file="welcome.html" mime-type="text/html"/>
     <conclusion file="conclusion.html" mime-type="text/html"/>
-    <options customize="allow" require-scripts="false" hostArchitectures="$ARCH"/>$CHIP_CHECK
+    <options customize="allow" require-scripts="false" hostArchitectures="${ARCHS//;/,}"/>
     <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
     <volume-check>
         <allowed-os-versions><os-version min="$MIN_MACOS"/></allowed-os-versions>

@@ -233,7 +233,7 @@ The package and plugins are signed ad hoc on the Mac that built them (no Apple D
 
 To uninstall, quit your DAWs and delete the two Triad v14 bundles listed above, then run `sudo pkgutil --forget audio.thomasross.triad.au` and `sudo pkgutil --forget audio.thomasross.triad.vst3` in Terminal.
 
-For a Mac with an Intel chip: `TRIAD_ARCH=x86_64 bash Build-Mac.command` in Terminal makes `Installer/Triad-v26-0.26.0-macOS-Intel.pkg` (macOS 10.15 or later). It refuses to install on Apple Silicon, where DAWs could not load it.
+For Macs with an Intel chip: `TRIAD_ARCHS="arm64;x86_64" bash Build-Mac.command` in Terminal makes `Installer/Triad-v26-0.26.0-macOS-Intel-and-AppleSilicon.pkg`, which runs on both (macOS 10.15 or later).
 
 Your hosted effects must be for the same chip as Triad (on Apple Silicon: native Apple Silicon VST3 versions). Triad does not bridge the other chip's. Their existing licenses/authorizations still apply.
 
@@ -263,7 +263,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DTRIAD_BUILD_TESTS=OFF
 cmake --build build --config Release --parallel 4
 ```
 
-On Apple Silicon add `-DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0` to the first command. For Intel use `x86_64` and `10.15`. Universal builds can be requested using CMake's architecture setting, but have not been validated here.
+On Apple Silicon add `-DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0` to the first command. For both chips use `"arm64;x86_64"` and `10.15`.
 
 For an existing JUCE 8.0.12 checkout, add `-DJUCE_SOURCE_DIR=/absolute/path/to/JUCE`. The fallback download pins commit `29396c22c93392d6738e021b83196283d6e4d850`.
 
@@ -328,6 +328,6 @@ The fixtures are development-only and are not installed. See `VALIDATION.md` for
 - `Tests/`: VST3 fixtures and integration tests.
 - `Build-Mac.command`: Mac dependency check, AU/VST3 build and `.pkg` installer creation.
 - `Install-Mac.command`: optional per-user install without the package.
-- `.github/workflows/build-mac.yml`: builds, installs and validates the package on GitHub's Apple Silicon Mac (with runner `macos-15-intel`: the Intel version, on an Intel Mac).
+- `.github/workflows/build-mac.yml`: builds, installs and validates the package on GitHub's Apple Silicon Mac (with runner `macos-15-intel`: the one for both chips, on an Intel Mac and then on Apple Silicon).
 
 JUCE and its included SDKs retain their own upstream licenses. JUCE is fetched as a dependency and is not bundled in this source archive. Consult the pinned checkout's license and <https://juce.com/> before distributing a product built with it.
