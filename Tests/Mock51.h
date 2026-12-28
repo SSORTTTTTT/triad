@@ -73,4 +73,16 @@ inline void clippers (const juce::File& dir, bool check)
         if (check) { juce::Image im (juce::Image::RGB, 692 * 2, hh, true); int i = 0; for (double q : { .008, .06 }) { juce::Image one (juce::Image::RGB, 692, hh, true); { G g (one); all (g, q); } G g (im); g.drawImageAt (one, 692 * i++, 0); } png (im, dir.getChildFile ("check " + name + ".png")); } else gif (dir, name, 692, hh, all, 1.0f, 25, loopT); };
     stack ("684 to 688 Clipper Hard", 684, 5, [] (int i) { return S (h[i]); }, hard); stack ("689 to 694 Clipper Analog", 689, 6, [] (int i) { return S (a[i]); }, analog);
 }
+// 697: the wave's menu (567), black, in Triad Time, in the colour of its wave
+inline void waveMenu (G& g, P at, C lamp)
+{
+    const R r (at.x, at.y, 404, 326); g.setColour (black_); g.fillRoundedRectangle (r, 18); g.setColour (W (.10f)); g.drawRoundedRectangle (r.reduced (.5f), 18, 1); const float x = r.getX() + 14, w = (r.getWidth() - 28) / 4; const auto cell = [&] (int i, float y, const char* id, const char* word, float a = 1) { const P c (x + w * ((float) i + .5f), y); glyph (g, id, c, W (.92f * a), lamp.withMultipliedAlpha (a)); say (g, word, c.x, y + 29, 12.5f, ink (.82f * a), J_::centred); }; const auto rule_ = [&] (float y) { g.setColour (W (.08f)); g.fillRect (R (r.getX() + 24, y, r.getWidth() - 48, 1)); };
+    cell (0, r.getY() + 44, "cut", "Cut"); cell (1, r.getY() + 44, "copy", "Copy"); cell (2, r.getY() + 44, "paste", "Paste", .32f); cell (3, r.getY() + 44, "trash", "Delete"); cell (0, r.getY() + 116, "fliph", "Flip across"); cell (1, r.getY() + 116, "flipv", "Flip over"); cell (2, r.getY() + 116, "grid", "To the grid"); cell (3, r.getY() + 116, "all", "Select all"); rule_ (r.getY() + 176);
+    float X = r.getX() + 28; const float y = r.getY() + 206; say (g, "Grid", X, y, 13, ink (.45f)); X += 54; for (const char* n : { "1/4", "1/8", "1/16", "1/32", "1/64" }) { const bool on = S (n) == "1/16"; const float e = say (g, n, X, y, 15, on ? lamp : ink (.80f)); if (on) corners (g, { (X + e) / 2 - 1, y + .5f }, (e - X) / 2 + 7, lamp, 1.8f, 5.5f, 12); X = e + 27; } say (g, "Snap", r.getX() + 82, y + 37, 15, lamp); say (g, "Triplet", r.getX() + 146, y + 37, 15, ink (.80f)); rule_ (r.getY() + 272);
+    G::ScopedSaveState k (g); g.addTransform (juce::AffineTransform::scale (.86f, .86f, r.getX() + 42, r.getY() + 298)); glyph (g, "reset", { r.getX() + 42, r.getY() + 298 }, W (.92f), lamp); say (g, "Reset the wave", r.getX() + 74, r.getY() + 298, 17.2f, W (.92f));
+}
+inline void timeMenu (const juce::File& dir, const juce::Image& window, C lamp, P mouse)
+{
+    const float w = (float) window.getWidth() / 2, h = (float) window.getHeight() / 2; still (dir, "697 Triad Time right-click menu", (int) w, (int) h + 40, [&] (G& g) { g.fillAll (black_); say (g, "697  Triad Time, right-click on the wave", 22, 20, 18, W (.95f)); G::ScopedSaveState keep (g); g.addTransform (juce::AffineTransform::translation (0, 40)); g.drawImage (window, R (w, h)); g.setColour (black_.withAlpha (.62f)); g.fillRect (R (w, h)); waveMenu (g, mouse, lamp); pointer (g, mouse - P (3, 3)); });
+}
 }
