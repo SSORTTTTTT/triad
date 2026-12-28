@@ -3393,7 +3393,7 @@ void AdvancedStrip::mouseExit (const juce::MouseEvent&) { if (over >= 0) { over 
 void AdvancedStrip::mouseDown (const juce::MouseEvent& e) { for (int i = 0; i < 3; ++i) if (word (i).contains (e.getPosition())) { lights.press (i); choose (i); } }
 juce::Component* AdvancedStrip::controlForTests (const juce::String& name) { for (auto& m : sliders) if (m.page == chosen && m.fader->getName() == name) return m.fader.get(); if (name == "Low end") return &low; if (name == "Mids") return &mids; for (auto& d : dots) if (d->getButtonText() == name) return d.get(); return name == "Shape" ? shape.get() : nullptr; }
 InstrumentStrip::~InstrumentStrip() = default;
-juce::Component& InstrumentStrip::voicePickForTests() { return *voicePick; } juce::Component& InstrumentStrip::envelopeForTests() { return *envDraw; } juce::Button& InstrumentStrip::mpeForTests() { return *mpeButton; } juce::Point<float> InstrumentStrip::envelopePointForTests (int k) const { return envDraw->point (k); }
+juce::Button& InstrumentStrip::glideForTests() { return *glideButton; } juce::Component& InstrumentStrip::voicePickForTests() { return *voicePick; } juce::Component& InstrumentStrip::envelopeForTests() { return *envDraw; } juce::Button& InstrumentStrip::mpeForTests() { return *mpeButton; } juce::Point<float> InstrumentStrip::envelopePointForTests (int k) const { return envDraw->point (k); }
 InstrumentStrip::InstrumentStrip (Context& c) : ctx (c),
     ampA ("ATTACK", [] (double v) { return msText (v); }), ampD ("DECAY", [] (double v) { return msText (v); }),
     ampS ("SUSTAIN", [] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + " %"; }), ampR ("RELEASE", [] (double v) { return msText (v); }),
@@ -3416,16 +3416,16 @@ InstrumentStrip::InstrumentStrip (Context& c) : ctx (c),
     fader (fD, 0.0, 4000.0, 400.0, 0.0, 0.01, [] (Settings& s, float v) { s.amp.d = v; }, "How fast it falls to the sustain level");
     fader (fS, 0.0, 1.0, 0.0, 1.0, 0.01, [] (Settings& s, float v) { s.amp.s = v; }, "The level while the key is held");
     fader (fR, 0.0, 6000.0, 400.0, 30.0, 0.01, [] (Settings& s, float v) { s.amp.r = v; }, "How long it fades after the key is let go");
-    fader (fGlide, 0.0, 2000.0, 150.0, 0.0, 1.0, [] (Settings& s, float v) { s.glideMs = v; }, "Glide (portamento): how long the pitch takes to reach a new note");
+    fader (fGlide, 0.0, 2000.0, 150.0, 0.0, 1.0, [] (Settings& s, float v) { if (glideWithLegato() && s.glideMs <= 0.0f && v > 0.0f) s.voiceMode = 2; s.glideMs = v; }, "Glide (portamento): how long the pitch takes to reach a new note");
     fader (fBend, 0.0, 48.0, 0.0, 2.0, 1.0, [] (Settings& s, float v) { s.bendRange = v; }, "How far the pitch wheel, or your DAW's pitch, moves the note");
     fader (fMpe, 1.0, 96.0, 0.0, 48.0, 1.0, [] (Settings& s, float v) { s.mpeRange = v; }, "MPE: how far each note's own bend reaches (Ableton Live sends 48)");
     const char* evn[] { "Attack", "Decay", "Sustain", "Release" }; int en = 0; for (auto* f : { &fA, &fD, &fS, &fR }) { f->words = true; f->setName (evn[en++]); }
     setHint (keyBox, "The key");
     voicePick = std::make_unique<VoicePick>(); envDraw = std::make_unique<EnvDraw> (*this); mpeButton = std::make_unique<SignButton> ("MPE", ChoiceSign::mpe, "MPE: each note bends on its own. In Ableton Live: right-click the plugin's title, Enable MPE Mode, then turn this on"); bendButton = std::make_unique<SignButton> ("Pitch bend", ChoiceSign::bend, "One bend for all notes: the pitch wheel, or your DAW's pitch"); glideButton = std::make_unique<SignButton> ("Glide", ChoiceSign::glide, "Glide: the pitch slides from note to note. Click: off and on");
     for (auto* q : std::initializer_list<juce::Component*> { voicePick.get(), envDraw.get(), mpeButton.get(), bendButton.get(), glideButton.get(), &after, &pitch, &keyBox }) addChildComponent (*q);
-    voicePick->onPick = [this] (int m) { ctx.edit ([m] (Settings& s) { s.voiceMode = m; }); refresh(); };
+    voicePick->onPick = [this] (int m) { const float ms = glideWas; ctx.edit ([m, ms] (Settings& s) { s.voiceMode = m; if (m == 2 && glideWithLegato() && s.glideMs <= 0.0f) s.glideMs = ms; }); refresh(); };   // (a setting: Legato and Glide switch each other on)
     mpeButton->onClick = [this] { ctx.edit ([] (Settings& s) { s.mpe = ! s.mpe; }); refresh(); }; bendButton->onClick = [this] { ctx.edit ([] (Settings& s) { s.mpe = false; }); refresh(); };
-    glideButton->onClick = [this] { const float now = ctx.proc.getSettings().glideMs, back = now > 0.0f ? 0.0f : glideWas; if (now > 0.0f) glideWas = now; ctx.edit ([back] (Settings& s) { s.glideMs = back; }); refresh(); };
+    glideButton->onClick = [this] { const float now = ctx.proc.getSettings().glideMs, back = now > 0.0f ? 0.0f : glideWas; if (now > 0.0f) glideWas = now; ctx.edit ([back] (Settings& s) { s.glideMs = back; if (back > 0.0f && glideWithLegato()) s.voiceMode = 2; }); refresh(); };
     after.shown = { "Cut off", "Fade out" }; after.signs = { ChoiceSign::tailCut, ChoiceSign::tailRing }; after.setTooltip ("When a note is let go: CUT OFF stops its reverb and echoes with it, FADE OUT lets them ring on");
     after.onChange = [this] (int m) { ctx.edit ([m] (Settings& s) { s.playOut = m == 1; }); };
     pitch.shown = { "Auto tuning", "As loaded" }; pitch.signs = { ChoiceSign::fork, ChoiceSign::asLoaded }; pitch.setTooltip ("AUTO TUNING: both sounds are tuned to the key.  AS LOADED: nothing is retuned");

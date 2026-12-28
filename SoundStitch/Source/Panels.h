@@ -466,7 +466,7 @@ public:
     Segmented& afterForTests() { return after; }
     Segmented& pitchForTests() { return pitch; }
     juce::ComboBox& keyBoxForTests() { return keyBox; }
-    juce::Component& voicePickForTests(); juce::Component& envelopeForTests(); juce::Button& mpeForTests();
+    juce::Component& voicePickForTests(); juce::Component& envelopeForTests(); juce::Button& mpeForTests(); juce::Button& glideForTests();
     juce::Point<float> envelopePointForTests (int k) const;
     Fader& valueForTests (int k) { return *std::array<Fader*, 6> { &fA, &fD, &fS, &fR, &fGlide, &fBend }[(size_t) k]; }
 };
