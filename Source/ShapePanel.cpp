@@ -132,7 +132,7 @@ public:
     void paintButton (juce::Graphics& g, bool, bool) override
     {
         auto colour = like ? juce::Colour (0xff62cf72) : juce::Colour (0xffe8594f);
-        if (! isEnabled()) colour = colour.interpolatedWith (juce::Colour (0xff141414), 0.7f);   // (the drawer's grey)
+        if (! isEnabled()) colour = colour.interpolatedWith (juce::Colours::black, 0.7f);   // (the drawer's black)
         // At the foot of the button: the check's echoes rise above it.
         const auto area = juce::Rectangle<float> (markSize, markSize).withCentre ({ (float) getWidth() * 0.5f, (float) getHeight() - markSize * 0.5f - 4.0f });
         if (like) triad::moving::drawCheck (g, area, seconds(), colour, lit); else triad::moving::drawCross (g, area, seconds(), colour, lit);
@@ -2580,7 +2580,7 @@ void GeneratorPanel::paint (juce::Graphics& g)
 GenerateDrawer::GenerateDrawer()
 {
     setInterceptsMouseClicks (true, true);
-    stitch::setSurface (*this, juce::Colour (0xff141414));
+    stitch::setSurface (*this, juce::Colours::black);
     button.onClick = [this] { setOpen (! isOpen()); };
     setVisible (false);
 }
@@ -2615,19 +2615,19 @@ void GenerateDrawer::place()
     // In from the right, eased; out of sight (and clicks) when closed.
     const float t = amount * amount * (3.0f - 2.0f * amount);
     const int hidden = openArea.getWidth() + 24;
-    setBounds (openArea.translated (juce::roundToInt ((1.0f - t) * (float) hidden), 0));
+    setBounds (openArea.withLeft (openArea.getX() - melt).withTop (openArea.getY() - melt).withBottom (openArea.getBottom() + melt).translated (juce::roundToInt ((1.0f - t) * (float) (hidden + melt)), 0));
     setVisible (amount > 0.001f);
 }
 void GenerateDrawer::paint (juce::Graphics& g)
 {
-    // Sound Stitch's menu card: dark, round, no edge; a soft shadow to the left over the presets; down its left side a
-    // caret pointing back the way it came (a click there slides it away).
-    const auto r = getLocalBounds().toFloat();
-    g.setGradientFill (juce::ColourGradient (juce::Colours::black.withAlpha (0.0f), 0.0f, 0.0f, juce::Colours::black.withAlpha (0.6f), 10.0f, 0.0f, false));
-    g.fillRect (r.withWidth (10.0f));
-    g.setColour (juce::Colour (0xff141414));   // (Thomas: not the purple-grey: a plain dark grey)
-    g.fillRoundedRectangle (r.withTrimmedLeft (8.0f), stitch::displayCorner);
-    const float cx = 8.0f + handleWidth * 0.5f, cy = r.getCentreY();
+    // Black as every menu since 0.27.0 (Thomas: "I just don't love like the gray thing behind it"), and no box: the black melts into what lies round it. Down its left side a caret pointing back the way it
+    // came (a click there slides it away).
+    const auto r = card().toFloat(); const auto body = r.withTrimmedLeft (8.0f);
+    if (style == 0) for (int i = 0; i < 2; ++i) juce::DropShadow (juce::Colours::black, melt - 6, {}).drawForRectangle (g, body.reduced (6.0f).toNearestInt());
+    g.setColour (juce::Colours::black); g.fillRoundedRectangle (body, 18.0f);
+    if (style == 2) { g.setColour (triad::stitch::quiet (0.16f)); g.drawRoundedRectangle (body.reduced (0.6f), 18.0f, 1.2f); }
+    if (style == 3) { const auto b = body.reduced (7.0f); juce::Path p; constexpr float len = 16.0f, k = 2.6f; for (int x : { 0, 1 }) for (int y : { 0, 1 }) { const float X = x ? b.getRight() : b.getX(), Y = y ? b.getBottom() : b.getY(), dx = x ? -1.0f : 1.0f, dy = y ? -1.0f : 1.0f; p.startNewSubPath (X + len * dx, Y); p.lineTo (X + k * dx, Y); p.quadraticTo (X, Y, X, Y + k * dy); p.lineTo (X, Y + len * dy); } g.setColour (stitch::menuLit (stitch::accent())); g.strokePath (p, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); }
+    const float cx = r.getX() + 8.0f + handleWidth * 0.5f, cy = r.getCentreY();
     juce::Path caret;
     caret.startNewSubPath (cx - 3.0f, cy - 6.0f); caret.lineTo (cx + 3.0f, cy); caret.lineTo (cx - 3.0f, cy + 6.0f);
     g.setColour (triad::stitch::quiet (overHandle ? 0.97f : 0.5f));
@@ -2635,15 +2635,16 @@ void GenerateDrawer::paint (juce::Graphics& g)
 }
 void GenerateDrawer::resized()
 {
-    if (content != nullptr) content->setBounds (getLocalBounds().withTrimmedLeft (8 + (int) handleWidth).reduced (4, 6));
+    if (content != nullptr) content->setBounds (card().withTrimmedLeft (8 + (int) handleWidth).reduced (4, 6));
 }
 void GenerateDrawer::mouseMove (const juce::MouseEvent& e)
 {
-    const bool over = e.x < 8 + (int) handleWidth;
+    const bool over = e.x < melt + 8 + (int) handleWidth;
     if (over != overHandle) { overHandle = over; repaint(); }
 }
 void GenerateDrawer::mouseExit (const juce::MouseEvent&) { if (overHandle) { overHandle = false; repaint(); } }
-void GenerateDrawer::mouseUp (const juce::MouseEvent& e) { if (e.x < 8 + (int) handleWidth) setOpen (false); }
+void GenerateDrawer::mouseUp (const juce::MouseEvent& e) { if (e.x < melt + 8 + (int) handleWidth) setOpen (false); }
+bool GenerateDrawer::hitTest (int x, int y) { return card().contains (x, y); }
 double GenerateDrawer::Toggle::period() const { return drawer.icon == Icon::mix ? triad::moving::ringsPeriod : triad::moving::routingPeriod; }
 void GenerateDrawer::Toggle::step()
 {

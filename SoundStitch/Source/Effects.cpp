@@ -587,11 +587,11 @@ public:
 
 // Modulated short delays: chorus, flanger, hyper/dimension.
 void modDelay (juce::AudioBuffer<float>& b, double sr, double baseMs, double depthMs, double rateHz, double feedback,
-               float mix, int voices, double stereoPhase)
+               float mix, int voices, double stereoPhase, double dryMs = 0.0)
 {
     ensureStereo (b);
     juce::AudioBuffer<float> dry (b);
-    const int n = b.getNumSamples();
+    const int n = b.getNumSamples(), late = juce::roundToInt (dryMs * 0.001 * sr);   // dryMs: the original is this much later too, and the result that much earlier: the original stays in time, the copies come before and after it
     const int size = (int) (sr * 0.08) + 4;
     for (int ch = 0; ch < 2; ++ch)
     {
@@ -599,9 +599,9 @@ void modDelay (juce::AudioBuffer<float>& b, double sr, double baseMs, double dep
         int w = 0;
         auto* d = b.getWritePointer (ch);
         float fb = 0;
-        for (int i = 0; i < n; ++i)
+        for (int i = 0; i < n + late; ++i)
         {
-            const float in = dry.getSample (ch, i);
+            const float in = i < n ? dry.getSample (ch, i) : 0.0f;
             line[(size_t) w] = in + fb * (float) feedback;
             float sum = 0;
             for (int v = 0; v < voices; ++v)
@@ -612,7 +612,7 @@ void modDelay (juce::AudioBuffer<float>& b, double sr, double baseMs, double dep
             }
             sum /= (float) voices;
             fb = sum;
-            d[i] = sum;
+            if (i >= late) d[i - late] = sum;
             w = (w + 1) % size;
         }
     }
@@ -649,7 +649,7 @@ public:
     }
     void process (juce::AudioBuffer<float>& b, double sr) override
     {
-        modDelay (b, sr, mode == 1 ? 0.2 : 0.6, 4.0, p (0), p (1) * 0.9, p (2), 1, 0.5);
+        modDelay (b, sr, 0.6, 4.0, p (0), p (1) * 0.9, p (2), 1, 0.5, mode == 1 ? 2.6 : 0.0);   // Through-zero (V16): the original in the middle of the sweep, 0.6 .. 4.6 ms: the copy passes it twice a turn
     }
 };
 
@@ -1318,16 +1318,19 @@ void crossoverFilter (juce::AudioBuffer<float>& b, bool high, double hz, double 
 void crossoverAllpass (juce::AudioBuffer<float>& b, double hz, double sr) { lrAllpass (b, hz, sr, false); }
 
 // ---- Params -------------------------------------------------------------------------------------------------------
+// The number of a note is what songs are saved with: 1/32 triplet was 1 before there was a 1/64, and stays 1. Its place says how long it is.
+int Param::noteInOrder (int place) { const int k = juce::jlimit (0, numNotes - 1, place); return k < 3 ? 19 + k : k - 2; }
+int Param::placeOf (int n) { n = juce::jlimit (1, (int) numNotes, n); return n > 18 ? n - 19 : n + 2; }
 juce::String Param::noteName (int n)
 {
-    const int k = juce::jlimit (1, (int) numNotes, n) - 1; static const char* d[] { "1/32", "1/16", "1/8", "1/4", "1/2", "1/1" }; static const char* w[] { " triplet", "", " dotted" };
+    const int k = placeOf (n); static const char* d[] { "1/64", "1/32", "1/16", "1/8", "1/4", "1/2", "1/1" }; static const char* w[] { " triplet", "", " dotted" };
     return juce::String (d[k / 3]) + w[k % 3];
 }
-int Param::noteFrom (int division, int kind) { return (5 - juce::jlimit (0, 5, division)) * 3 + (kind == 2 ? 0 : kind == 1 ? 2 : 1) + 1; }
+int Param::noteFrom (int division, int kind) { return noteInOrder ((numDivisions - 1 - juce::jlimit (0, numDivisions - 1, division)) * 3 + (kind == 2 ? 0 : kind == 1 ? 2 : 1)); }
 double Param::noteMs (int n, double bpm)
 {
-    const int k = juce::jlimit (1, (int) numNotes, n) - 1; const double whole = 240000.0 / juce::jlimit (20.0, 400.0, bpm); static const double f[] { 2.0 / 3.0, 1.0, 1.5 };
-    return whole / 32.0 * (1 << (k / 3)) * f[k % 3];
+    const int k = placeOf (n); const double whole = 240000.0 / juce::jlimit (20.0, 400.0, bpm); static const double f[] { 2.0 / 3.0, 1.0, 1.5 };
+    return whole / 64.0 * (1 << (k / 3)) * f[k % 3];
 }
 void Param::followTempo (double bpm) { if (timed && note > 0) { const double ms = noteMs (note, bpm); value = (float) (unit == Unit::hz ? 1000.0 / ms : ms); } }
 int Param::nearestNote (double bpm) const
@@ -1337,7 +1340,7 @@ int Param::nearestNote (double bpm) const
 }
 float Param::normalised() const
 {
-    if (note > 0) { const float n = (float) (note - 1) / (float) (numNotes - 1); return unit == Unit::hz ? 1.0f - n : n; }   // (a speed: shorter notes are faster)
+    if (note > 0) { const float n = (float) placeOf (note) / (float) (numNotes - 1); return unit == Unit::hz ? 1.0f - n : n; }   // (a speed: shorter notes are faster)
     if (logScale && min > 0) return (float) (std::log (value / min) / std::log (max / min));
     if (centred) return 0.5f + 0.5f * std::copysign (std::cbrt (std::abs (value) / max), value);
     const float n = (value - min) / (max - min);
@@ -1346,7 +1349,7 @@ float Param::normalised() const
 void Param::setNormalised (float n)
 {
     n = juce::jlimit (0.0f, 1.0f, n);
-    if (note > 0) { note = 1 + juce::roundToInt ((unit == Unit::hz ? 1.0f - n : n) * (float) (numNotes - 1)); return; }
+    if (note > 0) { note = noteInOrder (juce::roundToInt ((unit == Unit::hz ? 1.0f - n : n) * (float) (numNotes - 1))); return; }
     if (logScale && min > 0) { value = min * std::pow (max / min, n); return; }
     if (centred) { const float c = std::abs (n - 0.5f) < 0.004f ? 0.0f : n * 2.0f - 1.0f; value = c * c * c * max; return; }
     value = min + (juce::approximatelyEqual (curve, 1.0f) ? n : std::pow (n, 1.0f / curve)) * (max - min);

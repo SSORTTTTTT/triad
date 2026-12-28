@@ -230,7 +230,7 @@ static void runType (int index, juce::AudioBuffer<float>& buf, double sr, float 
             forEach (buf, [&] (int) { auto a = std::make_shared<std::vector<Allpass2>> (4); for (auto& o : *a) o.set (juce::jmin (f * (3 + 9 * (1 - v)), sr * 0.4), 0.6, sr); auto l = std::make_shared<Line> ((size_t) period + 16); auto o = std::make_shared<One>(); o->set (juce::jmin (9000.0, sr * 0.4), sr); const d fb = 0.6 + 0.385 * r;
                 return [=] (d x) { d e = l->at (juce::jmax (1.0, period - 2)); for (auto& q : *a) e = q.run (e); e = o->lp (e); l->push (x + fb * e); return (x + fb * e) * 0.6; }; }); break;
         case morph:
-            forEach (buf, [&] (int) { auto s = std::make_shared<Svf>(); s->set (f, resQ (r), sr); const d p = v * 3; const int i = juce::jmin (2, (int) p); const int os[] { L, B, H, N }; return [=] (d x) { s->tick (x); return mix (s->out (os[i]), s->out (os[i + 1]), p - i); }; }); break;
+            forEach (buf, [&] (int) { auto s = std::make_shared<Svf>(); s->set (f, resQ (r), sr); const d p = v * 3; const int i = juce::jmin (2, (int) p); static constexpr int os[] { L, B, H, N }; return [=] (d x) { s->tick (x); return mix (s->out (os[i]), s->out (os[i + 1]), p - i); }; }); break;
         case wideBand:
             forEach (buf, [&] (int) { auto l = std::make_shared<Slope>(), h = std::make_shared<Slope>(); const d w = std::pow (2.0, 0.1 + v * 3); h->set (12, H, f / w, r * 0.8, sr); l->set (12, L, f * w, r * 0.8, sr); return [=] (d x) { return l->run (h->run (x)); }; }); break;
         default: break;
@@ -264,7 +264,7 @@ std::vector<float> response (int type, float cutoff, float res, float shape, flo
         }
         return out;
     }
-    constexpr int order = 14, n = 1 << order; constexpr d sr = 48000;
+    static constexpr int order = 14, n = 1 << order; constexpr d sr = 48000;
     static const auto noise = [] { std::vector<float> v ((size_t) n); juce::Random r (3); for (auto& x : v) x = 0.02f * (r.nextFloat() * 2 - 1); return v; }();
     static juce::dsp::FFT fft (order);
     static const auto inBins = [] { std::vector<float> a ((size_t) n * 2, 0.0f); std::copy (noise.begin(), noise.end(), a.begin()); fft.performFrequencyOnlyForwardTransform (a.data()); return a; }();

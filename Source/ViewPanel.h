@@ -20,8 +20,8 @@ public:
             stitch::styleFader (*f, style);
             addAndMakeVisible (*f);
         }
-        stitch::setSurface (*this, juce::Colour (0xff141414));
-        for (auto* f : { grid.get(), sound.get() }) stitch::setSurface (*f, juce::Colour (0xff141414));
+        stitch::setSurface (*this, juce::Colour (0xff000000));
+        for (auto* f : { grid.get(), sound.get() }) stitch::setSurface (*f, juce::Colour (0xff000000));
         stitch::setHint (*grid, "How sharp the lines are"); stitch::setHint (*sound, "How bright the sound is");
         grid->onValueChange = [this] { settings->setGridStrength ((float) grid->getValue() * 0.01f); follow(); };
         sound->onValueChange = [this] { settings->setSoundStrength ((float) sound->getValue() * 0.01f); follow(); };
@@ -65,7 +65,7 @@ public:
         const auto b = box();
         juce::Path round; round.addRoundedRectangle (b.toFloat(), 14.0f);
         juce::DropShadow (juce::Colours::black.withAlpha (0.6f), 22, { 0, 8 }).drawForPath (g, round);
-        g.setColour (juce::Colour (0xff141414)); g.fillPath (round);
+        g.setColour (juce::Colour (0xff000000)); g.fillPath (round);
         g.setColour (triad::stitch::quiet (0.95f)); g.setFont (stitch::light (18.0f));
         g.drawText (colours ? "Colors and clarity" : "Clarity", b.getX() + 20, b.getY() + 12, 260, 26, juce::Justification::centredLeft, false);
         if (! colours) return;

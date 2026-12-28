@@ -21,7 +21,7 @@ juce::Colour bandTint (int b, int bands, juce::Colour c)
 // ---- SpectrumFeed -----------------------------------------------------------------------------------------------------------
 std::vector<float> SpectrumFeed::at (const juce::AudioBuffer<float>& b, double sr, double t)
 {
-    constexpr int order = 12, n = 1 << order; static juce::dsp::FFT fft (order); static const std::vector<float> win = [] { std::vector<float> w ((size_t) n); for (int i = 0; i < n; ++i) w[(size_t) i] = 0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * (float) i / (float) n); return w; }();
+    static constexpr int order = 12, n = 1 << order; static juce::dsp::FFT fft (order); static const std::vector<float> win = [] { std::vector<float> w ((size_t) n); for (int i = 0; i < n; ++i) w[(size_t) i] = 0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * (float) i / (float) n); return w; }();
     static thread_local std::vector<float> a; a.assign ((size_t) n * 2, 0.0f); const int from = (int) (t * sr) - n / 2, chans = b.getNumChannels();
     for (int i = 0; i < n; ++i) { const int k = from + i; if (k < 0 || k >= b.getNumSamples()) continue; float v = 0; for (int c = 0; c < chans; ++c) v += b.getSample (c, k); a[(size_t) i] = v / (float) juce::jmax (1, chans) * win[(size_t) i]; }
     fft.performFrequencyOnlyForwardTransform (a.data()); std::vector<float> o ((size_t) points);
@@ -341,16 +341,16 @@ namespace
 struct NoteGrid final : public juce::PopupMenu::CustomComponent
 {
     NoteGrid (int note_, juce::Colour c, double b, bool speed_, std::function<void (int)> p) : juce::PopupMenu::CustomComponent (false), note (note_), bpm (b), speed (speed_), colour (c), pick (std::move (p)) {}
-    void getIdealSize (int& w, int& h) override { w = 300; h = 246; }
+    void getIdealSize (int& w, int& h) override { w = 300; h = 84 + Param::numDivisions * 27; }
     R cell (int row, int col) const { return { 18.0f + (float) col * 90.0f, 68.0f + (float) row * 27.0f, 88.0f, 25.0f }; }
     R ms() const { return { 18, 10, 110, 26 }; }
     void paint (juce::Graphics& g) override
     {
         const auto lit = menuLit (colour); word (g, speed ? "Hertz" : "Milliseconds", ms(), body (15.0f, true), note == 0 || over == 100 ? lit : W (0.9f)); word (g, "Notes", R (142, 10, 60, 26), body (15.0f, true), note > 0 ? lit : W (0.42f)); word (g, juce::String (juce::roundToInt (bpm)) + " BPM", R (200, 10, 84, 26), body (11.5f), W (0.4f), juce::Justification::centredRight);
         const char* kd[] { "Straight", "Dotted", "Triplet" }; for (int k = 0; k < 3; ++k) word (g, kd[k], R (18.0f + (float) k * 90.0f, 44, 84, 18), body (11.5f), W (0.42f));
-        for (int i = 0; i < 6; ++i) for (int k = 0; k < 3; ++k) { const int n = Param::noteFrom (i, k); const auto d = Param::noteName (n).upToFirstOccurrenceOf (" ", false, false); word (g, d + (k == 1 ? " ." : k == 2 ? " T" : ""), cell (i, k), body (15.0f, true), n == note || n == over ? lit : W (0.9f)); }
+        for (int i = 0; i < Param::numDivisions; ++i) for (int k = 0; k < 3; ++k) { const int n = Param::noteFrom (i, k); const auto d = Param::noteName (n).upToFirstOccurrenceOf (" ", false, false); word (g, d + (k == 1 ? " ." : k == 2 ? " T" : ""), cell (i, k), body (15.0f, true), n == note || n == over ? lit : W (0.9f)); }
     }
-    int at (P p) const { if (ms().contains (p)) return 100; for (int i = 0; i < 6; ++i) for (int k = 0; k < 3; ++k) if (cell (i, k).contains (p)) return Param::noteFrom (i, k); return -1; }
+    int at (P p) const { if (ms().contains (p)) return 100; for (int i = 0; i < Param::numDivisions; ++i) for (int k = 0; k < 3; ++k) if (cell (i, k).contains (p)) return Param::noteFrom (i, k); return -1; }
     void mouseMove (const juce::MouseEvent& e) override { const int o = at (e.position); if (o != over) { over = o; repaint(); } }
     void mouseExit (const juce::MouseEvent&) override { over = -1; repaint(); }
     void mouseUp (const juce::MouseEvent& e) override { const int o = at (e.position); if (o < 0) return; if (pick) pick (o == 100 ? 0 : o); triggerMenuItem(); }

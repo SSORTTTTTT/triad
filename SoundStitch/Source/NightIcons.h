@@ -8,10 +8,12 @@ namespace ss::ui::nightui
 enum Icon { stitch = 0, blend, fx, instrument, advanced, swap, undo, redo, exportSound, dragDaw, exportLong };   // exportLong: a longer waveform sloping down
 
 void drawIcon (juce::Graphics&, juce::Rectangle<float>, int icon, juce::Colour, double t);
-void drawLogo (juce::Graphics&, juce::Rectangle<float>);   // the temporary mark: two beams meeting in a point of light
+void drawLogo (juce::Graphics&, juce::Rectangle<float>);   // the mark until V15 (only the old mockups draw it)
 
-void drawBeams (juce::Graphics&, juce::Point<float> centre, float scale, double t, float alpha);   // V15: that mark, with light running through it
-void drawFigure (juce::Graphics&, juce::Rectangle<float>, float thick = 1.0f);   // Thomas's own logo
+// The logo (27 December): centre is the ring's middle, scale the pixels a unit (its beams go from 40 units on the left to 76 on the right), room how far its rays may go up and down
+void drawMark (juce::Graphics&, juce::Point<float> centre, float scale, double t, float alpha, float room);
+float markWidth (float scale); double markPeriod(), markStar();   // how wide; how long one turn takes; when in it the star bursts out
+void drawFigure (juce::Graphics&, juce::Rectangle<float>, float thick = 1.0f);   // Thomas's own logo: the company's
 
 // The preset bar: three fading chevrons each side (they breathe when hovered) and the dots under the name.
 void drawChevrons (juce::Graphics&, juce::Rectangle<float> bar, juce::Colour, float hoverLeft, float hoverRight, double tLeft, double tRight);

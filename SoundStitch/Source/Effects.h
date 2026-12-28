@@ -22,12 +22,15 @@ struct Param
     float curve = 1.0f;                       // V11: below 1, the low values get more of the knob's turn
     bool toggle = false;                      // V11: on / off, a word instead of a knob ("Flip left")
     bool timed = false;                       // V12: a time (or a speed) that can also be a note value, following the project's tempo
-    int note = 0;                             // V12: 0 as set by hand (ms, Hz); 1..18: that note value, `value` follows the tempo
+    int note = 0;                             // V12: 0 as set by hand (ms, Hz); 1..21: that note value, `value` follows the tempo. Saved as it is: a number never changes its meaning
     bool hidden = false;                      // V12: no knob of its own (dragged in the picture)
-    static constexpr int numNotes = 18;       // 1/32 triplet .. 1/1 dotted, short to long
+    static constexpr int numNotes = 21;       // 1..18: 1/32 triplet .. 1/1 dotted, short to long; V16: 19..21: 1/64 triplet, 1/64, 1/64 dotted (at the end, so older songs keep their notes)
+    static constexpr int numDivisions = 7;    // 1/1 .. 1/64
+    static int noteInOrder (int place);       // V16: the notes from short to long, place 0..20: for knobs and lists
+    static int placeOf (int note);            // ... and back
     static juce::String noteName (int note);  // "1/8", "1/8 dotted", "1/8 triplet"
     static double noteMs (int note, double bpm);
-    static int noteFrom (int division, int kind);   // division 0..5: 1/1 .. 1/32; kind 0 straight, 1 dotted, 2 triplet
+    static int noteFrom (int division, int kind);   // division 0..6: 1/1 .. 1/64; kind 0 straight, 1 dotted, 2 triplet
     void followTempo (double bpm);            // a note value's `value`
     int nearestNote (double bpm) const;       // the note value closest to where it stands
     float normalised() const;                 // 0..1 for the knob's arc

@@ -4,6 +4,7 @@
 #include "FxViews.h"
 #include "PluginProcessor.h"
 #include "NightIcons.h"
+#include "NewVersion.h"
 
 // The panels of Sound Stitch's window (the mockups): Sound A (the hit), the combined sound, Sound B (the body), the
 // export bar, the effects chains with their + menu and effect cards, and the Splitter, Trim and Settings screens.
@@ -642,7 +643,7 @@ juce::File uniqueFileForTests (const juce::File& folder, const juce::String& nam
 // one that is chosen, "Additional colours" for the rest of the page, presets, and the options in three columns
 juce::File saveFolder(); juce::String signedName (juce::String); void applyExportFormat (SoundStitchProcessor&, int formatId); int exportFormatId (const SoundStitchProcessor&); extern const char* const exportFormatNames[6];
 int newSounds();          // 0 tuned to the key, 1 as loaded
-class SettingsOverlay final : public Overlay, public juce::SettableTooltipClient, private juce::Timer
+class SettingsOverlay final : public Overlay, public juce::SettableTooltipClient, private juce::Timer, private juce::ChangeListener
 {
 public:
     SettingsOverlay (Context&, std::function<void (float)> setScale);
@@ -660,6 +661,9 @@ public:
     juce::StringArray spotsForTests() const;
     juce::Rectangle<float> frame() const;                                   // the box itself
     std::function<void (juce::PopupMenu, juce::Rectangle<int>, std::function<void (int)>)> menuForTests;
+    double barForTests (int k) const { return barAt (k); }
+    double barValueForTests (int k) const { return hsv[k]; }
+    juce::StringArray wordsForTests() const; void clickForTests (const juce::String& id);
 private:
     struct Spot { juce::String id; juce::Rectangle<float> r; std::function<void()> click; juce::String tip; };
     struct Word { juce::String text; juce::Rectangle<float> r; float size; int style; int spot; juce::Justification just { juce::Justification::centredLeft }; };   // style: 0 a name, 1 a choice, 2 chosen, 3 a value, 4 a tool, 5 the title, 6 a small name that is chosen
@@ -683,8 +687,14 @@ private:
     juce::Rectangle<float> dice, undoAt; int diceSpot = -1, undoSpot = -1;
     bool more = false; int chosenSound = 0, chosenRest = 0; float hsv[3] {};
     int hot = -1, held = -1; double spinFrom = -10.0; bool dirty = false; int since = 0; WordLights lights { *this, 80 };
+    // Colour, Strength and Brightness drive to where a preset, Randomize, Make legible, undo or another colour sends them (Motor.h, as in Triad); the one in the hand follows the hand
+    double barAt (int k) const { return motors[(size_t) k].wasSent() ? motors[(size_t) k].at() : (double) hsv[k]; }   // where a cap is drawn, 0..1
+    std::array<Motor, 3> motors; std::array<double, 3> goals {}; bool sentBefore = false; void sendBars(), drive();
+    juce::VBlankAttachment driving { this, [this] (double) { drive(); } };
     SoundColours soundsBefore; NightColours nightBefore; juce::String presetBefore;
     juce::TextEditor signature; std::unique_ptr<juce::TextEditor> hex; std::unique_ptr<juce::FileChooser> chooser;
     std::array<juce::Path, 3> shapes; juce::String shapesOf;
+    // V16: a newer Sound Stitch: left of Done
+    juce::SharedResourcePointer<NewVersion> versions; juce::String shownOffer; juce::Point<float> newDotAt; void useNewVersion(), newsMoved(); void changeListenerCallback (juce::ChangeBroadcaster*) override;
 };
 }

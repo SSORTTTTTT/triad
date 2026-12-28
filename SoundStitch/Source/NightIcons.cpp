@@ -299,14 +299,69 @@ void drawLogo (juce::Graphics& g, juce::Rectangle<float> r)
     g.setColour (a.interpolatedWith (b, 0.5f)); g.drawLine (c2.x, c2.y, r.getRight() - s * 0.06f, c2.y, s * 0.06f);
 }
 
-// V15 (1023): light runs in along the two beams, meets, and goes on as one
-void drawBeams (juce::Graphics& g, juce::Point<float> c, float scale, double t, float alpha)
+// The logo (27 December, his pick: 1477 and 1475 in one). Two beams meet in a ring of bars; the light runs in, a star bursts out of the empty ring like an explosion and glows on for long,
+// the light goes on as one beam with fine rays in it. The next one only starts when it has left. Always purple. Places are in units round the ring's middle; k: pixels a unit.
+namespace ringmark
 {
-    using namespace sign; if (alpha < 0.02f) return; const d s = scale; const bool layer = alpha < 0.995f; if (layer) g.beginTransparencyLayer (alpha); drawLogo (g, R ((float) (38 * s), (float) (38 * s)).withCentre (c));
-    const d q = std::fmod (t, 2.2), u = cl (q / .75), out = cl ((q - .80) / .45), flash = std::exp (-std::pow ((q - .80) / .13, 2.0)); const auto white = juce::Colours::white, purple = colC().brighter (0.25f); auto dot = [&] (P z, d size, juce::Colour own, d al) { g.setColour (own.withAlpha ((float) cl (al))); g.fillEllipse (R ((float) (size * s), (float) (size * s)).withCentre (z)); };
-    if (u < 1) for (int side = -1; side <= 1; side += 2) for (int i = 0; i < 9; ++i) { const d v = u - .035 * i; if (v >= 0) dot (c + pt (-17 * (1 - v) * s, side * 10.5 * (1 - v) * s), 3.2 * (1 - i / 12.0), side < 0 ? white : purple, (1 - i / 9.0) * .95 * sm (cl (v * 4))); }
-    if (flash > .02) { const float r = (float) ((3 + 9 * flash) * s); juce::ColourGradient z (white.withAlpha ((float) (.9 * flash)), c, white.withAlpha (0.0f), c + P (r, 0), true); g.setGradientFill (z); g.fillEllipse (R (2 * r, 2 * r).withCentre (c)); }
-    if (out > 0 && out < 1) for (int i = 0; i < 9; ++i) { const d v = out - .05 * i; if (v >= 0) dot (c + pt (17 * v * s, 0), 3.4 * (1 - i / 12.0), white, (1 - i / 9.0) * (1 - .4 * out)); } if (layer) g.endTransparencyLayer();
+constexpr float left = -40.0f, right = 76.0f, run = 400.0f;                  // where its beams begin and end; how far the light goes in a turn (50 units a second)
+const juce::Colour A (0xffdcb2fb), B (0xff8240c2), C (0xffbd73ea);            // above, below, what they are together
+float c01 (float x) { return juce::jlimit (0.0f, 1.0f, x); }
+juce::Colour mixed (juce::Colour a, juce::Colour b, float t) { return a.interpolatedWith (b, c01 (t)); }
+juce::Colour tint (float a) { const float t = 0.5f + 0.5f * std::sin (a); return t < 0.5f ? mixed (A, C, t * 2.0f) : mixed (C, B, t * 2.0f - 1.0f); }
+struct Ray { float a, len, wide, shine; };                                   // its angle, how long it is at its largest, how wide, how bright
+struct Rays { std::vector<Ray> v; float longest = 0.0f; };
+const Rays& rays (bool few)                                                   // very many thin ones; some long ones among them
+{
+    static const auto make = [] (bool f) { Rays r; juce::Random q (f ? 700 : 5); const int n = f ? 74 : 440; const float lens[] { 1.0f, .72f, .90f, .66f, .96f, .78f, .86f, .70f }; for (int i = 0; i < n; ++i) { const float a = juce::MathConstants<float>::twoPi * ((float) i + 0.5f + 0.6f * (q.nextFloat() - 0.5f)) / (float) n - juce::MathConstants<float>::halfPi, k = f ? lens[i % 8] : 0.52f + 0.50f * std::pow (q.nextFloat(), 1.3f); r.v.push_back ({ a, (f ? 59.0f : 42.0f) * k * (1.0f + 0.10f * std::pow (std::abs (std::sin (a)), 1.5f)), (f ? 0.40f : 0.25f) * (0.7f + 0.7f * q.nextFloat()) * 1.4f, q.nextFloat() }); r.longest = juce::jmax (r.longest, r.v.back().len); } return r; };
+    static const Rays many = make (false), some = make (true); return few ? some : many;
+}
+}
+float markWidth (float k) { return (ringmark::right - ringmark::left) * k; }
+double markPeriod() { return 8.0; }     // (his wish: by itself, every eight seconds)
+double markStar() { return markPeriod() * (0.0 - (ringmark::left - 14.0)) / ringmark::run; }     // when the light is in the middle
+void drawMark (juce::Graphics& g, juce::Point<float> c, float k, double t, float alpha, float room)
+{
+    using namespace ringmark; if (alpha < 0.02f) return; const bool layer = alpha < 0.995f; if (layer) g.beginTransparencyLayer (alpha);
+    const float pi = juce::MathConstants<float>::pi, tau = 2.0f * pi, turn = (float) (std::fmod (juce::jmax (0.0, t), markPeriod()) / markPeriod()), head = left - 14.0f + turn * run; const auto white = juce::Colours::white;
+    auto lit = [head] (float x, float before, float after) { const float d = (x - head) / (x > head ? before : after); return std::exp (-d * d); }; auto at = [c, k] (float x, float y) { return c + juce::Point<float> (x * k, y * k); }; auto po = [at] (float r, float a) { return at (r * std::cos (a), r * std::sin (a)); };
+    // colour along x, the light on top of it
+    auto shade = [&] (float x0, float x1, juce::Colour own, float hot, const std::function<float (float)>& strong) { juce::ColourGradient z (own, at (x0, 0), own, at (x1, 0), false); z.clearColours(); for (int i = 0; i <= 24; ++i) { const float q = (float) i / 24.0f, l = lit (x0 + (x1 - x0) * q, 6.0f, 13.0f); z.addColour (q, mixed (own, white, hot * l).withAlpha (c01 (strong (q) + 0.5f * l))); } g.setGradientFill (z); };
+    auto quad = [&] (juce::Point<float> p0, juce::Point<float> p1, juce::Point<float> p2, juce::Point<float> p3) { juce::Path p; p.addQuadrilateral (p0.x, p0.y, p1.x, p1.y, p2.x, p2.y, p3.x, p3.y); g.fillPath (p); };
+    auto glow = [&] (float r, juce::Colour own, float a) { if (a < 0.004f) return; juce::ColourGradient z (own.withAlpha (c01 (a)), c, own.withAlpha (0.0f), c + juce::Point<float> (r * k, 0), true); for (auto q : { std::pair<double, float> { .25, .62f }, { .5, .26f }, { .75, .07f } }) z.addColour (q.first, own.withAlpha (c01 (a * q.second))); g.setGradientFill (z); g.fillEllipse (juce::Rectangle<float> (2 * r * k, 2 * r * k).withCentre (c)); };
+    const float swell = 1.0f + 0.32f * lit (0, 9.0f, 19.0f);
+    // the two beams
+    for (int s = -1; s <= 1; s += 2) { shade (left, -2.5f, s < 0 ? A : B, 0.50f, [] (float q) { return 0.10f + 0.70f * std::pow (q, 1.15f); }); const float d = (float) s; quad (at (left, d * 28.4f), at (left, d * 11.6f), at (-2.5f, d * -1.3f), at (-2.5f, d * 1.3f)); }
+    // the star: it shoots out, runs over a little, glows on, fades
+    const float since = head + 5.0f, out = 1.0f - std::pow (1.0f - c01 (since / 13.0f), 3.0f), fade = std::exp (-std::pow (juce::jmax (0.0f, since - 14.0f) / 112.0f, 1.7f));
+    if (since > 0.0f && fade > 0.02f)
+    {
+        const float over = 1.0f + 0.15f * std::exp (-std::pow ((since - 13.0f) / 9.0f, 2.0f)), flash = 1.6f * std::exp (-since / 11.0f) * c01 (since / 2.0f), e = c01 (out * 1.2f) * fade, hot = 0.62f * (0.35f + 0.65f * fade), top = room / k; glow (44.0f * (0.4f + 0.6f * out), mixed (C, white, 0.45f), 0.62f * flash);
+        // rays of one direction and one brightness are one path: twelve directions, two brightnesses, and the few long ones by themselves
+        for (int few = 0; few < 2; ++few)
+        {
+            const auto& all = rays (few == 1); constexpr int dirs = 12; std::array<juce::Path, dirs * 2> paths; std::array<float, dirs * 2> far {};
+            for (const auto& r : all.v)
+            {
+                float len = r.len * out * over * (0.80f + 0.20f * fade) * (1.0f + 0.06f * std::sin (tau * (13.0f * turn + r.shine))); const float up = juce::jmax (0.02f, std::abs (std::sin (r.a))), lim = top / up; len = len / std::pow (1.0f + std::pow (len / lim, 6.0f), 1.0f / 6.0f);      // (as high as the bar is, no higher)
+                const float west = std::abs (std::remainder (r.a - pi, tau)) * 180.0f / pi, east = std::abs (std::remainder (r.a, tau)) * 180.0f / pi; if (west < 36.0f) len = juce::jmin (len, 8.4f * swell); if (east < 11.0f) len = juce::jmin (len, 9.8f * swell); if (len < 0.5f) continue;
+                const int dir = juce::jlimit (0, dirs - 1, (int) std::floor ((r.a + pi * 0.5f) / tau * (float) dirs)), slot = dir * 2 + (r.shine > 0.5f ? 1 : 0); const float n = r.wide * 0.62f / (len * 0.68f); auto& p = paths[(size_t) slot]; far[(size_t) slot] = juce::jmax (far[(size_t) slot], len);
+                p.startNewSubPath (po (r.wide, r.a + pi * 0.5f)); p.lineTo (po (len * 0.68f, r.a + n)); p.lineTo (po (len, r.a)); p.lineTo (po (len * 0.68f, r.a - n)); p.lineTo (po (r.wide, r.a - pi * 0.5f)); p.closeSubPath();
+            }
+            for (int i = 0; i < dirs * 2; ++i) if (! paths[(size_t) i].isEmpty())
+            {
+                const float a = ((float) (i / 2) + 0.5f) / (float) dirs * tau - pi * 0.5f, al = e * (i % 2 ? 0.905f : 0.715f), r = far[(size_t) i]; const auto own = tint (a); juce::ColourGradient z (own, c, own, c + juce::Point<float> (r * k, 0), true); z.clearColours();
+                for (auto q : { std::pair<double, float> { 0, 1.0f }, { .3, .95f }, { .6, .88f }, { .8, .66f }, { 1, .08f } }) z.addColour (q.first, mixed (own, white, hot * (1.0f - 0.40f * (float) q.first)).withAlpha (c01 (al * q.second))); g.setGradientFill (z); g.fillPath (paths[(size_t) i]);
+            }
+        }
+    }
+    // the ring of bars; each one lights up as the light passes it, all of it grows
+    { constexpr float H[] { 9, 14, 6, 12, 8 }; const float w = 3.6f * (1.0f + 0.45f * (swell - 1.0f)) * 1.0f; for (int i = 0; i < 20; ++i) { const float a = tau * (float) i / 20.0f - pi * 0.5f; if (std::abs (std::remainder (a - pi, tau)) < 44.0f * pi / 180.0f) continue; const float r0 = 8.8f * swell, l = lit (r0 * std::cos (a) * 1.4f, 5.0f, 15.0f), h = (i % 10 == 0 ? 15.0f : H[i % 5]) * 0.58f * swell * (1.0f + 0.04f * l + 0.05f * std::sin (tau * 3.0f * turn - 3.0f * a)); const auto own = std::sin (a) < -0.09f ? A : std::sin (a) > 0.09f ? B : C; juce::Path p; p.startNewSubPath (po (r0, a)); p.lineTo (po (r0 + h, a)); g.setColour (mixed (own, white, 0.42f * l)); g.strokePath (p, juce::PathStrokeType (w * k, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); } }
+    // out as one beam, fine rays in it
+    { const float x0 = 18.5f * swell; shade (x0, right, C, 0.60f, [] (float q) { return 0.86f * std::pow (1.0f - q, 0.95f) + 0.06f; }); quad (at (x0, -1.7f), at (right, -12.5f), at (right, 12.5f), at (x0, 1.7f));
+      const int n = k > 1.4f ? 32 : 14; juce::Path p; for (int i = 0; i < n; ++i) { const float s = ((float) i + 0.5f) / (float) n * 2.0f - 1.0f; p.startNewSubPath (at (x0 + 0.5f, s * 1.49f)); p.lineTo (at (right, s * 11.6f)); } juce::ColourGradient z (C, at (x0, 0), C, at (right, 0), false); z.clearColours(); const auto pale = mixed (C, white, 0.35f); for (int j = 0; j <= 24; ++j) { const float q = (float) j / 24.0f, l = lit (x0 + (right - x0) * q, 4.0f, 16.0f); z.addColour (q, mixed (pale, white, 0.6f * l).withAlpha (c01 ((0.15f * (1.6f - q) + 0.80f * l) * (1.0f - std::pow (q, 5.0f))))); } g.setGradientFill (z); g.strokePath (p, juce::PathStrokeType (juce::jmax (0.35f, 0.34f * k))); }
+    // the middle: empty until the light is there
+    if (since > 0.0f) { const float e = (1.0f - std::pow (1.0f - c01 (since / 10.0f), 2.0f)) * fade; if (e > 0.02f) { glow (14.0f * (0.5f + 0.5f * e), mixed (C, white, 0.35f * e), 0.90f * e); glow (7.7f * (0.5f + 0.5f * e), mixed (C, white, e), 0.85f * e); const float r = 3.5f * (0.3f + 0.7f * e); g.setColour (mixed (C, white, 0.92f * e).withAlpha (c01 (e))); g.fillEllipse (juce::Rectangle<float> (2 * r * k, 2 * r * k).withCentre (c)); } }
+    if (layer) g.endTransparencyLayer();
 }
 // Thomas's own logo, drawn after his picture (IMG_7963): three points, white and grey lines
 void drawFigure (juce::Graphics& g, juce::Rectangle<float> r, float thick)

@@ -1,3 +1,4 @@
+#include "NewDot.h"
 #include "PluginEditor.h"
 #include "MacKeys.h"
 #include "NightIcons.h"
@@ -89,17 +90,18 @@ static int advancedExtra (int tab) { return tab == 0 ? 52 + 64 : (tab == 1 ? 94 
 struct HeaderMark final : public juce::Component, public juce::SettableTooltipClient, private juce::Timer
 {
     HeaderMark() { setName ("Sound Stitch"); setInterceptsMouseClicks (true, false); }
-    double since = -1.0, left = -1.0; WordLight word; static double clock() { return juce::Time::getMillisecondCounterHiRes() * 0.001; }
-    void visibilityChanged() override { isVisible() ? startTimerHz (30) : stopTimer(); }
-    void mouseEnter (const juce::MouseEvent&) override { since = clock(); left = -1.0; word.hover (true); startTimerHz (60); }
+    static constexpr float unit = 0.60f, inset = 18.0f; static float middle() { return inset + nightui::markWidth (unit) * 0.5f; }     // (the figure pops up in its middle)
+    double since = -1.0, left = -1.0; bool calm = false; WordLight word; static double clock() { return juce::Time::getMillisecondCounterHiRes() * 0.001; }
+    void visibilityChanged() override { isVisible() ? startTimerHz (60) : stopTimer(); }
+    void mouseEnter (const juce::MouseEvent&) override { since = clock(); left = -1.0; word.hover (true); }
     void mouseExit (const juce::MouseEvent&) override { left = clock(); word.hover (false); }
-    void timerCallback() override { if (! isShowing()) return; word.step (getTimerInterval() * 0.001); if (left >= 0.0 && clock() - left > 0.6) { left = since = -1.0; startTimerHz (30); } repaint(); }
+    void timerCallback() override { if (! isShowing()) return; word.step (getTimerInterval() * 0.001); if (left >= 0.0 && clock() - left > 0.6) left = since = -1.0; const double q = std::fmod (clock(), nightui::markPeriod()) - nightui::markStar(); if (since < 0.0 && word.quiet() && (q < -0.1 || q > 0.9) && (calm = ! calm)) return; repaint(); }     // (60 pictures a second while the star bursts out or the mouse is here, 30 else)
     float pop() const { if (since < 0.0) return 0.0f; const double t = clock() - since, up = 1.0 - std::exp (-6.5 * t) * std::cos (9.0 * t); if (left < 0.0) return (float) up; const double u = juce::jlimit (0.0, 1.0, (clock() - left) / 0.25); return (float) (up * (1.0 - u * u * (3.0 - 2.0 * u))); }
     void paint (juce::Graphics& g) override
     {
-        const float h = (float) getHeight(), cy = h * 0.5f, p = pop(), x = 28.0f + 0.0f * p; nightui::drawBeams (g, { x, cy }, 1.03f, clock(), 1.0f - juce::jlimit (0.0f, 1.0f, p));
+        const float h = (float) getHeight(), cy = h * 0.5f, p = pop(), x = middle(); nightui::drawMark (g, { inset + 40.0f * unit, cy }, unit, clock(), 1.0f - juce::jlimit (0.0f, 1.0f, p), cy - 1.0f);
         if (p > 0.02f) { juce::Graphics::ScopedSaveState k (g); const juce::Point<float> c (x, cy); g.addTransform (juce::AffineTransform::scale (p, p, c.x, c.y + 16.0f)); nightui::drawFigure (g, juce::Rectangle<float> (48.0f, 46.0f).withCentre (c), 1.55f); }
-        const auto f = ss::ui::body (20.0f, true); const float at = 56.0f + 9.0f * p, w = juce::GlyphArrangement::getStringWidth (f, "Sound Stitch"), o = 0.35f * word.on; drawLitWordAt (g, { at, 0.0f, w + 6.0f, h }, "Sound Stitch", f, juce::Justification::centredLeft, text(), menuLit (soundColours().c), 1, o, sinceOver (word), 99.0);
+        const auto f = ss::ui::body (20.0f, true); const float at = inset + nightui::markWidth (unit) + 11.0f, w = juce::GlyphArrangement::getStringWidth (f, "Sound Stitch"), o = 0.35f * word.on; drawLitWordAt (g, { at, 0.0f, w + 6.0f, h }, "Sound Stitch", f, juce::Justification::centredLeft, text(), menuLit (soundColours().c), 1, o, sinceOver (word), 99.0);
        #ifdef SS_GEN
         g.setColour (dim()); g.setFont (ss::ui::body (11.0f)); g.drawText ("V" + juce::String (SS_GEN), juce::Rectangle<float> (at + w + 12.0f, 3.0f, 40.0f, h), juce::Justification::centredLeft, false);
        #endif
@@ -119,10 +121,10 @@ struct SoundStitchEditor::Content final : public juce::Component
         times.setTooltip ("Swap the carrier and the modulator (A x B <-> B x A). You can also drag one sound's card onto the other");
         for (auto* b : { &presetButton, &savePreset, &hq, &settings, &undoButton, &redoButton, &advanced }) { b->textSize = 12.0f; addAndMakeVisible (*b); }
         settings.setTooltip ("Colours & settings");
-        settings.icon = FlatButton::gear;   settings.bare = true;
+        settings.icon = FlatButton::gear;   settings.bare = true; addChildComponent (newDot); newDot.setVisible (newDot.getVersions().hasNews());
         savePreset.icon = FlatButton::floppy; savePreset.bare = true; savePreset.setTooltip ("Save preset (the sounds, settings and effects)");
-        undoButton.icon = FlatButton::undo; undoButton.bare = true; undoButton.setTooltip ("Undo (Cmd+Z)");
-        redoButton.icon = FlatButton::redo; redoButton.bare = true; redoButton.setTooltip ("Redo (Cmd+Shift+Z)");
+        undoButton.icon = FlatButton::undo; undoButton.bare = true; undoButton.setTooltip ("Undo (" SS_CMD "+Z)");
+        redoButton.icon = FlatButton::redo; redoButton.bare = true; redoButton.setTooltip ("Redo (" SS_CMD "+Shift+Z)");
         advanced.setTooltip ("Advanced: every control (the window grows). Off: the Simple view, just the main ones");
         hq.setTooltip ("Render at twice the sample rate: cleaner distortion and clipping (a little slower)");
         undoButton.setTooltip (juce::String::fromUTF8 ("Undo (\xe2\x8c\x98Z: undo / redo the last change, \xe2\x8c\x98\xe2\x8c\xa5Z: step further back)"));
@@ -140,7 +142,7 @@ struct SoundStitchEditor::Content final : public juce::Component
         for (auto* b : { &undoN, &redoN }) { b->showWord = false; b->iconW = b->iconH = 32.0f; }
         undoN.setTooltip (undoButton.getTooltip()); redoN.setTooltip (redoButton.getTooltip());
         presetBar.setTooltip ("Presets: the arrows step through them, click the name for the list");
-        setHint (undoN, "Undo", "Cmd Z"); setHint (redoN, "Redo", "Cmd Shift Z"); setHint (savePreset, "Save preset"); setHint (settings, "Settings"); addAndMakeVisible (hints);
+        setHint (undoN, "Undo", SS_CMD " Z"); setHint (redoN, "Redo", SS_CMD " Shift Z"); setHint (savePreset, "Save preset"); setHint (settings, "Settings"); addAndMakeVisible (hints);
     }
     void paintLookPage (juce::Graphics& g)
     {
@@ -233,7 +235,7 @@ struct SoundStitchEditor::Content final : public juce::Component
         top.removeFromLeft (262);
         tabs.setBounds (top.removeFromLeft (330).withSizeKeepingCentre (330, 40));
         // icons where everyone knows them: a large gear (colours & settings), a floppy (save preset), bowed arrows (undo / redo)
-        settings.setBounds (top.removeFromRight (36).withSizeKeepingCentre (36, 36));
+        settings.setBounds (top.removeFromRight (36).withSizeKeepingCentre (36, 36)); newDot.follow (settings);
         top.removeFromRight (10);
         hq.setBounds (top.removeFromRight (62).withSizeKeepingCentre (62, 30));
         top.removeFromRight (10);
@@ -307,7 +309,7 @@ struct SoundStitchEditor::Content final : public juce::Component
     }
     void layoutNightBar()
     {
-        const int barH = 52, W = getWidth(); mark.setBounds (18, 0, 238, barH);
+        const int barH = 52, W = getWidth(); mark.setBounds (0, 0, 258, barH);
         int x = 262;
         for (auto* b : { &tabStitch, &tabBlend, &tabFx, &tabInst, &advancedN })
         {
@@ -318,7 +320,7 @@ struct SoundStitchEditor::Content final : public juce::Component
         }
         // right to left: gear (a third smaller), floppy, the preset bar, redo, undo, Swap
         int rx = W - 22;
-        settings.setBounds (rx - 23, (barH - 23) / 2, 23, 23); rx -= 23 + 16;
+        settings.setBounds (rx - 23, (barH - 23) / 2, 23, 23); newDot.follow (settings); rx -= 23 + 16;
         savePreset.setBounds (rx - 26, (barH - 26) / 2, 26, 26); rx -= 26 + 14;
         presetBar.setBounds (rx - 288, barH / 2 - 25, 288, 50); rx -= 288 + 10;
         redoN.setBounds (rx - 34, (barH - 34) / 2, 34, 34); rx -= 34 + 4;
@@ -367,7 +369,7 @@ struct SoundStitchEditor::Content final : public juce::Component
     // night: the top bar picked in the mockups (icons with their words beside them, Advanced over Sound B, Swap by undo)
     NightButton tabStitch { "Stitch", nightui::stitch }, tabBlend { "Blend", nightui::blend }, tabFx { "FX", nightui::fx }, tabInst { "Instrument", nightui::instrument },
                 advancedN { "Advanced", nightui::advanced }, swapN { "Swap", nightui::swap }, undoN { "Undo", nightui::undo }, redoN { "Redo", nightui::redo };
-    NightPresetBar presetBar; PresetBox presetBox; Hints hints;
+    NightPresetBar presetBar; PresetBox presetBox; Hints hints; NewDot newDot;   // (V16: there is a newer Sound Stitch)
     std::function<bool()> blendSwappedForLabel = [] { return false; };
     std::unique_ptr<Overlay> overlay;
     std::unique_ptr<triad::ui::ThemePanel> themePanel;
@@ -440,6 +442,7 @@ SoundStitchEditor::SoundStitchEditor (SoundStitchProcessor& p)
     content->showTab (proc.getSettings().mode);
     refreshAll();
     keyMonitor = ss::installCommandKeyMonitor (*this, [this] (const juce::KeyPress& k) { return commandKey (k); });
+    content->newDot.getVersions().windowOpened();
 }
 
 SoundStitchEditor::~SoundStitchEditor()
@@ -530,7 +533,7 @@ void SoundStitchEditor::refreshAll()
 void SoundStitchEditor::openOverlay (std::unique_ptr<Overlay> o)
 {
     content->overlay = std::move (o);
-    content->overlay->onClose = [this] { juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<SoundStitchEditor> (this)] { if (safe) safe->closeOverlay(); }); };
+    content->overlay->onClose = [this] { juce::Component::SafePointer<SoundStitchEditor> safe (this); juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->closeOverlay(); }); };
     content->addAndMakeVisible (*content->overlay);
     content->overlay->setBounds (content->getLocalBounds());
 }
