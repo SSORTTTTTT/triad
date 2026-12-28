@@ -10,17 +10,86 @@
 #include "FxLive.h"
 #include "Filters.h"
 #include "MultiLanesArt.h"
+#include "MultiEffect.h"
+#include "StitchBridge.h"
+#include <deque>
 
 namespace triad::live
 {
 namespace
 {
 using ss::Param; using ss::Unit;
+// The Multiband's page (722 to 726): High, Mid and Low over each other, each with the pictures of its own type. HOLD, the white line, is dragged in every lane; LIFT, the dotted one, where
+// there is one (Gentle, OTT). A double-click puts a line back. Under each lane there is room for the switch of its type.
+class LanesView final : public juce::Component, private juce::Timer
+{
+public:
+    static constexpr int high = 100, under = 33;
+    explicit LanesView (LaneMultiband& f) : fx (f) { for (int k = 0; k < 3; ++k) { live[k].past.assign (132, 0.0f); live[k].T = 5.0 + 0.7 * k; shown[k] = before[k] = fx.lane (k); } last = juce::Time::getMillisecondCounterHiRes(); startTimerHz (60); }
+    ~LanesView() override { stopTimer(); }
+    juce::Colour colour; std::function<void()> onEdit; std::function<int (float*, int)> levels;
+    juce::Rectangle<int> lane (int k) const { return { 0, k * (high + under), getWidth(), high }; }
+    void paint (juce::Graphics& g) override
+    {
+        const double from = juce::Time::getMillisecondCounterHiRes(); static const char* const names[] { "High", "Mid", "Low" }; static const char* const where[] { "over 2.5 kHz", "120 Hz to 2.5 kHz", "under 120 Hz" };
+        for (int k = 0; k < 3; ++k)
+        {
+            const auto r = lane (k).toFloat(); if (! g.getClipBounds().toFloat().intersects (r.withBottom (r.getBottom() + (float) under))) continue; g.setColour (juce::Colour (0xff0a0a0d)); g.fillRoundedRectangle (r, 14.0f);
+            if (fade[k] < 1.0f) { g.beginTransparencyLayer (1.0f - fade[k]); multilanes::drawLane (g, r, colour, live[k], look (k, before[k])); g.endTransparencyLayer(); g.beginTransparencyLayer (fade[k]); multilanes::drawLane (g, r, colour, live[k], look (k, shown[k])); g.endTransparencyLayer(); } else multilanes::drawLane (g, r, colour, live[k], look (k, shown[k]));
+            if (const int w = held >= 0 ? held : hot; w >= 0 && w / 2 == k)
+            {
+                const bool lift = w % 2 != 0; const double db = lift ? liftOf (k) : fx.p (LaneMultiband::hold0 + k); const float y = lineAt (k, db); g.setColour (juce::Colours::white.withAlpha (lift ? 0.0f : 0.95f)); for (float s : { -1.0f, 1.0f }) g.fillRect (r.getX() + 8.0f, r.getCentreY() + s * y - 1.0f, r.getWidth() - 16.0f, 2.0f);
+                g.setColour (juce::Colours::white); for (float s : { -1.0f, 1.0f }) g.fillEllipse (juce::Rectangle<float> (11.0f, 11.0f).withCentre ({ r.getRight() - 18.0f, r.getCentreY() + s * y })); const juce::String t = (lift ? "Quieter than " : "Louder than ") + juce::String (db, 1) + " dB is " + (lift ? "lifted" : "held down"); const auto f = stitch::body (12.0f, true); const float tw = juce::GlyphArrangement::getStringWidth (f, t) + 20.0f; const auto tag = juce::Rectangle<float> (tw, 22.0f).withCentre (r.getCentre()); g.setColour (juce::Colours::black.withAlpha (0.88f)); g.fillRoundedRectangle (tag, 8.0f); g.setColour (juce::Colours::white); g.setFont (f); g.drawText (t, tag, juce::Justification::centred, false);
+            }
+            const auto foot = juce::Rectangle<float> (r.getX() + 4.0f, r.getBottom() + 2.0f, r.getWidth() - 8.0f, 24.0f); g.setColour (stitch::paper().withAlpha (0.95f)); g.setFont (stitch::body (13.0f, true)); g.drawText (names[k], foot, juce::Justification::centredLeft, false); g.setColour (stitch::paper().withAlpha (0.40f)); g.setFont (stitch::body (11.0f, true)); g.drawText (where[k], foot, juce::Justification::centredRight, false);
+        }
+        const double took = juce::Time::getMillisecondCounterHiRes() - from; paintMs = paintMs <= 0.0 ? took : paintMs * 0.9 + took * 0.1;
+    }
+    void mouseMove (const juce::MouseEvent& e) override { const int h = find (e.position); if (h != hot) { hot = h; repaint(); } setMouseCursor (h >= 0 ? juce::MouseCursor::UpDownResizeCursor : juce::MouseCursor::NormalCursor); }
+    void mouseExit (const juce::MouseEvent&) override { hot = -1; repaint(); }
+    void mouseDown (const juce::MouseEvent& e) override { held = find (e.position); repaint(); }
+    void mouseUp (const juce::MouseEvent&) override { held = -1; repaint(); }
+    void mouseDrag (const juce::MouseEvent& e) override
+    {
+        if (held < 0) return; const int k = held / 2; const auto r = lane (k).toFloat(); const double db = 54.0 * juce::jlimit (0.0, 1.0, (double) std::abs (e.position.y - r.getCentreY()) / (r.getHeight() * 0.5 * 0.93)) - 54.0; auto& hi = fx.params[(size_t) (LaneMultiband::hold0 + k)]; auto& lo = fx.params[(size_t) (LaneMultiband::lift0 + k)];
+        if (held % 2) lo.value = juce::jlimit (lo.min, juce::jmin (lo.max, hi.value - 1.0f), (float) db); else { hi.value = juce::jlimit (hi.min, hi.max, (float) db); lo.value = juce::jmax (lo.min, juce::jmin (lo.value, hi.value - 1.0f)); } if (onEdit) onEdit(); repaint();
+    }
+    void mouseDoubleClick (const juce::MouseEvent& e) override { const int h = find (e.position); if (h < 0) return; auto& q = fx.params[(size_t) ((h % 2 ? LaneMultiband::lift0 : LaneMultiband::hold0) + h / 2)]; q.value = q.def; if (onEdit) onEdit(); repaint(); }
+    // How far from the middle of its lane a level is.
+    float lineAt (int k, double db) const { return (float) lane (k).getHeight() * 0.5f * 0.93f * (float) multilanes::heightOf (db); }
+    void advance (double dt)
+    {
+        float in[3 * 32]; const int n = levels ? levels (in, 32) : 0; for (int i = 0; i < n; ++i) waiting.push_back ({ in[3 * i], in[3 * i + 1], in[3 * i + 2] }); while (waiting.size() > 24) waiting.pop_front();
+        const double quicker = waiting.size() > 8 ? 1.6 : waiting.size() > 4 ? 1.15 : 1.0; still = n > 0 && loudest (in, n) > 0.003f ? 0.0 : still + dt; const bool resting = still > 1.2;
+        for (int k = 0; k < 3; ++k)
+        {
+            auto& l = live[k]; l.T += dt; for (auto& a : l.age) a += dt; l.pastAt += dt * 60.0 * quicker; l.light += ((resting ? 0.80 : 1.12) - l.light) * (1.0 - std::exp (-dt * 4.0));
+            if (const int m = fx.lane (k); m != shown[k]) { before[k] = shown[k]; shown[k] = m; fade[k] = 0.0f; } fade[k] = juce::jmin (1.0f, fade[k] + (float) dt / 0.22f);
+        }
+        while (live[0].pastAt >= 1.0)
+        {
+            std::array<float, 3> now { 0, 0, 0 }; if (! waiting.empty()) { now = waiting.front(); waiting.pop_front(); } else if (resting) { rest += 1.0 / 60.0; for (int k = 0; k < 3; ++k) { const double every = k == 0 ? 0.6 : 1.2, since = std::fmod (rest + 0.1 * k, every), fall = k == 0 ? 0.05 : k == 1 ? 0.14 : 0.26; now[(size_t) k] = (float) ((k == 0 ? 0.14 : k == 1 ? 0.20 : 0.28) * std::exp (-since / fall) * (1.0 - std::exp (-since / 0.004))); } }   // (nothing plays: a soft beat, as the other pictures have one)
+            for (int k = 0; k < 3; ++k)
+            {
+                auto& l = live[k]; l.pastAt = juce::jmax (0.0, l.pastAt - 1.0); const float h = (float) multilanes::heightOf (juce::Decibels::gainToDecibels (now[(size_t) k], -100.0f)), was = l.past.back(); l.past.erase (l.past.begin()); l.past.push_back (h); l.level = h;
+                if (h > 0.18f && h > was + 0.10f && l.age[0] > 0.09) { for (int i = 3; i > 0; --i) l.age[i] = l.age[i - 1]; l.age[0] = 0.0; ++l.hits; }
+            }
+        }
+    }
+private:
+    static float loudest (const float* v, int n) { float m = 0; for (int i = 0; i < 3 * n; ++i) m = juce::jmax (m, v[i]); return m; }
+    double liftOf (int k) const { return juce::jmin ((double) fx.p (LaneMultiband::lift0 + k), (double) fx.p (LaneMultiband::hold0 + k)); }
+    multilanes::Look look (int k, int m) const { multilanes::Look q; q.mode = m; q.knobs = fx.knobs(); q.hold = fx.p (LaneMultiband::hold0 + k); q.lift = liftOf (k); q.gain = fx.p (LaneMultiband::gain0 + k); return q; }
+    int find (juce::Point<float> p) const { int best = -1; float d = 9.0f; for (int k = 0; k < 3; ++k) if (lane (k).toFloat().expanded (0.0f, 3.0f).contains (p)) for (int i = 0; i < (multilanes::lifts (fx.lane (k)) ? 2 : 1); ++i) if (const float e = std::abs (std::abs (p.y - lane (k).toFloat().getCentreY()) - lineAt (k, i ? liftOf (k) : fx.p (LaneMultiband::hold0 + k))); e < d) { d = e; best = 2 * k + i; } return best; }
+    void timerCallback() override { const double now = juce::Time::getMillisecondCounterHiRes(), dt = juce::jlimit (0.0, 0.25, (now - last) * 0.001); last = now; if (! isShowing()) return; advance (dt); const int hz = paintMs < 6.0 ? 60 : paintMs < 16.0 ? 30 : 20; if (std::abs (getTimerInterval() - 1000 / hz) > 2) startTimerHz (hz); repaint(); }
+    LaneMultiband& fx; ss::ui::fxart::Live live[3]; int shown[3] {}, before[3] {}, hot = -1, held = -1; float fade[3] { 1, 1, 1 }; std::deque<std::array<float, 3>> waiting; double last = 0, still = 9, rest = 0, paintMs = 0;
+};
 class StitchFace final : public Face
 {
 public:
-    explicit StitchFace (const juce::String& type) : fx (ss::createEffect (type))
+    explicit StitchFace (const juce::String& type) : fx (type == "Multiband" ? std::unique_ptr<ss::Effect> (std::make_unique<LaneMultiband>()) : ss::createEffect (type))
     {
+        multi = dynamic_cast<LaneMultiband*> (fx.get());
         eq = dynamic_cast<ss::EqEffect*> (fx.get()); shaper = dynamic_cast<ss::WaveshaperEffect*> (fx.get()); conv = dynamic_cast<ss::ConvolveEffect*> (fx.get());
         if (eq != nullptr)
             for (int i = 0; i < 8; ++i)
@@ -87,6 +156,7 @@ public:
         if (eq != nullptr) { if (eqView == nullptr) { eqView = std::make_unique<ss::ui::EqView>(); wire (*eqView); eqView->onSelect = [this] { if (onEdit) onEdit(); }; } refreshPicture(); return eqView.get(); }
         if (shaper != nullptr) { if (shaperView == nullptr) { shaperView = std::make_unique<ss::ui::ShaperView>(); wire (*shaperView); } refreshPicture(); return shaperView.get(); }
         if (fx->type == "Utility") return nullptr;
+        if (multi != nullptr) { if (lanesView == nullptr) { lanesView = std::make_unique<LanesView> (*multi); lanesView->colour = colour.brighter (0.12f); lanesView->onEdit = [this] { if (onEdit) onEdit(); }; lanesView->levels = [this] (float* to, int most) { return laneLevels ? laneLevels (to, most) : 0; }; } return lanesView.get(); }
         if (anim == nullptr) { anim = std::make_unique<ss::ui::FxAnim>(); anim->notesPlayed = [this] { return notesHeard ? notesHeard() : 0; }; anim->loudness = [this] { return loudness ? loudness() : 0.0f; }; anim->tone = [this] (int i) { return tone (i); }; }
         refreshPicture();
         return anim.get();
@@ -96,6 +166,7 @@ public:
         if (eqView != nullptr) { eqView->show (eq, sound, rate); eqView->repaint(); }
         if (shaperView != nullptr) { shaperView->show (shaper, sound, rate); shaperView->repaint(); }
         if (anim != nullptr) anim->show (fx.get(), colour);
+        if (lanesView != nullptr) lanesView->repaint();
     }
     void hear (const juce::AudioBuffer<float>& latest, double sr) override
     {
@@ -126,12 +197,17 @@ public:
     juce::String spaceName() const override { return conv != nullptr ? conv->soundName() : juce::String(); }
     void chooseSpace (int k) override { if (conv != nullptr) { conv->choose (k); refreshPicture(); if (onEdit) onEdit(); } }
     bool loadFile (const juce::File& f, juce::String& why) override { if (conv == nullptr || ! conv->load (f, why)) return false; refreshPicture(); if (onEdit) onEdit(); return true; }
+    int lanes() const override { return multi != nullptr ? 3 : 0; }
+    int laneMode (int k) const override { return multi != nullptr ? multi->lane (k) : 0; }
+    void chooseLane (int k, int m) override { if (multi != nullptr) multi->laneChosen (k, m); refreshPicture(); }
+    bool knobQuiet (int i) const override { return multi != nullptr && i == LaneMultiband::upward && ! multi->lifts(); }
+    juce::Rectangle<int> laneArea (int k) const override { return lanesView != nullptr ? lanesView->lane (k) : juce::Rectangle<int>(); }
 private:
     const Param& at (int i) const { return ranges[(size_t) i]; }
     static juce::String nice (const juce::String& n) { return n.isEmpty() ? n : n.substring (0, 1) + n.substring (1).toLowerCase(); }   // "FEEDBACK": "Feedback"
     void add (const juce::String& n, float lo, float hi, float def, Unit u, bool log) { Param q; q.name = n; q.min = lo; q.max = hi; q.def = q.value = def; q.unit = u; q.logScale = log; ranges.push_back (q); }
     std::unique_ptr<ss::Effect> fx;
-    ss::EqEffect* eq = nullptr; ss::WaveshaperEffect* shaper = nullptr; ss::ConvolveEffect* conv = nullptr;
+    ss::EqEffect* eq = nullptr; ss::WaveshaperEffect* shaper = nullptr; ss::ConvolveEffect* conv = nullptr; LaneMultiband* multi = nullptr; std::unique_ptr<LanesView> lanesView;
     std::vector<Param> ranges;   // never changed after the constructor: the audio thread reads them
     int firstMode = 0;
     juce::Colour colour;

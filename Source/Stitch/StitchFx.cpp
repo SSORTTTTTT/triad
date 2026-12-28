@@ -4,6 +4,7 @@
 #include "StitchWidgets.h"
 #include "TurningNames.h"
 #include "TypePanel.h"
+#include "MultiLanes.h"
 #include "../Look.h"
 #include "../TriadTime.h"
 
@@ -15,7 +16,7 @@ const std::vector<std::pair<juce::String, juce::StringArray>>& StitchFx::groups(
     static const std::vector<std::pair<juce::String, juce::StringArray>> g {
         { "DISTORTION", { "Distortion", "Saturation", "Waveshaper", "Clipper" } },
         { "EQ + FILTER", { "EQ", "Filter" } },
-        { "DYNAMICS", { "Compressor" } },
+        { "DYNAMICS", { "Compressor", "Multiband" } },
         { "MODULATION", { "Hyper / Dimension", "Chorus", "Flanger", "Phaser", "Bode" } },
         { "SPACE", { "Delay", "Reverb", "Convolve" } },
         { "STEREO", { "Utility" } } };
@@ -83,7 +84,7 @@ StitchFx::StitchFx (const juce::String& type)
     mode = shown->mode();
     for (auto& r : ring) { r = std::make_unique<std::atomic<float>[]> (ringSize); for (int i = 0; i < ringSize; ++i) r[(size_t) i] = 0.0f; }
     moment.setSize (2, 4096); moment.clear();
-    shown->notesHeard = [this] { return notesHeard.load(); }; shown->loudness = [this] { return loudness.load(); };
+    shown->notesHeard = [this] { return notesHeard.load(); }; shown->loudness = [this] { return loudness.load(); }; shown->laneLevels = [this] (float* to, int most) { return live->laneLevels (to, most); };
     options (*shown); keep();
     live->setTree (kept.createCopy()); serve();
     if (kind == "Convolve") startTimerHz (8);                   // only its spaces are made outside the audio thread
@@ -191,6 +192,7 @@ void StitchFx::keep()
     kept = std::move (t);
 }
 void StitchFx::chooseMode (int m) { shown->chooseMode (m); push(); live->setTree (shown->save()); serve(); }
+void StitchFx::chooseLane (int k, int m) { shown->chooseLane (k, m); push(); }
 void StitchFx::chooseSpace (int k) { shown->chooseSpace (k); push(); live->setTree (shown->save()); serve(); }
 bool StitchFx::loadSpace (const juce::File& f, juce::String& why) { if (! shown->loadFile (f, why)) return false; push(); live->setTree (shown->save()); serve(); return true; }
 void StitchFx::chooseExtra (int k) { shown->extraChosen (k); pictureEdited(); }
@@ -344,6 +346,8 @@ public:
         // Convolve (0.28.0, 739: "exactly how I want it"): two lines, Mode over Preset, half as large; what is chosen is lit in both.
         kinds.colour = colour; kinds.onAll = [this] { typeMenu(); }; kinds.onChoose = [this] (int k) { fx.chooseMode (k); refresh(); }; addChildComponent (kinds); if (convolve()) for (auto* l : { &type, &kinds }) l->setSizes (15.5f, 13.5f, 11.5f, true);
         group.onClick = [this] { groupMenu(); }; addChildComponent (type); addChildComponent (group);
+        // The Multiband: under each lane the switch of its own type.
+        for (int k = 0; k < face.lanes(); ++k) { auto* l = laneLines.add (new look::TurningNames (k == 0 ? "The highs' type" : k == 1 ? "The mids' type" : "The lows' type")); l->setSizes (15.0f, 14.0f, 11.0f, true); l->colour = colour; l->onChoose = [this, k] (int m) { fx.chooseLane (k, m); refresh(); }; l->onAll = [l] { l->turn (1); }; addAndMakeVisible (l); }
         if (picture == nullptr && face.modes().size() > 1) for (const auto& m : face.modes()) { const int k = modeWords.size(); auto* b = modeWords.add (new juce::TextButton (m)); b->setLookAndFeel (&look::words()); b->setColour (juce::TextButton::buttonOnColourId, colour); b->onClick = [this, k] { fx.chooseMode (k); refresh(); }; stitch::setHint (*b, m); addAndMakeVisible (*b); }
         for (const auto& w : face.extraWords())
         {
@@ -368,6 +372,7 @@ public:
         if (knobCount == 0) columns = 0;
         const int rows = columns > 0 ? (knobCount + columns - 1) / columns : 0;
         setSize (picture == nullptr ? 2 * margin + columns * cell - 20 : 820, juce::jmax (picture == nullptr ? 0 : 400, top + rows * row - 16 + (toggles > 0 ? 34 : 0) + margin));
+        if (! laneLines.isEmpty()) setSize (820, 470);
         refresh();
         startTimerHz (30);
     }
@@ -389,6 +394,7 @@ public:
         g.drawText (fx.type(), margin + 46, 14, nameWidth(), 38, juce::Justification::centredLeft, false);
         if (kinds.isVisible()) { g.setColour (look::quiet (0.42f)); g.setFont (look::body (11.0f, true)); for (const auto* l : { &kinds, &type }) if (l->isVisible()) g.drawText (l == &kinds ? "Mode" : "Preset", juce::Rectangle<int> (l->getX() - 78, l->getY(), 60, l->getHeight()), juce::Justification::centredRight, false); }
         if (! between.isEmpty()) { g.setColour (look::paper().withAlpha (0.18f)); g.fillRect (between); }
+        if (! laneLines.isEmpty()) { g.setColour (look::quiet (0.4f)); g.setFont (look::body (11.0f, true)); g.drawText ("All three", 720, 24, 74, 18, juce::Justification::centredRight, false); }
         if (const auto t = fx.face().extraTitle(); t.isNotEmpty())
         {
             g.setColour (look::quiet (0.45f)); g.setFont (look::body (13.0f));
@@ -397,7 +403,7 @@ public:
     }
     void resized() override
     {
-        hints->setBounds (getLocalBounds()); if (types != nullptr) types->setBounds (getLocalBounds());
+        hints->setBounds (getLocalBounds()); if (types != nullptr) types->setBounds (getLocalBounds()); if (! laneLines.isEmpty()) { layoutLanes(); return; }
         int x = margin + 46 + nameWidth() + 18;
         if (group.isVisible()) { group.setBounds (x, 18, juce::jmin (group.width(), getWidth() - x - margin), 32); x = group.getRight(); }
         if (loadSign->isVisible()) { loadSign->setBounds (x, 16, 38, 34); x = loadSign->getRight(); }
@@ -419,6 +425,18 @@ public:
         for (auto* w : words) { w->setBounds (a.removeFromLeft (wordWidth (w->getButtonText()))); a.removeFromLeft (8); }
     }
 private:
+    // The Multiband (722): six knobs at the left, the three lanes, and beside each of them its gain.
+    void layoutLanes()
+    {
+        const int left = 206, wide = 508, first = 66; if (picture != nullptr) picture->setBounds (left, first, wide, getHeight() - first - 4); type.setBounds (left + wide / 2 - 246, 10, 492, 48); int n = 0;
+        for (auto& i : items) if (i.knob != nullptr) { if (n < 6) i.knob->setBounds (62 - 42 + 84 * (n % 2), 130 - 54 + 120 * (n / 2), 84, tall); else i.knob->setBounds (766 - 46, first + fx.face().laneArea (n - 6).getCentreY() - 54, cell, tall); ++n; }
+        for (int k = 0; k < laneLines.size(); ++k) laneLines[k]->setBounds (left + wide / 2 - 128, first + fx.face().laneArea (k).getBottom(), 256, 28);
+    }
+    void showLanes()   // which types they have; on top the one they share
+    {
+        if (laneLines.isEmpty()) return; auto& face = fx.face(); const auto modes = face.modes(); const int a = face.laneMode (0); const bool same = a == face.laneMode (1) && a == face.laneMode (2); for (int k = 0; k < laneLines.size(); ++k) laneLines[k]->set (modes, face.laneMode (k)); if (same) type.set (modes, a); else type.rest (modes, multilanes::mixed, face.mode());
+        for (auto& i : items) if (i.knob != nullptr) { const bool quiet = face.knobQuiet (i.index); if (const float want = quiet ? 0.32f : 1.0f; ! juce::approximatelyEqual (i.knob->getAlpha(), want)) { i.knob->setAlpha (want); stitch::setHint (*i.knob, quiet ? "Only in Gentle and OTT" : "Drag, right-click to type"); } }
+    }
     struct Item { int index = 0; std::unique_ptr<juce::Slider> knob; std::unique_ptr<juce::TextButton> word; };
     static constexpr int margin = 26, top = 72, cell = 92, row = 124, tall = 108;
     int nameWidth() const { return (int) std::ceil (juce::GlyphArrangement::getStringWidth (look::light (23.0f), fx.type())) + 4; }
@@ -432,7 +450,7 @@ private:
         const auto groups = face.modeGroups(); juce::String kind; listed.clear(); juce::StringArray names; int at = 0;
         if (convolve()) { kind = modes[face.mode()]; names = face.spaces(); at = juce::jmax (0, face.space()); if (face.space() < 0 && face.spaceName().isNotEmpty()) { names.add (face.spaceName()); at = names.size() - 1; } }
         else { for (const auto& [name, list] : groups) if (groups.size() < 2 || std::find (list.begin(), list.end(), face.mode()) != list.end()) { if (groups.size() > 1) kind = name; for (int i : list) listed.push_back (i); } for (size_t i = 0; i < listed.size(); ++i) { names.add (modes[listed[i]]); if (listed[i] == face.mode()) at = (int) i; } }
-        type.setVisible (picture != nullptr && names.size() > 1); if (type.isVisible()) type.set (names, at); group.setVisible (kind.isNotEmpty() && ! convolve()); kinds.setVisible (convolve()); if (convolve()) kinds.set (modes, face.mode()); if (group.isVisible()) group.setButtonText (kind); loadSign->setVisible (convolve());
+        type.setVisible (picture != nullptr && names.size() > 1); if (type.isVisible() && laneLines.isEmpty()) type.set (names, at); group.setVisible (kind.isNotEmpty() && ! convolve()); kinds.setVisible (convolve()); if (convolve()) kinds.set (modes, face.mode()); if (group.isVisible()) group.setButtonText (kind); loadSign->setVisible (convolve());
         for (int k = 0; k < modeWords.size(); ++k) modeWords[k]->setToggleState (k == face.mode(), juce::dontSendNotification);
         for (auto& i : items)
         {
@@ -450,6 +468,7 @@ private:
         for (auto& i : items)
             if (i.knob != nullptr) { if (i.index != held) i.knob->setValue (face.plain (i.index, face.get (i.index), 0, 120.0), juce::dontSendNotification); i.knob->repaint(); }
             else i.word->setToggleState (fx.knob (i.index).getValue() > 0.5f, juce::dontSendNotification);
+        showLanes();
     }
     // The knobs that LFOs turn move with every frame of the screen (0.25.0); the picture is told 30 times a second, it moves
     // at its own pace. The timer: where no frames come.
@@ -478,7 +497,7 @@ private:
     {
         auto& face = fx.face(); const auto modes = face.modes(); std::vector<look::TypePanel::Group> all; if (convolve()) { look::TypePanel::Group one; one.names = modes; for (int i = 0; i < modes.size(); ++i) one.modes.push_back (i); all.push_back (std::move (one)); }
         else for (const auto& [name, list] : face.modeGroups()) { look::TypePanel::Group one; one.name = name; for (int i : list) { one.names.add (modes[i]); one.modes.push_back (i); } all.push_back (std::move (one)); }
-        types = std::make_unique<look::TypePanel> (fx.type(), std::move (all), face.mode(), colour, convolve() ? kinds.getBounds().getUnion (type.getBounds()) : type.getBounds()); types->setBounds (getLocalBounds()); types->onChoose = [this] (int m) { fx.chooseMode (m); refresh(); };
+        types = std::make_unique<look::TypePanel> (fx.type(), std::move (all), type.isResting() ? -1 : face.mode(), colour, convolve() ? kinds.getBounds().getUnion (type.getBounds()) : type.getBounds()); types->setBounds (getLocalBounds()); types->onChoose = [this] (int m) { fx.chooseMode (m); refresh(); };
         juce::Component::SafePointer<StitchFxEditor> safe (this); types->onGone = [safe, mine = types.get()] { if (safe != nullptr && safe->types.get() == mine) safe->types = nullptr; }; addAndMakeVisible (*types); if (isShowing()) types->grabKeyboardFocus();
     }
     void groupMenu()
@@ -520,7 +539,7 @@ private:
     std::vector<Item> items;
     look::TurningNames type, kinds { "Another mode" }; DropWord group; std::vector<int> listed; juce::Rectangle<float> between; juce::OwnedArray<juce::TextButton> modeWords;   // the types on the top line, the kind of them beside the title; Utility's two under the knobs
     bool convolve() const { return ! fx.face().spaces().isEmpty(); }
-    std::unique_ptr<look::TypePanel> types;
+    std::unique_ptr<look::TypePanel> types; juce::OwnedArray<look::TurningNames> laneLines;
     std::unique_ptr<juce::Button> loadSign;   // Convolve: a folder, a sound of one's own
     juce::OwnedArray<juce::TextButton> words;
     std::unique_ptr<juce::FileChooser> chooser;

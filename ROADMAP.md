@@ -14,6 +14,15 @@ installs Triad, Triad Time and Triad Split; on Windows too (`Triad-v26-0.26.0-Wi
 where it also takes over from 0.22.0's three. For Intel Macs (2026-12-27: "Can we also make a version for Mac Intel chips?") the same three in
 `Triad-v26-0.26.0-macOS-Intel-and-AppleSilicon.pkg`, which runs on both chips.
 
+
+## Shared with Sound Stitch: the Multiband (29 December 2026)
+**Final: commit 01e8314** on branch `v28`: `Source/Stitch/MultiLanes.h` (the sound's rules) and `Source/Stitch/MultiLanesArt.h` (the lanes' pictures).
+Triad's branch has the originals, Sound Stitch takes exact copies. They are changed only in Triad, in a commit with "MultiLanes" in its title, and the new commit is written here.
+- Types: 0 Clean, 1 Punchy, 2 Glue, 3 Gentle, 4 OTT. A new Multiband starts in Clean.
+- Settings 0 to 14 as in `class Multiband` in `SoundStitch/Source/Effects.cpp`, then 15 HIGH MODE, 16 MID MODE, 17 LOW MODE. These three decide the sound; the switch on top writes all three. When they differ it says "Each its own", and its arrows go on from the type that was last on top.
+- Split at 120 Hz and 2.5 kHz with `lrFilter` and `lrAllpass`. HOLD is dragged in every lane; LIFT and Upward only in Gentle and OTT.
+- Triad's page to compare with: `LanesView` in `Source/Stitch/StitchFace.cpp`, `layoutLanes()` in `Source/Stitch/StitchFx.cpp`, `Source/Stitch/TurningNames.h`; its live sound: `class Multiband` in `Source/Stitch/LiveFx.cpp`; its knobs: `Source/Stitch/MultiEffect.h`.
+
 ## Next
 
 - **His presets** (0.27.0's 230 are placeholders): Thomas makes his own in v27 and says "add my presets"; then a preset pack through the updater, and new installers. The sections, categories

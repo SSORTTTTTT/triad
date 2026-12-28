@@ -31,6 +31,7 @@ public:
     int note (int i) const noexcept { return notes[(size_t) i].load(); }   // 0: as set, 1..18 a note value
     void setNote (int i, int note);
     void chooseMode (int);
+    void chooseLane (int lane, int mode);                      // the Multiband: one lane's type
     void chooseSpace (int);
     bool loadSpace (const juce::File&, juce::String& whyNot);
     void chooseExtra (int);

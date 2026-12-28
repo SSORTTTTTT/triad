@@ -30,7 +30,7 @@ inline void run()
     const auto in = music (48000);
     juce::StringArray listed; for (const auto& g : StitchFx::groups()) listed.addArray (g.second);
     auto made = triad::live::names(); auto a = listed, b = made; a.sort (false); b.sort (false);
-    check (a == b && listed.size() == 16, "All 16 effects are listed, each once");
+    check (a == b && listed.size() == 17, "All 17 effects are listed, each once");
     std::set<int> ids; for (const auto& d : TriadBuiltInFormat::effects()) { ids.insert (d.uniqueId); check (d.pluginFormatName == TriadTime::formatName && d.category.startsWith ("Fx"), d.name + " is described like Triad Time"); }
     check (ids.size() == 17, "Every built-in effect has an ID of its own");
     for (const auto& name : listed)

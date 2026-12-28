@@ -12,7 +12,7 @@ namespace
 {
 using namespace ss::ui; using R = juce::Rectangle<float>; using P = juce::Point<float>;
 constexpr float boxWide = 780.0f, boxHigh = 620.0f, inset = 40.0f, listLeft = 306.0f, listTop = 161.0f, rowH = 37.5f, footRule = 92.0f, iconStep = 27.0f, tabSize = 23.0f, rowSize = 17.0f; constexpr int rowsShown = 9, mostIcons = 9;
-const juce::StringArray& everyEffect() { static const juce::StringArray n { "EQ", "Compressor", "Saturation", "Distortion", "Waveshaper", "Clipper", "Filter", "Chorus", "Flanger", "Phaser", "Hyper / Dimension", "Bode", "Delay", "Reverb", "Convolve", "Utility", "Triad Time", "Triad Volume" }; return n; }
+const juce::StringArray& everyEffect() { static const juce::StringArray n { "EQ", "Compressor", "Multiband", "Saturation", "Distortion", "Waveshaper", "Clipper", "Filter", "Chorus", "Flanger", "Phaser", "Hyper / Dimension", "Bode", "Delay", "Reverb", "Convolve", "Utility", "Triad Time", "Triad Volume" }; return n; }
 float soft (double u) { const float x = juce::jlimit (0.0f, 1.0f, (float) u); return x * x * (3.0f - 2.0f * x); }
 float easeOut (double u) { const float x = 1.0f - juce::jlimit (0.0f, 1.0f, (float) u); return 1.0f - x * x * x; }
 float wide (const juce::Font& f, const juce::String& s) { return juce::GlyphArrangement::getStringWidth (f, s); }

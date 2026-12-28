@@ -62,6 +62,13 @@ public:
     virtual int space() const { return -1; }
     virtual juce::String spaceName() const { return {}; }
     virtual void chooseSpace (int) {}
+    // The Multiband: each of its three lanes has a type of its own; the one on top (chooseMode) sets all three.
+    virtual int lanes() const { return 0; }
+    virtual int laneMode (int) const { return 0; }
+    virtual void chooseLane (int /*lane*/, int /*mode*/) {}
+    virtual bool knobQuiet (int) const { return false; }               // it does nothing in this type (Upward), so it stands there quietly
+    virtual juce::Rectangle<int> laneArea (int) const { return {}; }   // in the picture
+    std::function<int (float*, int)> laneLevels;                       // how loud the lanes were (live::Effect::laneLevels)
     virtual bool loadFile (const juce::File&, juce::String& whyNot) { whyNot = "Not here"; return false; }
 };
 // One type of an effect as a small moving picture, with a sound that is made up for it (0.28.0: a click on the type's name shows them all). t: seconds.
