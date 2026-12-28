@@ -14,7 +14,7 @@ float hzOf (float u) { return 20.0f * std::pow (1000.0f, u); }
 constexpr int choices[] { 1, 2, 4, 8, 16, 32 };
 }
 MoveMenu::MoveMenu (TriadProcessor& p, int b) : processor (p), band (b), last (juce::Time::getMillisecondCounterHiRes()), born (last) { setSize (wide, high); words(); startTimerHz (60); }
-MoveMenu::~MoveMenu() { stopTimer(); if (state == State::drawing || state == State::armed) drop(); }
+MoveMenu::~MoveMenu() { stopTimer(); stopCount(); if (state == State::drawing || state == State::armed) drop(); }
 triad::ink::Sheet MoveMenu::sheet (std::shared_ptr<MoveMenu> m) { triad::ink::Sheet s; s.body = m; s.bodySize = { wide, high }; return s; }
 juce::Colour MoveMenu::ink() const { return bandColour (band); }
 int MoveMenu::lengthIndex() const
@@ -42,7 +42,11 @@ void MoveMenu::words()
     }
     if (state == State::done) { float x = 740.0f; for (const auto& [n, f] : { std::pair<const char*, std::function<void()>> { "Open the LFO", [this] { const auto open = onOpen; const int b = band, l = lfo; triad::ink::close(); if (open) open (b, l); } }, { "Draw it again", [this] { again(); } } }) { const float w = wideOf (n, small); list.push_back ({ n, { x - w - 8.0f, 6.0f, w + 16.0f, 26.0f }, f }); x -= w + 30.0f; } }
     if (state == State::armed || state == State::drawing) { const float w = wideOf ("Stop", small); list.push_back ({ "Stop", { 740.0f - w - 8.0f, 6.0f, w + 16.0f, 26.0f }, [this] { drop(); } }); }
+    if (state == State::armed) { const juce::String t = juce::String ("Click: ") + triad::clicks::names[settings->getClickSound()]; const float w = wideOf (t, small); list.push_back ({ t, { 740.0f - w - 8.0f, 401.0f, w + 16.0f, 24.0f }, [this] { const int next = (settings->getClickSound() + 1) % triad::clicks::count; settings->setClickSound (next); processor.getCountIn().hear (next); words(); repaint(); } }); }
 }
+// ---- the bar counted in ----
+void MoveMenu::setBeat (int b) { if (b == beat) return; beat = b; beatAt = juce::Time::getMillisecondCounterHiRes(); repaint(); }
+void MoveMenu::stopCount() { processor.getCountIn().stop(); beat = -1; counted = 0.0; }
 void MoveMenu::typeBars()
 {
     if (typing != nullptr) return; typing = std::make_unique<juce::TextEditor>(); ::stitch::typeLook (*typing, stitch::menuLit (stitch::accent()), juce::Justification::centredLeft, juce::Colours::black); typing->setFont (stitch::light (20.0f)); typing->setInputRestrictions (2, "0123456789"); typing->setBounds (typeArea.toNearestInt()); typing->setTitle ("How many bars"); addAndMakeVisible (*typing); if (isShowing()) typing->grabKeyboardFocus();
@@ -50,12 +54,13 @@ void MoveMenu::typeBars()
 }
 void MoveMenu::press()
 {
-    if (state == State::choosing) { if (typing != nullptr) { const int n = typing->getText().getIntValue(); typing = nullptr; if (n > 0) { typed = true; setBars (n, kind); } } edge = -1; lfo = -1; made = false; drawn.clear(); gone = 0.0; lastPpq = -1.0; state = State::armed; words(); repaint(); } else if (state == State::done) again(); else drop();
+    if (state == State::choosing) { if (typing != nullptr) { const int n = typing->getText().getIntValue(); typing = nullptr; if (n > 0) { typed = true; setBars (n, kind); } } edge = -1; lfo = -1; made = false; drawn.clear(); gone = 0.0; lastPpq = -1.0; state = State::armed; beat = -1; counted = 0.0; blocksAt = 0.0; blocks = processor.getCountIn().getBlocks(); processor.getCountIn().start (settings->getClickSound()); words(); repaint(); } else if (state == State::done) again(); else drop();
 }
 void MoveMenu::again() { state = State::choosing; press(); }
 // Nothing is kept of it: the LFO that was made for it goes, one that was there before is as it was.
 void MoveMenu::drop()
 {
+    stopCount();
     if (lfo >= 0) { if (made) processor.removeLfo (band, lfo); else processor.setLfoShape (band, lfo, before, false); } lfo = -1; edge = -1; made = false; drawn.clear(); state = State::choosing; words(); repaint();
 }
 void MoveMenu::grab (int what)
@@ -66,7 +71,7 @@ void MoveMenu::grab (int what)
         edge = what == 0 && band > 0 ? D::lowEdge : what == 1 && band < count - 1 ? D::highEdge : band == 0 ? D::highEdge : band == count - 1 ? D::lowEdge : D::moveEdges; const int had = processor.findEdgeLfo (band, edge); held = resting();
         if (had >= 0) before = processor.getLfoInfo (band, had).shape; lfo = processor.linkEdgesToLfo (band, edge); made = had < 0; if (lfo < 0) { edge = -1; return; }
         for (int r : processor.getRoutesFrom (band, lfo)) if (processor.getRouteInfo (band, r).destination.kind == D::bandEdges) { processor.setRouteAmount (band, r, 1.0f); processor.setRouteInvert (band, r, false); processor.setRouteMuted (band, r, false); processor.setRouteLocked (band, r, false); }
-        processor.setLfoOn (band, lfo, true); processor.setLfoShape (band, lfo, triad::mod::flat (held), false); drawn.insert (drawn.begin(), { 0.0, held }); if (gone > 0.0) drawn.push_back ({ gone, held }); if (state == State::armed && ! waiting) begin (0.0);
+        processor.setLfoOn (band, lfo, true); processor.setLfoShape (band, lfo, triad::mod::flat (held), false); drawn.insert (drawn.begin(), { 0.0, held }); if (gone > 0.0) drawn.push_back ({ gone, held });
     }
     from = held; dragging = true;
 }
@@ -75,13 +80,20 @@ void MoveMenu::moveBy (float octaves)
     if (edge < 0 || ! dragging) return; const auto c = processor.effectiveCrossovers(); const float uL = band > 0 ? uOf (c[(size_t) band - 1]) : 0.0f, uH = band < (int) c.size() ? uOf (c[(size_t) band]) : 1.0f, w = uH - uL, du = octaves / std::log2 (1000.0f); const float now = edge == D::moveEdges ? juce::jlimit (0.0f, 1.0f, from + du / juce::jmax (0.001f, 1.0f - w)) : edge == D::lowEdge ? juce::jlimit (0.0f, uH - 0.02f, from + du) : juce::jlimit (uL + 0.02f, 1.0f, from + du);
     if (juce::approximatelyEqual (now, held)) return; held = now; processor.setLfoShape (band, lfo, triad::mod::flat (held), false); repaint();
 }
-void MoveMenu::begin (double ppq) { state = State::drawing; gone = 0.0; const double beats = lengthBeats(); phase0 = ppq / beats - std::floor (ppq / beats); drawn.clear(); if (edge >= 0) drawn.push_back ({ 0.0, held }); words(); repaint(); }
+void MoveMenu::begin (double ppq) { stopCount(); state = State::drawing; gone = 0.0; const double beats = lengthBeats(); phase0 = ppq / beats - std::floor (ppq / beats); drawn.clear(); if (edge >= 0) drawn.push_back ({ 0.0, held }); words(); repaint(); }
 void MoveMenu::advance (double beats, bool playing, double ppq)
 {
     if (state == State::armed)
     {
-        // It starts with the song's next bar (or when a loop begins again: in a pattern of one bar the bar's number never goes up); when the song stands still, with the first move.
-        waiting = playing; if (playing) { const double bar = processor.getSongPlace().beatsPerBar; if (lastPpq >= 0.0 && (ppq < lastPpq - 0.01 || std::floor (ppq / bar) > std::floor (lastPpq / bar))) begin (std::floor (ppq / bar) * bar); lastPpq = ppq; } else lastPpq = -1.0; return;
+        // Counted here (no audio runs, or a test): from the song's next bar on, or when a loop begins again (in a pattern of one bar the bar's number never goes up); when the song stands still, at once.
+        const double bar = processor.getSongPlace().beatsPerBar; waiting = playing && beat < 0;
+        if (playing)
+        {
+            const bool line = lastPpq >= 0.0 && (ppq < lastPpq - 0.01 || std::floor (ppq / bar) > std::floor (lastPpq / bar)); lastPpq = ppq; if (line && beat >= 0) { begin (std::floor (ppq / bar) * bar); lastPpq = ppq; return; }
+            if (line || beat >= 0) setBeat (juce::jmin (triad::CountIn::beatsIn (bar) - 1, (int) std::floor (ppq - std::floor (ppq / bar) * bar + 1.0e-6)));
+        }
+        else { lastPpq = -1.0; if (beat < 0) counted = 0.0; else counted += beats; setBeat (juce::jmin (triad::CountIn::beatsIn (bar) - 1, (int) std::floor (counted + 1.0e-6))); if (counted >= bar - 1.0e-6) begin (0.0); }
+        return;
     }
     if (state != State::drawing) return; double step = beats; if (playing && lastPpq >= 0.0 && ppq >= lastPpq && ppq - lastPpq < 2.0) step = ppq - lastPpq; lastPpq = playing ? ppq : -1.0; gone += step; const double all = lengthBeats(); if (edge >= 0) drawn.push_back ({ juce::jmin (1.0, gone / all), held }); if (gone >= all) finish(); repaint();
 }
@@ -103,19 +115,34 @@ triad::mod::Shape MoveMenu::shapeOf (const std::vector<std::pair<double, float>>
 juce::Point<float> MoveMenu::edgeAt (int which) const { const auto c = cuts(); const int i = which == 0 ? band - 1 : band; return { plot.getX() + plot.getWidth() * (juce::isPositiveAndBelow (i, (int) c.size()) ? c[(size_t) i] : which == 0 ? 0.0f : 1.0f), plot.getBottom() }; }
 void MoveMenu::timerCallback()
 {
-    const double now = juce::Time::getMillisecondCounterHiRes(), dt = juce::jlimit (0.0, 0.25, (now - last) * 0.001); last = now; if (! isShowing()) return; if (ownClock && (state == State::armed || state == State::drawing)) { const auto song = processor.getSongPlace(); advance (dt * song.bpm / 60.0, song.playing, song.ppq); } if (state != State::choosing || now - born < 600.0) repaint();
+    const double now = juce::Time::getMillisecondCounterHiRes(), dt = juce::jlimit (0.0, 0.25, (now - last) * 0.001); last = now; if (! isShowing()) return; if (ownClock && (state == State::armed || state == State::drawing))
+    {
+        const auto song = processor.getSongPlace(); auto& count = processor.getCountIn(); if (const auto b = count.getBlocks(); b != blocks) { blocks = b; blocksAt = now; }
+        if (state == State::armed && now - blocksAt < 250.0)   // the audio counts, on the sample; here it is only shown
+        {
+            if (count.getState() == triad::CountIn::gone) { const double from_ = song.playing ? count.getGoneAt() : 0.0; begin (from_); lastPpq = song.playing ? from_ : -1.0; advance (0.0, song.playing, song.ppq); }
+            else { waiting = count.getState() == triad::CountIn::waiting; setBeat (count.getBeat()); }
+        }
+        else advance (dt * song.bpm / 60.0, song.playing, song.ppq);
+    } if (state != State::choosing || now - born < 600.0) repaint();
 }
 void MoveMenu::paint (juce::Graphics& g)
 {
     const auto lamp = stitch::menuLit (stitch::accent()); const double now = juce::Time::getMillisecondCounterHiRes() * 0.001; const auto title = stitch::light (23.0f), small = stitch::body (14.0f, true); const int count = processor.getBandCount(); const bool live = state == State::armed || state == State::drawing;
     {   // the red dot and what to do
         const float beat = live ? 0.5f + 0.5f * std::cos ((float) now * 9.0f) : 0.0f; if (state == State::done) { juce::Path w; for (int i = 0; i <= 24; ++i) { const float u = (float) i / 24.0f; const P z (5.0f + 18.0f * u, 18.0f - 4.5f * std::sin (u * 12.566f)); if (i) w.lineTo (z); else w.startNewSubPath (z); } g.setColour (ink()); g.strokePath (w, juce::PathStrokeType (1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); }
+        else if (state == State::armed) { g.setColour (red); g.drawEllipse (R (15.0f, 15.0f).withCentre ({ 14.0f, 18.0f }), 2.0f); say (g, "It starts after one bar", 48.0f + wideOf ("Ready", title), 20.0f, small, paper (0.5f)); }
         else { g.setColour (live ? red.withAlpha (0.65f + 0.35f * beat) : red); g.fillEllipse (R (16.0f + 2.0f * beat, 16.0f + 2.0f * beat).withCentre ({ 14.0f, 18.0f })); }
-        const auto words_ = state == State::choosing ? juce::String ("Draw the band's movement") : state == State::armed ? (waiting ? "It starts with the next bar" : "Play the song, or just drag the band") : state == State::drawing ? juce::String ("Drag the band while it plays") : "Now it is " + processor.getLfoInfo (band, lfo).name + " of Band " + juce::String (band + 1); say (g, words_, 36.0f, 18.0f, title, paper (0.96f));
+        const auto words_ = state == State::choosing ? juce::String ("Draw the band's movement") : state == State::armed ? juce::String ("Ready") : state == State::drawing ? juce::String ("Drag the band while it plays") : "Now it is " + processor.getLfoInfo (band, lfo).name + " of Band " + juce::String (band + 1); say (g, words_, 36.0f, 18.0f, title, paper (0.96f));
     }
     if (state == State::choosing)
     {
         say (g, "How many bars", 4.0f, 70.0f, small, paper (0.5f)); g.setColour (paper (0.14f)); g.fillRect (R (358.0f, 57.0f, 1.0f, 26.0f)); triad::ink::drawSign (g, "pencil", { 378.0f, 70.0f }, paper (typing != nullptr || typed ? 0.95f : 0.6f), lamp, 0.85f); g.setColour (paper (typing != nullptr ? 0.35f : 0.12f)); g.fillRect (R (typeArea.getX(), 87.0f, typeArea.getWidth(), 1.2f));
+    }
+    else if (state == State::armed)
+    {   // the beats that are counted, the one now large and lit
+        const auto song = processor.getSongPlace(); const int n = triad::CountIn::beatsIn (song.beatsPerBar); const float pitch = juce::jmin (120.0f, 660.0f / (float) n); const float glow = beat < 0 ? 0.0f : std::exp (-(float) ((juce::Time::getMillisecondCounterHiRes() - beatAt) * 0.001 * song.bpm / 60.0) * 3.0f);
+        for (int i = 0; i < n; ++i) { const float x = 370.0f + pitch * ((float) i - 0.5f * (float) (n - 1)); const bool is = i == beat; if (is) { g.setGradientFill (juce::ColourGradient (lamp.withAlpha (0.42f * glow), x, 76.0f, lamp.withAlpha (0.0f), x, 120.0f, true)); g.fillEllipse (R (88.0f, 88.0f).withCentre ({ x, 76.0f })); } say (g, juce::String (i + 1), x, 76.0f, stitch::light (is ? 27.0f + 20.0f * glow : 27.0f), is ? lamp : paper (i < beat ? 0.8f : 0.28f), juce::Justification::centred); }
     }
     else
     {   // the bars, filling
@@ -136,8 +163,9 @@ void MoveMenu::paint (juce::Graphics& g)
         }
         for (int j = 0; j < (int) c.size(); ++j) { const bool mine = j == band - 1 || j == band; const float x = xOf (c[(size_t) j]); g.setColour (paper (mine ? 0.75f : 0.22f)); g.fillRect (R (x - 0.7f, plot.getY() + 28.0f, 1.4f, plot.getHeight() - 28.0f)); if (! mine) continue; g.setColour (juce::Colours::black); g.fillEllipse (R (15.0f, 15.0f).withCentre ({ x, plot.getBottom() })); g.setColour (paper (1.0f)); g.drawEllipse (R (14.0f, 14.0f).withCentre ({ x, plot.getBottom() }), 2.6f); say (g, formatHz (hzOf (c[(size_t) j])), x, plot.getBottom() + 20.0f, stitch::body (12.0f, true), paper (0.6f), juce::Justification::centred); }
     }
+    if (state == State::armed) { const double bpm = processor.getSongPlace().bpm; say (g, (std::abs (bpm - std::round (bpm)) < 0.05 ? juce::String (juce::roundToInt (bpm)) : juce::String (bpm, 1)) + " BPM, from your song", 4.0f, 413.0f, stitch::body (13.0f, true), paper (0.5f)); return; }
     // Under it what is drawn.
-    g.setColour (paper (0.05f)); g.fillRoundedRectangle (lane, 10.0f); if (state == State::choosing || (state == State::armed)) { const juce::String n (bars); say (g, state == State::armed ? (waiting ? juce::String ("Get ready to drag it") : juce::String ("Drag Band ") + juce::String (band + 1) + " or one of its dots") : kind == 0 ? juce::String ("Press the red dot, then drag") : n + (kind == 1 ? " dotted" : " triplet") + (bars == 1 ? " bar, as long as " : " bars, as long as ") + juce::String (bars * (kind == 1 ? 1.5 : 2.0 / 3.0), 1).replace (".0", "") + " straight ones", lane.getCentreX(), lane.getCentreY(), small, paper (0.45f), juce::Justification::centred); return; }
+    g.setColour (paper (0.05f)); g.fillRoundedRectangle (lane, 10.0f); if (state == State::choosing) { const juce::String n (bars); say (g, kind == 0 ? juce::String ("Press the red dot, then drag") : n + (kind == 1 ? " dotted" : " triplet") + (bars == 1 ? " bar, as long as " : " bars, as long as ") + juce::String (bars * (kind == 1 ? 1.5 : 2.0 / 3.0), 1).replace (".0", "") + " straight ones", lane.getCentreX(), lane.getCentreY(), small, paper (0.45f), juce::Justification::centred); return; }
     float lo = 1.0f, hi = 0.0f; for (const auto& q : drawn) { lo = juce::jmin (lo, q.second); hi = juce::jmax (hi, q.second); } if (hi - lo < 0.12f) { const float m = 0.5f * (hi + lo); lo = m - 0.06f; hi = m + 0.06f; } const auto on = [&] (double x, float v) { return P (lane.getX() + 14.0f + (lane.getWidth() - 28.0f) * (float) x, lane.getBottom() - 11.0f - (lane.getHeight() - 22.0f) * (v - lo) / (hi - lo)); };
     if (drawn.empty()) { say (g, "Drag Band " + juce::String (band + 1) + " or one of its dots", lane.getCentreX(), lane.getCentreY(), small, paper (0.45f), juce::Justification::centred); return; } juce::Path m; bool first = true; for (const auto& q : drawn) { const P z = on (q.first, q.second); if (first) m.startNewSubPath (z); else m.lineTo (z); first = false; } g.setColour (state == State::done ? ink() : red); g.strokePath (m, juce::PathStrokeType (2.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); g.setColour (paper (1.0f)); P end = on (drawn.back().first, drawn.back().second); if (state == State::done) { double at = juce::jmax (0.0f, processor.getLfoPhaseNow (band, lfo)) - phase0; at -= std::floor (at); size_t i = 1; while (i + 1 < drawn.size() && drawn[i].first < at) ++i; end = on (at, drawn[i].second); } g.fillEllipse (R (9.0f, 9.0f).withCentre (end));
 }

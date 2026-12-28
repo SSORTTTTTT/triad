@@ -238,6 +238,7 @@ TriadEditor::TriadEditor (TriadProcessor& p)
     startGrid = settings->getLfoStart();
     settingsPanel.window.setScale = [this] (double s) { setScale (s); };
     settingsPanel.window.changed = [this] { settingsChanged(); };
+    settingsPanel.window.hearClick = [this] (int i) { processor.getCountIn().hear (i); };
     settingsPanel.window.keepAsStart = [this] { useCurrentSettingsAtStartup(); };
     settingsPanel.window.lookForPlugins = [this] { catalog->refresh(); };
     settingsPanel.window.rescanPlugins = [this] { catalog->rescanAll(); };

@@ -1,5 +1,6 @@
 #include "InkMenu.h"
 #include "SettingsPanel.h"
+#include "CountIn.h"
 #include "CrossoverDisplay.h"
 #include "ShapePanel.h"
 #include "SoundPicture.h"
@@ -60,10 +61,12 @@ SettingsPanel::SettingsPanel (For what) : owner (what == For::time ? LookOwner::
 {
     setWantsKeyboardFocus (true); stitch::setSurface (*this, juce::Colours::black);
     stitch::setHint (die, "New colors by chance"); die.onClick = [this] { press ("random"); }; addChildComponent (die); folderSign->onClick = [this] { if (window.addFolder) window.addFolder(); if (window.changed) window.changed(); layout(); repaint(); }; addChildComponent (*folderSign);
+    // The metronome's sound (716): it turns like the types of an effect, and each is heard once.
+    clickNames.setSizes (15.0f, 14.0f, 11.0f, true); clickNames.onChoose = [this] (int i) { settings->setClickSound (i); if (window.hearClick) window.hearClick (i); layout(); repaint(); }; clickNames.onAll = [this] { if (window.hearClick) window.hearClick (settings->getClickSound()); }; addChildComponent (clickNames);
 }
-void SettingsPanel::open (Page p) { sure = false; if (forTime && ! forSplit && p == bands) p = colours; setVisible (true); toFront (false); setPage (p); if (isShowing()) grabKeyboardFocus(); startTimerHz (30); }
+void SettingsPanel::open (Page p) { sure = false; keptAt = -10.0; asOpened = settings->allSettings(); if (forTime && ! forSplit && p == bands) p = colours; setVisible (true); toFront (false); setPage (p); if (isShowing()) grabKeyboardFocus(); startTimerHz (30); }
 void SettingsPanel::close() { typing.close(); stopTimer(); setVisible (false); if (window.changed) window.changed(); }
-void SettingsPanel::setPage (Page p) { page = p; typing.close(); chooseColour (page == colours ? role : band); }
+void SettingsPanel::setPage (Page p) { page = p; sure = false; typing.close(); chooseColour (page == colours ? role : band); }
 void SettingsPanel::chooseColour (int i)
 {
     (page == colours ? role : band) = juce::jlimit (0, page == colours ? LookColours::numRoles - 1 : 9, i);
@@ -84,12 +87,30 @@ void SettingsPanel::layout()
     float at = x + 136.0f; static const char* const pages[] { "Bands", "Additional colors", "More settings" }; static const char* const what[] { "A color for each band", "The page and Triad Time", "Everything else" };
     for (int i = forTime && ! forSplit ? 1 : 0; i < numPages; ++i) { const float w = widthOf (pages[i], 15.0f); spots.push_back ({ "page:" + S (i), { at - 8.0f, top + 28.0f, w + 16.0f, 30.0f }, [this, i] { setPage ((Page) i); }, what[i] }); words.push_back ({ pages[i], { at, top + 28.0f, w + 4.0f, 30.0f }, 15.0f, i == page ? 2 : 1, (int) spots.size() - 1, false }); at += w + 30.0f; }
     { const float w = widthOf ("Done", 15.0f); spots.push_back ({ "done", { x + inner - w - 8.0f, top + 28.0f, w + 16.0f, 30.0f }, [this] { close(); }, forSplit ? "Back to Triad Split" : forTime ? "Back to Triad Time" : "Back to Triad" }); words.push_back ({ "Done", { x + inner - w - 4.0f, top + 28.0f, w + 4.0f, 30.0f }, 15.0f, 2, (int) spots.size() - 1, true }); }
-    // A newer Triad or new presets: the word that gets them, left of Done, on every page (0.27.0). Under More settings also what there is when there is nothing new.
-    shownOffer = updater->offer(); shownStep = (int) updater->getStep(); using U = triad::Updater;
-    if (const auto s = updater->getStep(); shownOffer.isNotEmpty() && s != U::Step::looking && ! (s == U::Step::failed && ! updater->getNews().any()))
-    { const float w = widthOf (shownOffer, 15.0f), right = x + inner - widthOf ("Done", 15.0f) - 34.0f; spots.push_back ({ "update", { right - w - 8.0f, top + 28.0f, w + 16.0f, 30.0f }, [this] { useUpdater(); }, updateHint() }); words.push_back ({ shownOffer, { right - w - 4.0f, top + 28.0f, w + 4.0f, 30.0f }, 15.0f, s == U::Step::loading ? 1 : 3, (int) spots.size() - 1, true }); }
+    // A newer Triad or new presets: the word that gets them, left of Save, on every page (0.27.0). Under More settings also what there is when there is nothing new.
+    shownOffer = updater->offer(); shownStep = (int) updater->getStep(); using U = triad::Updater; layoutKeep (x + inner - widthOf ("Done", 15.0f) - 34.0f, top + 43.0f);
     ruleY = top + 370.0f; hexArea = {}; if (page == more) layoutMore (x, top); else layoutColours (x, top); sendBars();
-    die.setVisible (page != more); folderSign->setVisible (page == more && ! forTime); if (hot >= (int) spots.size()) hot = -1;
+    die.setVisible (page != more); folderSign->setVisible (page == more && ! forTime); clickNames.setVisible (page == more && ! forTime); if (hot >= (int) spots.size()) hot = -1;
+}
+// Save settings, Revert, Initialize: at the right of the top line, each with its sign (716). While there is an update to get, the three are only signs and the word for it stands beside them.
+void SettingsPanel::layoutKeep (float right, float y)
+{
+    using U = triad::Updater; const auto step = updater->getStep(); const bool offer = shownOffer.isNotEmpty() && step != U::Step::looking && ! (step == U::Step::failed && ! updater->getNews().any()), plain = ! offer; shownKept = clock() - keptAt < 1.6; float x = right;
+    const auto kept = settings->getSavedSettings(), to = kept.isNotEmpty() ? kept : asOpened; const bool back = to.isNotEmpty() && to != settings->allSettings();
+    struct One { const char* id; S word, hint; int style; std::function<void()> click; }; const One all[] {
+        { "init", sure ? "Click again" : "Initialize", sure ? "Everything as it came" : "As they came, saved things stay", sure ? 2 : 3, [this] { if (! sure) { sure = true; layout(); repaint(); return; } sure = false; putBack ("<Settings/>"); } },
+        { "revert", "Revert", kept.isNotEmpty() ? "Back to what you saved" : "Back to how they were", back ? 3 : 1, [this, to, back] { sure = false; if (back) putBack (to); } },
+        { "keep", shownKept ? "Saved" : "Save settings", "Revert brings them back", shownKept ? 2 : 3, [this] { sure = false; settings->saveSettings(); keptAt = clock(); layout(); repaint(); } } };
+    for (const auto& o : all)
+    {
+        const float w = plain ? widthOf (o.word, 12.5f) : 0.0f; spots.push_back ({ o.id, { x - w - 26.0f, y - 14.0f, w + 32.0f, 28.0f }, o.click, plain ? o.hint : o.word + ": " + o.hint.toLowerCase() }); if (plain) words.push_back ({ o.word, { x - w, y - 14.0f, w + 4.0f, 28.0f }, 12.5f, o.style, (int) spots.size() - 1, false }); x -= w + (plain ? 46.0f : 32.0f);
+    }
+    if (offer) { const float w = widthOf (shownOffer, 15.0f); spots.push_back ({ "update", { x - w - 4.0f, y - 15.0f, w + 16.0f, 30.0f }, [this] { useUpdater(); }, updateHint() }); words.push_back ({ shownOffer, { x - w, y - 15.0f, w + 4.0f, 30.0f }, 15.0f, step == U::Step::loading ? 1 : 3, (int) spots.size() - 1, true }); }
+}
+// All settings as they were: kept in the file, then everything that shows them.
+void SettingsPanel::putBack (const S& all)
+{
+    typing.close(); settings->setAllSettings (all); syncLook(); apply (*settings); CrossoverDisplay::ghostMovement = settings->getGhostMovement(); if (window.setScale) window.setScale (settings->getScale()); if (window.configureList) window.configureList(); if (window.changed) window.changed(); chooseColour (getChosen()); layout(); repaint();
 }
 void SettingsPanel::layoutColours (float x, float top)
 {
@@ -172,7 +193,7 @@ void SettingsPanel::layoutOptions (float x, float y)
     { typing.open (*this, spot ("grid").toNearestInt().reduced (0, 2), "1/" + S (begin.grid) + (begin.triplet ? "T" : ""), lit(), juce::Justification::centred, [this, toGrid] (const S& t) { const int d = t.fromLastOccurrenceOf ("/", false, false).retainCharacters ("0123456789").getIntValue(); if (d <= 0) return; int best = 4; for (int k : { 4, 8, 16, 32, 64 }) if (std::abs (std::log2 ((double) d / k)) < std::abs (std::log2 ((double) d / best))) best = k; toGrid ({ best, t.containsIgnoreCase ("t") }); if (window.changed) window.changed(); layout(); repaint(); }); }, "Click to type");
     const juce::StringArray behind { "Nothing", "Waveform", "Spectrum" }; using B = TriadSettings::Backdrop;
     choice ("waveforms", c2, y, "Waveform view", { "Tall", "Short" }, s.getTallSound() ? 0 : 1, [this] (int i) { settings->setTallSound (i == 0); apply (*settings); }, { "Tall, detailed peaks", "As in the splitter" });
-    if (forTime) { choice ("behindTime", c2, y + dy, "Behind the grid", behind, (int) s.getTimeBackdrop(), [this] (int i) { settings->setTimeBackdrop ((B) i); }); choice ("pitch", c3, y, "Pitch on its lines", { "Off", "While dragging", "Always" }, (int) s.getPitchLabels(), [this] (int i) { settings->setPitchLabels ((TriadSettings::PitchLabels) i); }); return; }
+    if (forTime) { choice ("pitch", c3, y, "Pitch on its lines", { "Off", "While dragging", "Always" }, (int) s.getPitchLabels(), [this] (int i) { settings->setPitchLabels ((TriadSettings::PitchLabels) i); }); return; }
     choice ("behind", c2, y + dy, "Behind an LFO", behind, (int) s.getLfoBackdrop (false), [this] (int i) { settings->setLfoBackdrop (false, (B) i); });
     choice ("behindAudio", c2, y + dy * 2.0f, "When a sound starts it", behind, (int) s.getLfoBackdrop (true), [this] (int i) { settings->setLfoBackdrop (true, (B) i); });
     choice ("ghost", c2, y + dy * 3.0f, "Bands that move light up", { "On", "Off" }, s.getGhostMovement() ? 0 : 1, [this] (int i) { settings->setGhostMovement (i == 0); CrossoverDisplay::ghostMovement = i == 0; });
@@ -195,7 +216,7 @@ void SettingsPanel::layoutMore (float x, float top)
     const auto name = [&] (const S& t, float X, float Y) { words.push_back ({ t, { X, Y - 12.0f, 260.0f, 24.0f }, 12.0f, 0, -1, false }); };
     const auto word = [&] (const S& id, const S& t, float X, float Y, int style, std::function<void()> f, const S& tip) { const float ww = widthOf (t, 14.0f); spots.push_back ({ id, { X - 7.0f, Y - 14.0f, ww + 14.0f, 28.0f }, [this, f] { f(); if (window.changed) window.changed(); if (isVisible()) { layout(); repaint(); } }, tip }); words.push_back ({ t, { X, Y - 14.0f, ww + 4.0f, 28.0f }, 14.0f, style, (int) spots.size() - 1, false }); return X + ww + 18.0f; };
     const auto onOff = [&] (const S& id, float X, float Y, const S& title, bool on, std::function<void (bool)> set, const juce::StringArray& t = { "On", "Off" }) { name (title, X, Y); float at = X; for (int i = 0; i < 2; ++i) at = word (id + ":" + S (i), t[i], at, Y + 21.0f, (i == 0) == on ? 2 : 1, [set, i] { set (i == 0); }, {}); };
-    if (forTime) { onOff ("hints", x, y, "Hints", s.getHints(), [this] (bool on) { settings->setHints (on); apply (*settings); }); onOff ("pictures", c2, y, "Pictures a second", ! s.getFastPictures(), [this] (bool sixty) { settings->setFastPictures (! sixty); apply (*settings); }, { "60", "120" }); if (! forSplit) onOff ("check", c3, y, "A shape I check", s.getCheckKeeps(), [this] (bool on) { settings->setCheckKeeps (on); }, { "Is saved", "Only teaches the dice" }); if (forSplit) layoutUpdates (-1.0f, 0.0f, c3, y); else layoutUpdates (x, y + dy, c2, y + dy); return; }   // (Triad Split's window has room for one row: whether to look by itself is set in Triad)
+    if (forTime) { onOff ("hints", x, y, "Hints", s.getHints(), [this] (bool on) { settings->setHints (on); apply (*settings); }); onOff ("pictures", c2, y, "Pictures a second", ! s.getFastPictures(), [this] (bool sixty) { settings->setFastPictures (! sixty); apply (*settings); }, { "60", "120" }); if (! forSplit) { onOff ("check", c3, y, "A shape I check", s.getCheckKeeps(), [this] (bool on) { settings->setCheckKeeps (on); }, { "Is saved", "Only teaches the dice" }); name ("Behind the grid", c3, y + dy); float at = c3; static const char* const what[] { "Nothing", "Waveform", "Spectrum" }; for (int i = 0; i < 3; ++i) at = word ("behindTime:" + S (i), what[i], at, y + dy + 21.0f, (int) s.getTimeBackdrop() == i ? 2 : 1, [this, i] { settings->setTimeBackdrop ((TriadSettings::Backdrop) i); }, i == 0 ? "Only the grid" : i == 1 ? "The sound as a wave" : "Which frequencies"); } if (forSplit) layoutUpdates (-1.0f, 0.0f, c3, y); else layoutUpdates (x, y + dy, c2, y + dy); return; }   // (Triad Split's window has room for one row: whether to look by itself is set in Triad)
     onOff ("look", x, y, "New plug-ins", s.getAutoCheck(), [this] (bool on) { settings->setAutoCheck (on); if (on && window.configureList) window.configureList(); }, { "Look when Triad opens", "By hand" });
     name (shownProgress.isNotEmpty() ? shownProgress : S ("The list"), x, y + dy);
     word ("rescan", "Rescan everything", word ("refresh", "Look for new", x, y + dy + 21.0f, 1, [this] { if (window.lookForPlugins) window.lookForPlugins(); }, "Only what is new"), y + dy + 21.0f, 1, [this] { if (window.rescanPlugins) window.rescanPlugins(); }, "Every plug-in again");
@@ -207,11 +228,7 @@ void SettingsPanel::layoutMore (float x, float top)
     word ("addFolder", "Add a folder", c2, at, 1, [this] { if (window.addFolder) window.addFolder(); }, "Plug-ins kept elsewhere"); folderSign->setBounds (juce::Rectangle<int> (38, 34).withCentre ({ juce::roundToInt (c2 + widthOf ("Add a folder", 14.0f) + 28.0f), juce::roundToInt (at - 2.0f) }));
     onOff ("pictures", c2, y + dy * 3.0f, "Pictures a second", ! s.getFastPictures(), [this] (bool sixty) { settings->setFastPictures (! sixty); apply (*settings); }, { "60", "120" });
     onOff ("check", c3, y, "A shape I check", s.getCheckKeeps(), [this] (bool on) { settings->setCheckKeeps (on); }, { "Is saved", "Only teaches the dice" });
-    name ("All settings", c3, y + dy); word ("reset", sure ? "Click again to be sure" : "Back to how they came", c3, y + dy + 21.0f, sure ? 2 : 1, [this]
-    {
-        if (! sure) { sure = true; return; }
-        sure = false; settings->forgetEverything(); for (const auto o : { LookOwner::time, LookOwner::split }) shareLook (o); applyLook (standardLook(), true); settings->setColours ({}); apply (*settings); CrossoverDisplay::ghostMovement = true; if (window.setScale) window.setScale (settings->getScale());
-    }, "Saved things and hearts stay");
+    name ("Metronome sound", c3, y + dy); { juce::StringArray all; for (const char* n : triad::clicks::names) all.add (n); clickNames.colour = lit(); clickNames.set (all, s.getClickSound()); clickNames.setBounds (juce::Rectangle<float> (208.0f, 28.0f).withPosition (c3 - 14.0f, y + dy + 7.0f).toNearestInt()); }
     name ("Chains", c3, y + dy * 2.0f); word ("chainFolder", "Triad / Chains", c3, y + dy * 2.0f + 21.0f, 3, [] { TriadSettings::chainFolder().createDirectory(); TriadSettings::chainFolder().revealToUser(); }, "Show the folder");
     layoutUpdates (c2, y + dy * 2.0f, c3, y + dy * 3.0f);
 }
@@ -271,8 +288,16 @@ void SettingsPanel::paint (juce::Graphics& g)
         if (w.spot < 0) { g.setColour (rest); g.setFont (font); g.drawText (w.text, w.area, just, false); } else lights.draw (g, w.spot, w.area, w.text, font, just, rest, accent_, w.area.getCentreX() < (float) getWidth() * 0.5f ? -1 : 1);
     }
     // Four corners round every word that is chosen (0.28.0, after Sound Stitch's 1529); not round what one clicks to do something.
-    for (const auto& w : words) if (w.style == 2 && w.spot >= 0) { const auto& id = spots[(size_t) w.spot].id; if (id == "done" || id == "update" || id == "updateHere") continue; if (typing.box() != nullptr && spots[(size_t) w.spot].area.intersects (typing.box()->getBounds().toFloat())) continue; const float ww = widthOf (w.text, w.size); triad::ink::drawFrame (g, R (ww + 12.0f, w.size + 8.0f).withCentre ({ w.area.getX() + ww * 0.5f, w.area.getCentreY() + 0.5f }), accent_, 5.5f, 1.7f); }
+    for (const auto& w : words) if (w.style == 2 && w.spot >= 0) { const auto& id = spots[(size_t) w.spot].id; if (id == "done" || id == "update" || id == "updateHere" || id == "keep" || id == "init") continue; if (typing.box() != nullptr && spots[(size_t) w.spot].area.intersects (typing.box()->getBounds().toFloat())) continue; const float ww = widthOf (w.text, w.size) * (hot == w.spot ? 1.08f : 1.0f); triad::ink::drawFrame (g, R (ww + 12.0f, w.size + 8.0f).withCentre ({ w.area.getX() + ww * 0.5f, w.area.getCentreY() + 0.5f }), accent_, 5.5f, 1.7f); }
     if (const auto r = spot ("update"); ! r.isEmpty() && updater->hasNews() && updater->getStep() == triad::Updater::Step::available) { const float breath = 0.5f + 0.5f * (float) std::sin (t * juce::MathConstants<double>::twoPi / 2.8); const P c (r.getX() - 5.0f, r.getCentreY() + 0.5f); stitch::drawGlow (g, c, 9.0f, accent_.brighter (0.2f), 0.30f + 0.35f * breath); g.setColour (accent_.brighter (0.2f)); g.fillEllipse (R (6.0f, 6.0f).withCentre (c)); }
+    // The three signs of the top line: a disk, an arrow back, a circle that is not quite closed.
+    for (const auto& [id, kind] : { std::pair<const char*, int> { "keep", 0 }, { "revert", 1 }, { "init", 2 } }) if (const auto r = spot (id); ! r.isEmpty())
+    {
+        const P c (r.getX() + 12.0f, r.getCentreY()); const bool over = hot >= 0 && spots[(size_t) hot].id == id, able = kind != 1 || [&] { for (const auto& w : words) if (w.spot >= 0 && spots[(size_t) w.spot].id == "revert") return w.style == 3; return true; }(); juce::Path q; const juce::PathStrokeType line (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded); g.setColour (kind == 0 && shownKept ? accent_ : ink (over ? 1.0f : able ? 0.8f : 0.4f));
+        if (kind == 0) { q.addRoundedRectangle (c.x - 5.5f, c.y - 5.5f, 11.0f, 11.0f, 2.0f); q.startNewSubPath (c.x - 2.5f, c.y - 5.5f); q.lineTo (c.x - 2.5f, c.y - 2.0f); q.lineTo (c.x + 2.5f, c.y - 2.0f); q.lineTo (c.x + 2.5f, c.y - 5.5f); g.strokePath (q, line); }
+        else if (kind == 1) { q.startNewSubPath (c.x - 1.0f, c.y - 5.5f); q.lineTo (c.x - 5.0f, c.y - 2.0f); q.lineTo (c.x - 1.0f, c.y + 1.5f); q.startNewSubPath (c.x - 5.0f, c.y - 2.0f); q.lineTo (c.x + 1.5f, c.y - 2.0f); q.cubicTo (c.x + 7.0f, c.y - 2.0f, c.x + 7.0f, c.y + 5.0f, c.x + 1.5f, c.y + 5.0f); g.strokePath (q, line); }
+        else triad::ink::drawSign (g, "reset", c, ink (over ? 1.0f : 0.8f), accent_, 0.62f);
+    }
     if (naming && typing.box() != nullptr) { const auto b = typing.box()->getBounds().toFloat(); stitch::drawPen (g, { b.getX() - 9.0f, b.getCentreY() }, accent_, 1.0f, -1.0); }
     for (const auto& a : arrows) { const auto c = a.area.getCentre(); const float d = (float) a.way * 2.6f; juce::Path p; p.startNewSubPath (c.x - d, c.y - 5.0f); p.lineTo (c.x + d, c.y); p.lineTo (c.x - d, c.y + 5.0f); g.setColour (ink (hot == a.spot ? 0.95f : 0.55f)); g.strokePath (p, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); }
 }
@@ -311,7 +336,7 @@ int SettingsPanel::find (P p) const { for (int i = 0; i < (int) spots.size(); ++
 int SettingsPanel::barAt (P p) const { for (int i = 0; i < (int) bars.size(); ++i) if (bars[(size_t) i].line.withSizeKeepingCentre (barWidth + 30.0f, 26.0f).contains (p)) return i; return -1; }
 R SettingsPanel::spot (const S& id) const { for (const auto& s : spots) if (s.id == id) return s.area; return {}; }
 juce::StringArray SettingsPanel::spotNames() const { juce::StringArray n; for (const auto& s : spots) n.add (s.id); return n; }
-bool SettingsPanel::press (const S& id) { const LookScope scope (owner); if (id != "reset") sure = false; for (const auto& s : spots) if (s.id == id) { const auto f = s.click; if (f) f(); return true; } return false; }
+bool SettingsPanel::press (const S& id) { const LookScope scope (owner); if (id != "init") sure = false; for (const auto& s : spots) if (s.id == id) { const auto f = s.click; if (f) f(); return true; } return false; }
 void SettingsPanel::setBar (int i, double v, bool finished) { const LookScope scope (owner); if (! juce::isPositiveAndBelow (i, (int) bars.size())) return; const auto f = bars[(size_t) i].set; f (juce::jlimit (0.0, 1.0, v), finished); layout(); repaint(); }
 void SettingsPanel::mouseMove (const juce::MouseEvent& e)
 {
@@ -374,7 +399,7 @@ void SettingsPanel::drive()
 }
 void SettingsPanel::timerCallback()
 {
-    if (! isShowing()) return; if (shownStep != (int) updater->getStep() || shownOffer != updater->offer()) { layout(); repaint(); }
+    if (! isShowing()) return; if (shownKept && clock() - keptAt >= 1.6) { layout(); repaint(); } if (shownStep != (int) updater->getStep() || shownOffer != updater->offer()) { layout(); repaint(); }
     const auto f = frame(); if (held < 0) repaint (f.withBottom (f.getY() + (page == more ? 292.0f : 262.0f)).withTrimmedTop (70.0f).getSmallestIntegerContainer());
     if (updater->hasNews()) if (const auto r = spot ("update"); ! r.isEmpty()) repaint (r.expanded (16.0f, 6.0f).getSmallestIntegerContainer());
     if (page == more && window.progress && ++progressAt > 15.0) { progressAt = 0.0; if (const auto p = window.progress(); p != shownProgress) { shownProgress = p; layout(); repaint(); } }

@@ -3,6 +3,7 @@
 #include "MovingIcons.h"
 #include "Settings.h"
 #include "Stitch/StitchWidgets.h"
+#include "Stitch/TurningNames.h"
 #include "Updater.h"
 
 // Triad's settings (0.26.0, Thomas: "the settings menu ... how it's laid out" in Sound Stitch, SettingsOverlay): one box in front of the window with
@@ -19,6 +20,7 @@ public:
         std::function<void()> changed;                           // something that is drawn differently now
         std::function<void()> keepAsStart;                       // "My settings": what is open now
         std::function<void()> lookForPlugins, rescanPlugins, addFolder, configureList;   // the plug-in list (none: Triad Time, which has none)
+        std::function<void (int)> hearClick;                     // the metronome's sound, once (none: no metronome)
         std::function<juce::String()> progress;                  // how far the looking is
     } window;
     enum class For { triad, time, split };                       // (Triad Time and Triad Split: only what they have)
@@ -74,7 +76,11 @@ private:
     int band = 0, role = 6, hot = -1, held = -1;
     float hue = 0.0f, strength = 0.0f, bright = 0.0f;            // of the chosen colour (kept, so a grey keeps its hue while it is dragged)
     std::vector<Spot> spots; std::vector<Word> words; std::vector<Arrow> arrows; std::vector<Bar> bars; std::vector<std::pair<juce::Rectangle<float>, int>> blocks;
-    juce::Rectangle<float> hexArea; float ruleY = 0.0f; bool sure = false; juce::String shownProgress;
+    juce::Rectangle<float> hexArea; float ruleY = 0.0f; bool sure = false;
+    // Save settings, Revert and Initialize on the top line (0.28.0, 716). asOpened: what Revert goes back to as long as nothing was saved.
+    void layoutKeep (float right, float y), putBack (const juce::String& all); juce::String asOpened; double keptAt = -10.0; bool shownKept = false;
+    triad::stitch::TurningNames clickNames { "The count-in's sound" };
+    juce::String shownProgress;
     stitch::LitWords lights { *this, 1 };
     // Colour, Strength and Brightness drive to where a preset, chance or another colour sends them, as motorised faders; the one in the hand follows the hand.
     std::array<triad::stitch::Motor, 3> motors; std::array<double, 3> goals {}, places {}; juce::String goalsOf; void sendBars(), drive();
