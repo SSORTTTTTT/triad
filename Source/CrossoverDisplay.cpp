@@ -335,7 +335,7 @@ std::vector<int> CrossoverDisplay::movingBands() const
         if (host.edgeLfo (j + 1, 0) >= 0 || host.edgeLfo (j + 1, 2) >= 0 || host.edgeLfo (j + 1, 3) >= 0) { add (j + 1); any = true; }   // its lower edge
         if (! any) add (j + 1);
     }
-    std::sort (all.begin(), all.end()); return all;
+    all.erase (std::remove_if (all.begin(), all.end(), [this] (int b) { return ! host.isMovementShown (b); }), all.end()); std::sort (all.begin(), all.end()); return all;
 }
 juce::Path CrossoverDisplay::bandResponse (int b, const std::vector<float>& at, bool fill, bool floor, float height) const
 {
@@ -637,25 +637,25 @@ juce::Point<float> CrossoverDisplay::laneEndPosition (LaneEnd end) const
 }
 // The band's menu (582, 591): only what is needed. What moves its range was here as four links until 0.26.0 (Sweep, Widen, Low cut, High cut); a band that has
 // one of them keeps it, and finds it here.
-triad::ink::Sheet CrossoverDisplay::bandSheet (int band, float hz) const
+triad::ink::Sheet CrossoverDisplay::bandSheet (int band, float hz)
 {
-    using namespace triad::ink; const int count = host.getBandCount(); const auto cuts_ = host.effectiveCrossovers(); Sheet s; s.title = "Band " + juce::String (band + 1); s.tint = bandColour (band);
+    // 704 (0.28.0, "genuinely perfect"): little, at the mouse, nothing behind it gets dark.
+    using namespace triad::ink; const int count = host.getBandCount(); const auto cuts_ = host.effectiveCrossovers(); Sheet s; s.small = true; s.width = 318.0f; s.title = "Band " + juce::String (band + 1); s.tint = bandColour (band); juce::Component::SafePointer<CrossoverDisplay> safe (this);
     s.side = (band > 0 && band - 1 < (int) cuts_.size() ? formatHz (cuts_[(size_t) band - 1]) : juce::String ("0 Hz")) + " to " + (band < (int) cuts_.size() ? formatHz (cuts_[(size_t) band]) : formatHz (host.nyquistFrequency()));
-    const auto entry = [] (int id, const juce::String& word, const char* sign, bool can = true, const juce::String& note = {}) { Entry e; e.id = id; e.word = word; e.sign = sign; e.can = can; e.note = note; return e; };
-    Part state { Part::list, "This band", {}, 0 }, bands { Part::list, "Bands", {}, 1 }, moves { Part::tall, "Move it with an LFO", {}, 2 }, linked { Part::list, {}, {}, 2 };
-    if (host.hasBandState()) state.entries = { entry (bandCopy, "Copy", "copy"), entry (bandPaste, "Paste", "paste", host.canPasteBandState(), host.canPasteBandState() ? host.pasteBandDescription() : juce::String()), entry (bandReset, "Reset", "reset") };
-    bands.entries = { entry (bandAdd, "Add a band", "add", count < triad::maxBands, formatHz (hz)), entry (bandRemove, "Remove", "remove", count > 1) };
-    if (host.hasBandState()) bands.entries.push_back (entry (bandLfo, "Open its LFO", "lfo"));
-    if (state.entries.empty()) bands.column = 0;
+    const auto entry = [] (int id, const juce::String& word, const char* sign, bool can = true, const juce::String& note = {}) { Entry e; e.id = id; e.word = word; e.sign = sign; e.can = can; e.note = note; return e; }; juce::ignoreUnused (hz);
+    Part icons { Part::signs, {}, {}, 0 }, moves { Part::list, {}, {}, 0 };
+    if (host.hasBandState()) icons.entries = { entry (bandCopy, "Copy", "copy"), entry (bandPaste, "Paste", "paste", host.canPasteBandState()), entry (bandReset, "Reset", "reset") };
+    icons.entries.push_back (entry (bandAdd, "Add", "add", count < triad::maxBands)); icons.entries.push_back (entry (bandRemove, "Remove", "remove", count > 1)); if (host.hasBandState()) icons.entries.push_back (entry (bandLfo, "Its LFO", "lfo")); icons.each = (int) icons.entries.size(); s.parts.push_back (std::move (icons));
     if (host.canLinkToLfo() && count > 1)
     {
-        if (onDrawMove) moves.entries.push_back (entry (bandDraw, "Draw the band's movement", "ghostrec", true, "Play the song and drag the band. Triad draws the LFO."));
+        if (onDrawMove) moves.entries.push_back (entry (bandDraw, "Draw its movement", "ghostrec"));
+        { auto e = entry (bandShow, "Show its movement", ""); e.draw = [] (juce::Graphics& g, juce::Point<float> c, juce::Colour ink_, juce::Colour lamp, double since) { drawShown (g, c, ink_, lamp, 1.0f, since); }; e.lit = ghostMovement && host.isMovementShown (band); e.flip = [safe, band] { if (safe == nullptr) return false; const bool on = ! (ghostMovement && safe->host.isMovementShown (band)); safe->host.setMovementShown (band, on); safe->refresh(); safe->repaint(); return on; }; moves.entries.push_back (std::move (e)); }
         static const char* const names[] { "Low cut", "High cut", "Sweep", "Widen" };
-        for (int edge : { 2, 3, 0, 1 }) if (const int lfo = host.edgeLfo (band, edge); lfo >= 0) linked.entries.push_back (entry (linkBase + edge, "Open " + juce::String ("LFO ") + juce::String (lfo + 1), "lfo", true, names[edge]));
-        if (const int is = host.edgeLockState (band); is >= 0) { auto e = entry (linkBase + lockItem, "Stay inside the band", "link"); e.lit = is == 1; linked.entries.push_back (std::move (e)); }
+        for (int edge : { 2, 3, 0, 1 }) if (const int lfo = host.edgeLfo (band, edge); lfo >= 0) moves.entries.push_back (entry (linkBase + edge, "Open LFO " + juce::String (lfo + 1), "lfo", true, names[edge]));
+        if (const int is = host.edgeLockState (band); is >= 0) { auto e = entry (linkBase + lockItem, "Stay inside the band", "link"); e.lit = is == 1; e.flip = [safe, band] { if (safe == nullptr) return false; const bool on = safe->host.edgeLockState (band) != 1; safe->host.setEdgesLocked (band, on); safe->refresh(); return on; }; moves.entries.push_back (std::move (e)); }
+        moves.rule = true; s.parts.push_back (std::move (moves));
     }
-    if (! state.entries.empty()) s.parts.push_back (std::move (state)); s.parts.push_back (std::move (bands)); if (moves.entries.empty() && ! linked.entries.empty()) linked.heading = moves.heading; if (! moves.entries.empty()) s.parts.push_back (std::move (moves)); if (! linked.entries.empty()) s.parts.push_back (std::move (linked));
-    if (count > 1) s.parts.push_back (everyDivider());
+    if (count > 1) { auto steep = everyDivider(); steep.kind = Part::words; steep.heading = "Steep"; steep.column = 0; steep.rule = s.parts.size() < 2; for (auto& e : steep.entries) { e.sign = {}; e.draw = nullptr; e.note = {}; } s.parts.push_back (std::move (steep)); }
     return s;
 }
 void CrossoverDisplay::showBandMenu (int band, float hz)
@@ -666,7 +666,6 @@ void CrossoverDisplay::showBandMenu (int band, float hz)
         if (safe == nullptr) return;
         if (choice > allDividersBase) { safe->host.setAllCrossoverSlopes (choice - allDividersBase); safe->refresh(); return; }
         if (choice >= linkBase && choice < linkBase + 4) { if (safe->onLinkEdges) safe->onLinkEdges (band, choice - linkBase); return; }
-        if (choice == linkBase + lockItem) { safe->host.setEdgesLocked (band, safe->host.edgeLockState (band) != 1); safe->refresh(); return; }
         if (choice == bandCopy) { safe->host.copyBandState (band); return; }
         if (choice == bandDraw) { if (safe->onDrawMove) safe->onDrawMove (band); return; }
         if (choice == bandLfo) { if (safe->onEditBandLfo) safe->onEditBandLfo (band); return; }

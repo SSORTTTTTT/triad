@@ -230,9 +230,10 @@ public:
         bool listenFull = false;      // the full sound (else the band's own)
         bool afterPause = false;      // restart after a beat of quiet (else on every hit)
         float thresholdDb = -24.0f;   // the level that counts as sound coming in
+        bool hideMove = false;        // 0.28.0, "Show its movement" off: the frequency panel does not show where an LFO moves this band
         bool operator== (const TriggerSettings& o) const
         {
-            return audio == o.audio && listenFull == o.listenFull && afterPause == o.afterPause && juce::exactlyEqual (thresholdDb, o.thresholdDb);
+            return audio == o.audio && listenFull == o.listenFull && afterPause == o.afterPause && hideMove == o.hideMove && juce::exactlyEqual (thresholdDb, o.thresholdDb);
         }
     };
     static constexpr float minTriggerDb = -60.0f, maxTriggerDb = 0.0f;
@@ -466,7 +467,7 @@ private:
         juce::AudioBuffer<float> dry, slotDry;
         struct Trigger
         {
-            std::atomic<bool> audio { false }, listenFull { false }, afterPause { false };
+            std::atomic<bool> audio { false }, listenFull { false }, afterPause { false }, hideMove { false };
             std::atomic<float> thresholdDb { -24.0f };
             // Audio thread.
             bool wasAudio = false, armed = true, waiting = true, waitingAtStart = true;

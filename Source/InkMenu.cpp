@@ -19,6 +19,13 @@ void drawFrame (G& g, R r, C c, float len, float w)
     const float k = w * 1.2f; juce::Path p; for (const int x : { 0, 1 }) for (const int y : { 0, 1 }) { const float X = x ? r.getRight() : r.getX(), Y = y ? r.getBottom() : r.getY(), dx = x ? -1.0f : 1.0f, dy = y ? -1.0f : 1.0f; p.startNewSubPath (X + len * dx, Y); p.lineTo (X + k * dx, Y); p.quadraticTo (X, Y, X, Y + k * dy); p.lineTo (X, Y + len * dy); }
     g.setColour (c); g.strokePath (p, Gl (w, Gl::curved, Gl::rounded));
 }
+void drawShown (G& g, P c, C pen, C light, float k, double time)
+{
+    G::ScopedSaveState keep (g); g.addTransform (juce::AffineTransform::scale (k).translated (c.x, c.y)); const Gl thick (1.7f, Gl::curved, Gl::rounded); const float go = time < 0 ? 0.0f : std::sin ((float) time * juce::MathConstants<float>::twoPi / 2.4f), dots[] { 0.01f, 3.1f };
+    const auto bump = [] (float x) { juce::Path p; p.startNewSubPath (x - 8, 7); p.cubicTo (x - 3.6f, 7, x - 4, -6, x, -6); p.cubicTo (x + 4, -6, x + 3.6f, 7, x + 8, 7); return p; };
+    g.setColour (pen); g.strokePath (bump (-5 + 4 * go), thick); juce::Path d; thick.createDashedStroke (d, bump (4 + 3 * go), dots, 2); g.setColour (pen.withMultipliedAlpha (0.8f)); g.fillPath (d);
+    juce::Path eye; const P o (9, -6); eye.startNewSubPath (o.x - 6, o.y); eye.quadraticTo (o.x, o.y - 6, o.x + 6, o.y); eye.quadraticTo (o.x, o.y + 6, o.x - 6, o.y); g.setColour (juce::Colours::black); g.strokePath (eye, Gl (4)); g.fillPath (eye); g.setColour (light); g.strokePath (eye, Gl (1.5f, Gl::curved)); g.fillEllipse (R (3.2f, 3.2f).withCentre (o));
+}
 // The little signs (565 to 568, 591, 593), in two lights: the ink, and what matters in them in the lamp's.
 void drawSign (G& g, const S& id, P at, C ink, C lamp, float size)
 {
@@ -88,6 +95,7 @@ public:
     void settleNow() { t = 9.0; if (sheet.body != nullptr) sheet.body->setAlpha (1.0f); for (size_t i = 0; i < glow.size(); ++i) glow[i] = 0.0f; repaint(); }
     void paint (G& g) override
     {
+        if (sheet.small) { paintSmall (g); return; }
         const float op = soft (t / 0.16) * (1.0f - soft (gone)); if (op < 0.004f) return; g.fillAll (juce::Colours::black.withAlpha (0.74f * op)); g.setColour (juce::Colours::black.withAlpha (op)); g.fillRoundedRectangle (box, corner);
         const auto in = [&] (double i) { return juce::jlimit (0.0f, 1.0f, (float) ((t - 0.04 - 0.020 * i) / 0.24)) * (1.0f - soft (gone)); }; const C lamp = lampOf(); G::ScopedSaveState keep (g); g.addTransform (juce::AffineTransform::scale (scale).translated (box.getX(), box.getY())); const float W = size.x; double n = 0;
         if (titleHigh > 0.0f) { float x = pad; if (sheet.effect.isNotEmpty() && effectIcon()) { effectIcon() (g, R (30, 30).withCentre ({ x + 15, 44 }), sheet.effect, lamp.withMultipliedAlpha (in (0))); x += 42; } if (back.size() > 0) { line (g, { { x + 7, 36 }, { x, 44 }, { x + 7, 52 } }, white ((0.6f + 0.4f * backLit) * in (0)), 2.0f); x += 24; } write (g, sheet.title, x, 43, W - x - 20, stitch::light (25.0f), (sheet.tint.isTransparent() ? white (0.96f) : sheet.tint).withMultipliedAlpha (in (0))); if (sheet.side.isNotEmpty()) write (g, sheet.side, W - pad, 44, 240, stitch::body (13.0f, true), white (0.50f * in (0)), J::centredRight); n = 1; }
@@ -113,6 +121,23 @@ public:
             }
         }
     }
+    // The small one (704, 712): all of it at once, on black with a soft edge.
+    void paintSmall (G& g)
+    {
+        const float op = soft (t / 0.12) * (1.0f - soft (gone)); if (op < 0.004f) return; if (! shade.isValid() || shadeFor != box) { shadeFor = box; const auto r = box.expanded (34.0f).toNearestInt(); shade = juce::Image (juce::Image::ARGB, juce::jmax (1, r.getWidth()), juce::jmax (1, r.getHeight()), true); G q (shade); juce::DropShadow (juce::Colours::black.withAlpha (0.8f), 20, { 0, 4 }).drawForRectangle (q, box.toNearestInt() - r.getPosition()); }
+        g.setOpacity (op); g.drawImageAt (shade, juce::roundToInt (box.getX() - 34.0f), juce::roundToInt (box.getY() - 34.0f)); g.setColour (juce::Colours::black.withAlpha (op)); g.fillRoundedRectangle (box, 12.0f); const C lamp = lampOf(); G::ScopedSaveState keep (g); g.addTransform (juce::AffineTransform::scale (scale).translated (box.getX(), box.getY())); const float W = size.x;
+        if (titleHigh > 0.0f) { write (g, sheet.title, 18, 24, W - 36, stitch::light (21.0f), (sheet.tint.isTransparent() ? white (0.96f) : sheet.tint).withMultipliedAlpha (op)); if (sheet.side.isNotEmpty()) write (g, sheet.side, W - 18, 25, 200, stitch::body (11.0f, true), white (0.50f * op), J::centredRight); }
+        for (const float y : rules) { g.setColour (white (0.10f * op)); g.fillRect (R (18, y, W - 36, 1)); } for (const auto& h : heads) write (g, h.word, h.at.x, h.at.y, 120, stitch::body (11.0f, true), white (0.45f * op));
+        for (size_t i = 0; i < cells.size(); ++i)
+        {
+            const auto& c = cells[i]; const auto& e = *c.entry; const float o = glow[i], a = op * (e.can ? 1.0f : 0.28f); const auto r = c.area; const C own = e.colour.isTransparent() ? lamp : e.colour, ink = white (0.92f).withMultipliedAlpha (a), lit = (e.can ? own : white (0.92f)).withMultipliedAlpha (a); const double now = juce::Time::getMillisecondCounterHiRes(), since = (int) i == over && e.can ? (now - overSince) * 0.001 : -1.0;
+            const auto sign = [&] (P at, float k) { if (e.draw) { G::ScopedSaveState s (g); g.addTransform (juce::AffineTransform::scale (k, k, at.x, at.y)); e.draw (g, at, ink, lit, e.flip && e.lit ? now * 0.001 : since); } else if (e.sign.isNotEmpty()) drawSign (g, e.sign, at, ink, lit, k); };
+            if (o > 0.01f && e.can && c.kind != Part::words) { g.setColour (white (0.085f * o * a)); g.fillRoundedRectangle (c.kind == Part::signs ? r.reduced (2.0f, 1.0f) : r.expanded (6.0f, 0.0f), c.kind == Part::signs ? 9.0f : 8.0f); }
+            if (c.kind == Part::signs) { sign ({ r.getCentreX(), r.getY() + 21.0f }, 0.92f); write (g, e.word, r.getCentreX(), r.getY() + 42.0f, r.getWidth() + 6, stitch::body (10.0f, true), (e.lit ? own : white (0.80f + 0.20f * o)).withMultipliedAlpha (a), J::centred); }
+            else if (c.kind == Part::words) { const auto f = stitch::body (12.5f, true); write (g, e.word, r.getCentreX(), r.getCentreY(), r.getWidth() + 8, f, (e.lit ? own : white (0.78f + 0.22f * o)).withMultipliedAlpha (a), J::centred); if (e.lit) drawFrame (g, r.withSizeKeepingCentre (wide (e.word, f) + 12.0f, 21.0f), own.withMultipliedAlpha (a), 5.5f, 1.7f); }
+            else { const float y = r.getCentreY(); if (c.signs) sign ({ r.getX() + 14.0f, y - 1.0f }, 0.85f); write (g, e.word, r.getX() + (c.signs ? 38.0f : 0.0f), y, r.getWidth(), stitch::body (13.0f, true), white (0.94f).withMultipliedAlpha (a)); if (e.flip || e.note.isNotEmpty()) write (g, e.flip ? S (e.lit ? "On" : "Off") : e.note, r.getRight() - 2.0f, y, 120, stitch::body (12.5f, true), (e.flip && e.lit ? own : white (0.50f)).withMultipliedAlpha (a), J::centredRight); }
+        }
+    }
     void mouseMove (const juce::MouseEvent& e) override { hoverAt (e.position); }
     void mouseDrag (const juce::MouseEvent& e) override { hoverAt (e.position); }
     void mouseExit (const juce::MouseEvent&) override { hover (-1); }
@@ -134,9 +159,24 @@ private:
     {
         if (sheet.body != nullptr) removeChildComponent (sheet.body.get()); sheet = std::move (s); if (sheet.lamp.isTransparent() && ! back.empty()) sheet.lamp = back.front().lamp; if (t > 0.0) t = 0.10; layout(); over = -1; if (sheet.body != nullptr) addAndMakeVisible (*sheet.body); place();
     }
+    void layoutSmall()
+    {
+        cells.clear(); heads.clear(); rules.clear(); titleHigh = sheet.title.isNotEmpty() ? 40.0f : 0.0f; const auto word = stitch::body (13.0f, true), pickable = stitch::body (12.5f, true), quiet = stitch::body (11.0f, true); constexpr float gap = 18.0f;
+        const auto lineOf = [&] (const Part& p) { float w = p.heading.isNotEmpty() ? wide (p.heading, quiet) + 14.0f : 0.0f; for (const auto& e : p.entries) w += wide (e.word, pickable) + gap; return w - gap; }; const auto signsIn = [] (const Part& p) { return std::any_of (p.entries.begin(), p.entries.end(), [] (const Entry& e) { return e.sign.isNotEmpty() || e.draw; }); };
+        float W = sheet.title.isNotEmpty() ? wide (sheet.title, stitch::light (21.0f)) + wide (sheet.side, quiet) + 60.0f : 60.0f, before = 0.0f; for (const auto& p : sheet.parts) { if (p.kind == Part::signs) W = juce::jmax (W, (float) p.each * sheet.cell + 12.0f); else if (p.kind == Part::words) { const float w = lineOf (p); if (p.column == 1) W = juce::jmax (W, before + w + 40.0f + 34.0f); else W = juce::jmax (W, w + 40.0f); before = w; } else for (const auto& e : p.entries) W = juce::jmax (W, 36.0f + (signsIn (p) ? 38.0f : 0.0f) + wide (e.word, word) + (e.flip ? 46.0f : e.note.isNotEmpty() ? 20.0f + wide (e.note, pickable) : 0.0f)); }
+        float y = titleHigh > 0 ? titleHigh : 3.0f, wordsAt = y; for (const auto& p : sheet.parts)
+        {
+            if (p.rule) { rules.push_back (y + 8.0f); y += 14.0f; } const bool sg = signsIn (p); const int count = (int) p.entries.size();
+            if (p.kind == Part::signs) { const float side = (W - (float) p.each * sheet.cell) * 0.5f; for (int i = 0; i < count; ++i) cells.push_back ({ { side + sheet.cell * (float) (i % p.each), y + 50.0f * (float) (i / p.each), sheet.cell, 50.0f }, &p.entries[(size_t) i], p.kind, true, 0.0 }); y += 50.0f * (float) ((count + p.each - 1) / juce::jmax (1, p.each)); }
+            else if (p.kind == Part::words) { const bool right = p.column == 1; if (! right) wordsAt = y; float x = right ? W - 20.0f - lineOf (p) : 20.0f; if (p.heading.isNotEmpty()) { heads.push_back ({ p.heading, { x, wordsAt + 14.0f }, 0.0 }); x += wide (p.heading, quiet) + 14.0f; } for (const auto& e : p.entries) { const float w = wide (e.word, pickable); cells.push_back ({ { x - gap * 0.5f, wordsAt, w + gap, 28.0f }, &e, p.kind, false, 0.0 }); x += w + gap; } if (! right) y += 28.0f; }
+            else { for (const auto& e : p.entries) { cells.push_back ({ { 18.0f, y, W - 36.0f, 26.0f }, &e, Part::list, sg, 0.0 }); y += 26.0f; } }
+        }
+        size = { W, y + 5.0f }; glow.assign (cells.size(), 0.0f); shade = {};
+    }
     // Where everything stands, in the sheet's own measure.
     void layout()
     {
+        if (sheet.small) { layoutSmall(); return; }
         cells.clear(); heads.clear(); rules.clear(); const auto f = words(), sm = small(); titleHigh = sheet.title.isNotEmpty() ? 62.0f : 0.0f; float need[3] { 0, 0, 0 };
         const auto signsIn = [] (const Part& p) { return std::any_of (p.entries.begin(), p.entries.end(), [] (const Entry& e) { return e.sign.isNotEmpty() || e.draw; }); };
         const auto rowWide = [&] (const Part& p, const Entry& e) { return (signsIn (p) ? 39.0f : 0.0f) + wide (e.word, p.kind == Part::large ? stitch::light (e.lit ? 25.0f : 18.0f) : f) + (e.note.isNotEmpty() ? 18.0f + wide (e.note, sm) : 0.0f) + (e.more != nullptr ? 22.0f : 0.0f) + 4.0f; };
@@ -169,15 +209,17 @@ private:
     int at (P p) const { if (! box.contains (p)) return -1; const auto q = inside (p); for (size_t i = 0; i < cells.size(); ++i) if (cells[i].area.expanded (cells[i].kind == Part::list ? 9.0f : 2.0f, 0.0f).contains (q)) return (int) i; return -1; }
     void hoverAt (P p) { const bool b = ! back.empty() && box.contains (p) && inside (p).y < 66 && inside (p).x < 200; if (b != overBack) { overBack = b; startTimerHz (60); } hover (at (p)); setMouseCursor (b || (over >= 0 && cells[(size_t) over].entry->can) ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor); }
     void hover (int i) { if (i == over) return; over = i; overSince = juce::Time::getMillisecondCounterHiRes(); startTimerHz (60); }
-    void press (int i) { const auto& e = *cells[(size_t) i].entry; if (! e.can) return; if (e.more != nullptr) { auto next = *e.more; back.push_back (std::move (sheet)); sheet = {}; use (std::move (next)); return; } finish (e.id); }
+    void press (int i) { const auto& e = *cells[(size_t) i].entry; if (! e.can) return; if (e.more != nullptr) { auto next = *e.more; back.push_back (std::move (sheet)); sheet = {}; use (std::move (next)); return; } if (e.flip) { auto& own = const_cast<Entry&> (e); own.lit = own.flip(); startTimerHz (60); repaint(); return; } finish (e.id); }
     void timerCallback() override
     {
         const double now = juce::Time::getMillisecondCounterHiRes(), dt = juce::jlimit (0.0, 0.08, (now - last) * 0.001); last = now; bool busy = false; if (t < 1.6) { t += dt; busy = true; } for (size_t i = 0; i < glow.size(); ++i) { const float want = (int) i == over ? 1.0f : 0.0f; if (std::abs (want - glow[i]) > 0.01f) { glow[i] += (want - glow[i]) * (float) (1.0 - std::exp (-dt * 20.0)); busy = true; } else glow[i] = want; } if (const float want = overBack ? 1.0f : 0.0f; std::abs (want - backLit) > 0.01f) { backLit += (want - backLit) * (float) (1.0 - std::exp (-dt * 20.0)); busy = true; }
+        if (sheet.small) for (const auto& c : cells) if (c.entry->flip && c.entry->lit && c.entry->draw) busy = true;   // (a switch that is on shows it)
         if (over >= 0 && over < (int) cells.size() && cells[(size_t) over].entry->draw) busy = true;   // (a sign that moves under the mouse)
         if (sheet.body != nullptr) sheet.body->setAlpha (juce::jlimit (0.0f, 1.0f, (float) (t / 0.25)) * (1.0f - soft (gone))); if (closing) { gone += dt / 0.13; if (gone >= 1.0) { stopTimer(); juce::Component::SafePointer<Overlay> safe (this); juce::MessageManager::callAsync ([safe] { delete safe.getComponent(); }); return; } busy = true; } repaint(); if (! busy) stopTimer();
     }
     void componentBeingDeleted (juce::Component&) override { done = nullptr; delete this; }
     void componentMovedOrResized (juce::Component&, bool, bool sized) override { if (sized) parentSizeChanged(); }
+    juce::Image shade; R shadeFor;
     juce::Component& page; Sheet sheet; std::vector<Sheet> back; R anchor, box; std::function<void (int)> done; std::vector<Cell> cells; std::vector<Head> heads; std::vector<float> rules, glow; P size, bodyAt; float titleHigh = 0, scale = 1, backLit = 0; double t = 0, gone = 0, last = 0, overSince = 0; int over = -1; bool closing = false, down = false, overBack = false;
 public:
     bool centre = false;

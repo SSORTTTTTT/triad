@@ -16,6 +16,7 @@ struct Entry
     int id = 0; juce::String word, sign, note;                  // sign: one of drawSign's; note: quiet, at the right
     bool can = true, lit = false; juce::Colour colour;          // can: else it is there, but faint; lit: what is chosen; colour: its own (a band's)
     Drawing draw; std::shared_ptr<Sheet> more;                  // draw: instead of a sign; more: a click opens this one in its place
+    std::function<bool()> flip;                                 // a switch: a click turns it (it gives back whether it is on now) and the menu stays; On or Off stands at its right
 };
 struct Part
 {
@@ -31,6 +32,7 @@ struct Sheet
     std::vector<Part> parts; float width = 0.0f;
     float foot = 26.0f;                                         // the room under everything
     std::shared_ptr<juce::Component> body; juce::Point<int> bodySize;   // something of one's own under the title
+    bool small = false; float cell = 51.0f;                     // 0.28.0 (his picks 704 "genuinely perfect" and 712): little, at the mouse, and nothing behind it gets dark. It knows signs, list and words (column 1: at the right, on the line of the words before)
 };
 // Opens it over the window `from` is in: under `area` (of `from`; empty: all of it), or where the mouse is. done: with what was chosen, 0 when it was closed. Only one is open at a time.
 void show (Sheet, juce::Component& from, std::function<void (int)> done, bool atMouse = false, juce::Rectangle<int> area = {});
@@ -38,6 +40,7 @@ void show (const juce::PopupMenu&, juce::Component& from, std::function<void (in
 Sheet sheetOf (const juce::PopupMenu&);
 juce::String signFor (const juce::String& word);                // "Copy wave": copy
 void drawSign (juce::Graphics&, const juce::String& sign, juce::Point<float> centre, juce::Colour ink, juce::Colour lamp, float size = 1.0f);   // about 28 by 20
+void drawShown (juce::Graphics&, juce::Point<float> centre, juce::Colour ink, juce::Colour lamp, float size, double time);   // "Show its movement" (706 b): a hill, where it goes, and an eye; time: it moves (under 0: it stands)
 void drawFrame (juce::Graphics&, juce::Rectangle<float>, juce::Colour, float length, float thickness);   // four corners round what is chosen
 std::function<juce::String (const juce::String& format, const juce::String& name)>& effectOfHook(); inline juce::String effectOf (const juce::String& format, const juce::String& name) { return effectOfHook() ? effectOfHook() (format, name) : juce::String(); }   // the icon an effect has (nothing: another maker's)
 std::function<void (juce::Graphics&, juce::Rectangle<float>, const juce::String& type, juce::Colour)>& effectIcon();   // how an effect's icon is drawn (Triad says it: only Triad has them)

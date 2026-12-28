@@ -47,6 +47,8 @@ struct CrossoverHost
     virtual std::vector<float> heardCrossovers() const { return effectiveCrossovers(); }
     // LOCK (0.19.0): the band's edge LFOs kept inside the band (-1: none that can be, 0: not all, 1: all locked).
     virtual int edgeLockState (int /*band*/) const { return -1; }
+    virtual bool isMovementShown (int /*band*/) const { return true; }   // 0.28.0, "Show its movement" (706 b)
+    virtual void setMovementShown (int /*band*/, bool) {}
     // Ghost movement on / off (0.20.0: also in the band menu; kept in the settings by the host).
     virtual void setGhostMovement (bool) {}
     virtual void setEdgesLocked (int /*band*/, bool) {}
@@ -95,8 +97,8 @@ public:
     // "~ Link to LFO": the band's edge (0 low, 1 high, 2 move the band, 3 open / close) to an LFO of that band.
     std::function<void (int band, int edge)> onLinkEdges;
     std::function<void (int band)> onDrawMove;   // "Draw the band's movement" (591, 645)
-    enum { bandRemove = 1, bandAdd, bandLfo, bandCopy, bandPaste, bandReset, bandDraw, linkBase = 200, lockItem = 9 };   // linkBase + 9: its LFOs stay inside the band (0.19.0)
-    triad::ink::Sheet bandSheet (int band, float hz) const;   // the band's menu
+    enum { bandRemove = 1, bandAdd, bandLfo, bandCopy, bandPaste, bandReset, bandDraw, bandShow, linkBase = 200, lockItem = 9 };   // linkBase + 9: its LFOs stay inside the band (0.19.0)
+    triad::ink::Sheet bandSheet (int band, float hz);   // the band's menu
     // Gear menu > BANDS TAB > Ghost movement (0.19.0, Thomas: "you can't click anything because it's moving all the
     // time"): the dividers always stay where they are set; with an LFO on the band edges and this on, the band as it
     // is right now shows behind them, smaller, see-through, its slopes dotted, and the spectrum is lit in its colour

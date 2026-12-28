@@ -59,6 +59,8 @@ public:
     std::pair<float, float> crossoverSweep (int index) const override { return processor.crossoverSweep (index); }
     int edgeLfo (int band, int edge) const override { return processor.findEdgeLfo (band, edge); }
     int edgeLockState (int band) const override { return processor.getBandEdgeLock (band); }
+    bool isMovementShown (int band) const override { return ! processor.getTrigger (band).hideMove; }
+    void setMovementShown (int band, bool on) override { auto t = processor.getTrigger (band); t.hideMove = ! on; processor.setTrigger (band, t); if (on) { setGhostMovement (true); CrossoverDisplay::ghostMovement = true; } }
     void setEdgesLocked (int band, bool on) override { processor.setBandEdgesLocked (band, on); }
     bool beginSweepDrag (int divider, bool highEnd) override { return processor.beginSweepDrag (divider, highEnd); }
     void dragSweepTo (float hz) override { processor.dragSweepTo (hz); }

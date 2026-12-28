@@ -2523,7 +2523,7 @@ TriadProcessor::TriggerSettings TriadProcessor::getTrigger (int band) const
     const auto& t = bands[(size_t) band]->trigger;
     s.audio = t.audio.load();
     s.listenFull = t.listenFull.load();
-    s.afterPause = t.afterPause.load();
+    s.afterPause = t.afterPause.load(); s.hideMove = t.hideMove.load();
     s.thresholdDb = t.thresholdDb.load();
     return s;
 }
@@ -2532,7 +2532,7 @@ void TriadProcessor::setTrigger (int band, const TriggerSettings& s)
     if (! isValidBand (band) || getTrigger (band) == s) return;
     auto& t = bands[(size_t) band]->trigger;
     t.listenFull.store (s.listenFull);
-    t.afterPause.store (s.afterPause);
+    t.afterPause.store (s.afterPause); t.hideMove.store (s.hideMove);
     t.thresholdDb.store (juce::jlimit (minTriggerDb, maxTriggerDb, s.thresholdDb));
     t.audio.store (s.audio);
     stateChanged();
@@ -2933,6 +2933,7 @@ void TriadProcessor::writeBand (juce::XmlElement& node, const Band& band, bool f
         node.setAttribute ("restart", t.afterPause.load() ? "pause" : "hit");
         node.setAttribute ("threshold", (double) t.thresholdDb.load());
     }
+    if (t.hideMove.load()) node.setAttribute ("showMove", 0);
     for (int i = 0; i < (int) band.slots.size(); ++i)
     {
         auto& s = *band.slots[(size_t) i];
@@ -3008,6 +3009,7 @@ std::unique_ptr<TriadProcessor::Band> TriadProcessor::readBand (const juce::XmlE
         band->trigger.afterPause.store (node->getStringAttribute ("restart") == "pause");
         band->trigger.thresholdDb.store (juce::jlimit (minTriggerDb, maxTriggerDb, (float) node->getDoubleAttribute ("threshold", -24.0)));
     }
+    if (node != nullptr) band->trigger.hideMove.store (node->getIntAttribute ("showMove", 1) == 0);
     int count = node != nullptr ? juce::jlimit (1, 4096, node->getIntAttribute ("slots", 1)) : 1;
     if (node != nullptr)
         for (auto* s : node->getChildWithTagNameIterator ("Slot"))

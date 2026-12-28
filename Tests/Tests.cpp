@@ -27,6 +27,7 @@ void require (bool b, const char* message) { if (! b) throw std::runtime_error (
 #include "PickTests.h"
 #include "New26Tests.h"
 #include "New27Tests.h"
+#include "New28Tests.h"
 #include "SplitTests.h"
 #include "FrameTests.h"
 #include "ThemeTests.h"
@@ -399,6 +400,7 @@ int main (int argc, char** argv)
         const juce::File splitVst3 = argc >= 8 ? juce::File (juce::String::fromUTF8 (argv[7])) : juce::File();
         if (juce::SystemStats::getEnvironmentVariable ("TRIAD_TESTS_ONLY", {}) == "looks") { testStage = "the look"; lookTests::run(); return 0; }   // (how long the pictures take)
         if (juce::SystemStats::getEnvironmentVariable ("TRIAD_TESTS_ONLY", {}) == "updater") { testStage = "the updater"; new27Tests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); return 0; }
+        if (juce::SystemStats::getEnvironmentVariable ("TRIAD_TESTS_ONLY", {}) == "28") { testStage = "0.28.0"; new28Tests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); return 0; }
         if (juce::SystemStats::getEnvironmentVariable ("TRIAD_TESTS_ONLY", {}) == "menus") { testStage = "the menus"; new27Tests::menusOnly (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); return 0; }
         require (crashFixture.exists() && scannerHelper.existsAsFile(), "Crash fixture and scanner helper are built");
         if (juce::SystemStats::getEnvironmentVariable ("TRIAD_TESTS_ONLY", {}) == "new") { testStage = "0.26.0"; new26Tests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); return 0; }
@@ -429,6 +431,7 @@ int main (int argc, char** argv)
         testStage = "0.26.0: settings, shapes, dots";
         suite ([&] { new26Tests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); });
         suite ([&] { new27Tests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); });
+        suite ([&] { new28Tests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); });
         testStage = "Triad Split";
         suite ([&] { splitTests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); });
         suite ([&] { if (splitVst3.exists()) splitTests::runHosted (splitVst3); });
