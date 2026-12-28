@@ -3,6 +3,7 @@
 #include "Hints.h"
 #include "PluginProcessor.h"
 #include "NightIcons.h"
+#include "NewDot.h"
 
 namespace ss::ui
 {
@@ -26,9 +27,9 @@ SettingsOverlay::SettingsOverlay (Context& c, std::function<void (float)> s) : c
     signature.setFont (body (15.0f, true)); signature.setText (prefs().getValue ("signature"), false); signature.setTextToShowWhenEmpty ("Type it", paper().withAlpha (0.35f)); signature.setIndents (0, 3); signature.setBorder ({});
     for (auto id : { juce::TextEditor::backgroundColourId, juce::TextEditor::outlineColourId, juce::TextEditor::focusedOutlineColourId, juce::TextEditor::shadowColourId }) signature.setColour (id, juce::Colours::transparentBlack);
     signature.onTextChange = [this] { pref ("signature", signature.getText()); layout(); repaint(); }; signature.onReturnKey = signature.onEscapeKey = [this] { grabKeyboardFocus(); };
-    signature.setTooltip ("Goes on the end of every exported name, exactly as typed: (SSORT), Thomas Ross ..."); addAndMakeVisible (signature); setWantsKeyboardFocus (true); choose (0);
+    signature.setTooltip ("Goes on the end of every exported name, exactly as typed: (SSORT), Thomas Ross ..."); addAndMakeVisible (signature); setWantsKeyboardFocus (true); versions->addChangeListener (this); choose (0);
 }
-SettingsOverlay::~SettingsOverlay() { stopTimer(); if (dirty) prefs().saveIfNeeded(); }
+SettingsOverlay::~SettingsOverlay() { versions->removeChangeListener (this); stopTimer(); if (dirty) prefs().saveIfNeeded(); }
 juce::Rectangle<float> SettingsOverlay::frame() const { return R (boxW, boxH).withCentre (getLocalBounds().toFloat().getCentre()).withY (juce::jmax (8.0f, std::round (((float) getHeight() - boxH) * 0.5f + 18.0f))); }
 juce::Colour SettingsOverlay::chosenColour() const { if (! more) return soundColours()[chosenSound]; const auto c = nightColours()[chosenRest]; return c.isTransparent() ? accent() : c; }
 void SettingsOverlay::choose (int i) { if (more) chosenRest = i; else chosenSound = i; hex.reset(); chosenColour().getHSB (hsv[0], hsv[1], hsv[2]); if (getWidth() > 0) layout(); repaint(); }
@@ -78,7 +79,15 @@ void SettingsOverlay::layout()
     auto name = [&] (const S& t, float X, float y) { say_ (t, X, y, 12.5f, 0); };
     // ---- the head: which colours ----
     say_ ("Settings", x, top + 42.0f, 27.0f, 5); choice ("tab", x + 150.0f, top + 45.0f, { "Sounds", "Additional colours" }, more ? 1 : 0, [this] (int i) { if (more == (i == 1)) return; more = i == 1; choose (more ? chosenRest : chosenSound); }, { "The colours of Sound A, Sound B and the combined sound", "The page, the menus, the knobs, the text ..." }, 15.0f, 20.0f);
-    { const float ww = width ("Done", 16.0f); const R r (x + w - ww - 8.0f, top + 26.0f, ww + 14.0f, 32.0f); words.push_back ({ "Done", r, 16.0f, 2, spot ("done", r, [this] { if (onClose) onClose(); }), juce::Justification::centred }); }
+    float left = x + w; { const float ww = width ("Done", 16.0f); const R r (x + w - ww - 8.0f, top + 26.0f, ww + 14.0f, 32.0f); words.push_back ({ "Done", r, 16.0f, 2, spot ("done", r, [this] { if (onClose) onClose(); }), juce::Justification::centred }); left = r.getX(); }
+    // V16: which one this is and, left of Done, the word that gets a newer one (or looks for one)
+    newDotAt = {}; shownOffer = versions->offer(); if (NewVersion::isOn())
+    {
+        using V = NewVersion; const auto s = versions->getStep(); const auto& n = versions->getNews(); const float y = top + 42.0f; const bool plain = s == V::Step::looking || s == V::Step::newest;
+        const S t = s == V::Step::newest ? (n.isHere ? n.name + " is installed" : S ("The newest")) : shownOffer.isEmpty() ? S ("Look for an update") : shownOffer; const float ww = width (t, 14.5f), X = left - 26.0f - ww;
+        say_ (t, X, y, 14.5f, plain ? 0 : ! n.any() ? 1 : s == V::Step::loading ? 4 : 2, plain ? -1 : spot ("update", R (X - 7.0f, y - 14.0f, ww + 14.0f, 28.0f), [this] { useNewVersion(); }, versions->hint()));
+        if (n.any() && s == V::Step::available) newDotAt = { X - 12.0f, y + 0.5f }; else if (! n.any()) { const auto v = V::mine(); say_ (v, X - 14.0f - width (v, 14.5f), y, 14.5f, 0); }
+    }
     const float by = top + 76.0f; const int n = more ? (int) NightColours::count : 3; const float gp = more ? 14.0f : 22.0f, bw = (w - gp * (float) (n - 1)) / (float) n, bh = more ? 176.0f : 206.0f;
     for (int i = 0; i < n; ++i) { static const char* sn[] { "Sound A", "Sound B", "Combined" }; const R r (x + (bw + gp) * (float) i, by, bw, bh); const S t = more ? nightRoleName (i) : sn[i]; const int sp = spot ("colour:" + S (i), r.withBottom (r.getBottom() + 32.0f), [this, i] { choose (i); }); blocks.push_back ({ r, sp }); words.push_back ({ t, R (r.getX() - 6, r.getBottom() + 3.0f, bw + 12, 26), more ? 13.0f : 15.0f, i == (more ? chosenRest : chosenSound) ? 6 : 1, sp, juce::Justification::centred }); }
     // ---- one colour in three sliders ----
@@ -98,7 +107,8 @@ void SettingsOverlay::layout()
     }
     // ---- the options ----
     auto& pr = ctx.proc; const auto& st = pr.getSettings(); auto row = [&] (int i, float off = 0) { return top + 504.0f + 74.0f * (float) i + off - 4.0f; }; const float c1 = x, c2 = x + col, c3 = x + col * 2.0f, dy = 21.0f;
-    name ("New sounds", c1, row (0)); { static const char* nn[] { "Auto tuning", "As loaded" }; static const char* nt[] { "Every sound you load is tuned to the key", "Sounds load as they are" }; for (int i = 0; i < 2; ++i) { const float y = row (0, dy + 25.0f * (float) i), ww = width (nn[i], 15.0f); say_ (nn[i], c1, y, 15.0f, newSounds() == i ? 2 : 1, spot ("new:" + S (i), R (c1 - 7, y - 12, ww + 14, 25), [this, i] { pref ("tuneNew", i == 0); layout(); repaint(); }, nt[i])); } }
+    name ("New sounds", c1, row (0)); choice ("new", c1, row (0, dy), { "Auto tuning", "As loaded" }, newSounds(), [] (int i) { pref ("tuneNew", i == 0); }, { "Every sound you load is tuned to the key", "Sounds load as they are" });
+    if (NewVersion::isOn()) { name ("Updates", c1, row (1)); choice ("updates", c1, row (1, dy), { "Look by itself", "By hand" }, NewVersion::looksByItself() ? 0 : 1, [this] (int k) { NewVersion::setLooksByItself (k == 0); if (k == 0) versions->windowOpened(); }, { "At most twice a day", "Only when you click" }); }
     name ("Key", c1, row (2)); stepper ("key", c1 - 8, row (2, dy), 110, keys, st.keyNote, [this] (int k) { ctx.edit ([k] (Settings& q) { q.keyNote = k; }); }, "The key sounds are tuned to");
     name ("Octave", c1, row (3)); choice ("octave", c1, row (3, dy), { "Nearest", "C1", "C2" }, st.octave, [this] (int k) { ctx.edit ([k] (Settings& q) { q.octave = k; }); }, { "The octave nearest to the sound", "Always round C1", "Always round C2" });
     name ("Tuning", c1, row (4)); choice ("tuning", c1, row (4, dy), { "To the cent", "Whole semitones" }, st.wholeSemis ? 1 : 0, [this] (int k) { ctx.edit ([k] (Settings& q) { q.wholeSemis = k == 1; }); });
@@ -132,7 +142,14 @@ void SettingsOverlay::drive()
 {
     bool any = false; for (size_t i = 0; i < 3; ++i) if (motors[i].wasSent()) { any = true; if (! motors[i].isDriving()) motors[i].stop(); }
     if (any) repaint (bars[0].getUnion (bars[2]).expanded (20.0f, 8.0f).getSmallestIntegerContainer());
+    if (shownOffer != versions->offer()) newsMoved(); if (! newDotAt.isOrigin()) repaint (R (12.0f, 12.0f).withCentre (newDotAt).getSmallestIntegerContainer());
 }
+// ---- a newer Sound Stitch ----
+void SettingsOverlay::useNewVersion() { if (versions->getStep() == NewVersion::Step::loading) versions->stop(); else if (versions->hasNews()) versions->get(); else versions->look(); }
+void SettingsOverlay::newsMoved() { if (held >= 0) return; layout(); repaint (R (frame()).withHeight (76.0f).getSmallestIntegerContainer()); }
+void SettingsOverlay::changeListenerCallback (juce::ChangeBroadcaster*) { newsMoved(); }
+juce::StringArray SettingsOverlay::wordsForTests() const { juce::StringArray a; for (auto& w : words) a.add (w.text); return a; }
+void SettingsOverlay::clickForTests (const S& id) { for (auto& s : spots) if (s.id == id) { const auto f = s.click; if (f) f(); return; } }
 void SettingsOverlay::resized() { lights.area = [this] { juce::Rectangle<int> r; for (size_t i = 0; i < spots.size(); ++i) if (! lights[(int) i].quiet()) r = r.getUnion (spots[i].r.getSmallestIntegerContainer()); return r; }; hex.reset(); layout(); }
 
 // ---- the pictures ----
@@ -181,6 +198,7 @@ void SettingsOverlay::paint (juce::Graphics& g)
     {
         const double u = juce::jlimit (0.0, 1.0, (clock_() - spinFrom) / 0.5); juce::Graphics::ScopedSaveState k (g); g.addTransform (juce::AffineTransform::rotation ((float) (juce::MathConstants<double>::twoPi * u * u * (3.0 - 2.0 * u)), dice.getCentreX(), dice.getCentreY())); g.setColour (hot == diceSpot ? menuLit (c) : paper().withAlpha (0.70f)); g.drawRoundedRectangle (dice, 3.0f, 1.5f); for (auto f : { P (0.28f, 0.28f), P (0.72f, 0.28f), P (0.5f, 0.5f), P (0.28f, 0.72f), P (0.72f, 0.72f) }) g.fillEllipse (R (2.8f, 2.8f).withCentre ({ dice.getX() + dice.getWidth() * f.x, dice.getY() + dice.getHeight() * f.y }));
     }
+    if (! newDotAt.isOrigin()) drawNewDot (g, newDotAt, 6.0f);
     if (undoSpot >= 0) nightui::drawIcon (g, undoAt, nightui::undo, hot == undoSpot ? menuLit (c) : paper().withAlpha (0.55f), 0.0);
 }
 

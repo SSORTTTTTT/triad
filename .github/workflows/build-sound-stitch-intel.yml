@@ -72,6 +72,8 @@ jobs:
           mkdir -p ci-ui
           exe="$(find build-tests/SoundStitchTests_artefacts -type f -perm -u+x -name 'Sound*Tests' | head -n 1)"
           "$exe" "$PWD/ci-ui" 2>&1 | tee test-results-mac.txt
+          "$exe" --v16net 2>&1 | tee -a test-results-mac.txt
+          "$exe" --v16 "$PWD/ci-ui" 2>&1 | tee -a test-results-mac.txt
           for t in --v13engine --v13ui; do ( "$exe" $t 2>&1 | tee -a test-results-mac.txt; echo "$t exit ${PIPESTATUS[0]}" | tee -a test-results-mac.txt ) || true; done
           ( "$exe" --v15ui "$PWD/ci-ui" 2>&1 | tee -a test-results-mac.txt; echo "--v15ui exit ${PIPESTATUS[0]}" | tee -a test-results-mac.txt ) || true
           ( "$exe" --v13shots "$PWD/ci-ui" speed 2>&1 | tee -a test-results-mac.txt ) || true

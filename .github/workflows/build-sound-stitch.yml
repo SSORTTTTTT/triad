@@ -64,6 +64,8 @@ jobs:
           mkdir -p ci-ui
           exe="$(find build-tests/SoundStitchTests_artefacts -type f -perm -u+x -name 'Sound*Tests' | head -n 1)"
           "$exe" "$PWD/ci-ui" 2>&1 | tee test-results-mac.txt
+          "$exe" --v16net 2>&1 | tee -a test-results-mac.txt
+          "$exe" --v16 "$PWD/ci-ui" 2>&1 | tee -a test-results-mac.txt
           # the pages' own tests and pictures, drawn by the Mac itself (they don't stop the build: a runner may have no screen)
           ( "$exe" --v13ui 2>&1 | tee -a test-results-mac.txt ) || true
           ( "$exe" --v15ui "$PWD/ci-ui" 2>&1 | tee -a test-results-mac.txt ) || true

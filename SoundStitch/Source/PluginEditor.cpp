@@ -1,3 +1,4 @@
+#include "NewDot.h"
 #include "PluginEditor.h"
 #include "MacKeys.h"
 #include "NightIcons.h"
@@ -120,7 +121,7 @@ struct SoundStitchEditor::Content final : public juce::Component
         times.setTooltip ("Swap the carrier and the modulator (A x B <-> B x A). You can also drag one sound's card onto the other");
         for (auto* b : { &presetButton, &savePreset, &hq, &settings, &undoButton, &redoButton, &advanced }) { b->textSize = 12.0f; addAndMakeVisible (*b); }
         settings.setTooltip ("Colours & settings");
-        settings.icon = FlatButton::gear;   settings.bare = true;
+        settings.icon = FlatButton::gear;   settings.bare = true; addChildComponent (newDot); newDot.setVisible (newDot.getVersions().hasNews());
         savePreset.icon = FlatButton::floppy; savePreset.bare = true; savePreset.setTooltip ("Save preset (the sounds, settings and effects)");
         undoButton.icon = FlatButton::undo; undoButton.bare = true; undoButton.setTooltip ("Undo (" SS_CMD "+Z)");
         redoButton.icon = FlatButton::redo; redoButton.bare = true; redoButton.setTooltip ("Redo (" SS_CMD "+Shift+Z)");
@@ -234,7 +235,7 @@ struct SoundStitchEditor::Content final : public juce::Component
         top.removeFromLeft (262);
         tabs.setBounds (top.removeFromLeft (330).withSizeKeepingCentre (330, 40));
         // icons where everyone knows them: a large gear (colours & settings), a floppy (save preset), bowed arrows (undo / redo)
-        settings.setBounds (top.removeFromRight (36).withSizeKeepingCentre (36, 36));
+        settings.setBounds (top.removeFromRight (36).withSizeKeepingCentre (36, 36)); newDot.follow (settings);
         top.removeFromRight (10);
         hq.setBounds (top.removeFromRight (62).withSizeKeepingCentre (62, 30));
         top.removeFromRight (10);
@@ -319,7 +320,7 @@ struct SoundStitchEditor::Content final : public juce::Component
         }
         // right to left: gear (a third smaller), floppy, the preset bar, redo, undo, Swap
         int rx = W - 22;
-        settings.setBounds (rx - 23, (barH - 23) / 2, 23, 23); rx -= 23 + 16;
+        settings.setBounds (rx - 23, (barH - 23) / 2, 23, 23); newDot.follow (settings); rx -= 23 + 16;
         savePreset.setBounds (rx - 26, (barH - 26) / 2, 26, 26); rx -= 26 + 14;
         presetBar.setBounds (rx - 288, barH / 2 - 25, 288, 50); rx -= 288 + 10;
         redoN.setBounds (rx - 34, (barH - 34) / 2, 34, 34); rx -= 34 + 4;
@@ -368,7 +369,7 @@ struct SoundStitchEditor::Content final : public juce::Component
     // night: the top bar picked in the mockups (icons with their words beside them, Advanced over Sound B, Swap by undo)
     NightButton tabStitch { "Stitch", nightui::stitch }, tabBlend { "Blend", nightui::blend }, tabFx { "FX", nightui::fx }, tabInst { "Instrument", nightui::instrument },
                 advancedN { "Advanced", nightui::advanced }, swapN { "Swap", nightui::swap }, undoN { "Undo", nightui::undo }, redoN { "Redo", nightui::redo };
-    NightPresetBar presetBar; PresetBox presetBox; Hints hints;
+    NightPresetBar presetBar; PresetBox presetBox; Hints hints; NewDot newDot;   // (V16: there is a newer Sound Stitch)
     std::function<bool()> blendSwappedForLabel = [] { return false; };
     std::unique_ptr<Overlay> overlay;
     std::unique_ptr<triad::ui::ThemePanel> themePanel;
@@ -441,6 +442,7 @@ SoundStitchEditor::SoundStitchEditor (SoundStitchProcessor& p)
     content->showTab (proc.getSettings().mode);
     refreshAll();
     keyMonitor = ss::installCommandKeyMonitor (*this, [this] (const juce::KeyPress& k) { return commandKey (k); });
+    content->newDot.getVersions().windowOpened();
 }
 
 SoundStitchEditor::~SoundStitchEditor()

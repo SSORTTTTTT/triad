@@ -4,6 +4,7 @@
 #include "FxViews.h"
 #include "PluginProcessor.h"
 #include "NightIcons.h"
+#include "NewVersion.h"
 
 // The panels of Sound Stitch's window (the mockups): Sound A (the hit), the combined sound, Sound B (the body), the
 // export bar, the effects chains with their + menu and effect cards, and the Splitter, Trim and Settings screens.
@@ -642,7 +643,7 @@ juce::File uniqueFileForTests (const juce::File& folder, const juce::String& nam
 // one that is chosen, "Additional colours" for the rest of the page, presets, and the options in three columns
 juce::File saveFolder(); juce::String signedName (juce::String); void applyExportFormat (SoundStitchProcessor&, int formatId); int exportFormatId (const SoundStitchProcessor&); extern const char* const exportFormatNames[6];
 int newSounds();          // 0 tuned to the key, 1 as loaded
-class SettingsOverlay final : public Overlay, public juce::SettableTooltipClient, private juce::Timer
+class SettingsOverlay final : public Overlay, public juce::SettableTooltipClient, private juce::Timer, private juce::ChangeListener
 {
 public:
     SettingsOverlay (Context&, std::function<void (float)> setScale);
@@ -662,6 +663,7 @@ public:
     std::function<void (juce::PopupMenu, juce::Rectangle<int>, std::function<void (int)>)> menuForTests;
     double barForTests (int k) const { return barAt (k); }
     double barValueForTests (int k) const { return hsv[k]; }
+    juce::StringArray wordsForTests() const; void clickForTests (const juce::String& id);
 private:
     struct Spot { juce::String id; juce::Rectangle<float> r; std::function<void()> click; juce::String tip; };
     struct Word { juce::String text; juce::Rectangle<float> r; float size; int style; int spot; juce::Justification just { juce::Justification::centredLeft }; };   // style: 0 a name, 1 a choice, 2 chosen, 3 a value, 4 a tool, 5 the title, 6 a small name that is chosen
@@ -692,5 +694,7 @@ private:
     SoundColours soundsBefore; NightColours nightBefore; juce::String presetBefore;
     juce::TextEditor signature; std::unique_ptr<juce::TextEditor> hex; std::unique_ptr<juce::FileChooser> chooser;
     std::array<juce::Path, 3> shapes; juce::String shapesOf;
+    // V16: a newer Sound Stitch: left of Done
+    juce::SharedResourcePointer<NewVersion> versions; juce::String shownOffer; juce::Point<float> newDotAt; void useNewVersion(), newsMoved(); void changeListenerCallback (juce::ChangeBroadcaster*) override;
 };
 }
