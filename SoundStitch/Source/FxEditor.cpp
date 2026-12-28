@@ -69,7 +69,7 @@ void FxAnim::advance (double dt)
         {
             loudTop = juce::jmax (loud, loudTop * std::exp (-dt / 5.0), 0.02); shownLoud = juce::jmax (loud / loudTop, shownLoud * std::exp (-dt * 6.6));
             const double a = live.age[0]; live.level = juce::jlimit (0.0, 1.0, juce::jmax (loud > 0.003 || shownLoud > 0.02 ? shownLoud : 0.0, pretend ? (1.0 - std::exp (-a / 0.012)) * std::exp (-a / 0.55) : 0.0));
-            if (type == "Compressor") for (live.pastAt += dt * 60.0; live.pastAt >= 1.0; live.pastAt -= 1.0) { if (live.past.size() < 130) live.past.assign (130, 0.0f); live.past.erase (live.past.begin()); live.past.push_back ((float) live.level); }
+            if (type == "Compressor" || type == "Clipper") for (live.pastAt += dt * 60.0; live.pastAt >= 1.0; live.pastAt -= 1.0) { if (live.past.size() < 130) live.past.assign (130, 0.0f); live.past.erase (live.past.begin()); live.past.push_back ((float) live.level); }
         }
         if (type == "Filter" && ! live.resp.empty())   // V15 (733): what comes out, lows at the left, highs at the right. Nothing plays: now and then a soft note, as the line lets it through
         {
