@@ -19,6 +19,7 @@
 #include "Mock50.h"
 #include "Mock51.h"
 #include "Real27.h"
+#include "Film27.h"
 #include <iostream>
 
 namespace mockpointer { bool available(); void moveTo (int x, int y); void button (bool down); }
@@ -504,7 +505,7 @@ int main (int argc, char** argv)
             for (const char* h : { "How long, ", "Twice in", "Which band", "Double-click", "The page after", "Use this shape", "Another folder" }) { if (auto* c = byHint (e, h)) { look (e, c); shot (e, "4 LFO " + juce::String (h).trim().removeCharacters (",")); } else std::cout << "not found: " << h << std::endl; }
             look (e, nullptr); auto* shapes = findIn<ShapePanel> (e, [] (ShapePanel&) { return true; }); shapes->typeLength(); shot (e, "4 typing a length"); shapes->getTypingBox()->onEscapeKey();
             if (auto* l = dynamic_cast<juce::Label*> (byHint (e, "Click to type a page"))) { l->showEditor(); wait (40); shot (e, "4 typing a page"); l->hideEditor (true); } else std::cout << "no page label" << std::endl;
-            for (auto icon : { GenerateDrawer::Icon::dice, GenerateDrawer::Icon::routing })
+            for (auto icon : { GenerateDrawer::Icon::dice })
                 if (auto* x = findIn<GenerateDrawer> (e, [&] (GenerateDrawer& g) { return g.getIcon() == icon; }))
                 {
                     x->setOpen (true, false); wait (80); const bool dice = icon == GenerateDrawer::Icon::dice; look (e, byHint (*x, dice ? "Curves and" : "What starts")); shot (e, dice ? "5 Generate" : "5 Routing"); look (e, nullptr);
@@ -574,6 +575,7 @@ int main (int argc, char** argv)
         for (const char* name : { "Chrome Edge", "Swamp Talker", "Rewind Room" }) { e.loadFactoryPreset (triad::factoryPresets::find (name)); wait (200); e.refreshNow(); stitch::openPresetMenu (e.getPresetMenu(), e.presetFolders(), name); wait (1500); shot (juce::String ("Menu ") + name); stitch::closePresetMenu (e.getPresetMenu()); wait (500); }
         stitch::openPresetMenu (e.getPresetMenu(), e.presetFolders(), {}); wait (900); stitch::siftPresetMenu (e.getPresetMenu(), { "Chorus", "Reverb" }, {}); wait (900); shot ("Menu Chorus and Reverb"); stitch::siftPresetMenu (e.getPresetMenu(), {}, "room"); wait (900); shot ("Menu typed");
     }
+    if (what.startsWith ("53")) { film27::make (dir, what.fromFirstOccurrenceOf (":", false, false)); return 0; }
     if (what.startsWith ("52")) { real27::menus (dir, what.fromFirstOccurrenceOf (":", false, false)); return 0; }
     if (what.startsWith ("51dice"))   // the dice's drawer, black: in the LFO tab and in Triad Time
     {

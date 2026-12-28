@@ -1,4 +1,5 @@
 #pragma once
+#include "../Source/InkMenu.h"
 #include "../Source/Stitch/StitchWidgets.h"
 #include "../Source/PluginEditor.h"
 #include "../Source/PluginCatalog.h"
@@ -123,9 +124,8 @@ inline void run (const juce::File& screenshots)
         {
             // Checked and photographed at once: JUCE closes a menu soon after when its program is not the one in front
             // (as the tests are).
-            const int before = editor->getNumChildComponents();
             show();
-            require (editor->getNumChildComponents() > before, what);
+            require (triad::ink::open() != nullptr, what);
             themeTests::snapshot (screenshots, file, *editor);
             triad::ink::close(); juce::PopupMenu::dismissAllActiveMenus();
             pumpFor (250);

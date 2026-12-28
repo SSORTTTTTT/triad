@@ -1,4 +1,5 @@
 #pragma once
+#include "../Source/InkMenu.h"
 #include "FxTests.h"
 #include "../Source/PluginEditor.h"
 #include "../Source/ViewPanel.h"
@@ -160,7 +161,7 @@ inline void time()
     // ---- The drawers: one at a time; the five faders are the plug-in's own ----
     GenerateDrawer* mix = nullptr; GenerateDrawer* dice = nullptr; for (auto* d : drawers) (d->getIcon() == GenerateDrawer::Icon::mix ? mix : dice) = d;
     check (mix != nullptr && dice != nullptr && ! mix->isVisible() && ! dice->isVisible(), "Both are away to begin with");
-    mix->getButton().onClick(); pump (500); check (mix->isOpen() && mix->isVisible() && inside (*w, *mix), "A click on the two colours slides Time and Volume in");
+    mix->getButton().onClick(); pump (500); check (mix->isOpen() && mix->isVisible() && w->getLocalBounds().contains (w->getLocalArea (mix, mix->card())), "A click on the two colours slides Time and Volume in");
     std::vector<juce::Slider*> faders; findAll (*mix, faders); check (faders.size() == 5, "Time, Volume, Smooth, Attack and Release");
     for (auto* f : faders) check (f->isVisible() && inside (*w, *f), "...each in sight");
     faders[0]->setValue (40.0, juce::sendNotificationSync); faders[1]->setValue (30.0, juce::sendNotificationSync); faders[4]->setValue (250.0, juce::sendNotificationSync);
@@ -213,19 +214,10 @@ inline void triadWindow()
         // ---- The LFO page ----
         e.setTab (TriadEditor::Tab::lfo); pump (60); auto& page = e.getLfoPage(); const auto grid = page.getEditor().plot();
         check (grid.getHeight() > 1.3f * 228.0f && inside (e, page.getEditor()), "The LFO's grid is a third taller (" + juce::String (grid.getHeight(), 0) + ")");
-        std::vector<GenerateDrawer*> drawers; findAll (e, drawers); GenerateDrawer* dice = nullptr; GenerateDrawer* routing = nullptr; for (auto* x : drawers) (x->getIcon() == GenerateDrawer::Icon::dice ? dice : routing) = x;
-        check (dice != nullptr && routing != nullptr && dynamic_cast<triad::moving::DiceButton*> (&dice->getButton()) != nullptr, "The same dice in the LFO page");
-        dice->setOpen (true, false); routing->setOpen (true, false); check (routing->isOpen() && ! dice->isOpen(), "One drawer at a time");
-        // The side menu's icon stays in sight and shows that it is open; one click opens it, the next closes it.
-        {
-            auto& icon = routing->getButton(); routing->setOpen (false, false); pump (700);
-            const auto shot = [&] { return icon.createComponentSnapshot (icon.getLocalBounds(), true, 2.0f); };
-            const auto closed = shot(); icon.onClick(); pump (900); const auto opened = shot();
-            check (routing->isOpen() && routing->isVisible() && inside (e, *routing) && icon.isVisible(), "A click opens Trigger and routing; its icon stays in sight");
-            check (! e.getLocalArea (&icon, icon.getLocalBounds()).intersects (e.getLocalArea (routing, routing->getLocalBounds())), "...beside the menu, not under it");
-            icon.onClick(); pump (900); const auto again = shot(); check (! routing->isOpen() && ! routing->isVisible() && icon.isVisible(), "The next click closes it");
-            check (apart (closed, opened) > 0.15 * light (closed) && apart (closed, again) < 0.02 * light (closed), "The icon shows whether it is open (" + juce::String (apart (closed, opened) / light (closed), 2) + ", " + juce::String (apart (closed, again) / light (closed), 3) + ")");
-        }
+        std::vector<GenerateDrawer*> drawers; findAll (e, drawers); check (drawers.size() == 1 && drawers[0]->getIcon() == GenerateDrawer::Icon::dice && dynamic_cast<triad::moving::DiceButton*> (&drawers[0]->getButton()) != nullptr, "The same dice in the LFO page");
+        auto* dice = drawers[0]; dice->setOpen (true, false); check (dice->isOpen() && e.getLocalBounds().contains (e.getLocalArea (dice, dice->card())), "...whole in the window"); dice->setOpen (false, false);
+        // What the LFO moves stands beside its name and opens the menu (572, 584); nothing on top lies on anything else.
+        { auto& routes = page.getRoutesButton(); check (inside (e, routes), "The route sign"); std::vector<juce::Button*> all; findAll (page, all); for (auto* b : all) if (b != &routes && b->isShowing() && b->getParentComponent() == routes.getParentComponent()) check (! b->getBounds().intersects (routes.getBounds()), "Beside it: " + stitch::hintOf (*b)); check (! page.getEdgeNowBounds().intersects (routes.getBounds()), "...and the bands"); routes.onClick(); pump (60); check (triad::ink::open() != nullptr && page.getRoutesMenu() != nullptr, "It opens what the LFO moves"); triad::ink::close(); pump (300); }
         check (page.getEditor().gridDivision == 16 && ! page.getEditor().triplet && p.getLfoInfo (0, 0).length == 11, "As made: 1 bar and 1/16");
     }
     // ---- What a new Triad's LFOs start with; a song keeps its own ----
