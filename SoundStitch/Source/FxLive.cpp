@@ -56,9 +56,11 @@ void saturation (const std::vector<d>& v, d T, int mode)
     }
 }
 // ---- Compressor (565, a press comes down): the sound runs through it. With every note two plates come in from above and below, as far as THRESHOLD lets them, and what stands over them is pushed back: RATIO how hard.
-// GAIN makes what comes out larger ----
-void compressor (const std::vector<d>& v, d T)
+// GAIN makes what comes out larger. V16: Punchy and Glue have pictures of their own ----
+void punchy (const std::vector<d>&, d), glue (const std::vector<d>&, d);
+void compressor (const std::vector<d>& v, d T, int mode)
 {
+    if (mode == 1) { punchy (v, T); return; } if (mode == 2) { glue (v, T); return; }
     const d Th = mix (9, 61, v[0]), rt = 1 + 19 * v[1] * v[1], g = 1 + 1.1 * v[2], secs = 1.9, press = cl (1.1 * struck (.018, .26)), plate = mix (66, Th + 1, press); const int n = 104;
     for (int i = 0; i <= n; ++i)
     {
@@ -67,9 +69,36 @@ void compressor (const std::vector<d>& v, d T)
     }
     for (int q = -1; q <= 1; q += 2) { G->setGradientFill (juce::ColourGradient (C (.50, 0), pt (0, q * plate), C (.12, 0), pt (0, q * 72), false)); G->fillRect (R (-124, (float) (q > 0 ? plate : -72), 248, (float) (72 - plate))); ln (-124, q * plate, 124, q * plate, 1, 2.0, 1); }
 }
-// ---- Hyper / Dimension: DETUNE adds lines, SIZE makes the room larger, MIX opens the lines out ----
-void hyper (const std::vector<d>& v, d T)
+void plates (d plate, d al = 1) { for (int q = -1; q <= 1; q += 2) { G->setGradientFill (juce::ColourGradient (C (.50 * al, 0), pt (0, q * plate), C (.12 * al, 0), pt (0, q * 72), false)); G->fillRect (R (-124, (float) (q > 0 ? plate : -72), 248, (float) mx (0, 72 - plate))); ln (-124, q * plate, 124, q * plate, al, 2.0, 1); } }
+// Punchy (1485): what comes first of every hit shoots out past the plates, white; a moment later they slam down on the rest of it
+void punchy (const std::vector<d>& v, d T)
 {
+    const d Th = mix (9, 61, v[0]), rt = 1 + 19 * v[1] * v[1], g = 1 + 1.1 * v[2], secs = 1.9; const int n = 104;
+    // where the hits are is read from how loud it was, so every one of them keeps its white bars as long as it can be seen: seconds since the last one, for every moment
+    std::vector<d> since; if (beat.past != nullptr) { const auto& q = *beat.past; d t = 9; for (size_t i = 0; i < q.size(); ++i) { const d was = i > 2 ? mn (q[i - 1], mn (q[i - 2], q[i - 3])) : i > 0 ? q[i - 1] : q[i]; t += 1 / 60.0; if (q[i] > .14 && q[i] > was * 1.3 + .06 && t > .085) t = 0; since.push_back (t); } }
+    auto sinceHit = [&] (d ago) { if (since.empty()) return 9.0; const d x = (d) since.size() - 1 - (ago * 60 - beat.pastAt); const int i = (int) mn (floor (x), (d) since.size() - 1); return i < 0 ? 9.0 : since[(size_t) i] + (x - i) / 60; };
+    const d s0 = sinceHit (0), hold = s0 < .060 ? 0 : s0 < .085 ? sm ((s0 - .060) / .025) : exp (-mx (0, s0 - .30) / .16), jolt = s0 > .060 ? 5.5 * exp (-(s0 - .060) / .05) * cos (TAU * 9 * (s0 - .060)) : 0; plates (mn (68, mix (66, Th + 1, hold) - jolt * hold));
+    for (int i = 0; i <= n; ++i)
+    {
+        const d u = i / (d) n, x = -124 + 248 * u, ago = secs * (1 - u), e = 64 * pow (loudBefore (ago), .9) * (.84 + .16 * hs (floor ((T - ago) * 54) + 400)); if (e < .6) { ln (x, -.6, x, .6, .4, 1.4); continue; }
+        if (const d t = sinceHit (ago), out = cl ((e - .72 * Th) / 14); t < .062 && out > 0) { const d o = mix (mn (66, e * g), 71 - 260 * t, out); ln (x, -o, x, o, 1 - 4 * t, 1.7, 1); continue; }
+        const bool over = e > Th; const d o = mn (66, (over ? Th + (e - Th) / rt : e) * g); ln (x, -o, x, o, over ? .95 : .55, 1.7); if (over) for (int q = -1; q <= 1; q += 2) ln (x, q * mx (0, o - 3), x, q * o, 1, 1.9, 1);
+    }
+}
+// Glue (1487, one cloth): the sound is woven together, slowly, and all of it sinks and rises as one
+void glue (const std::vector<d>& v, d T)
+{
+    const d Th = mix (9, 61, v[0]), rt = 1 + 19 * v[1] * v[1], g = 1 + 1.1 * v[2], secs = 1.9; const int n = 104; d held = 0; if (beat.past != nullptr) for (float q : *beat.past) held += (q - held) * (1 - exp (-1 / (60 * .30))); const d all = 1 - .50 * tanh (2.2 * held) * (1 - 1 / rt);
+    std::array<d, 106> H {}; for (int i = 0; i <= n + 1; ++i) { const d ago = secs * (1 - i / (d) n); d a = 0, w = 0; for (int k = -24; k <= 24; ++k) { const d q = gau (k, 11); a += q * loudBefore (cl (ago + k * .0125, 0, 2.1)); w += q; } const d e = 64 * pow (a / w, .8); H[(size_t) i] = (6 + 62 * tanh ((e > Th ? Th + (e - Th) / mix (1, rt, .5) : e) * g * 1.45 / 62)) * all; }
+    auto h = [&] (d u) { const d x = cl (u) * n; const size_t i = (size_t) x; return mix (H[i], H[i + 1], x - (d) i); };
+    for (int i = 0; i <= n; ++i) { const d u = i / (d) n, x = -124 + 248 * u, o = h (u); ln (x, -o, x, o, .42 + .20 * hs (floor ((T - secs * (1 - u)) * 54)), 1.5); }
+    for (int q = -1; q <= 1; q += 2) for (int k = 1; k <= 5; ++k) plt (-126, 126, [&] (d u) { return q * h (u) * k / 5.0; }, k == 5 ? 1 : .22 + .10 * k, k == 5 ? 2.0 : 1.0, k == 5, 120, false); ln (-126, 0, 126, 0, .5, 1.0); plates (66 * all + 4 * (1 - all), .8);
+}
+// ---- Hyper / Dimension: DETUNE adds lines, SIZE makes the room larger, MIX opens the lines out ----
+void wideFan (const std::vector<d>&, d);
+void hyper (const std::vector<d>& v, d T, int mode)
+{
+    if (mode == 0) { wideFan (v, T); return; }   // V16: Wide
     const d cnt = 3 + 17 * v[0], sz = mix (.46, 1.12, v[1]), m = v[2];
     auto grid = [=] (d dx, d dy, d al, bool white) { for (int s = -1; s <= 1; s += 2)
     {
@@ -79,6 +108,21 @@ void hyper (const std::vector<d>& v, d T)
     grid (0, 0, 1, false);
     // a note: every line splits into three and closes again (493). Nothing stands in the middle
     const d A = struck (.02, .28); if (A > .02) for (int e = -1; e <= 1; e += 2) grid (e * 17 * A, e * 6 * A, .55 * A, e > 0);
+}
+// Wide (1484): five of these rooms, one over the other and opened like a fan, each with its white middle. MIX opens it, a note opens it further
+void wideFan (const std::vector<d>& v, d T)
+{
+    const d cnt = 3 + 17 * v[0], sz = mix (.46, 1.12, v[1]), m = v[2], gap = 9.0 / mx (3, cnt), wide = 1.12, A = struck (.02, .30), step = (.13 + .16 * m) * (1 + .55 * A);
+    for (int e : { -2, 2, -1, 1, 0 })
+    {
+        juce::Graphics::ScopedSaveState keep (*G); G->addTransform (juce::AffineTransform::rotation ((float) (e * step))); const d al = e == 0 ? .95 : abs (e) == 1 ? .46 : .30;
+        for (int s = -1; s <= 1; s += 2)
+        {
+            for (int i = -20; i <= 20; ++i) if (const d on = cl (cnt - abs (i)); on > 0) ln (i * gap * (3 + 9 * m) * sz * 1.3 * wide, s * 9 * sz, i * gap * (10 + 46 * m) * sz * wide, s * 62 * sz, al * on * (.30 + .60 * m) * (i % 3 == 0 ? 1 : .62), 1.25);
+            for (int k = 0; k < 9; ++k) { const d f = pow (fr (k / 9.0 + T * .22), 2.2), y = (9 + 53 * f) * sz, W2 = 9 * mix (3 + 9 * m, 10 + 46 * m, f) * sz * 1.08 * wide; ln (-W2, s * y, W2, s * y, al * (.16 + .74 * f) * (.45 + .55 * m), 1.4); }
+            ln (0, s * 9 * sz, 0, s * 72, .55 + .35 * m - .10 * abs (e), 1.5 + .8 * A, 1);
+        }
+    }
 }
 // ---- Chorus: all one colour. RATE at the plugin's own speed, DEPTH how far the waves swing, MIX brings in more lines and brightens them ----
 void chorus (const std::vector<d>& v, d T, bool wide)
@@ -856,9 +900,9 @@ void drawLive (juce::Graphics& g, juce::Rectangle<float> box, const juce::String
     beat.level = l.level; beat.rush = l.rush; beat.much = moveOf (type, v); beat.count = l.hits; beat.past = &l.past; beat.pastAt = l.pastAt; for (int i = 0; i < 4; ++i) beat.age[i] = l.age[i];
     if (type == "Saturation") saturation (v, T, l.mode);
     else if (type == "Distortion") distortion (v, T + 3, l.mode, l);
-    else if (type == "Compressor") compressor (v, T);
+    else if (type == "Compressor") compressor (v, T, l.mode);
     else if (type == "Clipper") clipper (v, T, l.mode);
-    else if (type == "Hyper / Dimension") hyper (v, T);
+    else if (type == "Hyper / Dimension") hyper (v, T, l.mode);
     else if (type == "Chorus") chorus (v, T, l.mode == 1);
     else if (type == "Flanger") flanger (v, T);
     else if (type == "Phaser") phaser (v, T);
