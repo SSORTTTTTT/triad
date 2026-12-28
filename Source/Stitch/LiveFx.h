@@ -24,6 +24,8 @@ public:
     virtual void setTree (const juce::ValueTree&) {}
     // Message thread, a few times a second, with every knob's plain value: work too heavy for the audio thread starts here.
     virtual void service (const std::vector<float>&) {}
+    // The Multiband: how loud its lanes were before anything was done to them, sixty times a second (High, Mid, Low): those since the last call, at most `most`.
+    virtual int laneLevels (float*, int) { return 0; }
     void setOffline (bool o) noexcept { offline = o; }        // a bounce: there is time to wait for such work
     const std::vector<Knob>& knobs() const noexcept { return list; }
     const juce::StringArray& modes() const noexcept { return modeNames; }
