@@ -1325,7 +1325,7 @@ ShapePanel::ShapePanel()
     };
     stitch::setHint (halfButton, "Only its first half");
     halfButton.onClick = [this] { editor.apply (mod::halved); };
-    clearButton.onClick = [this] { editor.apply ([] (const mod::Shape&) { return mod::flat (1.0f); }); };
+    clearButton.onClick = [this] { editor.apply ([] (const mod::Shape&) { return mod::flat (1.0f); }); forgetWalk(); };
     reverseButton.onClick = [this] { editor.apply (mod::reversed); };
     flipButton.onClick = [this] { editor.apply (mod::flippedVertical); };
     undoButton.onClick = [this] { if (editor.undo()) updateToolbar(); };
@@ -1619,7 +1619,30 @@ void ShapePanel::rebuildPalette()
     resized();
     if (browser != nullptr) { layoutBrowser(); browser->repaint(); }
     repaint();
+    if (onWalk) { refreshWalk(); onWalk(); }
 }
+// ---- 714: from one preset of the section to the next --------------------------------------------------------
+void ShapePanel::refreshWalk()
+{
+    const auto now = juce::String (paletteCategory) + (timeHost() ? "t|" : "|") + search; const bool changes = search.isNotEmpty() || paletteCategory == userFolder || paletteCategory == generatedFolder || paletteCategory == favouritesFolder;
+    if (now == walkOf && ! changes) return;   // (Triad's own never change)
+    walkOf = now; walkNames.clearQuick(); walkKeys.clear();
+    for (const auto& e : shapesOf (search.isNotEmpty() ? -1 : paletteCategory, 0, 1 << 30)) { walkNames.add (e.name.upToFirstOccurrenceOf (":", false, false).trim()); walkKeys.push_back (triad::favouriteShapes::keyOf (e.shape)); }
+}
+ShapePanel::Walk ShapePanel::getWalk()
+{
+    if (walkOf.isEmpty()) refreshWalk();
+    Walk w { walkNames, -1, search.isNotEmpty() ? juce::String ("Search") : paletteFolderName() }; const auto on = triad::favouriteShapes::keyOf (editor.getShape()); auto& was = walkAt[walkPlace]; const int before = was.first == walkOf ? walkNames.indexOf (was.second) : -1;
+    if (before >= 0 && walkKeys[(size_t) before] == on) w.at = before; else if (const auto it = std::find (walkKeys.begin(), walkKeys.end(), on); it != walkKeys.end()) w.at = (int) (it - walkKeys.begin()); else w.at = before;
+    if (w.at >= 0) was = { walkOf, walkNames[w.at] }; return w;
+}
+void ShapePanel::walkTo (int index)
+{
+    if (walkOf.isEmpty()) refreshWalk(); const auto one = shapesOf (search.isNotEmpty() ? -1 : paletteCategory, index, 1); if (index < 0 || one.empty()) return;
+    walkAt[walkPlace] = { walkOf, one.front().name.upToFirstOccurrenceOf (":", false, false).trim() }; editor.apply ([shape = one.front().shape] (const mod::Shape&) { return shape; }); setPalettePage (index / pageSize());
+}
+void ShapePanel::setWalkPlace (const juce::String& place) { walkPlace = place; }
+void ShapePanel::forgetWalk() { walkAt.erase (walkPlace); if (onWalk) onWalk(); }
 int ShapePanel::getNumPalettePages() const
 {
     const int count = search.isNotEmpty() ? searchCount() : countOf (paletteCategory);
@@ -2537,7 +2560,7 @@ void GeneratorPanel::generate()
     });
     recentShapes.add (mod::toText (shape));
     while (recentShapes.size() > 16) recentShapes.remove (0);
-    target->apply ([shape] (const mod::Shape&) { return shape; });
+    target->apply ([shape] (const mod::Shape&) { return shape; }); if (onDrawn) onDrawn();
 }
 void GeneratorPanel::resized()
 {

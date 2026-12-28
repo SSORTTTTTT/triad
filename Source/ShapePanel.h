@@ -305,6 +305,15 @@ public:
     juce::Button& getSaveButton() noexcept { return saveButton; }
     void showUserShapeMenu (const juce::File&);
     std::function<void()> onChange;           // the shape or the length changed
+    // 0.28.0 (714): the presets of the section one is in, one after the other, for a line that walks through them (Triad Time's top).
+    // at: the one on the grid, also when it was changed by hand since; -1: none of these.
+    struct Walk { juce::StringArray names; int at = -1; juce::String section; };
+    Walk getWalk();
+    void walkTo (int index);                  // as if its tile had been clicked; the page with it comes too
+    std::function<void()> onWalk;             // another section, or something else in it
+    void setWalkPlace (const juce::String&);  // whose wave this is (Time or Volume, which pattern): each remembers where it was
+    void forgetWalks() { walkAt.clear(); if (onWalk) onWalk(); }
+    void forgetWalk();                        // the wave on the grid is a new one (the dice, a flat line)
     // A value typed over its button (a right-click on it, or on the arrows beside it).
     void typeLength();
     void typeGrid();
@@ -327,6 +336,7 @@ private:
     juce::int64 favouritesSeen = 0;
     void stepLength (int direction);
     void rebuildPalette();
+    void refreshWalk(); juce::StringArray walkNames; std::vector<juce::String> walkKeys; juce::String walkOf, walkPlace; std::map<juce::String, std::pair<juce::String, juce::String>> walkAt;   // walkAt: for each wave the section and the name of the preset it came from
     struct PaletteShape { juce::String name; triad::mod::Shape shape; juce::File file; };
     std::vector<PaletteShape> shapesOf (int category, int first, int count) const;   // some of a folder's (all of the search's: category -1)
     int countOf (int category) const;
@@ -391,7 +401,7 @@ public:
     GeneratorPanel();
     static constexpr int preferredHeight = 250;
     void keep();                                 // the save sign, or the check: the shape on the grid is kept (0.26.0)
-    std::function<void()> onKeep;
+    std::function<void()> onKeep, onDrawn;       // onDrawn: the dice drew a new one
     juce::Button& getKeepButton() noexcept { return *keepButton; }
     // The presets the dice draws from (FROM: chips): Triad's LFOs INFILTRATOR or SHAPERBOX; Triad Time's TIME GROSS BEAT or
     // TIME PRESETS; its VOLUME GROSS BEAT or INFILTRATOR. The first is the default; each dice (taste key) remembers its own.

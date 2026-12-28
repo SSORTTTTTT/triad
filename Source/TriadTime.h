@@ -50,6 +50,7 @@ public:
     int getLength (int envelope) const;                        // index into triad::mod::lengths()
     void setLength (int envelope, int lengthIndex);
     // The window's grid (0.25.0): kept with the song; a new Triad Time starts as the settings say (TriadSettings::TimeStart).
+    std::atomic<int> songsLoaded { 0 };                        // how often a state was loaded (the window forgets which presets its waves came from)
     std::atomic<int> gridDivision { 64 };
     std::atomic<bool> gridTriplet { false };
     float getPhase (int envelope) const;                       // the playing position 0..1, -1 before it plays

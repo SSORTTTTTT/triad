@@ -1,6 +1,7 @@
 #include "InkMenu.h"
 #include "TriadTime.h"
 #include "Stitch/StitchWidgets.h"
+#include "Stitch/TurningNames.h"
 #include "ShapePanel.h"
 #include "Theme.h"
 #include "TriadIdentity.h"
@@ -620,6 +621,7 @@ void TriadTime::setStateInformation (const void* data, int size)
     }
     for (auto& u : undoStack) u.clear();
     for (auto& r : redoStack) r.clear();
+    ++songsLoaded;
 }
 
 // ---- Editor -----------------------------------------------------------------------------------------------------
@@ -770,20 +772,10 @@ public:
         // Drag one tab past the other to swap the order the sound goes through them (0.17.0): left first.
         for (auto* tab : { &timeTab, &volumeTab }) tab->addMouseListener (this, false);
         shownVolumeFirst = processor.isVolumeFirst();
-        // The 12 patterns of each envelope (the DAW can switch them: "TIME pattern", "VOLUME pattern"): one small button.
-        stitch::setHint (patternButton, "Which of 12, right-click to type");
-        patternButton.onType = [this]
-        {
-            const LookScope scope (LookOwner::time);
-            patternTyping.open (*this, patternButton.getBounds().withSizeKeepingCentre (60, 24), juce::String (processor.getSlot (envelope) + 1), envelope == TriadTime::timeEnvelope ? timeColour : volumeColour, juce::Justification::centred, [this] (const juce::String& text)
-            {
-                double n = 0.0;
-                if (! triad::stitch::typedNumber (text, n) || n < 1.0 || n > (double) TriadTime::numSlots) return;
-                processor.setSlot (envelope, (int) n - 1); refreshSlots(); shapes.setHost (&hostFor (envelope));
-            });
-        };
-        patternButton.onClick = [this] { showPatternMenu(); };
-        addAndMakeVisible (patternButton);
+        // 0.28.0 (714: "patterns on top like the presets"): the presets of the section one is in, one to the next. The twelve patterns are still there
+        // for the DAW, which switches them ("TIME pattern", "VOLUME pattern").
+        turning.setSizes (20.0f, 16.0f, 13.0f, true); turning.colour = stitch::paper(); turning.onAll = [this] { shapes.showCategoryMenu(); }; turning.onChoose = [this] (int k) { shapes.walkTo (k); refreshSlots(); };
+        addAndMakeVisible (turning); shapes.onWalk = [this] { refreshSlots(); }; generator.onDrawn = [this] { shapes.forgetWalk(); };
         patternHeart.onClick = [this] { togglePatternFavourite (processor.getSlot (envelope)); };
         addAndMakeVisible (patternHeart);
         shapes.onChange = [this] { refreshSlots(); };
@@ -983,9 +975,7 @@ private:
         mark.setBounds (header.removeFromLeft (words ? 284 : 290).withTrimmedRight (1).translated (-13, 0));   // Triad Time by Thomas Ross
         auto tabs = header.withSizeKeepingCentre (header.getWidth(), 36);
         namesArea = tabs.removeFromLeft (250).withTrimmedRight (12); layoutNames();
-        patternButton.setBounds (tabs.removeFromLeft (124).reduced (0, 3));
-        tabs.removeFromLeft (4);
-        patternHeart.setBounds (tabs.removeFromLeft (30).reduced (0, 3));
+        turning.setBounds (juce::Rectangle<int> (504, 36).withCentre ({ 860, tabs.getCentreY() })); patternHeart.setBounds (juce::Rectangle<int> (30, 30).withCentre ({ 1149, tabs.getCentreY() }));
         r.removeFromBottom (bottomMargin);
         const auto presets = r.removeFromBottom (presetsHeight);
         shapes.getBrowser().setBounds (presets);
@@ -1008,7 +998,7 @@ private:
     void togglePatternFavourite (int s)
     {
         const auto shape = processor.getShape (envelope, s);
-        const auto name = juce::String (envelope == TriadTime::timeEnvelope ? "TIME" : "VOLUME") + " pattern " + juce::String (s + 1);
+        const auto walk = shapes.getWalk(); const auto name = walk.at >= 0 ? walk.names[walk.at] : juce::String (envelope == TriadTime::timeEnvelope ? "Time" : "Volume") + " wave";
         const bool now = triad::favouriteShapes::toggle (name, shape);
         favouritesSeen = triad::favouriteShapes::version();
         juce::ignoreUnused (now);
@@ -1044,37 +1034,17 @@ private:
     }
     void refreshSlots()
     {
-        patternButton.setButtonText ("PATTERN " + juce::String (processor.getSlot (envelope) + 1) + u8 (" \xe2\x96\xbe"));
+        shapes.setWalkPlace (juce::String (envelope) + "/" + juce::String (processor.getSlot (envelope))); const auto walk = shapes.getWalk(); if (walk.at >= 0) turning.set (walk.names, walk.at); else turning.rest (walk.names, walk.section);
         const bool favourite = isPatternFavourite (processor.getSlot (envelope));
         if (favourite != patternHeart.favourite) { patternHeart.favourite = favourite; patternHeart.repaint(); }
         shown[0] = processor.getSlot (0);
         shown[1] = processor.getSlot (1);
     }
-    // The 12 patterns: the one playing ticked, a heart on the favorites; the DAW's automation switches them too.
-    void showPatternMenu()
-    {
-        using namespace triad::ink; Sheet sheet; sheet.title = envelope == TriadTime::timeEnvelope ? "Time patterns" : "Volume patterns"; sheet.side = "Your DAW can switch them"; sheet.lamp = hostFor (envelope).getColour(); Part tiles { Part::tiles, {}, {}, 0, 4 };
-        const int current = processor.getSlot (envelope);
-        for (int s = 0; s < TriadTime::numSlots; ++s)
-        {
-            const auto wave = processor.getShape (envelope, s); Entry e; e.id = s + 1; e.word = juce::String (s + 1); e.lit = s == current; if (triad::favouriteShapes::contains (wave)) e.sign = "heart";
-            e.draw = [wave] (juce::Graphics& g, juce::Point<float> at, juce::Colour ink, juce::Colour, double) { juce::Path p; for (int i = 0; i <= 122; ++i) { const float u = (float) i / 122.0f; const juce::Point<float> z (at.x - 61.0f + 122.0f * u, at.y + 20.0f - 40.0f * triad::mod::evaluate (wave, u)); if (i) p.lineTo (z); else p.startNewSubPath (z); } g.setColour (ink); g.strokePath (p, juce::PathStrokeType (1.7f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); };
-            tiles.entries.push_back (std::move (e));
-        }
-        sheet.parts.push_back (std::move (tiles));
-        juce::Component::SafePointer<TriadTimeEditor> safe (this);
-        show (std::move (sheet), patternButton, [safe] (int choice)
-        {
-            if (safe == nullptr || choice < 1 || choice > TriadTime::numSlots) return;
-            safe->processor.setSlot (safe->envelope, choice - 1);
-            safe->refreshSlots();
-            safe->shapes.setHost (&safe->hostFor (safe->envelope));
-        });
-    }
     void timerCallback() override
     {
         shapes.updateToolbar();
         syncGrid();
+        if (const int n = processor.songsLoaded.load(); n != songs) { songs = n; shapes.forgetWalks(); }   // another song: other waves
         if (++settingsTicks >= 8)
         {
             settingsTicks = 0;
@@ -1092,8 +1062,8 @@ private:
         if (! pacer->due (lastFrame, time)) return;
         if (processor.getSlot (0) != shown[0] || processor.getSlot (1) != shown[1])
         {
+            shapes.setHost (&hostFor (envelope));   // (first: the top line names the wave that is on the grid)
             refreshSlots();
-            shapes.setHost (&hostFor (envelope));
         }
     }
     TriadTime& processor;
@@ -1107,8 +1077,8 @@ private:
     triad::stitch::NameWord timeTab { "TIME" }, volumeTab { "VOLUME" };
     std::unique_ptr<juce::Button> gearOwner { stitch::makeSignButton (stitch::SignButton::gear, "Settings") }; juce::Button& gearButton { *gearOwner }; UpdateDot updateDot;
     juce::SharedResourcePointer<TriadSettings> settings;
-    int settingsTicks = 0;
-    triad::stitch::TypeButton patternButton;
+    int settingsTicks = 0, songs = 0;
+    triad::stitch::TurningNames turning { "Another wave" };
     PatternHeart patternHeart;
     bool shownVolumeFirst = false, swappedThisDrag = false;
     ShapePanel shapes;
@@ -1117,7 +1087,6 @@ private:
     MixPanel mixPanel;
     std::vector<std::unique_ptr<juce::SliderParameterAttachment>> attachments;
     std::unique_ptr<stitch::Hints> hints;   // only the word (his pick 304)
-    stitch::TypeBox patternTyping;
     double lastFrame = 0.0;
     juce::SharedResourcePointer<triad::ui::FramePacer> pacer;
     juce::VBlankAttachment frames { this, [this] (double t) { frame (t); } };

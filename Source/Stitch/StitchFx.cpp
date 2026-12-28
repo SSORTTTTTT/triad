@@ -2,6 +2,7 @@
 #include "../MovingIcons.h"
 #include "StitchFx.h"
 #include "StitchWidgets.h"
+#include "TurningNames.h"
 #include "../Look.h"
 #include "../TriadTime.h"
 
@@ -293,48 +294,6 @@ public:
 private:
     static juce::Font font() { return look::body (14.0f, true); }
 };
-// The types' names on the top line, over the middle of the picture (0.27.0, his pick 580: "It's like framing a picture"): the chosen one large, those beside it small, and they
-// turn from one to the next. The arrows, the names beside it and the wheel turn it; a click on the chosen one shows them all.
-class TurningNames final : public juce::Component, private juce::Timer
-{
-public:
-    TurningNames() { stitch::setHint (*this, "Another type"); }
-    ~TurningNames() override { stopTimer(); }
-    std::function<void (int)> onChoose; std::function<void()> onAll; juce::Colour colour;
-    void set (const juce::StringArray& n, int chosen)
-    {
-        chosen = juce::jlimit (0, juce::jmax (0, n.size() - 1), chosen); if (n != names) { names = n; at = target = chosen; stopTimer(); } else if (turned (target) != chosen) { target += nearest (chosen - target); wake(); } repaint();
-    }
-    int chosen() const { return turned (target); }
-    const juce::StringArray& all() const { return names; }
-    void turn (int way) { const int n = names.size(); if (n < 2) return; if (n == 2 && ! juce::isPositiveAndBelow (chosen() + way, 2)) return; target += way; wake(); if (onChoose) onChoose (turned (target)); }
-    void paint (juce::Graphics& g) override
-    {
-        const int n = names.size(); if (n == 0) return; const float half = (float) getWidth() * 0.5f, cx = half, y = (float) getHeight() * 0.5f; const auto paper = stitch::paper();
-        for (int i = 0; i < n; ++i)
-        {
-            const double d = n == 2 ? i - at : nearest (i - at); if (std::abs (d) > 1.95) continue; const float near = std::exp (-(float) (d * d) * 2.4f), size = 15.0f + (big (i) - 15.0f) * near; const auto font = look::light (size); const float w = juce::GlyphArrangement::getStringWidth (font, names[i]), x = cx + (float) d * step(), edge = half - 26.0f;
-            const float inside = juce::jlimit (0.0f, 1.0f, (edge - std::abs (x - cx) + w * 0.5f) / juce::jmax (1.0f, w)), over_ = over == i && near < 0.5f ? 0.35f : 0.0f; const auto base = paper.withAlpha (0.5f + over_).interpolatedWith (colour, juce::jlimit (0.0f, 1.0f, near * 1.25f - 0.2f)); if (inside <= 0.02f) continue;
-            const float side = d < 0 ? -1.0f : 1.0f; juce::ColourGradient fade (base, x - side * w * 0.5f, y, base.withMultipliedAlpha (inside > 0.98f ? 1.0f : 0.0f), cx + side * edge, y, false); juce::Graphics::ScopedSaveState keep (g); g.reduceClipRegion (juce::Rectangle<float> (cx - edge, 0.0f, 2.0f * edge, 2.0f * y).toNearestInt()); if (inside > 0.98f) g.setColour (base); else g.setGradientFill (fade);
-            g.setFont (font); g.drawText (names[i], juce::Rectangle<float> (w + 8.0f, 2.0f * y).withCentre ({ x, y }), juce::Justification::centred, false);
-        }
-        if (n > 1) for (int d : { -1, 1 }) { const bool end = n == 2 && ! juce::isPositiveAndBelow (chosen() + d, 2); const float f = (float) d, x = cx + (half - 8.0f) * f; juce::Path p; p.startNewSubPath (x - 3.4f * f, y - 7.0f); p.lineTo (x + 3.4f * f, y); p.lineTo (x - 3.4f * f, y + 7.0f); g.setColour (paper.withAlpha (end ? 0.18f : over == -2 - (d > 0) ? 1.0f : 0.7f)); g.strokePath (p, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); }
-    }
-    void mouseMove (const juce::MouseEvent& e) override { const int o = under (e.position); if (o != over) { over = o; repaint(); } setMouseCursor (o != -1 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor); }
-    void mouseExit (const juce::MouseEvent&) override { over = -1; repaint(); }
-    void mouseUp (const juce::MouseEvent& e) override { if (! e.mouseWasClicked()) return; const int o = under (e.position); if (o == -1) return; if (o < -1) turn (o == -2 ? -1 : 1); else if (o == chosen()) { if (onAll) onAll(); } else { target += names.size() == 2 ? o - target : nearest (o - target); wake(); if (onChoose) onChoose (o); } }
-    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w) override { const float d = std::abs (w.deltaY) > std::abs (w.deltaX) ? -w.deltaY : w.deltaX; if (w.isInertial) return; rolled += d; if (std::abs (rolled) > 0.09f) { turn (rolled > 0 ? 1 : -1); rolled = 0.0f; } }
-private:
-    int turned (double v) const { const int n = juce::jmax (1, names.size()); return ((juce::roundToInt (v) % n) + n) % n; }
-    double nearest (double d) const { const double n = juce::jmax (1, names.size()); return d - n * std::round (d / n); }
-    float big (int i) const { return juce::GlyphArrangement::getStringWidth (look::light (25.0f), names[i]) > (float) getWidth() - 200.0f ? 20.0f : 25.0f; }
-    float step() const { const int n = names.size(), c = chosen(); const float mine = juce::GlyphArrangement::getStringWidth (look::light (big (c)), names[c]); float s = (float) getWidth() * 0.31f; for (int d : { -1, 1 }) s = juce::jmax (s, mine * 0.5f + 26.0f + 0.5f * juce::GlyphArrangement::getStringWidth (look::light (15.0f), names[(c + d + n) % n])); return s; }
-    // Which name is there; -2 and -3: the arrows; -1: nothing.
-    int under (juce::Point<float> p) const { const float half = (float) getWidth() * 0.5f; if (names.size() < 2) return names.size() == 1 && std::abs (p.x - half) < 60.0f ? 0 : -1; if (p.x < 24.0f) return -2; if (p.x > 2.0f * half - 24.0f) return -3; const double d = (p.x - half) / step(); const int r = juce::roundToInt (d); if (names.size() == 2 && ! juce::isPositiveAndBelow (chosen() + r, 2)) return -1; const int i = turned (target + r); return std::abs (p.x - half - (float) r * step()) < 0.5f * juce::GlyphArrangement::getStringWidth (look::light (r == 0 ? big (i) : 15.0f), names[i]) + 12.0f ? i : -1; }
-    void wake() { last = juce::Time::getMillisecondCounterHiRes(); startTimerHz (60); }
-    void timerCallback() override { const double now = juce::Time::getMillisecondCounterHiRes(), dt = juce::jlimit (0.0, 0.05, (now - last) * 0.001); last = now; at += (target - at) * (1.0 - std::exp (-dt * 13.0)); if (std::abs (target - at) < 0.002) { at = target = turned (target); stopTimer(); } repaint(); }
-    juce::StringArray names; double at = 0.0, target = 0.0, last = 0.0; int over = -1; float rolled = 0.0f;
-};
 class StitchFxEditor final : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
@@ -381,6 +340,8 @@ public:
             items.push_back (std::move (item));
         }
         type.colour = colour; type.onAll = [this] { if (convolve()) spaceMenu(); else typeMenu(); }; type.onChoose = [this] (int k) { if (convolve()) { fx.chooseSpace (k); refresh(); } else if (juce::isPositiveAndBelow (k, (int) listed.size())) { fx.chooseMode (listed[(size_t) k]); refresh(); } };
+        // Convolve (0.28.0, 739: "exactly how I want it"): two lines, Mode over Preset, half as large; what is chosen is lit in both.
+        kinds.colour = colour; kinds.onAll = [this] { groupMenu(); }; kinds.onChoose = [this] (int k) { fx.chooseMode (k); refresh(); }; addChildComponent (kinds); if (convolve()) for (auto* l : { &type, &kinds }) l->setSizes (15.5f, 13.5f, 11.5f, true);
         group.onClick = [this] { groupMenu(); }; addChildComponent (type); addChildComponent (group);
         if (picture == nullptr && face.modes().size() > 1) for (const auto& m : face.modes()) { const int k = modeWords.size(); auto* b = modeWords.add (new juce::TextButton (m)); b->setLookAndFeel (&look::words()); b->setColour (juce::TextButton::buttonOnColourId, colour); b->onClick = [this, k] { fx.chooseMode (k); refresh(); }; stitch::setHint (*b, m); addAndMakeVisible (*b); }
         for (const auto& w : face.extraWords())
@@ -390,7 +351,7 @@ public:
         }
         fx.listen (true);
         for (auto& i : items) if (i.knob != nullptr) stitch::setHint (*i.knob, "Drag, right-click to type"); else stitch::setHint (*i.word, "On or off");
-        stitch::setHint (group, "Another kind"); if (convolve()) stitch::setHint (type, "Another space");
+        stitch::setHint (group, "Another kind"); if (convolve()) stitch::setHint (type, "Another preset");
         loadSign = stitch::makeSignButton (stitch::SignButton::load, "Your own sound as the space"); loadSign->onClick = [this] { pickFile(); }; addChildComponent (*loadSign);
         for (auto* w : words) stitch::setHint (*w, fx.type() == "EQ" ? "What this band does" : "Start from this one");
         if (picture != nullptr && (fx.type() == "EQ" || fx.type() == "Waveshaper")) { stitch::setHint (*picture, fx.type() == "EQ" ? "Drag its points" : "Draw the curve"); stitch::setSurface (*picture, stitch::display()); }
@@ -425,6 +386,7 @@ public:
         triad::live::drawFxIcon (g, juce::Rectangle<float> (34.0f, 34.0f).withPosition ((float) margin, 16.0f), fx.type(), colour);
         g.setColour (look::paper()); g.setFont (look::light (23.0f));
         g.drawText (fx.type(), margin + 46, 14, nameWidth(), 38, juce::Justification::centredLeft, false);
+        if (kinds.isVisible()) { g.setColour (look::quiet (0.42f)); g.setFont (look::body (11.0f, true)); for (const auto* l : { &kinds, &type }) if (l->isVisible()) g.drawText (l == &kinds ? "Mode" : "Preset", juce::Rectangle<int> (l->getX() - 78, l->getY(), 60, l->getHeight()), juce::Justification::centredRight, false); }
         if (! between.isEmpty()) { g.setColour (look::paper().withAlpha (0.18f)); g.fillRect (between); }
         if (const auto t = fx.face().extraTitle(); t.isNotEmpty())
         {
@@ -439,7 +401,8 @@ public:
         if (group.isVisible()) { group.setBounds (x, 18, juce::jmin (group.width(), getWidth() - x - margin), 32); x = group.getRight(); }
         if (loadSign->isVisible()) { loadSign->setBounds (x, 16, 38, 34); x = loadSign->getRight(); }
         // The names over the middle of the picture, as wide as it is at most.
-        if (type.isVisible()) { const int px = columns > 0 ? margin + columns * cell + 6 : margin, w = getWidth() - px - margin, cx = px + w / 2, half = juce::jmin (246, w / 2, cx - x - 8); type.setBounds (cx - half, 10, 2 * half, 48); }
+        if (kinds.isVisible()) { const int right = getWidth() - margin, left = right - 458; kinds.setBounds (left, 9, right - left, 25); type.setBounds (left, 34, right - left, 25); }
+        else if (type.isVisible()) { const int px = columns > 0 ? margin + columns * cell + 6 : margin, w = getWidth() - px - margin, cx = px + w / 2, half = juce::jmin (246, w / 2, cx - x - 8); type.setBounds (cx - half, 10, 2 * half, 48); }
         // The knobs that this type has, in rows; words (on / off) under them.
         int n = 0; const int left = margin - 10;
         for (auto& i : items) if (i.knob != nullptr && i.knob->isVisible()) { i.knob->setBounds (left + (n % columns) * cell, top - 4 + (n / columns) * row, cell, tall); ++n; }
@@ -468,7 +431,7 @@ private:
         const auto groups = face.modeGroups(); juce::String kind; listed.clear(); juce::StringArray names; int at = 0;
         if (convolve()) { kind = modes[face.mode()]; names = face.spaces(); at = juce::jmax (0, face.space()); if (face.space() < 0 && face.spaceName().isNotEmpty()) { names.add (face.spaceName()); at = names.size() - 1; } }
         else { for (const auto& [name, list] : groups) if (groups.size() < 2 || std::find (list.begin(), list.end(), face.mode()) != list.end()) { if (groups.size() > 1) kind = name; for (int i : list) listed.push_back (i); } for (size_t i = 0; i < listed.size(); ++i) { names.add (modes[listed[i]]); if (listed[i] == face.mode()) at = (int) i; } }
-        type.setVisible (picture != nullptr && names.size() > 1); if (type.isVisible()) type.set (names, at); group.setVisible (kind.isNotEmpty()); if (group.isVisible()) group.setButtonText (kind); loadSign->setVisible (convolve());
+        type.setVisible (picture != nullptr && names.size() > 1); if (type.isVisible()) type.set (names, at); group.setVisible (kind.isNotEmpty() && ! convolve()); kinds.setVisible (convolve()); if (convolve()) kinds.set (modes, face.mode()); if (group.isVisible()) group.setButtonText (kind); loadSign->setVisible (convolve());
         for (int k = 0; k < modeWords.size(); ++k) modeWords[k]->setToggleState (k == face.mode(), juce::dontSendNotification);
         for (auto& i : items)
         {
@@ -520,7 +483,7 @@ private:
         using namespace triad::ink; auto& face = fx.face(); Sheet s; Part p { Part::large, {}, {}, 0 }; std::vector<int> first; const auto modes = face.modes();
         if (convolve()) for (int i = 0; i < modes.size(); ++i) { Entry e; e.id = i + 1; e.word = modes[i]; e.lit = i == face.mode(); p.entries.push_back (std::move (e)); first.push_back (i); }
         else for (const auto& [name, list] : face.modeGroups()) { Entry e; e.id = (int) first.size() + 1; e.word = name; e.note = juce::String ((int) list.size()); e.lit = std::find (list.begin(), list.end(), face.mode()) != list.end(); p.entries.push_back (std::move (e)); first.push_back (list.front()); }
-        s.parts.push_back (std::move (p)); open (std::move (s), group, [this, first] (int r) { fx.chooseMode (first[(size_t) r - 1]); });
+        s.parts.push_back (std::move (p)); open (std::move (s), convolve() ? (juce::Component&) kinds : (juce::Component&) group, [this, first] (int r) { fx.chooseMode (first[(size_t) r - 1]); });
     }
     void spaceMenu()
     {
@@ -553,7 +516,7 @@ private:
     juce::Colour colour;
     juce::Component* picture = nullptr;
     std::vector<Item> items;
-    TurningNames type; DropWord group; std::vector<int> listed; juce::Rectangle<float> between; juce::OwnedArray<juce::TextButton> modeWords;   // the types on the top line, the kind of them beside the title; Utility's two under the knobs
+    look::TurningNames type, kinds { "Another mode" }; DropWord group; std::vector<int> listed; juce::Rectangle<float> between; juce::OwnedArray<juce::TextButton> modeWords;   // the types on the top line, the kind of them beside the title; Utility's two under the knobs
     bool convolve() const { return ! fx.face().spaces().isEmpty(); }
     std::unique_ptr<juce::Button> loadSign;   // Convolve: a folder, a sound of one's own
     juce::OwnedArray<juce::TextButton> words;
