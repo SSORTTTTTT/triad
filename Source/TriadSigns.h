@@ -60,9 +60,13 @@ public:
     void mouseEnter (const juce::MouseEvent&) override;
     void mouseExit (const juce::MouseEvent&) override;
     void clicked() override { words.press (0); juce::Button::clicked(); }
+    void buttonStateChanged() override { juce::Button::buttonStateChanged(); wake(); }
+    void parentHierarchyChanged() override { juce::Button::parentHierarchyChanged(); wake(); }
+    void visibilityChanged() override { juce::Button::visibilityChanged(); wake(); }
+    bool isMoving() const noexcept { return isTimerRunning() && energy > 0.9f; }
     void lookForTests (float e, double at) { energy = e; time = at; repaint(); }
 private:
-    void timerCallback() override;
+    void timerCallback() override; void wake();
     int page; float energy = 0.0f; double time = 0.0, last = 0.0; stitch::LitWords words { *this, 1 };
 };
 }

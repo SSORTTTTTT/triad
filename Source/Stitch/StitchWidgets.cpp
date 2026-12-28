@@ -60,7 +60,8 @@ void NameWord::timerCallback()
     const double t = juce::Time::getMillisecondCounterHiRes(), dt = juce::jlimit (0.0, 0.05, (t - last) * 0.001); last = t; const auto towards = [dt] (float& v, float to, double seconds) { const float step = (float) (dt / seconds); v = v < to ? juce::jmin (to, v + step) : juce::jmax (to, v - step); return ! juce::exactlyEqual (v, to); };
     if (const float to = getToggleState() ? 1.0f : 0.0f; ! juce::exactlyEqual (grown, to)) { towards (grown, to, 0.22); if (onGrow) onGrow(); }
     bool busy = ! juce::exactlyEqual (grown, getToggleState() ? 1.0f : 0.0f);
-    if (sign) { busy = towards (lit, isOver() ? 1.0f : 0.0f, 0.12) || busy; if (moved >= 0.0) { const double next = moved + dt; moved = ! isOver() && std::floor (next / signPeriod) > std::floor (moved / signPeriod) ? -1.0 : next; } busy = busy || moved >= 0.0; }
+    if (sign) { busy = towards (lit, isOver() ? 1.0f : 0.0f, 0.12) || busy; const bool stays = getToggleState() && isShowing(); if (moved < 0.0 && stays) moved = 0.0;   // (0.28.0, 733 and 734: the icon of the page one is in always moves)
+        if (moved >= 0.0) { const double next = moved + dt; moved = ! isOver() && ! stays && std::floor (next / signPeriod) > std::floor (moved / signPeriod) ? -1.0 : next; } busy = busy || moved >= 0.0; }
     if (! busy) stopTimer(); repaint();
 }
 void NameWord::paintButton (juce::Graphics& g, bool, bool)

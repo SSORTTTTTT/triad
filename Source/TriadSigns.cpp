@@ -134,10 +134,11 @@ namespace { constexpr float signSize = 0.74f, signWide = 30.0f, wordSize = 15.0f
 PageTab::PageTab (int p, const juce::String& name) : juce::Button (name), page (p) { setRadioGroupId (1001); setMouseCursor (juce::MouseCursor::PointingHandCursor); }
 int PageTab::width() const { return juce::roundToInt (signWide + 7.0f + juce::GlyphArrangement::getStringWidth (stitch::body (wordSize, true), getName()) + 8.0f); }
 void PageTab::mouseEnter (const juce::MouseEvent& e) { juce::Button::mouseEnter (e); words.over (0); if (energy <= 0.0f) time = 0.0; last = juce::Time::getMillisecondCounterHiRes() * 0.001; startTimerHz (60); }
+void PageTab::wake() { if (! getToggleState() || isTimerRunning()) return; if (energy <= 0.0f) time = 0.0; last = juce::Time::getMillisecondCounterHiRes() * 0.001; startTimerHz (60); }   // (0.28.0, 733: the sign of the page one is in always moves)
 void PageTab::mouseExit (const juce::MouseEvent& e) { juce::Button::mouseExit (e); words.over (-1); }
 void PageTab::timerCallback()
 {
-    const double now = juce::Time::getMillisecondCounterHiRes() * 0.001, dt = juce::jlimit (0.0, 0.1, now - last); last = now; time += dt; energy = juce::jlimit (0.0f, 1.0f, energy + (float) dt / (isOver() ? 0.35f : -0.45f)); if (energy <= 0.0f && ! isOver()) stopTimer(); repaint();
+    const double now = juce::Time::getMillisecondCounterHiRes() * 0.001, dt = juce::jlimit (0.0, 0.1, now - last); last = now; time += dt; const bool moves = isOver() || (getToggleState() && isShowing()); energy = juce::jlimit (0.0f, 1.0f, energy + (float) dt / (moves ? 0.35f : -0.45f)); if (energy <= 0.0f && ! moves) stopTimer(); repaint();
 }
 void PageTab::paintButton (juce::Graphics& g, bool over, bool)
 {

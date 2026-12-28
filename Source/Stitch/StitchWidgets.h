@@ -183,6 +183,9 @@ public:
     void buttonStateChanged() override { juce::TextButton::buttonStateChanged(); if (! juce::exactlyEqual (grown, getToggleState() ? 1.0f : 0.0f)) begin(); }
     void paintButton (juce::Graphics&, bool over, bool down) override;
     void mouseEnter (const juce::MouseEvent&) override;
+    void parentHierarchyChanged() override { juce::TextButton::parentHierarchyChanged(); if (sign && getToggleState()) begin(); }   // (the icon of the page one is in always moves)
+    void visibilityChanged() override { juce::TextButton::visibilityChanged(); if (sign && getToggleState()) begin(); }
+    bool isMoving() const noexcept { return isTimerRunning() && moved >= 0.0; }
 private:
     void timerCallback() override;
     float wordAt() const { return sign ? signSize.x + 8.0f : 0.0f; }
