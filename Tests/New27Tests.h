@@ -112,5 +112,13 @@ inline void net()
     const auto page = juce::SystemStats::getEnvironmentVariable ("TRIAD_TESTS_NET", {}); if (page.isEmpty()) return; const auto was = U::address(); U::setAddressForTests (page); { U u; u.look(); check (until ([&] { return u.getStep() != Step::looking; }, 30000) && u.getStep() != Step::failed, "Over https: " + u.getProblem()); }
     juce::SharedResourcePointer<TriadSettings> settings; settings->setUpdateNews ({}, 0); U::setAddressForTests (was); std::cout << "PASS: the updater over https" << std::endl;
 }
-inline void run (const juce::File& pictures) { reading(); fetching (pictures); closing(); net(); std::cout << "PASS: the updater" << std::endl; }
+// Two bands can move the divider between them: each has its ghost on the Bands page (Thomas's video of 28 December: Band 3's was missing).
+inline void ghosts (const juce::File& pictures)
+{
+    TriadProcessor p; p.prepareToPlay (48000.0, 512); TriadEditor e (p); e.addToDesktop (0); e.setVisible (true); pump (60); auto& d = e.getDisplay(); const auto link = [&p] (int band, const char* name) -> bool { for (const auto& q : p.getDestinations (band)) if (q.second.startsWith (name)) { p.setLfoOn (band, 0, true); return p.addRoute (band, 0, q.first) >= 0; } return false; };
+    d.refreshIfChanged(); check (d.movingBands().empty(), "Nothing moves: no ghost"); check (link (2, "Widen"), "Band 3 widens"); pump (80); d.refreshIfChanged(); check (d.movingBands() == std::vector<int> { 2 }, "Band 3's ghost alone");
+    check (link (1, "High cut"), "Band 2's upper edge too"); pump (80); d.refreshIfChanged(); check (d.movingBands() == std::vector<int> { 1, 2 }, "Both bands' ghosts, on the one divider between them"); if (pictures != juce::File()) themeTests::snapshot (pictures, "Two-ghosts.png", e);
+    std::cout << "PASS: the ghosts of two bands" << std::endl;
+}
+inline void run (const juce::File& pictures) { ghosts (pictures); reading(); fetching (pictures); closing(); net(); std::cout << "PASS: the updater" << std::endl; }
 }

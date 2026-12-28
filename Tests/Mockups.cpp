@@ -13,6 +13,7 @@
 #include "Mock42.h"
 #include "Mock45.h"
 #include "Mock46.h"
+#include "Mock47.h"
 #include <iostream>
 
 namespace mockpointer { bool available(); void moveTo (int x, int y); void button (bool down); }
@@ -567,13 +568,14 @@ int main (int argc, char** argv)
         const auto shot = [&] (const juce::String& n) { savePng (e.createComponentSnapshot (e.getLocalBounds(), true, 2.0f), dir.getChildFile (n + ".png")); };
         for (const char* name : { "Chrome Edge", "Swamp Talker", "Rewind Room" }) { e.loadFactoryPreset (triad::factoryPresets::find (name)); wait (200); e.refreshNow(); stitch::openPresetMenu (e.getPresetMenu(), e.presetFolders(), name); wait (1500); shot (juce::String ("Menu ") + name); stitch::closePresetMenu (e.getPresetMenu()); wait (500); }
     }
-    if (what.startsWith ("46"))   // 28 December, 03:02: the second round of menus
+    if (what.startsWith ("46") || what.startsWith ("47"))   // 28 December, 03:02: the second round of menus
     {
         const auto wait = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }; TriadProcessor p; p.prepareToPlay (48000.0, 512); TriadEditor e (p); e.setTopLeftPosition (0, 0); e.addToDesktop (0); e.setVisible (true); wait (100);
         triad::ui::applyLook (triad::ui::standardLook(), false);
         int slot = 0; for (const char* f : { "Filter", "Distortion", "Delay" }) { while (p.getSlotCount (1) <= slot) p.addSlot (1); p.loadEffect (1, slot++, StitchFx::makeDescription (f), false); } wait (600); for (const auto& q : p.getEffectParameters (1, 0)) if (q.second.contains ("Cutoff")) { p.setLfoOn (1, 0, true); p.addRoute (1, 0, q.first); break; }
         e.setTab (TriadEditor::Tab::lfo); e.getLfoPage().select (1, 0); wait (200); { triad::mod::Shape s; for (const auto& q : { std::array<float, 3> { 0, .95f, -2 }, { .25f, 0, 0 }, { .25f, .5f, 0 }, { .5f, .9f, 0 }, { .5f, .15f, 1.5f }, { .8f, .75f, 0 }, { 1, .35f, 0 } }) s.push_back ({ q[0], q[1], q[2] }); p.setLfoShape (1, 0, s, false); } wait (300); e.refreshNow();
         mock46::Look k; k.page = e.createComponentSnapshot (e.getLocalBounds(), true, 2.0f); k.band = triad::ui::bandColour (1); k.parts = mock45::parts (p, 1); if (auto* f = dynamic_cast<StitchFx*> (p.getHostedEffect (1, 1))) { std::unique_ptr<juce::AudioProcessorEditor> w (f->createEditorIfNeeded()); w->addToDesktop (0); w->setVisible (true); wait (700); k.effect = w->createComponentSnapshot (w->getLocalBounds(), true, 2.0f); std::cout << "effect " << w->getWidth() << " x " << w->getHeight() << std::endl; f->editorBeingDeleted (w.get()); w.reset(); }
+        if (what.startsWith ("47")) { e.setTab (TriadEditor::Tab::bands); wait (300); e.refreshNow(); const auto bands = e.createComponentSnapshot (e.getLocalBounds(), true, 2.0f); mock47::make (dir, k, bands, what.fromFirstOccurrenceOf (":", false, false)); } else
         mock46::make (dir, k, what.fromFirstOccurrenceOf (":", false, false));
     }
     if (what.startsWith ("45"))   // 27 December, 22:05: the drop-down menus that are left

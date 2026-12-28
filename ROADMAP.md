@@ -23,6 +23,9 @@ where it also takes over from 0.22.0's three. For Intel Macs (2026-12-27: "Can w
   without an installer. It reads one small file, latest.json, at most twice a day (a switch in More settings), and sends nothing. Source/Updater.h, tools/release. The address
   (TRIAD_UPDATE_ADDRESS in CMakeLists.txt) is a page of its own, triad-downloads, so that the code can be private; Thomas makes it.
 - **The activation** (a code works on three computers) comes with 0.28.0.
+- **Record a move** (Thomas, 28 December, 03:33; a later version): instead of Sweep, Widen, Low cut, High cut and the ghosts: "you let the audio play for a little bit, and then you pull the
+  band open a little bit ... like when you're tracking an automation on Ableton", and Triad makes an LFO of it. Mock-up 583 (Tests/Mock47.h).
+- **The last build** is called Triad (or Bands) only; its number stands in the settings. Until then every version has its number in its name.
 - **The colors of the bands everywhere** (done, 27 December; his picture of v26 with other colors): the strips (names, slots, knobs, faders) kept the old ones when a preset
   was clicked in the settings, because they waited for the mouse to be let go and nothing came back for them. Now at once, also in the matrix. The pages' signs (Bands,
   LFO, Matrix) go with the first three bands, and so does the logo ("make the triad logo change colors with the three bands").

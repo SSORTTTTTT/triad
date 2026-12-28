@@ -332,6 +332,18 @@ int CrossoverDisplay::lfoBandOf (int j) const
     const bool fromBelow = host.edgeLfo (j, 1) >= 0 || host.edgeLfo (j, 2) >= 0 || host.edgeLfo (j, 3) >= 0;
     return fromBelow ? j : j + 1;
 }
+std::vector<int> CrossoverDisplay::movingBands() const
+{
+    std::vector<int> all; const auto add = [&all] (int b) { if (std::find (all.begin(), all.end(), b) == all.end()) all.push_back (b); };
+    for (int j = 0; j < (int) sweeps.size() && j < (int) cuts.size(); ++j)
+    {
+        if (sweeps[(size_t) j].second <= 0.0f) continue; bool any = false;
+        if (host.edgeLfo (j, 1) >= 0 || host.edgeLfo (j, 2) >= 0 || host.edgeLfo (j, 3) >= 0) { add (j); any = true; }           // its upper edge
+        if (host.edgeLfo (j + 1, 0) >= 0 || host.edgeLfo (j + 1, 2) >= 0 || host.edgeLfo (j + 1, 3) >= 0) { add (j + 1); any = true; }   // its lower edge
+        if (! any) add (j + 1);
+    }
+    std::sort (all.begin(), all.end()); return all;
+}
 juce::Path CrossoverDisplay::bandResponse (int b, const std::vector<float>& at, bool fill, bool floor, float height) const
 {
     // As paintBandCurves draws a band, at the crossovers `at` (height < 1: a smaller one, from the floor up).
@@ -362,10 +374,7 @@ void CrossoverDisplay::paintGhost (juce::Graphics& g, const std::vector<float>& 
     const auto plot = plotBounds();
     const int count = host.getBandCount();
     if ((int) heard.size() != (int) cuts.size()) return;
-    std::vector<int> moving;
-    for (int j = 0; j < (int) cuts.size(); ++j)
-        if (const int b = lfoBandOf (j); b >= 0 && std::find (moving.begin(), moving.end(), b) == moving.end()) moving.push_back (b);
-    if (moving.empty()) return;
+    const auto moving = movingBands(); if (moving.empty()) return;
     const float dash[] { 4.0f, 4.0f };
     juce::ignoreUnused (dash);
     // Thomas: the band as set stays as it is; the ghost is the quiet one, smaller, more see-through, its slopes dotted.
@@ -1375,10 +1384,7 @@ void CrossoverDisplay::paint (juce::Graphics& g)
             g.strokePath (spectrumLine, juce::PathStrokeType (1.3f));
         };
         // Ghost movement (0.19.0): the band an LFO moves lights up the spectrum where it is right now, the rest dimmed.
-        std::vector<int> movingBands;
-        if (ghostMovement)
-            for (int j = 0; j < (int) cuts.size(); ++j)
-                if (const int b = lfoBandOf (j); b >= 0 && std::find (movingBands.begin(), movingBands.end(), b) == movingBands.end()) movingBands.push_back (b);
+        const auto movingBands = ghostMovement ? this->movingBands() : std::vector<int>();
         // A band lit in its colour fades out as its slopes do (0.20.0, Thomas: "visually be sloped"), where it is as
         // heard (with Ghost movement) or as set.
         const auto litCuts = ghostMovement ? host.heardCrossovers() : cuts;
