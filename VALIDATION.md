@@ -1,5 +1,52 @@
 # Validation — Triad
 
+## Triad v27 (0.27.0), Triad Time and Triad Split on macOS (Apple Silicon) — 2026-12-28
+
+Commit `35275ce`, run 52229842825 (macos-15 runner, Apple M1). New in 0.27.0: see ROADMAP.md.
+
+| Check | Result |
+| --- | --- |
+| Installer `Triad-v27-0.27.0-macOS-AppleSilicon.pkg` (sha256 `0aa57074...712ae2`): one for all three | Built and installed: six plug-ins (AU and VST3), signatures OK (ad-hoc) |
+| Apple's auval | AU VALIDATION SUCCEEDED for all three |
+| pluginval | SUCCESS for all six |
+| Integration tests | PASS: all integration tests |
+| Stress | random edits while audio plays, with plug-ins that crash when loaded: PASS, no crashes, no NaN/Inf output |
+| Stress with other companies' 71 effects, every LFO on | PASS, no crashes, no NaN/Inf output |
+
+The first two runs (52221098179, 52225655264) failed in the tests only, not in the plug-ins: some waited a fixed time for an animation and the runner drew too few pictures in it;
+one judged the angles of the dice's lines by 24 shapes (94 to 97 in 100 lines are right over thousands of seeds, 24 shapes can be under 80 by chance). Since then the tests wait
+until enough timer ticks have come (Tests/Waiting.h), and 400 shapes are looked at. Nothing in Source or SoundStitch changed between 4714ecf and 35275ce.
+Not checked here: a real DAW and a real screen.
+
+## Triad v27 (0.27.0), Triad Time and Triad Split for Intel Macs — 2026-12-28
+
+Commit `35275ce`, run 52229862586 (macos-15-intel runner, then the same package on macos-15, Apple Silicon). The same 0.27.0, compiled for both chips.
+
+| Check | Result |
+| --- | --- |
+| Installer `Triad-v27-0.27.0-macOS-Intel-and-AppleSilicon.pkg` (sha256 `55573cd1...9ee623`): one for all three, one for both chips | Built and installed on the Intel Mac: all six plug-ins hold x86_64 and arm64, signatures OK; AU VALIDATION SUCCEEDED for all three; pluginval SUCCESS for all six |
+| The same file on Apple Silicon | Installed; AU VALIDATION SUCCEEDED for all three; pluginval SUCCESS for all six (second attempt: at the first GitHub had no Mac free) |
+| Integration tests (on the Intel Mac) | PASS: all integration tests |
+| Stress (on the Intel Mac) | PASS, no crashes, no NaN/Inf output |
+| Stress with other companies' real plug-ins, every LFO on | **Not passed with the Chowdhury plug-ins loaded**: three of five random sequences crashed (777 and 779: SIGSEGV on the message thread in REEV-R's own message queue; 780: an exception nobody caught, std::bad_function_call, just after ChowMultiTool, ChowCentaur and ChowMatrix were deleted), and "24 Triads" ended with "Pure virtual function called!". The three sequences passed without the Chowdhury plug-ins. 0.26.0 did the same in two sequences (779, 780) |
+| The same without the Chowdhury plug-ins (run 52245621632) | PASS in every section, "24 Triads" too: no crashes, no NaN/Inf output, all checks held |
+
+Whether these crashes are only the Chowdhury plug-ins' is likely, not proven: they stop when those plug-ins are left out, and on Apple Silicon the test passes with them.
+Not checked here: a real DAW on a real Intel Mac and screen, and macOS older than 15.
+
+## Triad v27 (0.27.0), Triad Time and Triad Split on Windows — 2026-12-28
+
+Commit `4714ecf`, run 52221102526 (windows-2022 runner, Clang 19, x64): every step passed (results and installer on the branch `ci-results-windows-27`).
+
+| Check | Result |
+| --- | --- |
+| Installer `Triad-v27-0.27.0-Windows-x64-Setup.exe` (sha256 `d829aa4f...9a9259`): one for all three | Installed over the three real 0.22.0 installers: Triad v22 removed, one entry left in Windows' list of apps; uninstalled (all three gone) and installed again |
+| Integration tests | PASS: all integration tests |
+| Stress | PASS, no crashes, no NaN/Inf output |
+| pluginval (strictness 5) | SUCCESS for all three |
+
+Not checked here: a real DAW on Windows and a real screen. Not code-signed: SmartScreen warns the first time.
+
 ## Triad v26 (0.26.0), Triad Time and Triad Split for Intel Macs — 2026-12-27
 
 Commit `cc148bf` (branch v26-intel), run 52093106092 (macos-15-intel runner, then the same package on macos-15, Apple Silicon). The same
