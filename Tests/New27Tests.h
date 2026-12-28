@@ -33,7 +33,7 @@ struct Server final : juce::Thread
             juce::String head; char b[2048]; while (! head.contains ("\r\n\r\n") && c->waitUntilReady (true, 2000) == 1) { const int n = c->read (b, 2047, false); if (n <= 0) break; head += juce::String::fromUTF8 (b, n); }
             Page p; { const juce::ScopedLock hold (lock); const auto it = pages.find (head.fromFirstOccurrenceOf (" ", false, false).upToFirstOccurrenceOf (" ", false, false)); if (it != pages.end()) p = it->second; else p.status = 404; }
             const juce::String h = "HTTP/1.1 " + juce::String (p.status) + " X\r\nContent-Length: " + juce::String ((juce::int64) p.body.getSize()) + (p.to.isNotEmpty() ? "\r\nLocation: " + p.to : juce::String()) + "\r\nConnection: close\r\n\r\n"; c->write (h.toRawUTF8(), (int) h.getNumBytesAsUTF8());
-            const int all = p.cutAt >= 0 ? p.cutAt : (int) p.body.getSize(); for (int i = 0; i < all && ! threadShouldExit();) { const int n = c->write (static_cast<const char*> (p.body.getData()) + i, juce::jmin (16384, all - i)); if (n <= 0) break; i += n; if (p.pause > 0) wait (p.pause); } c->close();
+            const int all = p.cutAt >= 0 ? p.cutAt : (int) p.body.getSize(); int refused = 0; for (int i = 0; i < all && ! threadShouldExit();) { if (c->waitUntilReady (false, 3000) != 1) break; const int n = c->write (static_cast<const char*> (p.body.getData()) + i, juce::jmin (16384, all - i)); if (n < 0 && ! c->isConnected()) break; if (n <= 0) { if (++refused > 2000) break; wait (2); continue; } refused = 0; i += n; if (p.pause > 0) wait (p.pause); } c->close();
         }
     }
 };
