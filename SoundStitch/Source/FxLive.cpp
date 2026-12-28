@@ -85,14 +85,17 @@ void punchy (const std::vector<d>& v, d T)
         const bool over = e > Th; const d o = mn (66, (over ? Th + (e - Th) / rt : e) * g); ln (x, -o, x, o, over ? .95 : .55, 1.7); if (over) for (int q = -1; q <= 1; q += 2) ln (x, q * mx (0, o - 3), x, q * o, 1, 1.9, 1);
     }
 }
-// Glue (1487, one cloth): the sound is woven together, slowly, and all of it sinks and rises as one
+// Glue (1506, bars like hills): the plates come down slowly and stay a while, the bars rise and fall like hills; everything moves together
 void glue (const std::vector<d>& v, d T)
 {
-    const d Th = mix (9, 61, v[0]), rt = 1 + 19 * v[1] * v[1], g = 1 + 1.1 * v[2], secs = 1.9; const int n = 104; d held = 0; if (beat.past != nullptr) for (float q : *beat.past) held += (q - held) * (1 - exp (-1 / (60 * .30))); const d all = 1 - .50 * tanh (2.2 * held) * (1 - 1 / rt);
-    std::array<d, 106> H {}; for (int i = 0; i <= n + 1; ++i) { const d ago = secs * (1 - i / (d) n); d a = 0, w = 0; for (int k = -24; k <= 24; ++k) { const d q = gau (k, 11); a += q * loudBefore (cl (ago + k * .0125, 0, 2.1)); w += q; } const d e = 64 * pow (a / w, .8); H[(size_t) i] = (6 + 62 * tanh ((e > Th ? Th + (e - Th) / mix (1, rt, .5) : e) * g * 1.45 / 62)) * all; }
-    auto h = [&] (d u) { const d x = cl (u) * n; const size_t i = (size_t) x; return mix (H[i], H[i + 1], x - (d) i); };
-    for (int i = 0; i <= n; ++i) { const d u = i / (d) n, x = -124 + 248 * u, o = h (u); ln (x, -o, x, o, .42 + .20 * hs (floor ((T - secs * (1 - u)) * 54)), 1.5); }
-    for (int q = -1; q <= 1; q += 2) for (int k = 1; k <= 5; ++k) plt (-126, 126, [&] (d u) { return q * h (u) * k / 5.0; }, k == 5 ? 1 : .22 + .10 * k, k == 5 ? 2.0 : 1.0, k == 5, 120, false); ln (-126, 0, 126, 0, .5, 1.0); plates (66 * all + 4 * (1 - all), .8);
+    const d Th = mix (9, 61, v[0]), rt = 1 + 19 * v[1] * v[1], g = 1 + 1.1 * v[2], secs = 1.9; const int n = 104; d env = 0; if (beat.past != nullptr) for (float q : *beat.past) env += (q - env) * (1 - exp (-1 / (60 * (q > env ? .14 : .75))));
+    const d hold = cl ((env - .08) / .33) * (1 - 1 / rt) * 1.1, plate = mix (66, Th + 2, sm (hold)); auto soft = [] (d ago) { d a = 0, w = 0; for (int k = -24; k <= 24; ++k) { const d q = gau (k, 11); a += q * loudBefore (cl (ago + k * .0125, 0, 2.1)); w += q; } return a / w; };
+    for (int i = 0; i <= n; ++i)
+    {
+        const d u = i / (d) n, x = -124 + 248 * u, ago = secs * (1 - u), o = mn (plate - 1.5, 62 * tanh (1.71 * g * soft (ago)) * (.94 + .06 * hs (floor ((T - ago) * 54) + 400)) * (1 - .25 * hold) + 4); auto c = juce::ColourGradient (C (1, 0), pt (x, -o), C (1, 0), pt (x, o), false); c.addColour (.5, C (.22, 0)); G->setGradientFill (c); G->drawLine ((float) x, (float) -o, (float) x, (float) o, 1.7f);
+        if (o > plate - 7) for (int q = -1; q <= 1; q += 2) ln (x, q * (o - 3), x, q * o, 1, 1.9, 1);
+    }
+    plates (plate);
 }
 // ---- Hyper / Dimension: DETUNE adds lines, SIZE makes the room larger, MIX opens the lines out ----
 void wideFan (const std::vector<d>&, d);
@@ -131,13 +134,27 @@ void chorus (const std::vector<d>& v, d T, bool wide)
     for (int j = 0; j < 17; ++j) { const d k = j - 8, idx = k + 0.0, on = cl ((cnt / 2 - abs (idx)) * 1.6 + .2); if (on <= 0) continue; plt (-124, 124, [=] (d u0) { const d u = .5 + (u0 - .5) * z; return idx * sp + far * (.8 + 11 * dep) * sin (TAU * (1.7 * u + T) + j * .6) * sin (TAU * (.8 * u - T * .5) + j * .3); }, on * mn (1.15, mix (.28, 1, m) * (.62 + .38 * abs (sin (j * .6 + 1))) + .35 * A), 1.1 + .9 * m, 0, 130, m > .6); }
 }
 // ---- Flanger: brighter plates. RATE the speed, FEEDBACK squeezes the ribbons, MIX the brightness ----
-void flanger (const std::vector<d>& v, d T)
+void throughZero (const std::vector<d>&, d);
+void flanger (const std::vector<d>& v, d T, int mode)
 {
+    if (mode == 1) { throughZero (v, T); return; }   // V16
     const d B = .25 + .85 * v[1], m = v[2], A = struck(); auto bulge = [&] (d x, d y) { if (A < .005) return pt (x, y); const d r = hypot (x / 124, y / 95), z = 1 + 1.05 * A * gau (r, .55); return pt (x * z, y * z); }; auto at = [&] (d i, d w) { return i * 15 * (1 + .5 * B * sin (TAU * (w * .8 - T))) + 12 * B * sin (TAU * (w - T * .5)); }; const int rows = 48;
     for (int i = -21; i <= 21; ++i) for (int j = 0; j < rows; ++j)
     {
         const d w0 = (d) j / rows, w1 = (j + 1.05) / rows, gl = floor (pow (.5 + .5 * cos (TAU * ((w0 + .02) * 1.2 - T * 1.5 + i * .06)), 2) * 5 + .5) / 5, sc = j % 2 ? .88 : 1; auto y = [] (d w) { return -69 + 138 * w; }; const d xm = at (i + .32, w0), more = A < .005 ? 0 : .9 * A * gau (hypot (xm / 124, y (w0) / 95), .5); juce::Path q; const P a1 = bulge (at (i, w0), y (w0)), b1 = bulge (at (i + .64, w0), y (w0)), c1 = bulge (at (i + .64, w1), y (w1)), d1 = bulge (at (i, w1), y (w1)); q.addQuadrilateral (a1.x, a1.y, b1.x, b1.y, c1.x, c1.y, d1.x, d1.y);
         const d al = (.16 + .84 * gl) * mix (.30, 1.0, m) * sc + .10 * m + .5 * more; const auto c = i % 4 == 0 && gl > .5 ? col.interpolatedWith (juce::Colours::white, (float) (.85 * m + .1)) : col.brighter ((float) (.35 * m * gl)); G->setColour (c.interpolatedWith (juce::Colours::white, (float) cl (.85 * cl (more - .25) + over (al))).withAlpha ((float) cl (al * shine))); G->fillPath (q);   // a note: a lens bulges out of the middle (432)
+    }
+}
+// Through-zero (1496): the ribbons in squares. They bend one way, stand straight and white where the copy meets the original (twice a turn of T), and bend the other way; light runs through them four times a turn.
+// RATE the speed, FEEDBACK how far they bend, MIX how bright; a note makes the light in them flare up
+void throughZero (const std::vector<d>& v, d T)
+{
+    const d D = sin (TAU * T), one = exp (-pow (D / .14, 2)), B = D * (.5 + v[1]), m = mix (.40, 1, pow (mx (0, v[2]), .6)), A = struck(); const int nx = 52, ny = 24;
+    for (int i = 0; i < nx; ++i) for (int j = 0; j < ny; ++j)
+    {
+        const d x0 = -123 + 246 * (i + .5) / nx, y0 = -69 + 138 * (j + .5) / ny, x = x0, w = (y0 + 69) / 138;
+        const d q = (x - 35.4 * B * sin (TAU * (w - .15))) / (26 * mx (.12, 1 + .55 * B * sin (TAU * (w * .8 - .1)))), c = pow (.5 + .5 * cos (TAU * q), 1.5), light = pow (.5 + .5 * cos (TAU * ((w + .02) * 1.2 + q * .15 - T * 4)), 2);
+        const d h = floor (cl (c * (.34 + .66 * light) + c * one + .30 * A * c * light) * 6 + .5) / 6, al = (.07 + .93 * h) * m, white = mx (.9 * one * c, h > .82 ? 1 : .15 * h) * mix (.55, 1, v[2]); G->setColour (col.interpolatedWith (juce::Colours::white, (float) cl (mx (white, over (al)))).withAlpha ((float) cl (al * shine))); G->fillRect (R ((float) (x0 - 1.95), (float) (y0 - 2.45), 3.9f, 4.9f));
     }
 }
 // ---- Phaser: the beams of light, with their dark gaps from the start. RATE moves the gaps, MIX brightens the colour, FEEDBACK repeats the fan beside itself, 8 stages open it wider with more lines ----
@@ -867,7 +884,7 @@ double liveSpeed (const Effect& e)
 {
     const auto& t = e.type;
     if (t == "Chorus") return e.p (0);
-    if (t == "Flanger") return 0.08 + 0.8 * e.p (0);
+    if (t == "Flanger") return e.mode == 1 ? 0.208 * std::pow (juce::jmax (0.01, (double) e.p (0)) / 0.4, 0.6) : 0.08 + 0.8 * e.p (0);   // (Through-zero: as in the film he chose at the first setting of RATE; never more than two white moments a second)
     if (t == "Phaser") return 0.9 * e.p (0);
     if (t == "Bode" && e.mode == 2) return 0.10 + 3.0 * std::abs (nrm (e, 0) - 0.5);
     if (t == "Distortion") { const double m = nrm (e, 2); return 0.22 + 1.25 * m * m; }
@@ -904,7 +921,7 @@ void drawLive (juce::Graphics& g, juce::Rectangle<float> box, const juce::String
     else if (type == "Clipper") clipper (v, T, l.mode);
     else if (type == "Hyper / Dimension") hyper (v, T, l.mode);
     else if (type == "Chorus") chorus (v, T, l.mode == 1);
-    else if (type == "Flanger") flanger (v, T);
+    else if (type == "Flanger") flanger (v, T, l.mode);
     else if (type == "Phaser") phaser (v, T);
     else if (type == "Bode") { if (l.mode == 2) bodeOpposite (v, T); else bode (l.mode == 1 ? 1 : 0, v, T); }
     else if (type == "Convolve")

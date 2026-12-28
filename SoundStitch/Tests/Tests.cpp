@@ -8702,7 +8702,7 @@ int fxPageMock (const juce::String& basePng, const juce::String& outDir, const j
 int v11EngineTests(); int v12EngineTests(); int v12Shots (const juce::String&, const juce::String&);
 int v11Shots (const juce::String& outDir, const juce::String& what);
 int v11UiTests();
-int v13EngineTests(); int v13UiTests(); int v15UiTests (const juce::String& pictures); int v16Tests (const juce::String& pictures); int v16Net(); int v16Pictures (const juce::File&, const juce::String& how); int v16FlangerMenu (const juce::File&, const juce::String& how); int v13Shots (const juce::String&, const juce::String&); int v13MoreShots (const juce::File&, const juce::String&); int v13Tour (const juce::File&, const juce::String&, bool, int); int v15Sizes (const juce::File&, const juce::String&); int v15Pages (const juce::File&, const juce::String&); int v15Promo (const juce::File&, const juce::String&); int v15Window (const juce::File&);
+int v13EngineTests(); int v13UiTests(); int v15UiTests (const juce::String& pictures); int v16Tests (const juce::String& pictures); int v16Net(); int v16Modes(); int v16Pictures (const juce::File&, const juce::String& how); int v16FlangerMenu (const juce::File&, const juce::String& how); int v13Shots (const juce::String&, const juce::String&); int v13MoreShots (const juce::File&, const juce::String&); int v13Tour (const juce::File&, const juce::String&, bool, int); int v15Sizes (const juce::File&, const juce::String&); int v15Pages (const juce::File&, const juce::String&); int v15Promo (const juce::File&, const juce::String&); int v15Window (const juce::File&);
 int sounds13 (const juce::File&, const juce::String&, const juce::File&);
 int main (int argc, char** argv)
 {
@@ -8727,6 +8727,7 @@ int main (int argc, char** argv)
     if (argc > 1 && juce::String (argv[1]) == "--v15ui") return v15UiTests (argc > 2 ? juce::String (argv[2]) : juce::String());
     if (argc > 1 && juce::String (argv[1]) == "--v16") return v16Tests (argc > 2 ? juce::String (argv[2]) : juce::String());
     if (argc > 1 && juce::String (argv[1]) == "--v16net") return v16Net();
+    if (argc > 1 && juce::String (argv[1]) == "--v16modes") return v16Modes();
     if (argc > 2 && juce::String (argv[1]) == "--v16pics") return v16Pictures (juce::File (argv[2]), argc > 3 ? juce::String (argv[3]) : juce::String());
     if (argc > 2 && juce::String (argv[1]) == "--v16flangers") return v16FlangerMenu (juce::File (argv[2]), argc > 3 ? juce::String (argv[3]) : juce::String());
     if (argc > 2 && juce::String (argv[1]) == "--window") return v15Window (juce::File (argv[2]));

@@ -58,7 +58,8 @@ void pictures16()
     std::cout << "V16: a picture for every mode" << std::endl; std::vector<float> past (130); for (int i = 0; i < 130; ++i) past[(size_t) i] = (float) std::exp (-std::fmod ((129 - i) / 60.0 + 0.2, 0.6) / 0.15);
     const auto shot = [&] (const char* type, int mode, double T) { auto e = ss::createEffect (type); e->mode = mode; fxart::Live l; l.v = fxart::liveValues (*e); l.mode = mode; l.T = T; l.age[0] = 0.2; l.age[1] = 0.8; l.past = past; juce::Image im (juce::Image::ARGB, 492, 276, true); { juce::Graphics g (im); fxart::drawLive (g, im.getBounds().toFloat(), type, soundColours().c, l); } return im; };
     const auto apart = [] (const juce::Image& a, const juce::Image& b) { double s = 0; for (int y = 0; y < a.getHeight(); y += 2) for (int x = 0; x < a.getWidth(); x += 2) { const auto p = a.getPixelAt (x, y), q = b.getPixelAt (x, y); s += std::abs (p.getBrightness() * p.getFloatAlpha() - q.getBrightness() * q.getFloatAlpha()); } return s / (a.getWidth() * a.getHeight() / 4.0); };
-    const auto clean = shot ("Compressor", 0, 3), punchy = shot ("Compressor", 1, 3), glue = shot ("Compressor", 2, 3); check (apart (clean, punchy) > 0.02 && apart (clean, glue) > 0.02 && apart (punchy, glue) > 0.02, "Compressor: Clean, Punchy and Glue"); const auto wide = shot ("Hyper / Dimension", 0, 3), classic = shot ("Hyper / Dimension", 1, 3); check (apart (wide, classic) > 0.02, "Hyper / Dimension: Wide and Classic");
+    const auto clean = shot ("Compressor", 0, 3), punchy = shot ("Compressor", 1, 3), glue = shot ("Compressor", 2, 3); check (apart (clean, punchy) > 0.02 && apart (clean, glue) > 0.02 && apart (punchy, glue) > 0.02, "Compressor: Clean, Punchy and Glue"); const auto wide = shot ("Hyper / Dimension", 0, 3), classic = shot ("Hyper / Dimension", 1, 3); check (apart (wide, classic) > 0.02, "Hyper / Dimension: Wide and Classic"); check (apart (shot ("Flanger", 0, 3.12), shot ("Flanger", 1, 3.12)) > 0.02, "Flanger: Classic and Through-zero");
+    { auto e = ss::createEffect ("Flanger"); e->mode = 1; e->params[0].value = e->params[0].max; const auto light = [&] (double T) { const auto im = shot ("Flanger", 1, T); double s = 0; for (int y = 2; y < im.getHeight(); y += 3) for (int x = 2; x < im.getWidth(); x += 3) s += im.getPixelAt (x, y).getBrightness() * im.getPixelAt (x, y).getFloatAlpha(); return s; }; check (light (1.0) > light (1.25) * 1.3 && light (1.5) > light (1.75) * 1.3 && 2 * fxart::liveSpeed (*e) < 2.0, "Through-zero lights up at both zeros of a turn, less than twice a second even at the fastest"); }
     juce::Image quiet (juce::Image::ARGB, 492, 276, true); for (const char* t : { "Compressor", "Hyper / Dimension", "Flanger" }) for (int m = 0; m < (juce::String (t) == "Compressor" ? 3 : 2); ++m) { auto e = ss::createEffect (t); fxart::Live l; l.v = fxart::liveValues (*e); l.mode = m; juce::Graphics g (quiet); fxart::drawLive (g, quiet.getBounds().toFloat(), t, soundColours().c, l); } check (true, "...also before anything has played");
 }
 // ---- updates ----
@@ -148,6 +149,25 @@ void fetching (const juce::File& pictures)
     }
     V::openerForTests() = nullptr; V::installedForTests() = nullptr; V::folder().deleteRecursively(); V::forgetForTests(); V::setAddressForTests (was);
 }
+}
+// Which modes have a picture of their own: every effect in every mode, at the settings it opens with (and what the pictures without a film are)
+int v16Modes()
+{
+    juce::ScopedJuceInitialiser_GUI gui; nightMode() = true; std::vector<float> past (130); for (int i = 0; i < 130; ++i) past[(size_t) i] = (float) std::exp (-std::fmod ((129 - i) / 60.0 + 0.2, 0.6) / 0.15);
+    for (auto& info : ss::effectList())
+    {
+        const auto e0 = ss::createEffect (info.name); if (e0 == nullptr) continue; std::cout << info.name << (fxart::isLive (*e0) ? "" : "  [no film of its own kind]") << std::endl; std::vector<juce::Image> all;
+        for (int m = 0; m < juce::jmax (1, e0->modes.size()); ++m)
+        {
+            auto e = ss::createEffect (info.name); e->mode = m; juce::String same; if (fxart::isLive (*e))
+            {
+                fxart::Live l; l.v = fxart::liveValues (*e); l.mode = m; l.T = 3.3; l.age[0] = 0.1; l.age[1] = 0.7; l.past = past; l.level = 0.7; l.way = fxart::distortionWay (m); if (info.name == juce::String ("Filter")) for (int i = 0; i < 200; ++i) l.resp.push_back (1.0f); juce::Image im (juce::Image::ARGB, 246, 138, true); { juce::Graphics g (im); fxart::drawLive (g, im.getBounds().toFloat(), info.name, soundColours().c, l); }
+                if (info.name != juce::String ("Filter")) for (size_t k = 0; k < all.size(); ++k) { bool eq = true; for (int y = 0; y < 138 && eq; y += 2) for (int x = 0; x < 246 && eq; x += 2) eq = all[k].getPixelAt (x, y) == im.getPixelAt (x, y); if (eq) same << " same as " << e0->modes[(int) k]; } all.push_back (im);
+            }
+            if (e0->modes.size() > 0) std::cout << "    " << e0->modes[m] << (same.isEmpty() ? "" : "   <<<" + same) << std::endl;
+        }
+    }
+    return 0;
 }
 int v16Tests (const juce::String& pictures)
 {
