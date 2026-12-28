@@ -84,14 +84,24 @@ set_target_properties(TriadPresetPack PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(Triad PRIVATE TriadPresetPack)
 # Sound Stitch's effects, built in (0.24.0): LiveFx plays them, StitchFace has their knobs and pictures (Sound Stitch's own
 # files, unchanged), StitchFx is the plug-in Triad loads.
-set(TRIAD_FX_FACES "${TRIAD_SS}/Source/FxArt.cpp" "${TRIAD_SS}/Source/FxLive.cpp" "${TRIAD_SS}/Source/FxEditor.cpp" "${TRIAD_SS}/Source/FxViews.cpp"
+# The light under the Filter's line at half its strength in Triad (0.27.0; Thomas: a loud sound made it so white that the filter could not be seen).
+# Sound Stitch's own file stays as it is: Triad compiles a copy of it with that one number changed.
+set(TRIAD_FX_LIVE "${CMAKE_CURRENT_BINARY_DIR}/triad_fx/FxLive.cpp")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${TRIAD_SS}/Source/FxLive.cpp")
+file(READ "${TRIAD_SS}/Source/FxLive.cpp" TRIAD_FX_TEXT)
+string(REPLACE "w = .07 + (.16 + 1.5 * h) * q *" "w = .05 + .5 * (.16 + 1.5 * h) * q *" TRIAD_FX_HALF "${TRIAD_FX_TEXT}")
+if("${TRIAD_FX_HALF}" STREQUAL "${TRIAD_FX_TEXT}")
+    message(FATAL_ERROR "The Filter's light is no longer where it was in FxLive.cpp (tinted)")
+endif()
+file(CONFIGURE OUTPUT "${TRIAD_FX_LIVE}" CONTENT "@TRIAD_FX_HALF@" @ONLY)
+set(TRIAD_FX_FACES "${TRIAD_SS}/Source/FxArt.cpp" "${TRIAD_FX_LIVE}" "${TRIAD_SS}/Source/FxEditor.cpp" "${TRIAD_SS}/Source/FxViews.cpp"
     "${TRIAD_SS}/Source/FxSpaces.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/StitchFace.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/StitchPresets.cpp")   # the preset menu (0.27.0: Triad's own, with sections)
 set_source_files_properties(${TRIAD_FX_FACES} PROPERTIES INCLUDE_DIRECTORIES "${TRIAD_SS}/Source;${TRIAD_SS}/Source/Triad")
 if(NOT MSVC)   # (as SoundStitch/CMakeLists.txt) the pictures' square roots: several points at once; at full speed also in the small build
-    set_source_files_properties("${TRIAD_SS}/Source/FxLive.cpp" "${TRIAD_SS}/Source/FxSpaces.cpp" PROPERTIES COMPILE_OPTIONS "-fno-math-errno;$<$<CONFIG:Release>:-O3>")
+    set_source_files_properties("${TRIAD_FX_LIVE}" "${TRIAD_SS}/Source/FxSpaces.cpp" PROPERTIES COMPILE_OPTIONS "-fno-math-errno;$<$<CONFIG:Release>:-O3>")
 elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang")   # Clang on Windows: the same, in its spelling there; and names in templates looked up where they stand, as everywhere else
-    set_source_files_properties("${TRIAD_SS}/Source/FxLive.cpp" "${TRIAD_SS}/Source/FxSpaces.cpp" PROPERTIES COMPILE_OPTIONS "/Zc:twoPhase;/clang:-fno-math-errno;$<$<CONFIG:Release>:/clang:-O3>")
+    set_source_files_properties("${TRIAD_FX_LIVE}" "${TRIAD_SS}/Source/FxSpaces.cpp" PROPERTIES COMPILE_OPTIONS "/Zc:twoPhase;/clang:-fno-math-errno;$<$<CONFIG:Release>:/clang:-O3>")
 endif()
 target_sources(Triad PRIVATE ${TRIAD_FX_FACES} Source/Stitch/StitchFx.cpp)
 if(TRIAD_BUILD_STANDALONE)

@@ -19,11 +19,12 @@ inline juce::Image framed (const juce::Image& raw, const Top& z, const juce::Str
     if (n > 1) for (int d : { -1, 1 }) { const bool end = n == 2 && (at + d < 0 || at + d > 1); const float x = cx + (z.half - 8) * (float) d, f = (float) d; line (g, { { x - 3.4f * f, y - 7 }, { x + 3.4f * f, y }, { x - 3.4f * f, y + 7 } }, W (end ? .18f : .7f), 2.0f); } return im;
 }
 inline double apart (const juce::Image& a, const juce::Image& b) { double d = 0; int n = 0; for (int y = 150; y < a.getHeight() - 60; y += 6) for (int x = 480; x < a.getWidth() - 60; x += 6) { const auto p = a.getPixelAt (x, y), q = b.getPixelAt (x, y); d += std::abs (p.getBrightness() - q.getBrightness()) + .5 * std::abs (p.getSaturation() * p.getBrightness() - q.getSaturation() * q.getBrightness()); ++n; } return 255.0 * d / juce::jmax (1, n); }
-inline void make (const juce::File& dir)
+inline void make (const juce::File& dir, const S& only = {})
 {
     int number = 605; juce::StringArray report; const auto wait = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); };
     for (const S type : { "Distortion", "Saturation", "Waveshaper", "Clipper", "Compressor", "EQ", "Filter", "Chorus", "Flanger", "Phaser", "Hyper / Dimension", "Bode", "Delay", "Reverb", "Convolve", "Utility" })
     {
+        if (only.isNotEmpty() && ! type.contains (only)) { ++number; continue; }
         const auto face = triad::live::Face::make (type); if (face == nullptr) { std::cout << "no " << type << std::endl; continue; } const auto names = face->modes(); std::vector<int> which; std::vector<S> of;
         if (type == "Filter") for (const auto& [group, list] : face->modeGroups()) { for (int i = 0; i < juce::jmin (2, (int) list.size()); ++i) { which.push_back (list[(size_t) (i * (int) list.size() / 2)]); } } else for (int i = 0; i < juce::jmax (1, names.size()); ++i) which.push_back (i);
         std::vector<Shot> shots; std::vector<juce::Image> raw;
