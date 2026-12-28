@@ -78,6 +78,12 @@ double tone (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& 
 }
 int main (int argc, char** argv)
 {
+    if (argc == 8 && juce::String (argv[1]) == "clip")   // clip <in.f32 stereo> <out.f32> <mode> <ceiling dB> <knee> <gain dB>: the Clipper as the plug-in plays it (and, to compare, as Sound Stitch does: <out>.ss)
+    {
+        juce::MemoryBlock d; juce::File (argv[2]).loadFileAsData (d); const int m = (int) (d.getSize() / 8); const auto* f = (const float*) d.getData(); juce::AudioBuffer<float> b (2, m); for (int i = 0; i < m; ++i) for (int ch = 0; ch < 2; ++ch) b.setSample (ch, i, f[2 * i + ch]); juce::AudioBuffer<float> c (b);
+        auto e = triad::live::create ("Clipper"); auto r = ss::createEffect ("Clipper"); r->typeChosen (juce::String (argv[4]).getIntValue()); e->setMode (juce::String (argv[4]).getIntValue()); for (int k = 0; k < 3; ++k) { const float v = juce::String (argv[5 + k]).getFloatValue(); e->setKnob (k, v); r->params[(size_t) k].value = v; } e->prepare (sr); play (*e, b, false); r->process (c, sr);
+        for (int w = 0; w < 2; ++w) { juce::MemoryOutputStream o; const auto& x = w ? c : b; for (int i = 0; i < m; ++i) for (int ch = 0; ch < 2; ++ch) o.writeFloat (x.getSample (ch, i)); juce::File (juce::String (argv[3]) + (w ? ".ss" : "")).replaceWithData (o.getData(), o.getDataSize()); } return 0;
+    }
     const int n = 4 * 48000; const auto in = music (n);
     juce::StringArray only; for (int i = 1; i < argc; ++i) only.add (argv[i]);
     for (const auto& name : triad::live::names())
