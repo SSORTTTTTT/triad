@@ -80,8 +80,8 @@ void MoveMenu::advance (double beats, bool playing, double ppq)
 {
     if (state == State::armed)
     {
-        // It starts with the song's next bar; when the song stands still, with the first move.
-        waiting = playing; if (playing) { const double bar = processor.getSongPlace().beatsPerBar; if (lastPpq >= 0.0 && ppq > lastPpq && std::floor (ppq / bar) > std::floor (lastPpq / bar)) begin (std::floor (ppq / bar) * bar); lastPpq = ppq; } else lastPpq = -1.0; return;
+        // It starts with the song's next bar (or when a loop begins again: in a pattern of one bar the bar's number never goes up); when the song stands still, with the first move.
+        waiting = playing; if (playing) { const double bar = processor.getSongPlace().beatsPerBar; if (lastPpq >= 0.0 && (ppq < lastPpq - 0.01 || std::floor (ppq / bar) > std::floor (lastPpq / bar))) begin (std::floor (ppq / bar) * bar); lastPpq = ppq; } else lastPpq = -1.0; return;
     }
     if (state != State::drawing) return; double step = beats; if (playing && lastPpq >= 0.0 && ppq >= lastPpq && ppq - lastPpq < 2.0) step = ppq - lastPpq; lastPpq = playing ? ppq : -1.0; gone += step; const double all = lengthBeats(); if (edge >= 0) drawn.push_back ({ juce::jmin (1.0, gone / all), held }); if (gone >= all) finish(); repaint();
 }
