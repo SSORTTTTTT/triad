@@ -138,7 +138,7 @@ void fetching (const juce::File& pictures)
         check (words().contains ("Open the installer"), "Open the installer"); s->clickForTests ("update"); check (opened == 2, "...again");
         // the switch
         s->clickForTests ("updates:1"); check (! V::looksByItself(), "By hand"); s->clickForTests ("updates:0"); check (V::looksByItself(), "Look by itself");
-        here = "99.0.0"; { Win w2; check (until ([&] { return ! w2.dot().isVisible(); }, 1000) && u.getStep() == Step::newest, "installed in the meantime: no dot any more"); }   // (the dot hears of it one message later) check (words().contains ("Sound Stitch V99 is installed"), "...and the settings say so"); here = "98.0.0"; u.look(); check (until ([&] { return u.getStep() == Step::available; }), "an older one with that name is no reason to be quiet"); here = {};
+        here = "99.0.0"; { Win w2; check (until ([&] { return ! w2.dot().isVisible(); }, 1000) && u.getStep() == Step::newest, "installed in the meantime: no dot any more"); }   /* (the dot hears of it one message later) */ check (words().contains ("Sound Stitch V99 is installed"), "...and the settings say so"); here = "98.0.0"; u.look(); check (until ([&] { return u.getStep() == Step::available; }), "an older one with that name is no reason to be quiet"); here = {};
     }
     pump (100);
     // by itself, in a DAW: at most twice a day
