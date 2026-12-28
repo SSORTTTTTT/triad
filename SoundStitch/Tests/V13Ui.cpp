@@ -77,6 +77,31 @@ int v13UiTests()
     }
     bad += v13MoreTests(); SpaceBox::setFolder (keptFolder); std::cout << (bad == 0 ? "ALL V13 PAGE TESTS PASSED" : juce::String (bad) + " V13 PAGE TESTS FAILED") << std::endl; return bad;
 }
+// Every page and every effect, sharp and all the same size, to give to somebody who designs (the sounds in it are made here)
+int designerShots (const juce::File& dir)
+{
+    juce::ScopedJuceInitialiser_GUI gui; nightMode() = true; dir.createDirectory(); int n = 0; auto two = [&] { return juce::String (++n).paddedLeft ('0', 2) + " "; };
+    auto playing = [] (Win& w, double secs) { const double t0 = juce::Time::getMillisecondCounterHiRes(); double at = 0; int k = 0; while (juce::Time::getMillisecondCounterHiRes() - t0 < secs * 1000) { while (at < juce::Time::getMillisecondCounterHiRes() - t0) { juce::AudioBuffer<float> b (2, 512); b.clear(); juce::MidiBuffer m; if (k % 52 == 0) m.addEvent (juce::MidiMessage::noteOn (1, 60, 0.95f), 0); if (k % 52 == 48) m.addEvent (juce::MidiMessage::noteOff (1, 60), 0); w.p.processBlock (b, m); ++k; at += 512000.0 / 44100.0; } pump (4); } };
+    auto take = [&] (Win& w, const juce::String& sub, const juce::String& name) { savePng (w.shot (2.0f), dir.getChildFile (sub).getChildFile (name + ".png")); std::cout << sub << "/" << name << std::endl; };
+    auto some = [] (Win& w) { w.add (0, "Distortion"); w.add (0, "Saturation"); w.add (1, "Filter"); w.add (1, "Chorus"); w.add (2, "Splitter L/M/H"); w.add (2, "Compressor"); w.add (2, "Reverb"); w.sync(); };
+    { Win w; w.p.clearSound (0); w.p.clearSound (1); w.p.renderNow(); w.e->setSimpleForTests (true); w.e->showTab (0); w.e->syncForTests(); pump (5000); take (w, "Pages", two() + "Stitch - no sound yet"); w.e->showTab (2); w.e->syncForTests(); pump (3000); take (w, "Pages", two() + "FX - no effect yet"); }
+    const char* tabs[] { "Stitch", "Blend", "FX", "Instrument" };
+    for (const bool simple : { true, false })
+    {
+        Win w; some (w); w.e->setSimpleForTests (simple); for (int t = 0; t < 4; ++t) { w.e->showTab (t); w.e->syncForTests(); if (t == 2) w.page().select (2, 2); pump (1500); if (t == 2) playing (w, 1.4); take (w, "Pages", two() + tabs[t] + (simple ? "" : " - Advanced")); }
+        if (! simple) continue;
+        w.e->showTab (0); w.e->syncForTests(); { auto& v = w.e->combinedWaveForTests(); v.setView (0, 0.30 * 44100); v.setSelection (0.095 * 44100, 0.19 * 44100); } pump (1200); take (w, "Pages", two() + "Stitch - a part selected");
+        { auto& v = w.e->combinedWaveForTests(); v.setSelection (0, 0); } w.e->showTab (1); w.e->showTab (0); w.e->syncForTests(); pump (300); w.e->openPresetMenuForTests(); pump (1500); take (w, "Pages", two() + "Presets"); 
+    }
+    { Win w; w.e->setSimpleForTests (true); w.e->showTab (0); w.e->openSettingsForTests(); pump (1500); take (w, "Pages", two() + "Settings"); }
+    int k = 0; for (auto& info : ss::effectList())
+    {
+        Win w; w.e->setSimpleForTests (true); w.e->showTab (2); w.add (2, info.name); if (auto* sp = dynamic_cast<ss::SplitterEffect*> (w.chain (2).effects[0].get())) { sp->bandChains[0].effects.push_back (ss::createEffect ("Saturation")); sp->bandChains[1].effects.push_back (ss::createEffect ("Chorus")); }
+        w.p.renderNow(); w.sync(); w.page().select (2, 0); pump (700); auto& card = w.page().cardForTests(); if (juce::String (info.name) == "Convolve") settle (card.spaceForTests()); card.waveForTests().waitForTests(); playing (w, 2.05); const auto name = juce::String (++k).paddedLeft ('0', 2) + " " + juce::String (info.name).replace (" / ", " and ").replaceCharacter ('/', '-'); take (w, "Effects", name);
+        savePng (card.createComponentSnapshot (card.getLocalBounds(), true, 2.0f), dir.getChildFile ("cards").getChildFile (name + ".png"));
+    }
+    return 0;
+}
 int v13Shots (const juce::String& outDir, const juce::String& what)
 {
     juce::ScopedJuceInitialiser_GUI gui; nightMode() = true; juce::File dir (outDir); dir.createDirectory();
