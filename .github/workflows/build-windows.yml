@@ -41,6 +41,7 @@ jobs:
           set -o pipefail
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DTRIAD_BUILD_TESTS=ON > build.log 2>&1
           cmake --build build --target TriadTests >> build.log 2>&1 || { tail -40 build.log; exit 1; }
+          mkdir -p ci-ui
           TRIAD_TESTS_NET="https://github.com/SSORTTTTTT/triad-downloads/releases/latest/download/latest.json" TRIAD_TESTS_ONLY=updater "build/TriadTests_artefacts/Release/Triad Tests.exe" none none none none "$PWD/ci-ui/preview.png"
 
   build:
