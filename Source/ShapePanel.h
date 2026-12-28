@@ -466,10 +466,10 @@ public:
     void mouseUp (const juce::MouseEvent&) override;
 private:
 public:
-    static inline int style = 0;           // (0: melts into the page; the others for the mock-ups)
+    static inline int style = 2;           // (2: black, with a fine line: his 700; the others for the mock-ups: 0 melts into the page, 1 no line, 3 framed)
     bool hitTest (int x, int y) override;
 private:
-    static constexpr float handleWidth = 22.0f; static constexpr int melt = 44;   // how far its black reaches past it
+    static constexpr float handleWidth = 22.0f; static constexpr int melt = 10;   // how far its black reaches past it
     juce::Rectangle<int> card() const { return getLocalBounds().withTrimmedLeft (melt).withTrimmedTop (melt).withTrimmedBottom (melt); }
     bool overHandle = false;
     void timerCallback() override;

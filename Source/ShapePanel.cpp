@@ -2620,10 +2620,10 @@ void GenerateDrawer::place()
 }
 void GenerateDrawer::paint (juce::Graphics& g)
 {
-    // Black as every menu since 0.27.0 (Thomas: "I just don't love like the gray thing behind it"), and no box: the black melts into what lies round it. Down its left side a caret pointing back the way it
+    // Black as every menu since 0.27.0 (Thomas: "I just don't love like the gray thing behind it"), with a fine line round it (700). Down its left side a caret pointing back the way it
     // came (a click there slides it away).
     const auto r = card().toFloat(); const auto body = r.withTrimmedLeft (8.0f);
-    if (style == 0) for (int i = 0; i < 2; ++i) juce::DropShadow (juce::Colours::black, melt - 6, {}).drawForRectangle (g, body.reduced (6.0f).toNearestInt());
+    if (style == 0) for (int i = 0; i < 2; ++i) juce::DropShadow (juce::Colours::black, 38, {}).drawForRectangle (g, body.reduced (6.0f).toNearestInt());
     g.setColour (juce::Colours::black); g.fillRoundedRectangle (body, 18.0f);
     if (style == 2) { g.setColour (triad::stitch::quiet (0.16f)); g.drawRoundedRectangle (body.reduced (0.6f), 18.0f, 1.2f); }
     if (style == 3) { const auto b = body.reduced (7.0f); juce::Path p; constexpr float len = 16.0f, k = 2.6f; for (int x : { 0, 1 }) for (int y : { 0, 1 }) { const float X = x ? b.getRight() : b.getX(), Y = y ? b.getBottom() : b.getY(), dx = x ? -1.0f : 1.0f, dy = y ? -1.0f : 1.0f; p.startNewSubPath (X + len * dx, Y); p.lineTo (X + k * dx, Y); p.quadraticTo (X, Y, X, Y + k * dy); p.lineTo (X, Y + len * dy); } g.setColour (stitch::menuLit (stitch::accent())); g.strokePath (p, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); }
