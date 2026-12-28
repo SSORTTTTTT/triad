@@ -728,7 +728,7 @@ int main (int argc, char** argv)
                             peak = juce::jmax (peak, std::abs (audio.getSample (c, i)));
                         }
                 }
-                juce::MessageManager::getInstance()->runDispatchLoopUntil (150);
+                waiting::pump (150);
             }
             const auto info = q.getSlotInfo (1, 0);
             require (info.invalidAudio > 0 && NanEffect::prepares - preparesAtLoad == 3, "The effect is silenced and restarted three times");
@@ -831,7 +831,7 @@ int main (int argc, char** argv)
         juce::AudioProcessor::copyXmlToBinary (*xml, saved);
         TriadProcessor restored; restored.prepareToPlay (44100, 128);
         restored.setStateInformation (saved.getData(), (int) saved.getSize());
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (250);
+        waiting::pump (250);
         for (int i = 0; i < 3; ++i)
         {
             const auto info = restored.getSlotInfo (i, 0);
@@ -1213,7 +1213,7 @@ int main (int argc, char** argv)
                 editor->refreshNow();
                 require (editor->getDisplay().getLatencyText() == "1.5 ms", "The latency meter shows Triad's latency (73 samples at 48 kHz)");
                 editor->getDisplay().getLiveButton().triggerClick();
-                juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+                waiting::pump (50);
                 require (q.isLiveMode(), "The LIVE button switches LIVE on");
                 editor->refreshNow();
                 require (editor->getDisplay().getLatencyText() == "0 ms", "With LIVE on the meter shows 0 ms");
@@ -1368,7 +1368,7 @@ int main (int argc, char** argv)
         // ---- Undo / redo, Copy / Paste plugin state, dragging slots ------------------------------------
         {
             namespace mod = triad::mod;
-            auto pump = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+            auto pump = [] (int ms) { waiting::pump (ms); };
             TriadProcessor q;
             q.prepareToPlay (48000, 512);
             q.loadPresetXml (*TriadProcessor::createInitXml(), false);   // as a project from the DAW: a fresh history
@@ -2104,8 +2104,9 @@ int main (int argc, char** argv)
                     require (generatorTests::look (preview.getLfoInfo (0, lfoIndex).shape).steps == 0, "Soft 100% draws curves only");
                     // The dice's straight lines run at 30, 45, 60 or 75 degrees on the grid as it is shown.
                     page.setGeneratorStyle (1.0f, 0.0f, 0.35f);
+                    // (94 to 97 in 100 do, over thousands of seeds; 24 shapes alone can be under 80 by chance, and each processor's rounding makes others of the same seed)
                     int diceLines = 0, diceClassed = 0;
-                    for (int i = 0; i < 24; ++i)
+                    for (int i = 0; i < 400; ++i)
                     {
                         page.generate();
                         const auto s = preview.getLfoInfo (0, lfoIndex).shape;

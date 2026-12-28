@@ -91,7 +91,7 @@ inline void run()
     auto& e = *found.front(); auto& view = *views.front();
     check (e.gridDivision == 16 && e.plot().getWidth() * e.plot().getHeight() > 1.35f * 1020.0f * 293.0f, "The grid opens at 1/16, and is much larger than it was (" + juce::String (e.plot().getWidth(), 0) + " x " + juce::String (e.plot().getHeight(), 0) + ")");
     std::cout << "  window " << window->getWidth() << " x " << window->getHeight() << ", grid " << e.plot().getWidth() << " x " << e.plot().getHeight() << std::endl;
-    e.gridDivision = 32; juce::MessageManager::getInstance()->runDispatchLoopUntil (300); check (t.gridDivision == 32, "The grid chosen in the window is kept"); e.gridDivision = 16; juce::MessageManager::getInstance()->runDispatchLoopUntil (300);
+    e.gridDivision = 32; waiting::pump (300); check (t.gridDivision == 32, "The grid chosen in the window is kept"); e.gridDivision = 16; waiting::pump (300);
     const mod::Shape start { { 0.0f, 1.0f, 0.0f }, { 0.25f, 0.5f, 2.0f }, { 0.375f, 0.25f, 0.0f }, { 0.5f, 0.75f, 0.0f }, { 1.0f, 1.0f, 0.0f } };
     const auto put = [&] { t.setShape (0, 0, start, false); e.reload(); };
     const auto press = [&] (char key) { return e.keyPressed (juce::KeyPress (key, juce::ModifierKeys::commandModifier, (juce::juce_wchar) key)); };
@@ -120,7 +120,7 @@ inline void run()
         view.setBar (0, 0.0, true); const double faint = energy(); view.setBar (0, 0.5, true); const double made = energy(); view.setBar (0, 1.0, true); const double sharp = energy();
         check (faint < made * 0.9 && sharp > made * 1.2 && std::abs (settings->getGridStrength() - 1.0f) < 0.01f, "The grid's lines go from faint to sharp, and it is kept (" + juce::String (faint, 0) + ", " + juce::String (made, 0) + ", " + juce::String (sharp, 0) + ")");
         view.setBar (0, 0.5, true);
-        const auto look = triad::ui::currentLook(); view.press ("page:1"); view.press ("colour:7"); view.setBar (0, 0.9, true); view.setBar (1, 0.6, true); view.setBar (2, 0.95, true); juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+        const auto look = triad::ui::currentLook(); view.press ("page:1"); view.press ("colour:7"); view.setBar (0, 0.9, true); view.setBar (1, 0.6, true); view.setBar (2, 0.95, true); waiting::pump (50);
         { const triad::ui::LookScope scope (triad::ui::LookOwner::time); check (std::abs (triad::ui::currentPalette.timeLine.getHue() - 0.9f) < 0.02f && triad::ui::currentPalette.timeLine == triad::ui::currentLook().time, "The TIME line takes the colour chosen"); triad::ui::shareLook (triad::ui::LookOwner::time); check (triad::ui::currentPalette.timeLine == look.time, "...and goes back"); }
         view.close();
     }

@@ -1,4 +1,5 @@
 #pragma once
+#include "Waiting.h"
 #include "../Source/TriadSplit.h"
 #include "../Source/CrossoverDisplay.h"
 #include <cmath>
@@ -303,12 +304,12 @@ inline void run (const juce::File& screenshotFolder)
             }
         require (bandOne != nullptr && all != nullptr, "PLAY buttons");
         bandOne->triggerClick();
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+        waiting::pump (50);
         require (s->getPlay() == 1, "Clicking a PLAY button chooses the band");
         all->triggerClick();
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+        waiting::pump (50);
         s->setPlay (2);
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (120);   // the window catches up (its timer)
+        waiting::pump (120);   // the window catches up (its timer)
         if (screenshotFolder != juce::File())
         {
             const auto file = screenshotFolder.getChildFile ("Triad-Split-preview.png");
@@ -365,7 +366,7 @@ inline void runHosted (const juce::File& vst3File)
     crossover->beginChangeGesture();
     crossover->setValueNotifyingHost (normalised);
     crossover->endChangeGesture();
-    juce::MessageManager::getInstance()->runDispatchLoopUntil (500);
+    waiting::pump (500);
     auto follows = [&] (juce::AudioProcessor& q)
     {
         auto* c = parameterNamed (q, "Crossover 1");

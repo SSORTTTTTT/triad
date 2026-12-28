@@ -1,4 +1,5 @@
 #pragma once
+#include "Waiting.h"
 #include "../Source/PluginEditor.h"
 #include "../Source/TriadTime.h"
 #include "TriggerTests.h"
@@ -144,7 +145,7 @@ inline void run (const juce::File& screenshots)
         const auto loop = drums (96000 * 2);
         std::copy (loop.begin(), loop.end(), signal.begin() + 24000);
         triggerTests::play (p, signal, block, [] (size_t) {});
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+        waiting::pump (100);
         require (editor->getLfoPage().hasBackdrop(), "With TRIGGER: AUDIO the LFO tab shows the waveform");
         themeTests::snapshot (screenshots, "Triad-lfo-waveform.png", *editor);
         settings.setLfoBackdrop (false, TriadSettings::Backdrop::spectrum);
@@ -155,7 +156,7 @@ inline void run (const juce::File& screenshots)
         std::vector<float> mix = drums (48000);
         for (double hz : { 220.0, 330.0, 440.0, 660.0, 1320.0, 2640.0 }) triggerTests::addTone (mix, 0, mix.size(), hz, 0.08f);
         triggerTests::play (p, mix, block, [] (size_t) {});
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (700);   // the setting is read twice a second
+        waiting::pump (700);   // the setting is read twice a second
         require (editor->getLfoPage().getBackdrop() == TriadSettings::Backdrop::spectrum, "With SONG, the spectrum when chosen in the gear menu");
         themeTests::snapshot (screenshots, "Triad-lfo-spectrum.png", *editor);
         settings.setLfoBackdrop (false, TriadSettings::Backdrop::off);
@@ -166,7 +167,7 @@ inline void run (const juce::File& screenshots)
         settings.setTimeBackdrop (TriadSettings::Backdrop::waveform);
         std::unique_ptr<juce::AudioProcessorEditor> editor (t.createEditor());
         editor->setVisible (true);
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+        waiting::pump (100);
         t.setTracedEnvelope (TriadTime::timeEnvelope);
         t.setShape (TriadTime::timeEnvelope, t.getSlot (TriadTime::timeEnvelope), triad::timePresets::shape (2005), false);
         juce::AudioBuffer<float> buffer (2, block);
@@ -177,7 +178,7 @@ inline void run (const juce::File& screenshots)
             for (int i = 0; i < block; ++i) buffer.setSample (0, i, loop[start + (size_t) i]), buffer.setSample (1, i, loop[start + (size_t) i]);
             t.processBlock (buffer, midi);
         }
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+        waiting::pump (100);
         themeTests::snapshot (screenshots, "Triad-Time-waveform.png", *editor);
         settings.setTimeBackdrop (TriadSettings::Backdrop::off);
     }
@@ -188,7 +189,7 @@ inline void run (const juce::File& screenshots)
         settings.setTimeBackdrop (TriadSettings::Backdrop::spectrum);
         std::unique_ptr<juce::AudioProcessorEditor> editor (t.createEditor());
         editor->setVisible (true);
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+        waiting::pump (100);
         themeTests::snapshot (screenshots, "Triad-Time-spectrum.png", *editor);   // drawing it starts the analyser
         require (t.getSpectrumTap().active.load(), "Triad Time: the spectrum behind the grid listens while it is shown");
         juce::AudioBuffer<float> buffer (2, block);

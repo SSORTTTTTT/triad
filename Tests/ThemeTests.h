@@ -1,4 +1,5 @@
 #pragma once
+#include "Waiting.h"
 #include "../Source/Theme.h"
 #include "../Source/TriadTime.h"
 #include "../Source/TriadSplit.h"
@@ -138,7 +139,7 @@ inline void run (const juce::File& screenshots)
         std::unique_ptr<juce::AudioProcessorEditor> timeEditor (time.createEditor());
         TriadSplit split;
         std::unique_ptr<juce::AudioProcessorEditor> splitEditor (split.createEditor());
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (200);
+        waiting::pump (200);
         // Themes belong to the earlier look; Sound Stitch's look (0.23.0) keeps its own colours,
         // so the windows here are tested with it off.
         const bool stitchWas = triad::stitch::enabled();
@@ -162,7 +163,7 @@ inline void run (const juce::File& screenshots)
         settings->setTheme ("Plum", {});
         const auto start = juce::Time::getMillisecondCounter();
         while (ui::currentTheme().name != "Plum" && juce::Time::getMillisecondCounter() - start < 3000)
-            juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+            waiting::pump (50);
         require (ui::currentTheme().name == "Plum" && sameColour (ui::panel, themes[4][Theme::panels])
                      && sameColour (editor->getLookAndFeel().findColour (juce::PopupMenu::backgroundColourId).withAlpha (1.0f), ui::menuColours().back),
                  "A theme chosen in another plug-in reaches open windows (through Triad.settings)");
@@ -180,7 +181,7 @@ inline void run (const juce::File& screenshots)
         panel.setRoleColour (Theme::timeLine, juce::Colour (0xffff3d7f));
         require (sameColour (ui::currentPalette.timeLine, juce::Colour (0xffff3d7f)) && sameColour (shapes->getEditor().getHost()->getColour(), juce::Colour (0xffff3d7f)),
                  "Triad Time's line can be any colour clear of the bands");
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (500);
+        waiting::pump (500);
         require (settings->getThemeName() == "Custom" && ui::themeNamed ("Custom").sameColours (panel.getEditedTheme()),
                  "The Custom theme is stored a moment later (the other plug-ins follow it)");
         snapshot (screenshots, "Theme-editor.png", *editor);

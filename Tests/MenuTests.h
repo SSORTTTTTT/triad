@@ -1,4 +1,5 @@
 #pragma once
+#include "Waiting.h"
 #include "../Source/InkMenu.h"
 #include "../Source/Stitch/StitchWidgets.h"
 #include "../Source/PluginEditor.h"
@@ -14,7 +15,7 @@ namespace menuTests
 {
 namespace ui = triad::ui;
 
-inline void pumpFor (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }
+inline void pumpFor (int ms) { waiting::pump (ms); }
 
 inline void run (const juce::File& screenshots)
 {

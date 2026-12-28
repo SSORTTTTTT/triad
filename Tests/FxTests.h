@@ -1,4 +1,5 @@
 #pragma once
+#include "Waiting.h"
 #include "../Source/Stitch/StitchFx.h"
 #include "TimeTests.h"
 
@@ -58,7 +59,7 @@ inline void run()
         if (name == "Waveshaper") { fx->chooseMode (fx->face().modes().indexOf ("Drawn")); fx->chooseExtra (2); }
         juce::MemoryBlock project; p.getStateInformation (project);
         TriadProcessor again; again.prepareToPlay (rate, block); again.setStateInformation (project.getData(), (int) project.getSize());
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (200);
+        waiting::pump (200);
         auto* back = dynamic_cast<StitchFx*> (again.getHostedEffect (0, 0)); fx->follow();
         check (back != nullptr && back->face().mode() == fx->face().mode(), say ("reopens with its type"));
         for (int i = 0; i < fx->numKnobs(); ++i)
@@ -99,7 +100,7 @@ inline void run()
             for (int m = 0; m < juce::jmax (1, fx->face().modes().size()); m += juce::jmax (1, fx->face().modes().size() / 6))
             {
                 if (fx->face().modes().size() > 1) fx->chooseMode (m);
-                juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+                waiting::pump (50);
                 const auto shot = window->createComponentSnapshot (window->getLocalBounds()); int lit = 0;
                 for (int y = 0; y < shot.getHeight(); y += 3) for (int x = 0; x < shot.getWidth(); x += 3) lit += shot.getPixelAt (x, y).getBrightness() > 0.25f ? 1 : 0;
                 check (lit > 60, say ("its window is drawn"));
@@ -163,8 +164,8 @@ inline void run()
     // ---- Flanger: Through-zero needs 2.6 ms, Classic none; Triad and the DAW follow the choice, and a project opens with it --------------
     {
         TriadProcessor p; p.prepareToPlay (rate, block); check (p.loadEffect (0, 0, StitchFx::makeDescription ("Flanger"), false).isEmpty(), "A flanger"); auto* f = dynamic_cast<StitchFx*> (p.getHostedEffect (0, 0)); const int wait = juce::roundToInt (rate * 0.0026);
-        check (f->getLatencySamples() == 0 && p.getLatencySamples() == 0, "Classic: no latency"); f->chooseMode (1); juce::MessageManager::getInstance()->runDispatchLoopUntil (200); check (f->getLatencySamples() == wait && p.getLatencySamples() == wait, "Through-zero: 2.6 ms, told to the DAW (" + juce::String (p.getLatencySamples()) + ")");
-        juce::MemoryBlock saved; f->getStateInformation (saved); f->chooseMode (0); juce::MessageManager::getInstance()->runDispatchLoopUntil (200); check (p.getLatencySamples() == 0, "Back to Classic: none"); f->setStateInformation (saved.getData(), (int) saved.getSize()); juce::MessageManager::getInstance()->runDispatchLoopUntil (200); check (p.getLatencySamples() == wait, "Opened with Through-zero");
+        check (f->getLatencySamples() == 0 && p.getLatencySamples() == 0, "Classic: no latency"); f->chooseMode (1); waiting::pump (200); check (f->getLatencySamples() == wait && p.getLatencySamples() == wait, "Through-zero: 2.6 ms, told to the DAW (" + juce::String (p.getLatencySamples()) + ")");
+        juce::MemoryBlock saved; f->getStateInformation (saved); f->chooseMode (0); waiting::pump (200); check (p.getLatencySamples() == 0, "Back to Classic: none"); f->setStateInformation (saved.getData(), (int) saved.getSize()); waiting::pump (200); check (p.getLatencySamples() == wait, "Opened with Through-zero");
     }
     std::cout << "PASS: built-in effects" << std::endl;
 }

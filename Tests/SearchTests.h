@@ -1,4 +1,5 @@
 #pragma once
+#include "Waiting.h"
 #include "../Source/PluginSearch.h"
 #include "../Source/PluginEditor.h"
 #include <iostream>
@@ -66,7 +67,7 @@ inline void run (const juce::File& screenshots)
                 many->push_back (e);
             editor->getPluginSearch().open (many, "Band 2  /  new slot", "pro", [] (const EffectEntry& e) { return e.name == "Pro-Q 3" && e.format == "VST3"; },
                                             [] (int) {});
-            juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+            waiting::pump (50);
             themeTests::snapshot (screenshots, "Triad-plugin-search-preview.png", *editor);
             editor->getPluginSearch().close();
         }
@@ -78,13 +79,13 @@ inline void run (const juce::File& screenshots)
         std::unique_ptr<TriadEditor> editor (dynamic_cast<TriadEditor*> (p.createEditor()));
         require (editor != nullptr, "Triad's window");
         editor->setVisible (true);
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+        waiting::pump (100);
         auto& panel = editor->getPluginSearch();
         // Typing reaches the search through the message loop; on a busy machine a window opening (the effect just
         // loaded) can take the 50 ms, so wait for the search to catch up (up to 3 s).
         const auto waitFor = [] (const std::function<bool()>& done)
         {
-            for (int i = 0; i < 150 && ! done(); ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+            for (int i = 0; i < 150 && ! done(); ++i) waiting::pump (20);
         };
         const int band = 1, slots = p.getSlotCount (band);
         editor->openPluginSearch (band, slots, "t");
@@ -103,7 +104,7 @@ inline void run (const juce::File& screenshots)
         require (panel.getSelectedResult() == juce::jmin (1, (int) panel.getResults().size() - 1), "Down moves the selection");
         panel.selectResult (0);
         require (panel.chooseSelected() && ! panel.isVisible(), "Return loads the selected plug-in and closes the search");
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (200);
+        waiting::pump (200);
         require (p.getSlotCount (band) == slots + 1 && p.getSlotInfo (band, slots).name == "Triad Time", "...into a new slot of the band");
         // Opened again from the menu's magnifying glass (nothing typed yet); Esc closes it.
         editor->openPluginSearch (band, 0);
@@ -138,7 +139,7 @@ inline void run (const juce::File& screenshots)
         panel.setQuery ("amber"); require (names() == juce::StringArray { "Amber" }, "One found"); click (panel.rowArea (0), 14); require (hearts.contains ("Amber") && panel.isVisible() && panel.getQuery() == "amber" && names() == juce::StringArray { "Amber" }, "The heart keeps it, the search stays as it is");
         click (panel.rowArea (0), 200); require (! panel.isVisible() && chosen >= 0 && (*fake)[(size_t) chosen].name == "Amber", "A click on the row loads it");
         open(); panel.openFolder ("Not checked"); for (int i : panel.getResults()) require (! (*fake)[(size_t) i].verified, "Those not checked are apart"); panel.close();
-        open(); panel.press ("Look for new"); panel.close(); juce::MessageManager::getInstance()->runDispatchLoopUntil (300);
+        open(); panel.press ("Look for new"); panel.close(); waiting::pump (300);
         settings->setSort (order); settings->setFavouritesByType (inTypes);
         std::cout << "Plug-in search in Triad's window: passed" << std::endl;
     }

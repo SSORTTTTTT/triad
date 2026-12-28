@@ -1,4 +1,5 @@
 #pragma once
+#include "Waiting.h"
 #include "../Source/PluginEditor.h"
 #include "../Source/TriadTime.h"
 #include "../Source/ShapePanel.h"
@@ -10,7 +11,7 @@ namespace favouriteTests
 namespace mod = triad::mod;
 namespace fav = triad::favouriteShapes;
 
-inline void pump (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }
+inline void pump (int ms) { waiting::pump (ms); }
 inline void clickAt (juce::Component& c, float x, float y)   // through Component (where the mouse functions are public)
 {
     c.mouseDown (mouseAt (&c, x, y));

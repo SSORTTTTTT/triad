@@ -1,4 +1,5 @@
 #pragma once
+#include "Waiting.h"
 #include "../Source/PluginProcessor.h"
 #include "../Source/PluginEditor.h"
 #include "../Source/TriadTime.h"
@@ -276,7 +277,7 @@ inline void edgeTests (const juce::File& screenshots)
         editor->linkEdgesToLfo (0, D::highEdge);
         require (editor->getLfoPage().isEdgeNowShowing(), "...back on the edge LFO, it shows again");
         editor->setTab (TriadEditor::Tab::bands);
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+        waiting::pump (100);
         themeTests::snapshot (screenshots, "Triad-edges-moving.png", *editor);
         // The panel shows what is heard: a muted band, and every band but the soloed ones, lose their colour.
         for (int b = 0; b < q.getBandCount(); ++b) { q.setBandSoloed (b, false); q.setBandMuted (b, false); }
@@ -285,7 +286,7 @@ inline void edgeTests (const juce::File& screenshots)
         require (! host->isBandHeard (0) && host->isBandHeard (1), "A muted band is shown as not heard");
         q.setBandSoloed (2, true);
         require (! host->isBandHeard (0) && ! host->isBandHeard (1) && host->isBandHeard (2), "SOLO: only the soloed band is shown as heard");
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+        waiting::pump (100);
         themeTests::snapshot (screenshots, "Triad-solo-band3.png", *editor);
         q.setBandSoloed (2, false);
         q.setBandMuted (0, false);
@@ -404,7 +405,7 @@ inline void lockTests (const juce::File& screenshots)
         editor->setVisible (true);
         editor->setTab (TriadEditor::Tab::lfo);
         editor->getLfoPage().select (2, lfo);
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+        waiting::pump (100);
         themeTests::snapshot (screenshots, "Triad-lock.png", *editor);
     }
     std::cout << "LOCK: the low cut stayed inside band 3 (" << lowest << " Hz up to " << highest << " Hz, band from " << set[1]
@@ -491,7 +492,7 @@ inline void v19Tests (const juce::File& screenshots)
                 if (auto* b = dynamic_cast<juce::TextButton*> (c); b != nullptr && (b->getButtonText() == "SOLO" || b->getButtonText() == "Solo" || b->getButtonText() == "S")) solo = b;
             require (solo != nullptr, "A SOLO button");
             solo->triggerClick();
-            juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+            waiting::pump (50);
         };
         clickSolo (0);
         clickSolo (2);
@@ -501,7 +502,7 @@ inline void v19Tests (const juce::File& screenshots)
         editor->setTab (TriadEditor::Tab::lfo);
         auto& page = editor->getLfoPage();
         page.select (2, cut);
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+        waiting::pump (50);
         require (page.movedDividers() == std::vector<int> { 1 } && page.slopeButton.isVisible(), "SLOPE: band 3's low cut is the 2.5 kHz divider");
         require (page.slopeButton.getButtonText().contains ("24"), "...at 24 dB/oct");
         p.setCrossoverSlope (1, 2);
@@ -514,7 +515,7 @@ inline void v19Tests (const juce::File& screenshots)
         page.getEditor().reload();
         require (atRest(), "Reset wave from the LFO tab");
         page.select (1, 0);
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+        waiting::pump (50);
         require (page.movedDividers().empty() && ! page.slopeButton.isVisible(), "No SLOPE for an LFO that does not move the edges");
         themeTests::snapshot (screenshots, "Triad-v19-lfo.png", *editor);
     }
@@ -710,30 +711,30 @@ inline void v21Tests (const juce::File& screenshots)
     require (! page.showsEdges() && page.spectrumButton.isVisible() && page.fullSpectrumButton.isVisible(), "An LFO on a knob: SPECTRUM and FULL SPECTRUM too");
     settings->setLfoBackdrop (false, TriadSettings::Backdrop::off);
     page.refresh();
-    juce::MessageManager::getInstance()->runDispatchLoopUntil (600);
+    waiting::pump (600);
     page.refresh();
     require (! page.spectrumButton.getToggleState(), "...SPECTRUM off with nothing behind the grid");
     page.spectrumButton.triggerClick();
-    juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+    waiting::pump (50);
     require (page.spectrumButton.getToggleState() && settings->getLfoBackdrop (false) == TriadSettings::Backdrop::spectrum, "SPECTRUM on: the spectrum behind the grid (kept)");
     const auto bandView = page.spectrumView (uFor (set[0]), uFor (set[1]));
     require (near (bandView.first, set[0], 0.01f) && near (bandView.second, set[1], 0.01f), "...across the grid: band 2 as set");
     run (p, noise, 256);
     themeTests::snapshot (screenshots, "Triad-v21-spectrum.png", *editor);
     page.fullSpectrumButton.triggerClick();
-    juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+    waiting::pump (50);
     require (settings->getLfoFullSpectrum() && page.fullSpectrumButton.getToggleState(), "FULL SPECTRUM on (kept)");
     const auto full = page.spectrumView (uFor (set[0]), uFor (set[1]));
     require (near (full.first, 20.0f, 0.01f) && near (full.second, 20000.0f, 0.01f), "...20 Hz to 20 kHz");
     run (p, noise, 256);
     themeTests::snapshot (screenshots, "Triad-v21-full-spectrum.png", *editor);
     page.spectrumButton.triggerClick();
-    juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+    waiting::pump (50);
     require (settings->getLfoBackdrop (false) == TriadSettings::Backdrop::off, "SPECTRUM off: back to what was behind the grid before");
     const auto narrow = page.spectrumView (uFor (1000.0f), uFor (1100.0f));
     settings->setLfoFullSpectrum (false);
     page.refresh();
-    juce::MessageManager::getInstance()->runDispatchLoopUntil (600);
+    waiting::pump (600);
     const auto zoomed = page.spectrumView (uFor (1000.0f), uFor (1100.0f));
     require (near (narrow.first, 20.0f, 0.01f) && zoomed.second / zoomed.first > 1.99f, "A narrow range is shown at least an octave wide");
     settings->setLfoBackdrop (false, songWas);
@@ -855,7 +856,7 @@ inline void v22Tests()
             // 0.27.0: what the LFO moves and what starts it in one menu, behind the sign beside its name.
             require (page.getRoutesButton().isVisible() && ! page.getRoutesButton().getBounds().intersects (now) && page.getLocalBounds().contains (page.getRoutesButton().getBounds()), "The route sign beside the LFO's name");
         }
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+        waiting::pump (100);
     }
     std::cout << "0.22.0: 1 to 7 bands added, removed left, right, middle or at random first (and moved by hand), put the dividers back; "
                  "bands with effects, projects and undo as before; the LFO tab's BAND NOW, TRIGGER and ROUTING: passed" << std::endl;

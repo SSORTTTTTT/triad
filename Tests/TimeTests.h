@@ -1,4 +1,5 @@
 #pragma once
+#include "Waiting.h"
 #include "../Source/TriadTime.h"
 #include "../Source/ShapePanel.h"
 #include "../Source/TimePresets.h"
@@ -447,7 +448,7 @@ inline void run (const juce::File& screenshotFolder)
         TriadProcessor reopened;
         reopened.prepareToPlay (rate, block);
         reopened.setStateInformation (project.getData(), (int) project.getSize());
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (300);
+        waiting::pump (300);
         auto* back = dynamic_cast<TriadTime*> (reopened.getHostedEffect (0, 0));
         require (back != nullptr && back->getSlot (TriadTime::volumeEnvelope) == 3
                  && back->getShape (TriadTime::timeEnvelope, 7) == fx->getShape (TriadTime::timeEnvelope, 7), "A project with Triad Time reopens with its patterns");
@@ -481,7 +482,7 @@ inline void run (const juce::File& screenshotFolder)
         p.setRouteAmount (0, route, 0.0f);   // linked, but leaves the knob where it is
         require (route >= 0, "Link an LFO to Triad Time's Smoothing knob");
         Head head2;
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+        waiting::pump (50);
         const auto inside = run (p, head2, in, block);
         float worst = 0.0f;
         for (size_t i = 2400; i < in.size(); ++i) worst = juce::jmax (worst, std::abs (inside[i] - reference[i]));   // after Triad's 10 ms fade-in
@@ -493,7 +494,7 @@ inline void run (const juce::File& screenshotFolder)
         // (Drawn off screen: no window needed.)
         TriadTime t;
         std::unique_ptr<juce::AudioProcessorEditor> editor (t.createEditor());
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+        waiting::pump (100);
         ShapePanel* shapes = nullptr;
         GeneratorPanel* generator = nullptr;
         std::function<void (juce::Component&)> look = [&] (juce::Component& parent)   // (0.23.0: GENERATE is in a drawer)
@@ -634,7 +635,7 @@ inline void run (const juce::File& screenshotFolder)
             {
                 const auto start = juce::Time::getMillisecondCounter();
                 while (grid.getHost()->segmentLabelMode() != mode && juce::Time::getMillisecondCounter() - start < 5000)
-                    juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+                    waiting::pump (50);
                 return grid.getHost()->segmentLabelMode() == mode;
             };
             settings->setPitchLabels (TriadSettings::PitchLabels::dragging);
