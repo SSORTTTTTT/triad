@@ -20,6 +20,7 @@
 #include "Mock51.h"
 #include "Real27.h"
 #include "Film27.h"
+#include "Mock54.h"
 #include <iostream>
 
 namespace mockpointer { bool available(); void moveTo (int x, int y); void button (bool down); }
@@ -577,6 +578,7 @@ int main (int argc, char** argv)
     }
     if (what.startsWith ("53")) { film27::make (dir, what.fromFirstOccurrenceOf (":", false, false)); return 0; }
     if (what.startsWith ("52")) { real27::menus (dir, what.fromFirstOccurrenceOf (":", false, false)); return 0; }
+    if (what.startsWith ("54")) { mock54::make (dir, what.fromFirstOccurrenceOf (":", false, false)); return 0; }
     if (what.startsWith ("51dice"))   // the dice's drawer, black: in the LFO tab and in Triad Time
     {
         triad::stitch::enabled() = true; triad::stitch::applyPalette(); const auto wait = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }; TriadProcessor p; p.prepareToPlay (48000.0, 512); TriadEditor e (p); e.setTopLeftPosition (0, 0); e.addToDesktop (0); e.setVisible (true); p.loadEffect (0, 0, StitchFx::makeDescription ("Filter"), false); wait (300); e.setTab (TriadEditor::Tab::lfo); e.getLfoPage().select (0, 0); wait (200); { triad::mod::Shape s { { 0, .9f, -2 }, { .25f, 0, 0 }, { .25f, .5f, 0 }, { .5f, .9f, 0 }, { .5f, .15f, 1.5f }, { .8f, .75f, 0 }, { 1, .35f, 0 } }; p.setLfoShape (0, 0, s, false); } wait (200); e.refreshNow();

@@ -177,7 +177,9 @@ private:
     bool canDo (int sign) const;
     void doSign (int sign);
     std::pair<float, float> selectedStretch() const;
+public:
     static void drawRowSign (juce::Graphics&, int, juce::Point<float>, float size, juce::Colour, double);   // the bar's seven, as in the row under the grid
+private:
     float pasteAt = -1.0f;                           // right-clicked: where in the cycle
     stitch::EditSigns signs;
 
