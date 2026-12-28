@@ -1,4 +1,5 @@
 #pragma once
+#include "RealMouse.h"
 #include "PickTests.h"
 #include "../Source/Updater.h"
 #include "../Source/UpdateDot.h"
@@ -206,6 +207,16 @@ inline void hearts (const juce::File& pictures)
     const auto at = stitch::presetMenuSpot (menu, -1, 2), heart = at.withX (at.x - 93.0f); click (menu, heart); check (stitch::isPresetMenuOpen (menu) && settings->getFavouritePresets().contains ("Triad/" + names[2]), "A click on the heart: a favorite, and nothing is loaded"); stitch::siftPresetMenuHearts (menu, true); check (stitch::presetMenuNames (menu) == juce::StringArray { names[2] }, "Favorites: that one"); if (pictures != juce::File()) { pump (300); themeTests::snapshot (pictures, "Ink-favorites.png", e); } stitch::closePresetMenu (menu); pump (300);
     stitch::openPresetMenu (menu, e.presetFolders(), {}); pump (100); check (stitch::presetMenuNames (menu).size() == names.size(), "Opened again: all of them"); stitch::siftPresetMenuHearts (menu, true); check (stitch::presetMenuNames (menu).size() == 1, "...and it is still one"); stitch::heartPresetMenu (menu, 0); check (stitch::presetMenuNames (menu).isEmpty() && settings->getFavouritePresets().isEmpty(), "Not any more"); stitch::closePresetMenu (menu); pump (300); for (const auto& k : was) settings->setFavouritePreset (k, true); std::cout << "PASS: hearts on presets" << std::endl;
 }
-inline void menusOnly (const juce::File& pictures) { menus (pictures); movement (pictures); types(); hearts (pictures); }
+// The same with a real mouse, as Thomas clicks (0.27.0: "it didn't work at all").
+inline void heartsForReal()
+{
+    juce::SharedResourcePointer<TriadSettings> settings; const auto was = settings->getFavouritePresets(); for (const auto& k : was) settings->setFavouritePreset (k, false); TriadProcessor p; p.prepareToPlay (48000.0, 512); TriadEditor e (p); e.setTopLeftPosition (0, 0); e.addToDesktop (0); e.setVisible (true); pump (120); auto& menu = e.getPresetMenu(); stitch::openPresetMenu (menu, e.presetFolders(), {}); pump (900);
+    const auto names = stitch::presetMenuNames (menu); const auto heart = [&] (int i) { const auto at = stitch::presetMenuSpot (menu, -1, i); return at.withX (at.x - 93.0f); }; const auto box = stitch::presetMenuBox (menu); const juce::Point<float> only { box.getRight() - 60.0f, box.getY() + 114.0f };
+    realMouse::click (menu, heart (2)); check (settings->getFavouritePresets().contains ("Triad/" + names[2]), "A real click on a preset's heart keeps it"); realMouse::click (menu, heart (4)); check (settings->getFavouritePresets().size() == 2, "...and another");
+    realMouse::click (menu, only); pump (300); check (stitch::presetMenuNames (menu) == juce::StringArray { names[2], names[4] }, "A real click on Favorites shows those two: " + stitch::presetMenuNames (menu).joinIntoString (", ")); realMouse::click (menu, only); pump (300); check (stitch::presetMenuNames (menu) == names, "...and another click all of them");
+    int kinds = 0; for (int k = 0; k < 16; ++k) { realMouse::click (menu, stitch::presetMenuSpot (menu, -1, 0, 100 + k)); pump (250); const auto now = stitch::presetMenuNames (menu); if (now != names) ++kinds; realMouse::click (menu, stitch::presetMenuSpot (menu, -1, 0, 100 + k)); pump (250); check (! stitch::presetMenuNames (menu).isEmpty(), "Off again: presets"); }
+    check (kinds >= 12, "A real click on an effect's sign shows only the presets with it (" + juce::String (kinds) + " of 16 change the list)"); stitch::closePresetMenu (menu); pump (300); for (const auto& k : settings->getFavouritePresets()) settings->setFavouritePreset (k, false); for (const auto& k : was) settings->setFavouritePreset (k, true); std::cout << "PASS: hearts, Favorites and the effects' signs with a real mouse" << std::endl;
+}
+inline void menusOnly (const juce::File& pictures) { heartsForReal(); menus (pictures); movement (pictures); types(); hearts (pictures); }
 inline void run (const juce::File& pictures) { menusOnly (pictures); ghosts (pictures); reading(); fetching (pictures); closing(); net(); std::cout << "PASS: the updater" << std::endl; }
 }

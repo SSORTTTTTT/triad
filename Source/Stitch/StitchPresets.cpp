@@ -31,7 +31,7 @@ public:
         typed.onTextChange = [this] { const auto q = typed.getText().trim(); if (q == query) return; query = q; sift (true); }; typed.onEscapeKey = [this] { if (typed.isEmpty()) close(); else typed.setText ({}); };
         typed.onReturnKey = [this] { if (! list.empty()) pick (list[(size_t) juce::jlimit (0, (int) list.size() - 1, juce::jmax (0, over.item))].id); };
     }
-    ~PresetMenu() override { juce::Desktop::getInstance().removeGlobalMouseListener (this); }
+    ~PresetMenu() override { juce::Desktop::getInstance().removeGlobalMouseListener (&beside); }
     juce::Component* bar = nullptr;             // the top bar's name: a click there is its own business
     std::function<void (int)> onPick;           // an item's id; 1: Init, 2: show my folder, 3: reset everything
     std::function<void (int, bool)> onHeart;
@@ -42,9 +42,9 @@ public:
         tabs.assign ((size_t) sections.size(), 0.0f); signs.assign ((size_t) everyEffect().size(), 0.0f); chosen = "All"; old.clear(); sift (false); if (in.isNotEmpty() && has (in)) { chosen = in; sift (false); }
         sw = 1; t = 0; gone = 0; closing = false; over = {}; waiting = -1; litItems.clear(); down = juce::jlimit (0, juce::jmax (0, (int) cats.size() - rowsShown), at() - 4); tabFrame = catFrame = {}; for (size_t i = 0; i < list.size(); ++i) if (list[i].name == now) scroll = scrollTo = juce::jlimit (0.0, most(), (double) i - 3);
         typeLook (typed, menuLit (accent()), juce::Justification::centredLeft, juce::Colours::black); typed.setFont (light (25.0f)); resized(); typed.setAlpha (0.0f);
-        setVisible (true); toFront (false); juce::Desktop::getInstance().addGlobalMouseListener (this); run();
+        setVisible (true); toFront (false); juce::Desktop::getInstance().addGlobalMouseListener (&beside); run();
     }
-    void close() { if (! isVisible() || closing) return; closing = true; if (typed.hasKeyboardFocus (true)) typed.giveAwayKeyboardFocus(); juce::Desktop::getInstance().removeGlobalMouseListener (this); run(); }
+    void close() { if (! isVisible() || closing) return; closing = true; if (typed.hasKeyboardFocus (true)) typed.giveAwayKeyboardFocus(); juce::Desktop::getInstance().removeGlobalMouseListener (&beside); run(); }
     bool isOpen() const { return isVisible() && ! closing; }
     void setCurrent (const juce::String& n) { current = n; repaint(); }
     R box() const { return R (juce::jmin (boxWide, (float) getWidth() - 16.0f), juce::jmin (boxHigh, (float) getHeight() - 16.0f)).withCentre ({ (float) getWidth() * 0.5f, (float) getHeight() * 0.5f - 2.0f }); }
@@ -109,7 +109,9 @@ public:
         const auto p = ev.getEventRelativeTo (this).position; const auto s = spotAt (p); const auto d = p - was; was = p; if (s.cat >= 0 && s.cat != at()) { if (waiting != s.cat || d.x > std::abs (d.y) * 0.25f + 0.5f) held = 0; waiting = s.cat; } else waiting = -1;
         over = s; setMouseCursor (s.any() ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor); run();
     }
-    void mouseDown (const juce::MouseEvent& e) override   // (hears every click in the window: one beside it closes it)
+    // Every click in the window: one beside it closes it. (Apart from the menu itself: a component that is also a listener for the whole window hears its own clicks twice)
+    struct Beside final : juce::MouseListener { PresetMenu& menu; explicit Beside (PresetMenu& m) : menu (m) {} void mouseDown (const juce::MouseEvent& e) override { menu.pressed (e); } } beside { *this };
+    void pressed (const juce::MouseEvent& e)
     {
         if (closing || t < 0.05) return; if (bar != nullptr && (e.eventComponent == bar || bar->isParentOf (e.eventComponent))) return; const auto p = e.getEventRelativeTo (this).position; if (! box().contains (p)) { close(); return; } if (e.eventComponent == this && typed.hasKeyboardFocus (true)) typed.giveAwayKeyboardFocus();
     }
@@ -122,8 +124,8 @@ public:
     }
     void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
     {
-        if (e.eventComponent != this) return; if (e.position.x < box().getX() + listLeft - 16.0f) { rest += w.deltaY * 5.0; const int by = (int) rest; rest -= by; const int now = juce::jlimit (0, juce::jmax (0, (int) cats.size() - rowsShown), down - by); if (now != down) { down = now; waiting = -1; catFrame = {}; over = spotAt (e.position); run(); } return; }   // (one's own folders can be more than there is room for)
-        scrollTo = juce::jlimit (0.0, most(), scrollTo - (double) w.deltaY * 7.0); run();
+        if (e.eventComponent != this) return; if (e.position.x < box().getX() + listLeft - 16.0f) { rest += w.deltaY * 10.0; const int by = (int) rest; rest -= by; const int now = juce::jlimit (0, juce::jmax (0, (int) cats.size() - rowsShown), down - by); if (now != down) { down = now; waiting = -1; catFrame = {}; over = spotAt (e.position); run(); } return; }   // (one's own folders can be more than there is room for)
+        scrollTo = juce::jlimit (0.0, most(), scrollTo - (double) w.deltaY * 14.0); run();
     }
     void toSection (int i) { if (i == section || ! juce::isPositiveAndBelow (i, sections.size())) return; section = i; chosen = "All"; waiting = -1; down = 0; rest = 0; catFrame = {}; sift (true); }
     void choose (int i) { waiting = -1; if (i == at() || ! juce::isPositiveAndBelow (i, (int) cats.size())) return; chosen = cats[(size_t) i].name; sift (true); }
