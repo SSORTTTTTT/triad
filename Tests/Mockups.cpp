@@ -571,6 +571,7 @@ int main (int argc, char** argv)
         const auto wait = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }; TriadProcessor p; p.prepareToPlay (48000.0, 512); TriadEditor e (p); e.setTopLeftPosition (0, 0); e.addToDesktop (0); e.setVisible (true); wait (100);
         const auto shot = [&] (const juce::String& n) { savePng (e.createComponentSnapshot (e.getLocalBounds(), true, 2.0f), dir.getChildFile (n + ".png")); };
         for (const char* name : { "Chrome Edge", "Swamp Talker", "Rewind Room" }) { e.loadFactoryPreset (triad::factoryPresets::find (name)); wait (200); e.refreshNow(); stitch::openPresetMenu (e.getPresetMenu(), e.presetFolders(), name); wait (1500); shot (juce::String ("Menu ") + name); stitch::closePresetMenu (e.getPresetMenu()); wait (500); }
+        stitch::openPresetMenu (e.getPresetMenu(), e.presetFolders(), {}); wait (900); stitch::siftPresetMenu (e.getPresetMenu(), { "Chorus", "Reverb" }, {}); wait (900); shot ("Menu Chorus and Reverb"); stitch::siftPresetMenu (e.getPresetMenu(), {}, "room"); wait (900); shot ("Menu typed");
     }
     if (what.startsWith ("51fx")) { triad::stitch::enabled() = true; triad::stitch::applyPalette(); mock51::clippers (dir, what.contains ("check")); return 0; }
     if (what.startsWith ("49fx")) { triad::stitch::enabled() = true; triad::stitch::applyPalette(); mock49::pictures (dir, what.contains ("check")); return 0; }

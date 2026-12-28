@@ -752,6 +752,13 @@ std::vector<juce::String> effectsIn (const juce::File& file)
                     if (const auto id = d->getStringAttribute ("file"), type = id == TriadTime::identifier ? juce::String ("Triad Time") : StitchFx::typeOf (id); type.isNotEmpty() && std::find (r.effects.begin(), r.effects.end(), type) == r.effects.end()) r.effects.push_back (type);
     return r.effects;
 }
+// Triad Time bends time and volume: which of the two a preset uses, its category says ("Time only", "Volume with Motion"); where it does not, both.
+std::vector<juce::String> timeAndVolume (const std::vector<juce::String>& effects, const juce::String& category)
+{
+    std::vector<juce::String> out; const bool time = category.contains ("Time"), volume = category.contains ("Volume");
+    for (const auto& e : effects) { if (e != "Triad Time") { out.push_back (e); continue; } if (time || ! volume) out.push_back ("Triad Time"); if (volume || ! time) out.push_back ("Triad Volume"); }
+    return out;
+}
 }
 std::vector<stitch::PresetFolder> TriadEditor::presetFolders()
 {
@@ -760,14 +767,14 @@ std::vector<stitch::PresetFolder> TriadEditor::presetFolders()
     {
         const auto& e = own[(size_t) i]; auto to = std::find_if (list.begin(), list.end(), [&e] (const auto& f) { return f.section == e.section && f.name == e.category; });
         if (to == list.end()) { auto last = std::find_if (list.rbegin(), list.rend(), [&e] (const auto& f) { return f.section == e.section; }); to = list.insert (last == list.rend() ? list.end() : last.base(), { e.section, e.category, {} }); }
-        to->items.push_back ({ e.name, e.effects, firstFactoryId + i });   // (one that came later stands with the others of its category)
+        to->items.push_back ({ e.name, timeAndVolume (e.effects, e.category), firstFactoryId + i });   // (one that came later stands with the others of its category)
     }
-    const auto root = TriadSettings::presetFolder(); const auto files = presetFiles(); stitch::PresetFolder mine { "Mine", "My presets", {} }; std::vector<stitch::PresetFolder> others;
+    const auto root = TriadSettings::presetFolder(); const auto files = presetFiles(); stitch::PresetFolder mine { "User", "My presets", {} }; std::vector<stitch::PresetFolder> others;
     for (int i = 0; i < files.size(); ++i)
     {
         const auto folder = files[i].getParentDirectory(); auto* to = &mine;
-        if (folder != root) { if (others.empty() || others.back().name != folder.getFileName()) others.push_back ({ "Mine", folder.getFileName(), {} }); to = &others.back(); }
-        to->items.push_back ({ files[i].getFileNameWithoutExtension(), effectsIn (files[i]), 1000 + i });
+        if (folder != root) { if (others.empty() || others.back().name != folder.getFileName()) others.push_back ({ "User", folder.getFileName(), {} }); to = &others.back(); }
+        to->items.push_back ({ files[i].getFileNameWithoutExtension(), timeAndVolume (effectsIn (files[i]), {}), 1000 + i });
     }
     list.push_back (std::move (mine)); for (auto& o : others) list.push_back (std::move (o));
     return list;

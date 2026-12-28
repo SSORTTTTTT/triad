@@ -148,15 +148,17 @@ void drawStepWord (juce::Graphics&, juce::Point<float> centre, const juce::Strin
 std::unique_ptr<juce::Component> makePresetBar (std::function<void (int step)> onStep, std::function<void()> onName);
 void setPresetBar (juce::Component&, const juce::String& name, int index);   // (another preset: its name slides in, the dot glides over)
 
-// ---- The preset menu (300): folders on the left, their presets on the right (StitchPresets.cpp; only in Triad) ----
-struct PresetFolder { struct Item { juce::String name; std::vector<juce::String> effects; int id = 0; }; juce::String section, name; std::vector<Item> items; };   // section (0.27.0): Mix, Motion, Time, Mine
+// ---- The preset menu (575, 646, 647): search, sections, categories beside their presets, the effects inside (StitchPresets.cpp; only in Triad) ----
+struct PresetFolder { struct Item { juce::String name; std::vector<juce::String> effects; int id = 0; }; juce::String section, name; std::vector<Item> items; };   // section (0.27.0): Mix, Motion, Time, User
 std::unique_ptr<juce::Component> makePresetMenu (juce::Component& bar, std::function<void (int id)> onPick);   // an item's id; 1: Init, 2: show my folder, 3: reset everything
 void openPresetMenu (juce::Component&, const std::vector<PresetFolder>&, const juce::String& current);
 void closePresetMenu (juce::Component&);
 bool isPresetMenuOpen (const juce::Component&);
 void setPresetMenuCurrent (juce::Component&, const juce::String& name);
 juce::Rectangle<float> presetMenuBox (const juce::Component&);
-juce::Point<float> presetMenuSpot (const juce::Component&, int folder, int item, int section = -1);   // (tests, films) the middle of a folder's row, or of an item's (folder -1)
+juce::Point<float> presetMenuSpot (const juce::Component&, int folder, int item, int section = -1);   // (tests, films) the middle of a category's row (All stands before them), of an item's (folder -1), of a section, or of an effect at the foot (section 100 + which)
+void siftPresetMenu (juce::Component&, const juce::StringArray& effects, const juce::String& typed);   // as if those were clicked on and that was typed
+juce::StringArray presetMenuNames (const juce::Component&);                                             // the presets it shows
 
 // ---- Hints (304): only the word, two to five of them, under what the mouse is on; its keys grey beside it ----
 // setHint: what a control says. The words lie on the same black as round them: setSurface tells it for whatever stands on

@@ -116,7 +116,7 @@ public:
     juce::Component& getPresetBar() noexcept { return *presetBar; }
     juce::Component& getPresetMenu() noexcept { return *presetMenu; }
     stitch::Hints& getHints() noexcept { return *hints; }
-    // The presets there are, in the menu's order: every folder inside the presets folder, then one's own ("Mine").
+    // The presets there are, in the menu's order: every folder inside the presets folder, then one's own ("User").
     std::vector<stitch::PresetFolder> presetFolders();
     void presetPicked (int id);
     juce::Array<juce::File> presetFiles() const;                // one's own
