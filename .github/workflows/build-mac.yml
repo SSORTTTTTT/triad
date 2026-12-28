@@ -162,6 +162,8 @@ jobs:
           grep -q "AU VALIDATION SUCCEEDED" auval-split.log
 
       - name: Integration tests (built for this Mac's own chip)
+        env:
+          TRIAD_KEEP_GOING: "1"   # a failure does not hide the ones after it; the step still fails
         run: |
           set -euo pipefail
           cmake -S . -B build-tests -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="$(uname -m)" \

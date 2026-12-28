@@ -13,7 +13,7 @@
 // Distortion's pictures, which move with the sound.
 namespace pickTests
 {
-using fxTests::check; using fxTests::findAll; using lookTests::pump; using lookTests::apart; using lookTests::light;
+using fxTests::check; using fxTests::findAll; using lookTests::pump; using lookTests::soon; using lookTests::apart; using lookTests::light;
 inline juce::String nameOf (juce::Component& c)
 {
     juce::String s (typeid (c).name()); if (auto* b = dynamic_cast<juce::TextButton*> (&c)) s << " \"" << b->getButtonText() << "\""; else if (c.getName().isNotEmpty()) s << " (" << c.getName() << ")";
@@ -172,12 +172,12 @@ inline void presets()
         e.stepPreset (1); check (p.getPresetName() == "One" && hz() == 103, "Next: the folder after it (" + juce::String (hz()) + ")"); e.stepPreset (-1); check (hz() == 102, "Prev: back"); e.stepPreset (-1); check (hz() == 101, "...and again");
         const auto& own = triad::factoryPresets::list(); e.stepPreset (-1); check (own.size() >= 46 && p.getPresetName() == own.back().name, "Before one's own: the last of Triad's"); e.stepPreset (1); check (hz() == 101, "...and on"); e.presetPicked (1); check (p.getPresetName() == "Init", "Init"); e.stepPreset (1); check (p.getPresetName() == own.front().name, "After Init: the first of Triad's"); e.stepPreset (-1); check (p.getPresetName() == "Init", "...and back"); e.presetPicked (folders[0].items[0].id); check (hz() == 101, "One's own again");
         // The menu itself: opened by the name, folders on the left, a click on one shows its presets, a click on one of those loads it.
-        pump (30); auto& menu = e.getPresetMenu(); stitch::openPresetMenu (menu, e.presetFolders(), "One"); pump (500); check (stitch::isPresetMenuOpen (menu) && menu.isVisible(), "The menu is open");
+        pump (30); auto& menu = e.getPresetMenu(); stitch::openPresetMenu (menu, e.presetFolders(), "One"); check (soon (500, [&] { return stitch::isPresetMenuOpen (menu) && menu.isVisible(); }), "The menu is open");
         everywhere (e, "Triad with the preset menu");
         const auto click = [&] (juce::Point<float> at) { const auto now = juce::Time::getCurrentTime(); const auto source = juce::Desktop::getInstance().getMainMouseSource(); const juce::MouseEvent down (source, at, juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier), 1, 0, 0, 0, 0, &menu, &menu, now, at, now, 1, false), move (source, at, juce::ModifierKeys(), 0, 0, 0, 0, 0, &menu, &menu, now, at, now, 0, false); menu.mouseMove (move); pump (40); menu.mouseDown (down); menu.mouseUp (down); pump (400); };
         click (stitch::presetMenuSpot (menu, 2, 0)); check (stitch::isPresetMenuOpen (menu) && hz() == 101, "A click on a folder shows it and loads nothing");
         click (stitch::presetMenuSpot (menu, -1, 0)); check (hz() == 103, "...a click on a preset loads it (" + juce::String (hz()) + ")");
-        stitch::closePresetMenu (menu); pump (400); check (! stitch::isPresetMenuOpen (menu), "...and it closes");
+        stitch::closePresetMenu (menu); check (soon (400, [&] { return ! stitch::isPresetMenuOpen (menu); }), "...and it closes");
         // Undo and redo do what they did.
         e.undo(); check (hz() != 103 || p.getPresetName() != "One", "Undo"); e.redo(); check (hz() == 103, "Redo");
         // The sections: Mix, Motion, Time, User; a click on one shows its categories, a preset of Triad's is loaded from there.

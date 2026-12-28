@@ -7,7 +7,7 @@
 // and the dots that say what an LFO moves.
 namespace new26Tests
 {
-using fxTests::check; using fxTests::findAll; using lookTests::pump;
+using fxTests::check; using fxTests::findAll; using lookTests::pump; using lookTests::soon;
 inline juce::Image shot (juce::Component& c) { return c.createComponentSnapshot (c.getLocalBounds(), true, 1.0f); }
 inline int near (const juce::Image& im, juce::Colour c)   // how many pixels are of about that hue
 {
@@ -40,7 +40,7 @@ inline void settings (const juce::File& pictures)
         for (const char* name : { "Neon", "Ember", "Ice", "Triad" })
         {
             const auto was = triad::ui::bandColour (1); juce::ModifierKeys::currentModifiers = held.withFlags (juce::ModifierKeys::leftButtonModifier); e.openSettings(); panel.press ("page:0"); panel.press ("preset:" + juce::String (name)); check (triad::ui::bandColour (1) != was && strips(), "The strips take a preset's colours at once: " + juce::String (name));
-            panel.close(); juce::ModifierKeys::currentModifiers = held; e.setTab (TriadEditor::Tab::lfo); e.getLfoPage().select (1, 0); pump (700); e.refreshNow(); check (near (under(), triad::ui::bandColour (1)) > 100 && gone (was), "...and so has the LFO page: " + juce::String (name)); e.setTab (TriadEditor::Tab::matrix); pump (120); check (gone (was), "...and the Matrix: " + juce::String (name)); e.setTab (TriadEditor::Tab::bands);
+            panel.close(); juce::ModifierKeys::currentModifiers = held; e.setTab (TriadEditor::Tab::lfo); e.getLfoPage().select (1, 0); pump (700); e.refreshNow(); check (near (under(), triad::ui::bandColour (1)) > 100 && gone (was), "...and so has the LFO page: " + juce::String (name)); e.setTab (TriadEditor::Tab::matrix); check (soon (120, [&] { return gone (was); }), "...and the Matrix: " + juce::String (name)); e.setTab (TriadEditor::Tab::bands);
         }
     }
     // Typed, by chance, made legible, presets.
@@ -86,7 +86,7 @@ inline void shapes (const juce::File& pictures)
     sp.lookAt ("Soft"); auto* use = sp.getMenuShape (3); check (use != nullptr, "Twelve of them"); use->onClick(); check (p.getLfoInfo (0, e.getLfoPage().getLfo()).shape == triad::mod::preset (ShapePanel::presetsOf (6)[3]) && ! sp.isMenuOpen(), "A click uses the shape, and the menu goes"); pump (30); check (sp.getMenu() == nullptr, "...altogether");
     sp.showCategoryMenu(); sp.pickFolder ("Triangles"); check (sp.getPaletteCategory() == 3 && ! sp.isMenuOpen(), "A folder clicked is the one under the grid"); pump (30);
     sp.showCategoryMenu(); sp.pickFolder ("Triad Time"); check (sp.isMenuOpen() && sp.getMenuFolders().contains ("Reverse") && sp.getMenuFolders().contains ("LFO shapes"), "Triad Time: its folders"); sp.pickFolder ("Reverse"); check (sp.getPaletteCategory() == ShapePanel::timeFolder + 2, "...one of them"); pump (30); sp.showCategoryMenu(); check (sp.getMenuFolders().contains ("LFO shapes"), "It opens where one is"); sp.pickFolder ("LFO shapes"); check (sp.getMenuFolders().contains ("Squares"), "...and back"); sp.showCategoryMenu(); check (! sp.isMenuOpen(), "The word again closes it"); pump (30);
-    sp.showCategoryMenu(); e.setTab (TriadEditor::Tab::bands); pump (120); check (! sp.isMenuOpen(), "On another page it goes"); e.setTab (TriadEditor::Tab::lfo); pump (60);
+    sp.showCategoryMenu(); e.setTab (TriadEditor::Tab::bands); check (soon (120, [&] { return ! sp.isMenuOpen(); }), "On another page it goes"); e.setTab (TriadEditor::Tab::lfo); pump (60);
     // The dice's Save, and the check.
     juce::SharedResourcePointer<TriadSettings> s; std::vector<GenerateDrawer*> drawers; findAll (e, drawers); GeneratorPanel* dice = nullptr; std::vector<GeneratorPanel*> panels; findAll (e, panels); if (! panels.empty()) dice = panels.front(); check (dice != nullptr, "The dice");
     s->setCheckKeeps (true); dice->generate(); const auto one = p.getLfoInfo (0, e.getLfoPage().getLfo()).shape; dice->getKeepButton().onClick(); check (mine().size() == 1 && mine()[0].shape == one, "Save keeps the dice's shape in Generated"); dice->getKeepButton().onClick(); dice->rate (true); check (mine().size() == 1, "The same one once");
@@ -227,7 +227,7 @@ inline void rings()
     triad::ui::applyLook (before, true); pump (30);
     // Under the mouse the light runs, and when the mouse has gone it stops where it began.
     { auto& name = *names[1]; const auto part = [&] { return shot (name).getClippedImage ({ 0, 0, 28, name.getHeight() }).createCopy(); }; const auto differ = [] (const juce::Image& a, const juce::Image& b) { double d = 0; for (int y = 0; y < a.getHeight(); ++y) for (int x = 0; x < a.getWidth(); ++x) d += std::abs (a.getPixelAt (x, y).getFloatAlpha() - b.getPixelAt (x, y).getFloatAlpha()); return d; };
-      const auto rest = part(); const auto now = juce::Time::getCurrentTime(); const juce::MouseEvent e (juce::Desktop::getInstance().getMainMouseSource(), { 5, 5 }, {}, 0, 0, 0, 0, 0, &name, &name, now, { 5, 5 }, now, 1, false); static_cast<juce::Component&> (name).mouseEnter (e); pump (700); check (differ (rest, part()) > 8.0, "Under the mouse the light runs"); static_cast<juce::Component&> (name).mouseExit (e); double waited = 0; while (differ (rest, part()) > 0.5 && waited < 12000) { pump (100); waited += 100; } pump (400); check (differ (rest, part()) < 0.5, "...and rests again"); }
+      const auto rest = part(); const auto now = juce::Time::getCurrentTime(); const juce::MouseEvent e (juce::Desktop::getInstance().getMainMouseSource(), { 5, 5 }, {}, 0, 0, 0, 0, 0, &name, &name, now, { 5, 5 }, now, 1, false); static_cast<juce::Component&> (name).mouseEnter (e); check (soon (700, [&] { return differ (rest, part()) > 8.0; }), "Under the mouse the light runs"); static_cast<juce::Component&> (name).mouseExit (e); double waited = 0; while (differ (rest, part()) > 0.5 && waited < 12000) { pump (100); waited += 100; } check (soon (400, [&] { return differ (rest, part()) < 0.5; }), "...and rests again"); }
     std::cout << "PASS: the icons for Time and Volume" << std::endl;
 }
 // Triad, Triad Time and Triad Split can each have their own colours (27 December); the ones that have none go with Triad. Triad Time's window opens in Triad too: both are seen at once, each in its own.
@@ -301,7 +301,7 @@ inline void motors (const juce::File& pictures)
 inline void names()
 {
     using triad::stitch::NameWord; TriadTime t; std::unique_ptr<juce::AudioProcessorEditor> w (t.createEditorIfNeeded()); w->addToDesktop (0); w->setVisible (true); pump (400); std::vector<NameWord*> two; findAll (*w, two); check (two.size() == 2, "Time and Volume"); auto* time = two[0]->getButtonText() == "TIME" ? two[0] : two[1]; auto* volume = time == two[0] ? two[1] : two[0]; const auto apart = [&] { return ! time->getBounds().intersects (volume->getBounds()) && time->getWidth() == time->width() && volume->getWidth() == volume->width(); };
-    const int large = time->width(), small = volume->width(); check (apart() && time->getToggleState(), "Beside each other"); volume->onClick(); for (int k = 0; k < 8; ++k) { pump (30); check (apart(), "...while one grows and the other makes room"); } pump (300); check (time->width() < large - 8 && volume->width() > small + 12, "The chosen one is larger (" + juce::String (time->width()) + ", " + juce::String (volume->width()) + ")"); time->onClick(); pump (400); check (time->width() == large && volume->width() == small, "...and back");
+    const int large = time->width(), small = volume->width(); check (apart() && time->getToggleState(), "Beside each other"); volume->onClick(); for (int k = 0; k < 8; ++k) { pump (30); check (apart(), "...while one grows and the other makes room"); } check (soon (300, [&] { return time->width() < large - 8 && volume->width() > small + 12; }), "The chosen one is larger (" + juce::String (time->width()) + ", " + juce::String (volume->width()) + ")"); time->onClick(); check (soon (400, [&] { return time->width() == large && volume->width() == small; }), "...and back");
     // A name that is too long: narrower, then cut short, never over what follows.
     { juce::Component c; c.setSize (300, 40); for (const char* n : { "EQ", "Transient Designer", "A name nobody would ever give to a plug-in, not even in a dream" }) { juce::Image im (juce::Image::RGB, 300, 40, true); { juce::Graphics g (im); triad::stitch::drawLitName (g, triad::stitch::lightOf (c), { 20, 0, 120, 40 }, n, stitch::body (14.0f), juce::Colours::white, juce::Colours::red); } int in = 0, out = 0; for (int y = 0; y < 40; ++y) for (int x = 0; x < 300; ++x) if (im.getPixelAt (x, y).getBrightness() > 0.2f) (x >= 19 && x <= 142 ? in : out)++; check (in > 20 && out == 0, "In its place: " + juce::String (n)); } }
     // The pen: beside the name, wherever its end is.

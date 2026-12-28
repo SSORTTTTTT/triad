@@ -14,29 +14,29 @@ installs Triad, Triad Time and Triad Split; on Windows too (`Triad-v26-0.26.0-Wi
 where it also takes over from 0.22.0's three. For Intel Macs (2026-12-27: "Can we also make a version for Mac Intel chips?") the same three in
 `Triad-v26-0.26.0-macOS-Intel-and-AppleSilicon.pkg`, which runs on both chips.
 
-## Next — 0.27.0 ("Triad v27"), collected so far
+## Next
 
-- **Presets**: his sections, categories and rules are in docs/V27-PRESETS.md. The first 46 are in the plug-in (nothing to install), 2,170 in all are planned. The menu under the name has Mix,
-  Motion, Time and Mine over the categories, and the icon of every effect; Triad Time's is the half circle.
-- **The updater** (done; Thomas, 27 December, 13:53: "can we just have an updater change all this in the build", 22:02: "Let's do the activation for v28 but updater capabilities for v27"):
-  a dot on the gear of all three plug-ins when there is a newer Triad, one click in the settings downloads the installer, checks it (size and SHA-256) and opens it. New presets can come
-  without an installer. It reads one small file, latest.json, at most twice a day (a switch in More settings), and sends nothing. Source/Updater.h, tools/release. The address
-  (TRIAD_UPDATE_ADDRESS in CMakeLists.txt) is a page of its own, triad-downloads, so that the code can be private; Thomas makes it.
-- **The activation** (a code works on three computers) comes with 0.28.0.
-- **Record a move** (Thomas, 28 December, 03:33; a later version): instead of Sweep, Widen, Low cut, High cut and the ghosts: "you let the audio play for a little bit, and then you pull the
-  band open a little bit ... like when you're tracking an automation on Ableton", and Triad makes an LFO of it. Mock-up 583 (Tests/Mock47.h).
+- **His presets** (0.27.0's 230 are placeholders): Thomas makes his own in v27 and says "add my presets"; then a preset pack through the updater, and new installers. The sections, categories
+  and rules are in docs/V27-PRESETS.md.
+- **0.28.0: the activation**: a code works on three computers.
 - **The last build** is called Triad (or Bands) only; its number stands in the settings. Until then every version has its number in its name.
-- **The colors of the bands everywhere** (done, 27 December; his picture of v26 with other colors): the strips (names, slots, knobs, faders) kept the old ones when a preset
-  was clicked in the settings, because they waited for the mouse to be let go and nothing came back for them. Now at once, also in the matrix. The pages' signs (Bands,
-  LFO, Matrix) go with the first three bands, and so does the logo ("make the triad logo change colors with the three bands").
-- **The bar over selected points** (done; small in Triad's LFO tab, 541, and a size larger in Triad Time, 542): the bin, 2x, 1/2, the arrows and the flips of the row under the grid, a word or two under each, no shading behind
-  them ("I want to be able to see the whole grid"); in Triad and in Triad Time, not in Sound Stitch. What it does is done to the points selected. Right-click: the same, with Select all,
-  Move to grid, Paste here and Reset wave as words, instead of the drop-down menu.
-- **The drop-down menus** (Thomas, 2026-12-27, on the "Route to" list: "just looks really ugly"): a new look for every remaining one (Route to, an effect's types and note values,
-  Triad Time's patterns), numbered mock-ups first.
-- American spelling: color, everywhere on screen (done).
 
-## Current testing version — 0.26.0 ("Triad v26", delivered 2026-12-27)
+## Current testing version — 0.27.0 ("Triad v27", built 2026-12-28)
+
+His words and numbers: Tests/Mock43.h and later, and the photographs of the real windows in Tests/Real27.h (mock-up mode 52), the film of all of it in Tests/Film27.h (mode 53).
+- **Every pop-out menu is black** ("for any of these pop-out menus, I just don't want any of that like weird gray backlighting at all"), one look for all three plug-ins (Source/InkMenu.cpp): the
+  slot's menu 593, the band's 582/591, short menus 576, the Matrix 577, Triad Time's patterns 552, the header 572.
+- **The LFO's one menu** (584, 589, 641, 642; Source/LfoMenu.cpp) in place of the side drawer and the cards, with everything the LFO moves, and Learn with its film (696, Source/LearnFilm.cpp).
+- **The wave's menu** (567) is the same in the LFO tab and in Triad Time, with the icons of the bar over selected points, and the grid to 1/64.
+- **Draw the band's movement** (645; Source/MoveMenu.cpp): 1 to 32 bars, starts at the next bar when the song plays, is heard while it is dragged, and becomes an LFO.
+- **The effects' types on the top line** (580), Utility 648, the table of notes 569 with 1/64; the pictures of Clipper, Compressor, Flanger and Hyper from Sound Stitch (`sound-stitch`, defb5b5).
+- **Presets**: the menu 646/647 with search, hearts and Favorites; the dice's menu 700 with a fine line.
+- **The updater**: a dot on the gear of all three plug-ins when there is a newer Triad; one click in the settings downloads the installer, checks it (size and SHA-256) and opens it. New presets
+  can come without an installer. It reads one small file, latest.json, at most twice a day (a switch in More settings), and sends nothing. Source/Updater.h, tools/release; the page is
+  triad-downloads (TRIAD_UPDATE_ADDRESS in CMakeLists.txt).
+- **The colors of the bands everywhere** at once, also in the matrix, the pages' signs and the logo. The bar over selected points (541, and 542 in Triad Time). American spelling: color.
+
+## Before it — 0.26.0 ("Triad v26", delivered 2026-12-27)
 
 Everything from Sound Stitch V15 (merged from `sound-stitch`, 179469a) and Thomas's picks. His words and numbers: Tests/Mock27.h to Mock42.h.
 - **Triad's official logo and icons** ("keep these three as the official logos and icons"): the logo 164 (one white mound becomes three, seven seconds a round,

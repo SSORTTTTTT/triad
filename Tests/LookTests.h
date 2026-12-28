@@ -11,6 +11,8 @@ namespace lookTests
 {
 using fxTests::check; using fxTests::findAll;
 inline void pump (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }
+// An animation that should be done after so many ms: a busy computer (GitHub's Macs) draws few pictures and gets up to 6 s more.
+template <typename Done> inline bool soon (int ms, Done&& done) { pump (ms); for (int k = 0; k < 60 && ! done(); ++k) pump (100); return done(); }
 inline double light (const juce::Image& im) { double sum = 0; for (int y = 0; y < im.getHeight(); ++y) for (int x = 0; x < im.getWidth(); ++x) { const auto c = im.getPixelAt (x, y); sum += c.getBrightness() * c.getFloatAlpha(); } return sum; }
 inline double apart (const juce::Image& a, const juce::Image& b)
 {
@@ -162,7 +164,7 @@ inline void time()
     // ---- The drawers: one at a time; the five faders are the plug-in's own ----
     GenerateDrawer* mix = nullptr; GenerateDrawer* dice = nullptr; for (auto* d : drawers) (d->getIcon() == GenerateDrawer::Icon::mix ? mix : dice) = d;
     check (mix != nullptr && dice != nullptr && ! mix->isVisible() && ! dice->isVisible(), "Both are away to begin with");
-    mix->getButton().onClick(); pump (500); check (mix->isOpen() && mix->isVisible() && w->getLocalBounds().contains (w->getLocalArea (mix, mix->card())), "A click on the two colours slides Time and Volume in");
+    mix->getButton().onClick(); check (soon (500, [&] { return mix->isOpen() && mix->isVisible() && w->getLocalBounds().contains (w->getLocalArea (mix, mix->card())); }), "A click on the two colours slides Time and Volume in");
     std::vector<juce::Slider*> faders; findAll (*mix, faders); check (faders.size() == 5, "Time, Volume, Smooth, Attack and Release");
     for (auto* f : faders) check (f->isVisible() && inside (*w, *f), "...each in sight");
     faders[0]->setValue (40.0, juce::sendNotificationSync); faders[1]->setValue (30.0, juce::sendNotificationSync); faders[4]->setValue (250.0, juce::sendNotificationSync);
@@ -170,13 +172,13 @@ inline void time()
     *t.timeMix = 80.0f; pump (50); check (std::abs (faders[0]->getValue() - 80.0) < 0.6, "...and follow the DAW");
     // no icon lies over the open drawer
     for (auto* d : drawers) if (d->getButton().isVisible()) check (w->getIndexOfChildComponent (mix) > w->getIndexOfChildComponent (&d->getButton()), "The open drawer covers the icons");
-    dice->setOpen (true); pump (500); check (dice->isOpen() && ! mix->isOpen() && ! mix->isVisible(), "Opening Generate puts it away");
+    dice->setOpen (true); check (soon (500, [&] { return dice->isOpen() && ! mix->isOpen() && ! mix->isVisible(); }), "Opening Generate puts it away");
     std::vector<GeneratorPanel*> generators; findAll (*w, generators); auto& g = *generators.front();
     for (auto* b : { &g.getLikeButton(), &g.getGenerateButton(), &g.getDislikeButton() }) check (inside (*w, *b), "The check, the dice and the X are in sight");
     check (g.getLikeButton().getRight() < g.getGenerateButton().getX() && g.getGenerateButton().getRight() < g.getDislikeButton().getX(), "...side by side");
     auto* big = dynamic_cast<triad::moving::DiceButton*> (&g.getGenerateButton()); check (big != nullptr, "New shape is the dice");
-    const auto shape = panel.getEditor().getShape(); const int number = big->getNumber(); big->triggerClick(); pump (300); check (big->getNumber() != number && panel.getEditor().getShape() != shape, "A press rolls it and draws a new shape");
-    dice->setOpen (false); pump (500); check (! dice->isVisible() && dice->getButton().isVisible(), "...and it goes away again");
+    const auto shape = panel.getEditor().getShape(); const int number = big->getNumber(); big->triggerClick(); check (soon (300, [&] { return big->getNumber() != number && panel.getEditor().getShape() != shape; }), "A press rolls it and draws a new shape");
+    dice->setOpen (false); check (soon (500, [&] { return ! dice->isVisible() && dice->getButton().isVisible(); }), "...and it goes away again");
     // ---- At the screen's own rate: the grid with the sound behind it is drawn with every frame it is given ----
     juce::SharedResourcePointer<TriadSettings> settings; const auto was = settings->getTimeBackdrop(); settings->setTimeBackdrop (TriadSettings::Backdrop::waveform); pump (900);
     juce::SharedResourcePointer<triad::ui::FramePacer> pacer; auto& grid = panel.getEditor();
