@@ -165,7 +165,7 @@ RouteCard::RouteCard (MatrixPage& m, TriadProcessor& p)
     lock.onClick = [this] { if (route >= 0) processor.setRouteLocked (band, route, lock.getToggleState()); };
     stitch::setHint (edit, "Draw this LFO");
     edit.onClick = [this] { if (route >= 0 && page.onEditLfo) page.onEditLfo (band, info.lfo); };
-    stitch::setHint (remove, "Remove this route");
+    stitch::setHint (remove, "Remove this route"); triad::signs::setSign (edit, triad::signs::Sign::pull, "Edit LFO"); triad::signs::setSign (remove, triad::signs::Sign::lid, "Remove");
     remove.onClick = [this]
     {
         if (route < 0) return;
@@ -213,8 +213,8 @@ void RouteCard::resized()
     for (auto* b : { &source, &destination }) { b->setBounds (230, y, 92, 28); y += 36; }
     invert.setBounds (170, y + 4, 46, triad::signs::signHeight);
     lock.setBounds (222, y + 4, 46, triad::signs::signHeight);
-    remove.setBounds (getWidth() - 74, 8, 70, 28);
-    edit.setBounds (remove.getX() - 84, 8, 80, 28);
+    remove.setBounds (getWidth() - 70, 6, 58, triad::signs::signHeight);
+    edit.setBounds (remove.getX() - 74, 6, 62, triad::signs::signHeight);
 }
 void RouteCard::paintLine (juce::Graphics& g, juce::Rectangle<float> box, bool dest) const
 {

@@ -41,6 +41,7 @@ struct KnobStyle
 };
 std::unique_ptr<juce::Slider> makeKnob (const juce::String& name, std::function<juce::String (double)> format);
 void styleKnob (juce::Slider&, const KnobStyle&);
+bool openKnobCaret (juce::Slider&);                         // as if it had been clicked (tests, films)
 void setKnobCaret (juce::Slider&, std::function<void()>);   // a little caret by its value: a click there opens this (note values)
 void setKnobLit (juce::Slider&, bool);              // the light it has under the mouse, for one that does not take the mouse itself
 void setKnobHoverForTests (juce::Slider&, float);   // (mockups: as if the mouse were on it)
@@ -149,8 +150,11 @@ std::unique_ptr<juce::Component> makePresetBar (std::function<void (int step)> o
 void setPresetBar (juce::Component&, const juce::String& name, int index);   // (another preset: its name slides in, the dot glides over)
 
 // ---- The preset menu (575, 646, 647): search, sections, categories beside their presets, the effects inside (StitchPresets.cpp; only in Triad) ----
-struct PresetFolder { struct Item { juce::String name; std::vector<juce::String> effects; int id = 0; }; juce::String section, name; std::vector<Item> items; };   // section (0.27.0): Mix, Motion, Time, User
-std::unique_ptr<juce::Component> makePresetMenu (juce::Component& bar, std::function<void (int id)> onPick);   // an item's id; 1: Init, 2: show my folder, 3: reset everything
+struct PresetFolder { struct Item { juce::String name; std::vector<juce::String> effects; int id = 0; bool heart = false; }; juce::String section, name; std::vector<Item> items; };   // section (0.27.0): Mix, Motion, Time, User
+std::unique_ptr<juce::Component> makePresetMenu (juce::Component& bar, std::function<void (int id)> onPick, std::function<void (int id, bool)> onHeart = {});   // onHeart: a favorite now, or not any more
+void siftPresetMenuHearts (juce::Component&, bool only);    // as if Favorites had been clicked
+void heartPresetMenu (juce::Component&, int item);          // as if this one's heart had been
+//   // an item's id; 1: Init, 2: show my folder, 3: reset everything
 void openPresetMenu (juce::Component&, const std::vector<PresetFolder>&, const juce::String& current);
 void closePresetMenu (juce::Component&);
 bool isPresetMenuOpen (const juce::Component&);

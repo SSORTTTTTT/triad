@@ -118,9 +118,12 @@ public:
     void mouseDoubleClick (const juce::MouseEvent&) override;
     void mouseMove (const juce::MouseEvent&) override;
     bool keyPressed (const juce::KeyPress&) override;
-    // 0.27.0: the bar over two points or more selected, and where the grid is right-clicked (it was a drop-down menu until then). What it does is done
+    // 0.27.0: the bar over two points or more selected; right-click on the grid: a menu with the same signs and the rest. What they do is done
     // to the points selected, or to the whole wave when none are.
-    void showBar (juce::Point<float> mouse);
+    void showMenu (juce::Point<float> mouse);
+    std::function<void()> onGrid;                    // the grid, the snap or the triplets were chosen in it
+    bool gridChosen (int id);
+    static constexpr int cutItem = 101, copyItem = 102, gridItem = 200, snapItem = 301, tripletItem = 302;
     stitch::EditSigns& getSigns() noexcept { return signs; }
     void moveToGrid();
     void flipOver();                                 // upside down: the points selected
@@ -175,7 +178,7 @@ private:
     void doSign (int sign);
     std::pair<float, float> selectedStretch() const;
     static void drawRowSign (juce::Graphics&, int, juce::Point<float>, float size, juce::Colour, double);   // the bar's seven, as in the row under the grid
-    float barAt = -1.0f;                             // right-clicked: where in the cycle (the bar is there until the next click)
+    float pasteAt = -1.0f;                           // right-clicked: where in the cycle
     stitch::EditSigns signs;
 
     ShapeHost* host = nullptr;
@@ -312,7 +315,7 @@ public:
     juce::Button& getNextPage() noexcept { return nextPage; }
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     void mouseUp (const juce::MouseEvent&) override;   // on the page number: jump to a page (or, in ALL, to a folder)
-    void showPageMenu();
+    void showPageMenu(); void showLengthMenu(); void showGridMenu();
     void resized() override;
     void paint (juce::Graphics&) override;
     void paintOverChildren (juce::Graphics&) override;   // the search's magnifying glass (one row)
@@ -320,11 +323,6 @@ private:
     void paintGlass (juce::Graphics&) const;
     void timerCallback() override;              // hearts marked in another window (or plug-in) show here too
     juce::int64 favouritesSeen = 0;
-    void showLengthMenu();
-public:
-    static std::unique_ptr<juce::PopupMenu::CustomComponent> makeLengthChooser (ShapeHost&, std::shared_ptr<int> picked);   // Triplet / Straight / Dotted and their lengths
-private:
-    void showGridMenu();
     void stepLength (int direction);
     void rebuildPalette();
     struct PaletteShape { juce::String name; triad::mod::Shape shape; juce::File file; };

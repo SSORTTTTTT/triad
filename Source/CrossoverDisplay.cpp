@@ -1,4 +1,5 @@
 #include "CrossoverDisplay.h"
+#include "InkMenu.h"
 #include "Stitch/StitchWidgets.h"
 #include <optional>
 #include "Look.h"
@@ -170,41 +171,33 @@ void CrossoverDisplay::setSlope (int index, int order)
 void CrossoverDisplay::showSlopeMenu (int index)
 {
     if (index < 0 || index >= (int) cuts.size()) return;
-    juce::PopupMenu menu;
-    menu.addSectionHeader ("CROSSOVER " + juce::String (index + 1) + " SLOPE");
-    addSlopeItems (menu, host.getCrossoverSlope (index), 0, cuts[(size_t) index], host.getSampleRateForDisplay());
-    addAllDividerItems (menu, allDividersBase);
+    triad::ink::Sheet s; s.title = "Divider " + juce::String (index + 1); s.side = formatHz (cuts[(size_t) index]); s.parts = slopeParts (host.getCrossoverSlope (index), 0, cuts[(size_t) index], host.getSampleRateForDisplay()); s.parts.push_back (everyDivider());
     juce::Component::SafePointer<CrossoverDisplay> safe (this);
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(), [safe, index] (int choice)
+    triad::ink::show (std::move (s), *this, [safe, index] (int choice)
     {
         if (safe == nullptr || choice <= 0) return;
         if (choice > allDividersBase) { safe->host.setAllCrossoverSlopes (choice - allDividersBase); safe->refresh(); }
         else safe->setSlope (index, choice);
-    });
+    }, true);
 }
-// The quick list of slopes: 6 to 48 dB/oct, then the steeper, near-brickwall cuts up to 96 dB/oct.
-void CrossoverDisplay::addSlopeItems (juce::PopupMenu& menu, int current, int idBase, float hz, double sampleRate)
+// Every slope: 6 to 48 dB/oct, then the steeper, near-brickwall cuts up to 96. Beside each: how much later the sound right at this divider comes
+// out (the phase of the bands added back; it matters for the timing of a voice when the divider sits in its lower notes).
+std::vector<triad::ink::Part> CrossoverDisplay::slopeParts (int current, int idBase, float hz, double sampleRate)
 {
-    // Beside each slope: how much later the sound right at this crossover comes out (the phase of the bands
-    // added back; it matters for the timing of a voice when the crossover sits in its lower notes).
-    if (hz > 0.0f) menu.addSectionHeader ("RIGHT: SOUND AT " + formatHz (hz).toUpperCase() + " COMES OUT LATER BY");
+    using namespace triad::ink; Part soft { Part::list, "Softer", {}, 0 }, hard { Part::list, "Nearly a wall", {}, 1 };
     for (int order = triad::CrossoverFilter::minOrder; order <= triad::CrossoverFilter::maxOrder; ++order)
     {
-        if (order == triad::CrossoverFilter::steepestClassic + 1) menu.addSectionHeader ("HARDER CUTS (NEAR BRICKWALL)");
-        juce::PopupMenu::Item item (triad::slopeText (order) + (order == 1 ? "  (softest)" : order == triad::CrossoverFilter::defaultOrder ? "  (default)"
-                                                                       : order == triad::CrossoverFilter::maxOrder ? "  (hardest)" : ""));
-        item.itemID = idBase + order;
-        item.isTicked = order == current;
-        if (hz > 0.0f) item.shortcutKeyDescription = formatMs (triad::crossoverGroupDelayMs (order, hz, sampleRate));
-        menu.addItem (std::move (item));
+        Entry e; e.id = idBase + order; e.word = juce::String (triad::CrossoverFilter::dbPerOctave (order)) + " dB"; e.lit = order == current; if (hz > 0.0f) e.note = formatMs (triad::crossoverGroupDelayMs (order, hz, sampleRate)) + " later";
+        (order <= triad::CrossoverFilter::steepestClassic ? soft : hard).entries.push_back (std::move (e));
     }
+    return { std::move (soft), std::move (hard) };
 }
-void CrossoverDisplay::addAllDividerItems (juce::PopupMenu& menu, int idBase)
+// Hard, Default or Soft, for every divider at once (582); lit: the one they all have.
+triad::ink::Part CrossoverDisplay::everyDivider() const
 {
-    menu.addSectionHeader ("ALL DIVIDERS");
-    addItemWithRight (menu, idBase + triad::CrossoverFilter::maxOrder, "Hard wall", triad::slopeText (triad::CrossoverFilter::maxOrder));
-    addItemWithRight (menu, idBase + triad::CrossoverFilter::defaultOrder, "Default", triad::slopeText (triad::CrossoverFilter::defaultOrder));
-    addItemWithRight (menu, idBase + triad::CrossoverFilter::minOrder, "Soft", triad::slopeText (triad::CrossoverFilter::minOrder));
+    using namespace triad::ink; using F = triad::CrossoverFilter; Part p { Part::across, "How steep, every divider", {}, 2, 3 }; const int count = host.getBandCount() - 1;
+    for (const auto& [word, order] : { std::pair<const char*, int> { "Hard", F::maxOrder }, { "Default", F::defaultOrder }, { "Soft", F::minOrder } }) { Entry e; e.id = allDividersBase + order; e.word = word; e.sign = juce::String (word).toLowerCase(); e.note = juce::String (F::dbPerOctave (order)) + " dB"; e.lit = count > 0; for (int i = 0; i < count; ++i) e.lit = e.lit && host.getCrossoverSlope (i) == order; p.entries.push_back (std::move (e)); }
+    return p;
 }
 void CrossoverDisplay::applyStitchLook()
 {
@@ -579,9 +572,8 @@ juce::String CrossoverDisplay::Tip::getTooltip()
 void CrossoverDisplay::Tip::mouseUp (const juce::MouseEvent& e)
 {
     if (! e.mouseWasClicked() || owner.latencyList.isEmpty() || (CrossoverDisplay::splitterLook() && cell() != 2)) return;
-    juce::PopupMenu menu; int id = 1;
-    for (const auto& line : juce::StringArray::fromLines (owner.latencyList)) menu.addItem (id++, line);
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
+    using namespace triad::ink; Sheet s; s.title = "Delay"; Part p; for (const auto& line : juce::StringArray::fromLines (owner.latencyList)) if (line.trim().isNotEmpty()) { Entry e; const int at = line.indexOf ("  "); e.word = at > 0 ? line.substring (0, at).trim() : line.trim(); if (at > 0) e.note = line.substring (at).trim(); p.entries.push_back (std::move (e)); }
+    s.parts.push_back (std::move (p)); show (std::move (s), *this, [] (int) {}, true);
 }
 juce::Rectangle<float> CrossoverDisplay::laneLabelBounds (const LaneRange& lane) const
 {
@@ -643,106 +635,58 @@ juce::Point<float> CrossoverDisplay::laneEndPosition (LaneEnd end) const
         if (lane.divider == end.divider) return { end.high ? lane.x2 : lane.x1, lane.y };
     return {};
 }
-void CrossoverDisplay::addLinkItems (juce::PopupMenu& menu, CrossoverHost& h, int band, int idBase)
+// The band's menu (582, 591): only what is needed. What moves its range was here as four links until 0.26.0 (Sweep, Widen, Low cut, High cut); a band that has
+// one of them keeps it, and finds it here.
+triad::ink::Sheet CrossoverDisplay::bandSheet (int band, float hz) const
 {
-    // ~ Move the band / Open / close / Low edge / High edge, each with where it is now (or its LFO, once linked).
-    const auto cuts = h.effectiveCrossovers();
-    const int count = h.getBandCount();
-    // Design: what each does, in words and as a small filter picture (Thomas: "make it a lot more legible").
-    menu.addSectionHeader (menuLfo ("AN LFO ON BAND " + juce::String (band + 1) + "'S RANGE"));
-    const auto lo = band > 0 ? formatHz (cuts[(size_t) band - 1]) : juce::String ("20 Hz");
-    const auto hi = band < count - 1 ? formatHz (cuts[(size_t) band]) : juce::String ("top");
-    for (int edge : { 2, 3, 0, 1 })
+    using namespace triad::ink; const int count = host.getBandCount(); const auto cuts_ = host.effectiveCrossovers(); Sheet s; s.title = "Band " + juce::String (band + 1); s.tint = bandColour (band);
+    s.side = (band > 0 && band - 1 < (int) cuts_.size() ? formatHz (cuts_[(size_t) band - 1]) : juce::String ("0 Hz")) + " to " + (band < (int) cuts_.size() ? formatHz (cuts_[(size_t) band]) : formatHz (host.nyquistFrequency()));
+    const auto entry = [] (int id, const juce::String& word, const char* sign, bool can = true, const juce::String& note = {}) { Entry e; e.id = id; e.word = word; e.sign = sign; e.can = can; e.note = note; return e; };
+    Part state { Part::list, "This band", {}, 0 }, bands { Part::list, "Bands", {}, 1 }, moves { Part::tall, "Move it with an LFO", {}, 2 }, linked { Part::list, {}, {}, 2 };
+    if (host.hasBandState()) state.entries = { entry (bandCopy, "Copy", "copy"), entry (bandPaste, "Paste", "paste", host.canPasteBandState(), host.canPasteBandState() ? host.pasteBandDescription() : juce::String()), entry (bandReset, "Reset", "reset") };
+    bands.entries = { entry (bandAdd, "Add a band", "add", count < triad::maxBands, formatHz (hz)), entry (bandRemove, "Remove", "remove", count > 1) };
+    if (host.hasBandState()) bands.entries.push_back (entry (bandLfo, "Open its LFO", "lfo"));
+    if (state.entries.empty()) bands.column = 0;
+    if (host.canLinkToLfo() && count > 1)
     {
-        if ((edge == 0 && band == 0) || (edge == 1 && band >= count - 1)) continue;
-        const juce::String names[] { "Low cut", "High cut", "Sweep the band", "Widen / narrow" };
-        const char kinds[] { 'l', 'h', 's', 'w' };
-        juce::String right = edge == 0 ? "moves " + lo : edge == 1 ? "moves " + hi : edge == 2 ? lo + juce::String::fromUTF8 (" \xe2\x80\x93 ") + hi + " together"
-                                                                                            : "edges apart or in";
-        if (const int lfo = h.edgeLfo (band, edge); lfo >= 0) right = "LFO " + juce::String (lfo + 1);
-        addItemWithRight (menu, idBase + edge, menuFilter (kinds[edge], names[edge]), right);
+        if (onDrawMove) moves.entries.push_back (entry (bandDraw, "Draw the band's movement", "ghostrec", true, "Play the song and drag the band. Triad draws the LFO."));
+        static const char* const names[] { "Low cut", "High cut", "Sweep", "Widen" };
+        for (int edge : { 2, 3, 0, 1 }) if (const int lfo = host.edgeLfo (band, edge); lfo >= 0) linked.entries.push_back (entry (linkBase + edge, "Open " + juce::String ("LFO ") + juce::String (lfo + 1), "lfo", true, names[edge]));
+        if (const int is = host.edgeLockState (band); is >= 0) { auto e = entry (linkBase + lockItem, "Stay inside the band", "link"); e.lit = is == 1; linked.entries.push_back (std::move (e)); }
     }
-    // LOCK (0.19.0): the band's LFOs move its edges only inside the band as set (once it has one that can be locked).
-    if (const int state = h.edgeLockState (band); state >= 0)
-        addItemWithRight (menu, idBase + lockItem, "Lock LFOs inside the band", lo + juce::String::fromUTF8 (" \xe2\x80\x93 ") + hi, true, state == 1);
+    if (! state.entries.empty()) s.parts.push_back (std::move (state)); s.parts.push_back (std::move (bands)); if (moves.entries.empty() && ! linked.entries.empty()) linked.heading = moves.heading; if (! moves.entries.empty()) s.parts.push_back (std::move (moves)); if (! linked.entries.empty()) s.parts.push_back (std::move (linked));
+    if (count > 1) s.parts.push_back (everyDivider());
+    return s;
 }
 void CrossoverDisplay::showBandMenu (int band, float hz)
 {
-    enum { removeId = 1, addId, lfoId, copyId, pasteId, resetId, ghostId, linkBase = 200 };
-    const int count = host.getBandCount();
-    juce::PopupMenu menu;
-    {
-        // Design: the band and its range as the menu's title.
-        const auto cuts = host.effectiveCrossovers();
-        const auto lo = band > 0 && band - 1 < (int) cuts.size() ? formatHz (cuts[(size_t) band - 1]) : juce::String ("0 Hz");
-        const auto hi = band < (int) cuts.size() ? formatHz (cuts[(size_t) band]) : formatHz (host.nyquistFrequency());
-        menu.addSectionHeader ("Band " + juce::String (band + 1) + juce::String::fromUTF8 ("  \xc2\xb7  ") + lo + juce::String::fromUTF8 (" \xe2\x80\x93 ") + hi);
-    }
-    if (host.hasBandState())
-    {
-        menu.addItem (copyId, "Copy band state");
-        menu.addItem (pasteId, host.canPasteBandState() ? "Paste band state (" + host.pasteBandDescription() + ")"
-                                                         : juce::String ("Paste band state"),
-                      host.canPasteBandState());
-        menu.addItem (resetId, "Reset band state");   // 0.20.0: as a new band
-        menu.addSeparator();
-    }
-    if (host.canLinkToLfo() && count > 1)
-    {
-        // 0.18.0 (Thomas): "link to LFO" on the band's edges, with the LFO's wave as on a slot's ~ button.
-        addLinkItems (menu, host, band, linkBase);
-        // 0.20.0 (Thomas): the ghost behind the dividers, hidden or shown from here too (as the gear menu).
-        addItemWithRight (menu, ghostId, "Ghost movement", "the band moving, behind", true, ghostMovement);
-        menu.addSeparator();
-    }
-    menu.addItem (removeId, "Remove band " + juce::String (band + 1), count > 1);
-    menu.addItem (addId, "Add a band here (" + formatHz (hz) + ")", count < triad::maxBands);
-    if (host.hasBandState()) menu.addItem (lfoId, "Edit LFO for band " + juce::String (band + 1) + " mix...");
-    if (count > 1)
-    {
-        menu.addSeparator();
-        addAllDividerItems (menu, allDividersBase);
-    }
     juce::Component::SafePointer<CrossoverDisplay> safe (this);
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(), [safe, band, hz] (int choice)
+    triad::ink::show (bandSheet (band, hz), *this, [safe, band, hz] (int choice)
     {
         if (safe == nullptr) return;
         if (choice > allDividersBase) { safe->host.setAllCrossoverSlopes (choice - allDividersBase); safe->refresh(); return; }
         if (choice >= linkBase && choice < linkBase + 4) { if (safe->onLinkEdges) safe->onLinkEdges (band, choice - linkBase); return; }
         if (choice == linkBase + lockItem) { safe->host.setEdgesLocked (band, safe->host.edgeLockState (band) != 1); safe->refresh(); return; }
-        if (choice == copyId) { safe->host.copyBandState (band); return; }
-        if (choice == resetId) safe->host.resetBandState (band);
-        else if (choice == ghostId) { ghostMovement = ! ghostMovement; safe->host.setGhostMovement (ghostMovement); }
-        if (choice == pasteId) safe->host.pasteBandState (band);
-        else if (choice == resetId || choice == ghostId) {}
-        else if (choice == removeId) safe->host.removeBand (band);
-        else if (choice == addId) safe->host.addBand (hz);
-        else if (choice == lfoId) { if (safe->onEditBandLfo) safe->onEditBandLfo (band); return; }
+        if (choice == bandCopy) { safe->host.copyBandState (band); return; }
+        if (choice == bandDraw) { if (safe->onDrawMove) safe->onDrawMove (band); return; }
+        if (choice == bandLfo) { if (safe->onEditBandLfo) safe->onEditBandLfo (band); return; }
+        if (choice == bandReset) safe->host.resetBandState (band); else if (choice == bandPaste) safe->host.pasteBandState (band); else if (choice == bandRemove) safe->host.removeBand (band); else if (choice == bandAdd) safe->host.addBand (hz);
         safe->refresh();
-    });
+    }, true);
 }
 void CrossoverDisplay::showCrossoverMenu (int index)
 {
     enum { removeBelow = 1, removeAbove, resetId, linkId, slopeBase = 100 };
-    juce::PopupMenu menu;
-    menu.addSectionHeader ("CROSSOVER " + juce::String (index + 1) + "  " + (index < (int) cuts.size() ? formatHz (cuts[(size_t) index]) : juce::String()));
-    juce::PopupMenu slopes;
-    const int current = host.getCrossoverSlope (index);
-    addSlopeItems (slopes, current, slopeBase, index < (int) cuts.size() ? cuts[(size_t) index] : 0.0f, host.getSampleRateForDisplay());
-    addSubMenu (menu, "Slope", std::move (slopes), triad::slopeText (current));
-    if (host.canLinkToLfo())
-    {
-        // This divider is band index's high edge (and the next band's low edge): its LFO is one of band index's.
-        const int lfo = host.edgeLfo (index, 1);
-        addItemWithRight (menu, linkId, menuLfo ("Link to LFO"), lfo >= 0 ? "LFO " + juce::String (lfo + 1) : "band " + juce::String (index + 1) + "'s high edge");
-    }
-    addAllDividerItems (menu, allDividersBase);
-    menu.addSeparator();
-    menu.addItem (removeBelow, "Remove band " + juce::String (index + 1) + " (below)");
-    menu.addItem (removeAbove, "Remove band " + juce::String (index + 2) + " (above)");
-    menu.addItem (resetId, "Reset this crossover");
+    using namespace triad::ink; Sheet s; const float hz = index < (int) cuts.size() ? cuts[(size_t) index] : 0.0f; const int current = host.getCrossoverSlope (index); s.title = "Divider " + juce::String (index + 1); if (hz > 0.0f) s.side = formatHz (hz);
+    const auto entry = [] (int id, const juce::String& word, const char* sign, const juce::String& note = {}) { Entry e; e.id = id; e.word = word; e.sign = sign; e.note = note; return e; };
+    Part here { Part::list, "This divider", {}, 0 }, bands { Part::list, "Bands", {}, 1 };
+    { auto steep = entry (-1, "How steep", current >= triad::CrossoverFilter::steepestClassic + 1 ? "hard" : current >= 3 ? "default" : "soft", juce::String (triad::CrossoverFilter::dbPerOctave (current)) + " dB"); steep.more = std::make_shared<Sheet>(); steep.more->title = "How steep"; steep.more->side = s.side; steep.more->parts = slopeParts (current, slopeBase, hz, host.getSampleRateForDisplay()); here.entries.push_back (std::move (steep)); }
+    // This divider is band index's high edge (and the next band's low edge): its LFO is one of band index's.
+    if (host.canLinkToLfo()) { const int lfo = host.edgeLfo (index, 1); here.entries.push_back (entry (linkId, lfo >= 0 ? "Open LFO " + juce::String (lfo + 1) : juce::String ("Move it with an LFO"), lfo >= 0 ? "lfo" : "addlfo")); }
+    here.entries.push_back (entry (resetId, "Reset", "reset")); bands.entries = { entry (removeBelow, "Remove band " + juce::String (index + 1), "remove"), entry (removeAbove, "Remove band " + juce::String (index + 2), "remove") };
+    s.parts = { std::move (here), std::move (bands), everyDivider() };
     juce::Component::SafePointer<CrossoverDisplay> safe (this);
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(), [safe, index] (int choice)
+    triad::ink::show (std::move (s), *this, [safe, index] (int choice)
     {
         if (safe == nullptr) return;
         if (choice > allDividersBase) { safe->host.setAllCrossoverSlopes (choice - allDividersBase); safe->refresh(); return; }
@@ -756,7 +700,7 @@ void CrossoverDisplay::showCrossoverMenu (int index)
             safe->setSlope (index, triad::CrossoverFilter::defaultOrder);
         }
         safe->refresh();
-    });
+    }, true);
 }
 void CrossoverDisplay::Meter::push (float v, double dt)
 {

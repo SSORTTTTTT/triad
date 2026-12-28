@@ -34,9 +34,10 @@ public:
     ~PresetMenu() override { juce::Desktop::getInstance().removeGlobalMouseListener (this); }
     juce::Component* bar = nullptr;             // the top bar's name: a click there is its own business
     std::function<void (int)> onPick;           // an item's id; 1: Init, 2: show my folder, 3: reset everything
+    std::function<void (int, bool)> onHeart;
     void open (std::vector<PresetFolder> f, const juce::String& now)
     {
-        all = std::move (f); current = now; sections.clear(); for (const auto& x : all) sections.addIfNotAlreadyThere (x.section); with.clear(); query.clear(); typed.setText ({}, false);
+        all = std::move (f); current = now; sections.clear(); for (const auto& x : all) sections.addIfNotAlreadyThere (x.section); with.clear(); query.clear(); hearts = false; typed.setText ({}, false);
         section = 0; juce::String in; for (const auto& x : all) for (const auto& p : x.items) if (in.isEmpty() && now.isNotEmpty() && p.name == now) { in = x.name; section = sections.indexOf (x.section); }
         tabs.assign ((size_t) sections.size(), 0.0f); signs.assign ((size_t) everyEffect().size(), 0.0f); chosen = "All"; old.clear(); sift (false); if (in.isNotEmpty() && has (in)) { chosen = in; sift (false); }
         sw = 1; t = 0; gone = 0; closing = false; over = {}; waiting = -1; litItems.clear(); down = juce::jlimit (0, juce::jmax (0, (int) cats.size() - rowsShown), at() - 4); tabFrame = catFrame = {}; for (size_t i = 0; i < list.size(); ++i) if (list[i].name == now) scroll = scrollTo = juce::jlimit (0.0, most(), (double) i - 3);
@@ -57,6 +58,9 @@ public:
     P effectAt (int i) const { const auto b = box(); const float s = (b.getWidth() - 2.0f * inset + 6.0f) / (float) everyEffect().size(); return { b.getX() + inset - 3.0f + s * ((float) i + 0.5f), b.getBottom() - 36.0f }; }
     R wordAt (int i) const { const auto b = box(); const auto f = body (14.0f); const float last = wide (f, last_()), first = wide (f, "Init"), e = b.getRight() - inset + 6.0f; return i == 1 ? R (e - last, b.getY() + 34.0f, last, 24.0f) : R (e - last - 28.0f - first, b.getY() + 34.0f, first, 24.0f); }
     R clearAt() const { const auto b = box(); const float w = wide (body (13.0f), "Clear"); return { b.getRight() - inset + 6.0f - w, b.getBottom() - 81.0f, w, 22.0f }; }
+    R heartsAt() const { const auto b = box(); const float w = wide (body (14.0f, true), "Favorites"); return { b.getRight() - inset + 6.0f - w - 24.0f, b.getY() + 114.0f - 13.0f, w + 24.0f, 28.0f }; }
+    void setHearts (bool h) { hearts = h; sift (true); }
+    void heart (int i) { if (! juce::isPositiveAndBelow (i, (int) list.size())) return; const int id = list[(size_t) i].id; bool now = false; for (auto& f : all) for (auto& x : f.items) if (x.id == id) now = x.heart = ! x.heart; for (auto* l : { &list, &old }) for (auto& x : *l) if (x.id == id) x.heart = now; if (onHeart) onHeart (id, now); if (hearts) { const double was_ = scroll; sift (true); scroll = scrollTo = juce::jlimit (0.0, most(), was_); } repaint(); }
     void setWith (const juce::StringArray& w) { with = w; sift (true); }
     void setQuery (const juce::String& q) { typed.setText (q); }
     juce::StringArray names() const { juce::StringArray n; for (const auto& x : list) n.add (x.name); return n; }
@@ -74,6 +78,9 @@ public:
         // the sections
         for (int i = 0; i < sections.size(); ++i) { const auto r = tabAt (i); put (sections[i], r.getX(), r.getCentreY(), r.getWidth() + 6.0f, tab, juce::jmax (i == section ? 1.0f : 0.0f, tabs[(size_t) i] * 0.6f), in (2 + i), 0.55f); put (juce::String (counts[(size_t) i]), r.getRight() + 7.0f + 11.0f * juce::jlimit (0.0f, 1.0f, i == section ? 1.0f : 0.0f), r.getCentreY() + 3.0f, 60.0f, small, 0.0f, in (2 + i), 0.38f); }
         if (tabFrame.getWidth() > 1.0f) corners (g, tabFrame, lit.withMultipliedAlpha (in (3 + section)), 9.0f, 2.0f);
+        {   // only the favorites
+            const auto r = heartsAt(); const float a = in (6), h = foot[3]; triad::ui::drawHeart (g, R (17.0f, 15.0f).withCentre ({ r.getX() + 8.5f, r.getCentreY() + 0.5f }), hearts, false, W.withAlpha ((0.55f + 0.4f * h) * a)); g.setColour (W.withAlpha (0.55f + 0.4f * h).interpolatedWith (lit, hearts ? 1.0f : 0.0f).withMultipliedAlpha (a)); g.setFont (body (14.0f, true)); g.drawText ("Favorites", r.withTrimmedLeft (24.0f), juce::Justification::centredLeft, false); if (hearts) corners (g, r.expanded (9.0f, 1.0f), lit.withMultipliedAlpha (a), 7.0f, 2.0f);
+        }
         // the categories
         for (int i = down; i < (int) cats.size() && i < down + rowsShown; ++i) { const float y = rowAt (i).y; const bool on = i == at(); const float w = wide (row, cats[(size_t) i].name); put (cats[(size_t) i].name, b.getX() + inset, y, juce::jmin (w + 6.0f, listLeft - inset - 44.0f), row, juce::jmax (on ? 1.0f : 0.0f, juce::isPositiveAndBelow (i, (int) glow.size()) ? glow[(size_t) i] * 0.6f : 0.0f), in (6 + i - down), 0.60f); put (juce::String (cats[(size_t) i].count), b.getX() + inset + juce::jmin (w, listLeft - inset - 50.0f) + (on ? 17.0f : 8.0f), y + 2.0f, 50.0f, small, 0.0f, in (6 + i - down), 0.34f); }
         if (catFrame.getWidth() > 1.0f && at() >= down && at() < down + rowsShown) corners (g, catFrame, lit.withMultipliedAlpha (in (6 + at() - down)), 6.5f, 2.0f);
@@ -84,11 +91,12 @@ public:
                 const auto& items = pass ? list : old; const float q = pass ? soft (sw) : 1.0f - soft (sw); if (q < 0.01f) continue; const double off = pass ? scroll : oldScroll; const bool tags = pass ? tagged : oldTagged;
                 for (int i = juce::jmax (0, (int) off); i < (int) items.size() && (double) i < off + rowsShown + 1; ++i)
                 {
-                    const auto& it = items[(size_t) i]; const float y = b.getY() + listTop + rowH * ((float) (i - off) + 0.5f), h = pass ? lightOf (i) : 0.0f, now = it.name == current ? 1.0f : 0.0f, al = q * in (7 + i - off); const int n = juce::jmin (mostIcons, (int) it.effects.size()); const float x0 = b.getX() + listLeft, right = b.getRight() - inset + 6.0f - 9.0f, room = right - iconStep * (float) n - x0;
-                    put (it.name, x0, y, room, name, now, al, 0.80f + 0.20f * h); if (tags) { const float w = wide (name, it.name) + 10.0f; if (w + 30.0f < room) put (it.tag, x0 + w, y + 1.0f, room - w, small, 0.0f, al, 0.36f); }
+                    const auto& it = items[(size_t) i]; const float y = b.getY() + listTop + rowH * ((float) (i - off) + 0.5f), h = pass ? lightOf (i) : 0.0f, now = it.name == current ? 1.0f : 0.0f, al = q * in (7 + i - off); const int n = juce::jmin (mostIcons, (int) it.effects.size()); const float x0 = b.getX() + listLeft, right = b.getRight() - inset + 6.0f - 9.0f, room = right - iconStep * (float) n - x0 - 26.0f;
+                    { const bool on = pass && over.item == i && over.heart; triad::ui::drawHeart (g, R (14.0f, 12.5f).withCentre ({ x0 + 7.0f, y + 0.5f }), it.heart, on, W.withAlpha ((0.24f + 0.40f * h) * al)); }
+                    put (it.name, x0 + 26.0f, y, room, name, now, al, 0.80f + 0.20f * h); if (tags) { const float w = wide (name, it.name) + 10.0f; if (w + 30.0f < room) put (it.tag, x0 + 26.0f + w, y + 1.0f, room - w, small, 0.0f, al, 0.36f); }
                     float x = right; for (int e = n; --e >= 0; x -= iconStep) sign (g, { x, y }, it.effects[(size_t) e], (with.contains (it.effects[(size_t) e]) || now > 0.5f ? lit : W.withAlpha (0.50f + 0.42f * h)).withMultipliedAlpha (al), 18.0f);
                 }
-                if (items.empty() && pass) put (query.isEmpty() && with.isEmpty() ? "Nothing here yet" : "Nothing like that here", b.getX() + listLeft, b.getY() + listTop + rowH * 0.5f, 300.0f, name, 0.0f, q * in (7), 0.42f);
+                if (items.empty() && pass) put (query.isEmpty() && with.isEmpty() ? (hearts ? "No favorites here yet" : "Nothing here yet") : "Nothing like that here", b.getX() + listLeft, b.getY() + listTop + rowH * 0.5f, 300.0f, name, 0.0f, q * in (7), 0.42f);
             }
         }
         if (most() > 0) { const float track = rowH * (float) rowsShown - 16.0f, count = (float) list.size(), len = juce::jmax (26.0f, track * (float) rowsShown / count), y = (track - len) * (float) (scroll / most()); g.setColour (W.withAlpha (0.20f * op * soft (sw))); g.fillRoundedRectangle (b.getRight() - 14.0f, b.getY() + listTop + 8.0f + y, 3.0f, len, 1.5f); }
@@ -109,6 +117,7 @@ public:
     {
         if (ev.eventComponent != this || closing || ! ev.mouseWasClicked()) return; const auto s = spotAt (ev.position); if (s.search) { if (isShowing()) typed.grabKeyboardFocus(); return; } if (s.section >= 0) { toSection (s.section); return; } if (s.cat >= 0) { choose (s.cat); return; }
         if (s.effect >= 0) { const auto& n = everyEffect()[s.effect]; if (with.contains (n)) with.removeString (n); else with.add (n); sift (true); return; } if (s.foot == 2) { with.clear(); sift (true); return; }
+        if (s.foot == 3) { setHearts (! hearts); return; } if (s.item >= 0 && s.heart) { heart (s.item); return; }
         int id = 0; if (s.item >= 0) id = list[(size_t) s.item].id; else if (s.foot == 0) id = 1; else if (s.foot == 1) id = mine() ? 2 : 3; if (id > 0) pick (id);
     }
     void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
@@ -119,9 +128,9 @@ public:
     void toSection (int i) { if (i == section || ! juce::isPositiveAndBelow (i, sections.size())) return; section = i; chosen = "All"; waiting = -1; down = 0; rest = 0; catFrame = {}; sift (true); }
     void choose (int i) { waiting = -1; if (i == at() || ! juce::isPositiveAndBelow (i, (int) cats.size())) return; chosen = cats[(size_t) i].name; sift (true); }
 private:
-    struct Row { juce::String name, tag; std::vector<juce::String> effects; int id = 0; };
+    struct Row { juce::String name, tag; std::vector<juce::String> effects; int id = 0; bool heart = false; };
     struct Cat { juce::String name; int count = 0; };
-    struct Spot { int section = -1, cat = -1, item = -1, effect = -1, foot = -1; bool search = false; bool any() const { return section >= 0 || cat >= 0 || item >= 0 || effect >= 0 || foot >= 0; } };
+    struct Spot { int section = -1, cat = -1, item = -1, effect = -1, foot = -1; bool search = false, heart = false; bool any() const { return section >= 0 || cat >= 0 || item >= 0 || effect >= 0 || foot >= 0; } };
     // An effect's icon; Triad Time's and Triad Volume's are the rings of their button (526).
     static void sign (juce::Graphics& g, P c, const juce::String& type, juce::Colour ink, float size)
     {
@@ -129,17 +138,17 @@ private:
     }
     bool fits (const PresetFolder& f, const PresetFolder::Item& x) const
     {
-        for (const auto& w : with) if (std::find (x.effects.begin(), x.effects.end(), w) == x.effects.end()) return false; juce::StringArray q; q.addTokens (query, " ", ""); for (const auto& w : q) if (w.isNotEmpty() && ! x.name.containsIgnoreCase (w) && ! f.name.containsIgnoreCase (w)) return false; return true;
+        if (hearts && ! x.heart) return false; for (const auto& w : with) if (std::find (x.effects.begin(), x.effects.end(), w) == x.effects.end()) return false; juce::StringArray q; q.addTokens (query, " ", ""); for (const auto& w : q) if (w.isNotEmpty() && ! x.name.containsIgnoreCase (w) && ! f.name.containsIgnoreCase (w)) return false; return true;
     }
     int at() const { for (size_t i = 0; i < cats.size(); ++i) if (cats[i].name == chosen) return (int) i; return 0; }
     bool has (const juce::String& cat) const { return std::any_of (cats.begin(), cats.end(), [&cat] (const Cat& c) { return c.name == cat; }); }
     // What is shown, from the section, the category, what is typed and which effects are on.
     void sift (bool softly)
     {
-        old = list; oldScroll = scroll; oldTagged = tagged; const auto count = [this] { counts.assign ((size_t) sections.size(), 0); for (const auto& f : all) for (const auto& x : f.items) if (fits (f, x)) ++counts[(size_t) juce::jmax (0, sections.indexOf (f.section))]; }; count(); const bool sifted = query.isNotEmpty() || ! with.isEmpty();
+        old = list; oldScroll = scroll; oldTagged = tagged; const auto count = [this] { counts.assign ((size_t) sections.size(), 0); for (const auto& f : all) for (const auto& x : f.items) if (fits (f, x)) ++counts[(size_t) juce::jmax (0, sections.indexOf (f.section))]; }; count(); const bool sifted = query.isNotEmpty() || ! with.isEmpty() || hearts;
         if (sifted && juce::isPositiveAndBelow (section, (int) counts.size()) && counts[(size_t) section] == 0) for (size_t i = 0; i < counts.size(); ++i) if (counts[i] > 0) { section = (int) i; chosen = "All"; catFrame = {}; break; }   // nothing here, but there: go there
         cats.assign (1, { "All", juce::isPositiveAndBelow (section, (int) counts.size()) ? counts[(size_t) section] : 0 }); for (const auto& f : all) if (f.section == sections[section]) { int n = 0; for (const auto& x : f.items) n += fits (f, x); if (n > 0 || ! sifted) cats.push_back ({ f.name, n }); } if (! has (chosen)) chosen = "All";
-        tagged = chosen == "All" && cats.size() > 2; list.clear(); for (const auto& f : all) if (f.section == sections[section] && (chosen == "All" || f.name == chosen)) for (const auto& x : f.items) if (fits (f, x)) list.push_back ({ x.name, f.name, x.effects, x.id });
+        tagged = chosen == "All" && cats.size() > 2; list.clear(); for (const auto& f : all) if (f.section == sections[section] && (chosen == "All" || f.name == chosen)) for (const auto& x : f.items) if (fits (f, x)) list.push_back ({ x.name, f.name, x.effects, x.id, x.heart });
         glow.resize (cats.size(), 0.0f); down = juce::jlimit (0, juce::jmax (0, (int) cats.size() - rowsShown), down); scroll = scrollTo = 0; litItems.clear(); if (softly) { sw = 0; over.item = -1; run(); }
     }
     void pick (int id) { close(); if (onPick) onPick (id); }
@@ -158,7 +167,7 @@ private:
         if (t < 1.2) { t += dt; busy = true; } if (sw < 1.0) { sw = juce::jmin (1.0, sw + dt / 0.20); busy = true; }
         typed.setAlpha (juce::jlimit (0.0f, 1.0f, (float) (t / 0.3)) * (1.0f - soft (gone))); if (closing) { gone += dt / 0.22; if (gone >= 1) { setVisible (false); closing = false; return false; } busy = true; }
         if (waiting >= 0) { held += dt; busy = true; if (held > 0.09) choose (waiting); }   // resting on it for a moment: on the way to a preset one crosses other categories
-        for (size_t i = 0; i < tabs.size(); ++i) to (tabs[i], (int) i == over.section); for (size_t i = 0; i < glow.size(); ++i) to (glow[i], (int) i == over.cat); for (int i = 0; i < 3; ++i) to (foot[(size_t) i], over.foot == i); for (size_t i = 0; i < signs.size(); ++i) to (signs[i], (int) i == over.effect);
+        for (size_t i = 0; i < tabs.size(); ++i) to (tabs[i], (int) i == over.section); for (size_t i = 0; i < glow.size(); ++i) to (glow[i], (int) i == over.cat); for (int i = 0; i < 4; ++i) to (foot[(size_t) i], over.foot == i); for (size_t i = 0; i < signs.size(); ++i) to (signs[i], (int) i == over.effect);
         if (over.item >= 0 && std::none_of (litItems.begin(), litItems.end(), [this] (const auto& l) { return l.first == over.item; })) litItems.push_back ({ over.item, 0.0f });
         for (auto& l : litItems) to (l.second, l.first == over.item); litItems.erase (std::remove_if (litItems.begin(), litItems.end(), [this] (const auto& l) { return l.second <= 0.0f && l.first != over.item; }), litItems.end());
         if (std::abs (scrollTo - scroll) > 0.004) { scroll += (scrollTo - scroll) * (1.0 - std::exp (-dt * 16.0)); busy = true; } else scroll = scrollTo;
@@ -167,16 +176,18 @@ private:
     Spot spotAt (P p) const
     {
         Spot s; const auto b = box(); if (! b.contains (p)) return s; for (int i = 0; i < 2; ++i) if (wordAt (i).expanded (10.0f, 6.0f).contains (p)) { s.foot = i; return s; } const float y = p.y - b.getY();
-        if (y < 80.0f) { s.search = p.x < b.getX() + 460.0f; return s; } if (y < listTop - 8.0f) { for (int i = 0; i < sections.size(); ++i) if (tabAt (i).expanded (14.0f, 8.0f).contains (p)) s.section = i; return s; }
+        if (y < 80.0f) { s.search = p.x < b.getX() + 460.0f; return s; } if (y < listTop - 8.0f) { if (heartsAt().expanded (10.0f, 6.0f).contains (p)) { s.foot = 3; return s; } for (int i = 0; i < sections.size(); ++i) if (tabAt (i).expanded (14.0f, 8.0f).contains (p)) s.section = i; return s; }
         if (p.y > b.getBottom() - footRule) { if (! with.isEmpty() && clearAt().expanded (12.0f, 5.0f).contains (p)) { s.foot = 2; return s; } for (int i = 0; i < everyEffect().size(); ++i) if (R (38.0f, 44.0f).withCentre (effectAt (i)).contains (p)) s.effect = i; return s; }
         const int row = (int) std::floor ((y - listTop) / rowH); if (row < 0 || row >= rowsShown) return s; if (p.x < b.getX() + listLeft - 16.0f) { if (juce::isPositiveAndBelow (row + down, (int) cats.size())) s.cat = row + down; return s; }
-        const int i = (int) std::floor ((y - listTop) / rowH + scroll); if (juce::isPositiveAndBelow (i, (int) list.size())) s.item = i; return s;
+        const int i = (int) std::floor ((y - listTop) / rowH + scroll); if (juce::isPositiveAndBelow (i, (int) list.size())) { s.item = i; s.heart = p.x < b.getX() + listLeft + 20.0f; } return s;
     }
     juce::TextEditor typed; std::vector<PresetFolder> all; juce::StringArray sections, with; juce::String current, query, chosen { "All" }; std::vector<int> counts; std::vector<Cat> cats; std::vector<Row> list, old; Spot over; P was; R tabFrame, catFrame;
-    int section = 0, waiting = -1, down = 0; double rest = 0, t = 0, sw = 1, gone = 0, held = 0, last = 0, scroll = 0, scrollTo = 0, oldScroll = 0; bool closing = false, tagged = false, oldTagged = false; std::vector<float> tabs, glow, signs, foot { 0, 0, 0 }; std::vector<std::pair<int, float>> litItems;
+    int section = 0, waiting = -1, down = 0; double rest = 0, t = 0, sw = 1, gone = 0, held = 0, last = 0, scroll = 0, scrollTo = 0, oldScroll = 0; bool closing = false, hearts = false, tagged = false, oldTagged = false; std::vector<float> tabs, glow, signs, foot { 0, 0, 0, 0 }; std::vector<std::pair<int, float>> litItems;
 };
 }
-std::unique_ptr<juce::Component> makePresetMenu (juce::Component& bar, std::function<void (int)> onPick) { init(); auto b = std::make_unique<PresetMenu>(); b->bar = &bar; b->onPick = std::move (onPick); return b; }
+void siftPresetMenuHearts (juce::Component& c, bool only) { if (auto* b = dynamic_cast<PresetMenu*> (&c)) b->setHearts (only); }
+void heartPresetMenu (juce::Component& c, int item) { if (auto* b = dynamic_cast<PresetMenu*> (&c)) b->heart (item); }
+std::unique_ptr<juce::Component> makePresetMenu (juce::Component& bar, std::function<void (int)> onPick, std::function<void (int, bool)> onHeart) { init(); auto b = std::make_unique<PresetMenu>(); b->bar = &bar; b->onPick = std::move (onPick); b->onHeart = std::move (onHeart); return b; }
 void openPresetMenu (juce::Component& c, const std::vector<PresetFolder>& folders, const juce::String& current) { if (auto* b = dynamic_cast<PresetMenu*> (&c)) b->open (folders, current); }
 void closePresetMenu (juce::Component& c) { if (auto* b = dynamic_cast<PresetMenu*> (&c)) b->close(); }
 bool isPresetMenuOpen (const juce::Component& c) { auto* b = dynamic_cast<const PresetMenu*> (&c); return b != nullptr && b->isOpen(); }

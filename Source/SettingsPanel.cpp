@@ -1,3 +1,4 @@
+#include "InkMenu.h"
 #include "SettingsPanel.h"
 #include "CrossoverDisplay.h"
 #include "ShapePanel.h"
@@ -120,7 +121,7 @@ void SettingsPanel::layoutColours (float x, float top)
     if (shown < all.size())
     {
         juce::StringArray rest; for (int i = shown; i < all.size(); ++i) rest.add (all[i]); const float ww = widthOf ("More", 14.0f); const R r (at - 7.0f, py, ww + 14.0f, 28.0f);
-        spots.push_back ({ "presets", r, [this, rest, r, cur] { juce::PopupMenu m; for (int i = 0; i < rest.size(); ++i) m.addItem (i + 1, rest[i], true, rest[i] == cur); juce::Component::SafePointer<SettingsPanel> safe (this); m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (localAreaToGlobal (r.toNearestInt())), [safe, rest] (int k) { if (safe != nullptr && k > 0) { safe->use (lookPreset (rest[k - 1]), true); safe->chooseColour (safe->getChosen()); } }); }, "The other presets" });
+        spots.push_back ({ "presets", r, [this, rest, r, cur] { juce::PopupMenu m; for (int i = 0; i < rest.size(); ++i) m.addItem (i + 1, rest[i], true, rest[i] == cur); juce::Component::SafePointer<SettingsPanel> safe (this); triad::ink::show (m, *this, [safe, rest] (int k) { if (safe != nullptr && k > 0) { safe->use (lookPreset (rest[k - 1]), true); safe->chooseColour (safe->getChosen()); } }, false, r.toNearestInt()); }, "The other presets" });
         words.push_back ({ "More", { at, py, ww + 4.0f, 28.0f }, 14.0f, rest.contains (cur) ? 2 : 1, (int) spots.size() - 1, false });
     }
     layoutOptions (x, top + optionsAt);
@@ -150,7 +151,7 @@ void SettingsPanel::layoutOptions (float x, float y)
     stepper ("window", x, y, "Window", S (sizes[size]) + " %", 118.0f, [toSize, size] (int d) { toSize (size + d); }, [this, toSize, size]
     {
         juce::PopupMenu m; for (int i = 0; i < 5; ++i) m.addItem (i + 1, S (sizes[i]) + " %", true, i == size); juce::Component::SafePointer<SettingsPanel> safe (this);
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (localAreaToGlobal (spot ("window").toNearestInt())), [safe, toSize] (int k) { if (safe != nullptr && k > 0) { toSize (k - 1); safe->layout(); safe->repaint(); } });
+        triad::ink::show (m, *this, [safe, toSize] (int k) { if (safe != nullptr && k > 0) { toSize (k - 1); safe->layout(); safe->repaint(); } }, false, spot ("window").toNearestInt());
     }, "How large the window is");
     {
         const auto start = s.getStartupPreset(); juce::StringArray t { "Init", "My settings" }; int on = start.isEmpty() ? 0 : 1; if (start.isNotEmpty() && start != TriadSettings::currentSettings) { t.add (start.length() > 14 ? start.substring (0, 13).trim() + juce::String::fromUTF8 ("\xe2\x80\xa6") : start); on = 2; }
@@ -329,7 +330,7 @@ void SettingsPanel::mouseDown (const juce::MouseEvent& e)
     if (e.mods.isPopupMenu() && spots[(size_t) i].id.startsWith ("preset:"))
     {
         const auto name = spots[(size_t) i].id.fromFirstOccurrenceOf (":", false, false); if (! isOwnLookPreset (name)) return;
-        juce::PopupMenu m; m.addItem (1, "Remove " + name); juce::Component::SafePointer<SettingsPanel> safe (this); m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(), [safe, name] (int k) { if (safe != nullptr && k == 1) { removeLookPreset (name); safe->layout(); safe->repaint(); } }); return;
+        juce::PopupMenu m; m.addItem (1, "Remove " + name); juce::Component::SafePointer<SettingsPanel> safe (this); triad::ink::show (m, *this, [safe, name] (int k) { if (safe != nullptr && k == 1) { removeLookPreset (name); safe->layout(); safe->repaint(); } }, true); return;
     }
     lights.press (i); press (S (spots[(size_t) i].id));
 }

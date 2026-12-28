@@ -47,7 +47,7 @@ void wall (const Pen& p, d x) { p.line ({ pt (x, -12.5), pt (x, 12) }, 1.6, .85)
 // How a sign stands when nothing is over it (a place in its round of four seconds).
 d rest (Sign s, bool on)
 {
-    switch (s) { case Sign::audio: return .45; case Sign::routeTo: return .35; case Sign::learn: return .15; case Sign::invert: return on ? .5 : 0; case Sign::lock: return on ? .75 : .25; case Sign::snap: return .30; case Sign::twice: case Sign::half: return .60; case Sign::song: case Sign::hard: case Sign::mix: case Sign::soft: return 0; default: return .30; }
+    switch (s) { case Sign::audio: return .30; case Sign::song: return .26; case Sign::pull: case Sign::lid: return 0; case Sign::routeTo: return .35; case Sign::learn: return .15; case Sign::invert: return on ? .5 : 0; case Sign::lock: return on ? .75 : .25; case Sign::snap: return .30; case Sign::twice: case Sign::half: return .60; case Sign::hard: case Sign::mix: case Sign::soft: return 0; default: return .30; }
 }
 }
 void drawSign (G& g, Sign s, P centre, float size, C ink, C lamp, int band, bool on, double t)
@@ -56,17 +56,25 @@ void drawSign (G& g, Sign s, P centre, float size, C ink, C lamp, int band, bool
     const auto go = [&] { return sm (cl ((u - .20) / .28)) * (1 - sm (cl ((u - .84) / .14))); };
     switch (s)
     {
-        case Sign::song:   // 294
-        {
-            const d y = -2.2 * std::abs (std::sin (TAU * u * 2));
-            for (int k : { -1, 1 }) { const P c = p.at (8.5 * k - 3.2, 8.5 + y); Path e; e.addEllipse (R ((float) (8.6 * p.s), (float) (6.4 * p.s)).withCentre (c)); e.applyTransform (juce::AffineTransform::rotation (-.35f, c.x, c.y)); fill (p, e, ink); p.line ({ pt (8.5 * k + .5, 7.5 + y), pt (8.5 * k + .5, -10 + y - k) }, 2.2); }
-            fill (p, shape (p, { pt (-9, -9 + y), pt (10, -12.2 + y), pt (10, -6.6 + y), pt (-9, -3.4 + y) }), ink); break;
-        }
-        case Sign::audio:   // 293
+        case Sign::song:   // 293: its clips, and the line that runs over them
         {
             static constexpr d clips[][3] { { -19, 14, -11 }, { -2, 21, -11 }, { -13, 20, -3 }, { -19, 9, 5 }, { -7, 17, 5 } }; const d head = mix (-19, 19, u);
             for (auto& b : clips) block (p, b[0], b[2], b[1], 6.2, ink, .42 + .5 * cl ((head - b[0]) / 2) * cl ((b[0] + b[1] - head) / 2), 1.8);
             warm.line ({ pt (head, -13), pt (head, 13) }, 2.2, cl (u / .05) * cl ((1 - u) / .05)); break;
+        }
+        case Sign::audio:   // 298: a sound comes in
+        {
+            const d q = fr (u * 2), a = sm (cl ((q - .12) / .10)) * (1 - sm (cl ((q - .55) / .30))); static constexpr d h[] { 7, 14, 23, 16, 21, 12, 6 };
+            for (int i = 0; i < 7; ++i) { const d z = mix (3.6, h[i] * (1 + .18 * std::sin (q * 40 + i * 2.1)), a); block (p, -19.8 + 6.0 * i, -z / 2, 3.6, z, ink.interpolatedWith (lamp, (float) a), .45 + .55 * a, 1.8); } break;
+        }
+        case Sign::pull:   // 577
+        {
+            const d y1 = -8.1 * (still ? 1 : 1 - .89 * back (u, 2)); const P a[] { pt (-17, 8), pt (-5, y1), pt (6, 7), pt (17, -6) }; p.line ({ a[0], a[1], a[2], a[3] }, 2, .95); for (int i = 0; i < 4; ++i) ball (p, a[i].x, a[i].y, i == 1 ? 3.5 : 2.3, i == 1 ? lamp : ink); break;
+        }
+        case Sign::lid:   // 577
+        {
+            const d o = still ? 0 : std::pow (back (u, 2), 1.5); p.line ({ pt (-6.2, -6), pt (-5.2, 9), pt (5.2, 9), pt (6.2, -6) }, 1.9, .95); for (int q : { -1, 1 }) p.line ({ pt (2.0 * q, -2), pt (1.8 * q, 5) }, 1.4, .55);
+            const d th = -.5 * o; const auto lifted = [&] (d x, d y) { const d X = x + 8, Y = y + 6 - 2.5 * o; return pt (-8 + X * std::cos (th) - Y * std::sin (th), -6 + X * std::sin (th) + Y * std::cos (th)); }; warm.line ({ lifted (-8.4, -6.4), lifted (8.4, -6.4) }, 1.9); warm.line ({ lifted (-3, -6.6), lifted (-2.4, -9.4), lifted (2.4, -9.4), lifted (3, -6.6) }, 1.5); break;
         }
         case Sign::thisBand: case Sign::fullSound:   // 302, 306
         {

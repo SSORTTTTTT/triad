@@ -19,15 +19,17 @@ struct Entry
 };
 struct Part
 {
-    enum Kind { list, large, signs, words, across };            // list: a sign and its word to a row. large: only words, the chosen one grown (576). signs: a grid of signs over their words (567). words: side by side, the chosen one framed. across: signs with their words side by side
+    enum Kind { list, large, signs, words, across, tall, table, tiles };   // table: words in `each` columns, `heads` over them (569); tiles: a picture, its word and its sign under it (552); tall: a larger sign and word, its note under it. list: a sign and its word to a row. large: only words, the chosen one grown (576). signs: a grid of signs over their words (567). words: side by side, the chosen one framed. across: signs with their words side by side
     Kind kind = list; juce::String heading; std::vector<Entry> entries; int column = 0;   // column 0 left, 1 right, 2 the whole width, under both
     int each = 4;                                               // signs, across: how many to a row
     bool rule = false;                                          // a fine line over it
+    juce::StringArray heads;
 };
 struct Sheet
 {
     juce::String title, side, effect; juce::Colour tint, lamp;  // side: quiet, at the right of the title; effect: this effect's icon before it; lamp: the light of what is chosen (else the plug-in's accent)
     std::vector<Part> parts; float width = 0.0f;
+    float foot = 26.0f;                                         // the room under everything
     std::shared_ptr<juce::Component> body; juce::Point<int> bodySize;   // something of one's own under the title
 };
 // Opens it over the window `from` is in: under `area` (of `from`; empty: all of it), or where the mouse is. done: with what was chosen, 0 when it was closed. Only one is open at a time.
@@ -37,6 +39,7 @@ Sheet sheetOf (const juce::PopupMenu&);
 juce::String signFor (const juce::String& word);                // "Copy wave": copy
 void drawSign (juce::Graphics&, const juce::String& sign, juce::Point<float> centre, juce::Colour ink, juce::Colour lamp, float size = 1.0f);   // about 28 by 20
 void drawFrame (juce::Graphics&, juce::Rectangle<float>, juce::Colour, float length, float thickness);   // four corners round what is chosen
+std::function<juce::String (const juce::String& format, const juce::String& name)>& effectOfHook(); inline juce::String effectOf (const juce::String& format, const juce::String& name) { return effectOfHook() ? effectOfHook() (format, name) : juce::String(); }   // the icon an effect has (nothing: another maker's)
 std::function<void (juce::Graphics&, juce::Rectangle<float>, const juce::String& type, juce::Colour)>& effectIcon();   // how an effect's icon is drawn (Triad says it: only Triad has them)
 juce::Component* open();                                        // the one that is open (nullptr: none)
 void close();

@@ -1,3 +1,4 @@
+#include "InkMenu.h"
 #include "LfoPage.h"
 #include "CrossoverDisplay.h"
 #include "Stitch/StitchWidgets.h"
@@ -249,8 +250,9 @@ private:
     void paintLarge (juce::Graphics& g)
     {
         auto r = getLocalBounds().toFloat();
+        const bool slim = getHeight() < 60;   // (one line, the range beside the picture)
         g.setColour (stitch::display());
-        g.fillRoundedRectangle (r, stitch::displayCorner);
+        g.fillRoundedRectangle (slim ? r.withTrimmedLeft (142.0f) : r, stitch::displayCorner);
         r.reduce (16.0f, 10.0f);
         const int count = processor.getBandCount();
         const auto cuts = processor.heardCrossovers();
@@ -259,14 +261,14 @@ private:
         const auto colour = whole ? accent : bandColour (band);
         const float nyquist = processor.nyquistFrequency();
         const float lo = whole || band == 0 ? 0.0f : cuts[(size_t) band - 1], hi = whole || band == count - 1 ? nyquist : cuts[(size_t) band];
-        const bool labelled = getHeight() >= 100, slim = getHeight() < 60;   // (small: no frequencies under it; slim: one line, the range beside the picture)
-        if (slim) r = getLocalBounds().toFloat().reduced (12.0f, 5.0f);
-        auto head = slim ? r.removeFromLeft (124.0f) : r.removeFromTop (labelled ? 20.0f : 16.0f);
+        const bool labelled = getHeight() >= 100;   // (small: no frequencies under it)
+        if (slim) r = getLocalBounds().toFloat().reduced (0.0f, 5.0f).withTrimmedRight (12.0f);
+        auto head = slim ? r.removeFromLeft (154.0f).withTrimmedRight (26.0f) : r.removeFromTop (labelled ? 20.0f : 16.0f);
         g.setColour (triad::stitch::quiet (0.6f)); g.setFont (stitch::body (12.5f));
         if (! slim) g.drawText (whole ? TriadProcessor::chainName (band).substring (0, 1) + TriadProcessor::chainName (band).substring (1).toLowerCase() + ": every band"
                           : "Band " + juce::String (band + 1) + " now", head, juce::Justification::centredLeft, false);
         g.setColour (colour); g.setFont (stitch::body (slim ? 13.0f : 14.0f, true));
-        g.drawText (formatHz (lo) + juce::String::fromUTF8 (" \xe2\x80\x93 ") + formatHz (hi), head, slim ? juce::Justification::centredLeft : juce::Justification::centredRight, false);
+        g.drawText (whole ? juce::String ("Every band") : formatHz (lo) + " to " + formatHz (hi), head, juce::Justification::centredRight, false);
         auto labels = labelled ? r.removeFromBottom (14.0f) : juce::Rectangle<float>();
         const auto plot = slim ? r : r.withTrimmedTop (6.0f).withTrimmedBottom (2.0f);
         const auto xOf = [&] (float hz) { return plot.getX() + plot.getWidth() * uOf (hz); };
@@ -610,76 +612,9 @@ void LfoPage::paintBackdrop (juce::Graphics& g, juce::Rectangle<float> plot)
     paintSpectrumEnds (g, plot, view, shapes.getEditor().getSigns());
 }
 
-// Trigger, on top of the side menu (0.26.0): what starts the band's LFOs, every choice in sight as a sign with its word: Song or Audio; with Audio which sound it listens to,
-// what starts it again, and the threshold: the level runs under its line, the light flashes when the LFOs start again (dim while they wait for sound).
-class LfoPage::TriggerPanel final : public juce::Component, private juce::Timer
-{
-public:
-    enum Choice { song = 0, audio, thisBand, fullSound, everyHit, afterPause, numChoices };
-    explicit TriggerPanel (LfoPage& p) : page (p)
-    {
-        using triad::signs::Sign; static const std::tuple<Sign, const char*, const char*> what[] { { Sign::song, "Song", "Runs with the song" }, { Sign::audio, "Audio", "Starts when sound comes in" }, { Sign::thisBand, "This band", "Listens to its own sound" }, { Sign::fullSound, "Full sound", "Listens to everything" }, { Sign::everyHit, "Every hit", "Each hit starts it again" }, { Sign::afterPause, "After a pause", "Again after a beat of quiet" } };
-        for (int i = 0; i < numChoices; ++i)
-        {
-            auto& b = buttons[(size_t) i]; const auto& [sign, word, hint] = what[i]; b.setName (word); b.setButtonText (word); triad::signs::setSign (b, sign, word); b.getProperties().set ("signChoice", true); stitch::setHint (b, hint); b.setLookAndFeel (&triad::stitch::words());
-            b.onClick = [this, i] { choose (i); }; addAndMakeVisible (b);
-        }
-        threshold.setSliderStyle (juce::Slider::LinearHorizontal); threshold.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0); threshold.setRange (TriadProcessor::minTriggerDb, TriadProcessor::maxTriggerDb, 1.0); threshold.setDoubleClickReturnValue (true, -24.0);
-        stitch::setHint (threshold, "How loud a sound has to be"); threshold.typeArea = [this] { return juce::Rectangle<int> (getWidth() - 56, threshold.getBounds().getCentreY() - 11, 56, 22); };
-        threshold.onValueChange = [this] { auto t = page.processor.getTrigger (page.band); t.thresholdDb = (float) threshold.getValue(); page.processor.setTrigger (page.band, t); repaint(); }; addAndMakeVisible (threshold); startTimerHz (60);
-    }
-    ~TriggerPanel() override { stopTimer(); for (auto& b : buttons) b.setLookAndFeel (nullptr); }
-    int neededHeight() const { return page.processor.getTrigger (page.band).audio ? 130 : 64; }
-    juce::Button& getChoice (int i) { return buttons[(size_t) juce::jlimit (0, (int) numChoices - 1, i)]; }
-    juce::Slider& getThreshold() { return threshold; }
-    void refresh()
-    {
-        const auto t = page.processor.getTrigger (page.band); const bool extra = TriadProcessor::isExtraChain (page.band); const auto colour = extra ? accent : bandColour (page.band);
-        const bool on[] { ! t.audio, t.audio, ! t.listenFull, t.listenFull, ! t.afterPause, t.afterPause };
-        for (int i = 0; i < numChoices; ++i) { auto& b = buttons[(size_t) i]; b.setToggleState (on[i], juce::dontSendNotification); b.setColour (juce::TextButton::buttonOnColourId, colour); b.setVisible (i < thisBand || t.audio); triad::signs::setSignBand (b, extra ? -1 : page.band); }
-        threshold.setVisible (t.audio); threshold.setColour (juce::Slider::trackColourId, colour); if (! threshold.isMouseButtonDown()) threshold.setValue (t.thresholdDb, juce::dontSendNotification); repaint();
-    }
-    void resized() override
-    {
-        int x = 0; for (int i : { 0, 1 }) { buttons[(size_t) i].setBounds (x, 24, 58, triad::signs::signHeight); x += 62; } x = 0;
-        for (int i = thisBand; i < numChoices; ++i) { const int w = i == afterPause ? 78 : i == fullSound ? 62 : 56; buttons[(size_t) i].setBounds (x, 65, w, triad::signs::signHeight); x += w; }
-        threshold.setBounds (62, 105, juce::jmax (20, getWidth() - 62 - 52), 22);
-    }
-    void paint (juce::Graphics& g) override
-    {
-        g.setColour (triad::stitch::quiet (0.85f)); g.setFont (stitch::light (16.0f)); g.drawText ("Trigger", 0, 0, 120, 20, juce::Justification::centredLeft, false); if (! threshold.isVisible()) return;
-        const auto r = threshold.getBounds().toFloat(); const float flash = juce::jlimit (0.0f, 1.0f, 1.0f - (float) (juce::Time::getMillisecondCounterHiRes() - lastHit) / 250.0f);
-        g.setFont (stitch::body (12.0f)); g.setColour (triad::stitch::quiet (0.5f)); g.drawText ("Threshold", 0, (int) r.getY(), 62, (int) r.getHeight(), juce::Justification::centredLeft, false);
-        g.setColour (triad::stitch::quiet (0.95f)); g.drawText (juce::String (juce::roundToInt (threshold.getValue())) + " dB", getWidth() - 56, (int) r.getY(), 56, (int) r.getHeight(), juce::Justification::centredRight, false);
-        // The level under the line; its light at the word, at every restart.
-        const auto toX = [&r] (float db) { return r.getX() + 8.0f + (r.getWidth() - 16.0f) * juce::jlimit (0.0f, 1.0f, (db - TriadProcessor::minTriggerDb) / (TriadProcessor::maxTriggerDb - TriadProcessor::minTriggerDb)); }; const float x = toX (shownLevel); const auto colour = threshold.findColour (juce::Slider::trackColourId);
-        if (x > toX (-60.0f) + 1.0f) { g.setColour (shownLevel >= (float) threshold.getValue() ? colour.brighter (0.5f) : triad::stitch::quiet (0.35f)); g.fillRoundedRectangle (toX (-60.0f), r.getBottom() - 3.0f, x - toX (-60.0f), 2.0f, 1.0f); }
-        if (flash > 0.0f || ! waiting) { g.setColour (colour.brighter (0.4f).withAlpha (0.35f + 0.65f * flash)); g.fillEllipse (juce::Rectangle<float> (4.0f + 2.5f * flash, 4.0f + 2.5f * flash).withCentre ({ 57.0f, r.getCentreY() + 1.0f })); }
-    }
-private:
-    void choose (int i)
-    {
-        auto t = page.processor.getTrigger (page.band); const bool was = t.audio; if (i <= audio) t.audio = i == audio; else if (i <= fullSound) t.listenFull = i == fullSound; else t.afterPause = i == afterPause; page.processor.setTrigger (page.band, t);
-        page.processor.setStatus ((TriadProcessor::isExtraChain (page.band) ? TriadProcessor::chainName (page.band) : "Band " + juce::String (page.band + 1)) + (t.audio ? "'s LFOs start when sound comes in" : "'s LFOs run with the song"));
-        refresh(); if (was != t.audio) page.resized(); page.getEditor().repaint();
-    }
-    void timerCallback() override
-    {
-        if (! isShowing()) return;
-        const auto now = page.processor.getTrigger (page.band); if (! (now == seen) || page.band != seenBand) { const bool taller = now.audio != seen.audio || page.band != seenBand; seen = now; seenBand = page.band; refresh(); if (taller) page.resized(); }   // (undone, a preset, another band)
-        const auto status = page.processor.getTriggerStatus (page.band); const float before = shownLevel; shownLevel = juce::jmax (status.levelDb, shownLevel - 1.0f);   // (falls back smoothly)
-        if (status.count != lastCount) { lastCount = status.count; lastHit = juce::Time::getMillisecondCounterHiRes(); } waiting = status.waiting;
-        if (now.audio && (! juce::approximatelyEqual (before, juce::jmax (-100.0f, shownLevel)) || juce::Time::getMillisecondCounterHiRes() - lastHit < 400.0)) repaint (0, 102, getWidth(), 28);
-    }
-    LfoPage& page; std::array<juce::TextButton, numChoices> buttons; triad::stitch::ValueSlider threshold; TriadProcessor::TriggerSettings seen; int seenBand = -100;
-    float shownLevel = -100.0f; int lastCount = 0; double lastHit = 0.0; bool waiting = true;
-};
-
 // ---- LFO page -----------------------------------------------------------------------------------------
 LfoPage::LfoPage (TriadProcessor& p) : processor (p)
 {
-    trigger = std::make_unique<TriggerPanel> (*this);
-    addAndMakeVisible (*trigger);
     setTitle ("LFO");
     tabView.setViewedComponent (&tabHolder, false);
     tabView.setScrollBarsShown (false, ! GenerateDrawer::enabled, false, GenerateDrawer::enabled);   // (mock-up: no bar; the wheel and the chosen card scroll it)
@@ -711,56 +646,6 @@ LfoPage::LfoPage (TriadProcessor& p) : processor (p)
         addChildComponent (drawer);
         addAndMakeVisible (drawer.getButton());
     }
-    stitch::setHint (addRouteButton, "Another knob it moves");
-    addRouteButton.onClick = [this]
-    {
-        if (processor.isLearningParameter()) { processor.cancelParameterLearn(); updateToolbar(); return; }
-        enum { learnId = 100000 };   // + the slot whose window LEARN opens
-        juce::PopupMenu menu;
-        menu.addSectionHeader ("ROUTE " + processor.getLfoInfo (band, lfo).name.toUpperCase() + " TO");
-        std::vector<TriadProcessor::Destination> list;
-        addDestinationItems (menu, processor, band, nullptr, list);
-        menu.addSeparator();
-        // LEARN opens the effect's window if it is closed (an open one is left as it is). With several effects,
-        // pick the one to open; a knob moved in any of the band's open windows is linked.
-        std::vector<int> loaded;
-        for (int s = 0; s < processor.getSlotCount (band); ++s)
-            if (processor.getSlotInfo (band, s).loaded) loaded.push_back (s);
-        if (loaded.size() == 1)
-        {
-            menu.addItem (learnId + loaded[0], "LEARN: move a knob in " + processor.getSlotInfo (band, loaded[0]).name + "'s window...");
-        }
-        else if (loaded.size() > 1)
-        {
-            juce::PopupMenu effects;
-            effects.addSectionHeader ("OPEN ITS WINDOW, THEN MOVE A KNOB");
-            for (int s : loaded)
-                addItemWithRight (effects, learnId + s, juce::String (s + 1) + u8 (" \xc2\xb7 ") + processor.getSlotInfo (band, s).name,
-                                  processor.isEffectWindowOpen (band, s) ? "open" : "");
-            addSubMenu (menu, "LEARN: move a knob in an effect's window", std::move (effects));
-        }
-        else
-        {
-            menu.addItem (learnId, "LEARN: move a knob in an effect's window...", false);
-        }
-        juce::Component::SafePointer<LfoPage> safe (this);
-        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&addRouteButton), [safe, list] (int choice)
-        {
-            if (safe == nullptr) return;
-            if (choice >= learnId) { safe->startLearn (choice - learnId); return; }
-            if (choice < 1 || choice > (int) list.size()) return;
-            safe->processor.addRoute (safe->band, safe->lfo, list[(size_t) choice - 1]);
-            safe->refresh();
-        });
-    };
-    addAndMakeVisible (addRouteButton);
-    stitch::setHint (learnButton, "Turn a knob to link it");
-    learnButton.onClick = [this] { showLearnMenu(); };
-    addAndMakeVisible (learnButton);
-    routeView.setViewedComponent (&routeHolder, false);
-    routeView.setScrollBarsShown (true, false);
-    routeView.setScrollBarThickness (5);
-    addAndMakeVisible (routeView);
     spectrumButton.setClickingTogglesState (true);
     spectrumButton.setToggleState (edgeSpectrum, juce::dontSendNotification);
     stitch::setHint (spectrumButton, "See the sound behind it"); triad::signs::setSign (spectrumButton, triad::signs::Sign::spectrum, "Spectrum", triad::signs::barScale); triad::signs::setSign (fullSpectrumButton, triad::signs::Sign::fullSpectrum, "Full spectrum", triad::signs::barScale);
@@ -803,41 +688,21 @@ LfoPage::LfoPage (TriadProcessor& p) : processor (p)
     EdgeNow::large = GenerateDrawer::enabled;   // (the mock-up)
     edgeNow = std::make_unique<EdgeNow> (processor);
     addChildComponent (*edgeNow);
-    removeLfoButton.onClick = [this]
     {
-        if (processor.removeLfo (band, lfo)) select (band, juce::jmax (0, lfo - 1));
-    };
-    addChildComponent (removeLfoButton);
-    if (GenerateDrawer::enabled)
-    {
-        // TRIGGER and ROUTING move into a drawer (the mock-up).
-        routingHolder.onPaint = [this] (juce::Graphics& g) { paintRouting (g, routingHolder.getLocalBounds()); };
-        for (auto* c : std::initializer_list<juce::Component*> { trigger.get(), &routeView, &addRouteButton, &learnButton })
-            routingHolder.addAndMakeVisible (*c);
-        routingHolder.addChildComponent (removeLfoButton);
-        routingDrawer.onOpen = [this] { drawer.setOpen (false); };
-        drawer.onOpen = [this] { routingDrawer.setOpen (false); };
-        routingDrawer.setIcon (GenerateDrawer::Icon::routing, "Trigger and routing");
-        routingDrawer.setContent (routingHolder);
-        addChildComponent (routingDrawer);
-        addAndMakeVisible (routingDrawer.getButton());
         stitch::setHint (bandChooser, "Which band");
         bandChooser.onClick = [this] { showBandChooserMenu(); };
         addAndMakeVisible (bandChooser);
         stitch::setHint (lfoChooser, "Which LFO, right-click for more");
-        stitch::setHint (removeLfoButton, "Remove this LFO");
         juce::Component::SafePointer<LfoPage> safe (this);
         lfoChooser.onLight = [safe] { if (safe != nullptr) { safe->processor.setLfoOn (safe->band, safe->lfo, ! safe->processor.isLfoOn (safe->band, safe->lfo)); safe->refresh(); } };
         lfoChooser.onMenu = [safe] { if (safe != nullptr) safe->showLfoMenu (safe->lfo); };
-        lfoChooser.onClick = [this] { showLfoChooserMenu(); };
+        lfoChooser.onClick = [this] { showLfoChooserMenu(); }; lfoChooser.chevron = false;
         addAndMakeVisible (lfoChooser);
+        stitch::setHint (routes, "What it moves, and what starts it"); routes.onClick = [this] { showRoutes(); }; addAndMakeVisible (routes);
     }
     select (0, processor.getBandLfo (0));
 }
 LfoPage::~LfoPage() { processor.setTracedLfo (-1, -1); }
-juce::Component& LfoPage::getTriggerPanel() noexcept { return *trigger; }
-juce::Button& LfoPage::getTriggerChoice (int i) noexcept { return trigger->getChoice (i); }
-juce::Slider& LfoPage::getTriggerThreshold() noexcept { return trigger->getThreshold(); }
 
 juce::String LfoPage::signature() const
 {
@@ -889,7 +754,6 @@ void LfoPage::refresh()
         shapes.setHost (&host);
     }
     if (signature() != builtSignature) rebuild();
-    for (auto& row : routeRows) row->update();
     updateToolbar();
     updateSlopeButton();
     updateSpectrumButtons();
@@ -925,14 +789,10 @@ void LfoPage::showSlopeMenu()
 {
     const auto dividers = movedDividers();
     if (dividers.empty()) return;
-    juce::PopupMenu menu;
-    menu.addSectionHeader ("HOW SOFT THE EDGES IT MOVES ARE");
-    const auto cuts = processor.effectiveCrossovers();
-    const int first = dividers.front();
-    CrossoverDisplay::addSlopeItems (menu, processor.getCrossoverSlope (first), 0, first < (int) cuts.size() ? cuts[(size_t) first] : 0.0f,
-                                     processor.getSampleRateForDisplay());
+    const auto cuts = processor.effectiveCrossovers(); const int first = dividers.front(); const float hz = first < (int) cuts.size() ? cuts[(size_t) first] : 0.0f;
+    triad::ink::Sheet s; s.title = "How steep"; if (hz > 0.0f) s.side = formatHz (hz); s.lamp = bandChooser.colour; s.parts = CrossoverDisplay::slopeParts (processor.getCrossoverSlope (first), 0, hz, processor.getSampleRateForDisplay());
     juce::Component::SafePointer<LfoPage> safe (this);
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&slopeButton), [safe, dividers] (int choice)
+    triad::ink::show (std::move (s), slopeButton, [safe, dividers] (int choice)
     {
         if (safe == nullptr || choice <= 0) return;
         for (int j : dividers) safe->processor.setCrossoverSlope (j, choice);
@@ -940,32 +800,29 @@ void LfoPage::showSlopeMenu()
         safe->getEditor().repaint();
     });
 }
+// What it moves and what starts it (584, 696).
+void LfoPage::showRoutes()
+{
+    juce::Component::SafePointer<LfoPage> safe (this); auto menu = std::make_shared<LfoMenu> (processor, band, lfo); routesMenu = menu;
+    menu->onLearn = [safe] (int slot) { if (safe == nullptr) return; if (slot < 0) safe->processor.cancelParameterLearn(); else safe->startLearn (slot); };
+    menu->onShow = [safe] (int l) { if (safe != nullptr) { safe->select (safe->band, l); safe->resized(); } };
+    triad::ink::show (LfoMenu::sheet (menu, {}), *this, [safe] (int) { if (safe != nullptr) { if (safe->processor.isLearningParameter()) safe->processor.cancelParameterLearn(); safe->refresh(); safe->resized(); } }, false, juce::Rectangle<int> (22, 36, getWidth() - 22, 4));
+}
+// Right-click on the LFO's name.
 void LfoPage::showLfoMenu (int i)
 {
-    enum { onId = 1, copyId, pasteId, resetId, removeId, bandCopyId, bandPasteId, bandResetId };
+    enum { onId = 1, copyId, pasteId, resetId, removeId, bandCopyId, bandPasteId, bandResetId, movesId };
     if (i < 0 || i >= processor.getLfoCount (band)) return;
-    const auto info = processor.getLfoInfo (band, i);
-    juce::PopupMenu menu;
-    menu.addSectionHeader (info.name + juce::String::fromUTF8 ("  \xc2\xb7  ") + info.target);
-    const bool routed = ! processor.getRoutesFrom (band, i).empty();
-    menu.addItem (onId, routed ? juce::String ("On") : juce::String ("On (goes nowhere yet: + ROUTE TO...)"), routed, processor.isLfoOn (band, i));
-    menu.addSeparator();
-    menu.addItem (copyId, "Copy wave");
-    menu.addItem (pasteId, "Paste wave", ShapeEditor::clipboard.size() >= 2 || juce::SystemClipboard::getTextFromClipboard().contains ("TriadLfoShape"));
-    menu.addItem (resetId, "Reset wave");
-    menu.addItem (removeId, "Remove LFO", ! info.bandLfo && info.slot < 0);
-    if (! TriadProcessor::isExtraChain (band))
-    {
-        menu.addSeparator();
-        menu.addSectionHeader ("BAND " + juce::String (band + 1));
-        menu.addItem (bandCopyId, "Copy band state");
-        menu.addItem (bandPasteId, TriadProcessor::hasCopiedBand() ? "Paste band state (" + TriadProcessor::copiedBandDescription() + ")"
-                                                                   : juce::String ("Paste band state"), TriadProcessor::hasCopiedBand());
-        menu.addItem (bandResetId, "Reset band state");
-    }
+    using namespace triad::ink; const auto info = processor.getLfoInfo (band, i); const bool routed = ! processor.getRoutesFrom (band, i).empty(), extra = TriadProcessor::isExtraChain (band); Sheet s; s.title = info.name; s.tint = extra ? stitch::accent() : bandColour (band); s.side = whatItMoves (processor, band, i).words;
+    const auto entry = [] (int id, const juce::String& word, const char* sign, bool can = true, const juce::String& note = {}) { Entry e; e.id = id; e.word = word; e.sign = sign; e.can = can; e.note = note; return e; };
+    Part wave { Part::list, "Its wave", {}, 0 }, own { Part::list, "This LFO", {}, 1 }, state { Part::across, extra ? juce::String() : "Band " + juce::String (band + 1), {}, 2, 3 };
+    wave.entries = { entry (copyId, "Copy", "copy"), entry (pasteId, "Paste", "paste", ShapeEditor::clipboard.size() >= 2 || juce::SystemClipboard::getTextFromClipboard().contains ("TriadLfoShape")), entry (resetId, "Reset", "reset") };
+    own.entries = { entry (onId, processor.isLfoOn (band, i) ? "Turn off" : "Turn on", "power", routed), entry (movesId, "What it moves", "lfo"), entry (removeId, "Remove", "removelfo", ! info.bandLfo && info.slot < 0) };
+    s.parts = { std::move (wave), std::move (own) };
+    if (! extra) { state.entries = { entry (bandCopyId, "Copy", "copy"), entry (bandPasteId, "Paste", "paste", TriadProcessor::hasCopiedBand()), entry (bandResetId, "Reset", "reset") }; state.rule = true; s.parts.push_back (std::move (state)); }
     juce::Component::SafePointer<LfoPage> safe (this);
     const int b = band;
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(), [safe, b, i] (int choice)
+    triad::ink::show (std::move (s), *this, [safe, b, i] (int choice)
     {
         if (safe == nullptr || choice == 0 || safe->band != b) return;
         auto& p = safe->processor;
@@ -979,10 +836,11 @@ void LfoPage::showLfoMenu (int i)
             case bandCopyId: p.copyBandState (b); break;
             case bandPasteId: p.pasteBandState (b); break;
             case bandResetId: p.resetBandState (b); break;
+            case movesId: safe->showRoutes(); return;
             default: break;
         }
         safe->refresh();
-    });
+    }, true);
 }
 void LfoPage::colourBandButtons()
 {
@@ -1040,296 +898,64 @@ void LfoPage::rebuild()
         tabHolder.addAndMakeVisible (*tab);
         tabs.push_back (std::move (tab));
     }
-    routeRows.clear();
-    for (int r : processor.getRoutesFrom (band, lfo))
-    {
-        auto row = std::make_unique<RouteRow> (processor, band, r, false, bandColour (band));
-        routeHolder.addAndMakeVisible (*row);
-        routeRows.push_back (std::move (row));
-    }
-    const auto info = processor.getLfoInfo (band, lfo);
-    removeLfoButton.setVisible (! info.bandLfo && info.slot < 0);
     updateSpectrumButtons();
     updateSlopeButton();
     edgeNow->show (band, lfo);
     resized();
     repaint();
 }
-void LfoPage::updateToolbar()
-{
-    const bool learning = processor.isLearningParameter();
-    addRouteButton.setButtonText (learning ? "MOVE A KNOB..." : "+ ROUTE TO...");
-    learnButton.setButtonText (learning ? "STOP" : "LEARN");
-    if (const juce::String word = learning ? "Turn a knob" : "Route to"; addRouteButton.getProperties()["signWord"].toString() != word) { triad::signs::setSign (addRouteButton, triad::signs::Sign::routeTo, word); triad::signs::setSign (learnButton, triad::signs::Sign::learn, learning ? "Stop" : "Learn"); if (getWidth() > 0) resized(); }
-    learnButton.setColour (juce::TextButton::buttonColourId, learning ? accent.withAlpha (0.35f) : addRouteButton.findColour (juce::TextButton::buttonColourId));
-    learnButton.setColour (juce::TextButton::textColourOffId, accent);
-    shapes.updateToolbar();
-}
-void LfoPage::showLearnMenu()
-{
-    if (processor.isLearningParameter()) { processor.cancelParameterLearn(); updateToolbar(); return; }
-    std::vector<int> loaded;
-    for (int s = 0; s < processor.getSlotCount (band); ++s)
-        if (processor.getSlotInfo (band, s).loaded) loaded.push_back (s);
-    if (loaded.empty())
-    {
-        processor.setStatus (TriadProcessor::isExtraChain (band) ? "LEARN: " + TriadProcessor::chainName (band) + " has no effect loaded"
-                                                                 : juce::String ("LEARN: this band has no effect loaded"));
-        return;
-    }
-    if (loaded.size() == 1) { startLearn (loaded.front()); return; }
-    juce::PopupMenu menu;
-    menu.addSectionHeader ("OPEN ITS WINDOW, THEN MOVE A KNOB");
-    for (int s : loaded)
-        addItemWithRight (menu, s + 1, juce::String (s + 1) + u8 (" \xc2\xb7 ") + processor.getSlotInfo (band, s).name,
-                          processor.isEffectWindowOpen (band, s) ? "open" : "");
-    juce::Component::SafePointer<LfoPage> safe (this);
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&learnButton), [safe] (int choice)
-    {
-        if (safe != nullptr && choice > 0) safe->startLearn (choice - 1);
-    });
-}
+void LfoPage::updateToolbar() { shapes.updateToolbar(); }
 void LfoPage::resized()
 {
-    if (drawers())
-    {
-        // The mock-up: TRIGGER and ROUTING in a drawer from an icon at the top right; BAND NOW large beside it; the grid
-        // the whole width; the presets 7 across with GENERATE in its own drawer.
-        auto r = getLocalBounds();
-        // 0.25.0 (Thomas): the small picture of the bands as tall as the words beside it, so the grid starts right under them.
-        auto top = r.removeFromTop (44);
-        routingDrawer.getButton().setBounds (top.getRight() - 62, top.getY() + 5, 62, 34);
-        auto nowArea = top.withTrimmedRight (72).removeFromRight (juce::jlimit (300, 420, getWidth() * 2 / 5));
-        edgeNow->setBounds (nowArea.reduced (0, 1));
-        edgeNow->setVisible (true);
-        for (auto& b : bandButtons) b->setVisible (false);
-        tabView.setVisible (false);
-        hintArea = {};
-        // The band and the LFO, words with a chevron; + to add an LFO.
-        const auto info = processor.getLfoInfo (band, lfo);
-        bandChooser.name = TriadProcessor::isExtraChain (band) ? TriadProcessor::chainName (band).substring (0, 1) + TriadProcessor::chainName (band).substring (1).toLowerCase()
-                                                               : "Band " + juce::String (band + 1);
-        bandChooser.colour = TriadProcessor::isExtraChain (band) ? accent : bandColour (band);
-        lfoChooser.name = info.name;
-        { const int b = band, l = lfo; lfoChooser.moved = [this, b, l] { return whatItMoves (processor, b, l); }; lfoChooser.detail = lfoChooser.moved().words; }
-        lfoChooser.colour = bandChooser.colour;
-        lfoChooser.light = info.active;
-        lfoChooser.showLight = true;
-        auto row = top.withTrimmedLeft (4).removeFromTop (44);
-        bandChooser.setBounds (row.removeFromLeft (130));
-        row.removeFromLeft (18);
-        lfoChooser.setBounds (row.removeFromLeft (juce::jlimit (240, 330, nowArea.getX() - row.getX() - 60)));
-        row.removeFromLeft (6);
-        addLfoButton.setBounds (row.removeFromLeft (34).withSizeKeepingCentre (28, 28));
-        bandChooser.repaint(); lfoChooser.follow();
-        r.removeFromTop (2);
-        generatorArea = r.removeFromBottom (176);
-        shapes.getBrowser().setBounds (generatorArea);
-        shapes.setBrowserColumns (7, 52);
-        drawer.getButton().setBounds (generatorArea.getRight() - 12 - 48, generatorArea.getY() + 1, 48, 40);
-        // GENERATE needs its own height: open, it reaches up over the toolbar's end.
-        drawer.setOpenArea (juce::Rectangle<int> (generatorArea.getRight() - 300, generatorArea.getBottom() - GeneratorPanel::preferredHeight - 12, 300, GeneratorPanel::preferredHeight + 12));
-        shapes.setGridInsetRight (0);
-        shapes.setBounds (r);
-        // The drawer over the grid's right end, down to the toolbar.
-        const auto gridArea = r.withTrimmedBottom (ShapePanel::browserToolbarHeight + ShapePanel::browserToolbarGap);
-        routingDrawer.setOpenArea (gridArea.withLeft (gridArea.getRight() - 290));
-        // Inside it: Trigger on top, as high as its choices need, then Routing, and at the foot what adds a route.
-        const int w = 290 - 8 - 22 - 8, tall = gridArea.getHeight() - 16; trigger->setBounds (0, 2, w, trigger->neededHeight()); trigger->refresh();
-        routingArea = {}; routingTop = trigger->getBottom() + 4;
-        auto panel = juce::Rectangle<int> (0, routingTop + 24, w, tall - routingTop - 24);
-        auto buttons = panel.removeFromBottom (triad::signs::signHeight + 2).translated (0, 4);
-        addRouteButton.setBounds (buttons.removeFromLeft (triad::signs::signWidth (addRouteButton) + 16)); buttons.removeFromLeft (8);
-        learnButton.setBounds (buttons.removeFromLeft (triad::signs::signWidth (learnButton) + 16));
-        panel.removeFromBottom (2);
-        routeView.setBounds (panel);
-        const int cardHeight = 50, cardGap = 5; const bool scrolls = (int) routeRows.size() * (cardHeight + cardGap) - cardGap > panel.getHeight();
-        int y = 0;
-        for (auto& row : routeRows) { row->setBounds (0, y, panel.getWidth() - (scrolls ? 7 : 0), cardHeight); y += cardHeight + cardGap; }
-        routeHolder.setSize (panel.getWidth() - (scrolls ? 7 : 0), juce::jmax (y - cardGap, 1));
-        removeLfoButton.setButtonText ("Remove LFO");
-        removeLfoButton.setBounds (w - 90, routingTop - 1, 90, 22);
-        // On the bar (Thomas's drawing, 27 December): the spectrum's two signs exactly in its middle, always there; the slope, for an LFO on the band's edges, between them and Save.
-        const int by = shapes.getBottom() - ShapePanel::browserToolbarHeight + 8, one = triad::signs::signWidth (spectrumButton), full = triad::signs::signWidth (fullSpectrumButton), between = 12, start = shapes.getX() + (shapes.getWidth() - one - between - full) / 2;
-        spectrumButton.setBounds (start, by, one, triad::signs::barHeight); fullSpectrumButton.setBounds (start + one + between, by, full, triad::signs::barHeight);
-        if (slopeButton.isVisible()) { const int w = juce::roundToInt (juce::GlyphArrangement::getStringWidth (stitch::body (13.0f, true), slopeButton.getButtonText())) + 6, save = shapes.getX() + shapes.getSaveButton().getRight(); slopeButton.setBounds (juce::Rectangle<int> (juce::jmin (w, start - save - 4), 30).withCentre ({ (save + start) / 2, by + 8 })); }
-        for (auto* b : { &spectrumButton, &fullSpectrumButton }) { triad::signs::setSignBand (*b, TriadProcessor::isExtraChain (band) ? -1 : band); b->setColour (juce::TextButton::buttonOnColourId, bandChooser.colour); }
-        drawer.toFront (false); drawer.getButton().toFront (false);
-        routingDrawer.toFront (false);
-        return;
-    }
-    // 0.16.1, Thomas's layout (as Triad Time's): the bands and the tips, the LFOs and TRIGGER, the grid with ROUTING
-    // beside it, one toolbar, then the shapes browser and GENERATE.
-    // 0.22.0 (Thomas): ROUTING and TRIGGER a third thinner, the grid wider, and BAND NOW at the top for every LFO, left of
-    // TRIGGER, as tall as the band and LFO rows.
+    // On top the band, its LFO, and what that moves (572); at the right edge the bands with where this one is; under it the grid, the whole width; the presets 7 across with Generate in its drawer.
     auto r = getLocalBounds();
-    auto bandRow = r.removeFromTop (32);
-    r.removeFromTop (6);
-    auto tabRow = r.removeFromTop (44);
-    // TRIGGER small at the top of the right column (Thomas: "that tab can just be that small"), ROUTING under it, up to
-    // there; BAND NOW beside them, as tall as the band and LFO rows.
-    const int topY = bandRow.getY() + 2, bottomY = tabRow.getBottom() - 3;
-    trigger->setBounds (tabRow.getRight() - routingWidth, topY, routingWidth, 36);
-    tabRow.removeFromRight (routingWidth + 10);
-    const auto nowArea = juce::Rectangle<int> (tabRow.getRight() - nowWidth(), topY, nowWidth(), bottomY - topY);
-    edgeNow->setBounds (nowArea);
+    auto top = r.removeFromTop (44);
+    edgeNow->setBounds (top.removeFromRight (juce::jlimit (320, 384, getWidth() * 2 / 5)).reduced (0, 1));
     edgeNow->setVisible (true);
-    tabRow.setRight (nowArea.getX() - 10);
-    bandRow.setRight (nowArea.getX() - 12);
-    for (auto& b : bandButtons) { b->setBounds (bandRow.removeFromLeft (chipWidth()).withTrimmedRight (4)); }
-    hintArea = bandRow.withTrimmedLeft (12);
-    tabView.setBounds (tabRow.withTrimmedRight (40));
-    // Sound Stitch's look: the cards are words (no boxes), so they need less room.
-    const int tabWidth = triad::stitch::enabled() ? 112 : 156, tabStep = tabWidth + 4;
-    addLfoButton.setBounds (juce::Rectangle<int> (tabRow.getX() + juce::jmin (tabRow.getWidth() - 34, (int) tabs.size() * tabStep), tabRow.getY(), 30, tabRow.getHeight())
-                                .withSizeKeepingCentre (28, 28));
-    int x = 0;
-    for (auto& t : tabs) { t->setBounds (x, 0, tabWidth, 38); x += tabStep; }
-    tabHolder.setSize (juce::jmax (x, tabView.getWidth()), 38);
-    // The chosen card in view.
-    for (auto& t : tabs)
-        if (t->getToggleState() && (t->getRight() > tabView.getViewPositionX() + tabView.getWidth() || t->getX() < tabView.getViewPositionX()))
-            tabView.setViewPosition (juce::jmax (0, t->getRight() - tabView.getWidth()), 0);
-    r.removeFromTop (8);
-    generatorArea = r.removeFromBottom (juce::jmax (216, GeneratorPanel::preferredHeight));
-    r.removeFromBottom (12);
-    if (GenerateDrawer::enabled)
-    {
-        auto bottom = generatorArea;
-        shapes.getBrowser().setBounds (bottom);
-        shapes.setBrowserColumns (7, 52);
-        drawer.getButton().setBounds (bottom.getRight() - 14 - 40, bottom.getY() + 12, 40, 34);
-        drawer.setOpenArea (bottom.removeFromRight (300));
-        drawer.toFront (false);
-        drawer.getButton().toFront (false);
-    }
-    else
-    {
-        generator.setBounds (generatorArea.removeFromRight (270));
-        generatorArea.removeFromRight (12);
-        shapes.getBrowser().setBounds (generatorArea);
-    }
-    shapes.setGridInsetRight (routingWidth);
-    shapes.setBounds (r);
-    // ROUTING from just under TRIGGER (0.22.0, Thomas's option A), down to the toolbar.
-    routingArea = juce::Rectangle<int> (r.getRight() - routingWidth, r.getY(), routingWidth, r.getHeight() - ShapePanel::browserToolbarHeight - 8)
-                      .withTop (trigger->getBottom() + 8);
-    // The header (ROUTING, where from), the cards, then + ROUTE TO and LEARN side by side (0.17.0: room for two cards
-    // or more in the default window).
-    auto panel = routingArea.reduced (10, 0).withTrimmedTop (48).withTrimmedBottom (10);
-    // + ROUTE TO and LEARN, one above the other (side by side when there is room).
-    const bool narrow = routingArea.getWidth() < 200;
-    auto buttons = panel.removeFromBottom (narrow ? 62 : 28);
-    if (narrow)
-    {
-        learnButton.setBounds (buttons.removeFromBottom (28));
-        buttons.removeFromBottom (6);
-        addRouteButton.setBounds (buttons);
-    }
-    else
-    {
-        learnButton.setBounds (buttons.removeFromRight (juce::jmax (70, buttons.getWidth() * 2 / 5)));
-        buttons.removeFromRight (6);
-        addRouteButton.setBounds (buttons);
-    }
-    panel.removeFromBottom (8);
-    const int cardHeight = narrow ? 74 : 52, cardGap = 5;   // narrow: the amount across, LOCK and INV under it
-    routeView.setBounds (panel);
-    const int width = panel.getWidth() - ((int) routeRows.size() * (cardHeight + cardGap) - cardGap > panel.getHeight() ? 7 : 0);
-    int y = 0;
-    for (auto& row : routeRows) { row->setBounds (0, y, width, cardHeight); y += cardHeight + cardGap; }
-    routeHolder.setSize (width, juce::jmax (y, 1));
-    removeLfoButton.setButtonText (narrow ? "REMOVE" : "REMOVE LFO");
-    removeLfoButton.setBounds (juce::Rectangle<int> (routingArea.getRight() - (narrow ? 72 : 96), routingArea.getY() + 10, narrow ? 62 : 86, 22));
-    // Over the grid's top right corner: SLOPE (band-edge LFOs), SPECTRUM and FULL SPECTRUM.
-    {
-        const auto grid = shapes.getBounds().withWidth (shapes.getWidth() - routingWidth - 8);
-        fullSpectrumButton.setBounds (grid.getRight() - 132, grid.getY() + 3, 120, 18);
-        spectrumButton.setBounds (fullSpectrumButton.getX() - 84, grid.getY() + 3, 76, 18);
-        slopeButton.setBounds (spectrumButton.getX() - 104, grid.getY() + 3, 96, 18);
-        if (triad::stitch::enabled())
-        {
-            // Sound Stitch's look: words, in the toolbar's empty middle (over the grid they ran into the bar numbers).
-            const int y = shapes.getBottom() - ShapePanel::browserToolbarHeight + (ShapePanel::browserToolbarHeight - 26) / 2;
-            auto widthOf = [] (juce::Button& b) { return juce::roundToInt (juce::GlyphArrangement::getStringWidth (stitch::body (13.0f, true), b.getButtonText())) + 6; };
-            int x = shapes.getX() + 402;
-            if (slopeButton.isVisible()) { slopeButton.setBounds (x, y, widthOf (slopeButton), 26); x = slopeButton.getRight() + 8; }
-            spectrumButton.setBounds (x, y, widthOf (spectrumButton), 26);
-            fullSpectrumButton.setBounds (spectrumButton.getRight() + 8, y, widthOf (fullSpectrumButton), 26);
-        }
-    }
-}
-void LfoPage::paintRouting (juce::Graphics& g, juce::Rectangle<int> area)
-{
-    g.setColour (triad::stitch::quiet (0.85f)); g.setFont (stitch::light (16.0f)); g.drawText ("Routing", area.getX(), routingTop, 120, 20, juce::Justification::centredLeft, false);
-    if (routeRows.empty()) { g.setColour (triad::stitch::quiet (0.45f)); g.setFont (stitch::body (11.5f)); g.drawText ("Not routed yet", routeView.getBounds().removeFromTop (24), juce::Justification::centredLeft, false); }
-}
-void LfoPage::paint (juce::Graphics& g)
-{
-    if (drawers()) return;   // (the mock-up: ROUTING is drawn in its drawer)
-    g.setColour (panel);
-    g.fillRoundedRectangle (routingArea.toFloat(), 12.0f);
     const auto info = processor.getLfoInfo (band, lfo);
-    auto header = routingArea.reduced (14, 10);
-    if (triad::stitch::enabled())
-    {
-        // Sound Stitch's look: "Routing" and where from as quiet words; no tips (the tooltips have them).
-        g.setColour (triad::stitch::quiet (0.85f));
-        g.setFont (stitch::light (16.0f));
-        g.drawText ("Routing", header.removeFromTop (20), juce::Justification::centredLeft, false);
-        g.setColour (triad::stitch::quiet (0.45f));
-        g.setFont (stitch::body (11.5f));
-        g.drawText ((TriadProcessor::isExtraChain (band) ? TriadProcessor::chainName (band) : "Band " + juce::String (band + 1)) + u8 (" \xc2\xb7 ") + info.name + u8 (" \xe2\x86\x92"),
-                    header.removeFromTop (18), juce::Justification::centredLeft, false);
-        if (routeRows.empty())
-        {
-            g.setFont (stitch::body (11.5f));
-            g.drawFittedText ("Not routed yet", routeView.getBounds().reduced (4, 0).removeFromTop (30), juce::Justification::topLeft, 2);
-        }
-        return;
-    }
-    g.setColour (accent);
-    g.setFont (juce::FontOptions (12.0f, juce::Font::bold).withKerningFactor (0.05f));
-    g.drawText ("ROUTING", header.removeFromTop (16), juce::Justification::centredLeft);
-    g.setColour (dimTextColour);
-    g.setFont (juce::FontOptions (11.5f, juce::Font::bold));
-    g.drawText ((TriadProcessor::isExtraChain (band) ? TriadProcessor::chainName (band) : "Band " + juce::String (band + 1)) + u8 (" \xc2\xb7 ") + info.name + u8 (" \xe2\x86\x92"),
-                header.removeFromTop (18), juce::Justification::centredLeft);
-    if (routeRows.empty())
-    {
-        g.setFont (juce::FontOptions (11.0f));
-        g.drawFittedText ("Not routed yet: + ROUTE TO picks a knob, LEARN links the next one you move in an effect.",
-                          routeView.getBounds().reduced (4, 0).removeFromTop (60), juce::Justification::topLeft, 4);
-    }
-    // How to edit, top right (two lines, as Triad Time's).
-    // With many bands the room left is narrow: shorter tips, or none (the status line explains each part too).
-    g.setColour (dimTextColour);
-    const juce::Font tipFont (juce::FontOptions (10.5f));
-    g.setFont (tipFont);
-    auto tips = hintArea;
-    const auto fits = [&] (const juce::String& a, const juce::String& b)
-    {
-        return juce::GlyphArrangement::getStringWidth (tipFont, a) <= (float) tips.getWidth() && juce::GlyphArrangement::getStringWidth (tipFont, b) <= (float) tips.getWidth();
-    };
-    juce::String first = u8 ("Double-click: add point \xc2\xb7 Drag: move \xc2\xb7 Double-click a point: delete"),
-                 second = u8 ("Drag the small dot: curve \xc2\xb7 Drag across points: select \xc2\xb7 Right-click: more");
-    if (! fits (first, second))
-    {
-        first = u8 ("Double-click: add / delete \xc2\xb7 Drag: move");
-        second = u8 ("Drag across: select \xc2\xb7 Right-click: more");
-    }
-    if (fits (first, second))
-    {
-        g.drawText (first, tips.removeFromTop (tips.getHeight() / 2), juce::Justification::bottomRight);
-        g.drawText (second, tips, juce::Justification::topRight);
-    }
+    bandChooser.name = TriadProcessor::isExtraChain (band) ? TriadProcessor::chainName (band).substring (0, 1) + TriadProcessor::chainName (band).substring (1).toLowerCase() : "Band " + juce::String (band + 1);
+    bandChooser.colour = TriadProcessor::isExtraChain (band) ? accent : bandColour (band);
+    lfoChooser.name = info.name;
+    { const int b = band, l = lfo; lfoChooser.moved = [this, b, l] { return whatItMoves (processor, b, l); }; routes.words = lfoChooser.moved().words; routes.some = lfoChooser.moved().on > 0; }
+    lfoChooser.colour = bandChooser.colour; routes.colour = bandChooser.colour;
+    lfoChooser.light = info.active;
+    lfoChooser.showLight = true;
+    auto row = top.withTrimmedLeft (4);
+    bandChooser.setBounds (row.removeFromLeft (bandChooser.width()));
+    row.removeFromLeft (juce::jmax (12, 156 - bandChooser.getRight()));
+    lfoChooser.setBounds (row.removeFromLeft (juce::jmin (lfoChooser.width(), row.getWidth() - 60)));
+    row.removeFromLeft (6);
+    routes.setBounds (row.removeFromLeft (juce::jmin (routes.width(), row.getWidth() - 8)));
+    bandChooser.repaint(); lfoChooser.follow(); routes.repaint();
+    r.removeFromTop (2);
+    generatorArea = r.removeFromBottom (176);
+    shapes.getBrowser().setBounds (generatorArea);
+    shapes.setBrowserColumns (7, 52);
+    drawer.getButton().setBounds (generatorArea.getRight() - 12 - 48, generatorArea.getY() + 1, 48, 40);
+    // Generate needs its own height: open, it reaches up over the toolbar's end.
+    drawer.setOpenArea (juce::Rectangle<int> (generatorArea.getRight() - 300, generatorArea.getBottom() - GeneratorPanel::preferredHeight - 12, 300, GeneratorPanel::preferredHeight + 12));
+    shapes.setGridInsetRight (0);
+    shapes.setBounds (r);
+    // On the bar (Thomas's drawing, 27 December): the spectrum's two signs exactly in its middle, always there; the slope, for an LFO on the band's edges, between them and Save.
+    const int by = shapes.getBottom() - ShapePanel::browserToolbarHeight + 8, one = triad::signs::signWidth (spectrumButton), full = triad::signs::signWidth (fullSpectrumButton), between = 12, start = shapes.getX() + (shapes.getWidth() - one - between - full) / 2;
+    spectrumButton.setBounds (start, by, one, triad::signs::barHeight); fullSpectrumButton.setBounds (start + one + between, by, full, triad::signs::barHeight);
+    if (slopeButton.isVisible()) { const int w = juce::roundToInt (juce::GlyphArrangement::getStringWidth (stitch::body (13.0f, true), slopeButton.getButtonText())) + 6, save = shapes.getX() + shapes.getSaveButton().getRight(); slopeButton.setBounds (juce::Rectangle<int> (juce::jmin (w, start - save - 4), 30).withCentre ({ (save + start) / 2, by + 8 })); }
+    for (auto* b : { &spectrumButton, &fullSpectrumButton }) { triad::signs::setSignBand (*b, TriadProcessor::isExtraChain (band) ? -1 : band); b->setColour (juce::TextButton::buttonOnColourId, bandChooser.colour); }
+    drawer.toFront (false); drawer.getButton().toFront (false);
 }
 
 // ---- What an LFO moves (0.26.0) -----------------------------------------------------------------------------------------
+// "Cutoff", "Filter mix", "Volume", "Sweep": as few words as say it.
+static juce::String shortName (const TriadProcessor& p, int band, const TriadProcessor::RouteInfo& r)
+{
+    const auto name = r.destinationName; if (r.destination.kind == D::effectParameter) { const auto knob = name.fromFirstOccurrenceOf (": ", false, false); if (knob.isEmpty()) return name; int same = 0; for (int k : p.getRoutesFrom (band, r.lfo)) if (p.getRouteInfo (band, k).destinationName.endsWith (": " + knob)) ++same; return same > 1 ? name.fromFirstOccurrenceOf (juce::String::fromUTF8 (" \xc2\xb7 "), false, false).replace (": ", " ") : knob; }
+    if (r.destination.kind == D::slotMix) return name.fromFirstOccurrenceOf (juce::String::fromUTF8 (" \xc2\xb7 "), false, false).isNotEmpty() ? name.fromFirstOccurrenceOf (juce::String::fromUTF8 (" \xc2\xb7 "), false, false).replace (" Mix", " mix") : name.replace (" Mix", " mix");
+    if (r.destination.kind == D::bandMix) return "Mix"; if (r.destination.kind == D::bandVolume) return "Volume"; return name.upToFirstOccurrenceOf (" ", false, false) == "Low" ? "Low cut" : name.startsWith ("High") ? "High cut" : name.startsWith ("Sweep") ? "Sweep" : "Widen";
+}
 LfoPage::Moved LfoPage::whatItMoves (const TriadProcessor& p, int band, int lfo)
 {
     Moved m; juce::StringArray names; bool any = false;
-    for (int r : p.getRoutesFrom (band, lfo)) { const auto route = p.getRouteInfo (band, r); any = true; if (route.muted) continue; ++m.on; names.addIfNotAlreadyThere (route.destinationName); }
+    for (int r : p.getRoutesFrom (band, lfo)) { const auto route = p.getRouteInfo (band, r); any = true; if (route.muted) continue; ++m.on; names.addIfNotAlreadyThere (shortName (p, band, route)); }
     const auto info = p.getLfoInfo (band, lfo);
     m.words = names.isEmpty() ? (any ? info.target : juce::String ("Nothing yet")) : names.joinIntoString (", ");
     if (const float at = p.getLfoPhaseNow (band, lfo); at >= 0.0f) for (int i = 0; i < 3; ++i) m.value[i] = triad::mod::evaluate (info.shape, at - 0.07f * (float) i - std::floor (at - 0.07f * (float) i));
@@ -1345,41 +971,7 @@ float LfoPage::drawMoved (juce::Graphics& g, juce::Point<float> left, float size
     }
     return x + 4.0f * z - 6.0f * z;
 }
-namespace
-{
-// Names one chooses between: thin letters, the chosen one grown (46 to 32).
-juce::Font nameOf (bool chosen) { return stitch::light (chosen ? 17.0f * triad::stitch::GrowList::ratio : 17.0f); }
-struct RowLight { explicit RowLight (juce::Component& c) : words (c, 1) {} void follow (bool over) { if (over != lit) { lit = over; words.over (over ? 0 : -1); } } stitch::LitWords words; bool lit = false; };   // a menu's row lights up while it is the one under the mouse
-// One LFO in the menu: its name, the dots, what it moves.
-class LfoRow final : public juce::PopupMenu::CustomComponent, private juce::Timer
-{
-public:
-    LfoRow (TriadProcessor& pr, int b, int l, bool c) : p (pr), band (b), lfo (l), chosen (c) { if (LfoPage::whatItMoves (p, band, lfo).on > 0) startTimerHz (30); }
-    ~LfoRow() override { stopTimer(); }
-    void getIdealSize (int& w, int& h) override { h = 38; w = 170 + juce::jmin (260, juce::roundToInt (juce::GlyphArrangement::getStringWidth (stitch::body (13.0f, true), LfoPage::whatItMoves (p, band, lfo).words))); }
-    void paint (juce::Graphics& g) override
-    {
-        const auto m = LfoPage::whatItMoves (p, band, lfo); const auto colour = TriadProcessor::isExtraChain (band) ? accent : bandColour (band); const bool over = isItemHighlighted(); const auto r = getLocalBounds().toFloat().withTrimmedLeft (18.0f).withTrimmedRight (16.0f);
-        light.follow (over); light.words.draw (g, 0, r.withWidth (72.0f), p.getLfoInfo (band, lfo).name, nameOf (chosen), juce::Justification::centredLeft, chosen ? colour : triad::stitch::quiet (m.on > 0 || over ? 0.92f : 0.45f), colour, 1);
-        const float x = LfoPage::drawMoved (g, { r.getX() + 80.0f, r.getCentreY() + 0.5f }, 15.5f, m, colour);
-        g.setFont (stitch::body (13.0f, true)); g.setColour (triad::stitch::quiet (over ? 0.85f : m.on > 0 ? 0.62f : 0.32f)); g.drawText (m.words, r.withLeft (x + 6.0f), juce::Justification::centredLeft, true);
-    }
-private:
-    void timerCallback() override { repaint (94, 0, 40, getHeight()); }
-    TriadProcessor& p; int band, lfo; bool chosen; RowLight light { *this };
-};
-// A band in the menu: its name in thin letters, the chosen one grown, in its colour.
-class BandRow final : public juce::PopupMenu::CustomComponent
-{
-public:
-    BandRow (juce::String n, juce::Colour c, bool on) : name (std::move (n)), colour (c), chosen (on) {}
-    void getIdealSize (int& w, int& h) override { h = chosen ? 40 : 34; w = 128; }
-    void paint (juce::Graphics& g) override { const bool over = isItemHighlighted(); light.follow (over); light.words.draw (g, 0, getLocalBounds().toFloat().withTrimmedLeft (18.0f), name, nameOf (chosen), juce::Justification::centredLeft, chosen ? colour : triad::stitch::quiet (over ? 0.95f : 0.75f), colour, 1); }
-private:
-    juce::String name; juce::Colour colour; bool chosen; RowLight light { *this };
-};
-}
-// ---- (mock-up) the band and LFO drop-downs ------------------------------------------------------------------------------
+// ---- The band, the LFO and what it moves, on top -----------------------------------------------------------------------
 void LfoPage::Chooser::paintButton (juce::Graphics& g, bool over, bool down)
 {
     auto r = getLocalBounds().toFloat();
@@ -1390,39 +982,37 @@ void LfoPage::Chooser::paintButton (juce::Graphics& g, bool over, bool down)
         g.fillEllipse (dot);
         r.removeFromLeft (6.0f);
     }
-    const auto nameFont = stitch::light (23.0f), detailFont = stitch::body (13.0f);
+    const auto nameFont = stitch::light (23.0f);
     const float nameWidth = juce::GlyphArrangement::getStringWidth (nameFont, name);
     juce::ignoreUnused (down); triad::stitch::drawLitName (g, triad::stitch::lightOf (*this), r.removeFromLeft (nameWidth + 2.0f), name, nameFont, colour, colour.brighter (0.6f)); r.removeFromLeft (4.0f);
-    if (detail.isNotEmpty())
-    {
-        const auto what = moved ? moved() : Moved();
-        if (moved) { const float from = r.getX() + 12.0f, to = drawMoved (g, { from, r.getCentreY() + 1.0f }, 20.0f, what, colour); dots = { from - 6.0f, r.getY(), to - from + 6.0f, r.getHeight() }; r.setLeft (to + 6.0f); }
-        const float w = juce::jmin (juce::GlyphArrangement::getStringWidth (detailFont, detail) + 3.0f, r.getWidth() - 24.0f);
-        g.setColour (triad::stitch::quiet (over ? 0.8f : what.on > 0 ? 0.62f : 0.38f));
-        g.setFont (detailFont);
-        g.drawText (detail, r.removeFromLeft (w), juce::Justification::centredLeft, true);
-    }
+    if (moved) { const float from = r.getX() + 12.0f, to = drawMoved (g, { from, r.getCentreY() + 1.0f }, 20.0f, moved(), colour); dots = { from - 6.0f, r.getY(), to - from + 6.0f, r.getHeight() }; r.setLeft (to + 6.0f); }
+    if (! chevron) return;
     const float cx = r.getX() + 10.0f, cy = r.getCentreY() + 1.0f;
     juce::Path chevron;
     chevron.startNewSubPath (cx - 4.0f, cy - 2.0f); chevron.lineTo (cx, cy + 2.0f); chevron.lineTo (cx + 4.0f, cy - 2.0f);
     g.setColour (triad::stitch::quiet (over ? 0.9f : 0.5f));
     g.strokePath (chevron, juce::PathStrokeType (1.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
-void LfoPage::showBandChooserMenu()
+int LfoPage::Chooser::width() const { return juce::roundToInt ((showLight ? 28.0f : 0.0f) + juce::GlyphArrangement::getStringWidth (stitch::light (23.0f), name) + 6.0f + (moved ? 62.0f : 0.0f) + (chevron ? 24.0f : 0.0f)); }
+// The route sign, what this LFO moves, and the mark that says there is more (572).
+int LfoPage::RouteHead::width() const { return 44 + juce::roundToInt (juce::GlyphArrangement::getStringWidth (stitch::body (13.5f, true), words)) + 24; }
+void LfoPage::RouteHead::paintButton (juce::Graphics& g, bool over, bool)
 {
-    juce::PopupMenu menu;
-    const int count = processor.getBandCount();
-    std::vector<int> indices;
+    if (over != was) { was = over; since = juce::Time::getMillisecondCounterHiRes(); if (over) startTimerHz (60); else stopTimer(); }
+    const float y = (float) getHeight() * 0.5f; triad::signs::drawSign (g, triad::signs::Sign::routeTo, { 18.0f, y }, 0.74f, triad::stitch::quiet (over ? 0.95f : 0.62f), stitch::menuLit (stitch::accent()), 0, false, over ? (juce::Time::getMillisecondCounterHiRes() - since) * 0.001 : -1.0);
+    const auto f = stitch::body (13.5f, true); g.setFont (f); g.setColour (some ? triad::stitch::quiet (over ? 0.95f : 0.70f) : triad::stitch::quiet (over ? 0.85f : 0.42f)); const float w = juce::jmin (juce::GlyphArrangement::getStringWidth (f, words) + 2.0f, (float) getWidth() - 44.0f - 22.0f); g.drawText (words, juce::Rectangle<float> (44.0f, y - 14.0f, w, 28.0f), juce::Justification::centredLeft, true);
+    const float x = 44.0f + w + 11.0f; juce::Path p; p.startNewSubPath (x - 4.0f, y - 2.0f); p.lineTo (x, y + 2.0f); p.lineTo (x + 4.0f, y - 2.0f); g.setColour (triad::stitch::quiet (over ? 0.9f : 0.5f)); g.strokePath (p, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+}
+void LfoPage::showBandChooserMenu()   // 576: thin words, the chosen one grown, each in its colour
+{
+    using namespace triad::ink; Sheet s; Part p { Part::large, {}, {}, 0 }; const int count = processor.getBandCount(); std::vector<int> indices;
     for (int b = -1; b <= count; ++b)
     {
-        const int index = b < 0 ? TriadProcessor::preBand : b == count ? TriadProcessor::postBand : b;
-        const auto name = TriadProcessor::isExtraChain (index) ? TriadProcessor::chainName (index).substring (0, 1) + TriadProcessor::chainName (index).substring (1).toLowerCase()
-                                                               : "Band " + juce::String (b + 1);
-        menu.addCustomItem ((int) indices.size() + 1, std::make_unique<BandRow> (name, TriadProcessor::isExtraChain (index) ? stitch::accent() : bandColour (index), index == band), nullptr, name);
-        indices.push_back (index);
+        const int index = b < 0 ? TriadProcessor::preBand : b == count ? TriadProcessor::postBand : b; Entry e; e.id = (int) indices.size() + 1; e.lit = index == band; e.colour = TriadProcessor::isExtraChain (index) ? stitch::accent() : bandColour (index);
+        e.word = TriadProcessor::isExtraChain (index) ? TriadProcessor::chainName (index).substring (0, 1) + TriadProcessor::chainName (index).substring (1).toLowerCase() : "Band " + juce::String (b + 1); p.entries.push_back (std::move (e)); indices.push_back (index);
     }
-    juce::Component::SafePointer<LfoPage> safe (this);
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&bandChooser), [safe, indices] (int choice)
+    s.parts.push_back (std::move (p)); juce::Component::SafePointer<LfoPage> safe (this);
+    show (std::move (s), bandChooser, [safe, indices] (int choice)
     {
         if (safe == nullptr || choice < 1 || choice > (int) indices.size()) return;
         const int index = indices[(size_t) choice - 1];
@@ -1430,20 +1020,15 @@ void LfoPage::showBandChooserMenu()
         safe->resized();
     });
 }
-void LfoPage::showLfoChooserMenu()
+void LfoPage::showLfoChooserMenu()   // each with what it moves; the chosen one grown
 {
-    juce::PopupMenu menu;
-    for (int i = 0; i < processor.getLfoCount (band); ++i)
-    {
-        menu.addCustomItem (i + 1, std::make_unique<LfoRow> (processor, band, i, i == lfo), nullptr, processor.getLfoInfo (band, i).name);
-    }
-    menu.addSeparator();
-    menu.addItem (1000, "Add an LFO");
-    juce::Component::SafePointer<LfoPage> safe (this);
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&lfoChooser), [safe] (int choice)
+    using namespace triad::ink; Sheet s; Part p { Part::large, {}, {}, 0 }, add { Part::list, {}, {}, 0, 4, true }; s.lamp = bandChooser.colour;
+    for (int i = 0; i < processor.getLfoCount (band); ++i) { const auto m = whatItMoves (processor, band, i); Entry e; e.id = i + 1; e.word = processor.getLfoInfo (band, i).name; e.note = m.words.length() > 34 ? m.words.substring (0, 33).trim() + juce::String::fromUTF8 ("\xe2\x80\xa6") : m.words; e.lit = i == lfo; e.colour = bandChooser.colour; p.entries.push_back (std::move (e)); }
+    { Entry e; e.id = 1000; e.word = "Add an LFO"; e.sign = "addlfo"; add.entries.push_back (std::move (e)); } s.parts = { std::move (p), std::move (add) }; juce::Component::SafePointer<LfoPage> safe (this);
+    show (std::move (s), lfoChooser, [safe] (int choice)
     {
         if (safe == nullptr || choice < 1) return;
-        if (choice == 1000) { if (safe->addLfoButton.onClick) safe->addLfoButton.onClick(); return; }
+        if (choice == 1000) { if (const int made = safe->processor.addLfo (safe->band); made >= 0) { safe->select (safe->band, made); safe->resized(); } return; }
         safe->select (safe->band, choice - 1);
         safe->resized();
     });

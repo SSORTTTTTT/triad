@@ -1,3 +1,4 @@
+#include "InkMenu.h"
 #include "TriadSplit.h"
 #include "CrossoverDisplay.h"
 #include "Look.h"
@@ -757,19 +758,18 @@ private:
     }
     void showLinkMenu()
     {
-        juce::PopupMenu menu;
-        menu.addSectionHeader ("LINK: SHARE THESE BANDS WITH");
-        menu.addItem (1000, "OFF (this Triad Split keeps its own bands)", true, split.getLinkGroup() == 0);
+        using namespace triad::ink; Sheet sheet; sheet.title = "Link"; sheet.side = "The same bands in each"; Part p;
+        const auto add = [&p] (int id, const juce::String& word, const juce::String& note, bool lit) { Entry e; e.id = id; e.word = word; e.note = note; e.lit = lit; p.entries.push_back (std::move (e)); };
+        add (1000, "Off", "its own bands", split.getLinkGroup() == 0);
         for (int group = 1; group <= L::numGroups; ++group)
         {
             const auto* g = L::group (group);
             const int members = g != nullptr ? (int) g->members.load() - (group == split.getLinkGroup() ? 1 : 0) : 0;
-            triad::ui::addItemWithRight (menu, group, "Group " + L::groupName (group),
-                                         members > 0 ? juce::String (members) + (members > 1 ? " others" : " other") : juce::String ("none yet"),
-                                         true, group == split.getLinkGroup());
+            add (group, "Group " + L::groupName (group), members > 0 ? juce::String (members) + (members > 1 ? " others" : " other") : juce::String ("none yet"), group == split.getLinkGroup());
         }
+        sheet.parts.push_back (std::move (p));
         juce::Component::SafePointer<TriadSplitEditor> safe (this);
-        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&linkButton), [safe] (int choice)
+        show (std::move (sheet), linkButton, [safe] (int choice)
         {
             if (safe == nullptr || choice <= 0) return;
             safe->split.setLinkGroup (choice == 1000 ? 0 : choice);

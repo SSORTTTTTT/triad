@@ -18,6 +18,7 @@
 #include "Mock49.h"
 #include "Mock50.h"
 #include "Mock51.h"
+#include "Real27.h"
 #include <iostream>
 
 namespace mockpointer { bool available(); void moveTo (int x, int y); void button (bool down); }
@@ -573,6 +574,7 @@ int main (int argc, char** argv)
         for (const char* name : { "Chrome Edge", "Swamp Talker", "Rewind Room" }) { e.loadFactoryPreset (triad::factoryPresets::find (name)); wait (200); e.refreshNow(); stitch::openPresetMenu (e.getPresetMenu(), e.presetFolders(), name); wait (1500); shot (juce::String ("Menu ") + name); stitch::closePresetMenu (e.getPresetMenu()); wait (500); }
         stitch::openPresetMenu (e.getPresetMenu(), e.presetFolders(), {}); wait (900); stitch::siftPresetMenu (e.getPresetMenu(), { "Chorus", "Reverb" }, {}); wait (900); shot ("Menu Chorus and Reverb"); stitch::siftPresetMenu (e.getPresetMenu(), {}, "room"); wait (900); shot ("Menu typed");
     }
+    if (what.startsWith ("52")) { real27::menus (dir, what.fromFirstOccurrenceOf (":", false, false)); return 0; }
     if (what.startsWith ("51dice"))   // the dice's drawer, black: in the LFO tab and in Triad Time
     {
         triad::stitch::enabled() = true; triad::stitch::applyPalette(); const auto wait = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }; TriadProcessor p; p.prepareToPlay (48000.0, 512); TriadEditor e (p); e.setTopLeftPosition (0, 0); e.addToDesktop (0); e.setVisible (true); p.loadEffect (0, 0, StitchFx::makeDescription ("Filter"), false); wait (300); e.setTab (TriadEditor::Tab::lfo); e.getLfoPage().select (0, 0); wait (200); { triad::mod::Shape s { { 0, .9f, -2 }, { .25f, 0, 0 }, { .25f, .5f, 0 }, { .5f, .9f, 0 }, { .5f, .15f, 1.5f }, { .8f, .75f, 0 }, { 1, .35f, 0 } }; p.setLfoShape (0, 0, s, false); } wait (200); e.refreshNow();
@@ -582,7 +584,7 @@ int main (int argc, char** argv)
             GenerateDrawer::style = i; juce::Image parts[2]; int k = 0; for (juce::Component* c : { static_cast<juce::Component*> (&e), static_cast<juce::Component*> (w.get()) }) { auto* x = findIn<GenerateDrawer> (*c, [] (GenerateDrawer& g) { return g.getIcon() == GenerateDrawer::Icon::dice; }); if (x == nullptr) { std::cout << "no dice" << std::endl; continue; } x->setOpen (true, false); wait (100); const auto im = c->createComponentSnapshot (c->getLocalBounds(), true, 2.0f); const auto at = c->getLocalArea (x, x->getLocalBounds()).toFloat(); juce::Rectangle<int> cut ((int) (2 * at.getRight()) - 900 + 40, (int) (2 * at.getBottom()) - 900, 900, 860); parts[k++] = im.getClippedImage (cut.constrainedWithin (im.getBounds())); x->setOpen (false, false); }
             juce::Image out (juce::Image::RGB, 1830, 1000, true); { juce::Graphics g (out); g.fillAll (juce::Colours::black); g.setColour (juce::Colours::white); g.setFont (stitch::body (32.0f, true)); g.drawText (juce::String (698 + i) + "  " + names[i], 30, 14, 900, 50, juce::Justification::centredLeft, false); g.setFont (stitch::light (30.0f)); g.setColour (stitch::menuLit (stitch::accent())); g.drawText ("LFO tab", 30, 70, 400, 50, juce::Justification::centredLeft, false); g.drawText ("Triad Time", 960, 70, 400, 50, juce::Justification::centredLeft, false); g.drawImageAt (parts[0], 0, 130); g.drawImageAt (parts[1], 930, 130); } savePng (out, dir.getChildFile (juce::String (698 + i) + " Dice " + names[i] + ".png"));
         }
-        GenerateDrawer::style = 0; return 0;
+        GenerateDrawer::style = 2; return 0;
     }
     if (what.startsWith ("51time"))
     {
@@ -647,7 +649,7 @@ int main (int argc, char** argv)
         const auto hinted = [&] (juce::Component& in, const char* h) -> juce::Component* { return findIn<juce::Component> (in, [h] (juce::Component& c) { return c.isShowing() && stitch::hintOf (c).startsWithIgnoreCase (h); }); };
         const auto go = [&] (juce::Component* c, int hold = 10, bool press = false) { if (c == nullptr) return; f.glide (mid (*c), 9); f.frame (hold); if (press) { f.click(); f.frame (8); } };
         if (one == "bands") { f.put ({ 620, 330 }); f.frame (16); go (hinted (e, "Effects before"), 6, true); go (hinted (e, "Another band"), 6, true); if (auto* row = e.getStrip (1)) { go (&row->getRow (0), 10); } f.glide ({ 500, 200 }, 10); f.frame (26); }
-        if (one == "lfo") { e.setTab (TriadEditor::Tab::lfo); f.put ({ 620, 330 }); f.frame (10); auto& page = e.getLfoPage(); for (const char* h : { "Points stick", "Keep this shape", "See the sound", "The whole sound", "Twice in", "Only its first" }) go (hinted (page, h), 16); go (&page.getRoutingDrawer().getButton(), 6, true); go (&page.getTriggerChoice (1), 10, true); f.frame (8); for (int i : { 0, 2, 3, 4, 5 }) go (&page.getTriggerChoice (i), 18); go (hinted (page, "Upside down"), 22, true); go (&page.getAddRouteButton(), 22); go (&page.getLearnButton(), 22); f.frame (8); }
+        if (one == "lfo") { e.setTab (TriadEditor::Tab::lfo); f.put ({ 620, 330 }); f.frame (10); auto& page = e.getLfoPage(); for (const char* h : { "Points stick", "Keep this shape", "See the sound", "The whole sound", "Twice in", "Only its first" }) go (hinted (page, h), 16); f.frame (8); }
         if (one == "dice") { e.setTab (TriadEditor::Tab::lfo); f.put ({ 620, 330 }); f.frame (6); auto* d = findIn<GenerateDrawer> (e, [] (GenerateDrawer& g) { return g.getIcon() == GenerateDrawer::Icon::dice; }); if (d != nullptr) { go (&d->getButton(), 8, true); for (const char* h : { "Only corners", "Corners into", "Only curves" }) go (hinted (*d, h), 16, true); go (hinted (*d, "Keep this shape"), 6, true); f.frame (24); } }
         if (one == "matrix") { e.setTab (TriadEditor::Tab::matrix); f.put ({ 620, 330 }); f.frame (10); go (hinted (e, "Choose, double"), 6, true); go (hinted (e, "Upside down"), 26, true); go (hinted (e, "How far"), 14); f.frame (10); }
         if (one == "header")

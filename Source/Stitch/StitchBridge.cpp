@@ -44,6 +44,7 @@ void styleKnob (juce::Slider& s, const KnobStyle& st)
         k->repaint();
     }
 }
+bool openKnobCaret (juce::Slider& s) { if (auto* k = dynamic_cast<ArcKnob*> (&s); k != nullptr && k->onCaret) { k->onCaret(); return true; } return false; }
 void setKnobCaret (juce::Slider& s, std::function<void()> f) { if (auto* k = dynamic_cast<ArcKnob*> (&s)) k->onCaret = std::move (f); }
 void setKnobLit (juce::Slider& s, bool on) { if (auto* k = dynamic_cast<ArcKnob*> (&s)) k->hover.to (on ? 1.0f : 0.0f); }
 void setKnobHoverForTests (juce::Slider& s, float v) { if (auto* k = dynamic_cast<ArcKnob*> (&s)) { k->hover.jump (v); k->repaint(); } }

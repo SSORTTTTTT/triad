@@ -297,6 +297,7 @@ public:
     std::vector<std::pair<Destination, juce::String>> getDestinations (int band) const;
     // The knobs inside a slot's effect that an LFO can move (what the effect lets a host automate).
     std::vector<std::pair<Destination, juce::String>> getEffectParameters (int band, int slot) const;
+    std::vector<int> lastTurned (int band, int slot) const;     // the knobs last turned by hand in this effect's window, the latest first (0.27.0)
     // LEARN: the next knob moved in the window of one of this band's effects is linked to the LFO.
     bool beginParameterLearn (int band, int lfo);
     void cancelParameterLearn();

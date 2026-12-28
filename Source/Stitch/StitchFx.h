@@ -6,6 +6,7 @@
 // Sound Stitch's effects inside Triad (v24): one of them as a plug-in in Triad's built-in format, so it loads, saves,
 // reloads, is bypassed, mixed and dragged like any other effect, and its knobs are listed for the LFOs and the Matrix.
 // The sound is LiveFx, what it shows is StitchFace (both Sound Stitch's own code); this is only what holds them together.
+namespace triad::live { void menusKnowEffects(); }   // the menus draw the built-in effects' icons (InkMenu)
 class StitchFx final : public juce::AudioPluginInstance, private juce::Timer, private juce::AsyncUpdater
 {
 public:

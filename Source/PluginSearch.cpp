@@ -1,3 +1,4 @@
+#include "InkMenu.h"
 #include "PluginSearch.h"
 
 namespace triad::search
@@ -313,12 +314,12 @@ void Panel::moreMenu()
 {
     juce::PopupMenu m; if (window.addEmptySlot) m.addItem (1, "Add an empty slot"); if (window.browse) m.addItem (2, "Choose a plug-in file"); if (window.rescan) m.addItem (3, "Rescan everything");
     juce::Component::SafePointer<Panel> safe (this);
-    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withTargetScreenArea (localAreaToGlobal (spot ("More").toNearestInt())), [safe] (int k)
+    triad::ink::show (m, *this, [safe] (int k)
     {
         if (safe == nullptr || k == 0) return;
         const auto w = safe->window; if (k == 3) { w.rescan(); return; }
         safe->close(); if (k == 1) w.addEmptySlot(); if (k == 2) w.browse();
-    });
+    }, false, spot ("More").toNearestInt());
 }
 juce::Rectangle<float> Panel::spot (const juce::String& word) const { for (const auto& w : words) if (w.text == word) return w.area; return {}; }
 bool Panel::press (const juce::String& word) { for (const auto& w : words) if (w.text == word) { const auto f = w.click; if (f) f(); return true; } return false; }

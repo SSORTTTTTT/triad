@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "AudioEngine.h"
 #include "UiCommon.h"
+#include "InkMenu.h"
 #include "SoundPicture.h"
 #include <complex>
 
@@ -93,8 +94,9 @@ public:
     std::function<void (int band)> onEditBandLfo;
     // "~ Link to LFO": the band's edge (0 low, 1 high, 2 move the band, 3 open / close) to an LFO of that band.
     std::function<void (int band, int edge)> onLinkEdges;
-    static void addLinkItems (juce::PopupMenu&, CrossoverHost&, int band, int idBase);   // the four, with the wave
-    static constexpr int lockItem = 9;   // idBase + 9: "Lock LFOs inside the band" (0.19.0)
+    std::function<void (int band)> onDrawMove;   // "Draw the band's movement" (591, 645)
+    enum { bandRemove = 1, bandAdd, bandLfo, bandCopy, bandPaste, bandReset, bandDraw, linkBase = 200, lockItem = 9 };   // linkBase + 9: its LFOs stay inside the band (0.19.0)
+    triad::ink::Sheet bandSheet (int band, float hz) const;   // the band's menu
     // Gear menu > BANDS TAB > Ghost movement (0.19.0, Thomas: "you can't click anything because it's moving all the
     // time"): the dividers always stay where they are set; with an LFO on the band edges and this on, the band as it
     // is right now shows behind them, smaller, see-through, its slopes dotted, and the spectrum is lit in its colour
@@ -126,10 +128,9 @@ public:
     void endSlopeGesture();
     void showSlopeMenu (int index);
     static constexpr float slopeDragStep = 6.0f;   // mouse travel (pixels) per slope step when dragging the dot
-    // The slope list; with `hz`, each slope also shows how much later the sound at that crossover comes out.
-    static void addSlopeItems (juce::PopupMenu& menu, int current, int idBase, float hz = 0.0f, double sampleRate = 48000.0);
-    // "All dividers": hard wall (96 dB/oct), default (24) or soft (6), as menu items `idBase` + order.
-    static void addAllDividerItems (juce::PopupMenu& menu, int idBase);
+    // The slope list; with `hz`, each slope also shows how much later the sound at that divider comes out.
+    static std::vector<triad::ink::Part> slopeParts (int current, int idBase, float hz = 0.0f, double sampleRate = 48000.0);
+    triad::ink::Part everyDivider() const;       // Hard (96 dB/oct), Default (24) or Soft (6) for all of them: `allDividersBase` + order
     static constexpr int allDividersBase = 1000;
     // PRE: shows or hides the PRE chain's strip (the editor decides; it keeps the button up to date).
     std::function<void()> onTogglePre, onTogglePost;

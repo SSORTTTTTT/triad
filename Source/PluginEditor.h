@@ -118,6 +118,7 @@ public:
     stitch::Hints& getHints() noexcept { return *hints; }
     // The presets there are, in the menu's order: every folder inside the presets folder, then one's own ("User").
     std::vector<stitch::PresetFolder> presetFolders();
+    juce::String presetKey (int id) const;
     void presetPicked (int id);
     juce::Array<juce::File> presetFiles() const;                // one's own
     bool loadFactoryPreset (int index);                          // one of Triad's (FactoryPresets)

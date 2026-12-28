@@ -103,9 +103,7 @@ int main (int argc, char** argv)
                     for (size_t i = 0; i < ref->params.size(); ++i) { auto& p = ref->params[i]; if (setting) p.setNormalised (0.1f + 0.8f * r.nextFloat()); if (p.toggle) p.value = p.value > 0.5f ? 1.0f : 0.0f; live->setKnob ((int) i, p.value); }
                 if (name == "Convolve") live->setTree (ref->toTree());
                 juce::AudioBuffer<float> whole (in), blocks (in);
-                // Through-zero is Triad's own until Sound Stitch has it as well: Classic's copy over a sound that waits 2.6 ms (whole: as Triad's comes out, late)
-                if (name == "Flanger" && mode == 1) { const int wait = juce::roundToInt (sr * 0.0026); const float mix = ref->params[2].value; ref->typeChosen (0); ref->params[2].value = 1.0f; ref->process (whole, sr); for (int ch = 0; ch < 2; ++ch) for (int i = 0; i < n; ++i) { const float dry = i >= wait ? in.getSample (ch, i - wait) : 0.0f, wet = whole.getSample (ch, i); whole.setSample (ch, i, dry + (wet - dry) * mix); } }
-                else ref->process (whole, sr);
+                ref->process (whole, sr);
                 if (name == "Filter" && mode > 3) { if (ref->params[4].value < 0.999f) { ref->params[4].value = 1.0f; live->setKnob (4, 1.0f); whole = in; ref->process (whole, sr); } triad::live::FilterBank::holdDown = false; } live->prepare (sr); settle (*live, name); play (*live, blocks, setting == 2); triad::live::FilterBank::holdDown = true;
                 if (whole.getNumSamples() > n) whole.setSize (2, n, true); else if (whole.getNumSamples() < n) whole.setSize (2, n, true, true);
                 if (name == "Reverb") { whole.setSize (2, n - 60000, true); juce::AudioBuffer<float> c (2, n - 60000 + live->latency()); for (int ch = 0; ch < 2; ++ch) c.copyFrom (ch, 0, blocks, ch, 0, c.getNumSamples()); blocks = c; }
@@ -117,7 +115,7 @@ int main (int argc, char** argv)
                 }
                 if (false) std::cout << "  " << what << ": " << juce::String (apartLocally (whole, blocks, 0, 24000), 1) << " dB apart in stretches" << std::endl;
                 if (spectrum) { const double t = tone (whole, blocks, 24000); if (t > worstTone) { worstTone = t; where = what; } if (t > 1.5) std::cout << "  " << what << ": " << juce::String (t, 2) << " dB in tone" << std::endl; check (t < 3.0, what + " is tuned differently"); continue; }
-                const double db = apart (whole, blocks, name == "Flanger" ? 0 : live->latency(), gain ? 48000 : 0, gain); if (db > worst) { worst = db; where = what; }
+                const double db = apart (whole, blocks, live->latency(), gain ? 48000 : 0, gain); if (db > worst) { worst = db; where = what; }
                 if (db > (gain ? -40.0 : -90.0)) std::cout << "  " << what << ": " << juce::String (db, 1) << " dB apart" << std::endl;
                 check (db < (gain ? -25.0 : -85.0), what + " differs from Sound Stitch's");
             }

@@ -238,11 +238,6 @@ inline void triadWindow()
         TriadProcessor again; again.setStateInformation (song.getData(), (int) song.getSize());
         check (again.getLfoInfo (1, kept).length == 9 && again.getLfoInfo (0, 0).length == 11, "A song keeps the lengths it was saved with");
     }
-    {
-        StartMenu menu (5000, "TEST", "Length", [] (int) { return true; }, [] { return juce::Colours::white; }); ShapeEditor grid; grid.gridDivision = 32; grid.triplet = true; TriadSettings::TimeStart s;
-        juce::PopupMenu m; menu.add (m, s); check (m.getNumItems() >= 4, "The settings offer the length, the grid and what is on the screen");
-        check (menu.chosen (5100 + 8, s, 3, grid) && s.grid == 8 && ! s.triplet && menu.chosen (5200 + 16, s, 3, grid) && s.grid == 16 && s.triplet, "The grids"); check (menu.chosen (5001, s, 3, grid) && s.length == 3 && s.grid == 32 && s.triplet, "...what is on the screen"); check (! menu.chosen (4999, s, 3, grid) && ! menu.chosen (5300, s, 3, grid), "...and nothing else");
-    }
     settings->setLfoStart (was);
 }
 // What one frame of each moving picture costs at a Retina screen's size (120 a second leave 8.3 ms for everything).

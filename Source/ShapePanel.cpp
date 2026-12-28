@@ -1,4 +1,5 @@
 #include "ShapePanel.h"
+#include "InkMenu.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <map>
 #include "TimePresets.h"
@@ -651,8 +652,7 @@ void ShapeEditor::mouseDown (const juce::MouseEvent& e)
 {
     if (isShowing()) grabKeyboardFocus();
     if (selected.size() != shape.size()) selected.assign (shape.size(), false);
-    if (e.mods.isPopupMenu()) { showBar (e.position); return; }
-    barAt = -1.0f;
+    if (e.mods.isPopupMenu()) { showMenu (e.position); return; }
     mouseStart = e.position;
     dragStart = shape;
     if (const int p = hitPoint (e.position); p >= 0)
@@ -793,7 +793,7 @@ bool ShapeEditor::canDo (int sign) const
 }
 void ShapeEditor::doSign (int sign)
 {
-    using E = stitch::EditSigns; const float here = barAt >= 0.0f ? barAt : selectedStretch().first; barAt = -1.0f;
+    using E = stitch::EditSigns; const float here = pasteAt >= 0.0f ? pasteAt : selectedStretch().first; pasteAt = -1.0f;
     const bool shift = juce::ModifierKeys::currentModifiers.isShiftDown();
     switch (sign)
     {
@@ -814,13 +814,12 @@ void ShapeEditor::doSign (int sign)
 }
 void ShapeEditor::updateSigns()
 {
-    const LookScope scope (*this); const bool asked = barAt >= 0.0f, some = numSelected() >= 2;
-    if (! triad::stitch::enabled() || drag != Drag::none || (! some && ! asked)) { signs.hide(); return; }
-    const auto [a, b] = some ? selectedStretch() : std::pair<float, float> { barAt, barAt }; const auto r = plot(); std::vector<juce::Point<float>> points; for (const auto& p : shape) points.push_back (toScreen (p));
+    const LookScope scope (*this); const bool some = numSelected() >= 2;
+    if (! triad::stitch::enabled() || drag != Drag::none || ! some) { signs.hide(); return; }
+    const auto [a, b] = selectedStretch(); const auto r = plot(); std::vector<juce::Point<float>> points; for (const auto& p : shape) points.push_back (toScreen (p));
     for (int i = 0; i <= 120; ++i) { const float x = (float) i / 120.0f; points.push_back (toScreen ({ x, mod::evaluate (shape, x), 0.0f })); }   // (nor where the line itself is, if there is room elsewhere: nothing is drawn behind them)
-    signs.colour = shapeColour(); signs.show (r, r.getX() + a * r.getWidth(), r.getX() + b * r.getWidth(), points, asked);
+    signs.colour = shapeColour(); signs.show (r, r.getX() + a * r.getWidth(), r.getX() + b * r.getWidth(), points, false);
 }
-void ShapeEditor::showBar (juce::Point<float> mouse) { const auto r = plot(); barAt = juce::jlimit (0.0f, 1.0f, snapPoint ({ (mouse.x - r.getX()) / r.getWidth(), 0.5f, 0.0f }, snap).x); updateSigns(); repaint(); }
 void ShapeEditor::moveToGrid()
 {
     const auto chosen = selected; const bool part = copiesPart(); const int cols = columns(), rows = snapRows();
@@ -1313,7 +1312,7 @@ ShapePanel::ShapePanel()
     prevLength.onClick = [this] { stepLength (-1); };
     nextLength.onClick = [this] { stepLength (1); };
     stitch::setHint (gridButton, "How fine, right-click to type");
-    gridButton.onClick = [this] { showGridMenu(); };
+    gridButton.onClick = [this] { showGridMenu(); }; editor.onGrid = [this] { updateToolbar(); };
     snapButton.setClickingTogglesState (true);
     { using triad::signs::Sign; triad::signs::setSign (snapButton, Sign::snap, "Snap", triad::signs::barScale); triad::signs::setSign (saveButton, Sign::save, "Save", triad::signs::barScale); triad::signs::setSign (doubleButton, Sign::twice, "2x", triad::signs::barScale); triad::signs::setSign (halfButton, Sign::half, "1/2", triad::signs::barScale); }
     stitch::setHint (snapButton, "Points stick to the grid", "Cmd: free");
@@ -1658,38 +1657,24 @@ void ShapePanel::mouseUp (const juce::MouseEvent& e)
 }
 void ShapePanel::showPageMenu()
 {
-    juce::PopupMenu menu;
-    const int pages = getNumPalettePages();
+    using namespace triad::ink; Sheet s; const int pages = getNumPalettePages(); s.lamp = host != nullptr ? host->getColour() : stitch::accent();
     if (paletteCategory == allFolder)
     {
-        // ALL: where each folder starts.
-        menu.addSectionHeader ("JUMP TO A FOLDER");
-        int start = 0;
+        // All: where each folder starts.
+        s.title = "Folders"; Part p; int start = 0;
         const auto addFolder = [&] (const juce::String& name, int count)
         {
             if (count <= 0) return;
-            const int page = start / pageSize();
-            addItemWithRight (menu, page + 1, name, "p. " + juce::String (page + 1), true,
-                              palettePage >= page && palettePage <= (start + count - 1) / pageSize());
+            const int page = start / pageSize(); Entry e; e.id = page + 1; e.word = name; e.note = "p. " + juce::String (page + 1); e.lit = palettePage >= page && palettePage <= (start + count - 1) / pageSize(); p.entries.push_back (std::move (e));
             start += count;
         };
         for (int c = 0; c < numTypes; ++c) addFolder (typeNames[c], countOf (c));
         for (int f = 0; f < triad::timePresets::numFolders; ++f) addFolder ("Triad Time: " + folderName (timeFolder + f), countOf (timeFolder + f));
+        s.parts.push_back (std::move (p));
     }
-    else
-    {
-        menu.addSectionHeader ("PAGE");
-        for (int p = 0; p < pages; ++p)
-        {
-            if (p > 0 && p % 20 == 0) menu.addColumnBreak();
-            menu.addItem (p + 1, juce::String (p + 1), true, p == palettePage);
-        }
-    }
+    else { s.title = "Page"; Part p { Part::words, {}, {}, 0 }; for (int k = 0; k < pages; ++k) { Entry e; e.id = k + 1; e.word = juce::String (k + 1); e.lit = k == palettePage; p.entries.push_back (std::move (e)); } s.parts.push_back (std::move (p)); }
     juce::Component::SafePointer<ShapePanel> safe (this);
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&pageLabel), [safe] (int choice)
-    {
-        if (safe != nullptr && choice > 0) safe->setPalettePage (choice - 1);
-    });
+    show (std::move (s), pageLabel, [safe] (int choice) { if (safe != nullptr && choice > 0) safe->setPalettePage (choice - 1); });
 }
 void ShapePanel::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
@@ -1733,12 +1718,12 @@ void ShapePanel::showUserShapeMenu (const juce::File& file)
     enum { renameId = 1, deleteId, folderId };
     juce::PopupMenu menu;
     menu.addSectionHeader (file.getFileNameWithoutExtension());
-    menu.addItem (renameId, "Rename...", askName != nullptr);
+    menu.addItem (renameId, "Rename", askName != nullptr);
     menu.addItem (deleteId, "Delete");
     menu.addSeparator();
     menu.addItem (folderId, "Show the folder");
     juce::Component::SafePointer<ShapePanel> safe (this);
-    menu.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [safe, file] (int choice)
+    triad::ink::show (menu, *this, [safe, file] (int choice)
     {
         if (safe == nullptr) return;
         if (choice == renameId && safe->askName != nullptr)
@@ -1748,7 +1733,7 @@ void ShapePanel::showUserShapeMenu (const juce::File& file)
             });
         else if (choice == deleteId) { triad::userShapes::remove (file); safe->rebuildPalette(); }
         else if (choice == folderId) file.revealToUser();
-    });
+    }, true);
 }
 // ---- The folders' menu (0.26.0, his pick 52) ----------------------------------------------------------------------------------------
 struct ShapePanel::Menu final : juce::Component, private juce::Timer
@@ -1881,13 +1866,13 @@ std::vector<int> straightLengthsInOrder()
     return out;
 }
 
-// The length chooser (0.23.0, Thomas: "1 bar, 2 bar, 3 bar ... up to 32 bars", triplets and dotted, in the new look):
-// STRAIGHT / TRIPLET / DOTTED / HZ as words on top, then the note values, then the bars, eight to a row. The chosen
-// length lit; a click picks it and closes; a click on a word above shows that kind.
-class LengthChooser final : public juce::PopupMenu::CustomComponent
+// The length chooser (0.23.0, Thomas: "1 bar, 2 bar, 3 bar ... up to 32 bars", triplets and dotted; on black since 0.27.0):
+// Straight, Triplet, Dotted and Hz as words on top, then the note values, then the bars, eight to a row. The chosen
+// length lit and framed; a click picks it and closes; a click on a word above shows that kind.
+class LengthChooser final : public juce::Component
 {
 public:
-    LengthChooser (ShapeHost& h, std::shared_ptr<int> picked) : juce::PopupMenu::CustomComponent (false), host (h), result (std::move (picked))
+    explicit LengthChooser (ShapeHost& h) : host (h)
     {
         const auto& list = mod::lengths();
         const int current = host.getLength();
@@ -1896,32 +1881,29 @@ public:
             for (int i = 0; i < (int) list.size(); ++i)
                 if (list[(size_t) i].column == k && host.allowsLength (i)) { kinds[k] = true; break; }
         if (! kinds[kind]) kind = 1;
-        layout();
+        int most = 0; const int shown = kind; for (int k = 0; k < 4; ++k) if (kinds[k]) { kind = k; layout(); most = juce::jmax (most, height); }
+        kind = shown; layout(); setSize (width, most); setMouseCursor (juce::MouseCursor::PointingHandCursor);
     }
-    void getIdealSize (int& w, int& h) override { w = width; h = height; }
+    std::function<void (int)> onPick;
     void paint (juce::Graphics& g) override
     {
-        const auto quiet = [] (float share) { return triad::stitch::quiet (share); };
-        const char* words[] { "Triplet", "Straight", "Dotted", "Hz" };
+        const auto quiet = [] (float share) { return stitch::paper().withAlpha (share); }; const auto lamp = host.getColour();
+        const auto framed = [&] (juce::Rectangle<int> area, const juce::String& t, const juce::Font& f) { triad::ink::drawFrame (g, area.toFloat().withSizeKeepingCentre (juce::GlyphArrangement::getStringWidth (f, t) + 14.0f, 23.0f), lamp, 5.5f, 1.8f); };
+        const char* words[] { "Triplet", "Straight", "Dotted", "Hz" }; const auto font = stitch::body (15.0f, true);
         for (int k = 0; k < 4; ++k)
         {
             if (! kinds[k]) continue;
             const bool on = k == kind, over = hoverKind == k;
-            g.setColour (on ? stitch::accent() : quiet (over ? 0.97f : 0.55f));
-            g.setFont (stitch::body (14.0f, on));
-            g.drawText (words[k], kindArea (k), juce::Justification::centred, false);
+            g.setColour (on ? lamp : quiet (over ? 1.0f : 0.74f)); g.setFont (font); g.drawText (words[k], kindArea (k), juce::Justification::centred, false); if (on) framed (kindArea (k), words[k], font);
         }
-        g.setColour (quiet (0.38f));
-        g.setFont (stitch::body (11.0f));
-        if (barTop > 0) g.drawText (kind == 0 ? "Bars, triplet" : kind == 2 ? "Bars, dotted" : "Bars", juce::Rectangle<int> (pad, barTop - 20, 200, 18), juce::Justification::centredLeft, false);
+        g.setColour (quiet (0.42f)); g.setFont (stitch::body (12.5f, true));
+        if (barTop > 0) g.drawText (kind == 0 ? "Bars, triplet" : kind == 2 ? "Bars, dotted" : "Bars", juce::Rectangle<int> (pad, barTop - 24, 200, 20), juce::Justification::centredLeft, false);
         const int current = host.getLength();
         for (int c = 0; c < (int) cells.size(); ++c)
         {
             const auto& cell = cells[(size_t) c];
             const bool on = cell.index == current, over = c == hoverCell;
-            g.setColour (on ? stitch::accent() : over ? quiet (1.0f) : quiet (0.6f));
-            g.setFont (stitch::body (14.0f, on));
-            g.drawText (cell.text, cell.area, juce::Justification::centred, false);
+            g.setColour (on ? lamp : quiet (over ? 1.0f : 0.80f)); g.setFont (font); g.drawText (cell.text, cell.area, juce::Justification::centred, false); if (on) framed (cell.area, cell.text, font);
         }
     }
     void mouseMove (const juce::MouseEvent& e) override
@@ -1937,17 +1919,17 @@ public:
         for (int i = 0; i < 4; ++i)
             if (kinds[i] && kindArea (i).contains (e.getPosition())) { kind = i; layout(); repaint(); return; }
         for (const auto& cell : cells)
-            if (cell.area.contains (e.getPosition())) { *result = cell.index; triggerMenuItem(); return; }
+            if (cell.area.contains (e.getPosition())) { if (const auto f = onPick) f (cell.index); return; }
     }
 private:
     struct Cell { int index; juce::String text; bool bars; juce::Rectangle<int> area; };
-    static constexpr int columns = 8, cellW = 50, cellH = 30, pad = 14;
+    static constexpr int columns = 8, cellW = 52, cellH = 34, pad = 0;
     juce::Rectangle<int> kindArea (int k) const
     {
         int x = pad, shown = 0;
         for (int i = 0; i < k; ++i) if (kinds[i]) ++shown;
         x += shown * 84;
-        return { x, 8, 80, 28 };
+        return { x, 2, 80, 28 };
     }
     void layout()
     {
@@ -1964,7 +1946,7 @@ private:
         std::stable_sort (notes.begin(), notes.end(), byLength);
         std::stable_sort (bars.begin(), bars.end(), byLength);
         // Two entries the same length (3 bars, straight and "2 Bars d"): only one of each kind is listed here anyway.
-        int y = 46;
+        int y = 44;
         auto row = [&] (const std::vector<int>& items, bool areBars)
         {
             for (size_t n = 0; n < items.size(); ++n)
@@ -1984,12 +1966,11 @@ private:
         };
         row (notes, false);
         barTop = 0;
-        if (! bars.empty()) { y += 24; barTop = y; row (bars, true); }
+        if (! bars.empty()) { y += 32; barTop = y; row (bars, true); }
         width = pad * 2 + columns * cellW;
-        height = y + 10;
+        height = y + 4;
     }
     ShapeHost& host;
-    std::shared_ptr<int> result;
     int kind = 1, hoverKind = -1, hoverCell = -1, width = 400, height = 200, barTop = 0;
     bool kinds[4] {};
     std::vector<Cell> cells;
@@ -2010,7 +1991,6 @@ void ShapePanel::stepLength (int direction)
     updateToolbar();
     if (onChange) onChange();
 }
-std::unique_ptr<juce::PopupMenu::CustomComponent> ShapePanel::makeLengthChooser (ShapeHost& h, std::shared_ptr<int> picked) { return std::make_unique<LengthChooser> (h, std::move (picked)); }
 int ShapePanel::lengthFromText (const juce::String& text)
 {
     // As the names are written, without minding spaces, capitals or "bar" and "bars"; a number alone: bars.
@@ -2053,37 +2033,56 @@ void ShapePanel::typeGrid()
 void ShapePanel::showLengthMenu()
 {
     if (host == nullptr) return;
-    juce::PopupMenu menu;
-    auto picked = std::make_shared<int> (-1);
-    menu.addCustomItem (1, std::make_unique<LengthChooser> (*host, picked), nullptr, "Length");
     juce::Component::SafePointer<ShapePanel> safe (this);
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&lengthButton), [safe, picked] (int choice)
+    auto chooser = std::make_shared<LengthChooser> (*host); triad::ink::Sheet s; s.title = "Length"; s.lamp = host->getColour(); s.body = chooser; s.bodySize = { chooser->getWidth(), chooser->getHeight() };
+    chooser->onPick = [safe] (int length)
     {
-        if (safe == nullptr || choice == 0 || *picked < 0 || safe->host == nullptr) return;
-        safe->host->setLength (*picked);
+        if (safe == nullptr || safe->host == nullptr) return;
+        safe->host->setLength (length);
         safe->editor.repaint();
         safe->updateToolbar();
         if (safe->onChange) safe->onChange();
-    });
+        triad::ink::close();
+    };
+    triad::ink::show (std::move (s), lengthButton, [] (int) {});
+}
+// The grid's words, as in the wave's menu (567).
+static void addGridParts (triad::ink::Sheet& s, const ShapeEditor& editor, bool rule)
+{
+    using namespace triad::ink; Part grid { Part::words, "Grid", {}, 0 }, more { Part::words, " ", {}, 0 }; grid.rule = rule;
+    for (int d : { 4, 8, 16, 32, 64 }) { Entry e; e.id = ShapeEditor::gridItem + d; e.word = "1/" + juce::String (d); e.lit = editor.gridDivision == d; grid.entries.push_back (std::move (e)); }
+    { Entry e; e.id = ShapeEditor::snapItem; e.word = "Snap"; e.lit = editor.snap; more.entries.push_back (std::move (e)); } { Entry e; e.id = ShapeEditor::tripletItem; e.word = "Triplet"; e.lit = editor.triplet; more.entries.push_back (std::move (e)); }
+    s.parts.push_back (std::move (grid)); s.parts.push_back (std::move (more));
+}
+bool ShapeEditor::gridChosen (int id)
+{
+    if (id == tripletItem) triplet = ! triplet; else if (id == snapItem) snap = ! snap; else if (id >= gridItem && id <= gridItem + 64) gridDivision = id - gridItem; else return false;
+    repaint(); if (onGrid) onGrid(); return true;
 }
 void ShapePanel::showGridMenu()
 {
-    juce::PopupMenu menu;
-    menu.addSectionHeader ("GRID");
-    for (int d : { 4, 8, 16, 32, 64 }) menu.addItem (d, "1/" + juce::String (d), true, editor.gridDivision == d && ! editor.triplet);
-    menu.addSeparator();
-    menu.addItem (1000, "Triplet", true, editor.triplet);
-    menu.addItem (1001, "Snap to grid", true, editor.snap);
+    triad::ink::Sheet s; s.lamp = host != nullptr ? host->getColour() : stitch::accent(); addGridParts (s, editor, false);
     juce::Component::SafePointer<ShapePanel> safe (this);
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&gridButton), [safe] (int choice)
+    triad::ink::show (std::move (s), gridButton, [safe] (int choice) { if (safe != nullptr && choice > 0) safe->editor.gridChosen (choice); });
+}
+// Right-click on the wave (567, 697): what the bar has, copy and paste, and the grid, on black in the wave's own colour. It is done to the points selected, or to
+// the whole wave when none are; it is pasted where it was clicked.
+void ShapeEditor::showMenu (juce::Point<float> mouse)
+{
+    using E = stitch::EditSigns; using namespace triad::ink; const LookScope scope (*this); const auto r = plot(); const float at = juce::jlimit (0.0f, 1.0f, snapPoint ({ (mouse.x - r.getX()) / juce::jmax (1.0f, r.getWidth()), 0.5f, 0.0f }, snap).x);
+    Sheet s; s.lamp = shapeColour(); const auto own = [] (int which) { return [which] (juce::Graphics& g, juce::Point<float> c, juce::Colour ink, juce::Colour, double since) { drawRowSign (g, which, c, 1.12f, ink, since); }; };
+    const auto add = [&] (Part& p, int id, const char* word, const char* sign) { Entry e; e.id = id + 1; e.word = word; if (sign != nullptr) e.sign = sign; else e.draw = own (id); e.can = canDo (id) && (id != E::reset || signs.has (id)); p.entries.push_back (std::move (e)); };
+    Part one { Part::signs, {}, {}, 0 }, two { Part::signs, {}, {}, 0 }, three { Part::signs, {}, {}, 0 }, last { Part::list, {}, {}, 0 };
+    { Entry e; e.id = cutItem; e.word = "Cut"; e.sign = "cut"; one.entries.push_back (e); e.id = copyItem; e.word = "Copy"; e.sign = "copy"; one.entries.push_back (e); } add (one, E::paste, "Paste", "paste"); add (one, E::remove, "Delete", nullptr);
+    add (two, E::flipAcross, "Flip across", nullptr); add (two, E::flipOver, "Flip over", nullptr); add (two, E::toGrid, "To the grid", "grid"); add (two, E::selectAll, "Select all", "all");
+    add (three, E::twice, "Double", nullptr); add (three, E::half, "Half", nullptr); add (three, E::left, "Move left", nullptr); add (three, E::right, "Move right", nullptr);
+    s.parts = { std::move (one), std::move (two), std::move (three) }; addGridParts (s, *this, true); if (signs.has (E::reset)) { add (last, E::reset, "Reset the wave", "reset"); last.rule = true; s.parts.push_back (std::move (last)); }
+    juce::Component::SafePointer<ShapeEditor> safe (this);
+    triad::ink::show (std::move (s), *this, [safe, at] (int choice)
     {
-        if (safe == nullptr || choice == 0) return;
-        if (choice == 1000) safe->editor.triplet = ! safe->editor.triplet;
-        else if (choice == 1001) safe->editor.snap = ! safe->editor.snap;
-        else { safe->editor.gridDivision = choice; safe->editor.triplet = false; }
-        safe->editor.repaint();
-        safe->updateToolbar();
-    });
+        if (safe == nullptr || choice <= 0 || safe->gridChosen (choice)) return; if (choice == cutItem) safe->cutShape(); else if (choice == copyItem) safe->copyShape(); else { safe->pasteAt = at; safe->doSign (choice - 1); }
+        if (safe->isShowing()) safe->grabKeyboardFocus();
+    }, false, juce::Rectangle<int> (1, 1).withPosition (mouse.toInt()));
 }
 void ShapePanel::resized()
 {
@@ -2478,14 +2477,10 @@ void GeneratorPanel::forgetTaste()
 void GeneratorPanel::showTasteMenu()
 {
     const auto taste = getTaste();
-    juce::PopupMenu menu;
-    const auto what = tasteKey == "time" ? juce::String ("Triad Time's TIME shapes") : tasteKey == "volume" ? juce::String ("Triad Time's VOLUME shapes")
-                                                                                     : juce::String ("LFO shapes");
-    menu.addSectionHeader ("YOUR TASTE IN " + what.toUpperCase() + ": " + juce::String (taste.countLiked()) + " LIKED, "
-                           + juce::String (taste.countDisliked()) + " DISLIKED");
-    menu.addItem (1, "Forget what I liked and disliked", ! taste.empty());
+    triad::ink::Sheet s; s.title = "Your taste"; s.side = juce::String (taste.countLiked()) + " liked, " + juce::String (taste.countDisliked()) + " disliked";
+    { triad::ink::Entry e; e.id = 1; e.word = "Forget what I liked and disliked"; e.sign = "reset"; e.can = ! taste.empty(); triad::ink::Part p; p.entries.push_back (std::move (e)); s.parts.push_back (std::move (p)); }
     juce::Component::SafePointer<GeneratorPanel> safe (this);
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (likeButton.get()), [safe] (int choice)
+    triad::ink::show (std::move (s), *likeButton, [safe] (int choice)
     {
         if (safe != nullptr && choice == 1) safe->forgetTaste();
     });

@@ -1,6 +1,7 @@
 #pragma once
 #include "Widgets.h"
 #include "ShapePanel.h"
+#include "LfoMenu.h"
 
 class LfoPage;
 
@@ -73,22 +74,14 @@ public:
     void showUserShapeMenu (const juce::File& file) { shapes.showUserShapeMenu (file); }
     void startLearn (int slot);   // LEARN: the next knob moved in one of the band's effect windows is linked to this LFO
                                   // (opens the window of this slot's effect if it is closed)
-    juce::Button& getAddRouteButton() noexcept { return addRouteButton; }
-    juce::Button& getLearnButton() noexcept { return learnButton; }
-    void showLearnMenu();          // LEARN: straight into the effect's window (several effects: pick one)
-    // Trigger (0.14.0; 0.26.0: on top of the side menu, every choice in sight): 0 Song, 1 Audio, 2 This band, 3 Full sound, 4 Every hit, 5 After a pause; the threshold.
-    juce::Component& getTriggerPanel() noexcept;
-    juce::Button& getTriggerChoice (int) noexcept;
-    juce::Slider& getTriggerThreshold() noexcept;
+    void showRoutes();             // what the LFO moves and what starts it (0.27.0: LfoMenu)
+    LfoMenu* getRoutesMenu() const { return routesMenu.lock().get(); }   // while it is open
+    juce::Button& getRoutesButton() noexcept { return routes; }
     int getNumPaletteButtons() const noexcept { return shapes.getNumPaletteButtons(); }
     juce::Button* getPaletteButton (int i) const { return shapes.getPaletteButton (i); }
     void resized() override;
-    // The band / PRE / POST buttons above the grid: narrower when there are many.
-    int chipWidth() const noexcept { return juce::jlimit (48, 76, (getWidth() - routingWidth - nowWidth() - 120) / juce::jmax (1, (int) bandButtons.size())); }
     // BAND NOW (0.22.0, Thomas: "a visual display of ... what the band looks like ... to get a better idea of what you're
     // affecting"): for every LFO, at the top beside TRIGGER, as tall as the band and LFO rows.
-    int nowWidth() const noexcept { return juce::jlimit (200, 340, getWidth() / 4); }
-    void paint (juce::Graphics&) override;
     void lookAndFeelChanged() override { colourBandButtons(); }   // the theme changed
     // Behind the grid (0.15.0, the gear menu's LFO BACKGROUND): nothing, the sound coming in as a waveform across the
     // LFO's cycle (a new trace at each restart with TRIGGER: AUDIO), or the live spectrum with the band's range lit.
@@ -126,8 +119,6 @@ public:
     class EdgeNow;
     bool isEdgeNowShowing() const;
     juce::Rectangle<int> getEdgeNowBounds() const;
-    juce::Rectangle<int> getRoutingArea() const noexcept { return routingArea; }
-    GenerateDrawer& getRoutingDrawer() noexcept { return routingDrawer; }
 
 private:
     void updateSlopeButton();
@@ -145,9 +136,6 @@ private:
     juce::Component tabHolder;
     std::vector<std::unique_ptr<juce::Button>> tabs;
     triad::ui::IconButton addLfoButton { triad::ui::IconButton::Icon::plus, "Another LFO" };
-    class TriggerPanel;
-    std::unique_ptr<TriggerPanel> trigger;
-    int routingTop = 0;            // where Routing begins, under it
     LfoShapeHost host { processor, *this };
     struct Backdrop;
     std::unique_ptr<Backdrop> backdrop;
@@ -160,15 +148,6 @@ private:
     ShapePanel shapes;
     GeneratorPanel generator;
     GenerateDrawer drawer;   // (0.23.0 mock-up)
-    // (0.23.0 mock-up, Thomas: "take the routing and the trigger and do the same kind of ... drop in and drop out menus"):
-    // TRIGGER and ROUTING in a drawer from an icon at the top right; BAND NOW larger in the room that leaves.
-    struct Holder final : public juce::Component
-    {
-        std::function<void (juce::Graphics&)> onPaint;
-        void paint (juce::Graphics& g) override { if (onPaint) onPaint (g); }
-    };
-    Holder routingHolder;
-    GenerateDrawer routingDrawer;
     // What an LFO moves (0.26.0, his pick 31): three dots, as many lit as things it moves, each as large as the LFO is high there and then.
 public:
     struct Moved { int on = 0; juce::String words; float value[3] { 0.5f, 0.5f, 0.5f }; };
@@ -184,7 +163,7 @@ private:
         void follow() { if (moved && moved().on > 0) startTimerHz (30); else stopTimer(); repaint(); }
         void timerCallback() override { if (isShowing() && ! dots.isEmpty()) repaint (dots.getSmallestIntegerContainer()); }
         juce::Rectangle<float> dots;
-        juce::String name, detail;
+        juce::String name; bool chevron = true; int width() const;
         juce::Colour colour;
         bool light = false, showLight = false;
         std::function<void()> onLight, onMenu;   // a click on the light: on / off; a right-click: the LFO's menu
@@ -202,15 +181,10 @@ private:
         bool handled = false;
     };
     Chooser bandChooser, lfoChooser;
+    struct RouteHead final : public juce::Button, private juce::Timer { RouteHead() : juce::Button ("What it moves") { setMouseCursor (juce::MouseCursor::PointingHandCursor); } ~RouteHead() override { stopTimer(); } juce::String words; juce::Colour colour; bool some = false, was = false; double since = 0.0; int width() const; void paintButton (juce::Graphics&, bool, bool) override; void timerCallback() override { if (isOver()) repaint(); else stopTimer(); } } routes;
+    std::weak_ptr<LfoMenu> routesMenu;
     void showBandChooserMenu();
     void showLfoChooserMenu();
-    bool drawers() const noexcept { return GenerateDrawer::enabled; }
-    void paintRouting (juce::Graphics&, juce::Rectangle<int> area);
-    std::vector<std::unique_ptr<triad::ui::RouteRow>> routeRows;
-    juce::TextButton addRouteButton { "+ ROUTE TO..." }, removeLfoButton { "REMOVE LFO" }, learnButton { "LEARN" };
-    juce::Viewport routeView;      // the ROUTING cards, scrolling (0.16.1)
-    juce::Component routeHolder;
-    juce::Rectangle<int> routingArea, generatorArea, hintArea;
+    juce::Rectangle<int> generatorArea;
     std::unique_ptr<EdgeNow> edgeNow;
-    static constexpr int routingWidth = 156;   // 0.22.0 (Thomas: "shave a third off of it"): 232 before; the grid has the rest
 };

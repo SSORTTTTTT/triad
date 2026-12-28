@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "InkMenu.h"
 #include "FactoryPresets.h"
 #include "TriadTime.h"
 #include "Stitch/StitchFx.h"
@@ -167,6 +168,7 @@ void TriadEditor::PresetButton::paintButton (juce::Graphics& g, bool over, bool)
 TriadEditor::TriadEditor (TriadProcessor& p)
     : AudioProcessorEditor (p), processor (p), frequencyDisplay (makeCrossoverHost (p)), lfoPage (p), matrixPage (p)
 {
+    triad::live::menusKnowEffects();
     // Sound Stitch's look (Thomas, 25 Dec 2026): its colours for everything that reads Triad's palette.
     triad::stitch::enabled() = true;
     triad::stitch::applyPalette();
@@ -189,7 +191,7 @@ TriadEditor::TriadEditor (TriadProcessor& p)
     presetBar->setTitle ("Presets");
     content.addAndMakeVisible (*presetBar);
     stitch::setHint (*presetBar, "All presets");
-    presetMenu = stitch::makePresetMenu (*presetBar, [this] (int id) { presetPicked (id); });
+    presetMenu = stitch::makePresetMenu (*presetBar, [this] (int id) { presetPicked (id); }, [this] (int id, bool on) { settings->setFavouritePreset (presetKey (id), on); });
     stitch::setHint (undoButton, "Undo");
     stitch::setHint (redoButton, "Redo");
     saveButton.onClick = [this]
@@ -760,6 +762,12 @@ std::vector<juce::String> timeAndVolume (const std::vector<juce::String>& effect
     return out;
 }
 }
+// What its heart is kept by: the name of one of Triad's, the place in the folder of one's own.
+juce::String TriadEditor::presetKey (int id) const
+{
+    if (id >= firstFactoryId) { const auto& own = triad::factoryPresets::list(); return id - firstFactoryId < (int) own.size() ? "Triad/" + own[(size_t) (id - firstFactoryId)].name : juce::String(); }
+    const auto files = presetFiles(); return id >= 1000 && id - 1000 < files.size() ? "User/" + files[id - 1000].getRelativePathFrom (TriadSettings::presetFolder()).replaceCharacter ('\\', '/').upToLastOccurrenceOf (".", false, false) : juce::String();
+}
 std::vector<stitch::PresetFolder> TriadEditor::presetFolders()
 {
     std::vector<stitch::PresetFolder> list; const auto& own = triad::factoryPresets::list();
@@ -777,6 +785,7 @@ std::vector<stitch::PresetFolder> TriadEditor::presetFolders()
         to->items.push_back ({ files[i].getFileNameWithoutExtension(), timeAndVolume (effectsIn (files[i]), {}), 1000 + i });
     }
     list.push_back (std::move (mine)); for (auto& o : others) list.push_back (std::move (o));
+    if (const auto hearts = settings->getFavouritePresets(); ! hearts.isEmpty()) for (auto& f : list) for (auto& x : f.items) x.heart = hearts.contains (presetKey (x.id));
     return list;
 }
 void TriadEditor::showPresetMenu()
@@ -816,20 +825,16 @@ void TriadEditor::stepPreset (int step)
 void TriadEditor::showChainMenu (int band, juce::Component& target, bool atMouse)
 {
     enum { pastePluginId = 1, lfoId, clearId, hideId };
-    const auto name = TriadProcessor::chainName (band);
-    juce::PopupMenu menu;
-    menu.addSectionHeader (name + (band == TriadProcessor::preBand ? "  (FULL RANGE, BEFORE THE BANDS)" : "  (FULL RANGE, AFTER THE BANDS)"));
-    menu.addItem (pastePluginId, TriadProcessor::hasCopiedEffect() ? "Paste plugin (" + TriadProcessor::copiedEffectName() + ") into a new slot"
-                                                                   : juce::String ("Paste plugin into a new slot"),
-                  TriadProcessor::hasCopiedEffect());
-    menu.addItem (lfoId, "Edit LFOs for " + name + "...", processor.getLfoCount (band) > 0);
-    menu.addSeparator();
-    menu.addItem (clearId, "Remove all " + name + " effects", processor.hasChainEffects (band));
-    menu.addItem (hideId, "Hide " + name, ! processor.hasChainEffects (band));
-    auto options = juce::PopupMenu::Options().withTargetComponent (&target);
-    if (atMouse) options = options.withMousePosition();
+    const auto upper = TriadProcessor::chainName (band), name = upper.substring (0, 1) + upper.substring (1).toLowerCase();
+    using namespace triad::ink; Sheet s; s.title = name; s.tint = bandColour (band); s.side = band == TriadProcessor::preBand ? "All the sound, before the bands" : "All the sound, after the bands"; Part p;
+    const auto add = [&p] (int id, const juce::String& word, const char* sign, bool can, const juce::String& note = {}) { Entry e; e.id = id; e.word = word; e.sign = sign; e.can = can; e.note = note; p.entries.push_back (std::move (e)); };
+    add (pastePluginId, "Paste effect", "paste", TriadProcessor::hasCopiedEffect(), TriadProcessor::copiedEffectName());
+    add (lfoId, "Open its LFO", "lfo", processor.getLfoCount (band) > 0);
+    add (clearId, "Remove all effects", "trash", processor.hasChainEffects (band));
+    add (hideId, "Hide " + name, "power", ! processor.hasChainEffects (band));
+    s.parts.push_back (std::move (p));
     juce::Component::SafePointer<TriadEditor> safe (this);
-    menu.showMenuAsync (options, [safe, band] (int choice)
+    triad::ink::show (std::move (s), target, [safe, band] (int choice)
     {
         if (safe == nullptr || choice == 0) return;
         auto& self = *safe;
@@ -839,7 +844,7 @@ void TriadEditor::showChainMenu (int band, juce::Component& target, bool atMouse
             for (int s = self.processor.getSlotCount (band); --s >= 0;) self.processor.removeSlot (band, s);
         else if (choice == hideId) { (band == TriadProcessor::preBand ? self.preOpened : self.postOpened) = false; self.updateChains(); }
         self.timerCallback();
-    });
+    }, atMouse);
 }
 void TriadEditor::showBandMenu (int band, juce::Component& target, bool atMouse)
 {
@@ -847,35 +852,23 @@ void TriadEditor::showBandMenu (int band, juce::Component& target, bool atMouse)
     enum { saveId = 1, lfoId, leftId, rightId, removeId, folderId, copyId, pasteId, pastePluginId, firstChain = 100 };
     const auto files = filesIn (TriadSettings::chainFolder(), "*.triadchain");
     const int count = processor.getBandCount();
-    juce::PopupMenu menu, chains;
-    menu.addSectionHeader ("BAND " + juce::String (band + 1));
-    menu.addItem (copyId, "Copy band state");
-    menu.addItem (pasteId, TriadProcessor::hasCopiedBand() ? "Paste band state (" + TriadProcessor::copiedBandDescription() + ")"
-                                                           : juce::String ("Paste band state"),
-                  TriadProcessor::hasCopiedBand());
-    if (TriadProcessor::hasCopiedEffect())
-        menu.addItem (pastePluginId, "Paste plugin (" + TriadProcessor::copiedEffectName() + ") into a new slot");
-    menu.addSeparator();
-    menu.addItem (saveId, "Save chain as preset...");
-    for (int i = 0; i < files.size(); ++i) chains.addItem (firstChain + i, files[i].getFileNameWithoutExtension());
-    if (files.isEmpty()) chains.addItem (-1, "No chains saved yet", false);
-    chains.addSeparator();
-    chains.addItem (folderId, "Show chains folder");
-    menu.addSubMenu ("Load chain preset (replaces this band's effects)", chains);
-    menu.addSeparator();
-    menu.addItem (lfoId, "Edit LFOs for this band...");
-    if (band > 0) menu.addItem (leftId, "Move effects to band " + juce::String (band));            // only the moves there are
-    if (band < count - 1) menu.addItem (rightId, "Move effects to band " + juce::String (band + 2));
-    menu.addSeparator();
-    menu.addItem (removeId, "Remove band " + juce::String (band + 1), count > 1);
-    auto options = juce::PopupMenu::Options().withTargetComponent (&target);
-    if (atMouse) options = options.withMousePosition();
+    using namespace triad::ink; Sheet s; s.title = "Band " + juce::String (band + 1); s.tint = bandColour (band); { const auto cuts = processor.effectiveCrossovers(); const auto hz = [] (float f) { return formatHz (f); }; s.side = (band > 0 && band - 1 < (int) cuts.size() ? hz (cuts[(size_t) band - 1]) : juce::String ("0 Hz")) + " to " + (band < (int) cuts.size() ? hz (cuts[(size_t) band]) : juce::String ("20 kHz")); }
+    const auto entry = [] (int id, const juce::String& word, const char* sign, bool can = true, const juce::String& note = {}) { Entry e; e.id = id; e.word = word; e.sign = sign; e.can = can; e.note = note; return e; };
+    Part state { Part::list, "This band", {}, 0 }, bands { Part::list, "Bands", {}, 1 }, chain { Part::list, "Its effects", {}, 2 };
+    state.entries = { entry (copyId, "Copy", "copy"), entry (pasteId, "Paste", "paste", TriadProcessor::hasCopiedBand(), TriadProcessor::hasCopiedBand() ? TriadProcessor::copiedBandDescription() : juce::String()), entry (removeId, "Remove", "remove", count > 1) };
+    bands.entries = { entry (lfoId, "Open its LFO", "lfo") };
+    if (band > 0) bands.entries.push_back (entry (leftId, "Effects to band " + juce::String (band), "left"));            // only the moves there are
+    if (band < count - 1) bands.entries.push_back (entry (rightId, "Effects to band " + juce::String (band + 2), "right"));
+    chain.entries.push_back (entry (saveId, "Save its effects as a chain", "save"));
+    { auto load = entry (-1, "Load a chain", "folder", true, juce::String (files.size())); load.more = std::make_shared<Sheet>(); load.more->title = "Load a chain"; load.more->side = "It replaces this band's effects"; Part p; for (int i = 0; i < files.size(); ++i) p.entries.push_back (entry (firstChain + i, files[i].getFileNameWithoutExtension(), "")); if (files.isEmpty()) p.entries.push_back (entry (-2, "No chains saved yet", "", false)); Part f { Part::list, {}, {}, 0, 4, true }; f.entries.push_back (entry (folderId, "Show the folder", "folder")); load.more->parts = { std::move (p), std::move (f) }; chain.entries.push_back (std::move (load)); }
+    if (TriadProcessor::hasCopiedEffect()) chain.entries.push_back (entry (pastePluginId, "Paste effect", "paste", true, TriadProcessor::copiedEffectName()));
+    s.parts = { std::move (state), std::move (bands), std::move (chain) };
     juce::Component::SafePointer<TriadEditor> safe (this);
-    menu.showMenuAsync (options, [safe, band, files] (int choice)
+    triad::ink::show (std::move (s), target, [safe, band, files] (int choice)
     {
         if (safe == nullptr || choice == 0) return;
         safe->bandMenuChoice (band, choice, files);
-    });
+    }, atMouse);
 }
 void TriadEditor::bandMenuChoice (int band, int choice, const juce::Array<juce::File>& files)
 {

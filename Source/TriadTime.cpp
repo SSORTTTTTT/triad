@@ -1,3 +1,4 @@
+#include "InkMenu.h"
 #include "TriadTime.h"
 #include "Stitch/StitchWidgets.h"
 #include "ShapePanel.h"
@@ -1052,17 +1053,17 @@ private:
     // The 12 patterns: the one playing ticked, a heart on the favorites; the DAW's automation switches them too.
     void showPatternMenu()
     {
-        juce::PopupMenu menu;
-        menu.addSectionHeader (juce::String (envelope == TriadTime::timeEnvelope ? "TIME" : "VOLUME") + " PATTERN (YOUR DAW CAN SWITCH IT)");
+        using namespace triad::ink; Sheet sheet; sheet.title = envelope == TriadTime::timeEnvelope ? "Time patterns" : "Volume patterns"; sheet.side = "Your DAW can switch them"; sheet.lamp = hostFor (envelope).getColour(); Part tiles { Part::tiles, {}, {}, 0, 4 };
         const int current = processor.getSlot (envelope);
         for (int s = 0; s < TriadTime::numSlots; ++s)
         {
-            const bool favourite = triad::favouriteShapes::contains (processor.getShape (envelope, s));
-            triad::ui::addItemWithRight (menu, s + 1, (favourite ? u8 ("\xe2\x99\xa5 ") : juce::String()) + "Pattern " + juce::String (s + 1),
-                                         TriadTime::slotName (envelope, s), true, s == current);
+            const auto wave = processor.getShape (envelope, s); Entry e; e.id = s + 1; e.word = juce::String (s + 1); e.lit = s == current; if (triad::favouriteShapes::contains (wave)) e.sign = "heart";
+            e.draw = [wave] (juce::Graphics& g, juce::Point<float> at, juce::Colour ink, juce::Colour, double) { juce::Path p; for (int i = 0; i <= 122; ++i) { const float u = (float) i / 122.0f; const juce::Point<float> z (at.x - 61.0f + 122.0f * u, at.y + 20.0f - 40.0f * triad::mod::evaluate (wave, u)); if (i) p.lineTo (z); else p.startNewSubPath (z); } g.setColour (ink); g.strokePath (p, juce::PathStrokeType (1.7f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); };
+            tiles.entries.push_back (std::move (e));
         }
+        sheet.parts.push_back (std::move (tiles));
         juce::Component::SafePointer<TriadTimeEditor> safe (this);
-        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&patternButton), [safe] (int choice)
+        show (std::move (sheet), patternButton, [safe] (int choice)
         {
             if (safe == nullptr || choice < 1 || choice > TriadTime::numSlots) return;
             safe->processor.setSlot (safe->envelope, choice - 1);

@@ -1,3 +1,4 @@
+#include "InkMenu.h"
 #include "Widgets.h"
 #include "TriadSigns.h"
 
@@ -21,17 +22,11 @@ MatrixColumns matrixColumns (int rowWidth)
 void showRouteSourceMenu (TriadProcessor& processor, int band, int route, juce::Component& target, std::function<void (int, int)> onEditLfo)
 {
     const auto info = processor.getRouteInfo (band, route);
-    juce::PopupMenu menu;
-    menu.addSectionHeader ("SOURCE");
-    for (int i = 0; i < processor.getLfoCount (band); ++i)
-    {
-        const auto l = processor.getLfoInfo (band, i);
-        menu.addItem (i + 1, l.name + "  (" + l.target + ")", true, i == info.lfo);
-    }
-    menu.addSeparator();
-    menu.addItem (1000, "Edit this LFO...");
+    using namespace triad::ink; Sheet s; s.title = "From which LFO"; s.lamp = bandColour (band); Part list { Part::large, {}, {}, 0 }, edit { Part::list, {}, {}, 0, 4, true };
+    for (int i = 0; i < processor.getLfoCount (band); ++i) { const auto l = processor.getLfoInfo (band, i); Entry e; e.id = i + 1; e.word = l.name; e.note = l.target; e.lit = i == info.lfo; list.entries.push_back (std::move (e)); }
+    { Entry e; e.id = 1000; e.word = "Edit this LFO"; e.sign = "bend"; edit.entries.push_back (std::move (e)); } s.parts = { std::move (list), std::move (edit) };
     juce::Component::SafePointer<juce::Component> safe (&target);
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&target), [safe, &processor, band, route, lfo = info.lfo, onEditLfo] (int choice)
+    show (std::move (s), target, [safe, &processor, band, route, lfo = info.lfo, onEditLfo] (int choice)
     {
         if (safe == nullptr || choice == 0) return;
         if (choice == 1000) { if (onEditLfo) onEditLfo (band, lfo); return; }
@@ -42,11 +37,11 @@ void showRouteDestinationMenu (TriadProcessor& processor, int band, int route, j
 {
     const auto info = processor.getRouteInfo (band, route);
     juce::PopupMenu menu;
-    menu.addSectionHeader ("DESTINATION");
+    menu.addSectionHeader ("What it moves");
     std::vector<TriadProcessor::Destination> list;
     addDestinationItems (menu, processor, band, &info.destination, list);
     juce::Component::SafePointer<juce::Component> safe (&target);
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&target), [safe, &processor, band, route, list] (int choice)
+    auto sheet = triad::ink::sheetOf (menu); sheet.lamp = bandColour (band); triad::ink::show (std::move (sheet), target, [safe, &processor, band, route, list] (int choice)
     {
         if (safe == nullptr || choice < 1 || choice > (int) list.size()) return;
         processor.setRouteDestination (band, route, list[(size_t) choice - 1]);
@@ -230,8 +225,8 @@ void triad::ui::addDestinationItems (juce::PopupMenu& menu, TriadProcessor& proc
     for (const auto& [destination, name] : processor.getDestinations (band))
     {
         // The band's edges (0.18.0) under their own title.
-        if (destination.kind == TriadProcessor::Destination::bandEdges && ! edgesHeader) { menu.addSectionHeader ("BAND EDGES"); edgesHeader = true; }
-        else if (destination.kind != TriadProcessor::Destination::bandEdges && edgesHeader) { menu.addSectionHeader ("SLOTS"); edgesHeader = false; }
+        if (destination.kind == TriadProcessor::Destination::bandEdges && ! edgesHeader) { menu.addSectionHeader ("The band's edges"); edgesHeader = true; }
+        else if (destination.kind != TriadProcessor::Destination::bandEdges && edgesHeader) { menu.addSectionHeader ("Effects"); edgesHeader = false; }
         chosen.push_back (destination);
         menu.addItem ((int) chosen.size(), name, true, current != nullptr && destination == *current);
     }
@@ -240,7 +235,7 @@ void triad::ui::addDestinationItems (juce::PopupMenu& menu, TriadProcessor& proc
     {
         const auto knobs = processor.getEffectParameters (band, slot);
         if (knobs.empty()) continue;
-        if (! header) { menu.addSectionHeader ("KNOBS INSIDE EFFECTS"); header = true; }
+        if (! header) { menu.addSectionHeader ("Knobs inside effects"); header = true; }
         const auto info = processor.getSlotInfo (band, slot);
         juce::PopupMenu effectMenu;
         effectMenu.addSectionHeader (info.name.toUpperCase());

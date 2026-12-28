@@ -1,4 +1,5 @@
 #include "BandStrip.h"
+#include "InkMenu.h"
 #include "Settings.h"
 #include "PluginCatalog.h"
 #include "Stitch/StitchWidgets.h"
@@ -166,37 +167,29 @@ void SlotRow::showMenu()
     if (! info.hasContent && count <= 1 && copied.isEmpty()) { host.chooseEffect (band, slot, *this); return; }
     enum { menuOpen = 1, menuReplace, menuUp, menuDown, menuToggle, menuRemove, menuLfo, menuFavourite, menuCopyEffect, menuPasteEffect,
            menuTypeBase = 100 };
-    juce::PopupMenu menu;
-    menu.addSectionHeader (info.name.isNotEmpty() ? info.name : "Slot " + juce::String (slot + 1));
-    if (info.hasContent) menu.addItem (menuOpen, "Open window", info.loaded);
-    menu.addItem (menuReplace, info.hasContent ? "Replace..." : "Load effect...");
-    menu.addItem (menuLfo, "Edit LFO for this mix knob...");
+    using namespace triad::ink; using Part = triad::ink::Part; Sheet s; s.title = info.name.isNotEmpty() ? info.name : "Slot " + juce::String (slot + 1); s.effect = triad::ink::effectOf (info.format, info.name);
+    const auto entry = [] (int id, const juce::String& word, const char* sign, bool can = true) { Entry e; e.id = id; e.word = word; e.sign = sign; e.can = can; return e; };
     const bool favourite = info.loaded && host.isFavourite (info.format, info.name);
-    if (info.loaded) menu.addItem (menuFavourite, favourite ? u8 ("\xe2\x99\xa5 Remove from FAVORITES") : u8 ("\xe2\x99\xa1 Add to FAVORITES"));
-    // A favorite can be listed under another type in FAVORITES (the plug-in says DELAY; you hear it as RHYTHM + TIME).
-    const auto type = favourite ? host.getFavouriteType (info.format, info.name) : juce::String();
-    if (type.isNotEmpty())
+    Part effect { Part::list, "This effect", {}, 0 }, chain { Part::list, TriadProcessor::isExtraChain (band) ? "In " + TriadProcessor::chainName (band).substring (0, 1) + TriadProcessor::chainName (band).substring (1).toLowerCase() : juce::String ("In the band"), {}, 1 }, foot { Part::across, {}, {}, 2, 2, true };
+    if (info.hasContent) effect.entries.push_back (entry (menuOpen, "Open window", "open", info.loaded));
+    effect.entries.push_back (entry (menuReplace, info.hasContent ? "Replace" : "Load an effect", info.hasContent ? "swap" : "plus"));
+    // Copy: the effect with every knob as it is now, to paste into a slot of any band.
+    effect.entries.push_back (entry (menuCopyEffect, "Copy", "copy", info.loaded && ! info.pending));
+    { auto paste = entry (menuPasteEffect, "Paste", "paste", copied.isNotEmpty()); paste.note = copied; effect.entries.push_back (std::move (paste)); }
+    chain.entries.push_back (entry (menuUp, "Move up", "up", slot > 0)); chain.entries.push_back (entry (menuDown, "Move down", "down", slot < count - 1));
+    if (info.hasContent) chain.entries.push_back (entry (menuToggle, info.enabled ? "Bypass" : "Turn on", "power"));
+    chain.entries.push_back (entry (menuRemove, info.hasContent && count <= 1 ? "Remove effect" : "Remove", "trash"));
+    foot.entries.push_back (entry (menuLfo, "Edit LFO for its mix", "bend"));
+    if (info.loaded) foot.entries.push_back (entry (menuFavourite, favourite ? "Remove from favorites" : "Add to favorites", favourite ? "hearted" : "heart"));
+    // A favorite can be listed under another type in Favorites (the plug-in says Delay; you hear it as Rhythm).
+    if (const auto type = favourite ? host.getFavouriteType (info.format, info.name) : juce::String(); type.isNotEmpty())
     {
-        juce::PopupMenu types;
-        types.addSectionHeader ("LIST IT IN FAVORITES UNDER");
-        for (int i = 0; i < triad::effectTypes().size(); ++i)
-            types.addItem (menuTypeBase + i, triad::effectTypes()[i], true, triad::effectTypes()[i] == type);
-        addSubMenu (menu, "Favorite type", std::move (types), type);
+        auto types = std::make_shared<Sheet>(); types->title = "List it in Favorites under"; Part p; for (int i = 0; i < triad::effectTypes().size(); ++i) { auto e = entry (menuTypeBase + i, triad::effectTypes()[i], ""); e.lit = triad::effectTypes()[i] == type; p.entries.push_back (std::move (e)); } types->parts.push_back (std::move (p));
+        auto e = entry (-1, "Listed under", "all"); e.note = type; e.more = std::move (types); foot.entries.push_back (std::move (e));
     }
-    menu.addSeparator();
-    // Copy plugin state: the effect with every knob as it is now, to paste into a slot of any band.
-    menu.addItem (menuCopyEffect, "Copy plugin state", info.loaded && ! info.pending);
-    menu.addItem (menuPasteEffect, copied.isEmpty() ? juce::String ("Paste plugin state")
-                                                    : (info.hasContent ? "Paste plugin state (" : "Paste plugin (") + copied + ")",
-                  copied.isNotEmpty());
-    menu.addSeparator();
-    menu.addItem (menuUp, "Move up", slot > 0);
-    menu.addItem (menuDown, "Move down", slot < count - 1);
-    if (info.hasContent) menu.addItem (menuToggle, info.enabled ? "Bypass" : "Enable");
-    menu.addSeparator();
-    menu.addItem (menuRemove, count > 1 ? "Remove slot" : "Remove effect");
+    s.parts = { std::move (effect), std::move (chain), std::move (foot) };
     juce::Component::SafePointer<SlotRow> safe (this);
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this), [safe, favourite] (int choice)
+    triad::ink::show (std::move (s), *this, [safe, favourite] (int choice)
     {
         if (safe == nullptr) return;
         auto& self = *safe;

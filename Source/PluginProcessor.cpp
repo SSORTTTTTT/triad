@@ -501,11 +501,12 @@ struct TriadProcessor::EffectWatch final : juce::AudioProcessorListener
     {
         effect.removeListener (this);
         const juce::SpinLock::ScopedLockType hold (lock);
-        owners.erase (&effect);
+        owners.erase (&effect); turned.erase (&effect);
     }
     void audioProcessorParameterChanged (juce::AudioProcessor*, int, float) override {}
     void audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails&) override {}
-    void audioProcessorParameterChangeGestureBegin (juce::AudioProcessor* p, int) override { if (auto s = find (p)) s->begin(); }
+    void audioProcessorParameterChangeGestureBegin (juce::AudioProcessor* p, int index) override { { const juce::SpinLock::ScopedLockType hold (lock); auto& t = turned[p]; int last = index; for (auto& i : t) { std::swap (i, last); if (last == index) break; } } if (auto s = find (p)) s->begin(); }
+    std::vector<int> lastTurned (juce::AudioProcessor* p) { const juce::SpinLock::ScopedLockType hold (lock); std::vector<int> list; if (const auto it = turned.find (p); it != turned.end()) for (int i : it->second) if (i >= 0) list.push_back (i); return list; }
     void audioProcessorParameterChangeGestureEnd (juce::AudioProcessor* p, int) override { if (auto s = find (p)) s->end(); }
 private:
     std::shared_ptr<HistorySignal> find (juce::AudioProcessor* p)
@@ -516,6 +517,7 @@ private:
     }
     juce::SpinLock lock;
     std::map<juce::AudioProcessor*, std::shared_ptr<HistorySignal>> owners;
+    struct Turned : std::array<int, 4> { Turned() { fill (-1); } }; std::map<juce::AudioProcessor*, Turned> turned;
 };
 // Triad's own knobs (crossovers, slopes, band mixes and volumes): a gesture that ends is a change.
 struct TriadProcessor::OwnWatch final : juce::AudioProcessorParameter::Listener
@@ -2814,6 +2816,8 @@ std::vector<std::pair<TriadProcessor::Destination, juce::String>> TriadProcessor
     }
     return list;
 }
+
+std::vector<int> TriadProcessor::lastTurned (int band, int slot) const { auto* s = slotAt (band, slot); return s != nullptr && s->effect != nullptr ? EffectWatch::get().lastTurned (s->effect.get()) : std::vector<int>(); }
 
 // ---- LEARN: link the next knob moved in an effect's window ------------------------------------------------
 struct TriadProcessor::Learn

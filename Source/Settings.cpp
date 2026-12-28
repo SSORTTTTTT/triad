@@ -247,6 +247,12 @@ void TriadSettings::setFavourite (const juce::String& key, bool on)
     file->saveIfNeeded();
     loadedModification = options().getDefaultFile().getLastModificationTime();
 }
+juce::StringArray TriadSettings::getFavouritePresets() const { reload(); juce::StringArray list; list.addLines (file->getValue ("favouritePresets")); list.removeEmptyStrings(); return list; }
+void TriadSettings::setFavouritePreset (const juce::String& key, bool on)
+{
+    auto list = getFavouritePresets(); if (on) list.addIfNotAlreadyThere (key); else list.removeString (key);
+    file->setValue ("favouritePresets", list.joinIntoString ("\n")); file->saveIfNeeded(); loadedModification = options().getDefaultFile().getLastModificationTime();
+}
 bool TriadSettings::getFavouritesByType() const
 {
     reload();

@@ -70,20 +70,23 @@ void compressor (const std::vector<d>& v, d T, int mode)
     for (int q = -1; q <= 1; q += 2) { G->setGradientFill (juce::ColourGradient (C (.50, 0), pt (0, q * plate), C (.12, 0), pt (0, q * 72), false)); G->fillRect (R (-124, (float) (q > 0 ? plate : -72), 248, (float) (72 - plate))); ln (-124, q * plate, 124, q * plate, 1, 2.0, 1); }
 }
 void plates (d plate, d al = 1) { for (int q = -1; q <= 1; q += 2) { G->setGradientFill (juce::ColourGradient (C (.50 * al, 0), pt (0, q * plate), C (.12 * al, 0), pt (0, q * 72), false)); G->fillRect (R (-124, (float) (q > 0 ? plate : -72), 248, (float) mx (0, 72 - plate))); ln (-124, q * plate, 124, q * plate, al, 2.0, 1); } }
-// Punchy (1485): what comes first of every hit shoots out past the plates, white; a moment later they slam down on the rest of it
-void punchy (const std::vector<d>& v, d T)
+// Punchy (659, from the Triad chat's three, his pick): columns. The first moment of every hit gets through, white and tall; then the plates slam in and hold the rest of it down
+void punchy (const std::vector<d>& v, d)
 {
-    const d Th = mix (9, 61, v[0]), rt = 1 + 19 * v[1] * v[1], g = 1 + 1.1 * v[2], secs = 1.9; const int n = 104;
-    // where the hits are is read from how loud it was, so every one of them keeps its white bars as long as it can be seen: seconds since the last one, for every moment
+    const d Th = mix (9, 61, v[0]), rt = 1 + 19 * v[1] * v[1], g = 1 + 1.1 * v[2], secs = 2.0, top = 62.4, soft = pow (1 / rt, 1.6), bite = 1 - 1 / rt; const int n = 69;
+    // where the hits are is read from how loud it was, so every one of them keeps its white columns as long as it can be seen: seconds since the last one, for every moment
     std::vector<d> since; if (beat.past != nullptr) { const auto& q = *beat.past; d t = 9; for (size_t i = 0; i < q.size(); ++i) { const d was = i > 2 ? mn (q[i - 1], mn (q[i - 2], q[i - 3])) : i > 0 ? q[i - 1] : q[i]; t += 1 / 60.0; if (q[i] > .14 && q[i] > was * 1.3 + .06 && t > .085) t = 0; since.push_back (t); } }
     auto sinceHit = [&] (d ago) { if (since.empty()) return 9.0; const d x = (d) since.size() - 1 - (ago * 60 - beat.pastAt); const int i = (int) mn (floor (x), (d) since.size() - 1); return i < 0 ? 9.0 : since[(size_t) i] + (x - i) / 60; };
-    const d s0 = sinceHit (0), hold = s0 < .060 ? 0 : s0 < .085 ? sm ((s0 - .060) / .025) : exp (-mx (0, s0 - .30) / .16), jolt = s0 > .060 ? 5.5 * exp (-(s0 - .060) / .05) * cos (TAU * 9 * (s0 - .060)) : 0; plates (mn (68, mix (66, Th + 1, hold) - jolt * hold));
+    auto high = [&] (d ago) { return 4 + 60 * pow (loudBefore (mx (0, ago)), .9); }; auto column = [&] (d x, d h, d w, const juce::Colour& c) { G->setColour (c); G->fillRoundedRectangle (R ((float) w, (float) (2 * h)).withCentre (pt (x, 0)), .8f); };
     for (int i = 0; i <= n; ++i)
     {
-        const d u = i / (d) n, x = -124 + 248 * u, ago = secs * (1 - u), e = 64 * pow (loudBefore (ago), .9) * (.84 + .16 * hs (floor ((T - ago) * 54) + 400)); if (e < .6) { ln (x, -.6, x, .6, .4, 1.4); continue; }
-        if (const d t = sinceHit (ago), out = cl ((e - .72 * Th) / 14); t < .062 && out > 0) { const d o = mix (mn (66, e * g), 71 - 260 * t, out); ln (x, -o, x, o, 1 - 4 * t, 1.7, 1); continue; }
-        const bool over = e > Th; const d o = mn (66, (over ? Th + (e - Th) / rt : e) * g); ln (x, -o, x, o, over ? .95 : .55, 1.7); if (over) for (int q = -1; q <= 1; q += 2) ln (x, q * mx (0, o - 3), x, q * o, 1, 1.9, 1);
+        const d u = i / (d) n, x = -123 + 246 * u, ago = secs * (1 - u), e = high (ago), t = sinceHit (ago);
+        if (const d most = mx (e, mx (high (ago - .017), high (ago - .034))); t < .055 && most > .8 * Th) { column (x, mn (top, mn (top + 6, most * 1.12 * g) - 90 * t), 2.25, C (1, 1)); continue; }
+        const bool over = e > Th; column (x, mn (top, (over ? mix (Th * (.92 + .10 * hs (i)), e, soft) : e) * g), 1.75, C (over ? .95 : .55, 0));
     }
+    // the plates: open while a hit gets through, in at once behind it, then slowly out again; under a long loud sound they stay in
+    d least = 99; for (int k = 0; k < 14; ++k) least = mn (least, high (k / 60.0)); const d s0 = sinceHit (0), hit = s0 < .055 ? 0 : exp (-(s0 - .055) / .20) * (1 - exp (-(s0 - .055) / .010)), loud = [&] { d m = 0; for (int k = 0; k < 24; ++k) m = mx (m, high (k / 60.0)); return m; }(), hold = mx (hit * cl ((loud - .8 * Th) / 6), s0 < .055 ? 0 : .83 * cl ((least - Th) / 8)) * mn (1, 1.13 * bite), plate = mix (top, mn (top, Th), hold);
+    for (int q = -1; q <= 1; q += 2) { G->setGradientFill (juce::ColourGradient (C (.42, 0), pt (0, q * plate), C (.06, 0), pt (0, q * 69), false)); G->fillRect (R (-124, (float) (q > 0 ? plate : -70), 248, (float) (70 - plate))); ln (-124, q * plate, 124, q * plate, 1, 1.7, 1); }
 }
 // Glue (1506, bars like hills): the plates come down slowly and stay a while, the bars rise and fall like hills; everything moves together
 void glue (const std::vector<d>& v, d T)
@@ -221,15 +224,36 @@ void bode (int k, const std::vector<d>& v, d T)
         }
     }
 }
-// ---- Clipper (629, one wave pressed flat): the louder it is and the further GAIN is up, the higher the wave would go (the fine line). At the CEILING it is cut, in white: KNEE how round. Soft, Hard, Analog ----
+// ---- Clipper (V16, his picks from the Triad chat): one wave against a ceiling. The louder it is and the further GAIN is up, the higher it wants to go; CEILING where it has to stop. Soft (650): the ceiling gives way
+// where the wave leans on it, KNEE how far. Hard (685, sliced off): what stands over the ceiling is cut off and flies away. Analog (692, the light stays): its light stays behind for a moment, KNEE how round ----
 void clipper (const std::vector<d>& v, d T, int mode)
 {
-    const d S0 = 50, Ce = mix (.16, .72, v[0]), knee = v[1], amp = (.10 + 1.55 * beat.level) * mix (.78, 1.9, v[2]); const int n = 420; auto X = [] (d u) { return -124 + 248 * u; }; auto raw = [&] (d u) { return amp * sin (TAU * (2.5 * u - .35 * T)); };
-    auto cut = [&] (d x) { const d a0 = abs (x), kn = (1 - .75 * mx (.04, knee)) * Ce; if (mode == 1) return cl (x, -Ce, Ce); if (mode == 2) return Ce * tanh (x / Ce * (1 + knee)) / tanh (1 + knee) * (x > 0 ? 1 : .90); return sg (x) * (a0 < kn ? a0 : Ce - (Ce - kn) * exp (-(a0 - kn) / (Ce - kn))); };
-    auto clear = [&] (d x) { return -S0 * mx (-1.38, mn (1.38, x)); }; juce::Path body, line, was; body.startNewSubPath (pt (-125, 0)); for (int i = 0; i <= n; ++i) { const d u = i / (d) n, w = raw (u); const P z = pt (X (u), clear (cl (cut (w), -Ce, Ce))), z0 = pt (X (u), clear (w)); body.lineTo (z); i ? line.lineTo (z) : line.startNewSubPath (z); i ? was.lineTo (z0) : was.startNewSubPath (z0); } body.lineTo (pt (125, 0)); body.closeSubPath();
-    solid2 (body, C (.24, 0)); G->setColour (C (.24, 1)); G->strokePath (was, juce::PathStrokeType (.9f)); stk (line, 1, 2.0, 0, false);
-    for (int i = 0; i < n; ++i) { const d u = i / (d) n, w = raw (u); if (abs (w) > Ce) { const d y = clear (cl (cut (w), -Ce, Ce)); ln (X (u), y, X (u + 1.6 / n), clear (cl (cut (raw (u + 1.6 / n)), -Ce, Ce)), 1, 2.8, 1); } }
-    for (int q = -1; q <= 1; q += 2) ln (-124, q * S0 * Ce, 124, q * S0 * Ce, .55, 1, 1);
+    const d ce = mix (9, 43.5, v[0]), k = v[1], push = 1.25 * mix (.78, 1.9, v[2]), sm_ = mix (.25, .95, pow (k, .8)), round_ = 1 + 1.43 * k; const int n = 246; auto X = [&] (d i) { return -123 + 246 * i / n; };
+    auto high = [&] (d loud) { return 72 * tanh (push * (.25 + 1.45 * loud)) / ce; }; const d A = high (beat.level); auto raw = [&] (d i, d a, d late) { return a * sin (TAU * (2.5 * i / n - .64 * (T - late))); };
+    auto cut = [&] (d x) { const d a = abs (x); if (mode == 1) return cl (x, -1, 1); if (mode == 2) return sg (x) * tanh (a * round_) / tanh (round_) * (x > 0 ? .98 : .82); return sg (x) * (a <= 1 - sm_ ? a : 1 - sm_ + sm_ * tanh ((a - 1 + sm_) / sm_)); };
+    const d give = .262 * ce * pow (k / .35, .45); auto lift = [&] (d x) { return mode == 0 ? give * tanh (1.5 * pow (mx (0, abs (x) - .35), 2)) : 0.0; }; auto wave = [&] (d a, d late, bool whole) { juce::Path q; for (int i = 0; i <= n; ++i) { const d x = raw (i, a, late); const P z = pt (X (i), whole ? -x * ce : -(cut (x) * ce + sg (x) * .92 * lift (x))); i ? q.lineTo (z) : q.startNewSubPath (z); } return q; };
+    using St = juce::PathStrokeType; const auto line = wave (A, 0, false); juce::Path body (line); body.lineTo (pt (123, 0)); body.lineTo (pt (-123, 0)); body.closeSubPath();
+    if (mode == 2)
+    {
+        for (int i = 7; i > 0; --i) { const d late = .030 * i; G->setColour (C (.34 - .042 * i, 0)); G->strokePath (wave (beat.past != nullptr && beat.past->size() > 1 ? high (loudBefore (late)) : A, late, false), St ((float) (1.54 + 1.74 * i), St::curved, St::butt)); }
+        solid2 (body, C (.16, 0)); G->setColour (C (1, 0).brighter (.3f)); G->strokePath (line, St (1.4f, St::curved)); return;
+    }
+    solid2 (body, C (mode == 1 ? .26 : .24, 0)); G->setColour (C (.20, 1)); G->strokePath (wave (A, 0, true), St (.6f)); G->setColour (C (1, 0)); G->strokePath (line, St (1.55f, mode == 1 ? St::mitered : St::curved));
+    if (mode == 0)
+    {
+        for (int q = -1; q <= 1; q += 2) { juce::Path c; for (int i = 0; i <= n; ++i) { const d x = raw (i, A, 0); const P z = pt (X (i), q * (ce + 2.6 + (x * q < 0 ? lift (x) : 0))); i ? c.lineTo (z) : c.startNewSubPath (z); } G->setColour (C (.80, 1)); G->strokePath (c, St (1.15f, St::curved)); }
+        return;
+    }
+    const d gone = std::fmod (beat.age[0], .6), fly = 4.6 + 23.6 * gone, al = cl (1.5 - 2.6 * gone);
+    for (int q = -1; q <= 1; q += 2)
+    {
+        for (int i = 0; i <= n; ++i)
+        {
+            if (raw (i, A, 0) * q <= 1) continue; const int from = i; juce::Path cap; cap.startNewSubPath (pt (X (from), -q * (ce + fly))); for (; i <= n && raw (i, A, 0) * q > 1; ++i) cap.lineTo (pt (X (i), -raw (i, A, 0) * ce - q * fly)); cap.lineTo (pt (X (i - 1), -q * (ce + fly))); cap.closeSubPath();
+            if (al > 0) solid2 (cap, C (.85 * al, 1)); G->setColour (C (1, 1)); G->fillRect (R ((float) (X (from) - 1.5), (float) (-q * ce - 1), (float) (X (i - 1) - X (from) + 3), 2.0f));
+        }
+        G->setColour (C (.55, 1)); G->fillRect (R (-124, (float) (q * ce - .36), 248, .72f));
+    }
 }
 // Ping-pong (757): a ball of light jumps from wall to wall, at a wall with every repeat. TIME how long a jump takes, FEEDBACK how many there are, MIX how bright it is. Every note throws its own ball
 void pingBall (const double* age, d per, d fb, d m)

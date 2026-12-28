@@ -101,6 +101,8 @@ public:
     bool isFavourite (const juce::String& key) const;
     void setFavourite (const juce::String& key, bool);
     juce::StringArray getFavourites() const;
+    juce::StringArray getFavouritePresets() const;               // the presets marked with the heart (0.27.0): "Triad/Name", or one's own by its place in the folder
+    void setFavouritePreset (const juce::String& key, bool);
     // The plug-in menu's FAVORITES by type (0.16.0; gear menu > Favorites by type, on to start with): DELAY, REVERB ...
     // each opening to the side. A favorite's type comes from the plug-in; one set by hand (a slot's menu) wins.
     bool getFavouritesByType() const;
