@@ -156,15 +156,21 @@ public:
     bool isSpectrumVisible() const noexcept { return spectrumVisible; }
     // The range lane under the spectrum (0.18.0; 0.21.0: taller, its ends draggable): where LFOs take each divider.
     // In Triad's picture (0.25.0) it is there only while an LFO moves a divider: else the bands reach down to the row of words.
-    float laneHeight() const { return ! host.canLinkToLfo() ? 22.0f : splitterLook() && ! dividersMove() ? 0.0f : 30.0f; }   // Triad Split (no LFOs) as before
+    // 0.28.0 (740: "all on one line", with the single numbers sliding on top): every moving band on one thin line where the bands' names stand; nothing under the picture any more.
+    bool oneLine() const { return splitterLook() && host.canLinkToLfo(); }
+    float lineY() const { return plotBounds().getY() + 30.0f; }
+    int laneBand (int divider) const { return host.edgeLfo (divider, 1) >= 0 || host.edgeLfo (divider, 2) >= 0 || host.edgeLfo (divider, 3) >= 0 ? divider : divider + 1; }   // whose LFO moves it (the band above, when only its low edge moves)
+    float laneOffset (int band) const { const auto all = movingBands(); const auto at = std::find (all.begin(), all.end(), band); return all.size() < 2 || at == all.end() ? 0.0f : ((at - all.begin()) % 2 == 0 ? -2.2f : 2.2f); }
+    float laneHeight() const { return ! host.canLinkToLfo() ? 22.0f : oneLine() ? 0.0f : 30.0f; }   // Triad Split (no LFOs) as before
     bool dividersMove() const { return std::any_of (sweeps.begin(), sweeps.end(), [] (const auto& s) { return s.second > 0.0f; }); }
-    struct LaneRange { int divider = -1; float x1 = 0.0f, x2 = 0.0f, y = 0.0f; juce::String label; float labelWidth = 0.0f; };
+    struct LaneRange { int divider = -1; float x1 = 0.0f, x2 = 0.0f, y = 0.0f; juce::String label; float labelWidth = 0.0f; bool quietLow = false, quietHigh = false; };   // quiet: an end that lies inside the band's way (seen when the mouse is near)
     std::vector<LaneRange> laneRanges() const;
     struct LaneEnd { int divider = -1; bool high = false; };
     LaneEnd laneEndAt (juce::Point<float>) const;          // the range end there ({-1}: none)
     juce::Point<float> laneEndPosition (LaneEnd) const;
     juce::Rectangle<float> laneLabelBounds (const LaneRange&) const;
     void paintLaneLabel (juce::Graphics&, const LaneRange&) const;
+    void paintOneLine (juce::Graphics&, const std::vector<float>& heard, const std::vector<int>& moving);
     LaneEnd getLaneDrag() const noexcept { return laneDrag; }
 
 private:
@@ -230,7 +236,7 @@ private:
     juce::Image staticLayer;
     std::vector<float> staticKey, refreshKey;
     std::vector<std::pair<float, float>> sweeps;   // per divider: where its LFOs take it (empty: none)
-    LaneEnd laneHover, laneDrag;
+    LaneEnd laneHover, laneDrag; bool laneNear = false;
     int staticRenders = 0;
     double lastFrame = 0.0;
     juce::SharedResourcePointer<triad::ui::FramePacer> pacer;

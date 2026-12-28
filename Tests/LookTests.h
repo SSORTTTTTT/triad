@@ -212,9 +212,9 @@ inline void triadWindow()
         check (e.getStrip (0)->wideHeader(), "Three bands: one line"); lines (3);
         e.setCrossoverFrequency (0, 1234.0f); e.refreshNow(); lines (3);
         while (p.getBandCount() < 5) p.addBand (-1.0f); e.refreshNow(); pump (60); e.refreshNow(); lines (5); check (! e.getStrip (0)->wideHeader(), "Five bands: two lines");
-        // ---- A divider an LFO moves: the lane is back under the picture ----
+        // ---- A divider an LFO moves: it is on the line over the picture (0.28.0, 740), and nothing takes room under it ----
         check (p.linkEdgesToLfo (0, 1) >= 0, "An LFO on a band's edge"); e.refreshNow(); pump (60); e.refreshNow();
-        check (d.laneHeight() > 20.0f && d.plotBounds().getBottom() + d.laneHeight() < (float) d.getHeight() - 30.0f, "The lane has its room when an LFO moves a divider");
+        check (d.laneHeight() < 1.0f && d.laneRanges().size() == 1 && std::abs (d.laneRanges().front().y - d.lineY()) < 4.0f, "An LFO moves a divider: its range on the line over the picture");
         // ---- The LFO page ----
         e.setTab (TriadEditor::Tab::lfo); pump (60); auto& page = e.getLfoPage(); const auto grid = page.getEditor().plot();
         check (grid.getHeight() > 1.3f * 228.0f && inside (e, page.getEditor()), "The LFO's grid is a third taller (" + juce::String (grid.getHeight(), 0) + ")");

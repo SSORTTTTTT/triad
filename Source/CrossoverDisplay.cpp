@@ -383,6 +383,7 @@ void CrossoverDisplay::paintGhost (juce::Graphics& g, const std::vector<float>& 
         g.setColour (colour.withAlpha (0.85f));
         g.fillPath (dots);
     }
+    if (oneLine()) { paintOneLine (g, heard, moving); return; }
     // On the lane under the spectrum: a dot where each moved divider is right now.
     for (const auto& lane : laneRanges())
     {
@@ -395,6 +396,23 @@ void CrossoverDisplay::paintGhost (juce::Graphics& g, const std::vector<float>& 
         g.drawEllipse (juce::Rectangle<float> (8.0f, 8.0f).withCentre ({ x, lane.y }), 1.5f);
         if (laneLabelBounds (lane).expanded (4.0f, 0.0f).contains (x, lane.y)) paintLaneLabel (g, lane);   // the dot passes behind its numbers
     }
+}
+// 740: a thin line where each moving band is, a dot at both ends of its way, and its number over it.
+void CrossoverDisplay::paintOneLine (juce::Graphics& g, const std::vector<float>& heard, const std::vector<int>& moving)
+{
+    const auto plot = plotBounds(); struct Name { int band; float x, w; }; std::vector<Name> names; const auto font = stitch::body (14.0f, true); const int count = host.getBandCount();
+    for (const auto& lane : laneRanges())
+    {
+        const auto colour = bandColour (laneBand (lane.divider)); for (const bool high : { false, true }) { const bool quiet = high ? lane.quietHigh : lane.quietLow; if (quiet && ! laneNear && laneDrag.divider < 0) continue; g.setColour (colour.withAlpha (quiet ? 0.45f : 0.85f)); g.fillEllipse (juce::Rectangle<float> (3.6f, 3.6f).withCentre ({ high ? lane.x2 : lane.x1, lane.y })); }
+    }
+    for (int b : moving)
+    {
+        const float a = b > 0 ? xForFrequency (heard[(size_t) b - 1]) : plot.getX(), e = b < count - 1 ? xForFrequency (heard[(size_t) b]) : plot.getRight(), y = lineY() + laneOffset (b); g.setColour (bandColour (b)); g.fillRoundedRectangle (a, y - 1.1f, juce::jmax (2.0f, e - a), 2.2f, 1.1f);
+        names.push_back ({ b, (a + e) * 0.5f, juce::GlyphArrangement::getStringWidth (font, juce::String (b + 1)) + 7.0f });
+    }
+    // Numbers that would lie on each other make room.
+    std::sort (names.begin(), names.end(), [] (const Name& p, const Name& q) { return p.x < q.x; }); for (int pass = 0; pass < 4; ++pass) for (size_t i = 1; i < names.size(); ++i) if (const float gap = (names[i].w + names[i - 1].w) * 0.5f - (names[i].x - names[i - 1].x); gap > 0) { names[i].x += gap * 0.5f; names[i - 1].x -= gap * 0.5f; }
+    g.setFont (font); for (const auto& n : names) { g.setColour (host.isBandHeard (n.band) ? pictureColour (n.band).brighter (0.2f) : currentPalette.faintText.withAlpha (0.6f)); g.drawText (juce::String (n.band + 1), juce::Rectangle<float> (40.0f, 22.0f).withCentre ({ juce::jlimit (plot.getX() + 8.0f, plot.getRight() - 8.0f, n.x), plot.getY() + 16.0f }), juce::Justification::centred, false); }
 }
 // Each band's response (the product of its low- and high-pass) as a filled curve in its colour.
 void CrossoverDisplay::paintBandCurves (juce::Graphics& g)
@@ -517,10 +535,11 @@ void CrossoverDisplay::mouseMove (const juce::MouseEvent& e)
         setMouseCursor (end.divider >= 0 ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::NormalCursor);
         repaint();
     }
+    laneNear = oneLine() && std::abs (e.position.y - lineY()) < 18.0f;
 }
 void CrossoverDisplay::mouseExit (const juce::MouseEvent&)
 {
-    if (laneHover.divider < 0) return;
+    laneNear = false; if (laneHover.divider < 0) return;
     laneHover = {};
     setMouseCursor (juce::MouseCursor::NormalCursor);
     repaint();
@@ -603,6 +622,10 @@ std::vector<CrossoverDisplay::LaneRange> CrossoverDisplay::laneRanges() const
         if (high <= 0.0f) continue;
         LaneRange lane;
         lane.divider = j;
+        if (oneLine())
+        {
+            const int b = laneBand (j); if (! ghostMovement || ! host.isMovementShown (b)) continue; const bool both = host.edgeLfo (b, 2) >= 0 || host.edgeLfo (b, 3) >= 0 || (host.edgeLfo (b, 0) >= 0 && host.edgeLfo (b, 1) >= 0); lane.x1 = xForFrequency (low); lane.x2 = juce::jmax (lane.x1 + 3.0f, xForFrequency (high)); lane.y = lineY() + laneOffset (b); lane.quietHigh = both && j == b - 1; lane.quietLow = both && j == b; lanes.push_back (lane); continue;
+        }
         lane.x1 = xForFrequency (low);
         lane.x2 = juce::jmax (lane.x1 + 3.0f, xForFrequency (high));
         lane.label = formatHz (low) + juce::String::fromUTF8 (" \xe2\x86\x94 ") + formatHz (high);
@@ -617,7 +640,7 @@ std::vector<CrossoverDisplay::LaneRange> CrossoverDisplay::laneRanges() const
 CrossoverDisplay::LaneEnd CrossoverDisplay::laneEndAt (juce::Point<float> p) const
 {
     const auto plot = plotBounds();
-    if (p.y < plot.getBottom() + 1.0f || p.y > plot.getBottom() + laneHeight() + 2.0f) return {};
+    if (! oneLine() && (p.y < plot.getBottom() + 1.0f || p.y > plot.getBottom() + laneHeight() + 2.0f)) return {};
     LaneEnd best;
     float bestDistance = 9.0f;   // pixels from a cap
     for (const auto& lane : laneRanges())
@@ -1125,7 +1148,7 @@ void CrossoverDisplay::paintStaticLayer (juce::Graphics& g)
                           juce::Justification::centredRight, 1, 0.8f);
     }
     paintBandCurves (g);
-    const bool splitter = splitterLook();
+    const bool splitter = splitterLook(); const auto movingNow = movingBands();
     for (int i = 0; i < count && i + 1 < (int) xs.size(); ++i)
     {
         const bool heard = host.isBandHeard (i);
@@ -1134,7 +1157,7 @@ void CrossoverDisplay::paintStaticLayer (juce::Graphics& g)
         if (splitter)
         {
             // Sound Stitch's splitter: the band's name over its middle, no line under it.
-            if (width > 26.0f)
+            if (width > 26.0f && ! (oneLine() && ghostMovement && std::find (movingNow.begin(), movingNow.end(), i) != movingNow.end()))   // (a moving band's number slides: paintOneLine)
             {
                 g.setColour (heard ? pictureColour (i).brighter (0.2f) : colour); g.setFont (stitch::body (14.0f, true));
                 g.drawText (width > 70.0f ? "Band " + juce::String (i + 1) : juce::String (i + 1),
@@ -1171,7 +1194,7 @@ void CrossoverDisplay::paintStaticLayer (juce::Graphics& g)
         const float top = plot.getY() + 29.0f;
         g.setColour (colour.withAlpha (0.45f));
         const float dash[] { 2.0f, 4.0f };
-        for (float x : { x1, x2 }) g.drawDashedLine (juce::Line<float> (x, top, x, plot.getBottom()), dash, 2, 1.0f);
+        if (! oneLine()) for (float x : { x1, x2 }) g.drawDashedLine (juce::Line<float> (x, top, x, plot.getBottom()), dash, 2, 1.0f);
         const float y = slopeY (host.getCrossoverSlope (j));
         const auto tag = juce::Rectangle<float> (xs[(size_t) j + 1] - 38.0f, y - 7.5f, 24.0f, 15.0f);
         if (! triad::stitch::enabled()) { g.setColour (currentPalette.grid.withAlpha (0.92f)); g.fillRoundedRectangle (tag, 4.5f); g.setColour (colour.withAlpha (0.6f)); g.drawRoundedRectangle (tag.reduced (0.5f), 4.5f, 1.0f); }   // (no box round a sign)
@@ -1181,7 +1204,7 @@ void CrossoverDisplay::paintStaticLayer (juce::Graphics& g)
     // the band whose LFO moves it, with its two frequencies; overlapping ranges take a second row. 0.21.0 (Thomas: "make
     // that slightly more visible and clickable"): a thicker line, and caps to grab (drag them to change the range).
     g.setFont (juce::FontOptions (10.5f, juce::Font::bold));
-    for (const auto& lane : laneRanges())
+    if (! oneLine()) for (const auto& lane : laneRanges())
     {
         const int j = lane.divider;
         const bool fromBelow = host.edgeLfo (j, 1) >= 0 || host.edgeLfo (j, 2) >= 0 || host.edgeLfo (j, 3) >= 0;
@@ -1270,6 +1293,7 @@ void CrossoverDisplay::paint (juce::Graphics& g)
     for (int j = 0; j + 1 < host.getBandCount(); ++j) key.push_back ((float) host.getCrossoverSlope (j));
     for (const auto& r : sweeps) { key.push_back (r.first); key.push_back (r.second); }
     for (int b = 0; b < host.getBandCount(); ++b) key.push_back (host.isBandHeard (b) ? 1.0f : 0.0f);
+    key.push_back (ghostMovement ? 1.0f : 0.0f); for (int b : movingBands()) key.push_back ((float) b);
     if (key != staticKey || ! staticLayer.isValid())
     {
         staticKey = key;
@@ -1368,17 +1392,17 @@ void CrossoverDisplay::paint (juce::Graphics& g)
         {
             const bool fromBelow = host.edgeLfo (end.divider, 1) >= 0 || host.edgeLfo (end.divider, 2) >= 0 || host.edgeLfo (end.divider, 3) >= 0;
             const auto colour = bandColour (fromBelow ? end.divider : end.divider + 1);
-            const auto cap = juce::Rectangle<float> (9.0f, 19.0f).withCentre (at);
+            const bool one = oneLine(); const auto cap = juce::Rectangle<float> (one ? 6.0f : 9.0f, one ? 13.0f : 19.0f).withCentre (at);
             g.setColour (colour.withAlpha (0.35f)); g.fillRoundedRectangle (cap.expanded (3.0f), 6.0f);
             g.setColour (currentPalette.text); g.fillRoundedRectangle (cap, 4.0f);
             g.setColour (colour); g.drawRoundedRectangle (cap.reduced (0.75f), 4.0f, 1.5f);
-            if (laneDrag.divider >= 0 && laneDrag.divider < (int) sweeps.size())
+            if ((laneDrag.divider >= 0 || one) && end.divider < (int) sweeps.size())
             {
-                const auto range = sweeps[(size_t) laneDrag.divider];
-                const auto text = formatHz (laneDrag.high ? range.second : range.first);
+                const auto range = sweeps[(size_t) end.divider];
+                const auto text = formatHz (end.high ? range.second : range.first);
                 g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
                 const float w = juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), text) + 16.0f;
-                const auto tag = juce::Rectangle<float> (w, 20.0f).withCentre ({ juce::jlimit (plot.getX() + w * 0.5f, plot.getRight() - w * 0.5f, at.x), plot.getBottom() - 16.0f });
+                const auto tag = juce::Rectangle<float> (w, 20.0f).withCentre ({ juce::jlimit (plot.getX() + w * 0.5f, plot.getRight() - w * 0.5f, at.x), one ? at.y + 24.0f : plot.getBottom() - 16.0f });
                 g.setColour (currentPalette.pill.withAlpha (0.96f)); g.fillRoundedRectangle (tag, 4.0f);
                 g.setColour (colour); g.drawRoundedRectangle (tag.reduced (0.5f), 4.0f, 1.0f);
                 g.setColour (currentPalette.text); g.drawText (text, tag, juce::Justification::centred);

@@ -663,7 +663,7 @@ inline void v21Tests (const juce::File& screenshots)
     const auto lanes = display.laneRanges();
     require (lanes.size() == 1 && lanes.front().divider == 1, "The lane shows divider 2's range");
     const auto& lane = lanes.front();
-    require (std::abs (lane.x2 - display.xForFrequency (before.second)) < 1.0f && lane.y > display.plotBounds().getBottom(), "...from where it goes to where it goes, under the spectrum");
+    require (std::abs (lane.x2 - display.xForFrequency (before.second)) < 1.0f && std::abs (lane.y - display.lineY()) < 4.0f, "...from where it goes to where it goes, on the line over the spectrum");
     const auto top = display.laneEndAt ({ lane.x2 + 3.0f, lane.y + 2.0f });
     require (top.divider == 1 && top.high && display.laneEndAt ({ lane.x1 - 2.0f, lane.y }).divider == 1 && ! display.laneEndAt ({ lane.x1 - 2.0f, lane.y }).high,
              "Its two ends can be grabbed");
