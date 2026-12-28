@@ -347,7 +347,8 @@ public:
         kinds.colour = colour; kinds.onAll = [this] { typeMenu(); }; kinds.onChoose = [this] (int k) { fx.chooseMode (k); refresh(); }; addChildComponent (kinds); if (convolve()) for (auto* l : { &type, &kinds }) l->setSizes (15.5f, 13.5f, 11.5f, true);
         group.onClick = [this] { groupMenu(); }; addChildComponent (type); addChildComponent (group);
         // The Multiband: under each lane the switch of its own type.
-        for (int k = 0; k < face.lanes(); ++k) { auto* l = laneLines.add (new look::TurningNames (k == 0 ? "The highs' type" : k == 1 ? "The mids' type" : "The lows' type")); l->setSizes (15.0f, 14.0f, 11.0f, true); l->colour = colour; l->onChoose = [this, k] (int m) { fx.chooseLane (k, m); refresh(); }; l->onAll = [l] { l->turn (1); }; addAndMakeVisible (l); }
+        for (int k = 0; k < face.lanes(); ++k)   // (no hint: High, Mid and Low stand beside them, and it lay over the word)
+        { auto* l = laneLines.add (new look::TurningNames (juce::String())); l->setSizes (15.0f, 14.0f, 11.0f, true); l->colour = colour; l->onChoose = [this, k] (int m) { fx.chooseLane (k, m); refresh(); }; l->onAll = [l] { l->turn (1); }; addAndMakeVisible (l); }
         if (picture == nullptr && face.modes().size() > 1) for (const auto& m : face.modes()) { const int k = modeWords.size(); auto* b = modeWords.add (new juce::TextButton (m)); b->setLookAndFeel (&look::words()); b->setColour (juce::TextButton::buttonOnColourId, colour); b->onClick = [this, k] { fx.chooseMode (k); refresh(); }; stitch::setHint (*b, m); addAndMakeVisible (*b); }
         for (const auto& w : face.extraWords())
         {

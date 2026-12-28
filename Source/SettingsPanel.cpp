@@ -105,7 +105,7 @@ void SettingsPanel::layoutKeep (float right, float y)
     {
         const float w = plain ? widthOf (o.word, 12.5f) : 0.0f; spots.push_back ({ o.id, { x - w - 26.0f, y - 14.0f, w + 32.0f, 28.0f }, o.click, plain ? o.hint : o.word + ": " + o.hint.toLowerCase() }); if (plain) words.push_back ({ o.word, { x - w, y - 14.0f, w + 4.0f, 28.0f }, 12.5f, o.style, (int) spots.size() - 1, false }); x -= w + (plain ? 46.0f : 32.0f);
     }
-    if (offer) { const float w = widthOf (shownOffer, 15.0f); spots.push_back ({ "update", { x - w - 4.0f, y - 15.0f, w + 16.0f, 30.0f }, [this] { useUpdater(); }, updateHint() }); words.push_back ({ shownOffer, { x - w, y - 15.0f, w + 4.0f, 30.0f }, 15.0f, step == U::Step::loading ? 1 : 3, (int) spots.size() - 1, true }); }
+    if (offer) { x -= 16.0f; const float w = widthOf (shownOffer, 15.0f); spots.push_back ({ "update", { x - w - 4.0f, y - 15.0f, w + 16.0f, 30.0f }, [this] { useUpdater(); }, updateHint() }); words.push_back ({ shownOffer, { x - w, y - 15.0f, w + 4.0f, 30.0f }, 15.0f, step == U::Step::loading ? 1 : 3, (int) spots.size() - 1, true }); }
 }
 // All settings as they were: kept in the file, then everything that shows them.
 void SettingsPanel::putBack (const S& all)
