@@ -5,6 +5,7 @@
 #include "Filters.h"
 #include "Impulse.h"
 #include "Slopes.h"
+#include "MultiLanes.h"
 
 // Sound Stitch effects. Everything here runs offline on a short one-shot (the sound is re-rendered whenever a
 // setting changes), so effects can be as heavy as they like and may make the sound longer (delay and reverb tails).
@@ -70,6 +71,7 @@ public:
     virtual juce::String knobName (int i) const { return params[(size_t) i].name; }
     virtual bool knobUsed (int) const { return true; }
     virtual juce::String knobText (int, const Param& at) const { return at.text(); }   // what the knob says when it stands there
+    virtual bool knobQuiet (int) const { return false; }   // V17: does nothing in this mode: it stays where it is, only quieter
     virtual void typeChosen (int newMode) { mode = juce::jlimit (0, juce::jmax (0, modes.size() - 1), newMode); }   // from the menu
     virtual std::vector<std::pair<juce::String, std::pair<int, int>>> modeGroups() const { return {}; }              // the menu's groups: name, first, how many
     // Processes the buffer in place; may make it longer (tail).
@@ -240,4 +242,13 @@ void crossoverAllpass (juce::AudioBuffer<float>&, double hz, double sampleRate);
 struct EffectInfo { juce::String name, description; };
 const std::vector<EffectInfo>& effectList();
 std::unique_ptr<Effect> createEffect (const juce::String& type);
+// V17: the Multiband's lanes: 0 High, 1 Mid, 2 Low, as they stand on the page
+namespace multiband
+{
+enum { gain0 = 6, lift0 = 9, hold0 = 12, mode0 = 15 };
+inline int laneMode (const Effect& e, int lane) { return juce::jlimit (0, multilanes::numModes - 1, juce::roundToInt (e.p (mode0 + lane))); }
+inline bool differ (const Effect& e) { return laneMode (e, 0) != laneMode (e, 1) || laneMode (e, 1) != laneMode (e, 2); }
+inline multilanes::Knobs knobs (const Effect& e) { return { (double) e.p (0), (double) e.p (1), (double) e.p (2), (double) e.p (5) }; }
+inline void setLane (Effect& e, int lane, int mode) { e.params[(size_t) (mode0 + lane)].value = (float) mode; if (! differ (e)) e.mode = mode; }   // (all three the same again: that is the one on top)
+}
 }

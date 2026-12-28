@@ -107,6 +107,7 @@ jobs:
           run "$(cygpath -w "$PWD/ci-ui")"
           run --v16net
           run --v16 "$(cygpath -w "$PWD/ci-ui")"
+          run --v17 "$(cygpath -w "$PWD/ci-ui")"
           run --v13engine
           run --v13ui
           run --v15ui "$(cygpath -w "$PWD/ci-ui")"

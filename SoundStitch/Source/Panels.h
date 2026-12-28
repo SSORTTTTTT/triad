@@ -1,5 +1,6 @@
 #pragma once
 #include "Ui.h"
+#include "Modes.h"
 #include "FxEditor.h"
 #include "FxViews.h"
 #include "PluginProcessor.h"
@@ -118,7 +119,7 @@ public:
     bool isInterestedInFileDrag (const juce::StringArray&) override; void filesDropped (const juce::StringArray&, int, int) override; void fileDragEnter (const juce::StringArray&, int, int) override; void fileDragExit (const juce::StringArray&) override;
     std::function<void()> onChange;                 // another one was chosen
     std::function<ConvolveEffect*()> effect;
-    juce::PopupMenu menu(); void picked (int result); void step (int by); void loadFile (const juce::File&);
+    juce::PopupMenu menu(); void openMenu (juce::Component& at); void picked (int result); void step (int by); void loadFile (const juce::File&);
     bool curve = true;                              // its outline over the name
     bool busyForTests() const;                      // the outline is still on its way
     static juce::File folder(); static void setFolder (const juce::File&);   // My folder
@@ -173,7 +174,7 @@ private:
     int popBand = -1;
     Segmented modeWords { {}, juce::Colours::white }, bandWords { {}, juce::Colours::white };
     FlatButton snapWord { "Snap" }, alikeWord { "Both sides alike" }, flipWord { "Flip" }, resetWord { "Reset" };
-    FlatButton closeWord { "Close" };
+    CrossButton closeWord;
     void openPop (int band, int effectIndex);
     void setBandCount (int);
     std::vector<ArcKnob*> usedKnobs();
@@ -191,6 +192,7 @@ public:
     ShaperView& shaperForTests() { return shaper; }
     EqView& eqForTests() { return eqView; }
     Segmented& modeWordsForTests() { return modeWords; }
+    ModeLine& modeLineForTests() { return modeLine; } ModeLine& presetLineForTests() { return presetLine; } ModeSheet* modeSheetForTests() { return modeSheet.get(); } void showModesForTests() { showModes(); }
 private:
     FxAnim anim;
     FxWave wave;
@@ -201,10 +203,10 @@ private:
     Context& ctx;
     Chain* chain = nullptr;
     int index = -1;
+    ModeLine modeLine, presetLine; std::vector<juce::File> ownSpaces; juce::String ownSpacesOf; void followSpaces(); std::unique_ptr<ModeSheet> modeSheet; void chooseMode (int), showModes(), layoutNight (juce::Rectangle<int>);   // V17 (1510, 1514)
     juce::ComboBox modeBox;
     StepArrow modeBack { -1 }, modeNext { 1 };      // V12: < Tube >: step through the types; a click on the name opens the whole list
     void stepMode (int by);
-    void placeModes (juce::Rectangle<int>& top, int height);
     FlatButton onButton { "On" }, editBands { "Edit bands" };
     std::vector<std::unique_ptr<ArcKnob>> knobs;
     std::vector<int> knobParam;                     // which of the effect's settings each knob turns
@@ -417,7 +419,7 @@ public:
     juce::Component* controlForTests (const juce::String& name);
     juce::Rectangle<int> word (int) const;
     void settleForTests() { in.jump (1.0f); grow.jump (1.0f); fade(); }
-    static constexpr float wordSmall = 32.0f, wordLarge = 46.0f; static constexpr int wordsEnd = 204;   // V15: the names, and the line after them
+    static constexpr float wordSmall = 22.0f, wordLarge = 34.0f; static constexpr int wordsEnd = 204;   // V15: the names, and the line after them
     float size (int) const;
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -431,7 +433,8 @@ private:
     Context& ctx; SoundPanel* cards[2]; CombinedPanel* together; BlendPanel* blend;
     std::vector<Mirror> sliders; std::vector<std::unique_ptr<Dot>> dots; std::unique_ptr<EnvShape> shape;
     Fader low { "Low end", [] (double v) { const int b = juce::roundToInt (v * 100.0); return juce::String (100 - b) + " / " + juce::String (b); } }, mids { "Mids", [] (double v) { const int b = juce::roundToInt (v * 100.0); return juce::String (100 - b) + " / " + juce::String (b); } };
-    float wordFrom[3] { wordLarge, wordSmall, wordSmall }; float swing() const; Ease grow { [this] { repaint(); }, 0.42f };
+    float wordFrom[3] { wordLarge, wordSmall, wordSmall }; float swing() const; Ease grow { [this] { repaint(); }, 0.36f }; juce::Rectangle<float> boxFrom; int before = -1; juce::String nameOf (int) const; juce::Rectangle<float> boxOf (int) const;   // V17 (1527): the corner box slides to the chosen one
+public: juce::Rectangle<float> cornerBox() const; private:
     int chosen = 0, over = -1; Ease in { [this] { fade(); }, 0.2f }; WordLights lights { *this, 3 };
 };
 
@@ -514,7 +517,7 @@ public:
     FxShelf& shelfForTests() { return shelf; }
     WordButton& nameForTests (int i) { return names[(size_t) i]; } WordButton& resetForTests (int i) { return resets[(size_t) i]; }
 private:
-    void showCard();
+    void showCard(); std::array<std::unique_ptr<SoundSign>, 3> signs;   // V17: beside the three titles
     FxShelf shelf; bool open = false;
     Context& ctx;
     WaveView strip;
@@ -694,6 +697,8 @@ private:
     SoundColours soundsBefore; NightColours nightBefore; juce::String presetBefore;
     juce::TextEditor signature; std::unique_ptr<juce::TextEditor> hex; std::unique_ptr<juce::FileChooser> chooser;
     std::array<juce::Path, 3> shapes; juce::String shapesOf;
+    struct Corner { juce::String id; juce::Rectangle<float> now, goal; }; std::vector<Corner> corners; double cornersAt = 0; juce::Rectangle<float> cornersIn;   // V17 (1529): the corner box round every chosen word; it slides to another one
+public: juce::Rectangle<float> cornerForTests (const juce::String& id) const { for (auto& c : corners) if (c.id == id) return c.goal; return {}; } private:
     // V16: a newer Sound Stitch: left of Done
     juce::SharedResourcePointer<NewVersion> versions; juce::String shownOffer; juce::Point<float> newDotAt; void useNewVersion(), newsMoved(); void changeListenerCallback (juce::ChangeBroadcaster*) override;
 };

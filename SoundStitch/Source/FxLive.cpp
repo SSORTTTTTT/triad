@@ -178,7 +178,7 @@ void phaser (const std::vector<d>& v, d T)
     const d lamp = struck(); hal (ox, oy, 15 + 22 * lamp, .5 + .5 * m, 1); dt (ox, oy, 4.6 + 2.5 * lamp, 1, 1);
 }
 // ---- Filter (733): under its line light comes up from below with the sound, the lows at the left, the highs at the right, the louder the higher and the brighter. What the filter takes away stays dark.
-// In the corner the sound itself comes in ----
+// (Until V16 the sound itself came in at the corner; his note of 29 Dec: out) ----
 d cloud (d x, d y) { auto one = [] (d x1, d y1) { const d ix = floor (x1), iy = floor (y1), u = sm (x1 - ix), v = sm (y1 - iy); auto h = [] (d m, d n) { return hs (m * 1.17 + n * 57.31); }; return mix (mix (h (ix, iy), h (ix + 1, iy), u), mix (h (ix, iy + 1), h (ix + 1, iy + 1), u), v); }; return .50 * one (x, y) + .28 * one (x * 2.03 + 7, y * 2.03 + 3) + .14 * one (x * 4.1 + 1, y * 4.1 + 9) + .08 * one (x * 8.2 + 4, y * 8.2 + 2); }
 void tinted (const std::vector<float>& resp, const std::vector<double>& tones, d t, d wide)
 {
@@ -197,8 +197,6 @@ void tinted (const std::vector<float>& resp, const std::vector<double>& tones, d
     }
     for (int i = 9; i > 0; --i) { G->setColour (juce::Colours::white.withAlpha (.014f + .003f * (float) (9 - i))); G->strokePath (line, juce::PathStrokeType (1.5f + .62f * (float) i, juce::PathStrokeType::curved)); }
     stk (line, .88, 1.5, 1, false);
-    // the sound coming in at the corner, as loud as it was
-    if (beat.past != nullptr && beat.past->size() > 10) { const d w = 112, y0 = -49, secs = 1.2; juce::Path q, e; q.startNewSubPath (pt (-X, y0)); for (int i = 0; i <= 300; ++i) { const d u = i / 300.0, ago = u * secs; const P z = pt (-X + w * u, y0 - 17 * loudBefore (ago) * sin (TAU * 13 * (t - ago))); q.lineTo (z); i ? e.lineTo (z) : e.startNewSubPath (z); } q.lineTo (pt (-X + w, y0)); q.closeSubPath(); const auto c0 = C (1, 0), c1 = C (0, 0); G->setGradientFill (juce::ColourGradient (c0.withMultipliedAlpha (.45f), pt (-X, 0), c1, pt (-X + w, 0), false)); G->fillPath (q); G->setGradientFill (juce::ColourGradient (C (1, 1), pt (-X, 0), c1, pt (-X + w, 0), false)); G->strokePath (e, juce::PathStrokeType (1.0f)); }
 }
 d wideX = 1;   // a box much wider than the stage: how much further the stream runs sideways
 // ---- Bode: a stream of small particles. What each knob really does: SHIFT lifts (or lowers) every one by the same amount, SPREAD sends the two sides apart, BLUR smears them, FEEDBACK: every repeat is shifted again,

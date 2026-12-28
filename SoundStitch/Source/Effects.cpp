@@ -522,13 +522,15 @@ public:
     }
 };
 
+// V17: three lanes, and each of them is Clean, Punchy, Glue, Gentle or OTT (MultiLanes.h, shared with Triad). The lanes' own modes, three hidden values at the end, decide the sound; `mode` is the one last
+// chosen for all three
 class Multiband final : public Effect
 {
 public:
-    enum { depth = 0, time, upward, in, out, downward, gain0, lo0 = 9, hi0 = 12 };   // (bands: 0 high, 1 mid, 2 low, as they stand on the page)
+    enum { depth = 0, time, upward, in, out, downward, gain0, lo0 = 9, hi0 = 12, mode0 = multiband::mode0 };   // (bands: 0 high, 1 mid, 2 low, as they stand on the page)
     Multiband() : Effect ("Multiband")
     {
-        modes = { "OTT", "Gentle" };
+        for (auto* n : multilanes::names) modes.add (n);
         addParam ("DEPTH", 0, 1, 0.6f, Unit::percent);
         addParam ("TIME", 0.1f, 2, 1, Unit::percent);
         addParam ("UPWARD", 0, 2, 1, Unit::percent);
@@ -538,8 +540,11 @@ public:
         for (auto n : { "HIGH", "MID", "LOW" }) addParam (n, -24, 24, 0, Unit::db);
         for (auto n : { "HIGH LIFT", "MID LIFT", "LOW LIFT" }) { addParam (n, -60, -6, -32, Unit::db); params.back().hidden = true; }
         for (auto n : { "HIGH HOLD", "MID HOLD", "LOW HOLD" }) { addParam (n, -48, 0, -19, Unit::db); params.back().hidden = true; }
+        for (auto n : { "HIGH MODE", "MID MODE", "LOW MODE" }) { addParam (n, 0, (float) multilanes::numModes - 1.0f, (float) multilanes::clean, Unit::plain); params.back().hidden = true; }
         mainKnob = 0;
     }
+    void typeChosen (int m) override { Effect::typeChosen (m); for (int b = 0; b < 3; ++b) params[(size_t) (mode0 + b)].value = (float) mode; }   // all three at once, always
+    bool knobQuiet (int i) const override { if (i != upward) return false; for (int b = 0; b < 3; ++b) if (multilanes::lifts (multiband::laneMode (*this, b))) return false; return true; }
     void fromTree (const juce::ValueTree& t) override
     {
         Effect::fromTree (t);
@@ -548,36 +553,23 @@ public:
             const Multiband fresh; params = fresh.params;
             params[depth].value = juce::jlimit (0.0f, 1.0f, ((float) t.getProperty ("p0", 0.3f) + (float) t.getProperty ("p1", 0.45f) + (float) t.getProperty ("p2", 0.2f)) / 3.0f);
         }
+        if (! t.hasProperty ("p" + juce::String ((int) mode0))) typeChosen (multilanes::fromBefore ((int) t.getProperty ("mode", 0)));   // saved before V17: OTT or Gentle, all of it
     }
-    // what comes out (dB) for a level going in (dB), once it has settled. The page draws with it
-    double held (int band, double db) const
-    {
-        const double hi = p (hi0 + band), lo = juce::jmin ((double) p (lo0 + band), hi), soft = mode == 0 ? 1.0 : 0.55, d = p (depth) * soft; double r = db;
-        if (db > hi) r = db - (db - hi) * juce::jmin (0.97, 0.9 * d * p (downward));
-        else if (db < lo) { const double lift = juce::jmin (30.0, (lo - db) * juce::jmin (0.92, 0.72 * d * p (upward))); r = db + lift * juce::jlimit (0.0, 1.0, (db + 84.0) / 24.0); }   // (never the noise under everything)
-        return r;
-    }
-    double makeUp() const { return 6.5 * p (depth) * juce::jmin (1.0f, p (downward)) * (mode == 0 ? 1.0 : 0.55); }
     void process (juce::AudioBuffer<float>& b, double sr) override
     {
         b.applyGain (dbToGain (p (in)));
         juce::AudioBuffer<float> low (b), mid (b), high (b);
-        lrFilter (low, false, 120, sr, false);  lrAllpass (low, 2500, sr, false);
-        lrFilter (mid, true, 120, sr, false);   lrFilter (mid, false, 2500, sr, false);
-        lrFilter (high, true, 120, sr, false);  lrFilter (high, true, 2500, sr, false);
-        juce::AudioBuffer<float>* bands[] { &high, &mid, &low };
-        const double atk[] { 5.0, 11.0, 26.0 }, rel[] { 90.0, 130.0, 210.0 };
+        lrFilter (low, false, multilanes::lowSplit, sr, false);  lrAllpass (low, multilanes::highSplit, sr, false);
+        lrFilter (mid, true, multilanes::lowSplit, sr, false);   lrFilter (mid, false, multilanes::highSplit, sr, false);
+        lrFilter (high, true, multilanes::lowSplit, sr, false);  lrFilter (high, true, multilanes::highSplit, sr, false);
+        juce::AudioBuffer<float>* bands[] { &high, &mid, &low }; const multilanes::Knobs knobs = multiband::knobs (*this);
         for (int k = 0; k < 3; ++k)
         {
-            auto& band = *bands[k]; const double t = p (time) * (mode == 0 ? 1.0 : 2.0);
-            const double a = std::exp (-1.0 / (atk[k] * t * 0.001 * sr)), r = std::exp (-1.0 / (rel[k] * t * 0.001 * sr)), peakFall = std::exp (-1.0 / ((k == 2 ? 0.022 : 0.006) * sr));
-            const double up = makeUp() + p (gain0 + k); double peak = 0, g = 0; bool first = true;
+            auto& band = *bands[k]; multilanes::Lane lane; lane.prepare (sr, k); lane.set (multiband::laneMode (*this, k), knobs); const double hold = p (hi0 + k), lift = p (lo0 + k), gain = p (gain0 + k);
             for (int i = 0; i < band.getNumSamples(); ++i)
             {
                 double v = 0; for (int ch = 0; ch < band.getNumChannels(); ++ch) v = juce::jmax (v, (double) std::abs (band.getSample (ch, i)));
-                peak = juce::jmax (v, peak * peakFall); const double db = 20.0 * std::log10 (juce::jmax (1.0e-6, peak)), want = held (k, db) - db;
-                if (first) { g = 0; first = false; } g = want < g ? want + (g - want) * a : want + (g - want) * r;
-                const float amp = dbToGain ((float) (g + up)); for (int ch = 0; ch < band.getNumChannels(); ++ch) band.setSample (ch, i, band.getSample (ch, i) * amp);
+                const float amp = dbToGain ((float) (lane.next (v, hold, lift) + gain)); for (int ch = 0; ch < band.getNumChannels(); ++ch) band.setSample (ch, i, band.getSample (ch, i) * amp);
             }
         }
         const float o = dbToGain (p (out));
@@ -1145,7 +1137,7 @@ ConvolveEffect::ConvolveEffect() : Effect ("Convolve")
     addParam ("PRE-DELAY", 0, 500, 0, Unit::ms); params.back().curve = 0.4f; params.back().timed = true;
     addParam ("DAMP", 0, 1, 0, Unit::percent);
     addParam ("GAIN", -12, 12, 0, Unit::db);
-    mainKnob = 2; mode = impulse::room; modeOrder = { impulse::room, impulse::spring, impulse::plate, impulse::metal, impulse::cabs, impulse::weird };
+    mainKnob = 2; mode = impulse::room;
 }
 juce::String ConvolveEffect::knobText (int i, const Param& at) const
 {
@@ -1194,7 +1186,7 @@ bool ConvolveEffect::load (const juce::File& f, juce::String& whyNot)
     const float top = b.getMagnitude (0, most); if (top < 1.0e-5f) { whyNot = f.getFileName() + " is silent"; return false; } int first = 0; while (first < most - 8 && juce::jmax (std::abs (b.getSample (0, first)), std::abs (b.getSample (1, first))) < top * 0.002f) ++first;
     const int n = juce::jmin (most - first, (int) (12.0 * r->sampleRate)); juce::AudioBuffer<float> cut (2, n); for (int c = 0; c < 2; ++c) cut.copyFrom (c, 0, b, c, first, n); cut.applyGain (0.9f / top); if (n > 512 && most - first > n) cut.applyGainRamp (n - 512, 512, 1, 0); impulse::trim (cut);
     const auto data = packed (cut, r->sampleRate); if (data.isEmpty()) { whyNot = "Couldn't read " + f.getFileName(); return false; }
-    auto o = unpacked (data, data.hashCode64(), f.getFileNameWithoutExtension(), f.getFullPathName()); if (o == nullptr) { whyNot = "Couldn't read " + f.getFileName(); return false; } own = o; asBefore = false; return true;
+    auto o = unpacked (data, data.hashCode64() * 31 + f.getFullPathName().hashCode64(), f.getFileNameWithoutExtension(), f.getFullPathName()); if (o == nullptr) { whyNot = "Couldn't read " + f.getFileName(); return false; } own = o; asBefore = false; return true;
 }
 juce::ValueTree ConvolveEffect::toTree() const
 {

@@ -568,7 +568,7 @@ public:
     void mouseDoubleClick (const juce::MouseEvent&) override;
     bool keyPressed (const juce::KeyPress&) override;
 private:
-    struct EditBar;
+    struct EditBar; struct QuickBar;
     double xToSample (float x) const;
     float sampleToX (double s) const;
     int markerAt (float x) const;
@@ -599,7 +599,8 @@ public:
     void showMenuForTests() { showMenu(); }
     void drawSelected (juce::Graphics&, float alpha) const;   // V15 (903): From, To, Length and Samples at the foot of what is selected
     static float editBarSize;   // the signs over a selection: 1 as in the first V15 build
-    juce::Component& editBarForTests(); juce::Rectangle<float> editSignForTests (int) const;   // V15: the signs over a selection
+    juce::Component& editBarForTests(); juce::Rectangle<float> editSignForTests (int) const;   // 0 to 9: Cut Copy Paste Duplicate Delete, Silence Reverse Fade in Fade out Zoom in; 10: Hide or Show
+    juce::Component& quickBarForTests(); juce::Rectangle<float> quickItemForTests (int) const; bool isQuickBarOpen() const; bool toolsOpen() const; static void setToolsHidden (bool);
 private:
     void showMenu();
     void placeEditBar();
@@ -614,7 +615,7 @@ private:
     std::vector<float> monoData; // the audio as one channel
     struct Peak { float lo, hi, sq; };
     std::vector<Peak> peaks;     // per 64 samples
-    std::unique_ptr<EditBar> editBar;
+    std::unique_ptr<EditBar> editBar; std::unique_ptr<QuickBar> quickBar; juce::Point<float> menuAt;   // V17: the tools beside a selection; the few of the right-click without one
     // the cached layer: redrawn only when the view, size, audio or colours change (not when a marker moves)
     juce::Image layer;
     juce::String layerKey;

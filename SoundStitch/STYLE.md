@@ -141,3 +141,20 @@ rather than copying it. Only one chat at a time changes it.
 | The header | Triad's own mark stays at the left and moves; under the mouse Thomas's figure pops up in its place (`nightui::drawFigure`), the same as in Sound Stitch |
 
 (The mockup films are made with `--v12 <folder> "v15|Flanger|film|0"`, `"v15edit|film|0"`, `"v15names|film"`, `"v15icons|sets|film|0"`, `"v15icons|menu|film"`, `"v15signs|level|film"`, `"v15place|title|film"`, `"v15icons|grow|film"`, `"v15filter|film"`, `"v15loud|film|0"` and `"v15more|stitch|film|0"`; the menu's sizes: `--tour <folder> <wav> size`, every page: `... pages`.)
+
+## V17 (29 December 2026)
+| What | His pick | Where it is |
+|---|---|---|
+| Modes over the picture | 1510: one line, arrows, the one before, the chosen one large in colour, the next; it slides; no corner box. "On" at the far right | `ModeLine` (`Modes.h`) |
+| All modes at once | 1514 / 1535: a click on the name, a black panel above it, one small moving picture per type. The chosen one only in colour, no corner box. The Filter's groups on top | `ModeSheet`, `drawModePicture` |
+| Pictures of the types | EQ 1544, Splitter 1572, Multiband the five new ones, the Filter's small ones only a line and the sound under it. The little waveform in the corner of the Filter's large picture is gone | `Modes.cpp` |
+| Small window in the Splitter | 1536: the same line and panel | `EffectCard` (`popped`) |
+| Titles on the FX page, chooser, settings | 1538, 1527, 1529: a corner box round what is chosen | `drawCorners`, `SoundSign` |
+| Tools of a selection | 1585: ten signs in two columns of five, Hide and Show, left or right in the settings. From, To, Length and Samples always in the middle of the waveform. A right-click opens the same tools; with nothing selected only Paste, Select all, Show all | `WaveView::EditBar`, `QuickBar` (`Ui.cpp`) |
+| Presets | 1522 and 719 to 721: search, hearts, Favorites, real folders in folders, dragging, New folder, "Save this preset" with its folder. Nothing is deleted; Replace only after asking | `PresetBox`, `PresetNamer` |
+| Multiband | 722 to 726: three lanes with a mode each. **Triad has the originals**: `MultiLanes.h` and `MultiLanesArt.h` are exact copies of v28 (01e8314) | `BandsView`, `namespace multiband` |
+| Convolve | 739: "Mode" over "Preset", both in colour, own arrows | `EffectCard::followSpaces` |
+| Names under the waveforms | 1586 to 1590: on Stitch, Blend, Instrument and in Advanced; the waveforms start right under the top bar | `SoundPanel::resizedNight` |
+
+Trap: a list that is also a global mouse listener hears every click twice. `PresetBox` has a small listener of its own (`Beside`), and
+`Tests/V17.cpp` clicks with a real mouse (`peer->handleMouseEvent`).

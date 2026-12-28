@@ -1,0 +1,87 @@
+#pragma once
+#include "Ui.h"
+#include <functional>
+// V17 (his picks of 28 Dec): the modes of an effect on the top line over its picture (1510), all of them with small moving pictures (1514), the corner box round what is chosen
+// (1524 and on), and the three sounds' signs beside their titles (1538)
+namespace ss::ui
+{
+void drawCorners (juce::Graphics&, juce::Rectangle<float>, juce::Colour, float length = 9.0f, float thickness = 2.0f);   // four corners round what is chosen
+juce::Rectangle<float> cornersFor (float textWidth, float textHeight, juce::Point<float> centre);                            // the box round a word of this size
+
+// 0 the kick, 1 a small piece that grows out of silence into the body, 2 both together. 46 x 25 (times k); t: seconds, a light runs through
+void drawSoundSign (juce::Graphics&, juce::Point<float> centre, float k, int which, juce::Colour, double t);
+class SoundSign final : public juce::Component, private juce::Timer
+{
+public:
+    explicit SoundSign (int w) : which (w) { setInterceptsMouseClicks (false, false); }
+    ~SoundSign() override { stopTimer(); }
+    juce::Colour colour;
+    void paint (juce::Graphics&) override;
+    void visibilityChanged() override { check(); } void parentHierarchyChanged() override { check(); }
+private:
+    void check() { if (isShowing()) startTimerHz (24); else stopTimer(); }
+    void timerCallback() override { if (isShowing()) repaint(); else stopTimer(); }
+    int which;
+};
+
+// one mode as a small moving picture (t: seconds; it pretends a hit every 0.6 s). "" + false: this effect has none
+bool hasModePictures (const juce::String& type);
+void drawModePicture (juce::Graphics&, juce::Rectangle<float>, const juce::String& type, int mode, juce::Colour, double t);
+
+// a cross that closes a small window
+class CrossButton final : public juce::Button
+{
+public:
+    CrossButton() : juce::Button ("Close") { setMouseCursor (juce::MouseCursor::PointingHandCursor); }
+    void paintButton (juce::Graphics&, bool over, bool down) override;
+};
+
+// The names on one line, the chosen one large, the ones beside it small; they turn from one to the next. The arrows, the names beside it and the wheel turn it, a click on the chosen one shows them all
+class ModeLine final : public juce::Component, private juce::Timer
+{
+public:
+    ModeLine();
+    ~ModeLine() override { stopTimer(); }
+    std::function<void (int)> onChoose; std::function<void()> onAll;
+    juce::Colour colour { juce::Colours::white };
+    void set (const juce::StringArray& names, int chosen);
+    void setSizes (float chosenOne, float longOne, float beside, bool fine) { large = chosenOne; lower = longOne; little = beside; slim = fine; repaint(); }   // how large the chosen name is, where it is long, and those beside it; fine: small arrows, the names nearer
+    void setInstead (const juce::String& s) { if (instead != s) { instead = s; repaint(); } }   // stands in the middle for the chosen one ("Each its own"); the arrows go on from the chosen one
+    int chosen() const { return turned (target); }
+    const juce::StringArray& all() const { return names; }
+    void turn (int way);
+    void paint (juce::Graphics&) override;
+    void mouseMove (const juce::MouseEvent&) override; void mouseExit (const juce::MouseEvent&) override; void mouseUp (const juce::MouseEvent&) override; void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    void settleForTests() { at = target = turned (target); stopTimer(); repaint(); }
+    juce::Point<float> spotForTests (int what) const;       // -1, 1: the arrows, 0: the chosen name, 2, -2: the names beside it
+private:
+    int turned (double) const; double nearest (double) const; float big (int) const; float step() const; int under (juce::Point<float>) const; void wake(); void timerCallback() override;
+    juce::StringArray names; double at = 0, target = 0, last = 0; int over = -1; float rolled = 0, large = 25.0f, lower = 20.0f, little = 15.0f; bool slim = false; juce::String instead; const juce::String& nameOf (int i) const { return instead.isNotEmpty() && i == turned (target) ? instead : names.getReference (i); }
+};
+
+// All modes of an effect over the page, each with its moving picture. The Filter's many types: in groups, on top
+class ModeSheet final : public juce::Component, private juce::Timer
+{
+public:
+    struct Item { juce::String name; int mode = 0; };
+    struct Group { juce::String name; std::vector<Item> items; };
+    ModeSheet();
+    ~ModeSheet() override { stopTimer(); }
+    void open (const juce::String& type, std::vector<Group>, int chosenMode, juce::Colour, juce::Rectangle<float> line);   // line: where the name that was clicked stands
+    void close();
+    bool isOpen() const { return isVisible() && ! closing; }
+    std::function<void (int mode)> onPick; std::function<void()> onGone;
+    void paint (juce::Graphics&) override;
+    void mouseMove (const juce::MouseEvent&) override; void mouseExit (const juce::MouseEvent&) override; void mouseUp (const juce::MouseEvent&) override; bool keyPressed (const juce::KeyPress&) override;
+    juce::Rectangle<float> box() const, cell (int) const, groupAt (int) const; int numItems() const; int shownGroup() const { return group; }
+    int modeForTests (int i) const { return groups[(size_t) group].items[(size_t) i].mode; }
+    juce::String nameForTests (int i) const { return groups[(size_t) group].items[(size_t) i].name; }
+    void settleForTests();
+    double longestForTests() const { return longest; }       // ms, the longest one frame of pictures took
+private:
+    struct Grid { int cols; float cw, ch, pw, ph, fs; }; Grid grid() const;
+    void timerCallback() override; void drawSome (double budget); int itemAt (juce::Point<float>) const; int groupUnder (juce::Point<float>) const; void show (int g);
+    juce::String type; std::vector<Group> groups; int group = 0, chosen = 0, over = -1, overGroup = -1, next = 0; juce::Colour colour; juce::Rectangle<float> line;
+    std::vector<juce::Image> pictures; std::vector<float> glow; double t = 0, gone = 0, last = 0, clock = 0, longest = 0; float sharp = 2.0f; bool closing = false;
+};
+}

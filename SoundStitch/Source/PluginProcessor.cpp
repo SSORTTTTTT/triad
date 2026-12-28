@@ -775,24 +775,26 @@ void SoundStitchProcessor::setStateInformation (const void* data, int size)
     if (auto xml = getXmlFromBinary (data, size)) applyStateTree (juce::ValueTree::fromXml (*xml), true);
 }
 
+juce::File& SoundStitchProcessor::presetFolderForTests() { static juce::File f; return f; }
 juce::File SoundStitchProcessor::presetFolder()
 {
+    if (presetFolderForTests() != juce::File()) return presetFolderForTests();
     return juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("Sound Stitch/Presets");
 }
 juce::File SoundStitchProcessor::exportFolder()
 {
     return juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("Sound Stitch/Exports");
 }
-bool SoundStitchProcessor::savePreset (const juce::String& name)
+bool SoundStitchProcessor::savePreset (const juce::String& name, const juce::File& in)
 {
     const auto clean = juce::File::createLegalFileName (name.trim());
     if (clean.isEmpty()) return false;
-    presetFolder().createDirectory();
+    const auto dir = in == juce::File() ? presetFolder() : in; dir.createDirectory(); const auto file = dir.getChildFile (clean + ".sspreset");
     juce::ValueTree t ("SOUNDSTITCH"), only ("SETTINGS"); t.setProperty ("version", SS_VERSION, nullptr); t.setProperty ("effectsOnly", 1, nullptr);
     only.appendChild (settings.chainA.toTree ("CHAIN_A"), nullptr); only.appendChild (settings.chainB.toTree ("CHAIN_B"), nullptr); only.appendChild (settings.chainC.toTree ("CHAIN_C"), nullptr); t.appendChild (only, nullptr);
     auto xml = t.createXml();
-    if (xml == nullptr || ! xml->writeTo (presetFolder().getChildFile (clean + ".sspreset"))) return false;
-    currentPreset = clean;
+    if (xml == nullptr || ! xml->writeTo (file)) return false;
+    currentPreset = clean; currentPresetFile = file;
     sendChangeMessage();
     return true;
 }
@@ -803,18 +805,18 @@ bool SoundStitchProcessor::loadPreset (const juce::File& f)
     const auto t = juce::ValueTree::fromXml (*xml); if (! t.hasType ("SOUNDSTITCH")) return false;
     ss::Settings from; from.fromTree (t.getChildWithName ("SETTINGS")); checkpoint (true);   // (a preset from before V13 holds more: only its effects are taken)
     { const juce::ScopedLock sl (modelLock); settings.chainA = from.chainA; settings.chainB = from.chainB; settings.chainC = from.chainC; }
-    currentPreset = f.getFileNameWithoutExtension(); settingsChanged();
+    currentPreset = f.getFileNameWithoutExtension(); currentPresetFile = f; settingsChanged();
     return true;
 }
 bool SoundStitchProcessor::loadFactory (int i)
 {
     if (! juce::isPositiveAndBelow (i, (int) ss::presets::all().size())) return false; checkpoint (true);
     { const juce::ScopedLock sl (modelLock); ss::presets::load (i, settings); settings.chainA.followTempo (getBpm()); settings.chainB.followTempo (getBpm()); settings.chainC.followTempo (getBpm()); }
-    currentPreset = ss::presets::all()[(size_t) i].name; settingsChanged(); return true;
+    currentPreset = ss::presets::all()[(size_t) i].name; currentPresetFile = juce::File(); settingsChanged(); return true;
 }
 void SoundStitchProcessor::initPreset()
 {
-    checkpoint (true); { const juce::ScopedLock sl (modelLock); for (auto* c : { &settings.chainA, &settings.chainB, &settings.chainC }) c->effects.clear(); } currentPreset = {}; settingsChanged();
+    checkpoint (true); { const juce::ScopedLock sl (modelLock); for (auto* c : { &settings.chainA, &settings.chainB, &settings.chainC }) c->effects.clear(); } currentPreset = {}; currentPresetFile = juce::File(); settingsChanged();
 }
 void SoundStitchProcessor::resetAll()
 {
@@ -823,7 +825,7 @@ void SoundStitchProcessor::resetAll()
         const juce::ScopedLock sl (modelLock);
         settings = ss::Settings();
     }
-    currentPreset = {};
+    currentPreset = {}; currentPresetFile = juce::File();
     settingsChanged();
 }
 

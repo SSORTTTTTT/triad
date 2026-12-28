@@ -1,5 +1,7 @@
 #include "FxViews.h"
 #include "FxArt.h"
+#include "Hints.h"
+#include "MultiLanesArt.h"
 #include <complex>
 namespace ss::ui
 {
@@ -48,10 +50,15 @@ bool SpectrumFeed::step (double play, double dt)
     for (size_t i = 0; i < now.size(); ++i) { const float d = to[i] - now[i]; if (std::abs (d) > 0.0015f) moving = true; now[i] += d * (d > 0 ? up : down); }
     return moving || live;
 }
-// ---- BandsView (Multiband) --------------------------------------------------------------------------------------------------
-namespace { enum { mGain0 = 6, mLift = 9, mHold = 12 }; constexpr float colW = 5.0f; const double floorDb = -54.0; }
-juce::Rectangle<float> BandsView::band (int b) const { const float gap = 7.0f, h = ((float) getHeight() - 2 * gap) / 3.0f; return { 0.0f, (float) b * (h + gap), (float) getWidth(), h }; }
-float BandsView::yOf (int b, double db) const { return cl ((float) ((db - floorDb) / -floorDb)) * (band (b).getHeight() * 0.5f - 3.0f); }
+// ---- BandsView (Multiband). V17 (722 to 726): three lanes, each with its own mode and that mode's picture (MultiLanesArt.h, shared with Triad): Clean, Punchy and Glue move as the Compressor does ----
+namespace { using multiband::gain0; using multiband::lift0; using multiband::hold0; const double floorDb = -54.0; }
+BandsView::BandsView()
+{
+    for (int b = 0; b < 3; ++b) { auto& l = lines[(size_t) b]; l.setSizes (15.5f, 13.5f, 11.5f, true); juce::StringArray n; for (auto* m : multilanes::names) n.add (m); l.set (n, 0); l.onChoose = [this, b] (int m) { if (fx != nullptr) change ([this, b, m] { multiband::setLane (*fx, b, m); }); }; setHint (l, b == 0 ? "How the highs are held" : b == 1 ? "How the mids are held" : "How the lows are held"); addAndMakeVisible (l); }
+}
+void BandsView::resized() { for (int b = 0; b < 3; ++b) { const auto r = band (b); const float w = juce::jlimit (150.0f, 270.0f, r.getWidth() - (small ? 110.0f : 260.0f)); lines[(size_t) b].setBounds (R (w, foot()).withCentre ({ r.getCentreX(), r.getBottom() + foot() * 0.5f }).toNearestInt()); } }
+juce::Rectangle<float> BandsView::band (int b) const { const float gap = small ? 3.0f : 6.0f, h = ((float) getHeight() - 2 * gap) / 3.0f; return { 0.0f, (float) b * (h + gap), (float) getWidth(), juce::jmax (10.0f, h - foot()) }; }
+float BandsView::yOf (int b, double db) const { return (float) multilanes::heightOf (db) * band (b).getHeight() * 0.5f * 0.93f; }   // (where the pictures have them)
 void BandsView::levels()
 {
     for (auto& l : level) l.clear();
@@ -64,51 +71,46 @@ void BandsView::levels()
         for (int i = 0; i < n; i += per) level[b].push_back (juce::Decibels::gainToDecibels (t.getMagnitude (0, i, juce::jmin (per, n - i)), -100.0f)); for (int i = 0; i < 22; ++i) level[b].push_back (-100.0f);   // (a breath before it comes round again)
     }
 }
-void BandsView::show (Effect* e, std::shared_ptr<const juce::AudioBuffer<float>> b, double rate) { fx = e; if (b != buf) { buf = b; sr = rate; levels(); fill(); } repaint(); }
+void BandsView::show (Effect* e, std::shared_ptr<const juce::AudioBuffer<float>> b, double rate)
+{
+    fx = e; if (b != buf) { buf = b; sr = rate; levels(); fill(); } if (fx != nullptr) for (int k = 0; k < 3; ++k) { auto& l = lines[(size_t) k]; l.colour = colour; l.set (l.all(), multiband::laneMode (*fx, k)); } repaint();
+}
 float BandsView::loop (int b, long c) const { const auto& L = level[b]; const long n = (long) L.size(); return n == 0 ? -100.0f : L[(size_t) (((c % n) + n) % n)]; }
-float BandsView::ran (int b, long c) const { return run[b].empty() || c > newest || c <= newest - kept ? loop (b, c) : run[b][(size_t) (((c % kept) + kept) % kept)]; }
-void BandsView::fill() { newest = (long) std::floor (place); for (int b = 0; b < 3; ++b) { run[b].assign ((size_t) kept, -100.0f); for (long c = newest - kept + 1; c <= newest; ++c) run[b][(size_t) (((c % kept) + kept) % kept)] = loop (b, c); } }
+void BandsView::fill() { for (int b = 0; b < 3; ++b) { auto& q = seen[b]; q.db.assign (kept, -100.0f); for (size_t i = 0; i < kept; ++i) q.db[i] = loop (b, (long) std::floor (place - (double) (kept - 1 - i) * 22.0 / 60.0)); q.before = q.db.back(); } }
 void BandsView::tick (double dt)
 {
-    const double now = playing ? playing() : -1.0; const bool on = now >= 0.0; if (run[0].empty()) fill(); place += dt * (on ? 40.0 : 22.0);
-    for (const long to = (long) std::floor (place); newest < to;)
+    const double now = playing ? playing() : -1.0; const bool on = now >= 0.0; if (seen[0].db.empty()) fill(); if (! on) place += dt * 22.0;
+    for (int b = 0; b < 3; ++b) { auto& q = seen[b]; q.live.T += dt; q.fresh = juce::jmin (1.0, q.fresh + dt / 0.34); for (auto& a : q.live.age) a += dt; if (fx != nullptr) if (const int m = multiband::laneMode (*fx, b); m != q.was) { if (q.was >= 0) q.fresh = 0.0; q.was = m; } }
+    int steps = 0; for (slide += dt * 60.0; slide >= 1.0; slide -= 1.0) ++steps;
+    for (int s = 0; s < steps; ++s) for (int b = 0; b < 3; ++b)
     {
-        ++newest; for (int b = 0; b < 3; ++b) { float v = loop (b, newest); if (on) { v = -100.0f; const auto& L = level[b]; const int last_ = (int) (now / 0.0125); for (int i = juce::jmax (0, last_ - 2); i <= last_ && i < (int) L.size(); ++i) v = juce::jmax (v, L[(size_t) i]); } run[b][(size_t) (((newest % kept) + kept) % kept)] = v; }
+        auto& q = seen[b]; const double back = (double) (steps - 1 - s) / 60.0; float v = -100.0f; if (on) { const auto& L = level[b]; const int at = (int) ((now - back) / 0.0125); for (int i = juce::jmax (0, at - 1); i <= at && i < (int) L.size(); ++i) v = juce::jmax (v, L[(size_t) i]); } else v = loop (b, (long) std::floor (place - back * 22.0));
+        q.db.erase (q.db.begin()); q.db.push_back (v); if (v > q.before + 7.0f && v > -42.0f && q.live.age[0] > 0.09) { for (int i = 3; i > 0; --i) q.live.age[i] = q.live.age[i - 1]; q.live.age[0] = back; ++q.live.hits; } q.before = juce::jmax (v, q.before - 1.6f);
     }
     repaint();
 }
 void BandsView::paint (juce::Graphics& g)
 {
-    if (fx == nullptr) return;
-    const double depth = fx->p (0), soft = fx->mode == 0 ? 1.0 : 0.55, up = fx->p (2), down = fx->p (5), in = fx->p (3), out = fx->p (4), time = fx->p (1) * (fx->mode == 0 ? 1.0 : 2.0);
+    if (fx == nullptr) return; const auto knobs = multiband::knobs (*fx); const double in = fx->p (3), out = fx->p (4); const auto c = colour.brighter (0.12f);
     for (int b = 0; b < 3; ++b)
     {
-        juce::Graphics::ScopedSaveState keep (g); const auto r = band (b); box (g, r, 12.0f); const auto c = bandTint (2 - b, 3, colour).brighter (0.12f); const float cy = r.getCentreY(); const double hi = fx->p (mHold + b), lo = juce::jmin ((double) fx->p (mLift + b), hi), gain = fx->p (mGain0 + b) + out + 6.5 * depth * juce::jmin (1.0, down) * soft;
-        const auto& L = level[b]; const int n = (int) (r.getWidth() / colW) + 2, first = (int) std::floor (place); const float slide = (float) (place - first) * colW; double g1 = 0; const double k0 = 1.0 - std::exp (-1.0 / (0.6 + 2.2 * time)), k1 = 1.0 - std::exp (-1.0 / (2.0 + 9.0 * time));
-        auto bar = [&] (float x, float y0, float y1, juce::Colour q, float w) { g.setColour (q); g.fillRoundedRectangle (x - w * 0.5f, y0, w, juce::jmax (1.0f, y1 - y0), w * 0.5f); };
-        for (int i = -24; i < n; ++i)
-        {
-            const double raw = L.empty() ? -100.0 : (double) ran (b, (long) first + i - (n - 2)) + in; double want = 0;
-            if (raw > hi) want = -(raw - hi) * juce::jmin (0.97, 0.9 * depth * soft * down); else if (raw < lo && raw > -84.0) want = juce::jmin (30.0, (lo - raw) * juce::jmin (0.92, 0.72 * depth * soft * up)) * juce::jlimit (0.0, 1.0, (raw + 84.0) / 24.0);
-            g1 += (want - g1) * (want < g1 ? k0 : k1); if (i < 0) continue;
-            const float x = r.getX() + (float) i * colW - slide, a0 = yOf (b, raw), a1 = yOf (b, raw + g1 + gain); const bool held_ = raw > hi, lifted = raw < lo && raw > floorDb;
-            if (a0 > a1 + 1.0f) for (int q = -1; q <= 1; q += 2) bar (x, cy + (q > 0 ? a1 : -a0), cy + (q > 0 ? a0 : -a1), W (0.20f), 1.6f);
-            if (a1 > 0.3f) bar (x, cy - a1, cy + a1, shineOn (c, held_ ? 0.95f : lifted ? 0.50f : 0.68f), 2.3f); if (lifted && a1 > a0 + 1.0f) for (int q = -1; q <= 1; q += 2) bar (x, cy + (q > 0 ? a0 : -a1), cy + (q > 0 ? a1 : -a0), shineOn (c.brighter (0.7f), cl ((float) (0.35 + 0.55 * juce::jmin (1.0, up) * depth))), 2.3f);
-            if (held_ && a1 > 3.0f) for (int q = -1; q <= 1; q += 2) bar (x, cy + (q > 0 ? a1 - 3.0f : -a1), cy + (q > 0 ? a1 : -a1 + 3.0f), W(), 2.5f);
-        }
+        const auto r = band (b); const int m = multiband::laneMode (*fx, b); const bool lifts = multilanes::lifts (m); const float cy = r.getCentreY(); const double hi = fx->p (hold0 + b), lo = juce::jmin ((double) fx->p (lift0 + b), hi); g.setColour (boxC); g.fillRoundedRectangle (r, 14.0f);
+        auto l = seen[b].live; l.light = light; l.past.clear(); for (float v : seen[b].db) l.past.push_back ((float) multilanes::heightOf (v + in)); l.pastAt = slide; l.level = l.past.empty() ? 0.0 : (double) l.past.back(); const auto ink = ! lifts ? c : light >= 1.0 ? c.interpolatedWith (juce::Colours::white, (float) juce::jmin (0.35, (light - 1.0) * 0.55)) : c.interpolatedWith (boxC, (float) juce::jlimit (0.0, 0.45, (1.0 - light) * 1.1));
+        const float all = (float) seen[b].fresh; if (all < 0.99f) g.beginTransparencyLayer (all); multilanes::drawLane (g, r, ink, l, { m, knobs, hi, lo, fx->p (gain0 + b) + out }); if (all < 0.99f) g.endTransparencyLayer();
+        const bool h0 = hot == b * 2 || held == b * 2, h1 = lifts && (hot == b * 2 + 1 || held == b * 2 + 1);     // the two lines are dragged; HOLD everywhere, LIFT where something is lifted
         for (int q = -1; q <= 1; q += 2)
         {
-            const bool h0 = hot == b * 2 || held == b * 2, h1 = hot == b * 2 + 1 || held == b * 2 + 1; const float y0 = cy + (float) q * yOf (b, hi), y1 = cy + (float) q * yOf (b, lo);
-            g.setColour (W (h0 ? 1.0f : 0.9f)); g.fillRect (r.getX(), y0 - (h0 ? 1.0f : 0.7f), r.getWidth(), h0 ? 2.0f : 1.4f); g.setColour (c.brighter (0.5f).withAlpha (h1 ? 1.0f : 0.85f)); for (float x = r.getX(); x < r.getRight(); x += 10.0f) g.fillRect (x, y1 - (h1 ? 0.9f : 0.6f), 5.0f, h1 ? 1.8f : 1.2f);
-            g.setColour (W()); g.fillEllipse (R (h0 ? 11.0f : 9.0f, h0 ? 11.0f : 9.0f).withCentre ({ r.getRight() - 16.0f, y0 })); g.setColour (c.brighter (0.5f)); g.fillEllipse (R (h1 ? 11.0f : 9.0f, h1 ? 11.0f : 9.0f).withCentre ({ r.getRight() - 34.0f, y1 }));
+            const float y0 = cy + (float) q * yOf (b, hi), y1 = cy + (float) q * yOf (b, lo); if (h0) { g.setColour (W (0.95f)); g.fillRect (r.getX(), y0 - 1.0f, r.getWidth(), 2.0f); } if (h1) { g.setColour (c.brighter (0.6f).withAlpha (0.9f)); g.fillRect (r.getX(), y1 - 0.8f, r.getWidth(), 1.6f); }
+            g.setColour (W (h0 ? 1.0f : 0.85f)); g.fillEllipse (R (h0 ? 10.0f : 7.5f, h0 ? 10.0f : 7.5f).withCentre ({ r.getRight() - 16.0f, y0 })); if (lifts) { g.setColour (c.brighter (0.6f)); g.fillEllipse (R (h1 ? 10.0f : 7.5f, h1 ? 10.0f : 7.5f).withCentre ({ r.getRight() - 34.0f, y1 })); }
         }
-        if (const int w = held >= 0 ? held : hot; w >= 0 && w / 2 == b) { const double v = w % 2 ? lo : hi; const juce::String t = (w % 2 ? "Quieter than " : "Louder than ") + juce::String (v, 1) + " dB is " + (w % 2 ? "lifted" : "held down"); const float tw = juce::GlyphArrangement::getStringWidth (body (12.0f, true), t) + 20.0f; const R p (r.getX() + 10.0f, r.getY() + 7.0f, tw, 22.0f); g.setColour (juce::Colour (0xe8121217)); g.fillRoundedRectangle (p, 7.0f); word (g, t, p, body (12.0f, true), W (0.95f), juce::Justification::centred); }
+        const char* const who[] { "High", "Mid", "Low" }; const char* const hears[] { "over 2.5 kHz", "120 Hz to 2.5 kHz", "under 120 Hz" }; const R f (r.getX() + 4.0f, r.getBottom(), r.getWidth() - 8.0f, foot()); word (g, who[b], f, body (small ? 12.0f : 13.5f, true), W (0.95f)); if (! small) word (g, hears[b], f, body (11.5f), W (0.42f), juce::Justification::centredRight);
+        if (const int w = held >= 0 ? held : hot; w >= 0 && w / 2 == b) { const double v = w % 2 ? lo : hi; const juce::String t = (w % 2 ? "Quieter than " : "Louder than ") + juce::String (v, 1) + " dB is " + (w % 2 ? "lifted" : "held down"); const float tw = juce::GlyphArrangement::getStringWidth (body (12.0f, true), t) + 20.0f; const R p (r.getX() + 10.0f, r.getY() + 5.0f, tw, 21.0f); g.setColour (boxC.withAlpha (0.92f)); g.fillRoundedRectangle (p, 7.0f); word (g, t, p, body (12.0f, true), W (0.95f), juce::Justification::centred); }
     }
 }
 int BandsView::find (P p) const
 {
     if (fx == nullptr) return -1; int best = -1; float d = 9.0f;
-    for (int b = 0; b < 3; ++b) if (band (b).expanded (0, 3).contains (p)) for (int k = 0; k < 2; ++k) { const double hi = fx->p (mHold + b), v = k ? juce::jmin ((double) fx->p (mLift + b), hi) : hi; const float e = std::abs (std::abs (p.y - band (b).getCentreY()) - yOf (b, v)); if (e < d) { d = e; best = b * 2 + k; } }
+    for (int b = 0; b < 3; ++b) if (band (b).contains (p)) for (int k = 0; k < (multilanes::lifts (multiband::laneMode (*fx, b)) ? 2 : 1); ++k) { const double hi = fx->p (hold0 + b), v = k ? juce::jmin ((double) fx->p (lift0 + b), hi) : hi; const float e = std::abs (std::abs (p.y - band (b).getCentreY()) - yOf (b, v)); if (e < d) { d = e; best = b * 2 + k; } }
     return best;
 }
 void BandsView::mouseMove (const juce::MouseEvent& e) { const int h = find (e.position); if (h != hot) { hot = h; repaint(); } setMouseCursor (h >= 0 ? juce::MouseCursor::UpDownResizeCursor : juce::MouseCursor::NormalCursor); }
@@ -117,11 +119,11 @@ void BandsView::mouseDown (const juce::MouseEvent& e) { held = find (e.position)
 void BandsView::mouseDrag (const juce::MouseEvent& e)
 {
     if (held < 0 || fx == nullptr) return;
-    const int b = held / 2; const double db = floorDb * (1.0 - juce::jlimit (0.0f, 1.0f, std::abs (e.position.y - band (b).getCentreY()) / (band (b).getHeight() * 0.5f - 3.0f))); const bool lift = held % 2;
-    change ([this, b, db, lift] { auto& hi = fx->params[(size_t) (mHold + b)]; auto& lo = fx->params[(size_t) (mLift + b)]; if (lift) lo.value = juce::jlimit (lo.min, juce::jmin (lo.max, hi.value - 1.0f), (float) db); else { hi.value = juce::jlimit (hi.min, hi.max, (float) db); lo.value = juce::jmin (lo.value, hi.value - 1.0f); } });
+    const int b = held / 2; const double db = floorDb * (1.0 - juce::jlimit (0.0f, 1.0f, std::abs (e.position.y - band (b).getCentreY()) / (band (b).getHeight() * 0.5f * 0.93f))); const bool lift = held % 2;
+    change ([this, b, db, lift] { auto& hi = fx->params[(size_t) (hold0 + b)]; auto& lo = fx->params[(size_t) (lift0 + b)]; if (lift) lo.value = juce::jlimit (lo.min, juce::jmin (lo.max, hi.value - 1.0f), (float) db); else { hi.value = juce::jlimit (hi.min, hi.max, (float) db); lo.value = juce::jmin (lo.value, hi.value - 1.0f); } });
 }
 void BandsView::mouseUp (const juce::MouseEvent&) { held = -1; repaint(); }
-void BandsView::mouseDoubleClick (const juce::MouseEvent& e) { const int h = find (e.position); if (h >= 0) change ([this, h] { auto& q = fx->params[(size_t) ((h % 2 ? mLift : mHold) + h / 2)]; q.value = q.def; }); }
+void BandsView::mouseDoubleClick (const juce::MouseEvent& e) { const int h = find (e.position); if (h >= 0) change ([this, h] { auto& q = fx->params[(size_t) ((h % 2 ? lift0 : hold0) + h / 2)]; q.value = q.def; }); }
 // ---- SplitView --------------------------------------------------------------------------------------------------------------
 float SplitView::xOf (double hz) const { return (float) (std::log (hz / 20.0) / std::log (1000.0)) * (float) getWidth(); }
 double SplitView::hzAt (float x) const { return 20.0 * std::pow (1000.0, (double) x / juce::jmax (1, getWidth())); }

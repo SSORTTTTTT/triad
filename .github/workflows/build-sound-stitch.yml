@@ -67,6 +67,7 @@ jobs:
           "$exe" --v16net 2>&1 | tee -a test-results-mac.txt
           "$exe" --v16 "$PWD/ci-ui" 2>&1 | tee -a test-results-mac.txt
           # the pages' own tests and pictures, drawn by the Mac itself (they don't stop the build: a runner may have no screen)
+          ( "$exe" --v17 "$PWD/ci-ui" 2>&1 | tee -a test-results-mac.txt ) || true
           ( "$exe" --v13ui 2>&1 | tee -a test-results-mac.txt ) || true
           ( "$exe" --v15ui "$PWD/ci-ui" 2>&1 | tee -a test-results-mac.txt ) || true
           ( "$exe" --v13shots "$PWD/ci-ui" convolve-reverb-saturation-splitter > /dev/null 2>&1 ) || true

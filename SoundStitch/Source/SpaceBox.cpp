@@ -14,15 +14,14 @@ void SpaceBox::setFolder (const juce::File& f) { prefs().setValue ("spaceFolder"
 juce::Array<juce::File> SpaceBox::soundsIn (const juce::File& dir) { juce::Array<juce::File> a; for (auto& f : dir.findChildFiles (juce::File::findFiles | juce::File::ignoreHiddenFiles, false)) if (isSound (f)) a.add (f); std::sort (a.begin(), a.end(), [] (const juce::File& x, const juce::File& y) { return x.getFileName().compareNatural (y.getFileName()) < 0; }); return a; }
 SpaceBox::SpaceBox (Context& c) : ctx (c), jobs (std::make_shared<std::atomic<int>> (0))
 {
-    for (auto* a : { &back, &next }) { addAndMakeVisible (*a); a->onStep = [this] (int d) { step (d); }; }
     setMouseCursor (juce::MouseCursor::PointingHandCursor);
 }
 SpaceBox::~SpaceBox() = default;
-void SpaceBox::resized() { const int y = getHeight() - 24; back.setBounds (0, y - 3, 26, 28); next.setBounds (getWidth() - 26, y - 3, 26, 28); }
+void SpaceBox::resized() {}
 juce::Rectangle<float> SpaceBox::nameArea() const { return getLocalBounds().toFloat().removeFromBottom (22.0f).reduced (28.0f, 0.0f); }
 void SpaceBox::show (ConvolveEffect* e, juce::Colour c)
 {
-    if (e == nullptr) return; if (c != colour) { colour = c; repaint(); } for (auto* a : { &back, &next }) a->colour = colour; if (const auto n = e->soundName(); n != name) { name = n; repaint(); }
+    if (e == nullptr) return; if (c != colour) { colour = c; repaint(); } if (const auto n = e->hasOwn() ? e->soundName() : juce::String ("Load your own"); n != name) { name = n; repaint(); }
     if (curve) ask();
 }
 // the outline is worked out off the message thread; while one is being made, only the newest wish counts
@@ -41,15 +40,18 @@ void SpaceBox::paint (juce::Graphics& g)
     {
         const auto r = getLocalBounds().toFloat().withTrimmedBottom (24.0f).reduced (34.0f, 0.0f); juce::Path q; q.startNewSubPath (r.getBottomLeft()); for (size_t i = 0; i < now.size(); ++i) q.lineTo (r.getX() + r.getWidth() * (float) i / (float) (now.size() - 1), r.getBottom() - std::pow (now[i], 1.5f) * r.getHeight()); q.lineTo (r.getBottomRight()); q.closeSubPath(); g.setColour (lit.withAlpha (over || dropping ? 0.55f : 0.32f)); g.fillPath (q);
     }
-    const auto f = body (14.5f, true); auto shown = dropping ? juce::String ("Drop it here") : name; const float room = n.getWidth() - 26.0f; g.setFont (f); float w = juce::GlyphArrangement::getStringWidth (f, shown); if (w > room) { while (shown.length() > 4 && juce::GlyphArrangement::getStringWidth (f, shown + "...") > room) shown = shown.dropLastCharacters (1); shown = shown.trimEnd() + "..."; w = juce::GlyphArrangement::getStringWidth (f, shown); }
-    g.setColour (over || dropping ? lit : W.withAlpha (0.95f)); g.drawText (shown, n.translated (0.0f, -1.0f), juce::Justification::centred, false); if (dropping) return; juce::Path c; const float x = n.getCentreX() + w * 0.5f + 13.0f, y = n.getCentreY(); c.startNewSubPath (x - 4.0f, y - 2.0f); c.lineTo (x, y + 2.0f); c.lineTo (x + 4.0f, y - 2.0f); g.setColour (over ? lit : W.withAlpha (0.55f)); g.strokePath (c, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    const auto f = body (13.0f, true); auto shown = dropping ? juce::String ("Drop it here") : name; const float room = n.getWidth() - 26.0f; g.setFont (f); if (juce::GlyphArrangement::getStringWidth (f, shown) > room) { while (shown.length() > 4 && juce::GlyphArrangement::getStringWidth (f, shown + "...") > room) shown = shown.dropLastCharacters (1); shown = shown.trimEnd() + "..."; }
+    g.setColour (over || dropping ? lit : W.withAlpha (0.55f)); g.drawText (shown, n.translated (0.0f, -1.0f), juce::Justification::centred, false);   // (V17: which space it is stands on top, over the picture)
 }
 void SpaceBox::mouseMove (const juce::MouseEvent&) { if (! over) { over = true; repaint(); } }
 void SpaceBox::mouseExit (const juce::MouseEvent&) { if (over) { over = false; repaint(); } }
 void SpaceBox::mouseUp (const juce::MouseEvent& e)
 {
-    if (! getLocalBounds().contains (e.getPosition())) return; juce::Component::SafePointer<SpaceBox> me (this); menuColour() = colour;
-    menu().showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMinimumWidth (190).withPreferredPopupDirection (juce::PopupMenu::Options::PopupDirection::upwards), [me] (int r) { if (me != nullptr && r > 0) me->picked (r); });
+    if (getLocalBounds().contains (e.getPosition())) openMenu (*this);
+}
+void SpaceBox::openMenu (juce::Component& at)
+{
+    juce::Component::SafePointer<SpaceBox> me (this); menuColour() = colour; menu().showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&at).withMinimumWidth (190).withPreferredPopupDirection (juce::PopupMenu::Options::PopupDirection::upwards), [me] (int r) { if (me != nullptr && r > 0) me->picked (r); });
 }
 // ids: 1 .. the type's own; 900 load; 901 choose the folder; 902 show it; 1000 .. the files in it
 juce::PopupMenu SpaceBox::menu()
