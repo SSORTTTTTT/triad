@@ -11,7 +11,14 @@ inline void event (juce::Component& c, juce::Point<float> at, juce::ModifierKeys
     auto* top = c.getTopLevelComponent(); auto* peer = top != nullptr ? top->getPeer() : nullptr; jassert (peer != nullptr); if (peer == nullptr) return;
     peer->handleMouseEvent (juce::MouseInputSource::InputSourceType::mouse, peer->globalToLocal (c.localPointToGlobal (at)), mods, 0.0f, 0.0f, juce::Time::currentTimeMillis());
 }
-inline void move (juce::Component& c, juce::Point<float> at) { event (c, at, {}); waiting::pump (25); }
+// A window may be larger than the test computer's screen (GitHub's Macs: 1024 wide), and macOS and Windows ignore what is beside it: the window is moved until the place is on the screen.
+inline void inSight (juce::Component& c, juce::Point<float> at)
+{
+    const auto* screen = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay(); auto* top = c.getTopLevelComponent(); if (screen == nullptr || top == nullptr) return;
+    const auto area = screen->userArea.reduced (12); const auto p = c.localPointToGlobal (at).roundToInt(); if (area.isEmpty() || area.contains (p)) return;
+    const auto to = area.getConstrainedPoint (p); top->setTopLeftPosition (top->getPosition() + (to - p)); waiting::pump (60);
+}
+inline void move (juce::Component& c, juce::Point<float> at) { inSight (c, at); event (c, at, {}); waiting::pump (25); }
 inline void click (juce::Component& c, juce::Point<float> at, bool right = false)
 {
     move (c, at); event (c, at, right ? juce::ModifierKeys::rightButtonModifier : juce::ModifierKeys::leftButtonModifier); waiting::pump (30); event (c, at, {}); waiting::pump (30);

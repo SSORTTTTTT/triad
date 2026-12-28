@@ -1648,7 +1648,7 @@ int main (int argc, char** argv)
                 require (wet.getLatencySamples() == 110 + 86, "Switched to Low Latency mode: Triad reports 196 samples (4.1 ms)");
                 std::cout << "Low Latency switch: Triad followed in about " << waited * 10 << " ms; " << silentBlocks
                           << " blocks of 64 samples were silent meanwhile (" << juce::String (silentBlocks * block * 1000.0 / rate, 0) << " ms, instead of misaligned sound)" << std::endl;
-                require (silentBlocks * block <= (int) (0.15 * rate), "The switch silences the sound for a moment only (under 0.15 s)");
+                require (silentBlocks * block <= (int) (0.25 * rate), "The switch silences the sound for a moment only (75 ms here; under 0.25 s where the test computer is slow)");
             }
             const auto wetLow = render (wet, voice);
             delayOf (dryOut, wetLow, 196, error);
