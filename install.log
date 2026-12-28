@@ -1,0 +1,49 @@
+﻿2026-12-28 22:40:28.850   Log opened. (Time zone: UTC+00:00)
+2026-12-28 22:40:28.850   Setup version: Inno Setup version 6.7.1
+2026-12-28 22:40:28.850   Original Setup EXE: D:\a\triad\triad\SoundStitch\Windows\Installer\Sound-Stitch-V17-Windows-x64-Setup.exe
+2026-12-28 22:40:28.850   Setup command line: /SL5="$4017A,5431311,893952,D:\a\triad\triad\SoundStitch\Windows\Installer\Sound-Stitch-V17-Windows-x64-Setup.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=D:/a/triad/triad/install.log
+2026-12-28 22:40:28.850   Windows version: 10.0.20348
+2026-12-28 22:40:28.850   Windows architecture: x64 (64-bit)
+2026-12-28 22:40:28.850   Machine types supported by system: x86 x64
+2026-12-28 22:40:28.850   User privileges: Administrative
+2026-12-28 22:40:28.850   Administrative install mode: Yes
+2026-12-28 22:40:28.850   Install mode root key: HKEY_LOCAL_MACHINE
+2026-12-28 22:40:28.850   64-bit install mode: Yes
+2026-12-28 22:40:28.850   RedirectionGuard status for current process: Enabled in enforcing mode
+2026-12-28 22:40:28.850   Created protected temporary directory: C:\Users\RUNNER~1\AppData\Local\Temp\is-URVOFND542.tmp
+2026-12-28 22:40:29.534   Found 0 files to register with RestartManager.
+2026-12-28 22:40:29.558   Starting the installation process.
+2026-12-28 22:40:29.558   Creating directory: C:\Program Files\Common Files\VST3
+2026-12-28 22:40:29.558   Directory for uninstall files: C:\Program Files\Thomas Ross\Sound Stitch V17
+2026-12-28 22:40:29.558   Creating directory: C:\Program Files\Thomas Ross
+2026-12-28 22:40:29.558   Creating directory: C:\Program Files\Thomas Ross\Sound Stitch V17
+2026-12-28 22:40:29.558   Creating new uninstall log: C:\Program Files\Thomas Ross\Sound Stitch V17\unins000.dat
+2026-12-28 22:40:29.636   -- File entry --
+2026-12-28 22:40:29.636   Dest filename: C:\Program Files\Thomas Ross\Sound Stitch V17\unins000.exe
+2026-12-28 22:40:29.636   Non-default bitness: 32-bit
+2026-12-28 22:40:29.777   Time stamp of our file: 2026-12-28 22:40:28.647
+2026-12-28 22:40:29.777   Installing the file.
+2026-12-28 22:40:29.777   Successfully installed the file.
+2026-12-28 22:40:29.777   -- File entry --
+2026-12-28 22:40:29.777   Dest filename: C:\Program Files\Common Files\VST3\Sound Stitch V17.vst3\Contents\Resources\moduleinfo.json
+2026-12-28 22:40:29.793   Time stamp of our file: 2026-12-28 22:40:20.000
+2026-12-28 22:40:29.793   Installing the file.
+2026-12-28 22:40:29.793   Creating directory: C:\Program Files\Common Files\VST3\Sound Stitch V17.vst3
+2026-12-28 22:40:29.793   Creating directory: C:\Program Files\Common Files\VST3\Sound Stitch V17.vst3\Contents
+2026-12-28 22:40:29.793   Creating directory: C:\Program Files\Common Files\VST3\Sound Stitch V17.vst3\Contents\Resources
+2026-12-28 22:40:29.793   Successfully installed the file.
+2026-12-28 22:40:29.793   -- File entry --
+2026-12-28 22:40:29.793   Dest filename: C:\Program Files\Common Files\VST3\Sound Stitch V17.vst3\Contents\x86_64-win\Sound Stitch V17.vst3
+2026-12-28 22:40:29.793   Time stamp of our file: 2026-12-28 22:40:20.000
+2026-12-28 22:40:29.793   Installing the file.
+2026-12-28 22:40:29.793   Creating directory: C:\Program Files\Common Files\VST3\Sound Stitch V17.vst3\Contents\x86_64-win
+2026-12-28 22:40:30.214   Successfully installed the file.
+2026-12-28 22:40:30.230   Saving uninstall information.
+2026-12-28 22:40:30.230   Creating new uninstall key: HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Uninstall\ThomasRoss.Sound Stitch V17_is1
+2026-12-28 22:40:30.230   Writing uninstall key values.
+2026-12-28 22:40:30.230   Detected previous non administrative install? No
+2026-12-28 22:40:30.230   Detected previous administrative 32-bit install? No
+2026-12-28 22:40:30.246   Installation process succeeded.
+2026-12-28 22:40:30.246   Need to restart Windows? No
+2026-12-28 22:40:30.246   Deinitializing Setup.
+2026-12-28 22:40:30.246   Log closed.

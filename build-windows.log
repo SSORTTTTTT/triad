@@ -1,0 +1,548 @@
+-- Selecting Windows SDK version 10.0.26100.0 to target Windows 10.0.20348.
+-- The C compiler identification is MSVC 19.44.35230.0
+-- The CXX compiler identification is MSVC 19.44.35230.0
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: C:/Program Files/Microsoft Visual Studio/2022/Enterprise/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/cl.exe - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: C:/Program Files/Microsoft Visual Studio/2022/Enterprise/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/cl.exe - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Configuring juceaide
+-- Building juceaide
+-- Exporting juceaide
+-- Testing juceaide
+-- Finished setting up juceaide
+-- Configuring done (138.0s)
+-- Generating done (0.1s)
+-- Build files have been written to: D:/a/triad/triad/build
+MSBuild version 17.14.60+43b635718 for .NET Framework
+
+  Checking File Globs
+  1>Checking Build System
+  Generating SoundStitch_artefacts/JuceLibraryCode/SoundStitch_resources.rc
+  Building Custom Rule D:/a/triad/triad/SoundStitch/CMakeLists.txt
+  SoundStitch_rc_lib.vcxproj -> D:\a\triad\triad\build\SoundStitch_rc_lib.dir\Release\SoundStitch_rc_lib.lib
+  Generating juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData1.cpp, juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData2.cpp, juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData3.cpp, juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData4.cpp, juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData5.cpp, juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData6.cpp, juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData7.cpp, juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData8.cpp, juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData9.cpp, juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData10.cpp, juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData11.cpp, juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData12.cpp, juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData13.cpp, juce_binarydata_SoundStitchFonts/JuceLibraryCode/BinaryData.h
+  Building Custom Rule D:/a/triad/triad/SoundStitch/CMakeLists.txt
+  Building Custom Rule D:/a/triad/triad/SoundStitch/CMakeLists.txt
+  BinaryData1.cpp
+  BinaryData2.cpp
+  BinaryData3.cpp
+  BinaryData4.cpp
+  BinaryData5.cpp
+  BinaryData6.cpp
+  BinaryData7.cpp
+  BinaryData8.cpp
+  BinaryData9.cpp
+  BinaryData10.cpp
+  BinaryData11.cpp
+  BinaryData12.cpp
+  BinaryData13.cpp
+  juce_VST3ManifestHelper.cpp
+  SoundStitchFonts.vcxproj -> D:\a\triad\triad\build\Release\SoundStitchFonts.lib
+  Building Custom Rule D:/a/triad/triad/SoundStitch/CMakeLists.txt
+  Effects.cpp
+  Impulse.cpp
+  Verb.cpp
+  Filters.cpp
+D:\a\triad\triad\SoundStitch\Source\Filters.cpp(291,49): warning C4456: declaration of 'sum' hides previous local declaration [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\Filters.cpp(278,20):
+      see declaration of 'sum'
+  
+  Engine.cpp
+  Presets.cpp
+  Look.cpp
+  Theme.cpp
+C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Tools\MSVC\14.44.35207\include\utility(274,54): warning C4244: 'initializing': conversion from '_Ty' to '_Ty2', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Tools\MSVC\14.44.35207\include\utility(274,54): warning C4244:         with [D:\a\triad\triad\build\SoundStitch.vcxproj]
+C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Tools\MSVC\14.44.35207\include\utility(274,54): warning C4244:         [ [D:\a\triad\triad\build\SoundStitch.vcxproj]
+C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Tools\MSVC\14.44.35207\include\utility(274,54): warning C4244:             _Ty=int [D:\a\triad\triad\build\SoundStitch.vcxproj]
+C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Tools\MSVC\14.44.35207\include\utility(274,54): warning C4244:         ] [D:\a\triad\triad\build\SoundStitch.vcxproj]
+C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Tools\MSVC\14.44.35207\include\utility(274,54): warning C4244:         and [D:\a\triad\triad\build\SoundStitch.vcxproj]
+C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Tools\MSVC\14.44.35207\include\utility(274,54): warning C4244:         [ [D:\a\triad\triad\build\SoundStitch.vcxproj]
+C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Tools\MSVC\14.44.35207\include\utility(274,54): warning C4244:             _Ty2=float [D:\a\triad\triad\build\SoundStitch.vcxproj]
+C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Tools\MSVC\14.44.35207\include\utility(274,54): warning C4244:         ] [D:\a\triad\triad\build\SoundStitch.vcxproj]
+  (compiling source file '../SoundStitch/Source/Presets.cpp')
+      C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Tools\MSVC\14.44.35207\include\utility(274,54):
+      the template instantiation context (the oldest one first) is
+          D:\a\triad\triad\SoundStitch\Source\Presets.cpp(20,138):
+          see reference to function template instantiation 'std::pair<const char *,float>::pair<const char(&)[7],int,0>(_Other1,_Other2 &&) noexcept' being compiled
+          with
+          [
+              _Other1=const char (&)[7],
+              _Other2=int
+          ]
+              D:\a\triad\triad\SoundStitch\Source\Presets.cpp(18,38):
+              see the first reference to 'std::pair<const char *,float>::pair' in 'ss::presets::`anonymous-namespace'::made'
+  
+  SoundStitch_vst3_helper.vcxproj -> D:\a\triad\triad\build\Release\SoundStitch_vst3_helper.exe
+  Ui.cpp
+  NightIcons.cpp
+  Signs.cpp
+  FxArt.cpp
+D:\a\triad\triad\SoundStitch\Source\Ui.cpp(506,10): warning C4458: declaration of 'valueArea' hides class member [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\Ui.h(230,28):
+      see declaration of 'ss::ui::ArcKnob::valueArea'
+  
+D:\a\triad\triad\SoundStitch\Source\Ui.cpp(3194,18): warning C4458: declaration of 'to' hides class member [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\Ui.h(346,47):
+      see declaration of 'ss::ui::Fader::to'
+  
+D:\a\triad\triad\SoundStitch\Source\Ui.cpp(3195,121): warning C4996: 'juce::MouseInputSource::hasMouseMovedSignificantlySincePressed': This method has been replaced with the isLongPressOrDrag and hasMovedSignificantlySincePressed methods. If you want the same behaviour you should use isLongPressOrDrag which accounts for the amount of time that the input source has been held down for, but if you only want to know whether it has been moved use hasMovedSignificantlySincePressed instead. [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\Ui.cpp(3199,37): warning C4458: declaration of 'from' hides class member [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\Ui.h(346,41):
+      see declaration of 'ss::ui::Fader::from'
+  
+  FxEditor.cpp
+  FxLive.cpp
+  FxSpaces.cpp
+  FxViews.cpp
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(95,129): warning C4459: declaration of 'a' hides global declaration [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\FxKit.h(14,53):
+      see declaration of 'ss::ui::live::a'
+  
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(230,211): warning C4459: declaration of 'a' hides global declaration [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\FxKit.h(14,53):
+      see declaration of 'ss::ui::live::a'
+  
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(231,36): warning C4459: declaration of 'a' hides global declaration [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\FxKit.h(14,53):
+      see declaration of 'ss::ui::live::a'
+  
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(232,414): warning C4459: declaration of 'a' hides global declaration [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\FxKit.h(14,53):
+      see declaration of 'ss::ui::live::a'
+  
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(412,23): warning C4459: declaration of 'a' hides global declaration [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\FxKit.h(14,53):
+      see declaration of 'ss::ui::live::a'
+  
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(423,338): warning C4459: declaration of 'a' hides global declaration [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\FxKit.h(14,53):
+      see declaration of 'ss::ui::live::a'
+  
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(445,32): warning C4459: declaration of 'a' hides global declaration [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\FxKit.h(14,53):
+      see declaration of 'ss::ui::live::a'
+  
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(484,449): warning C4459: declaration of 'a' hides global declaration [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\FxKit.h(14,53):
+      see declaration of 'ss::ui::live::a'
+  
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(484,823): warning C4459: declaration of 'a' hides global declaration [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\FxKit.h(14,53):
+      see declaration of 'ss::ui::live::a'
+  
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(491,110): warning C4459: declaration of 'a' hides global declaration [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\FxKit.h(14,53):
+      see declaration of 'ss::ui::live::a'
+  
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(497,15): warning C4459: declaration of 'a' hides global declaration [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\FxKit.h(14,53):
+      see declaration of 'ss::ui::live::a'
+  
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(509,420): warning C4459: declaration of 'a' hides global declaration [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\FxKit.h(14,53):
+      see declaration of 'ss::ui::live::a'
+  
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(511,675): warning C4459: declaration of 'a' hides global declaration [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\FxKit.h(14,53):
+      see declaration of 'ss::ui::live::a'
+  
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(513,305): warning C4459: declaration of 'a' hides global declaration [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\FxKit.h(14,53):
+      see declaration of 'ss::ui::live::a'
+  
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(514,390): warning C4459: declaration of 'a' hides global declaration [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\FxKit.h(14,53):
+      see declaration of 'ss::ui::live::a'
+  
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(518,425): warning C4459: declaration of 'a' hides global declaration [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\FxKit.h(14,53):
+      see declaration of 'ss::ui::live::a'
+  
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(536,76): warning C4459: declaration of 'a' hides global declaration [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\FxKit.h(14,53):
+      see declaration of 'ss::ui::live::a'
+  
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(576,79): warning C4189: 'v': local variable is initialized but not referenced [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(619,89): warning C4459: declaration of 'p' hides global declaration [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\FxKit.h(14,46):
+      see declaration of 'ss::ui::live::p'
+  
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(621,163): warning C4459: declaration of 'p' hides global declaration [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\FxKit.h(14,46):
+      see declaration of 'ss::ui::live::p'
+  
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(622,36): warning C4459: declaration of 'a' hides global declaration [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\FxKit.h(14,53):
+      see declaration of 'ss::ui::live::a'
+  
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(623,89): warning C4459: declaration of 'p' hides global declaration [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\FxKit.h(14,46):
+      see declaration of 'ss::ui::live::p'
+  
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(624,89): warning C4459: declaration of 'p' hides global declaration [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\FxKit.h(14,46):
+      see declaration of 'ss::ui::live::p'
+  
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(646,56): warning C4459: declaration of 'p' hides global declaration [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\FxKit.h(14,46):
+      see declaration of 'ss::ui::live::p'
+  
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(648,1100): warning C4459: declaration of 'a' hides global declaration [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\FxKit.h(14,53):
+      see declaration of 'ss::ui::live::a'
+  
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(678,21): warning C4305: 'initializing': truncation from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(678,33): warning C4305: 'initializing': truncation from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(678,45): warning C4305: 'initializing': truncation from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(678,66): warning C4305: 'initializing': truncation from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(678,77): warning C4305: 'initializing': truncation from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(678,103): warning C4305: 'initializing': truncation from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(678,115): warning C4305: 'initializing': truncation from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(689,145): warning C4305: 'initializing': truncation from 'double' to 'const ss::ui::live::soft::`anonymous-namespace'::d' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(689,150): warning C4305: 'initializing': truncation from 'double' to 'const ss::ui::live::soft::`anonymous-namespace'::d' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(689,155): warning C4305: 'initializing': truncation from 'double' to 'const ss::ui::live::soft::`anonymous-namespace'::d' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(689,160): warning C4305: 'initializing': truncation from 'double' to 'const ss::ui::live::soft::`anonymous-namespace'::d' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(689,496): warning C4305: 'argument': truncation from 'double' to 'float' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(689,506): warning C4305: 'argument': truncation from 'double' to 'float' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(689,476): warning C4244: 'argument': conversion from 'double' to 'float', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(694,13): warning C4459: declaration of 'T' hides global declaration [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(320,10):
+      see declaration of 'ss::ui::live::`anonymous-namespace'::T'
+  
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(694,116): warning C4305: 'initializing': truncation from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(694,129): warning C4305: 'initializing': truncation from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(694,201): warning C4305: 'argument': truncation from 'double' to 'float' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(694,186): warning C4305: 'argument': truncation from 'double' to 'float' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(694,181): warning C4305: 'argument': truncation from 'double' to 'float' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(694,256): warning C4305: 'argument': truncation from 'double' to 'float' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(694,251): warning C4305: 'argument': truncation from 'double' to 'float' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(694,482): warning C4305: 'argument': truncation from 'double' to 'float' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(694,759): warning C4305: 'argument': truncation from 'double' to 'float' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(694,742): warning C4305: 'argument': truncation from 'double' to 'float' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(694,737): warning C4305: 'argument': truncation from 'double' to 'float' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(694,804): warning C4305: 'argument': truncation from 'double' to 'float' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(695,73): warning C4305: 'initializing': truncation from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(695,200): warning C4244: 'initializing': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(695,184): warning C4244: 'initializing': conversion from 'double' to 'const ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(695,259): warning C4244: 'initializing': conversion from 'ss::ui::live::d' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(695,253): warning C4244: 'initializing': conversion from 'ss::ui::live::d' to 'const ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(695,307): warning C4244: 'initializing': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(695,279): warning C4244: 'initializing': conversion from 'double' to 'const ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(696,135): warning C4244: 'initializing': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(696,108): warning C4244: 'initializing': conversion from 'double' to 'const ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(696,159): warning C4244: 'initializing': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(696,152): warning C4244: 'initializing': conversion from 'double' to 'const ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(697,65): warning C4244: 'argument': conversion from 'double' to 'float', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(697,90): warning C4244: 'argument': conversion from 'double' to 'float', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(697,156): warning C4244: 'argument': conversion from 'double' to 'float', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(697,135): warning C4244: 'argument': conversion from 'double' to 'float', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(697,203): warning C4244: 'argument': conversion from 'double' to 'float', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(698,122): warning C4244: 'initializing': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(698,102): warning C4244: 'initializing': conversion from 'double' to 'const ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(698,291): warning C4244: 'argument': conversion from 'double' to 'float', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(698,298): warning C4244: 'argument': conversion from 'double' to 'float', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(698,377): warning C4244: 'argument': conversion from 'double' to 'float', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(698,394): warning C4244: 'argument': conversion from 'double' to 'float', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(702,13): warning C4244: 'initializing': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(704,87): warning C4244: 'initializing': conversion from 'ss::ui::live::d' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(704,81): warning C4244: 'initializing': conversion from 'ss::ui::live::d' to 'const ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(704,201): warning C4244: 'argument': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(704,192): warning C4244: 'argument': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(704,208): warning C4244: 'initializing': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(704,181): warning C4244: 'initializing': conversion from 'double' to 'const ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(704,293): warning C4244: 'argument': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(704,280): warning C4244: 'argument': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(704,260): warning C4244: 'argument': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(704,303): warning C4244: 'initializing': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(704,240): warning C4244: 'initializing': conversion from 'double' to 'const ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(704,334): warning C4244: '+=': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(705,58): warning C4244: '+=': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(705,111): warning C4244: 'argument': conversion from 'double' to 'float', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(705,179): warning C4244: 'argument': conversion from 'double' to 'float', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(705,186): warning C4244: '+=': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(707,102): warning C4244: '+=': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(707,205): warning C4244: 'argument': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(707,196): warning C4244: 'argument': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(707,172): warning C4244: 'argument': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(707,218): warning C4244: '+=': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(713,67): warning C4457: declaration of 'v' hides function parameter [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(692,39):
+      see declaration of 'v'
+  
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(722,202): warning C4305: 'argument': truncation from 'double' to 'float' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(734,44): warning C4305: 'argument': truncation from 'double' to 'float' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(734,60): warning C4244: 'initializing': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(734,54): warning C4244: 'initializing': conversion from 'double' to 'const ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(734,100): warning C4305: 'argument': truncation from 'double' to 'float' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(734,184): warning C4459: declaration of 'T' hides global declaration [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(320,10):
+      see declaration of 'ss::ui::live::`anonymous-namespace'::T'
+  
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(735,23): warning C4244: 'initializing': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(735,15): warning C4244: 'initializing': conversion from 'double' to 'const ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(735,141): warning C4244: 'initializing': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(735,62): warning C4244: 'initializing': conversion from 'double' to 'const ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(736,89): warning C4305: 'argument': truncation from 'double' to 'float' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(736,84): warning C4305: 'argument': truncation from 'double' to 'float' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(736,115): warning C4305: 'argument': truncation from 'double' to 'float' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(736,110): warning C4305: 'argument': truncation from 'double' to 'float' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(736,166): warning C4244: 'argument': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(736,134): warning C4244: 'initializing': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(737,48): warning C4244: 'argument': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(737,91): warning C4244: 'argument': conversion from 'double' to 'float', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(737,70): warning C4244: 'argument': conversion from 'double' to 'float', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(737,152): warning C4305: 'argument': truncation from 'double' to 'float' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(737,138): warning C4244: 'argument': conversion from 'double' to 'float', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(737,216): warning C4305: 'argument': truncation from 'double' to 'float' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(737,211): warning C4305: 'argument': truncation from 'double' to 'float' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(737,267): warning C4244: 'argument': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(737,253): warning C4244: 'argument': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(738,15): warning C4305: 'argument': truncation from 'double' to 'float' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(738,75): warning C4244: 'argument': conversion from 'double' to 'float', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(738,128): warning C4244: 'argument': conversion from 'double' to 'float', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(738,89): warning C4244: '*=': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(739,59): warning C4244: 'argument': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(744,13): warning C4459: declaration of 'T' hides global declaration [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(320,10):
+      see declaration of 'ss::ui::live::`anonymous-namespace'::T'
+  
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(744,64): warning C4244: 'argument': conversion from 'double' to 'float', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(744,84): warning C4244: 'argument': conversion from 'double' to 'float', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(744,125): warning C4244: 'argument': conversion from 'double' to 'float', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(744,153): warning C4244: 'argument': conversion from 'double' to 'float', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(744,100): warning C4244: 'initializing': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(744,96): warning C4244: 'initializing': conversion from 'double' to 'const ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(744,175): warning C4305: 'argument': truncation from 'double' to 'float' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(744,199): warning C4244: 'initializing': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(744,191): warning C4244: 'initializing': conversion from 'double' to 'const ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(744,268): warning C4244: 'initializing': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(744,236): warning C4244: 'initializing': conversion from 'double' to 'const ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(745,9): warning C4244: 'initializing': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(748,181): warning C4244: 'argument': conversion from 'double' to 'float', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(748,218): warning C4305: 'argument': truncation from 'double' to 'float' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(748,161): warning C4244: 'initializing': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(748,155): warning C4244: 'initializing': conversion from 'double' to 'const ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(749,29): warning C4244: 'argument': conversion from 'double' to 'float', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(751,80): warning C4244: 'argument': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(751,166): warning C4244: 'argument': conversion from 'double' to 'float', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(751,139): warning C4244: 'argument': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(751,96): warning C4244: 'argument': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(751,224): warning C4244: 'argument': conversion from 'double' to 'float', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(751,236): warning C4244: '+=': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(752,48): warning C4244: 'return': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(757,13): warning C4459: declaration of 'T' hides global declaration [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(320,10):
+      see declaration of 'ss::ui::live::`anonymous-namespace'::T'
+  
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(757,64): warning C4305: 'argument': truncation from 'double' to 'float' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(757,80): warning C4244: 'initializing': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(757,57): warning C4244: 'initializing': conversion from 'double' to 'const ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(757,215): warning C4244: 'initializing': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(757,193): warning C4244: 'initializing': conversion from 'double' to 'const ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(757,264): warning C4305: 'argument': truncation from 'double' to 'float' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(758,107): warning C4305: 'argument': truncation from 'double' to 'float' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(758,35): warning C4244: 'initializing': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(758,19): warning C4244: 'initializing': conversion from 'double' to 'const ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(758,189): warning C4244: 'initializing': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(758,127): warning C4244: 'initializing': conversion from 'double' to 'const ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(758,237): warning C4244: 'argument': conversion from 'double' to 'float', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(759,67): warning C4305: 'argument': truncation from 'double' to 'float' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(759,122): warning C4244: 'argument': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(759,197): warning C4305: 'argument': truncation from 'double' to 'float' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(759,44): warning C4244: 'argument': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(769,115): warning C4459: declaration of 'a' hides global declaration [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\FxKit.h(14,53):
+      see declaration of 'ss::ui::live::a'
+  
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(773,27): warning C4459: declaration of 'T' hides global declaration [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(320,10):
+      see declaration of 'ss::ui::live::`anonymous-namespace'::T'
+  
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(792,46): warning C4459: declaration of 'D' hides global declaration [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(320,3):
+      see declaration of 'ss::ui::live::`anonymous-namespace'::D'
+  
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(796,139): warning C4459: declaration of 'a' hides global declaration [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\FxKit.h(14,53):
+      see declaration of 'ss::ui::live::a'
+  
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(809,27): warning C4459: declaration of 'a' hides global declaration [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\FxKit.h(14,53):
+      see declaration of 'ss::ui::live::a'
+  
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(840,27): warning C4459: declaration of 'T' hides global declaration [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(320,10):
+      see declaration of 'ss::ui::live::`anonymous-namespace'::T'
+  
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(840,63): warning C4244: 'initializing': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(840,40): warning C4244: 'initializing': conversion from 'double' to 'const ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(840,89): warning C4305: 'argument': truncation from 'double' to 'float' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(840,82): warning C4244: 'initializing': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(840,75): warning C4244: 'initializing': conversion from 'double' to 'const ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(840,161): warning C4305: 'argument': truncation from 'double' to 'float' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(840,201): warning C4305: 'argument': truncation from 'double' to 'float' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(840,227): warning C4244: 'initializing': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(840,221): warning C4244: 'initializing': conversion from 'double' to 'const ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(844,63): warning C4244: 'initializing': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(844,57): warning C4244: 'initializing': conversion from 'double' to 'const ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(844,94): warning C4244: 'initializing': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(844,87): warning C4244: 'initializing': conversion from 'double' to 'const ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(844,132): warning C4244: 'argument': conversion from 'double' to 'float', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(844,120): warning C4244: 'initializing': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(844,184): warning C4244: 'argument': conversion from 'double' to 'float', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(844,172): warning C4244: 'initializing': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(845,14): warning C4244: 'initializing': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(846,15): warning C4305: 'initializing': truncation from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(846,42): warning C4305: '=': truncation from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(846,88): warning C4244: 'initializing': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(846,83): warning C4244: 'initializing': conversion from 'double' to 'const ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(846,141): warning C4244: '+=': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(847,14): warning C4244: 'initializing': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(848,47): warning C4244: 'argument': conversion from 'double' to 'float', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(848,24): warning C4244: '+=': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(848,98): warning C4244: 'argument': conversion from 'double' to 'float', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(848,75): warning C4244: '+=': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(849,72): warning C4244: 'argument': conversion from 'int' to 'float', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(849,66): warning C4244: 'argument': conversion from 'double' to 'float', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(849,54): warning C4244: 'initializing': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(849,50): warning C4244: 'initializing': conversion from 'double' to 'const ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(849,140): warning C4244: 'initializing': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(849,136): warning C4244: 'initializing': conversion from 'double' to 'const ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(849,271): warning C4305: 'argument': truncation from 'double' to 'float' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(849,266): warning C4305: 'argument': truncation from 'double' to 'float' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(849,245): warning C4244: 'argument': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(849,341): warning C4244: 'argument': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(849,312): warning C4244: 'argument': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(850,78): warning C4244: 'initializing': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(850,62): warning C4244: 'initializing': conversion from 'double' to 'const ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(850,124): warning C4244: 'argument': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(850,170): warning C4244: 'argument': conversion from 'double' to 'ss::ui::live::soft::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(938,61): warning C4459: declaration of 'T' hides global declaration [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(320,10):
+      see declaration of 'ss::ui::live::`anonymous-namespace'::T'
+  
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(460,370): warning C4459: declaration of 'a' hides global declaration [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\FxKit.h(14,53):
+      see declaration of 'ss::ui::live::a'
+      D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(460,370):
+      the template instantiation context (the oldest one first) is
+          D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(647,461):
+          see reference to function template instantiation 'void ss::ui::live::`anonymous-namespace'::strand<ss::ui::live::`anonymous-namespace'::<lambda_2a4fcf615b1890167edf34e80ee58d26>::()::<lambda_2c07ce4054605104fce008619770ca42>>(Fn,ss::ui::live::d,ss::ui::live::d,ss::ui::live::d,bool,int,bool)' being compiled
+          with
+          [
+              Fn=ss::ui::live::`anonymous-namespace'::<lambda_2a4fcf615b1890167edf34e80ee58d26>::()::<lambda_2c07ce4054605104fce008619770ca42>
+          ]
+  
+D:\a\triad\triad\SoundStitch\Source\FxLive.cpp(465,157): warning C4459: declaration of 'a' hides global declaration [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\FxKit.h(14,53):
+      see declaration of 'ss::ui::live::a'
+  
+D:\a\triad\triad\SoundStitch\Source\FxSpaces.cpp(18,110): warning C4459: declaration of 'a' hides global declaration [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\FxKit.h(14,53):
+      see declaration of 'ss::ui::live::a'
+  
+D:\a\triad\triad\SoundStitch\Source\FxSpaces.cpp(106,218): warning C4244: 'argument': conversion from 'int' to 'float', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxSpaces.cpp(106,342): warning C4244: 'argument': conversion from 'int' to 'ss::ui::live::spaces::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\FxSpaces.cpp(85,286): warning C4244: 'initializing': conversion from 'int' to 'ss::ui::live::spaces::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\FxSpaces.cpp(85,286):
+      the template instantiation context (the oldest one first) is
+          D:\a\triad\triad\SoundStitch\Source\FxSpaces.cpp(87,16):
+          see reference to function template instantiation 'void ss::ui::live::spaces::`anonymous-namespace'::pipe<ss::ui::live::spaces::`anonymous-namespace'::metal::<lambda_57906e7e32ee83dab5feb6670f8883f5>>(const ss::ui::live::spaces::`anonymous-namespace'::Tun &,Fn,ss::ui::live::spaces::`anonymous-namespace'::d,bool)' being compiled
+          with
+          [
+              Fn=ss::ui::live::spaces::`anonymous-namespace'::metal::<lambda_57906e7e32ee83dab5feb6670f8883f5>
+          ]
+  
+D:\a\triad\triad\SoundStitch\Source\FxSpaces.cpp(85,274): warning C4244: 'initializing': conversion from 'int' to 'const ss::ui::live::spaces::`anonymous-namespace'::d', possible loss of data [D:\a\triad\triad\build\SoundStitch.vcxproj]
+  Panels.cpp
+  SpaceBox.cpp
+  FxShelf.cpp
+  OpeningLight.cpp
+D:\a\triad\triad\SoundStitch\Source\Panels.cpp(1852,19): warning C4456: declaration of 'tagW' hides previous local declaration [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\Panels.cpp(1832,15):
+      see declaration of 'tagW'
+  
+D:\a\triad\triad\SoundStitch\Source\Panels.cpp(3132,17): warning C4458: declaration of 'names' hides class member [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\Panels.h(526,31):
+      see declaration of 'ss::ui::EffectsPage::names'
+  
+D:\a\triad\triad\SoundStitch\Source\Panels.cpp(3460,16): warning C4457: declaration of 'c' hides function parameter [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\Panels.cpp(3397,44):
+      see declaration of 'c'
+  
+D:\a\triad\triad\SoundStitch\Source\FxShelf.cpp(72,68): warning C4458: declaration of 'ink' hides class member [D:\a\triad\triad\build\SoundStitch.vcxproj]
+      D:\a\triad\triad\SoundStitch\Source\Panels.h(496,68):
+      see declaration of 'ss::ui::FxShelf::ink'
+  
+  PresetBox.cpp
+  Modes.cpp
+  Hints.cpp
+D:\a\triad\triad\SoundStitch\Source\Panels.cpp(3546,1): warning C4702: unreachable code [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\Panels.cpp(3547,1): warning C4702: unreachable code [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\build\_deps\juce-src\modules\juce_graphics\geometry\juce_Rectangle.h(313,1): warning C4702: unreachable code [D:\a\triad\triad\build\SoundStitch.vcxproj]
+  NewVersion.cpp
+  Caps.cpp
+  PluginEditor.cpp
+  PluginProcessor.cpp
+D:\a\triad\triad\SoundStitch\Source\Solid.h(52,54): warning C4456: declaration of 'q' hides previous local declaration [D:\a\triad\triad\build\SoundStitch.vcxproj]
+  (compiling source file '../SoundStitch/Source/Caps.cpp')
+      D:\a\triad\triad\SoundStitch\Source\Solid.h(33,37):
+      see declaration of 'q'
+      D:\a\triad\triad\SoundStitch\Source\Solid.h(52,54):
+      the template instantiation context (the oldest one first) is
+          D:\a\triad\triad\SoundStitch\Source\Caps.cpp(60,237):
+          see reference to function template instantiation 'solid::Pic solid::render<solid::Cap>(const Shape &,const solid::View &)' being compiled
+          with
+          [
+              Shape=solid::Cap
+          ]
+  
+  MacKeysOther.cpp
+D:\a\triad\triad\SoundStitch\Source\PluginProcessor.cpp(544,83): warning C4305: 'argument': truncation from 'double' to 'float' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\PluginProcessor.cpp(579,159): warning C4305: 'argument': truncation from 'double' to 'float' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\PluginProcessor.cpp(596,82): warning C4305: 'argument': truncation from 'double' to 'float' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\PluginProcessor.cpp(609,56): warning C4305: 'argument': truncation from 'double' to 'float' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\PluginProcessor.cpp(612,89): warning C4305: 'argument': truncation from 'double' to 'float' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+D:\a\triad\triad\SoundStitch\Source\PluginProcessor.cpp(700,114): warning C4305: 'argument': truncation from 'double' to 'float' [D:\a\triad\triad\build\SoundStitch.vcxproj]
+  juce_audio_processors.cpp
+  juce_gui_extra.cpp
+  juce_gui_basics.cpp
+  juce_graphics.cpp
+D:\a\triad\triad\build\_deps\juce-src\modules\juce_gui_basics\juce_gui_basics.cpp(61): warning : This version of JUCE does not use the splash screen, the flag JUCE_DISPLAY_SPLASH_SCREEN is ignored [D:\a\triad\triad\build\SoundStitch.vcxproj]
+  juce_graphics_Harfbuzz.cpp
+  juce_events.cpp
+  juce_core.cpp
+  juce_core_CompilationTime.cpp
+  juce_data_structures.cpp
+  juce_audio_processors_headless.cpp
+  juce_audio_processors_headless_ara.cpp
+  juce_audio_processors_headless_lv2_libs.cpp
+  juce_audio_basics.cpp
+  juce_audio_formats.cpp
+  juce_dsp.cpp
+  juce_cryptography.cpp
+  Settings.cpp
+  Settings.cpp
+  juce_graphics_Sheenbidi.c
+  SoundStitch.vcxproj -> D:\a\triad\triad\build\SoundStitch_artefacts\Release\Sound Stitch V17_SharedCode.lib
+  Building Custom Rule D:/a/triad/triad/SoundStitch/CMakeLists.txt
+  juce_audio_plugin_client_AAX.cpp
+  juce_audio_plugin_client_AAX_utils.cpp
+  juce_audio_plugin_client_ARA.cpp
+  juce_audio_plugin_client_LV2.cpp
+  juce_audio_plugin_client_Standalone.cpp
+  juce_audio_plugin_client_Unity.cpp
+  juce_audio_plugin_client_VST2.cpp
+  juce_audio_plugin_client_VST3.cpp
+     Creating library D:/a/triad/triad/build/SoundStitch_artefacts/Release/VST3/Sound Stitch V17.lib and object D:/a/triad/triad/build/SoundStitch_artefacts/Release/VST3/Sound Stitch V17.exp
+  SoundStitch_VST3.vcxproj -> D:\a\triad\triad\build\SoundStitch_artefacts\Release\VST3\Sound Stitch V17.vst3\Contents\x86_64-win\Sound Stitch V17.vst3
+  removing moduleinfo.json
+  creating D:/a/triad/triad/build/SoundStitch_artefacts/Release/VST3/Sound Stitch V17.vst3
+Sound Stitch V17 needs: KERNEL32.dll USER32.dll GDI32.dll SHELL32.dll ole32.dll OLEAUT32.dll COMDLG32.dll ADVAPI32.dll WININET.dll WS2_32.dll VERSION.dll SHLWAPI.dll WINMM.dll dbghelp.dll d2d1.dll dxgi.dll d3d11.dll dcomp.dll IMM32.dll COMCTL32.dll dwmapi.dll

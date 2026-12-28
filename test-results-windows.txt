@@ -1,0 +1,1326 @@
+== --window D:\a\triad\triad\ci-window
+the real window: 1224 x 847, Windows 10, scale 1
+drawn by Direct2D (of Software Renderer, Direct2D)
+  Stitch: 31.5 pictures a second, the longest wait 43.8991 ms
+  Blend: 39.5 pictures a second, the longest wait 56.1812 ms
+  FX: 62 pictures a second, the longest wait 35.0184 ms
+  Instrument: 31 pictures a second, the longest wait 76.5196 ms
+  Stitch, Advanced: 31 pictures a second, the longest wait 49.8751 ms
+  Blend, Advanced: 31 pictures a second, the longest wait 44.3514 ms
+  FX, Advanced: 50 pictures a second, the longest wait 33.5393 ms
+  Instrument, Advanced: 31 pictures a second, the longest wait 62.4902 ms
+  Distortion: 30 pictures a second, the longest wait 121.192 ms
+  Saturation: 13.3333 pictures a second, the longest wait 172.486 ms
+  Convolve: 19.3333 pictures a second, the longest wait 143.869 ms
+  Reverb: 20.6667 pictures a second, the longest wait 105.744 ms
+  Phaser: 29.3333 pictures a second, the longest wait 117.702 ms
+  Flanger: 30.6667 pictures a second, the longest wait 53.8586 ms
+  Bode: 21.3333 pictures a second, the longest wait 54.9736 ms
+  Multiband: 31.3333 pictures a second, the longest wait 72.9018 ms
+  Splitter L/H: 61.3333 pictures a second, the longest wait 37.5859 ms
+  Settings: 30.6667 pictures a second, the longest wait 51.7691 ms
+  ok    the sound itself: 0.042 ms a block of 11.6 ms
+  ok    Ctrl Z undoes
+  settings in C:\Users\runneradmin\AppData\Roaming\Sound Stitch\SoundStitch.settings
+  ok    its settings have a place
+THE WINDOW WORKS
+== exit 0
+== --v13shots D:\a\triad\triad\ci-ui speed
+1000 single lights: 100.0 ms
+speed Saturation Tape: 44.5 ms
+speed Saturation Tube: 60.3 ms
+speed Saturation Transformer: 37.8 ms
+speed Distortion Tube: 15.7 ms
+speed Distortion Soft Clip: 5.0 ms
+speed Distortion Hard Clip: 3.6 ms
+speed Distortion Diode 1: 7.3 ms
+speed Distortion Diode 2: 5.6 ms
+speed Distortion Linear Fold: 13.0 ms
+speed Distortion Sin Fold: 17.4 ms
+speed Distortion Zero-Square: 5.6 ms
+speed Distortion Downsample: 15.9 ms
+speed Distortion Asym: 12.2 ms
+speed Distortion Rectify: 13.7 ms
+speed Distortion Sine Shaper: 4.1 ms
+speed Distortion Stomp Box: 5.8 ms
+speed Distortion Tape Sat.: 6.4 ms
+speed Distortion Overdrive: 18.0 ms
+speed Distortion Soft Sat.: 40.5 ms
+speed Compressor Clean: 2.9 ms
+speed Compressor Punchy: 3.4 ms
+speed Compressor Glue: 10.8 ms
+speed Clipper Soft: 3.6 ms
+speed Clipper Hard: 3.3 ms
+speed Clipper Analog: 6.3 ms
+speed Hyper / Dimension Wide: 10.2 ms
+speed Hyper / Dimension Classic: 6.0 ms
+speed Chorus Classic: 7.9 ms
+speed Chorus Wide: 6.6 ms
+speed Flanger Classic: 8.0 ms
+speed Flanger Through-zero: 4.8 ms
+speed Phaser 4-stage: 12.1 ms
+speed Phaser 8-stage: 18.6 ms
+speed Bode Shift: 12.2 ms
+speed Bode Stereo spread: 12.7 ms
+speed Bode Left down, right up: 15.6 ms
+speed Convolve Spring: 18.2 ms
+speed Convolve Room: 17.9 ms
+speed Convolve Plate: 21.4 ms
+speed Convolve Metal: 21.2 ms
+speed Convolve Cabs: 18.7 ms
+speed Convolve Weird: 24.5 ms
+speed Delay Stereo: 3.6 ms
+speed Delay Ping-pong: 3.6 ms
+speed Reverb Room: 14.8 ms
+speed Reverb Hall: 14.6 ms
+speed Reverb Plate: 14.5 ms
+speed Reverb Space: 19.7 ms
+speed Filter Low pass: 10.5 ms
+speed Filter High pass: 10.5 ms
+speed Filter Band pass: 10.5 ms
+Reverb Room feedback 0.2: 2.3 ms, at most 3.0
+Reverb Room feedback 0.9: 2.2 ms, at most 2.3
+Reverb Hall feedback 0.2: 1.8 ms, at most 1.9
+Reverb Hall feedback 0.9: 1.8 ms, at most 2.4
+Reverb Plate feedback 0.2: 1.8 ms, at most 1.9
+Reverb Plate feedback 0.9: 1.8 ms, at most 1.8
+Reverb Space feedback 0.2: 6.7 ms, at most 8.7
+Reverb Space feedback 0.9: 6.7 ms, at most 8.7
+Convolve Spring size 0: 5.5 ms, at most 7.5
+Convolve Spring size 0.5: 5.5 ms, at most 6.1
+Convolve Spring size 1: 6.0 ms, at most 7.5
+Convolve Room size 0: 2.6 ms, at most 3.4
+Convolve Room size 0.5: 4.2 ms, at most 5.7
+Convolve Room size 1: 5.2 ms, at most 5.4
+Convolve Plate size 0: 8.4 ms, at most 11.5
+Convolve Plate size 0.5: 8.1 ms, at most 9.3
+Convolve Plate size 1: 7.8 ms, at most 8.0
+Convolve Metal size 0: 8.3 ms, at most 9.0
+Convolve Metal size 0.5: 8.7 ms, at most 11.3
+Convolve Metal size 1: 8.7 ms, at most 8.9
+Convolve Cabs size 0: 4.4 ms, at most 4.5
+Convolve Cabs size 0.5: 4.6 ms, at most 6.2
+Convolve Cabs size 1: 10.9 ms, at most 14.7
+Convolve Weird size 0: 9.8 ms, at most 17.8
+Convolve Weird size 0.5: 9.1 ms, at most 13.5
+Convolve Weird size 1: 9.0 ms, at most 13.4
+Saturation Tape size 0: 32.3 ms, at most 41.7
+Saturation Tape size 0.5: 30.5 ms, at most 43.0
+Saturation Tape size 1: 30.4 ms, at most 42.4
+Saturation Tube size 0: 29.8 ms, at most 40.3
+Saturation Tube size 0.5: 32.5 ms, at most 48.8
+Saturation Tube size 1: 36.9 ms, at most 65.8
+Saturation Transformer size 0: 10.8 ms, at most 13.3
+Saturation Transformer size 0.5: 14.0 ms, at most 24.6
+Saturation Transformer size 1: 21.4 ms, at most 36.6
+== exit 0
+== D:\a\triad\triad\ci-ui
+Analysis
+  ok    kick onset found (1000, expected ~1000)
+  ok    kick transient length 3.4 ms
+  ok    808 pitch 46.25 Hz = F#1
+  ok    808 onset found (500)
+  ok    a 0.14 s hi-hat gets no note (read 0.0 Hz at 0.00, 29033.5 crossings/s)
+  ok    a 0.60 s hi-hat gets no note (read 0.0 Hz at 0.00, 29433.3 crossings/s)
+  ok    the kick keeps its note when it has one
+  ok    a 140 ms blend keeps attack, decay and release in order (2.0 / 41.4 / 41.4 ms)
+  ok    a long blend keeps the envelope's own times
+  ok    808 body starts on a zero crossing
+  ok    second 808 pitch 61.74 Hz = B1
+Stitching
+  ok    result has the body (1.13 s)
+  ok    rendered in 54.8 ms
+  ok    body tuned to a C: 65.40 Hz = C2 (shift 6.00 st)
+  ok    no click at the seam (jump 0.0122 vs body 0.0088)
+  ok    result is clean (no NaN)
+  ok    body starts after its 2 ms click (9.0 ms)
+  ok    hit kept 15.3 ms
+  ok    swap A / B renders
+  ok    manual semitones used
+  ok    sub from A, mid from B renders
+  ok    one sound only renders
+  ok    VOLUME B +6 dB doubles the body (2.00x)
+  ok    polarity flip on B turns the body upside down
+  ok    RELEASE 12 ms ends the hit at 12.0 ms
+  ok    body starts after a 12 ms release (18.8 ms)
+  ok    slow ATTACK and low SENSITIVITY still find the hit
+  ok    RELEASE auto value is shown (5.0 ms)
+  ok    fade 200 ms and crossfade 220 ms render cleanly
+  ok    crossfade off: both sides of the splice sit near zero (0.003, 0.003)
+  ok    crossfade off: no click (jump 0.0098 vs body 0.0084)
+  ok    sub and mid A + B blend renders
+  ok    new settings save and load
+  ok    hit detect, volume and polarity save and load
+  ok    BLEND renders (1.50 s, 114.103 ms)
+  ok    BLEND tunes A to C and B to the same note (A 6.00 st, B 1.00 st)
+  ok    ring mod changes the sound (mix 0 vs mix 100 %)
+  ok    BLEND how RING A x B is clean
+  ok    BLEND how AM is clean
+  ok    BLEND how A x |B| is clean
+  ok    BLEND with one sound renders
+  ok    BLEND start and length per sound
+  ok    BLEND settings save and load
+  ok    BLEND: Sound B's ADSR (sustain 0) takes B out after its decay
+  ok    ADSR shape: attack, decay, sustain, release (V11: falling fast, then easing out)
+  ok    ADSR with its end moved to 600 ms: it is over there
+  ok    ADSR on A and B saves and loads
+  ok    octave C2: the body goes to C2 (6.00 st)
+  ok    octave C1: the body goes to C1 (-6.00 st)
+  ok    whole semitones only (6.00 st)
+  ok    AS LOADED: nothing is retuned
+  ok    delete removes the selection
+  ok    silence clears the selection
+  ok    paste inserts at the cursor
+  ok    fade out ends at zero
+  ok    a pasted clip saves and loads
+  ok    a clip from another sample rate is converted
+Effects
+  ok    Splitter L/H exists
+  ok      Splitter L/H (24 dB/oct) 0.348 ms, peak 0.42
+  ok      Splitter L/H (48 dB/oct) 0.3313 ms, peak 0.42
+  ok    Splitter L/M/H exists
+  ok      Splitter L/M/H (24 dB/oct) 0.8737 ms, peak 0.55
+  ok      Splitter L/M/H (48 dB/oct) 0.8719 ms, peak 0.55
+  ok    Distortion exists
+  ok      Distortion (Tube) 4.9905 ms, peak 0.50
+  ok      Distortion (Soft Clip) 5.1918 ms, peak 0.53
+  ok      Distortion (Hard Clip) 5.3157 ms, peak 0.54
+  ok      Distortion (Diode 1) 5.253 ms, peak 0.51
+  ok      Distortion (Diode 2) 6.1131 ms, peak 0.55
+  ok      Distortion (Linear Fold) 7.7449 ms, peak 0.71
+  ok      Distortion (Sin Fold) 8.0909 ms, peak 0.69
+  ok      Distortion (Zero-Square) 6.7381 ms, peak 0.48
+  ok      Distortion (Downsample) 0.1193 ms, peak 0.30
+  ok      Distortion (Asym) 8.9088 ms, peak 0.55
+  ok      Distortion (Rectify) 5.0882 ms, peak 0.50
+  ok      Distortion (Sine Shaper) 11.4517 ms, peak 0.69
+  ok      Distortion (Stomp Box) 5.3171 ms, peak 0.54
+  ok      Distortion (Tape Sat.) 5.2834 ms, peak 0.57
+  ok      Distortion (Overdrive) 5.7503 ms, peak 0.55
+  ok      Distortion (Soft Sat.) 5.5113 ms, peak 0.57
+  ok    Saturation exists
+  ok      Saturation (Tape) 16.0157 ms, peak 0.35
+  ok      Saturation (Tube) 17.3858 ms, peak 0.38
+  ok      Saturation (Transformer) 18.5514 ms, peak 0.38
+  ok    Waveshaper exists
+  ok      Waveshaper (Sine fold) 0.6938 ms, peak 0.32
+  ok      Waveshaper (Chebyshev) 0.2394 ms, peak 0.23
+  ok      Waveshaper (Asymmetric) 0.7005 ms, peak 0.39
+  ok      Waveshaper (Quantize) 0.3668 ms, peak 0.40
+  ok      Waveshaper (Drawn) 0.9763 ms, peak 0.34
+  ok    Clipper exists
+  ok      Clipper (Soft) 0.2676 ms, peak 0.48
+  ok      Clipper (Hard) 0.0532 ms, peak 0.48
+  ok      Clipper (Analog) 0.6402 ms, peak 0.63
+  ok    EQ exists
+  ok      EQ (Stereo) 0.512 ms, peak 0.36
+  ok      EQ (Mid) 0.3455 ms, peak 0.34
+  ok      EQ (Side) 0.3301 ms, peak 0.33
+  ok    Filter exists
+  ok      Filter (Low pass) 0.3688 ms, peak 0.46
+  ok      Filter (High pass) 0.3531 ms, peak 0.82
+  ok      Filter (Band pass) 0.2641 ms, peak 0.44
+  ok      Filter (Notch) 0.2539 ms, peak 0.71
+  ok      Filter (Low 6) 0.9757 ms, peak 0.44
+  ok      Filter (Low 12) 0.9465 ms, peak 0.60
+  ok      Filter (Low 18) 0.9395 ms, peak 0.52
+  ok      Filter (Low 24) 0.949 ms, peak 0.48
+  ok      Filter (High 6) 0.9426 ms, peak 0.60
+  ok      Filter (High 12) 0.9426 ms, peak 0.60
+  ok      Filter (High 18) 0.9457 ms, peak 0.60
+  ok      Filter (High 24) 0.9622 ms, peak 0.60
+  ok      Filter (Band 12) 0.9416 ms, peak 0.43
+  ok      Filter (Band 24) 0.9644 ms, peak 0.35
+  ok      Filter (Peak 12) 0.9457 ms, peak 0.60
+  ok      Filter (Peak 24) 0.9822 ms, peak 0.60
+  ok      Filter (Notch 12) 0.9484 ms, peak 0.60
+  ok      Filter (Notch 24) 0.9806 ms, peak 0.60
+  ok      Filter (Ladder low 6) 1.9201 ms, peak 0.52
+  ok      Filter (Ladder low 12) 1.9086 ms, peak 0.47
+  ok      Filter (Ladder low 18) 1.9112 ms, peak 0.40
+  ok      Filter (Ladder low 24) 1.9144 ms, peak 0.35
+  ok      Filter (Low + High 6) 1.0116 ms, peak 0.44
+  ok      Filter (Low + High 12) 1.0014 ms, peak 0.60
+  ok      Filter (Low + Band 12) 1.0334 ms, peak 0.60
+  ok      Filter (Low + Peak 12) 1.0213 ms, peak 0.60
+  ok      Filter (Low + Notch 12) 1.0265 ms, peak 0.60
+  ok      Filter (High + Band 12) 1.0289 ms, peak 0.60
+  ok      Filter (High + Peak 12) 1.016 ms, peak 0.60
+  ok      Filter (High + Notch 12) 1.029 ms, peak 0.60
+  ok      Filter (Band + Peak 12) 1.0356 ms, peak 0.43
+  ok      Filter (Band + Notch 12) 1.0384 ms, peak 0.43
+  ok      Filter (Peak + Peak 12) 1.0293 ms, peak 0.60
+  ok      Filter (Peak + Notch 12) 1.0342 ms, peak 0.60
+  ok      Filter (Notch + Notch 12) 1.0458 ms, peak 0.60
+  ok      Filter (Low > Band > High 12) 1.295 ms, peak 0.60
+  ok      Filter (Low > Band > High 24) 1.3206 ms, peak 0.48
+  ok      Filter (Low > Peak > High 12) 1.1655 ms, peak 0.60
+  ok      Filter (Low > Peak > High 24) 1.3582 ms, peak 0.48
+  ok      Filter (Low > Notch > High 12) 1.1752 ms, peak 0.60
+  ok      Filter (Low > Notch > High 24) 1.3596 ms, peak 0.48
+  ok      Filter (Band > Peak > Notch 12) 1.2354 ms, peak 0.43
+  ok      Filter (Band > Peak > Notch 24) 1.4102 ms, peak 0.35
+  ok      Filter (Comb +) 1.7098 ms, peak 0.60
+  ok      Filter (Comb -) 1.7703 ms, peak 0.60
+  ok      Filter (Comb low +) 1.882 ms, peak 0.60
+  ok      Filter (Comb low -) 1.8165 ms, peak 0.60
+  ok      Filter (Comb high +) 1.9179 ms, peak 0.60
+  ok      Filter (Comb high -) 1.8334 ms, peak 0.60
+  ok      Filter (Comb low + high +) 1.892 ms, peak 0.60
+  ok      Filter (Comb low + high -) 1.8967 ms, peak 0.60
+  ok      Filter (Flange +) 1.7058 ms, peak 0.55
+  ok      Filter (Flange -) 1.7353 ms, peak 0.55
+  ok      Filter (Flange low +) 1.7968 ms, peak 0.52
+  ok      Filter (Flange low -) 1.7924 ms, peak 0.50
+  ok      Filter (Flange high +) 1.7616 ms, peak 0.55
+  ok      Filter (Flange high -) 1.7507 ms, peak 0.54
+  ok      Filter (Flange low + high +) 1.8348 ms, peak 0.50
+  ok      Filter (Flange low + high -) 1.878 ms, peak 0.51
+  ok      Filter (Phaser 12 +) 1.6581 ms, peak 0.60
+  ok      Filter (Phaser 12 -) 1.6249 ms, peak 0.58
+  ok      Filter (Phaser 24 +) 1.8812 ms, peak 0.60
+  ok      Filter (Phaser 24 -) 1.8822 ms, peak 0.60
+  ok      Filter (Phaser 36 +) 2.139 ms, peak 0.60
+  ok      Filter (Phaser 36 -) 2.1522 ms, peak 0.60
+  ok      Filter (Phaser 48 +) 2.3698 ms, peak 0.60
+  ok      Filter (Phaser 48 -) 2.3704 ms, peak 0.60
+  ok      Filter (Phaser 48 low +) 2.4036 ms, peak 0.60
+  ok      Filter (Phaser 48 low -) 2.4098 ms, peak 0.60
+  ok      Filter (Phaser 48 high +) 2.4826 ms, peak 0.60
+  ok      Filter (Phaser 48 high -) 2.5131 ms, peak 0.60
+  ok      Filter (Phaser 48 low + high +) 2.5101 ms, peak 0.60
+  ok      Filter (Phaser 48 low + high -) 2.5245 ms, peak 0.60
+  ok      Filter (Flange + phaser +) 2.5693 ms, peak 0.60
+  ok      Filter (Flange + phaser -) 2.5923 ms, peak 0.59
+  ok      Filter (Diffuser) 1.1064 ms, peak 0.60
+  ok      Filter (Low shelf 6) 0.9556 ms, peak 0.69
+  ok      Filter (Low shelf 12) 0.9605 ms, peak 0.84
+  ok      Filter (Bell 12) 0.949 ms, peak 0.71
+  ok      Filter (High shelf 6) 0.9229 ms, peak 0.45
+  ok      Filter (High shelf 12) 0.9501 ms, peak 0.60
+  ok      Filter (Ring mod) 1.7832 ms, peak 0.60
+  ok      Filter (Ring mod x2) 2.4816 ms, peak 0.60
+  ok      Filter (Sample + hold) 0.8791 ms, peak 0.50
+  ok      Filter (Sample + hold inverse) 0.9033 ms, peak 0.60
+  ok      Filter (Combs) 3.817 ms, peak 0.60
+  ok      Filter (All-passes) 1.3332 ms, peak 0.60
+  ok      Filter (Small room) 3.8031 ms, peak 0.60
+  ok      Filter (Add bass) 1.2371 ms, peak 0.60
+  ok      Filter (Formant 1) 1.0177 ms, peak 0.51
+  ok      Filter (Formant 2) 1.0163 ms, peak 0.52
+  ok      Filter (Formant 3) 1.0054 ms, peak 0.54
+  ok      Filter (Band reject) 1.1629 ms, peak 0.60
+  ok      Filter (Dirty comb 1 low) 2.6979 ms, peak 0.60
+  ok      Filter (Dirty comb 1 band) 2.6156 ms, peak 0.60
+  ok      Filter (Dirty comb 2 low) 2.8657 ms, peak 0.36
+  ok      Filter (Dirty comb 2 band) 2.8801 ms, peak 0.35
+  ok      Filter (Scream low) 2.365 ms, peak 0.56
+  ok      Filter (Scream band) 2.336 ms, peak 0.47
+  ok      Filter (Warm ladder) 1.9088 ms, peak 0.35
+  ok      Filter (Acid ladder) 2.0892 ms, peak 0.30
+  ok      Filter (Diode ladder) 1.7753 ms, peak 0.24
+  ok      Filter (Dirty ladder) 4.2581 ms, peak 0.28
+  ok      Filter (Buzzy) 2.3732 ms, peak 0.54
+  ok      Filter (Squelchy) 1.6239 ms, peak 0.47
+  ok      Filter (Squelchy high) 1.6232 ms, peak 0.60
+  ok      Filter (Round low) 2.0353 ms, peak 0.51
+  ok      Filter (Sharp low) 1.0156 ms, peak 0.53
+  ok      Filter (DJ mixer) 1.0346 ms, peak 0.60
+  ok      Filter (String comb) 2.0488 ms, peak 0.60
+  ok      Filter (Morph) 0.976 ms, peak 0.60
+  ok      Filter (Wide band) 1.008 ms, peak 0.57
+  ok    Compressor exists
+  ok      Compressor (Clean) 0.4195 ms, peak 0.42
+  ok      Compressor (Punchy) 0.4264 ms, peak 0.42
+  ok      Compressor (Glue) 0.4191 ms, peak 0.42
+  ok    Multiband exists
+  ok      Multiband (Clean) 3.4184 ms, peak 0.65
+  ok      Multiband (Punchy) 3.4199 ms, peak 0.65
+  ok      Multiband (Glue) 3.4112 ms, peak 0.65
+  ok      Multiband (Gentle) 3.3964 ms, peak 0.65
+  ok      Multiband (OTT) 3.4021 ms, peak 0.65
+  ok    Hyper / Dimension exists
+  ok      Hyper / Dimension (Wide) 2.5943 ms, peak 0.26
+  ok      Hyper / Dimension (Classic) 1.6526 ms, peak 0.27
+  ok    Chorus exists
+  ok      Chorus (Classic) 1.086 ms, peak 0.29
+  ok      Chorus (Wide) 1.6446 ms, peak 0.28
+  ok    Flanger exists
+  ok      Flanger (Classic) 0.5895 ms, peak 0.32
+  ok      Flanger (Through-zero) 0.5852 ms, peak 0.32
+  ok    Phaser exists
+  ok      Phaser (4-stage) 1.1901 ms, peak 0.42
+  ok      Phaser (8-stage) 1.4708 ms, peak 0.41
+  ok    Bode exists
+  ok      Bode (Shift) 9.1354 ms, peak 0.68
+  ok      Bode (Stereo spread) 9.0884 ms, peak 0.68
+  ok      Bode (Left down, right up) 9.0926 ms, peak 0.68
+  ok    Delay exists
+  ok      Delay (Stereo) 0.943 ms, peak 0.40
+  ok      Delay (Ping-pong) 0.9 ms, peak 0.40
+  ok    Reverb exists
+  ok      Reverb (Room) 19.4238 ms, peak 0.68
+  ok      Reverb (Hall) 19.4088 ms, peak 0.60
+  ok      Reverb (Plate) 18.9703 ms, peak 0.60
+  ok      Reverb (Space) 14.5507 ms, peak 0.61
+  ok    Convolve exists
+  ok      Convolve (Spring) 125.159 ms, peak 0.44
+  ok      Convolve (Room) 159.639 ms, peak 0.48
+  ok      Convolve (Plate) 254.837 ms, peak 0.45
+  ok      Convolve (Metal) 136.784 ms, peak 0.48
+  ok      Convolve (Cabs) 12.185 ms, peak 0.47
+  ok      Convolve (Weird) 94.0294 ms, peak 0.45
+  ok    Utility exists
+  ok      Utility (Stereo) 0.0958 ms, peak 0.30
+  ok      Utility (Mono) 0.066 ms, peak 0.30
+  ok    empty splitter is flat (-0.00 dB)
+  ok    a band's reverb tail is kept
+  ok    EQ bell cuts 6 dB at 420 Hz (-6.00)
+Saving
+  ok    settings come back
+  ok    chains and splitter bands come back
+  ok    sounds are saved with the project
+  ok    WAV export
+  ok    exported WAV loads again
+V11 engine: Bode
+  ok    BLUR is there, first, and the main knob
+        blur 0: energy 1, centre 0 ms, spread 0.0331557 ms
+  ok      smeared as far as the reference, no louder, no duller
+        blur 0.25: energy 0.994739, centre 3.27221 ms, spread 2.80425 ms
+  ok      smeared as far as the reference, no louder, no duller
+        blur 0.5: energy 0.994109, centre 9.1438 ms, spread 5.20255 ms
+  ok      smeared as far as the reference, no louder, no duller
+        blur 0.75: energy 0.98856, centre 18.2404 ms, spread 7.73524 ms
+  ok      smeared as far as the reference, no louder, no duller
+        blur 1: energy 0.991511, centre 30.3616 ms, spread 12.3623 ms
+  ok      smeared as far as the reference, no louder, no duller
+        150 Hz -6.01881 dB, 250 Hz -12.0396 dB, 350 Hz -18.0584 dB, left over at 50 Hz -78.5322 dB
+  ok    shift + feedback: 50 Hz becomes 150, 250, 350 Hz, each 6 dB down
+  ok    nothing left at the old frequency
+        drift off: 0.00113898 cents of movement, full: 96.9248 cents
+  ok    DRIFT makes the pitch wander, at zero it is perfectly still
+        most feedback, most blur: peak 2.49279, end 0.00274041, 7 s
+  ok    full feedback stays in bounds and dies away
+  ok    a Bode saved before V11 loads without them
+  ok    a new one keeps its blur when copied
+        4 s of sound took 376.828 ms
+V11 engine: Utility
+  ok    a new Utility changes nothing
+  ok    flip left turns only the left over
+  ok    flip right turns only the right over
+  ok    high pass at 400 Hz takes 50 Hz out
+  ok    mono bass at 300 Hz: 50 Hz is mono, 800 Hz keeps its width
+  ok    mix at 0 is the sound untouched
+  ok    older Utilities load as they were
+V11 engine: Filter types
+        112 types
+  ok    every type at every extreme stays finite and in bounds
+  ok    none of them goes silent
+        slowest: Diffuser, 11.7826 ms for half a second
+        the filter's line: at most 5.0143 ms (Dirty ladder)
+  ok    the filter's line is worked out fast enough to follow a knob
+        6 dB: two octaves out -12.4603 / -12.2565 dB, passband -0.0434431
+  ok    Low / High 6 fall 6 dB an octave
+        12 dB: two octaves out -24.425 / -23.9938 dB, passband -0.000453008
+  ok    Low / High 12 fall 12 dB an octave
+        18 dB: two octaves out -36.8786 / -36.2436 dB, passband -0.0438844
+  ok    Low / High 18 fall 18 dB an octave
+        24 dB: two octaves out -49.1642 / -48.3175 dB, passband -0.0575113
+  ok    Low / High 24 fall 24 dB an octave
+  ok    the notch cuts its own frequency only
+  ok    the band passes its own frequency only
+  ok    the ladder rings at its cutoff and falls 24 dB an octave
+  ok    the bell boosts by what it says
+        1 stages: energy 1, on average 0.0416667 ms late
+        15 stages: energy 1, on average 0.625 ms late
+        31 stages: energy 1, on average 1.29167 ms late
+        47 stages: energy 1, on average 1.95833 ms late
+        63 stages: energy 1, on average 2.625 ms late
+  ok    the diffuser changes no level (0.00 dB), only time, more with every stage
+  ok    choosing the diffuser makes the fourth knob STAGES
+  ok    a type without a fourth knob has none
+  ok    older filters keep their type and sound
+V11 engine: Waveshaper
+  ok    a new waveshaper is ready to be drawn on
+  ok    the sound follows the drawn curve, both halves
+  ok    silence stays silent whatever is drawn
+  ok    drawing adds harmonics
+  ok    the curve is saved with the effect
+  ok    drawing on another mode starts from that mode's shape
+  ok    older waveshapers keep their mode
+V12 engine: the reverb
+  ok    Room: DECAY 0.6 s rings 0.60 s
+  ok    Room: DECAY 2.0 s rings 1.86 s
+  ok    Room: DECAY 5.0 s rings 4.34 s
+  ok    Hall: DECAY 0.6 s rings 0.56 s
+  ok    Hall: DECAY 2.0 s rings 1.98 s
+  ok    Hall: DECAY 5.0 s rings 4.74 s
+  ok    Plate: DECAY 0.6 s rings 0.58 s
+  ok    Plate: DECAY 2.0 s rings 1.88 s
+  ok    Plate: DECAY 5.0 s rings 4.32 s
+  ok    the reverb's level stays put whatever the type and decay (dB against what goes in): 0.0 -0.1 -1.1 -3.3 -1.9 -2.1 -0.8 -0.9 -2.1 0.5 0.5 -0.1 
+  ok    PRE-DELAY: silence first, then the reverb
+  ok    everything turned up stays in bounds, type 0, peak -14.6 dB
+  ok    everything turned up stays in bounds, type 1, peak -19.9 dB
+  ok    everything turned up stays in bounds, type 2, peak -40.8 dB
+  ok    everything turned up stays in bounds, type 3, peak -24.6 dB
+  ok    Room, Hall, Plate, Space; Feedback only for Space
+  ok    Space: Feedback, Depth and Rate
+  ok    an older reverb opens
+        a reverb of 2.5 s takes 21.1 ms
+  ok    with its first settings it can be heard a second later: -45.4 dB
+V12 engine: note values
+  ok    1/8 at 140 is 214.3 ms
+  ok    1/4 dotted at 120 is 750 ms
+  ok    1/16 triplet at 120 is 83.3 ms
+  ok    the knob steps through them, shortest first
+  ok    to 1/1 dotted
+  ok    260 ms at 120 is nearest to 1/8
+  ok    every time and speed knob has them: Delay, Bode, Reverb (two), Chorus, Flanger, Phaser, Convolve (8)
+  ok    saved with the effect
+V12 engine: Convolve and Multiband
+  ok    Spring as it was in V12: bass notes come out about as loud as they go in (dB): -0.8 0.3 0.8 0.6 0.7 1.0 0.5 -1.5 -0.2 -0.3 0.0 
+  ok    Room as it was in V12: bass notes come out about as loud as they go in (dB): 1.3 1.0 -0.0 -1.0 -0.9 0.2 0.3 -0.1 -0.3 -0.2 -0.0 
+  ok    Plate as it was in V12: bass notes come out about as loud as they go in (dB): 1.9 0.0 -0.0 0.7 0.3 0.1 0.1 -0.7 -0.4 -0.5 0.7 
+  ok    Metal as it was in V12: bass notes come out about as loud as they go in (dB): -0.2 -1.9 -2.6 -2.7 -2.6 -2.4 -2.0 -2.1 -2.7 -1.3 -0.6 
+  ok    DEPTH 0 changes nothing
+  ok    loud parts are held (-3 comes out at -9.4), quiet ones lifted (-45 at -29.0)
+  ok    UPWARD 0 and DOWNWARD 0: nothing moves
+  ok    HIGH's gain leaves the lows alone
+V12 engine: the Distortion's 16 modes
+  ok    16 modes
+  ok    every mode comes out about as loud as it goes in (0.7 dB at most)
+  ok    DRIVE adds more in every mode (dB next to the note): Tube -39 to -13, Soft Clip -180 to -19, Hard Clip -180 to -14, Diode 1 -10 to -8, Diode 2 -19 to -6, Linear Fold -2 to 0, Sin Fold -1 to -1, Zero-Square -17 to -8, Downsample -42 to -12, Asym -24 to -8, Rectify 0 to 0, Sine Shaper -18 to -1, Stomp Box -26 to -10, Tape Sat. -180 to -14, Overdrive -13 to -7, Soft Sat. -180 to -9
+  ok    MIX at 0: only the sound itself
+  ok    no two modes sound the same (closest: Soft Clip / Hard Clip, -26 dB apart)
+  ok    projects from before open on the same kind: Tube Hard Clip Diode 1 Sin Fold Rectify 
+  ok    a new mode is kept
+  ok    Overdrive's STACK pushes it towards a square (rms / peak  1: 0.708  4: 0.708  8: 0.783  16: 0.918  )
+  ok    only Overdrive has STACK
+  ok    Waveshaper: with only one shape, AMOUNT 0 is the sound as it was
+  ok    two shapes: AMOUNT slides from A into B
+  ok    both are saved
+V12 engine: letting go
+  ok    a sound with a reverb has something that rings on
+  ok    CUT: nothing is kept ringing
+  ok    let go after 0.4 s: CUT is silent at 0.5 s, PLAY OUT still rings at -18.4 dB
+  ok    and it's the reverb of what was really played (match 100.00 %, -1 samples)
+  ok    it dies away
+  ok    played live the same tail takes over (0.00 dB apart)
+  ok    no click where the note is let go
+  ok    MONO: the next note doesn't cut the reverb of the one before
+  ok    and every voice is free again in the end
+  ok    a hundred quick notes, peak 10.1 dB
+  ok    a note value makes the sound follow the tempo
+V13 engine: Saturation
+  ok    Tape: only odd overtones (2nd -180.0 dB, 3rd -14.1 dB)
+  ok    Tube: the octave above is there (-16.4 dB)
+  ok    Transformer: teeth in the lows (-11.9 dB at 50 Hz), clean highs (-80.6 dB at 1 kHz; Tape -16.8)
+  ok    whatever DRIVE and COLOR: about as loud as before (-0.6 to 0.3 dB, peak 1.07x)
+  ok    FUZZ: 6.5 dB more highs, as loud as before
+  ok    STEREO: the right side 10 ms later (0.000 off), the left where it was (0.000), and a 45 Hz bass stays in the middle (0.027)
+  ok    nothing is cut off at the end
+  ok    a song from V12 keeps its sound
+  ok    also after it was copied or saved again
+  ok    until its type is chosen: then it is the new one
+  ok    Color, Fuzz and Stereo are saved, and say what they are
+V13 engine: Convolve
+  ok    a transform of 512 points is right (0.01 ms)
+  ok    a transform of 16384 points is right (0.70 ms)
+  ok    a transform of 32768 points is right (1.36 ms)
+  ok    a transform of 262144 points is right (14.14 ms)
+  ok    and each side is folded with its own
+  ok    six types, it opens on Room: Quiet Pool
+  ok    64 spaces, each with its own name
+  ok    none jumps out: -16.7 to 6.2 dB of what goes in, peak 1.05x (quiet for a bass: Megaphone Toy Speaker)
+        slowest: Big Sheet, 447.708 ms the first time
+  ok    Spring: an 808 is about as loud in every key (dB): -6.3 -4.1 -0.1 0.4 0.4 0.1 0.3 0.5 0.3 
+  ok    Room: an 808 is about as loud in every key (dB): -0.7 -0.7 -0.9 0.5 0.7 2.6 1.3 0.9 1.0 
+  ok    Plate: an 808 is about as loud in every key (dB): -0.7 -1.4 0.9 0.1 -0.0 -0.5 3.0 3.4 1.1 
+  ok    SIZE: 25% 0.44 s, 50% 0.79 s, 75% 1.46 s
+  ok    DECAY: 10% 0.10 s, 80% 1.16 s
+  ok    PRE-DELAY 200 ms: silence first, then the room
+  ok    or a note value
+  ok    TONE darker to brighter (-14.5, -5.1, -1.7), DAMP takes the highs out of the end (-18.3)
+  ok    GAIN: 6 dB more room, the sound itself as it was
+  ok    a note that is let go: the same until then, and the room rings on
+  ok    a song from V12 keeps its Convolve as it was
+  ok    also when copied
+  ok    the arrows bring in the new ones: Singing Bowl
+  ok    and go round: Iron Gate
+  ok    a file of one's own: 
+  ok    the silence before it is left out
+  ok    it is kept in the song, also when the file is gone
+  ok    a file that isn't there: 
+  ok    choosing a type goes back to the built-in ones
+  ok    its outline for the small picture
+V13 engine: the splitter's dividers
+  ok    24 dB is the one there was before (0.000000 off)
+  ok    6 to 96 dB: low and high together are the sound again, at every frequency
+  ok    each as steep as it says (dB in the octave from 500 to 250 Hz): 5.31829 10.6366 18.0029 23.601 30.1105 36.0062 42.1603 48.1507 54.3382 60.2804 64.7513 72.0187 68.841 74.6286 61.1075 51.3447 
+  ok    12 and 84 dB in one splitter: nothing is lost
+  ok    every divider keeps its own
+  ok    a song from before with 24 dB keeps it
+  ok    a song from before with 48 dB keeps it
+V13 engine: the pictures, as this computer draws them
+  ok    the Convolve's six are solid and purple
+ALL V13 ENGINE TESTS PASSED
+Undo and editing
+  ok    a knob change is made
+  ok    undo brings the knob back (one knob move = one step)
+  ok    redo puts it back
+  ok    delete on Sound B shortens it
+  ok    Sound B is analysed again after the edit
+  ok    Cmd+Z undoes the edit
+  ok    Cmd+Z again brings it back (FL Studio style)
+  ok    Cmd+Opt+Z steps further back
+  ok    Cmd+Shift+Z steps forward
+  ok    copy from the combined sound
+  ok    paste on the combined sound adds the clip
+  ok    combined edits stay when a setting changes
+  ok    combined edits are saved with the project
+  ok    undo removes the paste
+Blend colours
+  ok    red + blue mix to purple (hue 296.727)
+  ok    blue + yellow mix to green (hue 107.294)
+  ok    red + yellow mix to orange (hue 27.6923)
+  ok    red + teal (Thomas's A and B) mix to purple (hue 291.31)
+  ok    all A is A's colour, all B is B's
+  ok    BLEND with only A dry: the colour is A's (0.000)
+  ok    BLEND with only B dry: the colour is B's (1.000)
+  ok    BLEND all ring mod: half and half, the mixed colour (0.500)
+  ok    BLEND swap: B x A differs from A x B (AM), and swapping back is the same sound again
+  ok    hit start set by hand is used (29.8 ms for 28.7, on a zero crossing)
+  ok    KEEP is measured from the new start
+  ok    the hit start is saved with the project
+  ok    BLEND keeps its parts for the live preview
+  ok    BLEND live preview = the real render at other Mix / ADSR / Output (worst 0.0000000)
+Null test: export vs playback
+  ok    export (32-bit float) nulls with playback: -200.0 dB left
+  ok    export (24-bit) nulls with playback to the 24-bit floor: -138.5 dB left
+  ok    export (32-bit float) nulls with playback (HQ): -200.0 dB left
+  ok    export (24-bit) nulls with playback to the 24-bit floor (HQ): -138.5 dB left
+  ok    the loud test really goes over 0 dB: 11.0 dB
+  ok    SOFT CLIP (raw peak 11.0 dB, now -0.1 dB): never passes -0.1 dB, the 24-bit export nulls (-138.5 dB)
+  ok    the loud test really goes over 0 dB: 11.0 dB
+  ok    NORMALIZE (raw peak 11.0 dB, now -0.3 dB): peak at -0.3 dB, the 24-bit export nulls (-138.5 dB)
+  ok    the loud test really goes over 0 dB: 11.0 dB
+  ok    OFF (raw peak 11.0 dB, now 11.0 dB): OFF still clips in 24-bit, as the warning says (8.1 dB left)
+  ok    soft clip leaves everything up to -6 dB untouched
+  ok    soft clip rises smoothly and stays under -0.1 dB up to +12 dB in
+V11 window
+  ok    Stitch: every control has its own place
+  ok    Blend: every control has its own place
+  ok    FX: every control has its own place
+  ok    Instrument: every control has its own place
+  ok    Stitch (Advanced): every control has its own place
+  ok    Blend (Advanced): every control has its own place
+  ok    FX (Advanced): every control has its own place
+  ok    Instrument (Advanced): every control has its own place
+  ok    Balance starts at 50 / 50 (never -500)
+  ok    dragging Balance's cap to a quarter: 75 / 25 (-0.50)
+  ok    Output follows its fader
+  ok    double-click: Output back to -0.8 dB
+  ok    a value can be typed into a fader
+  ok    the output stage starts on Off
+  ok    As loaded: no pitch is moved (Auto tuning moved A by 0.93 st)
+  ok    As loaded is lit, the key is greyed out
+  ok    Auto again
+  ok    Sound A's fader is its volume
+  ok    polarity flips and lights in the sound's own colour
+  ok    the name, without .wav, in the sound's colour
+  ok    Advanced: one strip under the combined sound
+  ok    Sound A: Start, Keep, Fade, Pitch, Hit rise, Hit ends, Sense, Width
+  ok    Keep moves the cut (asked for 60 ms, on the wave's nearest zero: 61.1 ms)
+  ok    Sound B has Length, not Keep
+  ok    and its width
+  ok    Low end: from A, from B, or both
+  ok    Align phase is a switch
+  ok    every control of the strip has its own place 
+  ok    width at zero makes the 808 mono (sides 0.978 -> 0.00000)
+  ok    width at 200 % doubles the sides
+  ok    the width is saved
+  ok    Blend, Advanced: the strip
+  ok    Start reaches the end of the sound (7479.9 ms)
+  ok    Length too, and stands at all (7.50 s)
+  ok    Start at 4200 ms: what is left is 3.30 s
+  ok    and Length still means all of it
+  ok    the blend is shorter now (7.50 -> 3.30 s)
+  ok    Length can be 5.5 seconds
+  ok    all the way right: all
+  ok    the settings open
+  ok    the key steps on and back
+  ok    Octave C2
+  ok    whole semitones
+  ok    cuts: snap or free
+  ok    a note plays to the end
+  ok    or while it is held
+  ok    new sounds: as loaded
+  ok    new sounds: tuned to the key
+  ok    the slider changes Sound B's colour only
+  ok    and the arrow brings it back
+  ok    Randomize
+  ok    Additional colours: seven of them
+  ok    Randomize changes the page
+  ok    Make legible: the words can be read again
+  ok    200 random looks: all of them can be read (0 can't)
+  ok    a preset brings everything back
+  ok    everything has its own place 
+  ok    Done closes them
+  ok    Blend: the same fader is Mix
+  ok    Mix moves the mix, not the balance
+  ok    back on Stitch: Balance, untouched
+  ok    the release has its own point to drag
+  ok    dragging R to the middle ends the 808 there (1.63 s -> 0.86 s)
+  ok    the waveform shows the envelope, the untouched sound faint behind it
+  ok    the release fader sets how long it fades
+  ok    the new end is saved
+  ok    dragged all the way right: the whole sound again
+  ok    MPE is off, and the slides are gone
+  ok    a click turns MPE on
+  ok    another one off
+  ok    Play out is on
+  ok    Cut
+  ok    Poly by clicking its drawing
+  ok    Mono by clicking its drawing
+  ok    Legato by clicking its drawing
+  ok    dragging the first point: a slower attack (488.2 ms)
+  ok    the third down: a lower sustain (0.52)
+  ok    the second: a longer decay (1277.97 ms)
+  ok    the last: a longer release (2331.24 ms)
+  ok    the values beside it follow
+  ok    a value can be typed
+  ok    double-clicks: back to how it was
+  ok    Splitter L/H: its editor is in order
+  ok    Splitter L/M/H: its editor is in order
+        Distortion: a frame draws in 15.3 ms
+  ok    Distortion: its editor is in order and its animation moves
+        Saturation: a frame draws in 36.1 ms
+  ok    Saturation: its editor is in order and its animation moves
+  ok    Waveshaper: its editor is in order
+        Clipper: a frame draws in 3.1 ms
+  ok    Clipper: its editor is in order and its animation moves
+  ok    EQ: its editor is in order
+        Filter: a frame draws in 12.0 ms
+  ok    Filter: its editor is in order and its animation moves
+        Compressor: a frame draws in 2.1 ms
+  ok    Compressor: its editor is in order and its animation moves
+  ok    Multiband: its editor is in order
+        Hyper / Dimension: a frame draws in 6.1 ms
+  ok    Hyper / Dimension: its editor is in order and its animation moves
+        Chorus: a frame draws in 2.4 ms
+  ok    Chorus: its editor is in order and its animation moves
+        Flanger: a frame draws in 7.2 ms
+  ok    Flanger: its editor is in order and its animation moves
+        Phaser: a frame draws in 11.7 ms
+  ok    Phaser: its editor is in order and its animation moves
+        Bode: a frame draws in 5.7 ms
+  ok    Bode: its editor is in order and its animation moves
+        Delay: a frame draws in 3.0 ms
+  ok    Delay: its editor is in order and its animation moves
+        Reverb: a frame draws in 14.4 ms
+  ok    Reverb: its editor is in order and its animation moves
+        Convolve: a frame draws in 16.6 ms
+  ok    Convolve: its editor is in order and its animation moves
+  ok    Utility: its editor is in order
+  ok    no animation is too heavy (the slowest, Saturation, 36.1 ms at twice the size)
+  ok    the Bode's BLUR comes first
+  ok    turning it blurs the sound
+  ok    and the waveform box shows it straight away
+  ok    a double-click on the waveshaper's line adds a point
+  ok    and dragging it bends the curve (-0.40)
+  ok    Shape A is drawn on its own, Shape B stays as it was
+  ok    no effect: no editor
+  ok    the chosen tab's icon keeps moving
+  ok    the others are still
+  ok    no light behind it
+  ok    FX is chosen
+  ok    the filter's menu has its seven groups
+  ok    a plain low pass: cutoff, res, drive and mix
+  ok    choosing Diffuser: STAGES appears
+  ok    STAGES goes to 63
+  ok    its picture follows STAGES
+  ok    a bell: the same knob is BOOST, +9 dB
+  ok    the filter's editor: every control has its own place
+  ok    Utility: Left is there, as it is
+  ok    a click turns the left side over
+  ok    another click turns it back
+  ok    the Utility's editor: every control has its own place
+  ok    the Bode's SHIFT stands in the middle at 0 Hz
+  ok    half way to the right is a gentle +62.5 Hz
+  ok    the Bode's editor: every control has its own place
+  ok    while an effect is dragged the others make room
+  ok    let go: it is there (Distortion Delay EQ Reverb )
+  ok    the effect that was open stays open
+  ok    right-click: Replace, Duplicate, Copy, Paste, Copy to, Move up, Move down, Remove this effect, Reset effects
+  ok    Replace: Distortion Phaser EQ Reverb 
+  ok    Duplicate
+  ok    Remove, Move up
+  ok    the Distortion's 16 modes are on the line over its picture
+  ok    the right arrow steps on: Hard Clip
+  ok    the left arrow steps back, and round the end
+  ok    choosing Downsample
+  ok    no STACK there
+  ok    Overdrive has STACK, and every knob its own place
+  ok    STACK goes to 16
+  ok    Space: Rate has the caret for the note values
+  ok    Space has Feedback in place of Decay
+  ok    and no Freeze
+  ok    the reverb's editor: every control has its own place
+  ok    an effect in a band opens in front of the crossover
+  ok    and everything in it has its own place 
+Interface
+  ok    processor renders
+  ok    a MIDI note plays the sound
+  ok    editor opens
+  ok    the plug-in opens in the Simple view
+  ok    signature: off by default, added when on (808 x Kick (SSORT)), never twice
+  ok    a taken name gets _2, _3 ... (A x B (SSORT)_3.wav)
+  ok    snapshot D:\a\triad\triad\ci-ui\SoundStitch-main.png
+  ok    Auto name: 808 - LUV [M8] x BWB WAV 6 808 (4)_2
+  ok    Auto name every sound: follows a new sound (808 - LUV [M8] x Next 808)
+  ok    note names read (C1, f#2, Db1)
+  ok    typed C1: AS LOADED, Sound A shifted to C1 (-7.45 st)
+  ok    a typo changes nothing
+  ok    typed -3: Sound A down 3 semitones
+  ok    typed +2 st: up 2
+  ok    scroll / drag on the key: one semitone a step (+2 -> +3)
+  ok    Cmd+C on the waveform
+  ok    Cmd+V four times adds four copies (3208 samples, one cycle 802)
+  ok    the selection stays where it was, ready for the next paste
+  ok    undo takes the copies back out
+  frame times: first draw 29.3 ms, cached redraw 0.66 ms, drag step 6.07 ms
+  ok    a cached waveform redraw fits a 120 fps frame (0.66 ms < 8.3 ms)
+  ok    a marker drag step fits a 120 fps frame (6.07 ms < 8.3 ms)
+  ok    snapshot SoundStitch-effects-eq.png
+  ok    snapshot SoundStitch-effects-splitter.png
+  ok    snapshot SoundStitch-seam.png
+  ok    snapshot SoundStitch-select.png
+  ok    snapshot SoundStitch-blend.png
+  ok    snapshot SoundStitch-blend-fx.png
+  ok    snapshot SoundStitch-splitter.png
+  ok    snapshot SoundStitch-settings.png
+  ok    snapshot SoundStitch-empty.png
+  ok    plug-in state comes back (2 KB)
+  ok    808 slide: the overlapping note keeps the sound going (no restart)
+  ok    808 slide: halfway through, the pitch is between the notes (49.62)
+  ok    808 slide: it lands on the new note after the slide time
+  ok    let go of the top note: it slides back to the note still held
+  ok    MONO: a new note restarts the sound, one voice
+  ok    glide: a new note starts at the last one and glides (42.79)
+  ok    pitch bend all the way up with a 12 st range: an octave up
+  ok    POLY: a chord plays every note
+  ok    MPE: the newest note's own channel bends only it (+12 of 48 st)
+  ok    the instrument's settings are saved with the project
+  ok    a long name waits a moment before it slides
+  ok    hovered, a long name slides along (72.012 px after 2.3 s)
+  ok    let go, it eases back to the start
+  ok    a name that fits never moves
+ALL TESTS PASSED
+== exit 0
+== --v16net
+  ok    over https: https://github.com/SSORTTTTTT/triad-downloads/releases/download/sound-stitch/latest.json 
+  ok    it is Sound Stitch's: {
+ "soundstitch": {
+  "version": "0.0.1",
+  "name": "Setup test",
+  "words": "",
+  "files"
+THE UPDATES WORK OVER HTTPS
+== exit 0
+== --v16 D:\a\triad\triad\ci-ui
+V16: 1/64 notes
+  ok    1 to 18 mean exactly what they meant
+  ok    every note of an older song opens as it was and is saved with the same number (144 of 144)
+  ok    21 notes, from short to long
+  ok    1/64 triplet, straight and dotted are 19, 20 and 21
+  ok    at 120: 31.25 ms, 20.8 ms, 46.9 ms
+  ok    the knob stops at every one; a speed is fastest at 1/64 triplet
+  ok    31 ms at 120 is nearest to 1/64
+  ok    a Delay of 1/64 repeats after 31 ms (31.2)
+  ok    all of them play with 1/64 triplet at 60, 200 and 400 BPM
+V16: the Flanger goes through zero
+  ok    as long as before
+  ok    the copy runs from 2 ms before the original to 2 ms after it (-2.01 .. 1.99) at 44.1 kHz
+  ok    ...along the same sway as Classic, off by at most 0.008 ms
+  ok    ...and passes it twice a turn (3 times in two turns)
+  ok    the original stays exactly where it was
+  ok    as long as before
+  ok    the copy runs from 2 ms before the original to 2 ms after it (-2.00 .. 2.00) at 48.0 kHz
+  ok    ...along the same sway as Classic, off by at most 0.004 ms
+  ok    ...and passes it twice a turn (3 times in two turns)
+  ok    the original stays exactly where it was
+  ok    as long as before
+  ok    the copy runs from 2 ms before the original to 2 ms after it (-2.00 .. 2.00) at 96.0 kHz
+  ok    ...along the same sway as Classic, off by at most 0.004 ms
+  ok    ...and passes it twice a turn (3 times in two turns)
+  ok    the original stays exactly where it was
+  ok    Classic is as it was (0.00000000)
+  ok    the modes are in the same order
+V16: a picture for every mode
+  ok    Compressor: Clean, Punchy and Glue
+  ok    Hyper / Dimension: Wide and Classic
+  ok    Flanger: Classic and Through-zero
+  ok    Through-zero lights up at both zeros of a turn, less than twice a second even at the fastest
+  ok    Clipper: Soft, Hard and Analog
+  ok    ...moved by every knob one hears, and by how loud it is
+  ok    ...also before anything has played
+V16: what latest.json says
+  ok    newer is newer
+  ok    ...and nothing else is
+  ok    the address it looks at
+  ok    a newer one
+  ok    ...for Windows and for every Mac
+  ok    not for one that has it
+  ok    nothing for this computer: nothing offered
+  ok    only an installer from the place of exactly that version 
+  ok    ...with a size and a SHA-256 that can be right
+  ok    rubbish is nothing
+  ok    this one is V17
+V16: looking, downloading, opening
+  ok    the test's server
+  ok    outside a DAW it does not look by itself; no dot
+  ok    the settings
+  ok    which one this is, Look for an update, and the switch
+  ok    every word has its light (55)
+  ok    no page there: it says so
+  ok    an older one there: this is the newest
+  ok    ...no dot
+  ok    a newer one: the dot, and the word that gets it
+  ok    its hint says what is new
+  ok    not what it should be: thrown away, not opened ()
+  ok    it can be tried again
+  ok    larger than it should be: thrown away
+  ok    the connection lost: nothing is left
+  ok    it says how far it is: Downloading 0 %
+  ok    a click stops it at once
+  ok    one click: downloaded, checked, opened 
+  ok    ...exactly the installer, and only that
+  ok    Open the installer
+  ok    ...again
+  ok    By hand
+  ok    Look by itself
+  ok    installed in the meantime: no dot any more
+  ok    ...and the settings say so
+  ok    an older one with that name is no reason to be quiet
+  ok    in a DAW it looks by itself
+  ok    ...not again within half a day
+  ok    ...after that once more
+  ok    a clock that was wrong does not stop it
+  ok    three windows: asked once, a dot on each
+  ok    By hand: never by itself
+  ok    on its way
+  ok    the window closed: the download goes on, and the installer opens
+  ok    known the next time, without looking
+  ok    gone in the middle: nothing hangs
+ALL PASSED (V16)
+== exit 0
+== --v17 D:\a\triad\triad\ci-ui
+V17: the Multiband's lanes
+  ok    Clean, Punchy, Glue, Gentle, OTT; a new one starts in Clean, all three lanes
+  ok    a song from before: OTT is OTT, Gentle is Gentle, in all three lanes
+  ok    and it sounds as it did, whatever the knobs say (largest difference 0.0000000 of the sound)
+  ok    each lane its own; one of them lifts: UPWARD works
+  ok    saved and opened again
+  ok    OTT on top: all three at once
+  ok    all three made the same by hand: that is the one on top; nothing lifts: UPWARD is quiet
+  ok    a lane's mode is heard in that lane and nowhere else
+  ok    five modes, all about as loud, no two the same (dB: Clean -2.9  Punchy -0.9  Glue -0.4  Gentle 0.2  OTT 0.1)
+  ok    none of the presets that come with it uses the Multiband
+V17: the modes on the top line, all of them with their pictures
+  ok    Splitter L/H: the line over the picture, the arrow steps, 2 pictures, one is picked, a click beside closes it
+  ok    Splitter L/M/H: the line over the picture, the arrow steps, 2 pictures, one is picked, a click beside closes it
+  ok    Distortion: the line over the picture, the arrow steps, 16 pictures, one is picked, a click beside closes it
+  ok    Saturation: the line over the picture, the arrow steps, 3 pictures, one is picked, a click beside closes it
+  ok    Waveshaper: nothing to choose, no line
+  ok    Clipper: the line over the picture, the arrow steps, 3 pictures, one is picked, a click beside closes it
+  ok    EQ: the line over the picture, the arrow steps, 3 pictures, one is picked, a click beside closes it
+  ok    Filter: the line over the picture, the arrow steps, 112 pictures, one is picked, a click beside closes it
+  ok    Compressor: the line over the picture, the arrow steps, 3 pictures, one is picked, a click beside closes it
+  ok    Multiband: the line over the picture, the arrow steps, 5 pictures, one is picked, a click beside closes it
+  ok    Hyper / Dimension: the line over the picture, the arrow steps, 2 pictures, one is picked, a click beside closes it
+  ok    Chorus: the line over the picture, the arrow steps, 2 pictures, one is picked, a click beside closes it
+  ok    Flanger: the line over the picture, the arrow steps, 2 pictures, one is picked, a click beside closes it
+  ok    Phaser: the line over the picture, the arrow steps, 2 pictures, one is picked, a click beside closes it
+  ok    Bode: the line over the picture, the arrow steps, 3 pictures, one is picked, a click beside closes it
+  ok    Delay: the line over the picture, the arrow steps, 2 pictures, one is picked, a click beside closes it
+  ok    Reverb: the line over the picture, the arrow steps, 4 pictures, one is picked, a click beside closes it
+  ok    Convolve: the line over the picture, the arrow steps, 6 pictures, one is picked, a click beside closes it
+  ok    Utility: the line stands where it should, the arrow steps; just the words, no list
+        (the longest single frame of pictures: 125.1 ms, Distortion)
+  ok    drawing them never holds the window up
+  ok    a click held for half a second is a click too
+  ok    a small window in the Splitter has the same line
+  ok    and the same list
+  ok    picked there, the window stays
+V17: the Multiband's page
+  ok    the arrows under the lanes: High on Glue, Mid on Punchy, Low on OTT
+  ok    the last one on top is still Clean; UPWARD works, Low lifts
+  ok    the arrow on top goes on from there, to Punchy, and all three are Punchy
+  ok    nothing is lifted: UPWARD is quiet
+  ok    undo: each its own again
+  ok    OTT: both lines are dragged (-27.4, -36.2)
+  ok    Clean: HOLD is dragged, LIFT isn't there
+V17: the Convolve's two lines
+  ok    Mode over Preset, over the picture
+  ok    the lower arrow: the next space (Quiet Pool, Small Room)
+  ok    the upper one: Spring, and its spaces below (Amp Spring)
+  ok    back on Room: the one it had
+  ok    a file of one's own: the ones beside it in its folder
+  ok    the arrow goes through them (Three)
+V17: the tools beside a selection
+  ok    Stitch, Simple: ten tools and Hide beside the selection on 3 waveforms, left or right, always inside, above the numbers 
+  ok    Stitch, Advanced: ten tools and Hide beside the selection on 3 waveforms, left or right, always inside, above the numbers 
+  ok    Blend, Simple: ten tools and Hide beside the selection on 3 waveforms, left or right, always inside, above the numbers 
+  ok    Blend, Advanced: ten tools and Hide beside the selection on 3 waveforms, left or right, always inside, above the numbers 
+  ok    Stitch, Blend and Instrument: the waveforms right under the top bar, their names and faders below them
+  ok    From, To, Length and Samples stand in the middle, wherever the selection is (186 to 462 of 678)
+  ok    Copy
+  ok    Silence, Reverse, Fade in, Fade out: one click, one edit
+  ok    Paste, Duplicate, Delete, Cut
+  ok    Zoom in
+  ok    Hide: in every waveform, and kept
+  ok    the wave is free again
+  ok    a right-click on the selection opens the same tools, no second menu; Hide is still what is kept
+  ok    and they work
+  ok    another selection: rolled up again
+  ok    Show: they are there again, everywhere
+  ok    a right-click while they are open: nothing else opens
+  ok    a right-click with nothing selected: the few that work there
+  ok    Select all
+  ok    Paste
+  ok    a click beside them closes them
+  ok    the combined sound too
+V17: the corner boxes
+  ok    the chooser
+  ok    the chosen one large, the box slides to it and holds it
+  ok    the settings
+  ok    a corner box round every chosen word 
+  ok    Tools of a selection: Right, and the box goes along
+  ok    ...and Left
+  ok    Stitch: the three titles with their moving signs
+  ok    Blend: the three titles with their moving signs
+V17: the presets
+  ok    All: the ones that come with it and one's own (49)
+  ok    folders in folders, as they are on the computer, the inner ones folded
+  ok    the arrow opens Drums, once
+  ok    a click on 808s: what is in it and in the folders inside it (Late Night, Wide Slide, Bottom)
+  ok    one click on a heart: it is on (m:Drums/808s/Wide Slide.sspreset)
+  ok    another: off
+  ok    Favorites: the two with a heart, also in a folder in a folder (Tight Snap, Wide Slide)
+  ok    off: all of them again
+  ok    only presets with Distortion (10), and with EQ too (4)
+  ok    Clear
+  ok    the search finds one in a folder in a folder
+  ok    and by the folder's name
+  ok    nothing like that
+  ok    empty: all
+  ok    New folder: it asks for a name, in the folder one is in
+  ok    In: every folder to choose from
+  ok    chosen: Drums (Drums)
+  ok    Create: it is on the computer, and the menu shows it
+  ok    its pencil: name or move this preset
+  ok    a name that is taken there: it says so
+  ok    and does nothing
+  ok    named Wider and moved to Drums; its heart goes along, no file is lost
+  ok    the right mouse button on a folder: name or move it
+  ok    Basses, with everything in it
+  ok    Plain One dragged onto Drums: it is there now, nothing was loaded
+  ok    dropped where it is already: nothing
+  ok    onto Kick, which isn't one's own: nothing
+  ok    one with this name is there: it asks for another, nothing is replaced
+  ok    let go somewhere else: it stays
+  ok    a folder dragged into another
+  ok    closed
+  ok    a folder made in the Finder is there
+  ok    one click loads it and the menu goes (Bottom)
+  ok    opened again: at its folder, however deep
+  ok    a click beside it only closes it
+  ok    Save: its name, its folder, and Replace, for it is there already
+  ok    no name: nothing happens
+  ok    a new name: Save
+  ok    it is in that folder
+  ok    Cancel: nothing is written
+  ok    the arrows of the bar go through one's folders too (New one, Lead Vocal)
+  ok    two with the same name in two folders: the arrows still come round (53)
+  ok    400 presets in 40 folders open in 62.9459 ms, then 22.3872 ms
+V17: how long the whole window takes to draw (ms: usually, at most; the longest turn while it moves)
+        Stitch: 18.3, 19.3; 13.5
+        Blend: 16.9, 17.4; 12.6
+        Instrument: 19.5, 21.3; 18.1
+        Distortion: 22.1, 23.6; 23.6
+        EQ: 18.8, 19.6; 15.8
+        Filter: 24.4, 25.2; 48.8
+        Multiband: 20.8, 24.3; 16.3
+        Flanger: 20.4, 24.9; 21.1
+        Convolve: 41.9, 42.9; 45.4
+        Splitter L/M/H: 18.4, 19.7; 13.5
+        (a press of 25 ms took at most 84.3218 ms)
+ALL V17 TESTS PASSED
+== exit 0
+== --v13engine
+V13 engine: Saturation
+  ok    Tape: only odd overtones (2nd -180.0 dB, 3rd -14.1 dB)
+  ok    Tube: the octave above is there (-16.4 dB)
+  ok    Transformer: teeth in the lows (-11.9 dB at 50 Hz), clean highs (-80.6 dB at 1 kHz; Tape -16.8)
+  ok    whatever DRIVE and COLOR: about as loud as before (-0.6 to 0.3 dB, peak 1.07x)
+  ok    FUZZ: 6.5 dB more highs, as loud as before
+  ok    STEREO: the right side 10 ms later (0.000 off), the left where it was (0.000), and a 45 Hz bass stays in the middle (0.027)
+  ok    nothing is cut off at the end
+  ok    a song from V12 keeps its sound
+  ok    also after it was copied or saved again
+  ok    until its type is chosen: then it is the new one
+  ok    Color, Fuzz and Stereo are saved, and say what they are
+V13 engine: Convolve
+  ok    a transform of 512 points is right (0.01 ms)
+  ok    a transform of 16384 points is right (0.76 ms)
+  ok    a transform of 32768 points is right (1.46 ms)
+  ok    a transform of 262144 points is right (14.57 ms)
+  ok    and each side is folded with its own
+  ok    six types, it opens on Room: Quiet Pool
+  ok    64 spaces, each with its own name
+  ok    none jumps out: -16.7 to 6.2 dB of what goes in, peak 1.05x (quiet for a bass: Megaphone Toy Speaker)
+        slowest: Big Sheet, 447.568 ms the first time
+  ok    Spring: an 808 is about as loud in every key (dB): -6.3 -4.1 -0.1 0.4 0.4 0.1 0.3 0.5 0.3 
+  ok    Room: an 808 is about as loud in every key (dB): -0.7 -0.7 -0.9 0.5 0.7 2.6 1.3 0.9 1.0 
+  ok    Plate: an 808 is about as loud in every key (dB): -0.7 -1.4 0.9 0.1 -0.0 -0.5 3.0 3.4 1.1 
+  ok    SIZE: 25% 0.44 s, 50% 0.79 s, 75% 1.46 s
+  ok    DECAY: 10% 0.10 s, 80% 1.16 s
+  ok    PRE-DELAY 200 ms: silence first, then the room
+  ok    or a note value
+  ok    TONE darker to brighter (-14.5, -5.1, -1.7), DAMP takes the highs out of the end (-18.3)
+  ok    GAIN: 6 dB more room, the sound itself as it was
+  ok    a note that is let go: the same until then, and the room rings on
+  ok    a song from V12 keeps its Convolve as it was
+  ok    also when copied
+  ok    the arrows bring in the new ones: Singing Bowl
+  ok    and go round: Iron Gate
+  ok    a file of one's own: 
+  ok    the silence before it is left out
+  ok    it is kept in the song, also when the file is gone
+  ok    a file that isn't there: 
+  ok    choosing a type goes back to the built-in ones
+  ok    its outline for the small picture
+V13 engine: the splitter's dividers
+  ok    24 dB is the one there was before (0.000000 off)
+  ok    6 to 96 dB: low and high together are the sound again, at every frequency
+  ok    each as steep as it says (dB in the octave from 500 to 250 Hz): 5.31829 10.6366 18.0029 23.601 30.1105 36.0062 42.1603 48.1507 54.3382 60.2804 64.7513 72.0187 68.841 74.6286 61.1075 51.3447 
+  ok    12 and 84 dB in one splitter: nothing is lost
+  ok    every divider keeps its own
+  ok    a song from before with 24 dB keeps it
+  ok    a song from before with 48 dB keeps it
+V13 engine: the pictures, as this computer draws them
+  ok    the Convolve's six are solid and purple
+ALL V13 ENGINE TESTS PASSED
+== exit 0
+== --v13ui
+V13 page: the Convolve
+  ok    it opens on Room, with six types on the line, its spaces below
+  ok    eight knobs and the space, all left of the picture
+  ok    a click on Plate: Silver Plate
+  ok    the arrow: Dark Plate
+  ok    every type remembers its own
+  ok    undo: Quiet Pool
+  ok    the menu: eight plates, Load your own, My folder (11)
+  ok    picked: Gold Foil
+  ok    My folder, sorted by its subfolders
+  ok    a file from it: Long one
+  ok    the arrows go through its folder: Short one
+  ok    and round
+  ok    a sound can be dropped on it
+  ok    dropped: Loose
+  ok    saved in the song, also when the folder is gone
+  ok    and it plays
+  ok    a song from V12: its three knobs, and the way to the new ones
+  ok    then it is the new one: Amp Spring
+  ok    also when it is opened from a band
+V13 page: Saturation
+  ok    six knobs: DRIVE COLOR WARMTH FUZZ STEREO MIX
+V13 page: the splitter's dividers
+  ok    the dot pulled down by 60: 84 dB, only this divider, and it stays where it is (84 dB)
+  ok    all the way down: 96 dB
+  ok    all the way up: 6 dB
+  ok    a double click on it: 24 dB again
+  ok    pulled sideways on its line: only the frequency moves
+  ok    pulled sideways on the dot: the frequency stays
+  ok    the list beside it: 6 to 96 dB, and Same for both
+  ok    picked: 36 dB
+  ok    the same for both
+  ok    undo
+  ok    the words beside the dots never cover each other or run out (60 Hz)
+  ok    the words beside the dots never cover each other or run out (12000 Hz)
+  ok    from three bands to two: the divider stays as steep
+V13 page: effects from one sound to another
+  ok    inside its own list it stays the drag it was
+  ok    over Sound B's list: it would go there
+  ok    dropped: it moved, with its settings (Chorus Filter | EQ Reverb)
+  ok    with Option held a copy goes (Filter Distortion)
+  ok    nowhere near a list
+  ok    let go there: nothing happens
+  ok    undo takes the copy back
+  ok    and the move
+  ok    the menu: Copy, Paste Filter, Copy to
+  ok    pasted under it
+  ok    Copy to Sound B
+  ok    Duplicate and Remove as before
+  ok    three bands
+  ok    over the High band
+  ok    the Distortion is in the High band now
+  ok    a splitter doesn't go into a splitter
+V13 page: every effect, and dragging one onto a plus sign
+  ok    all 19 effects are there
+  ok    each can be taken hold of, all below the three lists; no effect's page is open
+  ok    held over Sound A's plus: nothing is added yet
+  ok    let go: it is Sound A's, and its page opens by itself
+  ok    one after the other: Distortion | Filter | Reverb Splitter L/M/H
+  ok    over the effects that are there: it goes between them (Reverb EQ Splitter L/M/H)
+  ok    let go somewhere else: nothing happens
+  ok    undo takes the last one away
+  ok    a click on it in its list: its page, and the others are gone
+  ok    another one: that one's page
+  ok    a click where nothing is: every effect again
+  ok    a second click on the same one closes its page
+  ok    a double click does not
+  ok    a near miss of a knob does not close it
+  ok    the last effect is gone: every effect again
+  ok    seven effects in one list: the others move down, and all stay in view
+V13 page: the light before a sound is loaded
+  ok    Stitch: three lights (3)
+  ok    Blend: three
+  ok    Instrument: three
+  ok    Sound A is loaded: its light and the one under both go out, Sound B's stays (1, 1)
+  ok    and its waveform stands where it belongs
+  ok    both loaded: no light is left (0)
+  ok    opened with sounds: no light at all
+V13 page: a hit moves the Distortion's picture
+  ok    every type has its own way
+  ok    a note is a hit
+  ok    it follows how loud it is: 1.00, then 0.00
+  ok    a long note: no other hits while it sounds
+  ok    nothing plays: now and then one, to show it
+  ok    rush 8.8
+  ok    the plugin says how loud it is: 0.564
+V13: presets, effects only
+  ok    42 presets in 7 folders, every effect is found, no name twice
+  ok    none of them is far louder or gone
+  ok    Warm 808: its effects, the sounds and all else stay
+  ok    the arrow: the next one (Speaker Break)
+  ok    undo
+  ok    Init: no effects, the rest stays
+  ok    from Init the arrow goes to the first one
+  ok    saved
+  ok    the file holds effects only
+  ok    and comes back without touching the rest
+  ok    opens at the folder of the preset that is on
+  ok    only passing a folder does not change it
+  ok    resting on Kick shows what is in it
+  ok    a click loads it and the menu goes: Hard Knock
+  ok    a click beside it only closes it
+  ok    a second click on the name closes it
+  ok    resting on the sign: Undo
+  ok    away again: it goes
+  ok    what has a name beside it says nothing
+  ok    every explanation is a few words
+  ok    the old boxes are gone
+  ok    the menu: seven folders and Mine
+ALL PAGE TESTS OF THE NEXT EDITION PASSED
+ALL V13 PAGE TESTS PASSED
+== exit 0
+== --v15ui D:\a\triad\triad\ci-ui
+V15 page: hints over everything
+  ok    everything that can be turned or clicked says what it does (0 do not)
+V15 page: Reset
+  ok    the menu says Remove this effect and Reset effects, also under the list; not where there is nothing
+  ok    the word Reset stands beside how many there are, only where there are some
+  ok    Reset effects: all of this sound's are gone, the others stay, and every effect is there again
+  ok    Undo brings them back
+  ok    the word Reset does the same
+V15 page: the light in the words
+  ok    on the left the light runs to the left, on the right to the right
+  ok    the window's own middle decides
+V15 page: the signs over a selection
+  ok    Simple: ten signs on each of 3 waveforms, side by side, inside it, and the rest of it stays free 
+  ok    Simple: Silence and Cut do it, and with the selection the signs go too
+  ok    Advanced: ten signs on each of 3 waveforms, side by side, inside it, and the rest of it stays free 
+  ok    Advanced: Silence and Cut do it, and with the selection the signs go too
+V15 page: the chosen name grows
+  ok    from 22 to 34, it starts where it was, and all three always fit
+V15 page: Export is white, the gear turns, the polarity swings
+  ok    Export has no colour of its own (0.000)
+  ok    under the mouse it has (0.335)
+  ok    the polarity swings over and back, and ends as it was (75)
+  ok    the gear turns and comes back (412)
+V15 page: the louder, the brighter
+  ok    every percent louder is a step brighter (smallest step 0.0113), the loudest 1.55
+  ok    twelve pictures: every fifth louder is brighter 
+  ok    loud is much brighter than quiet 
+  ok    knobs up and loud is brighter than knobs down and loud 
+  ok    a note moves every picture he picked one for 
+V15 page: the Filter's light follows the lows and the highs
+  ok    every tone lights its own place 
+  ok    a loud low note is all the way up at the left and dark at the right (1.00, 0.00, 0.00), a quiet one low (0.06)
+  ok    nothing broken stays in it
+  ok    lows light the left, highs the right (13.4, 11.1)
+  ok    the louder, the brighter here too
+V15 page: the Multiband's sound runs through
+  ok    newest at the right: silent now, the hit has moved on to the left (2797.24 / 22612.6)
+V15 page: the choices with their signs, the title, what is selected
+  ok    the strip and the bar are there
+  ok    Glide, MPE and Pitch bend have a sign over their word
+  ok    MPE: each note bends alone
+  ok    Pitch bend: one bend for all again
+  ok    a click on Glide: off, and back to the time it had
+  ok    nothing on the strip lies over something else 
+  ok    Stitch: everything in the bar below has its own room 
+  ok    Blend: everything in the bar below has its own room 
+  ok    Instrument: everything in the bar below has its own room 
+  ok    no name yet: it asks for one, and the file still gets one
+  ok    under the mouse a pen comes up behind it (92 bright points)
+  ok    what is typed is its name
+  ok    an old song with Percussive opens As loaded
+  ok    From, To, Length and Samples stand at the foot of each waveform 2327/117 2256/279 2327/125 
+V15 page: faders with motors
+  ok    the motor is Triad's: a sixth of a second for a little, just under half a second for all of it, over by a hair 
+  ok    from one end to the other, after 0, 50, 100, 200, 300, 400 and 600 ms: 0.0000 0.0470 0.1710 0.4341 0.6973 0.9482 1.0000 
+  ok    nothing drives when the window opens (12 faders)
+  ok    it stands
+  ok    Undo: the value is there at once, the fader has not left yet
+  ok    ...then it is on its way, its number with it: 0.55, -8.6 dB
+  ok    another refresh on the way does not start it again
+  ok    Redo on the way: from where it is
+  ok    ...and back
+  ok    there
+  ok    taken on its way it stops in the hand, and the sound is where the hand is: -8.6 dB
+  ok    ...and follows it
+  ok    let go, it stays there
+  ok    typed or set back: the sound has it at once, the fader drives there
+  ok    ...and stands there
+  ok    opening a tab, Simple and Advanced: every fader is simply there 
+  ok    changed while the tab is closed: simply there 
+  ok    all that changed drive together: VOLUME VOLUME BALANCE 
+  ok    the Splitter's faders: 3
+  ok    its level from outside: the fader drives there
+  ok    ...on its way 0.44
+  ok    ...and Undo drives it back
+  ok    the settings
+  ok    they are simply there when the settings open
+  ok    Randomize: the colour is there at once, its sliders drive (6 of 6 moved)
+  ok    every colour preset (4 of 4 moved them) 
+  ok    another sound's colour
+  ok    Make legible: 1
+  ok    one in the hand on the way: it follows the hand, the others go on
+  ok    opened again: simply there
+V15 page: the logo and the standard colours
+  ok    the standard is red, blue and purple
+  ok    the ring is empty until the light is there; then the star, and it glows on: 0.00, 0.96, 0.77, 0.00
+  ok    its rays reach the top of the bar: 0.310
+  ok    the light goes on as one beam
+  ok    every eight seconds, by itself
+  ok    no ray is higher than its room (0)
+  ok    always purple
+  ok    drawn quickly: 1.67 ms
+  ok    it stands in the header
+  ok    and touches nothing beside it
+  ok    under the mouse Thomas's figure stands in its place (1103, 0)
+ALL V15 PAGE TESTS PASSED
+== exit 0
