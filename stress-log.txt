@@ -1,0 +1,124 @@
+Triad stress test, Triad 0.27.0 (Windows 10, AMD EPYC 9V45 96-Core Processor, 4 cores)
+Effect pool: 18 different effects: Triad Test Effect (VST3), Triad Time (built in), Distortion (built in), Saturation (built in), Waveshaper (built in), Clipper (built in), EQ (built in), Filter (built in), Compressor (built in), Hyper / Dimension (built in), Chorus (built in), Flanger (built in), Phaser (built in), Bode (built in), Delay (built in), Reverb (built in), Convolve (built in), Utility (built in)
+
+== 0. Removing effects: each effect loaded, played, its window opened and removed 8 times, then 6 copies removed at once (each effect in its own process) ==
+18 of 18 effects were removed and deleted 14 times each without a problem
+
+== 1. Big project: 10 bands x 20 slots ==
+Loaded 200 effects in 391.25 ms; Triad latency 608 samples
+20 s of audio through 200 effects: average 12.78 ms per 256-sample block (239.7% of one core), worst 36.85 ms, peak level -8.3 dBFS
+Switched on every LFO: 220 knobs now move with the song (slot mixes, band mixes, band volumes)
+20 s of audio through 200 effects with every LFO on: average 12.86 ms per 256-sample block (241.0% of one core), worst 37.40 ms, peak level -10.7 dBFS
+LFO cost: 0.6% more processing than the same project without LFOs
+Saved (542 KB) in 29.00 ms, reopened in 408.97 ms with 200 effects running
+Undo with 200 effects: a snapshot takes 24.54 ms; undoing a removed effect 19.48 ms (it is loaded again, the others stay as they are); undoing a slot mix 18.73 ms; redoing both 37.21 ms
+Closed the 200-effect project in 5.23 ms
+
+== 2. 3000 random edits while audio plays on another thread (seed 20261015) ==
+  ... 100 edits in 0.5 s, 8 effects loaded (19 removed, waiting to be deleted), 245 audio blocks, 0 MB in use
+  ... 200 edits in 0.9 s, 27 effects loaded (93 removed, waiting to be deleted), 409 audio blocks, 0 MB in use
+  ... 300 edits in 1.6 s, 32 effects loaded (244 removed, waiting to be deleted), 559 audio blocks, 0 MB in use
+  ... 400 edits in 2.7 s, 43 effects loaded (308 removed, waiting to be deleted), 699 audio blocks, 0 MB in use
+  ... 500 edits in 4.1 s, 51 effects loaded (406 removed, waiting to be deleted), 875 audio blocks, 0 MB in use
+  ... 600 edits in 5.4 s, 61 effects loaded (337 removed, waiting to be deleted), 995 audio blocks, 0 MB in use
+  ... 700 edits in 7.6 s, 60 effects loaded (278 removed, waiting to be deleted), 1164 audio blocks, 0 MB in use
+  ... 800 edits in 8.9 s, 50 effects loaded (398 removed, waiting to be deleted), 1331 audio blocks, 0 MB in use
+  ... 900 edits in 10.1 s, 52 effects loaded (320 removed, waiting to be deleted), 1470 audio blocks, 0 MB in use
+  ... 1000 edits in 11.0 s, 56 effects loaded (435 removed, waiting to be deleted), 1640 audio blocks, 0 MB in use
+  ... 1100 edits in 12.4 s, 50 effects loaded (243 removed, waiting to be deleted), 1771 audio blocks, 0 MB in use
+  ... 1200 edits in 13.6 s, 41 effects loaded (314 removed, waiting to be deleted), 1954 audio blocks, 0 MB in use
+  ... 1300 edits in 14.2 s, 49 effects loaded (346 removed, waiting to be deleted), 2068 audio blocks, 0 MB in use
+  ... 1400 edits in 14.8 s, 46 effects loaded (552 removed, waiting to be deleted), 2234 audio blocks, 0 MB in use
+  ... 1500 edits in 15.5 s, 57 effects loaded (570 removed, waiting to be deleted), 2374 audio blocks, 0 MB in use
+  ... 1600 edits in 16.2 s, 37 effects loaded (590 removed, waiting to be deleted), 2559 audio blocks, 0 MB in use
+  ... 1700 edits in 17.2 s, 48 effects loaded (552 removed, waiting to be deleted), 2739 audio blocks, 0 MB in use
+  ... 1800 edits in 18.1 s, 53 effects loaded (584 removed, waiting to be deleted), 2948 audio blocks, 0 MB in use
+  ... 1900 edits in 19.7 s, 51 effects loaded (762 removed, waiting to be deleted), 3246 audio blocks, 0 MB in use
+  ... 2000 edits in 20.8 s, 57 effects loaded (492 removed, waiting to be deleted), 3448 audio blocks, 0 MB in use
+  ... 2100 edits in 22.3 s, 54 effects loaded (608 removed, waiting to be deleted), 3748 audio blocks, 0 MB in use
+  ... 2200 edits in 23.4 s, 49 effects loaded (570 removed, waiting to be deleted), 3925 audio blocks, 0 MB in use
+  ... 2300 edits in 24.8 s, 48 effects loaded (314 removed, waiting to be deleted), 4123 audio blocks, 0 MB in use
+  ... 2400 edits in 25.7 s, 47 effects loaded (344 removed, waiting to be deleted), 4278 audio blocks, 0 MB in use
+  ... 2500 edits in 26.3 s, 52 effects loaded (394 removed, waiting to be deleted), 4369 audio blocks, 0 MB in use
+  ... 2600 edits in 27.3 s, 47 effects loaded (476 removed, waiting to be deleted), 4583 audio blocks, 0 MB in use
+  ... 2700 edits in 28.0 s, 39 effects loaded (530 removed, waiting to be deleted), 4759 audio blocks, 0 MB in use
+  ... 2800 edits in 28.6 s, 9 effects loaded (650 removed, waiting to be deleted), 4968 audio blocks, 0 MB in use
+  ... 2900 edits in 29.3 s, 47 effects loaded (597 removed, waiting to be deleted), 5154 audio blocks, 0 MB in use
+3000 edits in 30.6 s: 5441 audio blocks processed alongside the edits (689 automation moves), worst block 113.39 ms, up to 69 effects loaded at once, up to 763 removed effects waiting their 1.5 s to be deleted (0 of them 3 s late or more), memory up to 0 MB
+Effect windows opened on top of Triad: 58
+Final layout: 10 bands, 36 effects; NaN/Inf output: none
+Edits: LFO length / trigger x55, LFO on band edges x64, LFO palette: folders, pages, USER, dice x71, LIVE on/off x35, PRE / POST chain x56, add band x102, add empty slot x109, add/remove an LFO x54, all dividers: hard wall / default / soft x60, bypass/enable slot x108, chain preset copy x31, close effect windows x43, copy / paste band state x31, copy / paste plugin state x52, crossover slope x36, drag a slot x61, drag crossover x45, draw an LFO x122, knob link / LEARN x71, load effect (new slot) x401, matrix edit x129, move a band x82, move slot x125, open effect window x89, open/close Triad window, switch tabs x68, remove band x95, remove effect, keep slot x72, remove slot x185, replace effect x147, sample rate / buffer change x41, save and reload project x80, slot mix x159, undo / redo x121
+Slowest edits: undo / redo avg 29.41 ms, worst 297.10 ms (edit 649); save and reload project avg 47.03 ms, worst 147.80 ms (edit 2026); sample rate / buffer change avg 45.52 ms, worst 138.81 ms (edit 2334); chain preset copy avg 19.06 ms, worst 117.08 ms (edit 2061); copy / paste band state avg 21.43 ms, worst 116.41 ms (edit 622)
+
+== 3. Many Triad instances (one per track), every LFO on ==
+24 instances with 288 hosted effects created in 1387.09 ms
+10 s of audio through all of them: average 29.66 ms per block for the whole project (278.1% of one core's real-time budget), worst 54.97 ms
+All instances closed in 185.06 ms
+40 create/play/destroy cycles in 1652.86 ms
+
+== 4. Live vocal monitoring: latency and real-time safety ==
+Triad alone, 3 bands, 24 dB/oct (default): reports 0 samples (0.00 ms) to the DAW; the sound starts at sample 0, its peak at sample 1 (0.02 ms)
+Triad alone, 3 bands, 6 dB/oct (softest): reports 0 samples (0.00 ms) to the DAW; the sound starts at sample 0, its peak at sample 0 (0.00 ms)
+Triad alone, 3 bands, 96 dB/oct (hardest): reports 0 samples (0.00 ms) to the DAW; the sound starts at sample 0, its peak at sample 1 (0.02 ms)
+Triad alone, 10 bands, 96 dB/oct: reports 0 samples (0.00 ms) to the DAW; the sound starts at sample 2, its peak at sample 5 (0.10 ms)
+Crossover timing smear (group delay of the bands added back, crossovers at 250 Hz and 2.5 kHz), in ms at:
+                 100 Hz   250 Hz   500 Hz  1.0 kHz  2.5 kHz  5.0 kHz 10.0 kHz
+6 dB/oct           0.00     0.00     0.00     0.00     0.00     0.00     0.00
+12 dB/oct          1.22     0.76     0.38     0.18     0.08     0.03     0.01
+24 dB/oct          2.21     1.98     0.72     0.32     0.20     0.06     0.02
+48 dB/oct          3.92     5.03     1.29     0.57     0.51     0.11     0.03
+72 dB/oct          5.73     8.51     1.87     0.84     0.87     0.16     0.04
+96 dB/oct          7.58    12.28     2.47     1.11     1.25     0.20     0.05
+(For comparison: a singer 1 m from the microphone arrives 2.9 ms late; a 64-sample buffer is 1.33 ms.)
+14 of 18 effects add no latency; these do (Triad then reports the largest band total to the DAW): Triad Test Effect (VST3) 73 samples (1.52 ms); Distortion (built in) 61 samples (1.27 ms); Saturation (built in) 122 samples (2.54 ms); Bode (built in) 169 samples (3.52 ms)
+With Bode (built in) in band 2 (slot at 0% mix): Triad reports 169 samples (3.52 ms); the dry sound comes out at sample 169 (peak at 170)
+Vocal chain effects: Compressor (built in), EQ (built in), Delay (built in), Reverb (built in), Triad Time (built in)
+Each case plays 6 s per buffer size at 48 kHz on an audio thread paced like an interface, with Triad's window open. Times are Triad's own work per block (CPU time); "late": the work took longer than the buffer lasts (a dropout on any machine); "paused by the system": the test machine (shared, virtual) stopped the thread for a moment, not Triad's work; "silenced": blocks Triad output as silence because its window was changing the bands at that moment. The project is saved every second meanwhile, like a DAW's autosave.
+  Triad alone, 3 bands, 24 dB/oct,  32 samples (0.67 ms): average 5 us (0.8% of the time), 99.9% under 0 us, worst 15625 us; late 3 of 9000, silenced 0, paused by the system 0 (longest wait 0.1 ms); Triad latency 0 samples (0.00 ms)
+  Triad alone, 3 bands, 24 dB/oct,  64 samples (1.33 ms): average 38 us (2.9% of the time), 99.9% under 15625 us, worst 15625 us; late 11 of 4500, silenced 0, paused by the system 0 (longest wait 0.0 ms); Triad latency 0 samples (0.00 ms)
+  Triad alone, 3 bands, 24 dB/oct, 128 samples (2.67 ms): average 0 us (0.0% of the time), 99.9% under 0 us, worst 0 us; late 0 of 2250, silenced 0, paused by the system 0 (longest wait 0.0 ms); Triad latency 0 samples (0.00 ms)
+  Triad alone, 3 bands, 24 dB/oct, 256 samples (5.33 ms): average 0 us (0.0% of the time), 99.9% under 0 us, worst 0 us; late 0 of 1125, silenced 0, paused by the system 0 (longest wait 0.1 ms); Triad latency 0 samples (0.00 ms)
+  Triad alone, 10 bands, 96 dB/oct,  32 samples (0.67 ms): average 23 us (3.4% of the time), 99.9% under 15625 us, worst 15625 us; late 13 of 9000, silenced 0, paused by the system 0 (longest wait 0.3 ms); Triad latency 0 samples (0.00 ms)
+  Triad alone, 10 bands, 96 dB/oct,  64 samples (1.33 ms): average 90 us (6.8% of the time), 99.9% under 15625 us, worst 15625 us; late 26 of 4500, silenced 0, paused by the system 0 (longest wait 0.3 ms); Triad latency 0 samples (0.00 ms)
+  Triad alone, 10 bands, 96 dB/oct, 128 samples (2.67 ms): average 181 us (6.8% of the time), 99.9% under 15625 us, worst 15625 us; late 26 of 2250, silenced 0, paused by the system 0 (longest wait 0.9 ms); Triad latency 0 samples (0.00 ms)
+  Triad alone, 10 bands, 96 dB/oct, 256 samples (5.33 ms): average 361 us (6.8% of the time), 99.9% under 15625 us, worst 15625 us; late 26 of 1125, silenced 0, paused by the system 0 (longest wait 1.1 ms); Triad latency 0 samples (0.00 ms)
+  Triad alone, 10 bands, 96 dB/oct, every LFO on,  32 samples (0.67 ms): average 89 us (13.3% of the time), 99.9% under 15625 us, worst 15625 us; late 51 of 9000, silenced 0, paused by the system 0 (longest wait 0.1 ms); Triad latency 0 samples (0.00 ms)
+  Triad alone, 10 bands, 96 dB/oct, every LFO on,  64 samples (1.33 ms): average 83 us (6.2% of the time), 99.9% under 15625 us, worst 15625 us; late 24 of 4500, silenced 0, paused by the system 0 (longest wait 0.5 ms); Triad latency 0 samples (0.00 ms)
+  Triad alone, 10 bands, 96 dB/oct, every LFO on, 128 samples (2.67 ms): average 139 us (5.2% of the time), 99.9% under 15625 us, worst 15625 us; late 20 of 2250, silenced 0, paused by the system 0 (longest wait 0.7 ms); Triad latency 0 samples (0.00 ms)
+  Triad alone, 10 bands, 96 dB/oct, every LFO on, 256 samples (5.33 ms): average 319 us (6.0% of the time), 99.9% under 15625 us, worst 15625 us; late 23 of 1125, silenced 0, paused by the system 0 (longest wait 0.9 ms); Triad latency 0 samples (0.00 ms)
+  vocal chain: 3 bands, 5 effects, LFOs on, 48 dB/oct,  32 samples (0.67 ms): average 3 us (0.5% of the time), 99.9% under 0 us, worst 15625 us; late 2 of 9000, silenced 0, paused by the system 0 (longest wait 0.1 ms); Triad latency 0 samples (0.00 ms)
+  vocal chain: 3 bands, 5 effects, LFOs on, 48 dB/oct,  64 samples (1.33 ms): average 10 us (0.8% of the time), 99.9% under 0 us, worst 15625 us; late 3 of 4500, silenced 0, paused by the system 0 (longest wait 0.2 ms); Triad latency 0 samples (0.00 ms)
+  vocal chain: 3 bands, 5 effects, LFOs on, 48 dB/oct, 128 samples (2.67 ms): average 28 us (1.0% of the time), 99.9% under 15625 us, worst 15625 us; late 4 of 2250, silenced 0, paused by the system 0 (longest wait 0.1 ms); Triad latency 0 samples (0.00 ms)
+  vocal chain: 3 bands, 5 effects, LFOs on, 48 dB/oct, 256 samples (5.33 ms): average 56 us (1.0% of the time), 99.9% under 15625 us, worst 15625 us; late 4 of 1125, silenced 0, paused by the system 0 (longest wait 0.1 ms); Triad latency 0 samples (0.00 ms)
+
+== 5. Knobs inside the effects: Triad's LFO links, LEARN and undo, with every effect ==
+18 of 18 effects have knobs an LFO can link to (median 4 each, up to 24). With Triad's own links (an LFO on up to 4 knobs, set every 64 samples): the knobs followed in 18, the sound followed in 18; LEARN linked a knob in 18; undo put a turned knob back in 18; none crashed
+
+== 7. Recording through Triad: the extra-strong live test ==
+The session: no pitch corrector installed (PRE empty); 3 bands at 250 Hz / 2.5 kHz (24 dB/oct) with Compressor (built in), EQ (built in), Delay (built in), Reverb (built in), Triad Time (built in); every LFO on (band volumes as a 60% tremolo) and an LFO linked to a knob inside an effect; Triad's window open; the project saved every second.
+(a) Monitoring while you work: a knob turned, an LFO drawn, a window opened, an undo step kept... every 150 ms. "Silenced": blocks Triad output as silence because its window was changing the bands at that moment; "dropouts": output blocks that were silent while the voice was there, for any reason; "late": Triad's work took longer than the buffer lasts.
+  48.0 kHz,  32 samples (0.67 ms), 6 s, 39 actions: Triad's work average 2 us (0.3% of the time), 99.9% under 0 us; late 1 of 9000, paused by the system 0; silenced 0, dropouts 0, not-a-number 0; Triad latency 0 samples (0.0 ms)
+  48.0 kHz,  64 samples (1.33 ms), 8 s, 52 actions: Triad's work average 5 us (0.4% of the time), 99.9% under 0 us; late 2 of 6000, paused by the system 0; silenced 0, dropouts 0, not-a-number 0; Triad latency 0 samples (0.0 ms)
+  48.0 kHz, 128 samples (2.67 ms), 6 s, 38 actions: Triad's work average 7 us (0.3% of the time), 99.9% under 0 us; late 1 of 2250, paused by the system 0; silenced 0, dropouts 0, not-a-number 0; Triad latency 0 samples (0.0 ms)
+  44.1 kHz,  64 samples (1.45 ms), 5 s, 32 actions: Triad's work average 9 us (0.6% of the time), 99.9% under 0 us; late 2 of 3445, paused by the system 0; silenced 0, dropouts 0, not-a-number 0; Triad latency 0 samples (0.0 ms)
+  96.0 kHz,  64 samples (0.67 ms), 5 s, 32 actions: Triad's work average 17 us (2.5% of the time), 99.9% under 15625 us; late 8 of 7500, paused by the system 0; silenced 0, dropouts 0, not-a-number 0; Triad latency 0 samples (0.0 ms)
+(b) Layout changes while recording (48 kHz, 64 samples, one every 400 ms for 12 s): late 21 of 9000, not-a-number 0. How long each kind of change interrupted the sound:
+  LIVE on or off (x3): Triad silenced 0.0 ms on average, the sound dropped out 0.0 ms on average, worst 0.0 ms
+  add / remove a band (x3): Triad silenced 0.0 ms on average, the sound dropped out 0.0 ms on average, worst 0.0 ms
+  all dividers: hard wall / default / soft (x4): Triad silenced 0.0 ms on average, the sound dropped out 0.0 ms on average, worst 0.0 ms
+  bypass / enable an effect (x3): Triad silenced 0.4 ms on average, the sound dropped out 0.4 ms on average, worst 1.3 ms
+  drag an effect to another slot (x3): Triad silenced 0.0 ms on average, the sound dropped out 0.0 ms on average, worst 0.0 ms
+  load an effect into a new slot (x5): Triad silenced 0.0 ms on average, the sound dropped out 0.0 ms on average, worst 0.0 ms
+  redo (x5): Triad silenced 0.0 ms on average, the sound dropped out 0.0 ms on average, worst 0.0 ms
+  undo (x3): Triad silenced 0.0 ms on average, the sound dropped out 0.0 ms on average, worst 0.0 ms
+
+== 8. Pitch correction with a sung vocal: a plain track, Triad's PRE, and a copy in each band (250 Hz / 2.5 kHz) ==
+No pitch corrector is installed on this computer (the CI Mac installs Graillon 3 Free for this): skipped
+
+== 6. Plug-in list: 60 plug-ins, 20 of which crash when loaded ==
+First scan: 60 plug-ins in 2.5 s: 20 read from disk, 20 checked by Triad Scanner, 20 crashed the scanner (Triad unaffected)
+Next session (from the cache): 22.39 ms
+Closed during a full rescan in 318.56 ms
+
+PASS: no crashes, no NaN/Inf output, all checks held
+Stress test exit code: 0
