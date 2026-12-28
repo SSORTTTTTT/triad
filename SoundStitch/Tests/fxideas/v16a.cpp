@@ -4,6 +4,7 @@
 #include "../../Source/FxLive.h"
 #include <cstdio>
 #include <iostream>
+#include <functional>
 namespace ss::ui::live
 {
 namespace
@@ -109,6 +110,35 @@ void glueCloth (const std::vector<d>& v, d T)
     const d Th = mix (9, 61, v[0]), rt = 1 + 19 * v[1] * v[1], g = 1 + 1.1 * v[2], hold = slow (0), all = 1 - .50 * hold * (1 - 1 / rt); auto h = [&] (d u) { const d ago = secs * (1 - u), e = 64 * pow (soft (ago), .8); return (6 + 62 * tanh ((e > Th ? Th + (e - Th) / mix (1, rt, .5) : e) * g * 1.45 / 62)) * all; };
     for (int i = 0; i <= bars; ++i) { const d u = i / (d) bars, x = -124 + 248 * u, o = h (u); ln (x, -o, x, o, .42 + .20 * hs (floor ((T - secs * (1 - u)) * 54)), 1.5); } for (int q = -1; q <= 1; q += 2) for (int k = 1; k <= 5; ++k) plt (-126, 126, [&] (d u) { return q * h (u) * k / 5.0; }, k == 5 ? 1 : .22 + .10 * k, k == 5 ? 2.0 : 1.0, k == 5, 150, false); plt (-126, 126, [] (d) { return 0.0; }, .5, 1.0, 0, 8, false); plates (66 * all + 4 * (1 - all), .8);
 }
+// ---- second round (28 Dec, 04:36: "more like that digitally looking waveform in it as well"): the cloth of 1487 with the sound's bars in it, 1489-1495 ----
+struct Cloth { d Th, rt, g, all; Cloth (const std::vector<d>& v) : Th (mix (9, 61, v[0])), rt (1 + 19 * v[1] * v[1]), g (1 + 1.1 * v[2]), all (1 - .50 * slow (0) * (1 - 1 / rt)) {}
+    d h (d u) const { const d e = 64 * pow (soft (secs * (1 - u)), .8); return (6 + 62 * tanh ((e > Th ? Th + (e - Th) / mix (1, rt, .5) : e) * g * 1.45 / 62)) * all; }            // how high it stands there
+    d bar (d u, d T) const { const d ago = secs * (1 - u); return mn (1, (.06 + 1.02 * pow (loudBefore (ago), .75)) * (.78 + .22 * hs (floor ((T - ago) * 54) + 400))); }          // the sound itself, as a part of that: 0..1
+    void edge (d al = 1, d w = 2.0) const { for (int q = -1; q <= 1; q += 2) plt (-126, 126, [&] (d u) { return q * h (u); }, al, w, 1, 150, false); }
+    void threads (d al, int n = 4) const { for (int q = -1; q <= 1; q += 2) for (int k = 1; k <= n; ++k) plt (-126, 126, [&] (d u) { return q * h (u) * k / (n + 1.0); }, al * (.6 + .4 * k / n), 1.0, 0, 120, false); plt (-126, 126, [] (d) { return 0.0; }, al, 1.0, 0, 8, false); }
+    void press (d al = .8) const { plates (66 * all + 4 * (1 - all), al); } };
+void at (int n, const std::function<void (d u, d x, int i)>& f) { for (int i = 0; i <= n; ++i) { const d u = i / (d) n; f (u, -124 + 248 * u, i); } }
+void cloth1 (const std::vector<d>& v, d T) { const Cloth c (v); c.press(); c.threads (.42); at (104, [&] (d u, d x, int) { const d b = c.bar (u, T), o = c.h (u) * b; ln (x, -o, x, o, .55 + .45 * b, 1.7); }); c.edge(); }                                                      // 1489: bars under the threads
+void cloth2 (const std::vector<d>& v, d T) { const Cloth c (v); c.press(); at (62, [&] (d u, d x, int) { const d H = c.h (u), b = mx (2, H * c.bar (u, T)); for (int q = -1; q <= 1; q += 2) for (d y = 1.8; y + 2.4 < H; y += 3.9) { const bool on = y < b; const bool top = on && y + 3.9 >= b; rc (x, q * (y + 1.3), 2.9, 2.6, top ? 1 : on ? .95 : .17, top, true, .4); } }); c.edge(); }   // 1490: small lamps
+void cloth3 (const std::vector<d>& v, d T) { const Cloth c (v); const int rows = 9; c.press(); at (52, [&] (d u, d x, int) { const d H = c.h (u), b = c.bar (u, T), cell = H / rows; for (int q = -1; q <= 1; q += 2) for (int k = 0; k < rows; ++k) { const d on = cl ((b * rows - k) * 1.0); rc (x, q * (k + .5) * cell, 4.0, mx (.7, cell - .9), .12 + .85 * on, on > .02 && on < 1, true, .3); } }); c.edge(); }   // 1491: squares that stretch with the cloth
+void cloth4 (const std::vector<d>& v, d T)   // 1492: everything in steps
+{
+    const Cloth c (v); const int n = 48; const d w = 252.0 / n; auto H = [&] (int i) { return mx (4, 4 * floor (c.h ((i + .5) / n) / 4 + .5)); }; c.press(); for (int i = 0; i < n; ++i) { const d x = -126 + w * i, h = H (i), b = mx (4, 4 * floor (h * c.bar ((i + .5) / n, T) / 4 + .5)); rc (x + w / 2, 0, w - 1.2, 2 * b, .80, 0, true, 0); for (int k = 4; k < h; k += 8) for (int q = -1; q <= 1; q += 2) ln (x, q * k, x + w, q * k, k < b ? 0 : .30, 1.0); }
+    for (int q = -1; q <= 1; q += 2) { juce::Path p; for (int i = 0; i < n; ++i) { const d x = -126 + w * i, h = H (i); i ? p.lineTo (pt (x, q * h)) : p.startNewSubPath (pt (x, q * h)); p.lineTo (pt (x + w, q * h)); } G->setColour (C (1, 1)); G->strokePath (p, juce::PathStrokeType (2.0f, juce::PathStrokeType::mitered, juce::PathStrokeType::square)); }
+}
+void cloth5 (const std::vector<d>& v, d T)   // 1493: the sound as it came in, behind; the cloth lies over it and holds it down
+{
+    const Cloth c (v); at (104, [&] (d u, d x, int) { const d ago = secs * (1 - u), o = mn (68, 70 * pow (loudBefore (ago), .85) * (.80 + .20 * hs (floor ((T - ago) * 54) + 400)) + 1); ln (x, -o, x, o, .30, 1.6, 1); });
+    for (int q = -1; q <= 1; q += 2) { juce::Path a; a.startNewSubPath (pt (-126, 0)); for (int i = 0; i <= 150; ++i) { const d u = i / 150.0; a.lineTo (pt (-126 + 252 * u, q * c.h (u) * .86)); } a.lineTo (pt (126, 0)); a.closeSubPath(); G->setColour (juce::Colour (0xff050506).withAlpha (.80f)); G->fillPath (a); } G->saveState(); G->addTransform (juce::AffineTransform::scale (1.0f, .86f)); c.threads (.50); at (104, [&] (d u, d x, int) { const d o = c.h (u) * c.bar (u, T); ln (x, -o, x, o, .95, 1.7); }); c.edge (1, 2.2); G->restoreState();
+}
+void cloth6 (const std::vector<d>& v, d T)   // 1494: the threads themselves swing with the sound
+{
+    const Cloth c (v); c.press(); for (int k = -4; k <= 4; ++k) { juce::Path p; for (int i = 0; i <= 420; ++i) { const d u = i / 420.0, ago = secs * (1 - u), b = c.bar (u, T), y = c.h (u) * (k / 5.0 + (1 - abs (k) / 5.0) * .62 * b * sin (TAU * 17 * (T - ago) + k * .22)); const P z = pt (-126 + 252 * u, y); i ? p.lineTo (z) : p.startNewSubPath (z); } G->setColour (C (k == 0 ? 1 : .80 - .12 * abs (k), 0)); G->strokePath (p, juce::PathStrokeType (k == 0 ? 1.6f : 1.1f, juce::PathStrokeType::curved)); } c.edge();
+}
+void cloth7 (const std::vector<d>& v, d T)   // 1495: bars above, cloth below, one line round both
+{
+    const Cloth c (v); c.press(); at (104, [&] (d u, d x, int) { const d h = c.h (u), o = h * c.bar (u, T); ln (x, -o, x, 0, .95, 1.7); ln (x, 0, x, h, .34, 1.2); }); for (int k = 1; k <= 5; ++k) plt (-126, 126, [&] (d u) { return c.h (u) * k / 6.0; }, .62, 1.0, 0, 120, false); ln (-126, 0, 126, 0, .7, 1.0); c.edge();
+}
 // 1488: the plates are soft and lie on the sound; bars and plates hang together and move slowly
 void glueSoft (const std::vector<d>& v, d T)
 {
@@ -138,10 +168,14 @@ int v16Pictures (const juce::File& dir, const juce::String& how)
         { "Flanger", { { 0, "Classic (stays)", "Flanger", 0, nullptr }, { 1479, "Bars", "Flanger", 1, tzBars }, { 1480, "Line", "Flanger", 1, tzLine }, { 1481, "Rings", "Flanger", 1, tzRings } } },
         { "Hyper", { { 0, "Classic (stays)", "Hyper / Dimension", 1, nullptr }, { 1482, "Five rooms", "Hyper / Dimension", 0, wideRooms }, { 1483, "Wide hall", "Hyper / Dimension", 0, wideHall }, { 1484, "Fan", "Hyper / Dimension", 0, wideFan } } },
         { "Compressor Punchy", { { 0, "Clean (stays)", "Compressor", 0, nullptr }, { 1485, "The hit gets out, then the plates slam", "Compressor", 1, punchSlam }, { 1486, "The plates open for the hit", "Compressor", 1, punchShape } } },
-        { "Compressor Glue", { { 0, "Clean (stays)", "Compressor", 0, nullptr }, { 1487, "One cloth", "Compressor", 2, glueCloth }, { 1488, "Soft plates", "Compressor", 2, glueSoft } } } };
-    for (const auto& s : sets)
+        { "Compressor Glue", { { 0, "Clean (stays)", "Compressor", 0, nullptr }, { 1487, "One cloth", "Compressor", 2, glueCloth }, { 1488, "Soft plates", "Compressor", 2, glueSoft } } },
+        { "Built", { { 0, "Punchy, built", "Compressor", 1, nullptr }, { 1485, "as picked", "Compressor", 1, punchSlam }, { 0, "Glue, built", "Compressor", 2, nullptr }, { 1487, "as picked", "Compressor", 2, glueCloth }, { 0, "Wide, built", "Hyper / Dimension", 0, nullptr }, { 1484, "as picked", "Hyper / Dimension", 0, wideFan } } },
+        { "Glue A", { { 1487, "One cloth (your pick)", "Compressor", 2, glueCloth }, { 1489, "Bars in the cloth", "Compressor", 2, cloth1 }, { 1490, "Small lamps", "Compressor", 2, cloth2 }, { 1491, "Squares that stretch", "Compressor", 2, cloth3 } } },
+        { "Glue B", { { 1492, "In steps", "Compressor", 2, cloth4 }, { 1493, "Cloth over the bars", "Compressor", 2, cloth5 }, { 1494, "Threads that swing", "Compressor", 2, cloth6 }, { 1495, "Bars above, cloth below", "Compressor", 2, cloth7 } } } };
+    const auto only = juce::StringArray::fromTokens (how, "|", ""); for (const auto& s : sets)
     {
-        const bool one = s.p.size() == 3; const int cw = one ? 600 : 440, ch = one ? 336 : 248, gx = 24, lab = 54, cols = one ? 1 : 2, W = gx + cols * (cw + gx), rows = one ? 3 : 2, H = gx + rows * (ch + lab); const double fps = 50.0 / 3.0; const int frames = how == "film" ? (int) std::round (loop * fps) : 0; juce::Image im (juce::Image::RGB, W, H, true); FILE* ff = nullptr;
+        if (only.size() > 1 && ! juce::String (s.file).contains (only[1])) continue;
+        const bool one = s.p.size() == 3; const int cw = one ? 600 : 440, ch = one ? 336 : 248, gx = 24, lab = 54, cols = one ? 1 : 2, W = gx + cols * (cw + gx), rows = ((int) s.p.size() + cols - 1) / cols, H = gx + rows * (ch + lab); const double fps = 50.0 / 3.0; const int frames = only[0] == "film" ? (int) std::round (loop * fps) : 0; juce::Image im (juce::Image::RGB, W, H, true); FILE* ff = nullptr;
         if (frames > 0) { const auto out = dir.getChildFile (juce::String (s.file) + ".gif"); out.deleteFile(); ff = popen (("ffmpeg -v error -y -f rawvideo -pix_fmt rgb24 -s " + std::to_string (W) + "x" + std::to_string (H) + " -r 50/3 -i - -filter_complex \"[0:v]split[a][b];[a]palettegen=max_colors=64:stats_mode=full[p];[b][p]paletteuse=dither=none:diff_mode=rectangle\" -loop 0 \"" + out.getFullPathName().toStdString() + "\"").c_str(), "w"); }
         const std::vector<double> stills { .02, .10, .34, .62, 1.24, 2.10 }; std::vector<unsigned char> raw ((size_t) (W * H * 3));
         for (int n = 0; n < (frames > 0 ? frames : (int) stills.size()); ++n)

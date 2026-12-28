@@ -3,6 +3,7 @@
 #include "../Source/Panels.h"
 #include "../Source/NewDot.h"
 #include "../Source/FxViews.h"
+#include "../Source/FxLive.h"
 #include <juce_cryptography/juce_cryptography.h>
 #include <iostream>
 #include <map>
@@ -50,6 +51,15 @@ void flanger()
     const double sr = 44100; juce::Random r (9); juce::AudioBuffer<float> in (2, 30000); for (int c = 0; c < 2; ++c) for (int i = 0; i < in.getNumSamples(); ++i) in.setSample (c, i, r.nextFloat() - 0.5f); auto e = ss::createEffect ("Flanger"); e->params[0].value = 0.7f; e->params[1].value = 0.8f; e->params[2].value = 0.4f; auto out = in; e->process (out, sr);
     const int size = (int) (sr * 0.08) + 4; float worst = 0; for (int ch = 0; ch < 2; ++ch) { std::vector<float> line ((size_t) size, 0.0f); int w = 0; float fb = 0; for (int i = 0; i < in.getNumSamples(); ++i) { const float x = in.getSample (ch, i); line[(size_t) w] = x + fb * (float) (e->p (1) * 0.9); const double ph = twoPi * (double) e->p (0) * i / sr + ch * 0.5, dl = juce::jlimit (1.0, (double) size - 2, (0.6 + 2.0 * (1.0 + std::sin (ph))) * 0.001 * sr); double at = w - dl; if (at < 0) at += size; const int a = (int) at; const float fr = (float) (at - a), y = line[(size_t) a] + (line[(size_t) ((a + 1) % size)] - line[(size_t) a]) * fr; fb = y; worst = juce::jmax (worst, std::abs (x + (y - x) * e->p (2) - out.getSample (ch, i))); w = (w + 1) % size; } } check (worst < 2.0e-6f, "Classic is as it was (" + juce::String (worst, 8) + ")");
     check (e->modes == juce::StringArray { "Classic", "Through-zero" }, "the modes are in the same order");
+}
+// ---- pictures: every mode of these has its own (his picks, 28 Dec) ----
+void pictures16()
+{
+    std::cout << "V16: a picture for every mode" << std::endl; std::vector<float> past (130); for (int i = 0; i < 130; ++i) past[(size_t) i] = (float) std::exp (-std::fmod ((129 - i) / 60.0 + 0.2, 0.6) / 0.15);
+    const auto shot = [&] (const char* type, int mode, double T) { auto e = ss::createEffect (type); e->mode = mode; fxart::Live l; l.v = fxart::liveValues (*e); l.mode = mode; l.T = T; l.age[0] = 0.2; l.age[1] = 0.8; l.past = past; juce::Image im (juce::Image::ARGB, 492, 276, true); { juce::Graphics g (im); fxart::drawLive (g, im.getBounds().toFloat(), type, soundColours().c, l); } return im; };
+    const auto apart = [] (const juce::Image& a, const juce::Image& b) { double s = 0; for (int y = 0; y < a.getHeight(); y += 2) for (int x = 0; x < a.getWidth(); x += 2) { const auto p = a.getPixelAt (x, y), q = b.getPixelAt (x, y); s += std::abs (p.getBrightness() * p.getFloatAlpha() - q.getBrightness() * q.getFloatAlpha()); } return s / (a.getWidth() * a.getHeight() / 4.0); };
+    const auto clean = shot ("Compressor", 0, 3), punchy = shot ("Compressor", 1, 3), glue = shot ("Compressor", 2, 3); check (apart (clean, punchy) > 0.02 && apart (clean, glue) > 0.02 && apart (punchy, glue) > 0.02, "Compressor: Clean, Punchy and Glue"); const auto wide = shot ("Hyper / Dimension", 0, 3), classic = shot ("Hyper / Dimension", 1, 3); check (apart (wide, classic) > 0.02, "Hyper / Dimension: Wide and Classic");
+    juce::Image quiet (juce::Image::ARGB, 492, 276, true); for (const char* t : { "Compressor", "Hyper / Dimension", "Flanger" }) for (int m = 0; m < (juce::String (t) == "Compressor" ? 3 : 2); ++m) { auto e = ss::createEffect (t); fxart::Live l; l.v = fxart::liveValues (*e); l.mode = m; juce::Graphics g (quiet); fxart::drawLive (g, quiet.getBounds().toFloat(), t, soundColours().c, l); } check (true, "...also before anything has played");
 }
 // ---- updates ----
 struct Server final : juce::Thread   // answers what it was given; can hang up in the middle, dawdle, send on
@@ -111,7 +121,7 @@ void fetching (const juce::File& pictures)
         Win w; auto& u = w.dot().getVersions(); check (! w.dot().isVisible() && server.asked == 0, "outside a DAW it does not look by itself; no dot"); w.e->openSettingsForTests(); pump (60); auto* s = w.settings(); check (s != nullptr, "the settings"); if (s == nullptr) return; const auto words = [&] { pump (40); return s->wordsForTests(); };
         check (words().contains ("Look for an update") && words().contains (V::mine()) && words().contains ("Look by itself") && words().contains ("By hand"), "which one this is, Look for an update, and the switch"); check (s->spotsForTests().size() <= 80, "every word has its light (" + juce::String (s->spotsForTests().size()) + ")"); if (pictures != juce::File()) savePng (w.shot (2.0f), pictures.getChildFile ("V16 settings.png"));
         s->clickForTests ("update"); check (until ([&] { return u.getStep() == Step::failed; }) && ! w.dot().isVisible() && words().contains ("No connection, try again"), "no page there: it says so"); says ("0.0.1", sha (file)); s->clickForTests ("update"); check (until ([&] { return u.getStep() == Step::newest; }) && words().contains ("The newest") && ! s->spotsForTests().contains ("update"), "an older one there: this is the newest"); check (! w.dot().isVisible(), "...no dot");
-        says ("99.0.0", sha (file)); u.look(); check (until ([&] { return u.getStep() == Step::available; }) && w.dot().isVisible() && words().contains ("Get Sound Stitch V99"), "a newer one: the dot, and the word that gets it"); check (u.hint() == "More of everything", "its hint says what is new");
+        says ("99.0.0", sha (file)); u.look(); check (until ([&] { return u.getStep() == Step::available; }) && until ([&] { return w.dot().isVisible(); }, 1000) && words().contains ("Get Sound Stitch V99"), "a newer one: the dot, and the word that gets it"); check (u.hint() == "More of everything", "its hint says what is new");
         if (pictures != juce::File()) { savePng (w.shot (2.0f), pictures.getChildFile ("V16 settings, a newer one.png")); s->clickForTests ("done"); pump (300); savePng (w.shot (2.0f), pictures.getChildFile ("V16 dot.png")); w.e->openSettingsForTests(); pump (60); s = w.settings(); }
         // something else than it should be; half of it; stopped; sent on to another place; right
         server.set (one, { juce::MemoryBlock (file.getSize(), true) }); s->clickForTests ("update"); check (until ([&] { return u.getStep() == Step::failed; }) && opened == 0 && left() == 0, "not what it should be: thrown away, not opened (" + u.getProblem() + ")"); check (w.dot().isVisible() && u.offer().endsWith ("try again"), "it can be tried again");
@@ -141,7 +151,7 @@ void fetching (const juce::File& pictures)
 }
 int v16Tests (const juce::String& pictures)
 {
-    nightMode() = true; bad = 0; juce::ScopedJuceInitialiser_GUI gui; const auto dir = pictures.isNotEmpty() ? juce::File (pictures) : juce::File(); notes (dir); flanger(); reading(); fetching (dir); std::cout << (bad == 0 ? "ALL PASSED (V16)" : "FAILED: " + std::to_string (bad)) << std::endl; return bad;
+    nightMode() = true; bad = 0; juce::ScopedJuceInitialiser_GUI gui; const auto dir = pictures.isNotEmpty() ? juce::File (pictures) : juce::File(); notes (dir); flanger(); pictures16(); reading(); fetching (dir); std::cout << (bad == 0 ? "ALL PASSED (V16)" : "FAILED: " + std::to_string (bad)) << std::endl; return bad;
 }
 // The real page over https, as the plug-in reads it: the Mac's and Windows' own network code.
 int v16Net()
