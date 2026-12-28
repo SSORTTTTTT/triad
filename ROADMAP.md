@@ -27,10 +27,27 @@ Triad's branch has the originals, Sound Stitch takes exact copies. They are chan
 
 - **His presets** (0.27.0's 230 are placeholders): Thomas makes his own in v27 and says "add my presets"; then a preset pack through the updater, and new installers. The sections, categories
   and rules are in docs/V27-PRESETS.md.
-- **0.28.0: the activation**: a code works on three computers.
+- **0.29.0: the activation**: a code works on three computers (it was planned for 0.28.0; Thomas wanted his picks first).
+- **Sound Stitch's folder** (`SoundStitch/`) when its V17 is finished on `sound-stitch`: take it over; its Multiband is the same as Triad's then (above).
 - **The last build** is called Triad (or Bands) only; its number stands in the settings. Until then every version has its number in its name.
 
-## Current testing version — 0.27.0 ("Triad v27", built 2026-12-28)
+## Current testing version — 0.28.0 ("Triad v28", built 2026-12-29)
+
+Thomas's picks of 28 and 29 December; drawings and films in Tests/Mock54.h to Mock56.h, tests with a real mouse in Tests/New28Tests.h.
+- **Two bugs of v27**: hearts, Favorites and "only presets with" did nothing (the menu heard every click twice); "Draw the band's movement" never began in a looped one-bar pattern.
+- **A band's menu is small**, at the mouse, with nothing dimmed behind it (704), and has "Show its movement" with an eye (706 b). **Bands that move** stand on one line on top of the picture, with
+  their numbers sliding on it (740); the ends of a range are dragged there.
+- **One bar counted in** before a movement is drawn (710; Source/CountIn.h): at the song's tempo, from its next bar line, a click on every beat, on the sample. Six sounds (727 to 732), Soft as it comes.
+- **Triad Time**: the small right-click menu with two rows of signs (712); on top the presets of the section one is in, Prev / name / Next (714; the twelve patterns are the DAW's to switch); Behind
+  the grid under More settings (715). The sign of the page one is in always moves, in Triad too (733, 734).
+- **Settings**: Save settings, Revert, Initialize on the top line, the metronome's sound (716), four corners round every chosen word (746).
+- **The Multiband** (722 to 726) in every slot, Pre and Post too: Clean, Punchy, Glue, Gentle, OTT, in each lane its own; see above.
+- **All types of an effect as small moving pictures** (741 to 745; Source/Stitch/TypePanel.h): a click on the type's name on the top line. Convolve has two lines there, Mode over Preset (739). The
+  Filter's picture has no little waveform any more (750).
+- **Preset folders in folders** (719 to 721; Source/PresetTree.h, Source/Stitch/NameSheet.h): New folder, naming as in Sound Stitch, saving into a folder, dragging, renaming, moving. Real folders on the
+  disk; nothing is ever deleted there, and nothing replaced without a question.
+
+## Before it — 0.27.0 ("Triad v27", delivered 2026-12-28)
 
 His words and numbers: Tests/Mock43.h and later, and the photographs of the real windows in Tests/Real27.h (mock-up mode 52), the film of all of it in Tests/Film27.h (mode 53).
 - **Every pop-out menu is black** ("for any of these pop-out menus, I just don't want any of that like weird gray backlighting at all"), one look for all three plug-ins (Source/InkMenu.cpp): the

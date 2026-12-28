@@ -32,6 +32,7 @@ struct Sheet
     std::vector<Part> parts; float width = 0.0f;
     float foot = 26.0f;                                         // the room under everything
     std::shared_ptr<juce::Component> body; juce::Point<int> bodySize;   // something of one's own under the title
+    bool edge = false;                                          // a small one over black: a fine line round it
     bool small = false; float cell = 51.0f;                     // 0.28.0 (his picks 704 "genuinely perfect" and 712): little, at the mouse, and nothing behind it gets dark. It knows signs, list and words (column 1: at the right, on the line of the words before)
 };
 // Opens it over the window `from` is in: under `area` (of `from`; empty: all of it), or where the mouse is. done: with what was chosen, 0 when it was closed. Only one is open at a time.

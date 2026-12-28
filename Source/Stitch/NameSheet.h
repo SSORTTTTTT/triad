@@ -21,7 +21,7 @@ public:
     ~NameSheet() override { stopTimer(); }
     void show (Ask a)
     {
-        ask = std::move (a); wrong.clear(); sure = listed = false; down = 0; over = overRow = -1; gone = -1.0; born = clock(); typeLook (typed, lamp(), juce::Justification::centred, juce::Colours::black); typed.setFont (light (31.0f)); typed.setText (ask.text, false); typed.setAlpha (0.0f); resized(); setVisible (true); toFront (false); if (isShowing()) { typed.grabKeyboardFocus(); typed.selectAll(); } startTimerHz (60);
+        ask = std::move (a); wrong.clear(); sure = listed = false; down = 0; over = overRow = -1; gone = -1.0; born = clock(); typeLook (typed, lamp(), juce::Justification::centred); typed.setColour (juce::TextEditor::textColourId, lamp()); typed.setColour (juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack); typed.setColour (juce::TextEditor::highlightedTextColourId, lamp()); typed.setFont (light (31.0f)); typed.setText (ask.text, false); typed.applyColourToAllText (lamp()); typed.setAlpha (0.0f); resized(); setVisible (true); toFront (false); if (isShowing()) { typed.grabKeyboardFocus(); typed.selectAll(); } startTimerHz (60);
     }
     bool isOpen() const { return isVisible() && gone < 0.0; }
     void leave() { if (gone < 0.0) { gone = clock(); startTimerHz (60); if (typed.hasKeyboardFocus (true)) typed.giveAwayKeyboardFocus(); } }
