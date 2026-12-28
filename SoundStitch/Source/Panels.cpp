@@ -3109,8 +3109,7 @@ void EffectsPage::paint (juce::Graphics& g)
         const char* roles[] { blend ? (s.blendSwapped ? "The modulator" : "The carrier") : (s.swapped ? "The body" : "The hit"), blend ? (s.blendSwapped ? "The carrier" : "The modulator") : (s.swapped ? "The hit" : "The body"), blend ? "After the blend" : "After the stitch" }; const size_t counts[] { s.chainA.effects.size(), s.chainB.effects.size(), s.chainC.effects.size() };
         for (int i = 0; i < 3; ++i)
         {
-            const auto c = columns[(size_t) i].toFloat().withHeight (34.0f); const float nw = names[(size_t) i].idealWidth(), after = 74.0f + nw + 26.0f, roleW = juce::GlyphArrangement::getStringWidth (body (12.0f), roles[i]), roleTo = counts[i] > 0 ? (float) resets[(size_t) i].getX() : c.getRight();
-            drawCorners (g, juce::Rectangle<float> (nw + 24.0f, 34.0f).withCentre ({ c.getX() + 74.0f + nw * 0.5f, c.getCentreY() }), menuLit (soundColours()[i]).withAlpha (0.95f));   // V17 (1538): its sign, its name in the corner box
+            const auto c = columns[(size_t) i].toFloat().withHeight (34.0f); const float nw = names[(size_t) i].idealWidth(), after = 60.0f + nw + 14.0f, roleW = juce::GlyphArrangement::getStringWidth (body (12.0f), roles[i]), roleTo = counts[i] > 0 ? (float) resets[(size_t) i].getX() : c.getRight();
             g.setColour (W.withAlpha (0.45f)); g.setFont (body (12.0f)); if (c.getX() + after + roleW + 10.0f < roleTo) g.drawText (roles[i], c.withTrimmedLeft (after).translated (0, 3.5f), juce::Justification::centredLeft); if (counts[i] > 0) g.drawText (juce::String ((int) counts[i]) + (counts[i] == 1 ? " effect" : " effects"), c.translated (0, 1.5f), juce::Justification::centredRight);
         }
         return;
@@ -3180,7 +3179,7 @@ void EffectsPage::placeHeads()
     for (int i = 0; i < 3; ++i)
     {
         auto& n = names[(size_t) i]; auto& q = resets[(size_t) i]; const auto c = columns[(size_t) i].withHeight (34); n.setButtonText (i == 0 ? "Sound A" : i == 1 ? "Sound B" : s.mode == 1 ? "Blended Sound" : "Combined Sound"); n.rest = soundColours()[i]; n.click = q.click = menuLit (soundColours()[i]); q.rest = paper().withAlpha (0.62f);
-        n.setVisible (night()); signs[(size_t) i]->colour = menuLit (soundColours()[i]); signs[(size_t) i]->setVisible (night()); signs[(size_t) i]->setBounds (c.getX(), c.getY(), 46, 34); n.setBounds (c.withTrimmedLeft (74).withWidth ((int) std::ceil (n.idealWidth()) + 4)); const juce::String many = juce::String ((int) counts[i]) + (counts[i] == 1 ? " effect" : " effects"); const int w = (int) std::ceil (q.idealWidth()) + 6, right = c.getRight() - (int) std::ceil (juce::GlyphArrangement::getStringWidth (body (12.0f), many)) - 18;
+        n.setVisible (night()); signs[(size_t) i]->colour = menuLit (soundColours()[i]); signs[(size_t) i]->setVisible (night()); signs[(size_t) i]->setBounds (c.getX(), c.getY(), 46, 34); n.setBounds (c.withTrimmedLeft (60).withWidth ((int) std::ceil (n.idealWidth()) + 4)); const juce::String many = juce::String ((int) counts[i]) + (counts[i] == 1 ? " effect" : " effects"); const int w = (int) std::ceil (q.idealWidth()) + 6, right = c.getRight() - (int) std::ceil (juce::GlyphArrangement::getStringWidth (body (12.0f), many)) - 18;
         q.setVisible (night() && counts[i] > 0); q.setBounds (right - w, c.getY() + 4, w, 28); n.repaint(); q.repaint();
     }
 }
