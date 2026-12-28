@@ -1,4 +1,5 @@
 #pragma once
+#include "../Source/LearnFilm.h"
 #include "../Source/InkMenu.h"
 #include "FxTests.h"
 #include "../Source/PluginEditor.h"
@@ -235,6 +236,9 @@ inline void triadWindow()
 // What one frame of each moving picture costs at a Retina screen's size (120 a second leave 8.3 ms for everything).
 inline void costs()
 {
+    {   // Learn's film (696), at twice the size: the whole way through
+        juce::Image im (juce::Image::ARGB, 648, 600, true, juce::SoftwareImageType()); double all = 0, worst = 0; int n = 0; for (double t = 0.05; t < triad::learnFilm::length; t += 0.14, ++n) { const auto from = juce::Time::getMillisecondCounterHiRes(); { juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (2.0f)); triad::learnFilm::draw (g, { 12.0f, 12.0f }, t, juce::Colour (0xffb466e0)); } const double ms = juce::Time::getMillisecondCounterHiRes() - from; all += ms; worst = juce::jmax (worst, ms); } std::cout << "  Learn's film at twice the size: " << juce::String (all / n, 2) << " ms a picture, at most " << juce::String (worst, 2) << std::endl; check (all / n < 9.0, "Learn's film is light enough");
+    }
     juce::SharedResourcePointer<TriadSettings> settings; const auto was = settings->getTimeBackdrop();
     const auto in = fxTests::music (96000); juce::MidiBuffer midi; juce::AudioBuffer<float> audio (2, 512);
     const auto measure = [] (juce::Component& c, const juce::String& name)
