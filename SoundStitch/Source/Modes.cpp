@@ -127,7 +127,7 @@ int ModeLine::under (P p) const   // which name is there; -2 and -3: the arrows;
 }
 void ModeLine::mouseMove (const juce::MouseEvent& e) { const int o = under (e.position); if (o != over) { over = o; repaint(); } setMouseCursor (o == -1 || (o == chosen() && onAll == nullptr) ? juce::MouseCursor::NormalCursor : juce::MouseCursor::PointingHandCursor); }
 void ModeLine::mouseExit (const juce::MouseEvent&) { over = -1; repaint(); }
-void ModeLine::mouseUp (const juce::MouseEvent& e) { if (! e.mouseWasClicked()) return; const int o = under (e.position); if (o == -1) return; if (o < -1) turn (o == -2 ? -1 : 1); else if (o == chosen()) { if (onAll) onAll(); } else { target += names.size() == 2 ? o - turned (target) : nearest (o - target); wake(); if (onChoose) onChoose (o); } }
+void ModeLine::mouseUp (const juce::MouseEvent& e) { if (! wasClick (e)) return; const int o = under (e.position); if (o == -1) return; if (o < -1) turn (o == -2 ? -1 : 1); else if (o == chosen()) { if (onAll) onAll(); } else { target += names.size() == 2 ? o - turned (target) : nearest (o - target); wake(); if (onChoose) onChoose (o); } }
 void ModeLine::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w) { const float v = std::abs (w.deltaY) > std::abs (w.deltaX) ? -w.deltaY : w.deltaX; if (w.isInertial) return; rolled += v; if (std::abs (rolled) > .09f) { turn (rolled > 0 ? 1 : -1); rolled = 0; } }
 P ModeLine::spotForTests (int what) const { const float half = (float) getWidth() * .5f, y = (float) getHeight() * .5f; return what == -1 ? P (8, y) : what == 1 ? P (2 * half - 8, y) : what == 0 ? P (half, y) : P (half + (what > 0 ? step() : -step()), y); }
 
@@ -181,6 +181,6 @@ int ModeSheet::itemAt (P p) const { for (int i = 0; i < numItems(); ++i) if (cel
 int ModeSheet::groupUnder (P p) const { if (groups.size() > 1) for (int i = 0; i < (int) groups.size(); ++i) if (groupAt (i).expanded (14, 8).contains (p)) return i; return -1; }
 void ModeSheet::mouseMove (const juce::MouseEvent& e) { over = itemAt (e.position); overGroup = groupUnder (e.position); setMouseCursor (over >= 0 || overGroup >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor); }
 void ModeSheet::mouseExit (const juce::MouseEvent&) { over = overGroup = -1; }
-void ModeSheet::mouseUp (const juce::MouseEvent& e) { if (closing || ! e.mouseWasClicked()) return; if (const int q = groupUnder (e.position); q >= 0) { if (q != group) show (q); return; } if (const int i = itemAt (e.position); i >= 0) { chosen = groups[(size_t) group].items[(size_t) i].mode; const auto pick = onPick; const int m = chosen; close(); if (pick) pick (m); return; } if (! box().contains (e.position)) close(); }
+void ModeSheet::mouseUp (const juce::MouseEvent& e) { if (closing || ! wasClick (e)) return; if (const int q = groupUnder (e.position); q >= 0) { if (q != group) show (q); return; } if (const int i = itemAt (e.position); i >= 0) { chosen = groups[(size_t) group].items[(size_t) i].mode; const auto pick = onPick; const int m = chosen; close(); if (pick) pick (m); return; } if (! box().contains (e.position)) close(); }
 bool ModeSheet::keyPressed (const juce::KeyPress& k) { if (k == juce::KeyPress::escapeKey) { close(); return true; } return false; }
 }

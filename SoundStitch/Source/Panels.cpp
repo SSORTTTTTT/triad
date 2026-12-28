@@ -241,7 +241,7 @@ void ChainView::putAt (int slot, std::unique_ptr<Effect> e)
 }
 void ChainView::mouseUp (const juce::MouseEvent& e)
 {
-    if (! e.mods.isPopupMenu()) { if (e.mouseWasClicked() && onEmptyClick) onEmptyClick(); return; }
+    if (! e.mods.isPopupMenu()) { if (wasClick (e) && onEmptyClick) onEmptyClick(); return; }
     showListMenu();
 }
 juce::PopupMenu ChainView::listMenu()
@@ -3011,13 +3011,13 @@ void EffectsPage::openPage (bool o)
 }
 void EffectsPage::mouseUp (const juce::MouseEvent& e)
 {
-    if (night() && e.mods.isPopupMenu() && e.mouseWasClicked())   // V15: anywhere under the sound: what can be done with this list, or on a page with its effect
+    if (night() && e.mods.isPopupMenu() && wasClick (e))   // V15: anywhere under the sound: what can be done with this list, or on a page with its effect
     {
         if (e.eventComponent == this) { if (e.y > stripBox.getBottom()) for (int i = 2; i >= 0; --i) if (e.x >= columns[(size_t) i].getX() - 9 || i == 0) { chains[(size_t) i]->showListMenu(); break; } }
         else if (auto& v = *chains[(size_t) active]; open && (e.eventComponent == &card || e.eventComponent == &cardHolder || dynamic_cast<FxAnim*> (e.eventComponent) != nullptr) && v.rowBounds (v.selected) != juce::Rectangle<int>()) v.showMenuFor (v.selected);
         return;
     }
-    if (! night() || ! open || ! e.mouseWasClicked() || e.mods.isPopupMenu()) return;
+    if (! night() || ! open || ! wasClick (e) || e.mods.isPopupMenu()) return;
     if (e.eventComponent != this)   // on the effect's own page: not if it was only a near miss of one of its controls
     {
         if (e.eventComponent != &card && e.eventComponent != &cardHolder) return; const auto p = e.getEventRelativeTo (&card).getPosition();

@@ -156,5 +156,7 @@ rather than copying it. Only one chat at a time changes it.
 | Convolve | 739: "Mode" over "Preset", both in colour, own arrows | `EffectCard::followSpaces` |
 | Names under the waveforms | 1586 to 1590: on Stitch, Blend, Instrument and in Advanced; the waveforms start right under the top bar | `SoundPanel::resizedNight` |
 
+Trap: `MouseEvent::mouseWasClicked()` is false once the button was held for 0.3 seconds: use `wasClick (e)` (`Modes.h`).
+
 Trap: a list that is also a global mouse listener hears every click twice. `PresetBox` has a small listener of its own (`Beside`), and
 `Tests/V17.cpp` clicks with a real mouse (`peer->handleMouseEvent`).

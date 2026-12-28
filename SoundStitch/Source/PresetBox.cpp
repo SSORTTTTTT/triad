@@ -157,7 +157,7 @@ void PresetBox::pressed (const juce::MouseEvent& e)
 void PresetBox::mouseUp (const juce::MouseEvent& ev)
 {
     if (carrying) { carrying = false; const int g = dropAt (ev.position); const auto what = std::exchange (carried, juce::File()); goal = -1; setMouseCursor (juce::MouseCursor::NormalCursor); run(); if (g >= 0 && ! closing && onDrop) onDrop (what, folders[(size_t) g].dir); return; } carried = juce::File();
-    if (closing || ! ev.mouseWasClicked()) return; const auto s = spotAt (ev.position); if (s.search) { if (isShowing()) typed.grabKeyboardFocus(); return; }
+    if (closing || ! wasClick (ev)) return; const auto s = spotAt (ev.position); if (s.search) { if (isShowing()) typed.grabKeyboardFocus(); return; }
     if (ev.mods.isPopupMenu() || s.pencil) { juce::File f; if (s.item >= 0) f = at (list[(size_t) s.item]).file; else if (s.folder >= 0 && folders[(size_t) s.folder].own && folders[(size_t) s.folder].deep > 0) f = folders[(size_t) s.folder].dir; if (f != juce::File() && onName) onName (f); return; }
     if (s.folder >= -1) { if (s.fold) setFolded (s.folder, ! folders[(size_t) s.folder].folded); else choose (s.folder); return; }
     if (s.effect >= 0) { const auto& n = everyEffect()[s.effect]; if (with.contains (n)) with.removeString (n); else with.add (n); sift (true); return; }
@@ -261,7 +261,7 @@ void PresetNamer::mouseMove (const juce::MouseEvent& e) { const int o = under (e
 void PresetNamer::mouseExit (const juce::MouseEvent&) { over = -1; repaint(); }
 void PresetNamer::mouseUp (const juce::MouseEvent& e)
 {
-    if (closing || ! e.mouseWasClicked()) return; const int o = under (e.position); if (o >= 10) { job.in = job.places[(size_t) (o - 10)].dir; listing = false; look(); } else if (o == 2) { listing = ! listing; int k = 0; for (int i = 0; i < (int) job.places.size(); ++i) if (job.places[(size_t) i].dir == job.in) k = i; first = juce::jlimit (0, juce::jmax (0, (int) job.places.size() - shown()), k - 4); } else if (listing) listing = false; else if (o == 0) close(); else if (o == 1) go(); if (! closing && isVisible()) { last = juce::Time::getMillisecondCounterHiRes(); startTimerHz (60); } repaint();
+    if (closing || ! wasClick (e)) return; const int o = under (e.position); if (o >= 10) { job.in = job.places[(size_t) (o - 10)].dir; listing = false; look(); } else if (o == 2) { listing = ! listing; int k = 0; for (int i = 0; i < (int) job.places.size(); ++i) if (job.places[(size_t) i].dir == job.in) k = i; first = juce::jlimit (0, juce::jmax (0, (int) job.places.size() - shown()), k - 4); } else if (listing) listing = false; else if (o == 0) close(); else if (o == 1) go(); if (! closing && isVisible()) { last = juce::Time::getMillisecondCounterHiRes(); startTimerHz (60); } repaint();
 }
 void PresetNamer::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w) { if (! listing) return; rolled -= w.deltaY * 12.0f; const int by = (int) rolled; rolled -= (float) by; first = juce::jlimit (0, juce::jmax (0, (int) job.places.size() - shown()), first + by); over = -1; repaint(); }
 bool PresetNamer::keyPressed (const juce::KeyPress& k) { if (k == juce::KeyPress::escapeKey) { if (listing) { listing = false; startTimerHz (60); } else close(); return true; } return false; }

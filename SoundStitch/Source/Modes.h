@@ -5,6 +5,7 @@
 // (1524 and on), and the three sounds' signs beside their titles (1538)
 namespace ss::ui
 {
+inline bool wasClick (const juce::MouseEvent& e) { return e.getDistanceFromDragStart() < 6; }   // however long it was held (JUCE's mouseWasClicked() forgets a click that took longer than 0.3 seconds)
 void drawCorners (juce::Graphics&, juce::Rectangle<float>, juce::Colour, float length = 9.0f, float thickness = 2.0f);   // four corners round what is chosen
 juce::Rectangle<float> cornersFor (float textWidth, float textHeight, juce::Point<float> centre);                            // the box round a word of this size
 
