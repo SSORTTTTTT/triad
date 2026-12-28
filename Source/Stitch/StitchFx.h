@@ -64,6 +64,7 @@ private:
     class Knob;
     void timerCallback() override { serve(); }
     void handleAsyncUpdate() override;
+    void tellLatency();                                        // Flanger: Through-zero needs a moment, Classic none
     void serve();                                              // the knobs' plain values for work that is too heavy for the audio thread
     float plainNow (int i, double bpm) const;                  // any thread, no allocation
     void options (const triad::live::Face&);

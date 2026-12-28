@@ -97,7 +97,10 @@ int main (int argc, char** argv)
                     for (size_t i = 0; i < ref->params.size(); ++i) { auto& p = ref->params[i]; if (setting) p.setNormalised (0.1f + 0.8f * r.nextFloat()); if (p.toggle) p.value = p.value > 0.5f ? 1.0f : 0.0f; live->setKnob ((int) i, p.value); }
                 if (name == "Convolve") live->setTree (ref->toTree());
                 juce::AudioBuffer<float> whole (in), blocks (in);
-                ref->process (whole, sr); if (name == "Filter" && mode > 3) { if (ref->params[4].value < 0.999f) { ref->params[4].value = 1.0f; live->setKnob (4, 1.0f); whole = in; ref->process (whole, sr); } triad::live::FilterBank::holdDown = false; } live->prepare (sr); settle (*live, name); play (*live, blocks, setting == 2); triad::live::FilterBank::holdDown = true;
+                // Through-zero is Triad's own until Sound Stitch has it as well: Classic's copy over a sound that waits 2.6 ms (whole: as Triad's comes out, late)
+                if (name == "Flanger" && mode == 1) { const int wait = juce::roundToInt (sr * 0.0026); const float mix = ref->params[2].value; ref->typeChosen (0); ref->params[2].value = 1.0f; ref->process (whole, sr); for (int ch = 0; ch < 2; ++ch) for (int i = 0; i < n; ++i) { const float dry = i >= wait ? in.getSample (ch, i - wait) : 0.0f, wet = whole.getSample (ch, i); whole.setSample (ch, i, dry + (wet - dry) * mix); } }
+                else ref->process (whole, sr);
+                if (name == "Filter" && mode > 3) { if (ref->params[4].value < 0.999f) { ref->params[4].value = 1.0f; live->setKnob (4, 1.0f); whole = in; ref->process (whole, sr); } triad::live::FilterBank::holdDown = false; } live->prepare (sr); settle (*live, name); play (*live, blocks, setting == 2); triad::live::FilterBank::holdDown = true;
                 if (whole.getNumSamples() > n) whole.setSize (2, n, true); else if (whole.getNumSamples() < n) whole.setSize (2, n, true, true);
                 if (name == "Reverb") { whole.setSize (2, n - 60000, true); juce::AudioBuffer<float> c (2, n - 60000 + live->latency()); for (int ch = 0; ch < 2; ++ch) c.copyFrom (ch, 0, blocks, ch, 0, c.getNumSamples()); blocks = c; }
                 const auto what = name + " / " + (probe->modes().isEmpty() ? juce::String ("-") : probe->modes()[mode]) + " / " + juce::String (setting);
@@ -108,7 +111,7 @@ int main (int argc, char** argv)
                 }
                 if (false) std::cout << "  " << what << ": " << juce::String (apartLocally (whole, blocks, 0, 24000), 1) << " dB apart in stretches" << std::endl;
                 if (spectrum) { const double t = tone (whole, blocks, 24000); if (t > worstTone) { worstTone = t; where = what; } if (t > 1.5) std::cout << "  " << what << ": " << juce::String (t, 2) << " dB in tone" << std::endl; check (t < 3.0, what + " is tuned differently"); continue; }
-                const double db = apart (whole, blocks, live->latency(), gain ? 48000 : 0, gain); if (db > worst) { worst = db; where = what; }
+                const double db = apart (whole, blocks, name == "Flanger" ? 0 : live->latency(), gain ? 48000 : 0, gain); if (db > worst) { worst = db; where = what; }
                 if (db > (gain ? -40.0 : -90.0)) std::cout << "  " << what << ": " << juce::String (db, 1) << " dB apart" << std::endl;
                 check (db < (gain ? -25.0 : -85.0), what + " differs from Sound Stitch's");
             }
@@ -122,6 +125,17 @@ int main (int argc, char** argv)
         }
         check (finite && wildest < 40.0f, name + " with moving knobs: peak " + juce::String (wildest));
         for (int mode = 0; mode < juce::jmax (1, probe->modes().size()); ++mode) { live->setMode (mode); live->prepare (sr); settle (*live, name); juce::AudioBuffer<float> b (in); const auto t = juce::Time::getMillisecondCounterHiRes(); play (*live, b, false); cpu = juce::jmax (cpu, (juce::Time::getMillisecondCounterHiRes() - t) / 40.0); }
+        if (name == "Flanger")
+        {   // It really passes: half and half, no feedback, there are moments where nothing but the sound itself is left (the two are one); Classic never gets there
+            for (int mode = 0; mode < 2; ++mode)
+            {
+                auto f = triad::live::create (name); f->setMode (mode); f->setKnob (0, 0.4f); f->setKnob (1, 0.0f); f->setKnob (2, 0.5f); f->prepare (sr); const int late = f->latency(); check (late == (mode == 1 ? 125 : 0), "The Flanger's latency: " + juce::String (late));
+                juce::AudioBuffer<float> hiss (2, n); juce::Random r (7); for (int ch = 0; ch < 2; ++ch) for (int i = 0; i < n; ++i) hiss.setSample (ch, i, r.nextFloat() * 0.5f - 0.25f); juce::AudioBuffer<float> b (hiss); play (*f, b, false); double nearest = 0; int meets = 0; bool in_ = false;
+                for (int at = 4800; at + 48 < n; at += 24) { double off = 0, all = 0; for (int i = at; i < at + 48; ++i) { const double x = hiss.getSample (0, i - late), y = b.getSample (0, i); off += (y - x) * (y - x); all += x * x; } const double d = 10 * std::log10 (juce::jmax (1.0e-12, off / all)); nearest = juce::jmin (nearest, d); if (d < -20 && ! in_) ++meets; in_ = d < -10 ? in_ || d < -20 : false; }
+                std::cout << "  Flanger / " << f->modes()[mode] << ": the copy comes as near as " << juce::String (nearest, 1) << " dB, meets the sound " << meets << " times in " << n / 48000 << " s" << std::endl;
+                check (mode == 1 ? nearest < -20 && meets == 3 : nearest > -9 && meets == 0, "Through-zero passes the sound, Classic does not");
+            }
+        }
         // Silence in, long enough: silence out (denormals or a loop that feeds itself would show)
         if (name != "Reverb" && name != "Filter" && name != "Bode") { juce::AudioBuffer<float> q (2, 14 * 48000); q.clear(); for (int i = 0; i < (int) live->knobs().size(); ++i) live->setKnob (i, live->knobs()[(size_t) i].def); play (*live, q, false); const float left = q.getMagnitude (13 * 48000, 48000); check (left < 1.0e-3f, name + " goes on after silence: " + juce::String (left)); }
         std::cout << name << ": " << (spectrum ? "tone within " + juce::String (worstTone, 2) + " dB on average" : "at most " + juce::String (worst, 1) + " dB apart") << " (" << where << "), moving knobs peak " << juce::String (wildest, 2) << ", CPU at most " << juce::String (cpu, 2) << " %, " << live->latency() << " samples late" << std::endl;

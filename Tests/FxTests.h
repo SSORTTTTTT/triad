@@ -160,6 +160,12 @@ inline void run()
         check (p.loadEffect (0, 0, StitchFx::makeDescription ("Reverb"), false).isEmpty() && p.loadEffect (0, 1, StitchFx::makeDescription ("Bode"), false).isEmpty(), "Two of them in one band");
         check (p.getLatencySamples() == dynamic_cast<StitchFx*> (p.getHostedEffect (0, 1))->getLatencySamples() && p.getLatencySamples() > 0, "Bode's latency is reported to the DAW");
     }
+    // ---- Flanger: Through-zero needs 2.6 ms, Classic none; Triad and the DAW follow the choice, and a project opens with it --------------
+    {
+        TriadProcessor p; p.prepareToPlay (rate, block); check (p.loadEffect (0, 0, StitchFx::makeDescription ("Flanger"), false).isEmpty(), "A flanger"); auto* f = dynamic_cast<StitchFx*> (p.getHostedEffect (0, 0)); const int wait = juce::roundToInt (rate * 0.0026);
+        check (f->getLatencySamples() == 0 && p.getLatencySamples() == 0, "Classic: no latency"); f->chooseMode (1); juce::MessageManager::getInstance()->runDispatchLoopUntil (200); check (f->getLatencySamples() == wait && p.getLatencySamples() == wait, "Through-zero: 2.6 ms, told to the DAW (" + juce::String (p.getLatencySamples()) + ")");
+        juce::MemoryBlock saved; f->getStateInformation (saved); f->chooseMode (0); juce::MessageManager::getInstance()->runDispatchLoopUntil (200); check (p.getLatencySamples() == 0, "Back to Classic: none"); f->setStateInformation (saved.getData(), (int) saved.getSize()); juce::MessageManager::getInstance()->runDispatchLoopUntil (200); check (p.getLatencySamples() == wait, "Opened with Through-zero");
+    }
     std::cout << "PASS: built-in effects" << std::endl;
 }
 }

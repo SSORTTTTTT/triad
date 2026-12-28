@@ -177,7 +177,7 @@ void StitchFx::push()
             auto& k = *knobs[(size_t) i];
             k.beginChangeGesture(); moveKnob (i, v); k.endChangeGesture();
         }
-    mode = shown->mode();
+    mode = shown->mode(); tellLatency();
     options (*shown); keep();
 }
 void StitchFx::keep()
@@ -191,6 +191,8 @@ void StitchFx::chooseSpace (int k) { shown->chooseSpace (k); push(); live->setTr
 bool StitchFx::loadSpace (const juce::File& f, juce::String& why) { if (! shown->loadFile (f, why)) return false; push(); live->setTree (shown->save()); serve(); return true; }
 void StitchFx::chooseExtra (int k) { shown->extraChosen (k); pictureEdited(); }
 void StitchFx::pictureEdited() { push(); live->setTree (shown->save()); }
+// Through-zero is late, Classic is not: the latency goes with the mode.
+void StitchFx::tellLatency() { if (kind == "Flanger") if (const int l = live->latencyIn (mode.load()); l != getLatencySamples()) setLatencySamples (l); }
 void StitchFx::serve()
 {
     std::vector<float> v; const double tempo = bpm.load();
@@ -253,7 +255,7 @@ void StitchFx::setStateInformation (const void* data, int size)
                 notes[(size_t) i] = juce::jlimit (0, Face::noteNames().size(), x->getIntAttribute ("note"));
             }
     for (int i = 0; i < numKnobs(); ++i) knobs[(size_t) i]->setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, values[(size_t) i]));
-    mode = read->mode();
+    mode = read->mode(); tellLatency();
     options (*read);
     { const juce::ScopedLock hold (stateLock); kept = tree.isValid() ? tree.createCopy() : read->save(); arriving = kept.createCopy(); }
     live->setTree (tree.isValid() ? tree.createCopy() : read->save()); serve();

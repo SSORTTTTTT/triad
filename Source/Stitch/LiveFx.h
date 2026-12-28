@@ -17,7 +17,8 @@ public:
     virtual ~Effect() = default;
     virtual void prepare (double sampleRate) = 0;             // message thread; also clears the memory
     virtual void process (juce::AudioBuffer<float>&) = 0;     // stereo, any block size
-    virtual int latency() const { return 0; }
+    virtual int latency() const { return latencyIn (mode); }
+    virtual int latencyIn (int) const { return 0; }           // for an effect where it depends on the mode (after prepare())
     // Message thread. Things that are set, not moved by LFOs: a band of the EQ (on, kind), a drawn curve, a space.
     virtual void setOption (int, int) {}
     virtual void setTree (const juce::ValueTree&) {}

@@ -369,32 +369,37 @@ class Sway final : public PerSample
 {
 public:
     explicit Sway (const char* type) : PerSample (type), kind (type[0]) {}
+    // Through-zero (0.27.0; Thomas: "I want the 0 through to be a real mode"): the copy sways as in Classic, and the sound itself waits
+    // for as long as the middle of that sway, so twice in every turn the copy meets it and passes it. That wait is the latency.
+    int latencyIn (int m) const override { return kind == 'F' && m == 1 ? wait : 0; }
 private:
-    void clear() override { size = (int) (rate * 0.08) + 4; for (auto& l : line) l.assign ((size_t) size, 0.0f); w = 0; turn = 0; fb[0] = fb[1] = 0; fresh = true; }
+    void clear() override { wait = juce::roundToInt (rate * 0.0026); for (auto& l : plain) l.assign ((size_t) wait + 1, 0.0f); pw = 0; size = (int) (rate * 0.08) + 4; for (auto& l : line) l.assign ((size_t) size, 0.0f); w = 0; turn = 0; fb[0] = fb[1] = 0; fresh = true; }
     void set() override
     {
         if (kind == 'C')      { base = 7.0; toDepth = 1.0 + now[1] * 8.0; speed = now[0]; back = 0; voices = mode == 1 ? 3 : 2; apartBy = mode == 1 ? 1.6 : 0.8; }
-        else if (kind == 'F') { base = mode == 1 ? 0.2 : 0.6; toDepth = 4.0; speed = now[0]; back = (float) (now[1] * 0.9); voices = 1; apartBy = 0.5; }
+        else if (kind == 'F') { base = 0.6; toDepth = 4.0; toWaits = mode == 1 ? 1.0f : 0.0f; speed = now[0]; back = (float) (now[1] * 0.9); voices = 1; apartBy = 0.5; }
         else                  { base = 4.0 + now[1] * 22.0; toDepth = 0.5 + now[0] * 3.0; speed = 0.9 + now[0] * 2.0; back = 0; voices = mode == 0 ? 5 : 3; apartBy = 2.1; }
-        if (fresh) { atBase = base; depth = toDepth; fresh = false; }
+        if (fresh) { atBase = base; depth = toDepth; waits = toWaits; fresh = false; }
     }
     void tick (const float* x, float* y) override
     {
         // (the length glides sample by sample: a step in it would tick)
         atBase = std::abs (base - atBase) < 1.0e-6 ? base : atBase + (base - atBase) * 0.004; depth = std::abs (toDepth - depth) < 1.0e-6 ? toDepth : depth + (toDepth - depth) * 0.004;
+        if (waits != toWaits) waits = juce::jlimit (0.0f, 1.0f, waits + (toWaits > waits ? 0.002f : -0.002f));   // (another mode while it plays: across, not a tick)
         for (int ch = 0; ch < 2; ++ch)
         {
-            line[ch][(size_t) w] = x[ch] + fb[ch] * back; float sum = 0;
+            line[ch][(size_t) w] = x[ch] + fb[ch] * back; float sum = 0; float own = x[ch];
+            if (kind == 'F') { plain[ch][(size_t) pw] = x[ch]; const float late = plain[ch][(size_t) ((pw + 1) % (wait + 1))]; own = waits >= 1.0f ? late : own + (late - own) * waits; }
             for (int v = 0; v < voices; ++v)
             {
                 const double late = (atBase + depth * 0.5 * (1.0 + std::sin (ss::twoPi * turn + v * ss::twoPi / voices + ch * apartBy)) + v * 1.3) * 0.001 * rate;
                 sum += ss::readDelay (line[ch], w, juce::jlimit (1.0, (double) size - 2, late));
             }
-            fb[ch] = sum / (float) voices; y[ch] = blend (x[ch], fb[ch], now[2]);
+            fb[ch] = sum / (float) voices; y[ch] = blend (own, fb[ch], now[2]);
         }
-        w = (w + 1) % size; turn += speed / rate; turn -= std::floor (turn);
+        w = (w + 1) % size; pw = (pw + 1) % (wait + 1); turn += speed / rate; turn -= std::floor (turn);
     }
-    const char kind; std::vector<float> line[2]; int size = 0, w = 0, voices = 1; bool fresh = true;
+    const char kind; std::vector<float> line[2], plain[2]; int size = 0, w = 0, voices = 1, wait = 0, pw = 0; bool fresh = true; float waits = 0, toWaits = 0;
     double turn = 0, base = 1, atBase = 1, toDepth = 1, depth = 1, speed = 1, apartBy = 0; float back = 0, fb[2] {};
 };
 class Phaser final : public PerSample
