@@ -2,15 +2,15 @@
 #include <algorithm>
 #include <cmath>
 
-// The Multiband's rules (Thomas, 28 and 29 December 2026): three lanes, and each of them is Clean, Punchy, Glue, OTT or Gentle. Triad and Sound
-// Stitch share this file and MultiLanesArt.h, so that both sound and look the same: Triad's branch is the original, Sound Stitch has exact
-// copies. Change them only in Triad, with "MultiLanes" in the commit's title. Nothing here needs JUCE.
+// The Multiband's rules (Thomas, 28 and 29 December 2026): three lanes, and each of them is Clean, Punchy, Glue, Gentle or OTT. Triad and Sound
+// Stitch share this file and MultiLanesArt.h, so that both sound and look the same: Triad's branch has the original, Sound Stitch exact copies.
+// Change them only in Triad, with "MultiLanes" in the commit's title. Nothing here needs JUCE.
 // The settings, in both plug-ins: 0 to 14 as class Multiband in SoundStitch/Source/Effects.cpp has them, then 15 HIGH MODE, 16 MID MODE, 17 LOW
-// MODE (the numbers below). A new one starts with OTT in all three. Levels are in dB; lanes count as they stand on the page: 0 High, 1 Mid, 2 Low.
+// MODE (the numbers below). A new one starts in Clean, all three. Levels are in dB; lanes count as they stand on the page: 0 High, 1 Mid, 2 Low.
 namespace multilanes
 {
-enum Mode { clean = 0, punchy, glue, ott, gentle }; inline constexpr int numModes = 5;
-inline constexpr const char* names[] { "Clean", "Punchy", "Glue", "OTT", "Gentle" };
+enum Mode { clean = 0, punchy, glue, gentle, ott }; inline constexpr int numModes = 5;
+inline constexpr const char* names[] { "Clean", "Punchy", "Glue", "Gentle", "OTT" };
 inline constexpr const char* mixed = "Each its own";              // what stands on top when the lanes differ
 inline constexpr double lowSplit = 120.0, highSplit = 2500.0;     // Hz, as before
 
@@ -64,6 +64,9 @@ public:
     }
 private:
     double fall (double ms) const { return std::exp (-1.0 / (ms * 0.001 * rate)); }
-    Knobs knobs; double rate = 48000.0, a = 0, r = 0, peakFall = 0, seamFall = 0, up = 0, env = 0, peak = 0, g = 0, seam = 0, last = 0; int mode = ott, lane = 0; bool heard = false, crossing = false;
+    Knobs knobs; double rate = 48000.0, a = 0, r = 0, peakFall = 0, seamFall = 0, up = 0, env = 0, peak = 0, g = 0, seam = 0, last = 0; int mode = clean, lane = 0; bool heard = false, crossing = false;
 };
+
+// A sound saved before (no lane has a mode of its own there): its mode 0 was OTT, its mode 1 Gentle. The same in all three lanes, and it sounds as it did.
+inline int fromBefore (int oldMode) { return oldMode == 1 ? gentle : ott; }
 }

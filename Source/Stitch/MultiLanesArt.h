@@ -5,7 +5,7 @@
 namespace multilanes
 {
 inline double heightOf (double db) { return juce::jlimit (0.0, 1.0, (db + 54.0) / 54.0); }   // -54 dB: nothing, 0 dB: as high as the lane
-struct Look { int mode = ott; Knobs knobs; double hold = -19.0, lift = -32.0, gain = 0.0; };   // gain: the lane's own GAIN, dB
+struct Look { int mode = clean; Knobs knobs; double hold = -19.0, lift = -32.0, gain = 0.0; };   // gain: the lane's own GAIN, dB
 
 // OTT: what is too loud is pushed down from outside, what is too quiet is lifted from inside, so everything ends up between the two lines
 inline void drawOtt (juce::Graphics& g, juce::Rectangle<float> box, juce::Colour c, const std::vector<float>& past, const Look& q)
