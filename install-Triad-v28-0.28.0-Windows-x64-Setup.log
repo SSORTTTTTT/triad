@@ -1,0 +1,93 @@
+﻿2026-12-28 23:04:28.693   Log opened. (Time zone: UTC+00:00)
+2026-12-28 23:04:28.694   Setup version: Inno Setup version 6.7.1
+2026-12-28 23:04:28.694   Original Setup EXE: D:\a\triad\triad\ci\windows\Installer\Triad-v28-0.28.0-Windows-x64-Setup.exe
+2026-12-28 23:04:28.694   Setup command line: /SL5="$10012E,17632852,893952,D:\a\triad\triad\ci\windows\Installer\Triad-v28-0.28.0-Windows-x64-Setup.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=D:/a/triad/triad/install-Triad-v28-0.28.0-Windows-x64-Setup.log
+2026-12-28 23:04:28.694   Windows version: 10.0.20348
+2026-12-28 23:04:28.694   Windows architecture: x64 (64-bit)
+2026-12-28 23:04:28.694   Machine types supported by system: x86 x64
+2026-12-28 23:04:28.694   User privileges: Administrative
+2026-12-28 23:04:28.695   Administrative install mode: Yes
+2026-12-28 23:04:28.695   Install mode root key: HKEY_LOCAL_MACHINE
+2026-12-28 23:04:28.695   64-bit install mode: Yes
+2026-12-28 23:04:28.695   RedirectionGuard status for current process: Enabled in enforcing mode
+2026-12-28 23:04:28.695   Created protected temporary directory: C:\Users\RUNNER~1\AppData\Local\Temp\is-AEHDFKK8KQ.tmp
+2026-12-28 23:04:28.742   Found 5 files to register with RestartManager.
+2026-12-28 23:04:28.742   Calling RestartManager's RmGetList.
+2026-12-28 23:04:28.773   RmGetList finished successfully.
+2026-12-28 23:04:28.773   RestartManager found no applications using one of our files.
+2026-12-28 23:04:28.773   Starting the installation process.
+2026-12-28 23:04:28.773   Directory for uninstall files: C:\Program Files\Thomas Ross\Triad
+2026-12-28 23:04:28.773   Creating directory: C:\Program Files\Thomas Ross\Triad
+2026-12-28 23:04:28.773   Creating new uninstall log: C:\Program Files\Thomas Ross\Triad\unins000.dat
+2026-12-28 23:04:28.773   -- File entry --
+2026-12-28 23:04:28.773   Dest filename: C:\Program Files\Thomas Ross\Triad\unins000.exe
+2026-12-28 23:04:28.773   Non-default bitness: 32-bit
+2026-12-28 23:04:28.773   Time stamp of our file: 2026-12-28 23:04:28.632
+2026-12-28 23:04:28.773   Installing the file.
+2026-12-28 23:04:28.789   Successfully installed the file.
+2026-12-28 23:04:28.789   -- File entry --
+2026-12-28 23:04:28.789   Dest filename: C:\Program Files\Common Files\VST3\Triad v28.vst3\Contents\Helpers\Triad Scanner.exe
+2026-12-28 23:04:28.789   Time stamp of our file: 2026-12-28 23:00:00.000
+2026-12-28 23:04:28.789   Installing the file.
+2026-12-28 23:04:28.789   Creating directory: C:\Program Files\Common Files\VST3\Triad v28.vst3
+2026-12-28 23:04:28.789   Creating directory: C:\Program Files\Common Files\VST3\Triad v28.vst3\Contents
+2026-12-28 23:04:28.789   Creating directory: C:\Program Files\Common Files\VST3\Triad v28.vst3\Contents\Helpers
+2026-12-28 23:04:28.867   Successfully installed the file.
+2026-12-28 23:04:28.867   -- File entry --
+2026-12-28 23:04:28.867   Dest filename: C:\Program Files\Common Files\VST3\Triad v28.vst3\Contents\Resources\moduleinfo.json
+2026-12-28 23:04:28.867   Time stamp of our file: 2026-12-28 23:00:00.000
+2026-12-28 23:04:28.867   Installing the file.
+2026-12-28 23:04:28.867   Creating directory: C:\Program Files\Common Files\VST3\Triad v28.vst3\Contents\Resources
+2026-12-28 23:04:28.867   Successfully installed the file.
+2026-12-28 23:04:28.867   -- File entry --
+2026-12-28 23:04:28.867   Dest filename: C:\Program Files\Common Files\VST3\Triad v28.vst3\Contents\x86_64-win\Triad v28.vst3
+2026-12-28 23:04:28.867   Time stamp of our file: 2026-12-28 23:00:00.000
+2026-12-28 23:04:28.867   Installing the file.
+2026-12-28 23:04:28.867   Creating directory: C:\Program Files\Common Files\VST3\Triad v28.vst3\Contents\x86_64-win
+2026-12-28 23:04:29.477   Successfully installed the file.
+2026-12-28 23:04:29.477   -- File entry --
+2026-12-28 23:04:29.477   Dest filename: C:\Program Files\Common Files\VST3\Triad Time.vst3\Contents\Resources\moduleinfo.json
+2026-12-28 23:04:29.477   Time stamp of our file: 2026-12-28 23:00:06.000
+2026-12-28 23:04:29.477   Installing the file.
+2026-12-28 23:04:29.477   Creating directory: C:\Program Files\Common Files\VST3\Triad Time.vst3
+2026-12-28 23:04:29.477   Creating directory: C:\Program Files\Common Files\VST3\Triad Time.vst3\Contents
+2026-12-28 23:04:29.477   Creating directory: C:\Program Files\Common Files\VST3\Triad Time.vst3\Contents\Resources
+2026-12-28 23:04:29.477   Successfully installed the file.
+2026-12-28 23:04:29.477   -- File entry --
+2026-12-28 23:04:29.477   Dest filename: C:\Program Files\Common Files\VST3\Triad Time.vst3\Contents\x86_64-win\Triad Time.vst3
+2026-12-28 23:04:29.477   Time stamp of our file: 2026-12-28 23:00:06.000
+2026-12-28 23:04:29.477   Installing the file.
+2026-12-28 23:04:29.477   Creating directory: C:\Program Files\Common Files\VST3\Triad Time.vst3\Contents\x86_64-win
+2026-12-28 23:04:29.965   Successfully installed the file.
+2026-12-28 23:04:29.965   -- File entry --
+2026-12-28 23:04:29.965   Dest filename: C:\Program Files\Common Files\VST3\Triad Split.vst3\Contents\Resources\moduleinfo.json
+2026-12-28 23:04:29.965   Time stamp of our file: 2026-12-28 23:00:06.000
+2026-12-28 23:04:29.965   Installing the file.
+2026-12-28 23:04:29.965   Creating directory: C:\Program Files\Common Files\VST3\Triad Split.vst3
+2026-12-28 23:04:29.965   Creating directory: C:\Program Files\Common Files\VST3\Triad Split.vst3\Contents
+2026-12-28 23:04:29.965   Creating directory: C:\Program Files\Common Files\VST3\Triad Split.vst3\Contents\Resources
+2026-12-28 23:04:29.965   Successfully installed the file.
+2026-12-28 23:04:29.965   -- File entry --
+2026-12-28 23:04:29.965   Dest filename: C:\Program Files\Common Files\VST3\Triad Split.vst3\Contents\x86_64-win\Triad Split.vst3
+2026-12-28 23:04:29.965   Time stamp of our file: 2026-12-28 23:00:06.000
+2026-12-28 23:04:29.965   Installing the file.
+2026-12-28 23:04:29.965   Creating directory: C:\Program Files\Common Files\VST3\Triad Split.vst3\Contents\x86_64-win
+2026-12-28 23:04:30.462   Successfully installed the file.
+2026-12-28 23:04:30.462   -- Registry entry --
+2026-12-28 23:04:30.462   Key: HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Uninstall\{{A483B147-7513-4FDE-AA98-D44D4AB751C8}_is1
+2026-12-28 23:04:30.462   Deleting the key.
+2026-12-28 23:04:30.477   Successfully deleted the key.
+2026-12-28 23:04:30.477   -- Registry entry --
+2026-12-28 23:04:30.477   Key: HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Uninstall\{{59659C74-1238-44B1-9053-1D91B9F0262B}_is1
+2026-12-28 23:04:30.477   Deleting the key.
+2026-12-28 23:04:30.477   Successfully deleted the key.
+2026-12-28 23:04:30.477   Saving uninstall information.
+2026-12-28 23:04:30.477   Deleting uninstall key left over from previous administrative 64-bit install.
+2026-12-28 23:04:30.477   Creating new uninstall key: HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Uninstall\{416A03D1-AA27-4822-B7C8-864958C961FC}_is1
+2026-12-28 23:04:30.477   Writing uninstall key values.
+2026-12-28 23:04:30.477   Detected previous non administrative install? No
+2026-12-28 23:04:30.477   Detected previous administrative 32-bit install? No
+2026-12-28 23:04:30.477   Installation process succeeded.
+2026-12-28 23:04:30.477   Need to restart Windows? No
+2026-12-28 23:04:30.477   Deinitializing Setup.
+2026-12-28 23:04:30.493   Log closed.

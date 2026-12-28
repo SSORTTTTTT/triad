@@ -1,0 +1,47 @@
+﻿2026-12-28 23:04:26.788   Log opened. (Time zone: UTC+00:00)
+2026-12-28 23:04:26.788   Setup version: Inno Setup version 6.7.1
+2026-12-28 23:04:26.788   Original Setup EXE: D:\a\triad\triad\old\Triad-Split-0.22.0-Windows-x64-Setup.exe
+2026-12-28 23:04:26.788   Setup command line: /SL5="$D012E,3173274,893952,D:\a\triad\triad\old\Triad-Split-0.22.0-Windows-x64-Setup.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=D:/a/triad/triad/install-Triad-Split-0.22.0-Windows-x64-Setup.log
+2026-12-28 23:04:26.788   Windows version: 10.0.20348
+2026-12-28 23:04:26.788   Windows architecture: x64 (64-bit)
+2026-12-28 23:04:26.788   Machine types supported by system: x86 x64
+2026-12-28 23:04:26.788   User privileges: Administrative
+2026-12-28 23:04:26.788   Administrative install mode: Yes
+2026-12-28 23:04:26.788   Install mode root key: HKEY_LOCAL_MACHINE
+2026-12-28 23:04:26.788   64-bit install mode: Yes
+2026-12-28 23:04:26.788   RedirectionGuard status for current process: Enabled in enforcing mode
+2026-12-28 23:04:26.788   Created protected temporary directory: C:\Users\RUNNER~1\AppData\Local\Temp\is-MYLKTMSYDV.tmp
+2026-12-28 23:04:26.835   Found 0 files to register with RestartManager.
+2026-12-28 23:04:26.851   Starting the installation process.
+2026-12-28 23:04:26.851   Directory for uninstall files: C:\Program Files\Thomas Ross\Triad Split
+2026-12-28 23:04:26.851   Creating directory: C:\Program Files\Thomas Ross\Triad Split
+2026-12-28 23:04:26.851   Creating new uninstall log: C:\Program Files\Thomas Ross\Triad Split\unins000.dat
+2026-12-28 23:04:26.851   -- File entry --
+2026-12-28 23:04:26.851   Dest filename: C:\Program Files\Thomas Ross\Triad Split\unins000.exe
+2026-12-28 23:04:26.851   Non-default bitness: 32-bit
+2026-12-28 23:04:26.851   Time stamp of our file: 2026-12-28 23:04:26.741
+2026-12-28 23:04:26.851   Installing the file.
+2026-12-28 23:04:26.866   Successfully installed the file.
+2026-12-28 23:04:26.866   -- File entry --
+2026-12-28 23:04:26.866   Dest filename: C:\Program Files\Common Files\VST3\Triad Split.vst3\Contents\Resources\moduleinfo.json
+2026-12-28 23:04:26.866   Time stamp of our file: 2026-11-12 23:26:06.000
+2026-12-28 23:04:26.866   Installing the file.
+2026-12-28 23:04:26.866   Creating directory: C:\Program Files\Common Files\VST3\Triad Split.vst3
+2026-12-28 23:04:26.866   Creating directory: C:\Program Files\Common Files\VST3\Triad Split.vst3\Contents
+2026-12-28 23:04:26.866   Creating directory: C:\Program Files\Common Files\VST3\Triad Split.vst3\Contents\Resources
+2026-12-28 23:04:26.866   Successfully installed the file.
+2026-12-28 23:04:26.866   -- File entry --
+2026-12-28 23:04:26.866   Dest filename: C:\Program Files\Common Files\VST3\Triad Split.vst3\Contents\x86_64-win\Triad Split.vst3
+2026-12-28 23:04:26.866   Time stamp of our file: 2026-11-12 23:26:06.000
+2026-12-28 23:04:26.866   Installing the file.
+2026-12-28 23:04:26.866   Creating directory: C:\Program Files\Common Files\VST3\Triad Split.vst3\Contents\x86_64-win
+2026-12-28 23:04:27.069   Successfully installed the file.
+2026-12-28 23:04:27.069   Saving uninstall information.
+2026-12-28 23:04:27.069   Creating new uninstall key: HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Uninstall\{59659C74-1238-44B1-9053-1D91B9F0262B}_is1
+2026-12-28 23:04:27.069   Writing uninstall key values.
+2026-12-28 23:04:27.069   Detected previous non administrative install? No
+2026-12-28 23:04:27.069   Detected previous administrative 32-bit install? No
+2026-12-28 23:04:27.085   Installation process succeeded.
+2026-12-28 23:04:27.085   Need to restart Windows? No
+2026-12-28 23:04:27.085   Deinitializing Setup.
+2026-12-28 23:04:27.085   Log closed.
