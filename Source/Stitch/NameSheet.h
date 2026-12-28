@@ -1,5 +1,6 @@
 #pragma once
 #include "../InkMenu.h"
+#include "WasClick.h"
 #include "StitchWidgets.h"
 
 namespace triad::stitch
@@ -65,7 +66,7 @@ public:
     void mouseExit (const juce::MouseEvent&) override { over = overRow = -1; repaint(); }
     void mouseUp (const juce::MouseEvent& e) override
     {
-        if (gone >= 0.0 || ! e.mouseWasClicked()) return; mouseMove (e); if (listed) { if (overRow >= 0) { ask.folder = overRow; wrong.clear(); sure = false; } if (overRow >= 0 || ! list().contains (e.position)) listed = false; repaint(); if (isShowing()) typed.grabKeyboardFocus(); return; } if (over == 0) leave(); else if (over == 1) finish(); else if (over == 2) { listed = true; down = juce::jlimit (0, juce::jmax (0, ask.folders.size() - rows()), ask.folder - rows() / 2); repaint(); }
+        if (gone >= 0.0 || ! ::triad::wasClick (e)) return; mouseMove (e); if (listed) { if (overRow >= 0) { ask.folder = overRow; wrong.clear(); sure = false; } if (overRow >= 0 || ! list().contains (e.position)) listed = false; repaint(); if (isShowing()) typed.grabKeyboardFocus(); return; } if (over == 0) leave(); else if (over == 1) finish(); else if (over == 2) { listed = true; down = juce::jlimit (0, juce::jmax (0, ask.folders.size() - rows()), ask.folder - rows() / 2); repaint(); }
     }
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w) override { if (! listed) return; rolled += w.deltaY * 10.0f; const int by = (int) rolled; rolled -= (float) by; down = juce::jlimit (0, juce::jmax (0, ask.folders.size() - rows()), down - by); repaint(); }
     bool keyPressed (const juce::KeyPress& k) override { if (k != juce::KeyPress::escapeKey) return false; leave(); return true; }

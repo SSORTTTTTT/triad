@@ -1,5 +1,6 @@
 #include "BandStrip.h"
 #include "InkMenu.h"
+#include "Stitch/WasClick.h"
 #include "Settings.h"
 #include "PluginCatalog.h"
 #include "Stitch/StitchWidgets.h"
@@ -152,7 +153,7 @@ void SlotRow::mouseDrag (const juce::MouseEvent& e)
 void SlotRow::mouseUp (const juce::MouseEvent& e)
 {
     if (auto* strip = findParentComponentOfClass<BandStrip>(); strip != nullptr && strip->slotDrag (slot, e, 2)) return;   // dropped
-    if (! e.mouseWasClicked()) return;
+    if (! ::triad::wasClick (e)) return;
     if (e.mods.isPopupMenu() || arrowArea().contains (e.getPosition())) { showMenu(); return; }
     if (ledArea().contains (e.getPosition())) { processor.setSlotEnabled (band, slot, ! info.enabled); return; }
     if (lfoArea().contains (e.getPosition())) { host.showLfo (band, slot); return; }
@@ -232,7 +233,7 @@ void AddSlotButton::paint (juce::Graphics& g)
 }
 void AddSlotButton::mouseUp (const juce::MouseEvent& e)
 {
-    if (e.mouseWasClicked() && getLocalBounds().contains (e.getPosition()))
+    if (::triad::wasClick (e) && getLocalBounds().contains (e.getPosition()))
         host.chooseEffect (band, count, *this);
 }
 

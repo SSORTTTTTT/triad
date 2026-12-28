@@ -1,5 +1,6 @@
 #pragma once
 #include "StitchWidgets.h"
+#include "WasClick.h"
 
 namespace triad::stitch
 {
@@ -46,7 +47,7 @@ public:
     }
     void mouseMove (const juce::MouseEvent& e) override { const int o = under (e.position); if (o != over) { over = o; repaint(); } setMouseCursor (o != -1 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor); }
     void mouseExit (const juce::MouseEvent&) override { over = -1; repaint(); }
-    void mouseUp (const juce::MouseEvent& e) override { if (! e.mouseWasClicked()) return; const int o = under (e.position); if (o == -1) return; if (o < -1) turn (o == -2 ? -1 : 1); else if (resting && o < names.size()) turn (o == beside (1) ? 1 : -1); else if (o >= names.size() || o == chosen()) { if (onAll) onAll(); } else { target += names.size() == 2 ? o - target : nearest (o - target); wake(); if (onChoose) onChoose (o); } }
+    void mouseUp (const juce::MouseEvent& e) override { if (! ::triad::wasClick (e)) return; const int o = under (e.position); if (o == -1) return; if (o < -1) turn (o == -2 ? -1 : 1); else if (resting && o < names.size()) turn (o == beside (1) ? 1 : -1); else if (o >= names.size() || o == chosen()) { if (onAll) onAll(); } else { target += names.size() == 2 ? o - target : nearest (o - target); wake(); if (onChoose) onChoose (o); } }
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w) override { const float d = std::abs (w.deltaY) > std::abs (w.deltaX) ? -w.deltaY : w.deltaX; if (w.isInertial) return; rolled += d; if (std::abs (rolled) > 0.09f) { turn (rolled > 0 ? 1 : -1); rolled = 0.0f; } }
 private:
     int beside (int way) const { const int n = juce::jmax (1, names.size()); return lastOne < 0 ? (way > 0 ? 0 : n - 1) : (lastOne + way + n) % n; }   // (while none is chosen)

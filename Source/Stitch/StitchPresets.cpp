@@ -6,6 +6,7 @@
 #include "StitchBridge.h"
 #include "../MovingIcons.h"
 #include "../InkMenu.h"
+#include "WasClick.h"
 #include <set>
 
 namespace stitch
@@ -151,7 +152,7 @@ public:
     void mouseUp (const juce::MouseEvent& ev) override
     {
         if (const int d = std::exchange (dragged, -1); d >= 0 && draggedFar) { draggedFar = false; const auto s = spotAt (ev.position); if (s.cat >= 0 && onWish) { PresetWish w; w.kind = PresetWish::movePreset; w.id = d; w.path = cats[(size_t) s.cat].key.startsWithChar ('/') ? cats[(size_t) s.cat].key.substring (1) : juce::String(); onWish (w); } repaint(); return; }
-        if (ev.eventComponent != this || closing || ! ev.mouseWasClicked() || ev.mods.isPopupMenu()) return; const auto s = spotAt (ev.position); if (s.search) { if (isShowing()) typed.grabKeyboardFocus(); return; } if (s.section >= 0) { toSection (s.section); return; } if (s.cat >= 0) { if (s.arrow) { fold (s.cat); return; } const auto key = cats[(size_t) s.cat].key; if (cats[(size_t) s.cat].folds && opened.count (key) == 0) fold (s.cat); for (int i = 0; i < (int) cats.size(); ++i) if (cats[(size_t) i].key == key) choose (i); return; }
+        if (ev.eventComponent != this || closing || ! ::triad::wasClick (ev) || ev.mods.isPopupMenu()) return; const auto s = spotAt (ev.position); if (s.search) { if (isShowing()) typed.grabKeyboardFocus(); return; } if (s.section >= 0) { toSection (s.section); return; } if (s.cat >= 0) { if (s.arrow) { fold (s.cat); return; } const auto key = cats[(size_t) s.cat].key; if (cats[(size_t) s.cat].folds && opened.count (key) == 0) fold (s.cat); for (int i = 0; i < (int) cats.size(); ++i) if (cats[(size_t) i].key == key) choose (i); return; }
         if (s.foot == 4) { if (onWish) { PresetWish w; w.path = chosen.startsWithChar ('/') ? chosen.substring (1) : juce::String(); onWish (w); } return; }
         if (s.effect >= 0) { const auto& n = everyEffect()[s.effect]; if (with.contains (n)) with.removeString (n); else with.add (n); sift (true); return; } if (s.foot == 2) { with.clear(); sift (true); return; }
         if (s.foot == 3) { setHearts (! hearts); return; } if (s.item >= 0 && s.heart) { heart (s.item); return; }

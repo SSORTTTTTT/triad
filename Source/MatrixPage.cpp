@@ -1,5 +1,6 @@
 #include "MatrixPage.h"
 #include "TriadSigns.h"
+#include "Stitch/WasClick.h"
 
 using namespace triad::ui;
 using triad::stitch::quiet;
@@ -46,7 +47,7 @@ void RouteItem::paint (juce::Graphics& g)
 void RouteItem::mouseMove (const juce::MouseEvent& e) { stitch::setHint (*this, e.position.x < 30.0f ? "On or off" : "Choose, double-click to draw"); }
 void RouteItem::mouseUp (const juce::MouseEvent& e)
 {
-    if (! e.mouseWasClicked()) return;
+    if (! ::triad::wasClick (e)) return;
     if (e.position.x < 30.0f) { processor.setRouteMuted (band, route, ! info.muted); update(); return; }
     page.select (band, route);
 }

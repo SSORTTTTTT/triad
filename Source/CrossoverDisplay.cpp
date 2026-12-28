@@ -1,5 +1,6 @@
 #include "CrossoverDisplay.h"
 #include "InkMenu.h"
+#include "Stitch/WasClick.h"
 #include "Stitch/StitchWidgets.h"
 #include <optional>
 #include "Look.h"
@@ -590,7 +591,7 @@ juce::String CrossoverDisplay::Tip::getTooltip()
 }
 void CrossoverDisplay::Tip::mouseUp (const juce::MouseEvent& e)
 {
-    if (! e.mouseWasClicked() || owner.latencyList.isEmpty() || (CrossoverDisplay::splitterLook() && cell() != 2)) return;
+    if (! ::triad::wasClick (e) || owner.latencyList.isEmpty() || (CrossoverDisplay::splitterLook() && cell() != 2)) return;
     using namespace triad::ink; Sheet s; s.title = "Delay"; Part p; for (const auto& line : juce::StringArray::fromLines (owner.latencyList)) if (line.trim().isNotEmpty()) { Entry e; const int at = line.indexOf ("  "); e.word = at > 0 ? line.substring (0, at).trim() : line.trim(); if (at > 0) e.note = line.substring (at).trim(); p.entries.push_back (std::move (e)); }
     s.parts.push_back (std::move (p)); show (std::move (s), *this, [] (int) {}, true);
 }

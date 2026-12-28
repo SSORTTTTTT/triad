@@ -1,5 +1,6 @@
 #include "MoveMenu.h"
 #include "Stitch/StitchWidgets.h"
+#include "Stitch/WasClick.h"
 #include "UiCommon.h"
 
 using namespace triad::ui;
@@ -182,5 +183,5 @@ void MoveMenu::mouseDown (const juce::MouseEvent& e)
 void MoveMenu::mouseDrag (const juce::MouseEvent& e) { if (dragging) moveBy ((e.position.x - dragX) / plot.getWidth() * std::log2 (1000.0f)); }
 void MoveMenu::mouseUp (const juce::MouseEvent& e)
 {
-    if (dragging) { dragging = false; return; } if (! e.mouseWasClicked()) return; for (const auto& w : list) if (w.area.contains (e.position)) { const auto f = w.click; if (f) f(); return; } if (R (0.0f, 0.0f, 330.0f, 36.0f).contains (e.position) && state != State::done) press();
+    if (dragging) { dragging = false; return; } if (! ::triad::wasClick (e)) return; for (const auto& w : list) if (w.area.contains (e.position)) { const auto f = w.click; if (f) f(); return; } if (R (0.0f, 0.0f, 330.0f, 36.0f).contains (e.position) && state != State::done) press();
 }

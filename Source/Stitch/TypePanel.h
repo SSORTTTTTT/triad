@@ -1,6 +1,7 @@
 #pragma once
 #include "StitchFace.h"
 #include "StitchWidgets.h"
+#include "WasClick.h"
 
 namespace triad::stitch
 {
@@ -43,7 +44,7 @@ public:
     void mouseExit (const juce::MouseEvent&) override { over = overGroup = -1; }
     void mouseUp (const juce::MouseEvent& e) override
     {
-        if (leaving >= 0.0 || ! e.mouseWasClicked()) return; hover (e.position); if (overGroup >= 0) { showGroup (overGroup); return; } if (over >= 0) { const int m = now().modes[(size_t) over]; chosen = m; repaint(); if (onChoose) onChoose (m); leave(); return; } if (! box().contains (e.position)) leave();
+        if (leaving >= 0.0 || ! ::triad::wasClick (e)) return; hover (e.position); if (overGroup >= 0) { showGroup (overGroup); return; } if (over >= 0) { const int m = now().modes[(size_t) over]; chosen = m; repaint(); if (onChoose) onChoose (m); leave(); return; } if (! box().contains (e.position)) leave();
     }
     bool keyPressed (const juce::KeyPress& k) override { if (k != juce::KeyPress::escapeKey) return false; leave(); return true; }
 private:
