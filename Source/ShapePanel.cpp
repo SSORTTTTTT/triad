@@ -2065,18 +2065,18 @@ void ShapePanel::showGridMenu()
     juce::Component::SafePointer<ShapePanel> safe (this);
     triad::ink::show (std::move (s), gridButton, [safe] (int choice) { if (safe != nullptr && choice > 0) safe->editor.gridChosen (choice); });
 }
-// Right-click on the wave (567, 697): what the bar has, copy and paste, and the grid, on black in the wave's own colour. It is done to the points selected, or to
-// the whole wave when none are; it is pasted where it was clicked.
+// Right-click on the wave (0.28.0, 712): the same little signs as when points are selected, two rows of them, and the grid under them; nothing behind it gets dark.
+// It is done to the points selected, or to the whole wave when none are; it is pasted where it was clicked.
 void ShapeEditor::showMenu (juce::Point<float> mouse)
 {
     using E = stitch::EditSigns; using namespace triad::ink; const LookScope scope (*this); const auto r = plot(); const float at = juce::jlimit (0.0f, 1.0f, snapPoint ({ (mouse.x - r.getX()) / juce::jmax (1.0f, r.getWidth()), 0.5f, 0.0f }, snap).x);
-    Sheet s; s.lamp = shapeColour(); const auto own = [] (int which) { return [which] (juce::Graphics& g, juce::Point<float> c, juce::Colour ink, juce::Colour, double since) { drawRowSign (g, which, c, 1.12f, ink, since); }; };
+    Sheet s; s.small = true; s.cell = 60.0f; s.lamp = shapeColour(); const auto own = [] (int which) { return [which] (juce::Graphics& g, juce::Point<float> c, juce::Colour ink, juce::Colour, double since) { drawRowSign (g, which, c, 1.12f, ink, since); }; };
     const auto add = [&] (Part& p, int id, const char* word, const char* sign) { Entry e; e.id = id + 1; e.word = word; if (sign != nullptr) e.sign = sign; else e.draw = own (id); e.can = canDo (id) && (id != E::reset || signs.has (id)); p.entries.push_back (std::move (e)); };
-    Part one { Part::signs, {}, {}, 0 }, two { Part::signs, {}, {}, 0 }, three { Part::signs, {}, {}, 0 }, last { Part::list, {}, {}, 0 };
-    { Entry e; e.id = cutItem; e.word = "Cut"; e.sign = "cut"; one.entries.push_back (e); e.id = copyItem; e.word = "Copy"; e.sign = "copy"; one.entries.push_back (e); } add (one, E::paste, "Paste", "paste"); add (one, E::remove, "Delete", nullptr);
-    add (two, E::flipAcross, "Flip across", nullptr); add (two, E::flipOver, "Flip over", nullptr); add (two, E::toGrid, "To the grid", "grid"); add (two, E::selectAll, "Select all", "all");
-    add (three, E::twice, "Double", nullptr); add (three, E::half, "Half", nullptr); add (three, E::left, "Move left", nullptr); add (three, E::right, "Move right", nullptr);
-    s.parts = { std::move (one), std::move (two), std::move (three) }; addGridParts (s, *this, true); if (signs.has (E::reset)) { add (last, E::reset, "Reset the wave", "reset"); last.rule = true; s.parts.push_back (std::move (last)); }
+    Part all { Part::signs, {}, {}, 0, 6 };
+    { Entry e; e.id = cutItem; e.word = "Cut"; e.sign = "cut"; all.entries.push_back (e); e.id = copyItem; e.word = "Copy"; e.sign = "copy"; all.entries.push_back (e); } add (all, E::paste, "Paste", "paste"); add (all, E::remove, "Delete", nullptr); add (all, E::twice, "Double", nullptr); add (all, E::half, "Half", nullptr);
+    add (all, E::left, "Left", nullptr); add (all, E::right, "Right", nullptr); add (all, E::flipAcross, "Flip across", nullptr); add (all, E::flipOver, "Flip over", nullptr); add (all, E::toGrid, "To the grid", "grid"); add (all, E::selectAll, "Select all", "all");
+    s.parts.push_back (std::move (all)); addGridParts (s, *this, true); s.parts[1].heading = {}; s.parts[2].heading = {}; s.parts[2].column = 1;
+    if (signs.has (E::reset)) { Part last { Part::list, {}, {}, 0 }; add (last, E::reset, "Reset the wave", "reset"); last.rule = true; s.parts.push_back (std::move (last)); }
     juce::Component::SafePointer<ShapeEditor> safe (this);
     triad::ink::show (std::move (s), *this, [safe, at] (int choice)
     {

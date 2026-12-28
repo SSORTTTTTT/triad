@@ -1,7 +1,5 @@
 #pragma once
 #include "New27Tests.h"
-#include "FxLiveDecl.h"
-#include "../Source/Stitch/MultiLanesArt.h"
 
 // 0.28.0: his picks of 28 December, 23:30. Everything here is clicked with a real mouse (RealMouse.h), as in a DAW.
 namespace new28Tests
@@ -42,17 +40,18 @@ inline void movingIcons()
     while (p.getSlotCount (1) < 1) p.addSlot (1); p.loadEffect (1, 0, StitchFx::makeDescription ("Filter"), false); pump (150); e.setTab (TriadEditor::Tab::lfo); e.getLfoPage().select (1, 0); pump (300); e.refreshNow(); auto& routes = e.getLfoPage().getRoutesButton(); realMouse::click (routes, routes.getLocalBounds().getCentre().toFloat()); pump (500); auto m = e.getLfoPage().getRoutesMenu(); check (m != nullptr, "The LFO's menu"); check (! p.isLearningParameter(), "Not learning yet"); realMouse::click (*m, { 716.0f, 140.0f }); check (p.isLearningParameter(), "A real click on Learn's picture starts Learn"); realMouse::click (*m, { 716.0f, 316.0f }); check (! p.isLearningParameter(), "...and one on the word stops it"); m = nullptr; ink::close(); pump (300);
     std::cout << "PASS: icons that always move, Learn's picture with a real mouse" << std::endl;
 }
-// 722 to 726: the lanes' pictures (Source/Stitch/MultiLanesArt.h), all four, with their lines where HOLD and LIFT are
-inline void lanes (const juce::File& pictures)
+inline juce::Rectangle<float> gridOf (ShapeEditor& g) { return { g.toScreen ({ 0.0f, 0.0f, 0.0f }), g.toScreen ({ 1.0f, 1.0f, 0.0f }) }; }
+// 712: a real right-click in Triad Time: twelve little signs in two rows, the grid under them, nothing behind them gets dark; and in the LFO tab the same.
+inline void waveMenu (const juce::File& pictures)
 {
-    juce::Image im (juce::Image::RGB, 1100, 640, true); juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (2.0f)); const auto c = triad::stitch::accent();
-    for (int m = 0; m < 4; ++m) for (int k = 0; k < 2; ++k)
-    {
-        ss::ui::fxart::Live l; l.T = 5.09; l.light = 1.1; for (int i = 0; i < 132; ++i) { const double t = i / 60.0, h = std::fmod (t, 0.5); l.past.push_back ((float) multilanes::heightOf (juce::Decibels::gainToDecibels (0.75 * std::exp (-h / 0.13) + 0.004, -100.0))); } for (int i = 0; i < 4; ++i) l.age[i] = 0.2 + 0.5 * i; l.hits = 4; l.level = l.past.back();
-        const juce::Rectangle<float> r (10.0f + 270.0f * (float) k, 8.0f + 78.0f * (float) m, 260.0f, 70.0f); g.setColour (juce::Colour (0xff0a0a0d)); g.fillRoundedRectangle (r, 14.0f); multilanes::Look q; q.mode = m; q.hold = k == 0 ? -19.0 : -10.0; q.lift = k == 0 ? -32.0 : -40.0; multilanes::drawLane (g, r, c, l, q);
-        int lit = 0; if (m == multilanes::ott) for (float d : { -1.0f, 0.0f, 1.0f }) lit += im.getPixelAt ((int) (2.0f * r.getX()) + 60, (int) (2.0f * (r.getCentreY() - 35.0f * 0.93f * (float) multilanes::heightOf (q.hold)) + d)).getBrightness() > 0.8f ? 1 : 0; if (m == multilanes::ott) check (lit > 0, "OTT's white line stands where HOLD is");
-    }
-    if (pictures != juce::File()) { const auto f = pictures.getChildFile ("Small-lanes.png"); f.deleteFile(); juce::FileOutputStream o (f); juce::PNGImageFormat().writeImageToStream (im, o); } std::cout << "PASS: the Multiband's four pictures in a lane" << std::endl;
+    using E = triad::stitch::EditSigns; TriadTime t; std::unique_ptr<juce::AudioProcessorEditor> w (t.createEditorIfNeeded()); w->setTopLeftPosition (0, 0); w->addToDesktop (0); w->setVisible (true); pump (400); std::vector<ShapeEditor*> grids; findAll (*w, grids); auto& grid = *grids.front(); const triad::mod::Shape z { { 0, .2f, 0 }, { .25f, .9f, 0 }, { .5f, .4f, 0 }, { 1, .2f, 0 } }; grid.apply ([z] (const triad::mod::Shape&) { return z; });
+    const auto r = gridOf (grid); const juce::Point<float> at { r.getX() + .3f * r.getWidth(), r.getY() + .25f * r.getHeight() }; pump (100); const auto before = whole_ (*w); realMouse::click (grid, at, true); pump (350); auto* menu = ink::open(); check (menu != nullptr, "A right-click opens it"); const auto box = ink::sheetBounds(); check (box.getWidth() < 420 && box.getHeight() < 170, "Little: " + juce::String (box.getWidth()) + " x " + juce::String (box.getHeight()));
+    { const auto now = whole_ (*w); double far = 0; int n = 0; for (int y = 480; y < 680; y += 9) for (int x = 20; x < 1280; x += 11) { far += std::abs (now.getPixelAt (x, y).getBrightness() - before.getPixelAt (x, y).getBrightness()); ++n; } check (far / n < 0.004, "Nothing behind it gets dark"); }
+    { const float first = middle (ShapeEditor::cutItem).y, second = middle (E::left + 1).y; for (int id : { (int) ShapeEditor::copyItem, E::paste + 1, E::remove + 1, E::twice + 1, E::half + 1 }) check (std::abs (middle (id).y - first) < 1, "First row"); for (int id : { E::right + 1, E::flipAcross + 1, E::flipOver + 1, E::toGrid + 1, E::selectAll + 1 }) check (std::abs (middle (id).y - second) < 1, "Second row"); check (second > first + 40, "...under it"); const float words = middle (ShapeEditor::gridItem + 4).y; check (words > second + 40 && std::abs (middle (ShapeEditor::snapItem).y - words) < 1 && std::abs (middle (ShapeEditor::tripletItem).y - words) < 1 && middle (ShapeEditor::snapItem).x > middle (ShapeEditor::gridItem + 64).x, "The grid under them, Snap and Triplet at its right"); }
+    realMouse::move (*menu, middle (E::flipOver + 1)); pump (300); if (pictures != juce::File()) themeTests::snapshot (pictures, "Small-time.png", *w);
+    realMouse::click (*menu, middle (E::flipOver + 1)); pump (250); check (ink::open() == nullptr && std::abs (triad::mod::evaluate (grid.getShape(), .25f) - .1f) < .01f, "Flip over, with a real click"); const auto again = [&] { realMouse::click (grid, at, true); pump (250); return ink::open(); }; menu = again(); realMouse::click (*menu, middle (ShapeEditor::gridItem + 16)); pump (250); check (grid.gridDivision == 16 && ink::open() == nullptr, "1/16"); { const bool was = grid.snap; menu = again(); realMouse::click (*menu, middle (ShapeEditor::snapItem)); pump (250); check (grid.snap != was, "Snap"); grid.snap = was; } menu = again(); realMouse::click (*menu, middle (E::selectAll + 1)); pump (250); check (grid.numSelected() == (int) z.size(), "Select all"); menu = again(); realMouse::click (*menu, { 20, 660 }); pump (250); check (ink::open() == nullptr, "A click beside it closes it");
+    { TriadProcessor p; p.prepareToPlay (48000.0, 512); TriadEditor e (p); e.setTopLeftPosition (0, 0); e.addToDesktop (0); e.setVisible (true); e.setTab (TriadEditor::Tab::lfo); pump (400); std::vector<ShapeEditor*> all; findAll (e, all); ShapeEditor* wave = nullptr; for (auto* g : all) if (g->isShowing()) wave = g; check (wave != nullptr, "The LFO's wave"); realMouse::click (*wave, gridOf (*wave).getCentre(), true); pump (300); check (ink::open() != nullptr && ink::sheetBounds().getHeight() < 200 && ! ink::boundsOf (E::toGrid + 1).isEmpty(), "The same in the LFO tab"); if (pictures != juce::File()) themeTests::snapshot (pictures, "Small-lfo.png", e); ink::close(); pump (250); }
+    std::cout << "PASS: Triad Time's right-click, two rows of signs, with a real mouse" << std::endl;
 }
-inline void run (const juce::File& pictures) { bandMenu (pictures); movingLine (pictures); movingIcons(); lanes (pictures); }
+inline void run (const juce::File& pictures) { waveMenu (pictures); bandMenu (pictures); movingLine (pictures); movingIcons(); }
 }
