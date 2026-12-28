@@ -73,6 +73,13 @@ public:
     juce::String getColours (const juce::String& whose = {}) const;   // LookColours as text ("": as Sound Stitch's); whose: "" Triad's, "Time", "Split" ("": as Triad's)
     void setColours (const juce::String&, const juce::String& whose = {});
     juce::Time lastChange() const;                   // when the file was written (another Triad may have done it)
+    // 0.28.0 (716): the metronome's sound (triad::clicks: Wood, Click, Classic, Rim, Soft, Shaker). And all settings as one text: what "Save settings" keeps and "Revert" brings back.
+    int getClickSound() const;
+    void setClickSound (int);
+    juce::String allSettings() const;
+    void setAllSettings (const juce::String&);
+    juce::String getSavedSettings() const;                       // "": none kept yet
+    void saveSettings();
     void forgetEverything();                         // every setting back to how it came (hearts, folders and saved things stay)
 
     // What a new Triad Time opens with (0.25.0): the length of both patterns (a place in mod::lengths()) and the grid.
@@ -121,6 +128,7 @@ public:
     static juce::File themeFolder();         // ~/Music/Triad/Themes (saved colour themes, .triadtheme)
 
 private:
+    static const juce::StringArray& ours();                      // the names of everything that is a setting (not hearts, folders, where one left off)
     bool flag (const char* name, bool made) const;
     void setFlag (const char* name, bool);
     float number (const char* name, float made) const;

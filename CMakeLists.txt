@@ -93,6 +93,9 @@ string(REPLACE "w = .07 + (.16 + 1.5 * h) * q *" "w = .05 + .5 * (.16 + 1.5 * h)
 if("${TRIAD_FX_HALF}" STREQUAL "${TRIAD_FX_TEXT}")
     message(FATAL_ERROR "The Filter's light is no longer where it was in FxLive.cpp (tinted)")
 endif()
+# And without the little waveform in the corner of its picture (0.28.0; Thomas: "I just don't like that little waveform being in the background anymore").
+# When Sound Stitch's own file has none any more, there is nothing left to take out here.
+string(REPLACE "beat.past->size() > 10) { const d w = 112" "beat.past->size() > 1000000) { const d w = 112" TRIAD_FX_HALF "${TRIAD_FX_HALF}")
 file(CONFIGURE OUTPUT "${TRIAD_FX_LIVE}" CONTENT "@TRIAD_FX_HALF@" @ONLY)
 set(TRIAD_FX_FACES "${TRIAD_SS}/Source/FxArt.cpp" "${TRIAD_FX_LIVE}" "${TRIAD_SS}/Source/FxEditor.cpp" "${TRIAD_SS}/Source/FxViews.cpp"
     "${TRIAD_SS}/Source/FxSpaces.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/StitchFace.cpp"

@@ -673,7 +673,7 @@ void TriadProcessor::resetDelays()
 void TriadProcessor::prepareToPlay (double sr, int block)
 {
     const juce::ScopedLock lock (gate);
-    rate.store (sr); capacity = juce::jmax (1, block);
+    rate.store (sr); capacity = juce::jmax (1, block); countIn.prepare (sr);
     lfoTrace.setRate (sr);
     splitter.prepare (sr, capacity);
     edgeMoves.assign ((size_t) (capacity / controlRate + 2) * triad::maxCrossovers, 0.0f);
@@ -1363,6 +1363,7 @@ void TriadProcessor::processBlock (juce::AudioBuffer<float>& audio, juce::MidiBu
             { audio.clear(); return; }
     process (audio);
     storeMax (outputPeak, peakOf (audio, 2));
+    countIn.process (audio, blockPlaying, blockPpq, blockBpm, blockBeatsPerBar, totalLatency.load (std::memory_order_relaxed), isNonRealtime());   // (never in a bounce)
 }
 bool TriadProcessor::runChain (Band& band, juce::AudioBuffer<float>& buffer, int n)
 {

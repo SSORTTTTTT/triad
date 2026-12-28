@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "AudioEngine.h"
+#include "CountIn.h"
 #include "Modulation.h"
 #include "TriadIdentity.h"
 
@@ -250,6 +251,7 @@ public:
 
     // ---- Matrix (message thread) -----------------------------------------------------------------
     // Where the song is (0.27.0), as the last block of sound had it.
+    triad::CountIn& getCountIn() noexcept { return countIn; }  // the bar counted in before a movement is drawn (0.28.0)
     struct SongPlace { bool playing = false; double ppq = 0.0, bpm = 120.0, beatsPerBar = 4.0; };
     SongPlace getSongPlace() const noexcept { return { placePlaying.load(), placePpq.load(), placeBpm.load(), placeBar.load() }; }
     struct Destination
@@ -545,6 +547,7 @@ private:
     struct SweepDrag { int divider = -1, band = -1, lfo = -1; bool high = false, changed = false; float a = 0.0f, b = 0.0f; triad::mod::Shape from; } sweepDrag;
     std::atomic<double> tail { 0.0 };
     std::atomic<double> rate { 44100.0 };
+    triad::CountIn countIn;
     std::atomic<int> totalLatency { 0 }, preLatency { 0 }, postLatency { 0 };
     int bandsLatency = 0;            // the slowest band's chain (guarded by gate); total = PRE + this
     std::atomic<float> inputPeak { 0.0f }, outputPeak { 0.0f };
