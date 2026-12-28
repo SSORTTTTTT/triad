@@ -1,4 +1,5 @@
 #include "Settings.h"
+#include "PresetTree.h"
 
 TriadSettings::TriadSettings() { reload(); }
 
@@ -350,7 +351,8 @@ juce::File TriadSettings::startupPresetFile (const juce::String& choice)
 {
     if (choice.isEmpty()) return {};
     if (choice == currentSettings) return startupSettingsFile();
-    return presetFolder().getChildFile (choice + ".triadpreset");
+    // (0.28.0: it may lie in a folder of one's own)
+    const auto here = presetFolder().getChildFile (choice + ".triadpreset"); if (here.existsAsFile()) return here; for (const auto& f : triad::presetTree::presets (presetFolder())) if (f.getFileNameWithoutExtension() == choice) return f; return here;
 }
 juce::File TriadSettings::lfoShapeFolder()
 {

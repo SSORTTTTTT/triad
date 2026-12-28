@@ -12,6 +12,7 @@
 #include "Settings.h"
 #include "Theme.h"
 #include "Stitch/StitchWidgets.h"
+#include "Stitch/NameSheet.h"
 
 using TriadLook = triad::ui::TriadLook;
 
@@ -105,7 +106,11 @@ public:
     void refreshNow() { timerCallback(); animate (lastFrame + 0.05); }
     // Every frame of the screen (up to 60 a second): meters, CPU, the LFO dots on the knobs.
     void animate (double frameTime);
-    bool savePreset (const juce::String& name);
+    bool savePreset (const juce::String& name, const juce::String& place = {});   // place: a folder of one's own, "Drums/808s"
+    void askWhereToSave (const juce::String& name);          // (721)
+    void presetWish (const stitch::PresetWish&);             // what is asked for in the preset menu: a folder, another name, another place
+    juce::String movePreset (const juce::File& what, const juce::File& folder);   // a preset or a folder; gives back what went wrong
+    triad::stitch::NameSheet& getNameSheet() noexcept { return nameSheet; }
     bool loadPreset (const juce::File&);
     // The startup preset (settings): "" = Init, a preset name, or TriadSettings::currentSettings.
     void setStartupPreset (const juce::String& choice);
@@ -206,7 +211,8 @@ private:
     LfoPage lfoPage;
     MatrixPage matrixPage;
     juce::Label status;
-    NamePrompt prompt;
+    NamePrompt prompt; triad::stitch::NameSheet nameSheet; juce::String savedIn;   // savedIn: the folder the last one was saved in
+    void presetMoved (const juce::File& from, const juce::File& to);
     SettingsPanel settingsPanel;
     TriadSettings::TimeStart startGrid;
     std::array<juce::Colour, 10> drawnBands = triad::ui::bandPalette();   // the bands' colours the LFO page was made with

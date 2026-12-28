@@ -150,8 +150,15 @@ std::unique_ptr<juce::Component> makePresetBar (std::function<void (int step)> o
 void setPresetBar (juce::Component&, const juce::String& name, int index);   // (another preset: its name slides in, the dot glides over)
 
 // ---- The preset menu (575, 646, 647): search, sections, categories beside their presets, the effects inside (StitchPresets.cpp; only in Triad) ----
-struct PresetFolder { struct Item { juce::String name; std::vector<juce::String> effects; int id = 0; bool heart = false; }; juce::String section, name; std::vector<Item> items; };   // section (0.27.0): Mix, Motion, Time, User
+struct PresetFolder { struct Item { juce::String name; std::vector<juce::String> effects; int id = 0; bool heart = false; }; juce::String section, name; std::vector<Item> items; juce::String path; };   // section (0.27.0): Mix, Motion, Time, User; path (0.28.0): of one's own folders, "Drums/808s", "" for the one everything is in
 std::unique_ptr<juce::Component> makePresetMenu (juce::Component& bar, std::function<void (int id)> onPick, std::function<void (int id, bool)> onHeart = {});   // onHeart: a favorite now, or not any more
+// One's own folders and presets (0.28.0, 719): what was asked for in the menu. newFolder: in the folder `path`; folderMenu, presetMenu: a right-click on one, at `at` (of the menu); movePreset: dragged into `path`.
+struct PresetWish { enum Kind { newFolder, folderMenu, presetMenu, movePreset } kind = newFolder; juce::String path; int id = 0; juce::Point<int> at; };
+void setPresetMenuWish (juce::Component&, std::function<void (const PresetWish&)>);
+void refreshPresetMenu (juce::Component&, const std::vector<PresetFolder>&, const juce::String& show = {});   // it stays open where it is; show: a folder's path to go to
+juce::Rectangle<float> presetMenuFolder (const juce::Component&, const juce::String& path, bool arrow = false);   // where a folder of one's own stands, or its arrow (empty: not seen now)
+juce::Rectangle<float> presetMenuNewFolder (const juce::Component&);
+juce::String presetMenuChosen (const juce::Component&);     // the category chosen; one's own folder: "/" and its path
 void siftPresetMenuHearts (juce::Component&, bool only);    // as if Favorites had been clicked
 void heartPresetMenu (juce::Component&, int item);          // as if this one's heart had been
 //   // an item's id; 1: Init, 2: show my folder, 3: reset everything
