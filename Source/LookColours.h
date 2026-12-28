@@ -30,7 +30,7 @@ bool hasOwnLook (LookOwner);
 void shareLook (LookOwner);                                   // Triad's again
 LookOwner lookWornBy (LookOwner);                             // itself, or Triad when it has none of its own
 LookOwner whoseLook();                                        // whose colours are in use now
-void syncLook();                                              // follows what another plug-in changed
+void syncLook (bool evenSo = false);   // evenSo: all settings were put back at once; the file's time is in whole seconds and may not tell                                              // follows what another plug-in changed
 void applyDrawing (const TriadSettings&);             // the settings read while drawing: the sound's line (tall or short, how fast it falls), hints, pictures a second
 juce::StringArray lookPresetNames();                          // Triad, Neon, Ice, Ember, Sound Stitch's saved ones, then Triad's own
 LookColours lookPreset (const juce::String& name);

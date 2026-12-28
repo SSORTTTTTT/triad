@@ -110,7 +110,7 @@ void SettingsPanel::layoutKeep (float right, float y)
 // All settings as they were: kept in the file, then everything that shows them.
 void SettingsPanel::putBack (const S& all)
 {
-    typing.close(); settings->setAllSettings (all); syncLook(); apply (*settings); CrossoverDisplay::ghostMovement = settings->getGhostMovement(); if (window.setScale) window.setScale (settings->getScale()); if (window.configureList) window.configureList(); if (window.changed) window.changed(); chooseColour (getChosen()); layout(); repaint();
+    typing.close(); settings->setAllSettings (all); syncLook (true); apply (*settings); CrossoverDisplay::ghostMovement = settings->getGhostMovement(); if (window.setScale) window.setScale (settings->getScale()); if (window.configureList) window.configureList(); if (window.changed) window.changed(); chooseColour (getChosen()); layout(); repaint();
 }
 void SettingsPanel::layoutColours (float x, float top)
 {

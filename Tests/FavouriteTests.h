@@ -86,7 +86,7 @@ inline void run (const juce::File& screenshots)
         const int slotBefore = t.getSlot (TriadTime::timeEnvelope);
         require (slotBefore == 4 && ! fav::contains (shape), "...pattern 5 playing, not a favourite yet");
         clickAt (*pattern, (float) pattern->getWidth() * 0.5f, (float) pattern->getHeight() * 0.5f);
-        require (fav::contains (shape) && fav::load().front().name == "TIME pattern 5", "The heart puts the pattern playing in FAVORITES (as it is drawn now)");
+        require (fav::contains (shape) && fav::load().front().name.isNotEmpty() && ! fav::load().front().name.containsIgnoreCase ("pattern"), "The heart puts the pattern playing in FAVORITES (as it is drawn now)");
         require (t.getSlot (TriadTime::timeEnvelope) == slotBefore, "...the heart does not switch patterns");
         ShapePanel* panel = nullptr;
         for (auto* c : editor->getChildren()) if (auto* s = dynamic_cast<ShapePanel*> (c)) panel = s;

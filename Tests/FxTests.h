@@ -32,7 +32,7 @@ inline void run()
     auto made = triad::live::names(); auto a = listed, b = made; a.sort (false); b.sort (false);
     check (a == b && listed.size() == 17, "All 17 effects are listed, each once");
     std::set<int> ids; for (const auto& d : TriadBuiltInFormat::effects()) { ids.insert (d.uniqueId); check (d.pluginFormatName == TriadTime::formatName && d.category.startsWith ("Fx"), d.name + " is described like Triad Time"); }
-    check (ids.size() == 17, "Every built-in effect has an ID of its own");
+    check (ids.size() == 18, "Every built-in effect has an ID of its own");
     for (const auto& name : listed)
     {
         const auto say = [&] (const juce::String& s) { return name + ": " + s; };

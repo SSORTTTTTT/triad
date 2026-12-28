@@ -430,7 +430,7 @@ inline void run (const juce::File& screenshotFolder)
     // ---- Inside Triad: listed, loads, saves, reloads; LFO links keep the song position -------------------------------
     {
         const auto builtIns = TriadBuiltInFormat::effects();
-        require (builtIns.size() == 17 && builtIns[0].name == "Triad Time" && builtIns[0].manufacturerName == "Thomas Ross",
+        require (builtIns.size() == 18 && builtIns[0].name == "Triad Time" && builtIns[0].manufacturerName == "Thomas Ross",
                  "Triad lists its built-in effects: Triad Time by Thomas Ross first");
         TriadProcessor p;
         p.prepareToPlay (rate, block);

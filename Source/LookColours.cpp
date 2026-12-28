@@ -138,10 +138,10 @@ void shareLook (LookOwner o)
     mine.own = false; mine.text = {}; if (s.worn == o) { const auto& c = s.of (LookOwner::triad).clothes; s.worn = LookOwner::triad; if (c.made) putOn (c); else dress (s.of (LookOwner::triad).now); }
     const LookScope scope (o); tellWindows (LookOwner::triad);
 }
-void syncLook()
+void syncLook (bool evenSo)
 {
     juce::SharedResourcePointer<TriadSettings> settings; auto& s = state(); const auto changed = settings->lastChange();
-    if (s.loaded && changed == s.seen) return;
+    if (s.loaded && changed == s.seen && ! evenSo) return;
     const bool first = ! s.loaded; s.seen = changed; s.loaded = true; applyDrawing (*settings);
     for (const auto o : { LookOwner::triad, LookOwner::time, LookOwner::split })
     {
