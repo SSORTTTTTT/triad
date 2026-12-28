@@ -97,7 +97,7 @@ inline void shapes (const juce::File& pictures)
 inline void routed()
 {
     TriadProcessor p; p.prepareToPlay (48000.0, 512); p.loadEffect (0, 0, StitchFx::makeDescription ("Reverb"), false); const int free = p.addLfo (0); check (LfoPage::whatItMoves (p, 0, free).on == 0 && LfoPage::whatItMoves (p, 0, free).words == "Nothing yet", "A new LFO moves nothing yet");
-    const auto band = LfoPage::whatItMoves (p, 0, p.getBandLfo (0)); check (band.on == 0 && band.words == "Band Mix", "The band's own, off: what it would move"); p.setLfoOn (0, p.getBandLfo (0), true); check (LfoPage::whatItMoves (p, 0, p.getBandLfo (0)).on == 1, "...on: one dot");
+    const auto band = LfoPage::whatItMoves (p, 0, p.getBandLfo (0)); check (band.on == 0 && band.words == "Mix", "The band's own, off: what it would move"); p.setLfoOn (0, p.getBandLfo (0), true); check (LfoPage::whatItMoves (p, 0, p.getBandLfo (0)).on == 1, "...on: one dot");
     TriadEditor e (p); e.addToDesktop (0); e.setVisible (true); e.setTab (TriadEditor::Tab::lfo); e.getLfoPage().select (0, p.getBandLfo (0)); pump (80); e.refreshNow(); const auto c = triad::ui::bandColour (0);
     const auto dots = [&c] (const LfoPage::Moved& m) { juce::Image im (juce::Image::RGB, 80, 30, true); { juce::Graphics g (im); g.fillAll (juce::Colours::black); LfoPage::drawMoved (g, { 4.0f, 15.0f }, 20.0f, m, c); } int lit = 0; for (int i = 0; i < 3; ++i) { const auto q = im.getPixelAt (4 + 6 + 13 * i, 15); lit += q.getSaturation() > 0.3f; } return lit; };
     LfoPage::Moved m; for (int n = 0; n < 6; ++n) { m.on = n; check (dots (m) == juce::jmin (3, n), "As many dots as things it moves, three at most"); }

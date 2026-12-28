@@ -826,10 +826,10 @@ static juce::String shortName (const TriadProcessor& p, int band, const TriadPro
 }
 LfoPage::Moved LfoPage::whatItMoves (const TriadProcessor& p, int band, int lfo)
 {
-    Moved m; juce::StringArray names; bool any = false;
-    for (int r : p.getRoutesFrom (band, lfo)) { const auto route = p.getRouteInfo (band, r); any = true; if (route.muted) continue; ++m.on; names.addIfNotAlreadyThere (shortName (p, band, route)); }
+    Moved m; juce::StringArray names, off;
+    for (int r : p.getRoutesFrom (band, lfo)) { const auto route = p.getRouteInfo (band, r); if (route.muted) { off.addIfNotAlreadyThere (shortName (p, band, route)); continue; } ++m.on; names.addIfNotAlreadyThere (shortName (p, band, route)); }
     const auto info = p.getLfoInfo (band, lfo);
-    m.words = names.isEmpty() ? (any ? info.target : juce::String ("Nothing yet")) : names.joinIntoString (", ");
+    m.words = ! names.isEmpty() ? names.joinIntoString (", ") : off.isEmpty() ? juce::String ("Nothing yet") : off.joinIntoString (", ");
     if (const float at = p.getLfoPhaseNow (band, lfo); at >= 0.0f) for (int i = 0; i < 3; ++i) m.value[i] = triad::mod::evaluate (info.shape, at - 0.07f * (float) i - std::floor (at - 0.07f * (float) i));
     return m;
 }
