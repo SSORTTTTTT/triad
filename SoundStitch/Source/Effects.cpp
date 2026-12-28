@@ -587,11 +587,11 @@ public:
 
 // Modulated short delays: chorus, flanger, hyper/dimension.
 void modDelay (juce::AudioBuffer<float>& b, double sr, double baseMs, double depthMs, double rateHz, double feedback,
-               float mix, int voices, double stereoPhase)
+               float mix, int voices, double stereoPhase, double dryMs = 0.0)
 {
     ensureStereo (b);
     juce::AudioBuffer<float> dry (b);
-    const int n = b.getNumSamples();
+    const int n = b.getNumSamples(), late = juce::roundToInt (dryMs * 0.001 * sr);   // dryMs: the original is this much later too, and the result that much earlier: the original stays in time, the copies come before and after it
     const int size = (int) (sr * 0.08) + 4;
     for (int ch = 0; ch < 2; ++ch)
     {
@@ -599,9 +599,9 @@ void modDelay (juce::AudioBuffer<float>& b, double sr, double baseMs, double dep
         int w = 0;
         auto* d = b.getWritePointer (ch);
         float fb = 0;
-        for (int i = 0; i < n; ++i)
+        for (int i = 0; i < n + late; ++i)
         {
-            const float in = dry.getSample (ch, i);
+            const float in = i < n ? dry.getSample (ch, i) : 0.0f;
             line[(size_t) w] = in + fb * (float) feedback;
             float sum = 0;
             for (int v = 0; v < voices; ++v)
@@ -612,7 +612,7 @@ void modDelay (juce::AudioBuffer<float>& b, double sr, double baseMs, double dep
             }
             sum /= (float) voices;
             fb = sum;
-            d[i] = sum;
+            if (i >= late) d[i - late] = sum;
             w = (w + 1) % size;
         }
     }
@@ -649,7 +649,7 @@ public:
     }
     void process (juce::AudioBuffer<float>& b, double sr) override
     {
-        modDelay (b, sr, mode == 1 ? 0.2 : 0.6, 4.0, p (0), p (1) * 0.9, p (2), 1, 0.5);
+        modDelay (b, sr, 0.6, 4.0, p (0), p (1) * 0.9, p (2), 1, 0.5, mode == 1 ? 2.6 : 0.0);   // Through-zero (V16): the original in the middle of the sweep, 0.6 .. 4.6 ms: the copy passes it twice a turn
     }
 };
 
