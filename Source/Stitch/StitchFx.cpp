@@ -3,6 +3,7 @@
 #include "StitchFx.h"
 #include "StitchWidgets.h"
 #include "TurningNames.h"
+#include "TypePanel.h"
 #include "../Look.h"
 #include "../TriadTime.h"
 
@@ -341,7 +342,7 @@ public:
         }
         type.colour = colour; type.onAll = [this] { if (convolve()) spaceMenu(); else typeMenu(); }; type.onChoose = [this] (int k) { if (convolve()) { fx.chooseSpace (k); refresh(); } else if (juce::isPositiveAndBelow (k, (int) listed.size())) { fx.chooseMode (listed[(size_t) k]); refresh(); } };
         // Convolve (0.28.0, 739: "exactly how I want it"): two lines, Mode over Preset, half as large; what is chosen is lit in both.
-        kinds.colour = colour; kinds.onAll = [this] { groupMenu(); }; kinds.onChoose = [this] (int k) { fx.chooseMode (k); refresh(); }; addChildComponent (kinds); if (convolve()) for (auto* l : { &type, &kinds }) l->setSizes (15.5f, 13.5f, 11.5f, true);
+        kinds.colour = colour; kinds.onAll = [this] { typeMenu(); }; kinds.onChoose = [this] (int k) { fx.chooseMode (k); refresh(); }; addChildComponent (kinds); if (convolve()) for (auto* l : { &type, &kinds }) l->setSizes (15.5f, 13.5f, 11.5f, true);
         group.onClick = [this] { groupMenu(); }; addChildComponent (type); addChildComponent (group);
         if (picture == nullptr && face.modes().size() > 1) for (const auto& m : face.modes()) { const int k = modeWords.size(); auto* b = modeWords.add (new juce::TextButton (m)); b->setLookAndFeel (&look::words()); b->setColour (juce::TextButton::buttonOnColourId, colour); b->onClick = [this, k] { fx.chooseMode (k); refresh(); }; stitch::setHint (*b, m); addAndMakeVisible (*b); }
         for (const auto& w : face.extraWords())
@@ -396,7 +397,7 @@ public:
     }
     void resized() override
     {
-        hints->setBounds (getLocalBounds());
+        hints->setBounds (getLocalBounds()); if (types != nullptr) types->setBounds (getLocalBounds());
         int x = margin + 46 + nameWidth() + 18;
         if (group.isVisible()) { group.setBounds (x, 18, juce::jmin (group.width(), getWidth() - x - margin), 32); x = group.getRight(); }
         if (loadSign->isVisible()) { loadSign->setBounds (x, 16, 38, 34); x = loadSign->getRight(); }
@@ -472,18 +473,19 @@ private:
         s.lamp = colour; juce::Component::SafePointer<StitchFxEditor> safe (this);
         triad::ink::show (std::move (s), under, [safe, chosen] (int r) { if (safe != nullptr && r > 0) { chosen (r); safe->refresh(); } });
     }
-    void typeMenu()   // all of them; where there are kinds (Filter), this kind's
+    // 0.28.0: a click on the type's name shows all of them, each as a small moving picture (TypePanel.h).
+    void typeMenu()
     {
-        using namespace triad::ink; auto& face = fx.face(); const auto modes = face.modes(); const auto groups = face.modeGroups(); Sheet s; s.title = fx.type(); s.effect = fx.type();
-        for (const auto& [name, list] : groups) { if (groups.size() > 1) { if (std::find (list.begin(), list.end(), face.mode()) == list.end()) continue; s.title = name; } Part p; for (int i : list) { Entry e; e.id = i + 1; e.word = modes[i]; e.lit = i == face.mode(); p.entries.push_back (std::move (e)); } s.parts.push_back (std::move (p)); }
-        open (std::move (s), type, [this] (int r) { fx.chooseMode (r - 1); });
+        auto& face = fx.face(); const auto modes = face.modes(); std::vector<look::TypePanel::Group> all; if (convolve()) { look::TypePanel::Group one; one.names = modes; for (int i = 0; i < modes.size(); ++i) one.modes.push_back (i); all.push_back (std::move (one)); }
+        else for (const auto& [name, list] : face.modeGroups()) { look::TypePanel::Group one; one.name = name; for (int i : list) { one.names.add (modes[i]); one.modes.push_back (i); } all.push_back (std::move (one)); }
+        types = std::make_unique<look::TypePanel> (fx.type(), std::move (all), face.mode(), colour, convolve() ? kinds.getBounds().getUnion (type.getBounds()) : type.getBounds()); types->setBounds (getLocalBounds()); types->onChoose = [this] (int m) { fx.chooseMode (m); refresh(); };
+        juce::Component::SafePointer<StitchFxEditor> safe (this); types->onGone = [safe, mine = types.get()] { if (safe != nullptr && safe->types.get() == mine) safe->types = nullptr; }; addAndMakeVisible (*types); if (isShowing()) types->grabKeyboardFocus();
     }
     void groupMenu()
     {
-        using namespace triad::ink; auto& face = fx.face(); Sheet s; Part p { Part::large, {}, {}, 0 }; std::vector<int> first; const auto modes = face.modes();
-        if (convolve()) for (int i = 0; i < modes.size(); ++i) { Entry e; e.id = i + 1; e.word = modes[i]; e.lit = i == face.mode(); p.entries.push_back (std::move (e)); first.push_back (i); }
-        else for (const auto& [name, list] : face.modeGroups()) { Entry e; e.id = (int) first.size() + 1; e.word = name; e.note = juce::String ((int) list.size()); e.lit = std::find (list.begin(), list.end(), face.mode()) != list.end(); p.entries.push_back (std::move (e)); first.push_back (list.front()); }
-        s.parts.push_back (std::move (p)); open (std::move (s), convolve() ? (juce::Component&) kinds : (juce::Component&) group, [this, first] (int r) { fx.chooseMode (first[(size_t) r - 1]); });
+        using namespace triad::ink; auto& face = fx.face(); Sheet s; Part p { Part::large, {}, {}, 0 }; std::vector<int> first;
+        for (const auto& [name, list] : face.modeGroups()) { Entry e; e.id = (int) first.size() + 1; e.word = name; e.note = juce::String ((int) list.size()); e.lit = std::find (list.begin(), list.end(), face.mode()) != list.end(); p.entries.push_back (std::move (e)); first.push_back (list.front()); }
+        s.parts.push_back (std::move (p)); open (std::move (s), group, [this, first] (int r) { fx.chooseMode (first[(size_t) r - 1]); });
     }
     void spaceMenu()
     {
@@ -518,6 +520,7 @@ private:
     std::vector<Item> items;
     look::TurningNames type, kinds { "Another mode" }; DropWord group; std::vector<int> listed; juce::Rectangle<float> between; juce::OwnedArray<juce::TextButton> modeWords;   // the types on the top line, the kind of them beside the title; Utility's two under the knobs
     bool convolve() const { return ! fx.face().spaces().isEmpty(); }
+    std::unique_ptr<look::TypePanel> types;
     std::unique_ptr<juce::Button> loadSign;   // Convolve: a folder, a sound of one's own
     juce::OwnedArray<juce::TextButton> words;
     std::unique_ptr<juce::FileChooser> chooser;

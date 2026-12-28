@@ -64,5 +64,7 @@ public:
     virtual void chooseSpace (int) {}
     virtual bool loadFile (const juce::File&, juce::String& whyNot) { whyNot = "Not here"; return false; }
 };
+// One type of an effect as a small moving picture, with a sound that is made up for it (0.28.0: a click on the type's name shows them all). t: seconds.
+void drawTypePicture (juce::Graphics&, juce::Rectangle<float>, const juce::String& type, int mode, juce::Colour, double t);
 void drawFxIcon (juce::Graphics&, juce::Rectangle<float>, const juce::String& type, juce::Colour);
 }

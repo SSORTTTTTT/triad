@@ -248,7 +248,7 @@ void SettingsPanel::paint (juce::Graphics& g)
         for (size_t i = 0; i < blocks.size(); ++i)
         {
             const auto [r, at] = blocks[i]; const float over = hot == at ? 1.0f : 0.0f; const int k = (int) i;
-            if (page == more) { const bool on = (k == 0) == settings->getTallSound(); drawLooks (g, r, t, k == 0, on ? 1.0f : 0.5f + 0.35f * over); g.setColour (on ? accent_ : ink (0.5f + 0.45f * over)); g.setFont (stitch::body (14.0f, true)); g.drawText (k == 0 ? "Tall" : "Short", R (r.getX(), r.getBottom() + 4.0f, r.getWidth(), 26.0f), juce::Justification::centred, false); continue; }
+            if (page == more) { const bool on = (k == 0) == settings->getTallSound(); drawLooks (g, r, t, k == 0, on ? 1.0f : 0.5f + 0.35f * over); g.setColour (on ? accent_ : ink (0.5f + 0.45f * over)); g.setFont (stitch::body (14.0f, true)); g.drawText (k == 0 ? "Tall" : "Short", R (r.getX(), r.getBottom() + 4.0f, r.getWidth(), 26.0f), juce::Justification::centred, false); if (on) triad::ink::drawFrame (g, R (widthOf (k == 0 ? "Tall" : "Short", 14.0f) + 12.0f, 22.0f).withCentre ({ r.getCentreX(), r.getBottom() + 17.5f }), accent_, 5.5f, 1.7f); continue; }
             const bool on = k == getChosen();
             if (page == bands)
             {
@@ -270,6 +270,8 @@ void SettingsPanel::paint (juce::Graphics& g)
         const auto font = w.style == 4 ? stitch::light (w.size) : stitch::body (w.size, true); const auto just = w.right ? juce::Justification::centredRight : juce::Justification::centredLeft; const auto rest = w.style == 0 ? ink (0.42f) : w.style == 1 ? ink (0.6f) : w.style == 2 ? accent_ : ink (0.92f);
         if (w.spot < 0) { g.setColour (rest); g.setFont (font); g.drawText (w.text, w.area, just, false); } else lights.draw (g, w.spot, w.area, w.text, font, just, rest, accent_, w.area.getCentreX() < (float) getWidth() * 0.5f ? -1 : 1);
     }
+    // Four corners round every word that is chosen (0.28.0, after Sound Stitch's 1529); not round what one clicks to do something.
+    for (const auto& w : words) if (w.style == 2 && w.spot >= 0) { const auto& id = spots[(size_t) w.spot].id; if (id == "done" || id == "update" || id == "updateHere") continue; if (typing.box() != nullptr && spots[(size_t) w.spot].area.intersects (typing.box()->getBounds().toFloat())) continue; const float ww = widthOf (w.text, w.size); triad::ink::drawFrame (g, R (ww + 12.0f, w.size + 8.0f).withCentre ({ w.area.getX() + ww * 0.5f, w.area.getCentreY() + 0.5f }), accent_, 5.5f, 1.7f); }
     if (const auto r = spot ("update"); ! r.isEmpty() && updater->hasNews() && updater->getStep() == triad::Updater::Step::available) { const float breath = 0.5f + 0.5f * (float) std::sin (t * juce::MathConstants<double>::twoPi / 2.8); const P c (r.getX() - 5.0f, r.getCentreY() + 0.5f); stitch::drawGlow (g, c, 9.0f, accent_.brighter (0.2f), 0.30f + 0.35f * breath); g.setColour (accent_.brighter (0.2f)); g.fillEllipse (R (6.0f, 6.0f).withCentre (c)); }
     if (naming && typing.box() != nullptr) { const auto b = typing.box()->getBounds().toFloat(); stitch::drawPen (g, { b.getX() - 9.0f, b.getCentreY() }, accent_, 1.0f, -1.0); }
     for (const auto& a : arrows) { const auto c = a.area.getCentre(); const float d = (float) a.way * 2.6f; juce::Path p; p.startNewSubPath (c.x - d, c.y - 5.0f); p.lineTo (c.x + d, c.y); p.lineTo (c.x - d, c.y + 5.0f); g.setColour (ink (hot == a.spot ? 0.95f : 0.55f)); g.strokePath (p, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); }

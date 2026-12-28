@@ -22,6 +22,7 @@
 #include "Film27.h"
 #include "Mock54.h"
 #include "Mock55.h"
+#include "Mock56.h"
 #include <iostream>
 
 namespace mockpointer { bool available(); void moveTo (int x, int y); void button (bool down); }
@@ -579,6 +580,7 @@ int main (int argc, char** argv)
     }
     if (what.startsWith ("53")) { film27::make (dir, what.fromFirstOccurrenceOf (":", false, false)); return 0; }
     if (what.startsWith ("52")) { real27::menus (dir, what.fromFirstOccurrenceOf (":", false, false)); return 0; }
+    if (what.startsWith ("56")) { mock56::gifs (dir, what.fromFirstOccurrenceOf (":", false, false)); return 0; }
     if (what.startsWith ("55")) { mock55::gifs (dir, what.fromFirstOccurrenceOf (":", false, false)); return 0; }
     if (what.startsWith ("54")) { mock54::make (dir, what.fromFirstOccurrenceOf (":", false, false)); return 0; }
     if (what.startsWith ("51dice"))   // the dice's drawer, black: in the LFO tab and in Triad Time
