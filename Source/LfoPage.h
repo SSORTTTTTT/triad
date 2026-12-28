@@ -82,7 +82,6 @@ public:
     void resized() override;
     // BAND NOW (0.22.0, Thomas: "a visual display of ... what the band looks like ... to get a better idea of what you're
     // affecting"): for every LFO, at the top beside TRIGGER, as tall as the band and LFO rows.
-    void lookAndFeelChanged() override { colourBandButtons(); }   // the theme changed
     // Behind the grid (0.15.0, the gear menu's LFO BACKGROUND): nothing, the sound coming in as a waveform across the
     // LFO's cycle (a new trace at each restart with TRIGGER: AUDIO), or the live spectrum with the band's range lit.
     TriadSettings::Backdrop getBackdrop() const;
@@ -129,13 +128,6 @@ private:
     TriadProcessor& processor;
     int band = 0, lfo = 0;
     juce::String builtSignature;
-    std::vector<std::unique_ptr<juce::TextButton>> bandButtons;
-    std::vector<int> bandButtonIndex;   // the band (or PRE / POST) of each
-    void colourBandButtons();
-    juce::Viewport tabView;
-    juce::Component tabHolder;
-    std::vector<std::unique_ptr<juce::Button>> tabs;
-    triad::ui::IconButton addLfoButton { triad::ui::IconButton::Icon::plus, "Another LFO" };
     LfoShapeHost host { processor, *this };
     struct Backdrop;
     std::unique_ptr<Backdrop> backdrop;

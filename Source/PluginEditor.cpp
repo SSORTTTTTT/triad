@@ -1,5 +1,6 @@
 #include "PluginEditor.h"
 #include "InkMenu.h"
+#include "MoveMenu.h"
 #include "FactoryPresets.h"
 #include "TriadTime.h"
 #include "Stitch/StitchFx.h"
@@ -213,6 +214,7 @@ TriadEditor::TriadEditor (TriadProcessor& p)
     frequencyDisplay.applyStitchLook();
     frequencyDisplay.onEditBandLfo = [this] (int band) { showLfo (band, -1); };
     frequencyDisplay.onLinkEdges = [this] (int band, int edge) { linkEdgesToLfo (band, edge); };
+    frequencyDisplay.onDrawMove = [this] (int band) { drawMove (band); };
     frequencyDisplay.onTogglePre = [this] { togglePre(); };
     frequencyDisplay.onTogglePost = [this] { togglePost(); };
     lfoPage.askName = [this] (const juce::String& title, const juce::String& initial, std::function<void (const juce::String&)> done)
@@ -889,6 +891,13 @@ void TriadEditor::bandMenuChoice (int band, int choice, const juce::Array<juce::
     timerCallback();
 }
 
+// "Draw the band's movement" (591, 645).
+void TriadEditor::drawMove (int band)
+{
+    juce::Component::SafePointer<TriadEditor> safe (this); auto menu = std::make_shared<MoveMenu> (processor, band); moveMenu = menu;
+    menu->onOpen = [safe] (int b, int l) { if (safe != nullptr) safe->showLfoAt (b, l); };
+    triad::ink::show (MoveMenu::sheet (menu), frequencyDisplay, [safe] (int) { if (safe != nullptr) safe->timerCallback(); }, false, juce::Rectangle<int> (juce::jmax (0, (frequencyDisplay.getWidth() - MoveMenu::wide) / 2 - 10), 0, 10, 4));
+}
 // ---- Settings -----------------------------------------------------------------------------------------
 void TriadEditor::addPluginFolder()
 {

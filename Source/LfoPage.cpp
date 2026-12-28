@@ -10,73 +10,6 @@ namespace mod = triad::mod;
 
 namespace
 {
-// A tab per LFO: "LFO 2" over the name of what it moves, with a light when it is switched on.
-class LfoTab final : public juce::Button
-{
-public:
-    LfoTab (juce::String top, juce::String bottom, bool on, juce::Colour c)
-        : Button (bottom), line1 (std::move (top)), line2 (std::move (bottom)), active (on), colour (c)
-    {
-        setRadioGroupId (4711);
-        setClickingTogglesState (false);
-        stitch::setHint (*this, "Which LFO, right-click for more");
-    }
-    // 0.20.0 (Thomas): the light switches the LFO on and off; right-click for its menu.
-    std::function<void()> onLight, onMenu;
-    juce::Rectangle<float> lightArea() const { return { (float) getWidth() - 26.0f, 0.0f, 26.0f, 22.0f }; }
-    void mouseDown (const juce::MouseEvent& e) override
-    {
-        handled = e.mods.isPopupMenu() || lightArea().contains (e.position);
-        if (! handled) { Button::mouseDown (e); return; }
-        // Later (either may rebuild the tabs, this one too).
-        auto call = e.mods.isPopupMenu() ? onMenu : onLight;
-        if (call) juce::MessageManager::callAsync (call);
-    }
-    void mouseDrag (const juce::MouseEvent& e) override { if (! handled) Button::mouseDrag (e); }
-    void mouseUp (const juce::MouseEvent& e) override
-    {
-        if (handled) { handled = false; return; }
-        Button::mouseUp (e);
-    }
-    void paintButton (juce::Graphics& g, bool over, bool) override
-    {
-        auto r = getLocalBounds().toFloat().reduced (1.0f);
-        if (triad::stitch::enabled())
-        {
-            // Sound Stitch's look: no box. Its name small and quiet, where it goes under it; the chosen one in the band's
-            // colour; the on / off dot with its soft light.
-            const bool on = getToggleState();
-            auto area = getLocalBounds().reduced (6, 4).withTrimmedRight (18);
-            g.setColour (on ? colour : triad::stitch::quiet (0.42f));
-            g.setFont (stitch::body (10.5f));
-            g.drawText (line1, area.removeFromTop (14), juce::Justification::centredLeft, false);
-            g.setColour (on ? colour.brighter (0.3f) : triad::stitch::quiet (over ? 1.0f : 0.8f));
-            g.setFont (stitch::body (14.0f, on));
-            g.drawFittedText (line2, area, juce::Justification::centredLeft, 1, 0.8f);
-            const auto dot = juce::Point<float> ((float) getWidth() - 12.0f, 11.0f);
-            triad::ui::drawOnLight (g, dot, colour, active, false, 0.75f);
-            return;
-        }
-        g.setColour (getToggleState() ? colour.withAlpha (0.22f) : over ? slotRowHover : slotRow);
-        g.fillRoundedRectangle (r, 5.0f);
-        if (getToggleState()) { g.setColour (colour); g.fillRoundedRectangle (r.removeFromBottom (3.0f), 1.5f); }
-        auto area = getLocalBounds().reduced (10, 4).withTrimmedRight (16);
-        g.setColour (getToggleState() ? colour : dimTextColour);
-        g.setFont (juce::FontOptions (10.5f, juce::Font::bold));
-        g.drawText (line1, area.removeFromTop (14), juce::Justification::centredLeft);
-        g.setColour (textColour);
-        g.setFont (juce::FontOptions (12.5f, juce::Font::bold));
-        g.drawFittedText (line2, area, juce::Justification::centredLeft, 1, 0.8f);
-        const auto light = juce::Rectangle<float> ((float) getWidth() - 16.0f, 7.0f, 8.0f, 8.0f);
-        g.setColour (active ? ledColour : currentPalette.ledOff);
-        g.fillEllipse (light);
-    }
-private:
-    juce::String line1, line2;
-    bool active;
-    juce::Colour colour;
-    bool handled = false;
-};
 
 }
 
@@ -616,16 +549,6 @@ void LfoPage::paintBackdrop (juce::Graphics& g, juce::Rectangle<float> plot)
 LfoPage::LfoPage (TriadProcessor& p) : processor (p)
 {
     setTitle ("LFO");
-    tabView.setViewedComponent (&tabHolder, false);
-    tabView.setScrollBarsShown (false, ! GenerateDrawer::enabled, false, GenerateDrawer::enabled);   // (mock-up: no bar; the wheel and the chosen card scroll it)
-    tabView.setScrollBarThickness (5);
-    addAndMakeVisible (tabView);
-    addLfoButton.onClick = [this]
-    {
-        const int index = processor.addLfo (band);
-        if (index >= 0) select (band, index);
-    };
-    addAndMakeVisible (addLfoButton);
     shapes.onChange = [this] { refresh(); };
     shapes.askName = [this] (const juce::String& title, const juce::String& initial, std::function<void (const juce::String&)> done)
     {
@@ -685,7 +608,7 @@ LfoPage::LfoPage (TriadProcessor& p) : processor (p)
     };
     slopeButton.onClick = [this] { showSlopeMenu(); };
     addChildComponent (slopeButton);
-    EdgeNow::large = GenerateDrawer::enabled;   // (the mock-up)
+    EdgeNow::large = true;
     edgeNow = std::make_unique<EdgeNow> (processor);
     addChildComponent (*edgeNow);
     {
@@ -842,62 +765,11 @@ void LfoPage::showLfoMenu (int i)
         safe->refresh();
     }, true);
 }
-void LfoPage::colourBandButtons()
-{
-    for (size_t i = 0; i < bandButtons.size() && i < bandButtonIndex.size(); ++i)
-    {
-        const int index = bandButtonIndex[i];
-        bandButtons[i]->setColour (juce::TextButton::buttonColourId, index == band ? bandColour (index).withAlpha (0.85f) : slotRow);
-        bandButtons[i]->setColour (juce::TextButton::textColourOffId, index == band ? inkColour : bandColour (index));
-    }
-}
 void LfoPage::rebuild()
 {
     builtSignature = signature();
     host.band = band; host.lfo = lfo;
     shapes.setHost (&host);
-    bandButtons.clear();
-    bandButtonIndex.clear();
-    // PRE first, then the bands, then POST: each has its own LFOs, like a band.
-    const int count = processor.getBandCount();
-    for (int b = -1; b <= count; ++b)
-    {
-        const int index = b < 0 ? TriadProcessor::preBand : b == count ? TriadProcessor::postBand : b;
-        auto button = std::make_unique<juce::TextButton> (TriadProcessor::isExtraChain (index) ? TriadProcessor::chainName (index)
-                                                                                              : count > 8 ? "B" + juce::String (b + 1) : "BAND " + juce::String (b + 1));
-        button->onClick = [this, index] { select (index, juce::jmax (0, processor.getBandLfo (index))); };
-        addAndMakeVisible (*button);
-        stitch::setHint (*button, "Its LFOs");
-        bandButtons.push_back (std::move (button));
-        bandButtonIndex.push_back (index);
-    }
-    colourBandButtons();
-    tabs.clear();
-    for (int i = 0; i < processor.getLfoCount (band); ++i)
-    {
-        const auto info = processor.getLfoInfo (band, i);
-        const auto top = info.name + (info.bandLfo ? u8 (" \xc2\xb7 BAND") : info.slot >= 0 ? u8 (" \xc2\xb7 SLOT ") + juce::String (info.slot + 1)
-                                      : info.edge >= 0 ? (processor.isEdgeLfoLocked (band, i) ? u8 (" \xc2\xb7 LOCKED RANGE") : u8 (" \xc2\xb7 BAND RANGE")) : juce::String());
-        auto tab = std::make_unique<LfoTab> (top, info.target, info.active, bandColour (band));
-        tab->setToggleState (i == lfo, juce::dontSendNotification);
-        tab->onClick = [this, i] { select (band, i); };
-        juce::Component::SafePointer<LfoPage> safe (this);
-        const int b = band;
-        tab->onLight = [safe, b, i]
-        {
-            if (safe == nullptr || safe->band != b) return;
-            safe->processor.setLfoOn (b, i, ! safe->processor.isLfoOn (b, i));
-            safe->refresh();
-        };
-        tab->onMenu = [safe, b, i]
-        {
-            if (safe == nullptr || safe->band != b || i >= safe->processor.getLfoCount (b)) return;
-            safe->select (b, i);
-            safe->showLfoMenu (i);
-        };
-        tabHolder.addAndMakeVisible (*tab);
-        tabs.push_back (std::move (tab));
-    }
     updateSpectrumButtons();
     updateSlopeButton();
     edgeNow->show (band, lfo);

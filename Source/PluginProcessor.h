@@ -248,6 +248,9 @@ public:
     triad::SpectrumTap& getSpectrumTap() noexcept { return spectrum; }
 
     // ---- Matrix (message thread) -----------------------------------------------------------------
+    // Where the song is (0.27.0), as the last block of sound had it.
+    struct SongPlace { bool playing = false; double ppq = 0.0, bpm = 120.0, beatsPerBar = 4.0; };
+    SongPlace getSongPlace() const noexcept { return { placePlaying.load(), placePpq.load(), placeBpm.load(), placeBar.load() }; }
     struct Destination
     {
         // effectParameter: a knob inside the effect in slot `slotId` (its index in the effect's parameter
@@ -560,6 +563,7 @@ private:
     double predictPhase (const Band&, const Lfo&, int offset, int frame) const noexcept;
     // Song position for the LFOs, read at the start of each block (audio thread).
     double blockPpq = 0.0, blockBpm = 120.0, blockBeatsPerBar = 4.0;
+    std::atomic<bool> placePlaying { false }; std::atomic<double> placePpq { 0.0 }, placeBpm { 120.0 }, placeBar { 4.0 };
     bool blockPlaying = false;
 
     void handleAsyncUpdate() override;

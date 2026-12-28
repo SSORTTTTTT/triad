@@ -125,11 +125,8 @@ inline void runCrossoverTests()
             require (processor.getCrossoverSlope (0) == triad::CrossoverFilter::maxOrder && slope->getCurrentValueAsText() == "96 dB/oct",
                      "Dragging the slope dot to the bottom gives the hardest cut, 96 dB/oct");
             {
-                juce::PopupMenu menu;
-                CrossoverDisplay::addSlopeItems (menu, 4, 0);
                 int items = 0, ticked = 0;
-                for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
-                    if (! it.getItem().isSectionHeader) { ++items; ticked += it.getItem().isTicked ? it.getItem().itemID : 0; }
+                for (const auto& part : CrossoverDisplay::slopeParts (4, 0)) for (const auto& entry : part.entries) { ++items; ticked += entry.lit ? entry.id : 0; }
                 require (items == 16 && ticked == 4, "The slope list has every step from 6 to 96 dB/oct, the current one ticked");
             }
             lowHandle->mouseDoubleClick (mouseAt (lowHandle, 12.0f, display.slopeY (triad::CrossoverFilter::maxOrder) - (float) lowHandle->getY()));

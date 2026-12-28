@@ -399,6 +399,7 @@ int main (int argc, char** argv)
         const juce::File splitVst3 = argc >= 8 ? juce::File (juce::String::fromUTF8 (argv[7])) : juce::File();
         if (juce::SystemStats::getEnvironmentVariable ("TRIAD_TESTS_ONLY", {}) == "looks") { testStage = "the look"; lookTests::run(); return 0; }   // (how long the pictures take)
         if (juce::SystemStats::getEnvironmentVariable ("TRIAD_TESTS_ONLY", {}) == "updater") { testStage = "the updater"; new27Tests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); return 0; }
+        if (juce::SystemStats::getEnvironmentVariable ("TRIAD_TESTS_ONLY", {}) == "menus") { testStage = "the menus"; new27Tests::menusOnly (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); return 0; }
         require (crashFixture.exists() && scannerHelper.existsAsFile(), "Crash fixture and scanner helper are built");
         if (juce::SystemStats::getEnvironmentVariable ("TRIAD_TESTS_ONLY", {}) == "new") { testStage = "0.26.0"; new26Tests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); return 0; }
         if (juce::SystemStats::getEnvironmentVariable ("TRIAD_TESTS_ONLY", {}) == "effects") { testStage = "built-in effects"; pickTests::run(); lookTests::run(); editTests::run(); knobTests::run(); fxTests::run(); return 0; }   // (while working on them)

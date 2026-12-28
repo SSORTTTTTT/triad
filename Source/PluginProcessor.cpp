@@ -1211,6 +1211,7 @@ void TriadProcessor::readSongPosition()
                 blockPlaying = position->getIsPlaying();
             }
         }
+    placePlaying.store (blockPlaying); placePpq.store (blockPpq); placeBpm.store (blockBpm); placeBar.store (blockBeatsPerBar);
 }
 void TriadProcessor::detectTrigger (Band& band, const juce::AudioBuffer<float>& source, int start, int frames)
 {

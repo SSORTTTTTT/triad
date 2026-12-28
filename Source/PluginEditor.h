@@ -1,4 +1,5 @@
 #pragma once
+#include "MoveMenu.h"
 #include "CrossoverDisplay.h"
 #include "BandStrip.h"
 #include "SettingsPanel.h"
@@ -59,6 +60,10 @@ public:
     void setCrossoverFrequency (int index, float hz) override;
     void showLfo (int band, int slot) override;
     void linkEdgesToLfo (int band, int edge);   // "~ Link to LFO" on a band's edges (0.18.0)
+    void drawMove (int band);                    // "Draw the band's movement" (0.27.0)
+    void showLfoAt (int band, int lfo) { setTab (Tab::lfo); lfoPage.select (band, lfo); }
+    MoveMenu* getMoveMenu() const { return moveMenu.lock().get(); }   // while it is open
+    std::weak_ptr<MoveMenu> moveMenu;
     void showBandMenu (int band, juce::Component& target, bool atMouse = false) override;
     // A choice from the band menu (its item ids): copy/paste band state, chains, LFOs, move, remove.
     void bandMenuChoice (int band, int choice, const juce::Array<juce::File>& chainFiles = {});

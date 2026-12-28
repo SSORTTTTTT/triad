@@ -127,8 +127,8 @@ inline void run (const juce::File& screenshots)
             show();
             require (editor->getNumChildComponents() > before, what);
             themeTests::snapshot (screenshots, file, *editor);
-            juce::PopupMenu::dismissAllActiveMenus();
-            pumpFor (200);
+            triad::ink::close(); juce::PopupMenu::dismissAllActiveMenus();
+            pumpFor (250);
         };
         for (int page = 0; page < SettingsPanel::numPages; ++page)
         {

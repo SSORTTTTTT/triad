@@ -72,7 +72,6 @@ public:
         const auto small = body (12.5f), name = body (15.5f), tab = light (tabSize), row = light (rowSize);
         {   // the search
             const P c (b.getX() + inset + 10.0f, b.getY() + 45.0f); g.setColour (W.withAlpha (0.75f * in (0))); g.drawEllipse (R (15.5f, 15.5f).withCentre (c + P (-2.0f, -2.0f)), 2.2f); g.drawLine (c.x + 4.4f, c.y + 4.4f, c.x + 10.6f, c.y + 10.6f, 2.6f);
-            if (typed.isEmpty()) put ("Search a preset", b.getX() + inset + 40.0f, b.getY() + 46.0f, 300.0f, light (25.0f), 0.0f, in (0), 0.32f);
         }
         for (int i = 0; i < 2; ++i) { const auto r = wordAt (i); put (i == 0 ? juce::String ("Init") : last_(), r.getX(), r.getCentreY(), r.getWidth() + 4.0f, body (14.0f), juce::jmax (foot[(size_t) i], i == 0 && current.isEmpty() ? 1.0f : 0.0f), in (1), 0.50f); }
         // the sections
@@ -104,6 +103,7 @@ public:
         g.setColour (W.withAlpha (0.09f * op)); g.fillRect (R (b.getX() + inset, b.getBottom() - footRule, b.getWidth() - 2.0f * inset, 1.0f)); const float a = in (12); { const float y = b.getBottom() - 70.0f; const auto f = body (13.0f); juce::String s ("Only presets with"); if (! with.isEmpty()) s << " " << with.joinIntoString (" and "); put (s, b.getX() + inset, y, 520.0f, f, with.isEmpty() ? 0.0f : 1.0f, a, 0.50f); if (over.effect >= 0 && ! with.contains (everyEffect()[over.effect])) put (everyEffect()[over.effect], b.getX() + inset + wide (f, s) + 8.0f, y, 200.0f, f, 0.0f, a * signs[(size_t) over.effect], 0.80f); if (! with.isEmpty()) put ("Clear", clearAt().getX(), y, 60.0f, f, foot[2], a, 0.60f); }
         for (int i = 0; i < everyEffect().size(); ++i) { const bool on = with.contains (everyEffect()[i]); const auto c = effectAt (i); sign (g, c, everyEffect()[i], (on ? lit : W.withAlpha (0.52f + 0.42f * signs[(size_t) i])).withMultipliedAlpha (in (12 + i * 0.4)), on ? 22.0f : 20.0f); if (on) corners (g, R (34.0f, 34.0f).withCentre (c), lit.withMultipliedAlpha (a), 6.5f, 2.0f); }
     }
+    void paintOverChildren (juce::Graphics& g) override { if (! typed.isEmpty()) return; const float a = juce::jlimit (0.0f, 1.0f, (float) ((t - 0.05) / 0.28)) * (1.0f - soft (gone)); if (a < 0.01f) return; const auto b = box(); g.setColour (paper().withAlpha (0.34f * a)); g.setFont (light (25.0f)); g.drawText ("Search a preset", R (b.getX() + inset + 44.0f, b.getY() + 28.0f, 320.0f, 36.0f), juce::Justification::centredLeft, false); }
     void mouseMove (const juce::MouseEvent& ev) override
     {
         const auto p = ev.getEventRelativeTo (this).position; const auto s = spotAt (p); const auto d = p - was; was = p; if (s.cat >= 0 && s.cat != at()) { if (waiting != s.cat || d.x > std::abs (d.y) * 0.25f + 0.5f) held = 0; waiting = s.cat; } else waiting = -1;

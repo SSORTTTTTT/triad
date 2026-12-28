@@ -258,16 +258,10 @@ inline void edgeTests (const juce::File& screenshots)
         require (r.crossoverSweep (0).second <= 0.0f, "A low cut LFO of the band above does not show on the divider below it");
     }
     auto host = makeCrossoverHost (q);
-    juce::PopupMenu menu;
-    CrossoverDisplay::addLinkItems (menu, *host, 1, 200);
-    int items = 0;
-    for (juce::PopupMenu::MenuItemIterator it (menu); it.next();) if (! it.getItem().isSectionHeader && it.getItem().itemID >= 200 && it.getItem().itemID < 204) ++items;
-    require (items == 4, "A middle band's menu links its four edge moves to an LFO");
-    juce::PopupMenu lowest;
-    CrossoverDisplay::addLinkItems (lowest, *host, 0, 200);
-    items = 0;
-    for (juce::PopupMenu::MenuItemIterator it (lowest); it.next();) if (! it.getItem().isSectionHeader && it.getItem().itemID >= 200 && it.getItem().itemID < 204) ++items;
-    require (items == 3, "The lowest band's menu has no low edge");
+    {   // the band's menu (582): the LFOs on its edges that are there, to open
+        TriadProcessor m; m.prepareToPlay (rate, 512); TriadEditor window (m); const auto links = [&window] (int band) { int n = 0; for (const auto& part : window.getDisplay().bandSheet (band, 100.0f).parts) for (const auto& entry : part.entries) if (entry.id >= CrossoverDisplay::linkBase && entry.id < CrossoverDisplay::linkBase + 4) ++n; return n; };
+        require (links (1) == 0, "A band's menu does not offer what is not there"); m.linkEdgesToLfo (1, D::lowEdge); m.linkEdgesToLfo (1, D::moveEdges); require (links (1) == 2 && links (0) == 0, "...and opens the LFOs that move its edges");
+    }
     // The window: linking from the panel opens the LFO tab on the new LFO.
     {
         std::unique_ptr<TriadEditor> editor (dynamic_cast<TriadEditor*> (q.createEditor()));
@@ -858,13 +852,8 @@ inline void v22Tests()
             page.select (band, 0);
             const auto now = page.getEdgeNowBounds();
             require (page.isEdgeNowShowing() && now.getHeight() >= 40 && now.getHeight() <= 46 && now.getY() < 10, "BAND NOW at the top, as tall as the words beside it (0.25.0), for an LFO on a knob and for POST too");
-            // 0.23.0: TRIGGER and ROUTING in a drawer, out of the way until its button is pressed.
-            auto& drawer = page.getRoutingDrawer();
-            drawer.setOpen (false, false);
-            require (! drawer.isVisible() && drawer.getButton().isVisible() && drawer.isParentOf (&page.getTriggerPanel()), "TRIGGER and ROUTING wait in their drawer");
-            drawer.setOpen (true, false);
-            require (drawer.isVisible() && page.getLocalBounds().contains (drawer.getBounds()) && page.getTriggerPanel().getHeight() >= 60, "...and slide in over the grid");
-            drawer.setOpen (false, false);
+            // 0.27.0: what the LFO moves and what starts it in one menu, behind the sign beside its name.
+            require (page.getRoutesButton().isVisible() && ! page.getRoutesButton().getBounds().intersects (now) && page.getLocalBounds().contains (page.getRoutesButton().getBounds()), "The route sign beside the LFO's name");
         }
         juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
     }
