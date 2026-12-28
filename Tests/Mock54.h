@@ -2,13 +2,8 @@
 // For v28 (Thomas, 28 December, 17:41 to 22:07, about v27): the mock-ups from 704 on, all of them for one large picture. Drawn over the real windows, with the plug-ins' own menus, signs and animations.
 #include "Real27.h"
 #include "RealMouse.h"
+#include "FxLiveDecl.h"
 // (Sound Stitch's own FxLive.h brings its whole Ui.h along, which has the same names as Triad's: only what is needed of it, the same as there)
-namespace ss::ui::fxart
-{
-struct Live { std::vector<double> v; int mode = 0; double T = 0.0; double age[4] { 9, 9, 9, 9 }; int hits = 0; double alpha = 1.0; int way = 0; double level = 0.0, rush = 0.0; double light = 1.0; std::vector<float> past; double pastAt = 0; std::vector<double> tones; std::vector<float> resp; };
-void drawLive (juce::Graphics&, juce::Rectangle<float> box, const juce::String& type, juce::Colour, const Live&);
-void drawIcon (juce::Graphics&, juce::Rectangle<float>, const juce::String& type, juce::Colour);
-}
 namespace mock54
 {
 using namespace real27; using G = juce::Graphics; using P = juce::Point<float>; using R = juce::Rectangle<float>; using Path = juce::Path; using C = juce::Colour; using D = TriadProcessor::Destination;

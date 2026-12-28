@@ -1,5 +1,7 @@
 #pragma once
 #include "New27Tests.h"
+#include "FxLiveDecl.h"
+#include "../Source/Stitch/MultiLanesArt.h"
 
 // 0.28.0: his picks of 28 December, 23:30. Everything here is clicked with a real mouse (RealMouse.h), as in a DAW.
 namespace new28Tests
@@ -40,5 +42,17 @@ inline void movingIcons()
     while (p.getSlotCount (1) < 1) p.addSlot (1); p.loadEffect (1, 0, StitchFx::makeDescription ("Filter"), false); pump (150); e.setTab (TriadEditor::Tab::lfo); e.getLfoPage().select (1, 0); pump (300); e.refreshNow(); auto& routes = e.getLfoPage().getRoutesButton(); realMouse::click (routes, routes.getLocalBounds().getCentre().toFloat()); pump (500); auto m = e.getLfoPage().getRoutesMenu(); check (m != nullptr, "The LFO's menu"); check (! p.isLearningParameter(), "Not learning yet"); realMouse::click (*m, { 716.0f, 140.0f }); check (p.isLearningParameter(), "A real click on Learn's picture starts Learn"); realMouse::click (*m, { 716.0f, 316.0f }); check (! p.isLearningParameter(), "...and one on the word stops it"); m = nullptr; ink::close(); pump (300);
     std::cout << "PASS: icons that always move, Learn's picture with a real mouse" << std::endl;
 }
-inline void run (const juce::File& pictures) { bandMenu (pictures); movingLine (pictures); movingIcons(); }
+// 722 to 726: the lanes' pictures (Source/Stitch/MultiLanesArt.h), all four, with their lines where HOLD and LIFT are
+inline void lanes (const juce::File& pictures)
+{
+    juce::Image im (juce::Image::RGB, 1100, 640, true); juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (2.0f)); const auto c = triad::stitch::accent();
+    for (int m = 0; m < 4; ++m) for (int k = 0; k < 2; ++k)
+    {
+        ss::ui::fxart::Live l; l.T = 5.09; l.light = 1.1; for (int i = 0; i < 132; ++i) { const double t = i / 60.0, h = std::fmod (t, 0.5); l.past.push_back ((float) multilanes::heightOf (juce::Decibels::gainToDecibels (0.75 * std::exp (-h / 0.13) + 0.004, -100.0))); } for (int i = 0; i < 4; ++i) l.age[i] = 0.2 + 0.5 * i; l.hits = 4; l.level = l.past.back();
+        const juce::Rectangle<float> r (10.0f + 270.0f * (float) k, 8.0f + 78.0f * (float) m, 260.0f, 70.0f); g.setColour (juce::Colour (0xff0a0a0d)); g.fillRoundedRectangle (r, 14.0f); multilanes::Look q; q.mode = m; q.hold = k == 0 ? -19.0 : -10.0; q.lift = k == 0 ? -32.0 : -40.0; multilanes::drawLane (g, r, c, l, q);
+        int lit = 0; if (m == multilanes::ott) for (float d : { -1.0f, 0.0f, 1.0f }) lit += im.getPixelAt ((int) (2.0f * r.getX()) + 60, (int) (2.0f * (r.getCentreY() - 35.0f * 0.93f * (float) multilanes::heightOf (q.hold)) + d)).getBrightness() > 0.8f ? 1 : 0; if (m == multilanes::ott) check (lit > 0, "OTT's white line stands where HOLD is");
+    }
+    if (pictures != juce::File()) { const auto f = pictures.getChildFile ("Small-lanes.png"); f.deleteFile(); juce::FileOutputStream o (f); juce::PNGImageFormat().writeImageToStream (im, o); } std::cout << "PASS: the Multiband's four pictures in a lane" << std::endl;
+}
+inline void run (const juce::File& pictures) { bandMenu (pictures); movingLine (pictures); movingIcons(); lanes (pictures); }
 }
