@@ -1,0 +1,41 @@
+# Sound Stitch, on the same page: what is pushed to the branch "incoming-sound-stitch" (its installers and latest.json) becomes the release sound-stitch-v<version>. The updater in Sound Stitch
+# reads latest.json from a release of its own that always has the same name, "sound-stitch", so that it and Triad never get in each other's way (Triad's is the page's "latest").
+name: Publish Sound Stitch
+on:
+  push:
+    branches: [incoming-sound-stitch]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: incoming-sound-stitch }
+      - name: Every file is what latest.json says
+        run: |
+          python3 - <<'P'
+          import hashlib, json, os
+          d = json.load(open("latest.json")); s = d["soundstitch"]; every = list(s["files"].values()) + [p["file"] for p in d.get("presets", [])]
+          for f in every:
+              name = f["url"].rsplit("/", 1)[1]; b = open(name, "rb").read()
+              assert len(b) == f["size"] and hashlib.sha256(b).hexdigest() == f["sha256"], name
+              assert f["url"].startswith("https://github.com/" + os.environ["GITHUB_REPOSITORY"] + "/releases/download/sound-stitch-v" + s["version"] + "/"), f["url"]
+              print("right:", name)
+          P
+      - name: The release, and what the updater reads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="sound-stitch-v$(python3 -c 'import json; print(json.load(open("latest.json"))["soundstitch"]["version"])')"
+          name="$(python3 -c 'import json; print(json.load(open("latest.json"))["soundstitch"]["name"])')"
+          files=(); for f in *.pkg *.exe *.zip; do [ -f "$f" ] && files+=("$f"); done
+          gh release view "$tag" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 || gh release create "$tag" -R "$GITHUB_REPOSITORY" --target main --title "$name" --notes "Sound Stitch" --draft
+          gh release upload "$tag" "${files[@]}" -R "$GITHUB_REPOSITORY" --clobber
+          gh release edit "$tag" -R "$GITHUB_REPOSITORY" --draft=false --latest=false
+          gh release view sound-stitch -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 || gh release create sound-stitch -R "$GITHUB_REPOSITORY" --target main --title "Sound Stitch: what the updater reads" --notes "Not a download: Sound Stitch looks here for a newer version." --latest=false
+          # last of all, so that nobody is sent to something that is not there yet
+          gh release upload sound-stitch latest.json -R "$GITHUB_REPOSITORY" --clobber
+          sleep 10
+          curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/download/sound-stitch/latest.json" | cmp - latest.json && echo "The updater sees $name"
