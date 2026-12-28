@@ -10,7 +10,7 @@ on:
         required: false
         default: macos-15
       quick:
-        description: "yes: only the drawing tests (how long a frame takes on a Mac), no installers; stress: only the stress test with real plug-ins, without the Chowdhury ones"
+        description: "yes: only the drawing tests (how long a frame takes on a Mac), no installers; stress: only the stress test with real plug-ins, without the Chowdhury ones; updater: only the updater, over the real network"
         required: false
         default: "no"
 
@@ -20,7 +20,7 @@ permissions:
 jobs:
   drawing:
     name: Drawing tests only (Apple Silicon)
-    if: ${{ inputs.quick == 'yes' }}
+    if: ${{ inputs.quick == 'yes' || inputs.quick == 'updater' }}
     runs-on: ${{ inputs.runner || 'macos-15' }}
     timeout-minutes: 40
     steps:
@@ -33,6 +33,7 @@ jobs:
             -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 -DTRIAD_BUILD_TESTS=ON -DJUCE_SOURCE_DIR="$RUNNER_TEMP/JUCE"
           cmake --build build-tests --config Release --target TriadTests --parallel "$(sysctl -n hw.ncpu)" > build.log 2>&1 || { tail -40 build.log; exit 1; }
           exe="$(find build-tests/TriadTests_artefacts -type f -perm -u+x -name 'Triad*Tests' | head -n 1)"
+          if [ "${{ inputs.quick }}" = updater ]; then TRIAD_TESTS_NET="https://github.com/SSORTTTTTT/triad-downloads/releases/latest/download/latest.json" TRIAD_TESTS_ONLY=updater "$exe" none none none none "$PWD/ci-ui/preview.png"; exit; fi
           TRIAD_TESTS_ONLY=looks "$exe" none none none none "$PWD/ci-ui/preview.png"
 
   stress:
@@ -60,7 +61,7 @@ jobs:
 
   build:
     name: Build, package and validate (${{ contains(inputs.runner, 'intel') && 'Intel' || 'Apple Silicon' }})
-    if: ${{ inputs.quick != 'yes' && inputs.quick != 'stress' }}
+    if: ${{ inputs.quick != 'yes' && inputs.quick != 'stress' && inputs.quick != 'updater' }}
     runs-on: ${{ inputs.runner || 'macos-15' }}   # Apple Silicon (macos-14 is being retired by GitHub: 2026-11-02)
     timeout-minutes: 200
     env:   # on an Intel Mac: the installer for both chips, tested there and then (the job "apple") on Apple Silicon; its results on a branch of its own
@@ -298,7 +299,7 @@ jobs:
 
   apple:
     name: The installer for both chips on Apple Silicon
-    if: ${{ contains(inputs.runner, 'intel') && inputs.quick != 'yes' && inputs.quick != 'stress' }}
+    if: ${{ contains(inputs.runner, 'intel') && inputs.quick != 'yes' && inputs.quick != 'stress' && inputs.quick != 'updater' }}
     needs: build
     runs-on: macos-15
     timeout-minutes: 40

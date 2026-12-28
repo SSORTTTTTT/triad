@@ -2,13 +2,50 @@ name: Build the Windows installer
 
 on:
   workflow_dispatch:
+    inputs:
+      quick:
+        description: "updater: only the updater, over the real network, no installer"
+        required: false
+        default: "no"
 
 permissions:
   contents: write   # lets the last step publish logs and the installer to the ci-results-windows-26 branch
 
 jobs:
+  updater:
+    name: The updater only (Windows x64)
+    if: ${{ inputs.quick == 'updater' }}
+    runs-on: windows-2022
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Visual Studio's tools on the command line
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do set "VS=%%i"
+          call "%VS%\VC\Auxiliary\Build\vcvars64.bat"
+          >>"%GITHUB_ENV%" echo INCLUDE=%INCLUDE%
+          >>"%GITHUB_ENV%" echo LIB=%LIB%
+          >>"%GITHUB_ENV%" echo LIBPATH=%LIBPATH%
+          >>"%GITHUB_PATH%" echo %WindowsSdkVerBinPath%x64
+          >>"%GITHUB_PATH%" echo %VCToolsInstallDir%bin\Hostx64\x64
+          >>"%GITHUB_PATH%" echo %VS%\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja
+          >>"%GITHUB_PATH%" echo %VS%\VC\Tools\Llvm\x64\bin
+
+      - name: The updater, over the real network
+        run: |
+          set -o pipefail
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DTRIAD_BUILD_TESTS=ON > build.log 2>&1
+          cmake --build build --target TriadTests >> build.log 2>&1 || { tail -40 build.log; exit 1; }
+          TRIAD_TESTS_NET="https://github.com/SSORTTTTTT/triad-downloads/releases/latest/download/latest.json" TRIAD_TESTS_ONLY=updater "build/TriadTests_artefacts/Release/Triad Tests.exe" none none none none "$PWD/ci-ui/preview.png"
+
   build:
     name: Build, package and test (Windows x64)
+    if: ${{ inputs.quick != 'updater' }}
     runs-on: windows-2022
     timeout-minutes: 150
     defaults:
@@ -104,6 +141,7 @@ jobs:
       - name: Integration tests
         env:
           TRIAD_KEEP_GOING: "1"
+          TRIAD_TESTS_NET: "https://github.com/SSORTTTTTT/triad-downloads/releases/latest/download/latest.json"
         run: |
           set +e -o pipefail   # keep going after a failure, to report its exit code
           mkdir -p ci-ui
