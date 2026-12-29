@@ -184,7 +184,10 @@ Trap: a sound over 0 dB was cut when a song was saved (FLAC cannot hold it); suc
 | Frame around selection | Settings, On at first: every corner frame of the plug-in, or only the colour | `framesOn()` (`Modes.h`) |
 | Long names | the preset's name on top slides by itself when it is too long; in lists it slides under the mouse. Edges fade | `drawSlidingName` (`Ui.h`) |
 | Saving a preset | "Add folder" under the folders: names a new one and comes back, with what was typed and the new folder chosen | `PresetNamer::addFolder` |
-| Waveshaper | the curves people know by name (Analog Clip, Soft Sine, Bass Shaper, Medium Curve, Hard Curve, Sinoid Fold, Digital Clip, Waveshaper), worked out exactly; DRIVE squeezes the curve on show; the chosen one has the frame; a dragged point makes it a drawn one | `WaveshaperEffect::curveAt`, `ShapePicker` |
+| Waveshaper | the curves people know by name (Analog Clip, Soft Sine, Bass Shaper, Medium Curve, Hard Curve, Sinoid Fold, Digital Clip, Waveshaper), worked out exactly; DRIVE (-36 to 36 dB) squeezes the curve on show; the chosen one has the frame; a dragged point makes it a drawn one | `WaveshaperEffect::curveAt`, `ShapePicker` |
+| Waveshaper: more shapes | 1692: six kinds, sixteen each (Basic, Soft, Hard, Fold, Steps, Uneven), all our own; the words over the grid turn its page; the name on top opens all of them, each small picture shows DRIVE going up and down (3.4 s). A shape's number is saved in songs: new ones only at the end | `Shapes.h`, `ModeSheet`, `drawModePicture` |
+| Waveshaper: Curve, Color, Output | three pages of knobs, so there is never more than one row. Color: an EQ before the curve and the same one turned round after it (a shelf at 180 Hz, a bell anywhere, up to 18 dB), two points to drag. Clip Off, Soft, Hard at the very end: never over what Output says | `ColourView`, `WaveshaperEffect::process` |
+| Chorus 60 I, 60 II, 60 I+II | 1681: wide waves of light on thin lying lines | `sixties` (`FxLive.cpp`) |
 | Big pictures | painted beside the window's thread too, in step with the screen, sixty a second | `FxAnim::Hand` |
 | Swap | each card has only its own waveform at once, nothing fades over anything | `WaveView::setOrder` |
 | Small pictures | painted by threads of their own, up to fifty a second | `ModeSheet::Painters` |

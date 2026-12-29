@@ -603,7 +603,7 @@ EffectCard::EffectCard (Context& c, juce::Colour col) : colour (col), space (c),
     }
     eqView.onSelect = [this] { refreshEqControls(); };
     shapes.onPick = [this] (int i) { pickShape (i); };
-    for (int k = 0; k < shapes::numGroups; ++k) kindWords.options.add (shapes::groupName (k)); kindWords.shown = kindWords.options; kindWords.nightFont = 13.5f; kindWords.tight = 20.0f; kindWords.onChange = [this] (int k) { shapes.group = k; shapes.repaint(); };
+    for (int k = 0; k < shapes::numGroups; ++k) kindWords.options.add (shapes::groupName (k)); kindWords.shown = kindWords.options; setHint (kindWords, "Another kind of shapes"); kindWords.nightFont = 13.5f; kindWords.tight = 20.0f; kindWords.onChange = [this] (int k) { shapes.group = k; shapes.repaint(); };
     pageWords.shown = pageWords.options; pageWords.nightFont = 14.0f; pageWords.tight = 22.0f; pageWords.onChange = [this] (int k) { turnTo (k); }; setHint (pageWords, "Which knobs are shown");
     clipWords.shown = clipWords.options; clipWords.nightFont = 14.0f; clipWords.tight = 22.0f; setHint (clipWords, "Never louder than Output"); clipWords.onChange = [this] (int k) { ctx.edit ([this, k] (Settings&) { if (auto* q = dynamic_cast<WaveshaperEffect*> (effect())) q->params[WaveshaperEffect::clip].value = (float) k; }); refreshPictures(); };
     colourWord.leftAlign = false; colourWord.textSize = 13.5f; setHint (colourWord, "Color on or off"); colourWord.onClick = [this] { ctx.edit ([this] (Settings&) { if (auto* q = dynamic_cast<WaveshaperEffect*> (effect())) { auto& v = q->params[WaveshaperEffect::colour].value; v = v > 0.5f ? 0.0f : 1.0f; } }); refreshPictures(); };

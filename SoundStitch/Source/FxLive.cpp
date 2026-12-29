@@ -172,28 +172,20 @@ void hyper (const std::vector<d>& v, d T, int mode)
     if (upright > 0) { bars (upright == 1 ? 59 : 83, 138, A, upright == 1 ? .20f : .23f, [&] (d q, Two* out) { const d x = abs (-123 + 246 * q); for (int i = 0; i <= 69; ++i) { auto l = light (x, 69.0 - i); l.glow = (float) cl (l.glow * 1.55); l.core = (float) cl (l.core * 1.35); out[i] = out[138 - i] = l; } }); return; }
     slits (46, 190, A, [&] (d z, Two* out) { const d y = -69 + 138 * z; for (int i = 0; i <= 95; ++i) out[i] = out[190 - i] = light (123.0 * (95 - i) / 95, y); });   // (left and right are the same)
 }
-// ---- Chorus on the thin lines (V18). Classic and Wide: the waves they always had. RATE at the plugin's own speed, DEPTH how far the waves swing, MIX brings in more of them and brightens them; a note: they swell (462), Wide's pull longer (772)
+// ---- Chorus. Classic and Wide keep the pictures they have (his 29 Dec, 15:45): RATE at the plugin's own speed, DEPTH how far the waves swing, MIX brings in more of them and brightens them ----
 void chorus (const std::vector<d>& v, d T, bool wide)
 {
-    constexpr int stops = 150; const d A = struck(), dep = v[1] + A * (.35 + .65 * v[1]), m = v[2], cnt = 4 + 12 * m, sp = 112 / (cnt - 1), z = wide ? .40 - .14 * A : 1, far = wide ? 1.25 : 1;
-    std::array<std::array<float, stops + 1>, 17> y {}; std::array<d, 17> al {}; for (int j = 0; j < 17; ++j)
-    {
-        const d idx = j - 8.0, on = cl ((cnt / 2 - abs (idx)) * 1.6 + .2); if (on <= 0) continue; al[(size_t) j] = on * mn (1.15, mix (.34, 1, m) * (.62 + .38 * abs (sin (j * .6 + 1))) + .35 * A);
-        for (int i = 0; i <= stops; ++i) { const d u = .5 + (i / (d) stops - .5) * z; y[(size_t) j][(size_t) i] = (float) (idx * sp + far * (.8 + 11 * dep) * sin (TAU * (1.7 * u + T) + j * .6) * sin (TAU * (.8 * u - T * .5) + j * .3)); }
-    }
-    const d w = 1.35 + .35 * m; slits (46, stops, A, [&] (d q, Two* out)
-    {
-        const d Y = -69 + 138 * q; for (int i = 0; i <= stops; ++i) { d g = 0, c = 0; for (int j = 0; j < 17; ++j) { if (al[(size_t) j] <= 0) continue; const d x = Y - y[(size_t) j][(size_t) i]; if (abs (x) > 10) continue; g += al[(size_t) j] * (.92 * gau (x, w * 1.25) + .20 * gau (x, 4.6)); c += al[(size_t) j] * gau (x, w); } const d run = fr (i / (d) stops - T * .5); out[i] = { (float) cl (g), (float) cl (c * (.22 + .55 * gau (run - .5, .13) + .25 * A)) }; }
-    });
+    const d A = struck (.02, .24), dep = v[1] + A * (.35 + .65 * v[1]), m = v[2], cnt = 4 + 12 * m, sp = 112 / (cnt - 1), z = wide ? .40 - .14 * A : 1, far = wide ? 1.25 : 1;   // a note: the waves swell (462). Wide: the same waves pulled out long, a note pulls them longer (772)
+    for (int j = 0; j < 17; ++j) { const d k = j - 8, idx = k + 0.0, on = cl ((cnt / 2 - abs (idx)) * 1.6 + .2); if (on <= 0) continue; plt (-124, 124, [=] (d u0) { const d u = .5 + (u0 - .5) * z; return idx * sp + far * (.8 + 11 * dep) * sin (TAU * (1.7 * u + T) + j * .6) * sin (TAU * (.8 * u - T * .5) + j * .3); }, on * mn (1.15, mix (.28, 1, m) * (.62 + .38 * abs (sin (j * .6 + 1))) + .35 * A), 1.1 + .9 * m, 0, 130, m > .6); }
 }
-// The 60s (1682): two, two and three wide waves of light lie across the thin lines, glide up and down, meet and part (the movement of 1669). White in the middle, and where a wave was its light fades away (1645); very faint behind them a wide
+// The 60s (1681, picked 18:41; 60 I+II with more waves: 1694 until he has chosen from 1693 to 1695): two, two and five wide waves of light lie across the thin lines, glide up and down, meet and part (the movement of 1669). White in the middle, and where a wave was its light fades away (1645); very faint behind them a wide
 // light sweeps over the lines (1672). RATE the speed, DEPTH how high the waves are, MIX how bright; a note makes them flare
 void sixties (const std::vector<d>& v, d T, int k)
 {
-    constexpr int stops = 110, ago = 18; const int n = k == 2 ? 3 : 2; const d A = struck (.02, .28), amp = .15 * (.25 + 1.5 * v[1]), m = .30 + 1.4 * v[2], t = T / 5, w = k == 0 ? .070 : k == 1 ? .060 : .050; const bool round = k > 0;
-    auto place = [=] (int j, d u, d s) { if (k == 0) { const int e = j ? 1 : -1; return .5 + .20 * e * sin (TAU * s) + amp * sin (TAU * (1.6 * u + .15 * e - s)); } if (k == 1) { const d b = amp * sin (TAU * (1.6 * u - s)); return j ? -s - b : .5 + s + b; } return j / 3.0 + (j == 1 ? -1 : 1) * s + .88 * amp * sin (TAU * (1.6 * u + j / 3.0 - s)); };
+    constexpr int stops = 110, ago = 18; const int n = k == 2 ? 5 : 2; const d A = struck (.02, .28), high = .25 + 1.5 * v[1], amp = .17 * high, m = .30 + 1.4 * v[2], t = T / 5, w = k == 0 ? .0805 : k == 1 ? .069 : .0437; const bool round = k == 1;
+    auto place = [=] (int j, d u, d s) { if (k == 0) { const int e = j ? 1 : -1; return .5 + .20 * e * sin (TAU * s) + amp * sin (TAU * (u + .15 * e - s)); } if (k == 1) { const d b = amp * sin (TAU * (u - s)); return j ? -s - b : .5 + s + b; } const int e = j % 2 ? -1 : 1; return .5 + (j - 2) * .105 + .10 * sin (TAU * (s + j / 5.0)) + high * (.20 - .012 * j) * sin (TAU * (1.05 * u + j / 5.0 - e * s)); };
     std::vector<float> at ((size_t) (n * (ago + 1) * (stops + 1))); auto put = [&] (int j, int q, int i) -> float& { return at[(size_t) ((j * (ago + 1) + q) * (stops + 1) + i)]; }; for (int j = 0; j < n; ++j) for (int q = 0; q <= ago; ++q) for (int i = 0; i <= stops; ++i) put (j, q, i) = (float) place (j, i / (d) stops, t - q * .2 / ago);
-    std::array<std::array<float, stops + 1>, 2> sweep {}; for (int e = 0; e < 2; ++e) for (int i = 0; i <= stops; ++i) { const int way = e ? 1 : -1; sweep[(size_t) e][(size_t) i] = (float) (way * t + (e ? .65 : .2) + .8 * amp * sin (TAU * (1.28 * i / (d) stops + .3 * way - t))); }
+    std::array<std::array<float, stops + 1>, 2> sweep {}; for (int e = 0; e < 2; ++e) for (int i = 0; i <= stops; ++i) { const int way = e ? 1 : -1; sweep[(size_t) e][(size_t) i] = (float) (way * t + (e ? .65 : .2) + .8 * amp * sin (TAU * (.8 * i / (d) stops + .3 * way - t))); }
     slits (46, stops, A, [&] (d x, Two* out)
     {
         for (int i = 0; i <= stops; ++i)
