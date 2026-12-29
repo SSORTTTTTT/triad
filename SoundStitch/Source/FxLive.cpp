@@ -136,6 +136,14 @@ void chorus (const std::vector<d>& v, d T, bool wide)
     const d A = struck (.02, .24), dep = v[1] + A * (.35 + .65 * v[1]), m = v[2], cnt = 4 + 12 * m, sp = 112 / (cnt - 1), z = wide ? .40 - .14 * A : 1, far = wide ? 1.25 : 1;   // a note: the waves swell (462). Wide: the same waves pulled out long, a note pulls them longer (772)
     for (int j = 0; j < 17; ++j) { const d k = j - 8, idx = k + 0.0, on = cl ((cnt / 2 - abs (idx)) * 1.6 + .2); if (on <= 0) continue; plt (-124, 124, [=] (d u0) { const d u = .5 + (u0 - .5) * z; return idx * sp + far * (.8 + 11 * dep) * sin (TAU * (1.7 * u + T) + j * .6) * sin (TAU * (.8 * u - T * .5) + j * .3); }, on * mn (1.15, mix (.28, 1, m) * (.62 + .38 * abs (sin (j * .6 + 1))) + .35 * A), 1.1 + .9 * m, 0, 130, m > .6); }
 }
+// the Chorus's 60 I, 60 II and 60 I+II (1623, until he has chosen): the sound itself in white, its copies fan out to both sides and close again, one side while the other opens (I+II: both together, narrow and quick)
+void sixties (const std::vector<d>& v, d T, int k)
+{
+    const d A = struck (.02, .28), s = k == 2 ? .30 * sin (TAU * 1.1 * T) : .92 * sin (TAU * T * (k == 0 ? .26 : .42)), turns = k == 0 ? 1.6 : k == 1 ? 2.2 : 2.8, amp = 40 * (1 + .25 * A), deep = .25 + 1.5 * v[1], m = v[2]; const int n = 13;
+    auto f = [=] (d u) { return amp * sin (TAU * (turns * u + .12 * T)) * (.78 + .22 * sin (TAU * (.5 * u - .1 * T))); };
+    for (int e = -1; e <= 1; e += 2) for (int q = n; q > 0; --q) { const d open = .5 + .5 * (e < 0 && k < 2 ? -s : s), far = e * deep * (.012 + (k == 2 ? .075 : .135) * open) * q / n / (turns / 1.6), al = .35 + 1.3 * m; plt (-126, 126, [=] (d u) { return f (u - far); }, (.10 + .20 * (1 - q / (n + 1.0))) * al, q == n ? 1.5 : 4.2, 0, 130, false); if (q == n) plt (-126, 126, [=] (d u) { return f (u - far); }, mn (1, .75 * al), 1.4, 0, 130, false); }
+    plt (-126, 126, f, mn (.98, 1.5 - m), 2.0, 1, 170, false);
+}
 // ---- Flanger: brighter plates. RATE the speed, FEEDBACK squeezes the ribbons, MIX the brightness ----
 void throughZero (const std::vector<d>&, d);
 void flanger (const std::vector<d>& v, d T, int mode)
@@ -916,7 +924,7 @@ std::vector<double> liveValues (const Effect& e)
 double liveSpeed (const Effect& e)
 {
     const auto& t = e.type;
-    if (t == "Chorus") return juce::jmin (1.6, (double) e.p (0));   // (60 I+II goes 9.75 times a second: the picture never that fast)
+    if (t == "Chorus") { static const double as[] { 0.513, 0.863, 9.75 }; return e.mode < 2 ? (double) juce::jmin (1.6f, e.p (0)) : juce::jlimit (0.15, 2.5, std::sqrt (e.p (0) / as[juce::jmin (2, e.mode - 2)])); }   // (the 60s: 1 where the original stands; 60 I+II goes 9.75 times a second, its picture never does)
     if (t == "Flanger") return e.mode == 1 ? 0.208 * std::pow (juce::jmax (0.01, (double) e.p (0)) / 0.4, 0.6) : 0.08 + 0.8 * e.p (0);   // (Through-zero: as in the film he chose at the first setting of RATE; never more than two white moments a second)
     if (t == "Phaser") return 0.9 * e.p (0);
     if (t == "Hyper / Dimension" && e.params.size() > 5 && e.knobUsed (5)) return 0.45 + 1.1 * nrm (e, 3);
@@ -955,7 +963,7 @@ void drawLive (juce::Graphics& g, juce::Rectangle<float> box, const juce::String
     else if (type == "Compressor") compressor (v, T, l.mode);
     else if (type == "Clipper") clipper (v, T, l.mode);
     else if (type == "Hyper / Dimension") hyper (v, T, l.mode);
-    else if (type == "Chorus") chorus (v, T, l.mode == 1);
+    else if (type == "Chorus") { if (l.mode < 2) chorus (v, T, l.mode == 1); else sixties (v, T, l.mode - 2); }
     else if (type == "Flanger") flanger (v, T, l.mode);
     else if (type == "Phaser") phaser (v, T);
     else if (type == "Bode") { if (l.mode == 2) bodeOpposite (v, T); else bode (l.mode == 1 ? 1 : 0, v, T); }

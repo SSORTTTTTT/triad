@@ -59,7 +59,8 @@ P PresetBox::effectAt (int i) const { const auto b = box(); const float s = (b.g
 R PresetBox::favoritesAt() const { const auto b = box(); return { b.getX() + inset - 2.0f, b.getBottom() - 132.0f, wide (body (14.0f, true), "Favorites") + 28.0f, 28.0f }; }
 R PresetBox::newFolderAt() const { return favoritesAt().translated (0, -35.0f).withWidth (wide (body (14.0f, true), "New folder") + 28.0f); }
 R PresetBox::clearAt() const { const auto b = box(); const float w = wide (body (13.0f), "Clear"); return { b.getRight() - inset + 6.0f - w, b.getBottom() - 81.0f, w, 22.0f }; }
-R PresetBox::wordAt (int i) const { const auto b = box(); const auto f = body (14.0f); const float l = wide (f, mine() ? "Show my folder" : "Reset everything"), n = wide (f, "Init"), e = b.getRight() - inset + 6.0f; return i == 1 ? R (e - l, b.getY() + 34.0f, l, 24.0f) : R (e - l - 30.0f - n, b.getY() + 34.0f, n, 24.0f); }
+static const char* headWord (int i, bool own) { return i == 0 ? "Init" : i == 2 ? "Close" : own ? "Show my folder" : "Reset everything"; }
+R PresetBox::wordAt (int i) const { const auto b = box(); const auto f = body (14.0f); float x = b.getRight() - inset + 6.0f; for (int k = 2;; --k) { const float w = wide (f, headWord (k, mine())); x -= w; if (k == i || k == 0) return { x, b.getY() + 34.0f, w, 24.0f }; x -= 30.0f; } }   // (Close on the outside, as in Triad: V17.0.1)
 double PresetBox::most() const { return juce::jmax (0.0, (double) list.size() - (double) ((listBottom() - box().getY() - top) / rowH)); }
 double PresetBox::mostLeft() const { float h = rowH; for (int i = 0; i < (int) folders.size(); ++i) h += rowH * standing (i); return juce::jmax (0.0f, h - leftHigh()); }
 S PresetBox::pathOf (int f, int from) const { S s = folders[(size_t) f].name; for (int p = parentOf (f); p >= 0 && p != from; p = parentOf (p)) s = folders[(size_t) p].name + " / " + s; return s; }
@@ -119,7 +120,7 @@ bool PresetBox::step (double dt)
         busy = true; if (goal >= 0 && (goalSince += dt) > 0.6 && folders[(size_t) goal].folded) { folders[(size_t) goal].folded = false; if (onFold) onFold (folders[(size_t) goal].dir, false); } if (hand.x < box().getX() + listLeft) { const float y = hand.y - box().getY() - top; if (y < 26.0f) leftTo -= dt * 260.0; else if (y > leftHigh() - 26.0f) leftTo += dt * 260.0; } if (const int g = dropAt (hand); g != goal) { goal = g; goalSince = 0; }
     }
     for (size_t i = 0; i < openness.size(); ++i) { auto& v = openness[i]; const float want = folders[i].folded ? 0.0f : 1.0f; if (v != want) { v = want > v ? juce::jmin (want, v + (float) dt / 0.26f) : juce::jmax (want, v - (float) dt / 0.26f); busy = true; } }
-    for (int i = 0; i < (int) glow.size(); ++i) to (glow[(size_t) i], over.folder == i - 1 ? 1.0f : 0.0f); for (int i = 0; i < 7; ++i) to (foot[(size_t) i], over.foot == i ? 1.0f : 0.0f); for (int i = 0; i < (int) signs.size(); ++i) to (signs[(size_t) i], over.effect == i ? 1.0f : 0.0f); for (int i = 0; i < (int) litItems.size(); ++i) to (litItems[(size_t) i], over.item == i ? 1.0f : 0.0f);
+    for (int i = 0; i < (int) glow.size(); ++i) to (glow[(size_t) i], over.folder == i - 1 ? 1.0f : 0.0f); for (int i = 0; i < (int) foot.size(); ++i) to (foot[(size_t) i], over.foot == i ? 1.0f : 0.0f); for (int i = 0; i < (int) signs.size(); ++i) to (signs[(size_t) i], over.effect == i ? 1.0f : 0.0f); for (int i = 0; i < (int) litItems.size(); ++i) to (litItems[(size_t) i], over.item == i ? 1.0f : 0.0f);
     leftTo = juce::jlimit (0.0, mostLeft(), leftTo); auto glide = [&] (double& v, double want) { if (std::abs (want - v) > 0.004) { v += (want - v) * (1.0 - std::exp (-dt * 16.0)); busy = true; } else v = want; }; glide (scroll, scrollTo); glide (left, leftTo);
     {   // the corner box glides to the chosen folder
         const int deep = chosen < 0 ? 0 : folders[(size_t) chosen].deep; const S n = chosen < 0 ? S ("All") : folders[(size_t) chosen].name; const float w = juce::jmin (listLeft - inset - 76.0f - inner * (float) deep, wide (folderFont (deep), n)); const R want (box().getX() + inset + inner * (float) deep - 9.0f, rowY (chosen) - 15.0f, w + 18.0f, 30.0f);
@@ -130,7 +131,7 @@ bool PresetBox::step (double dt)
 // ---- the mouse ----
 PresetBox::Spot PresetBox::spotAt (P p) const
 {
-    Spot s; const auto b = box(); if (! b.contains (p)) return s; for (int i = 0; i < 2; ++i) if (wordAt (i).expanded (10.0f, 6.0f).contains (p)) { s.foot = i; return s; } const float y = p.y - b.getY(); if (y < 84.0f) { s.search = p.x < b.getX() + 500.0f; return s; }
+    Spot s; const auto b = box(); if (! b.contains (p)) return s; for (int i = 0; i < 3; ++i) if (wordAt (i).expanded (10.0f, 6.0f).contains (p)) { s.foot = i == 2 ? 7 : i; return s; } const float y = p.y - b.getY(); if (y < 84.0f) { s.search = p.x < b.getX() + 500.0f; return s; }
     if (p.y > b.getBottom() - 92.0f) { if (! with.isEmpty() && clearAt().expanded (12.0f, 5.0f).contains (p)) { s.foot = 2; return s; } for (int i = 0; i < 2; ++i) if (footWordAt (i).expanded (10.0f, 5.0f).contains (p)) { s.foot = 5 + i; return s; } for (int i = 0; i < everyEffect().size(); ++i) if (R (42.0f, 44.0f).withCentre (effectAt (i)).contains (p)) s.effect = i; return s; }
     if (p.x < b.getX() + listLeft - 14.0f)
     {
@@ -170,7 +171,7 @@ void PresetBox::mouseUp (const juce::MouseEvent& ev)
     if (s.folder >= -1) { if (s.fold) setFolded (s.folder, ! folders[(size_t) s.folder].folded); else choose (s.folder); return; }
     if (s.effect >= 0) { const auto& n = everyEffect()[s.effect]; if (with.contains (n)) with.removeString (n); else with.add (n); sift (true); return; }
     if (s.item >= 0 && s.heart) { const auto r = list[(size_t) s.item]; auto& x = folders[(size_t) r.folder].items[(size_t) r.item]; x.heart = ! x.heart; if (onHeart) onHeart (x.key, x.heart); if (hearts) { const double k = scroll; sift (true); scroll = scrollTo = juce::jlimit (0.0, most(), k); } repaint(); return; }
-    if (s.item >= 0) { pick (at (list[(size_t) s.item]).id); return; } if (s.foot == 0) pick (1); else if (s.foot == 1) pick (mine() ? 2 : 3); else if (s.foot == 2) setWith ({}); else if (s.foot == 3) setHearts (! hearts); else if (s.foot >= 5) setAny (s.foot == 6); else if (s.foot == 4 && onNewFolder) onNewFolder (mine() ? folders[(size_t) chosen].dir : juce::File());
+    if (s.item >= 0) { pick (at (list[(size_t) s.item]).id); return; } if (s.foot == 7) close(); else if (s.foot == 0) pick (1); else if (s.foot == 1) pick (mine() ? 2 : 3); else if (s.foot == 2) setWith ({}); else if (s.foot == 3) setHearts (! hearts); else if (s.foot >= 5) setAny (s.foot == 6); else if (s.foot == 4 && onNewFolder) onNewFolder (mine() ? folders[(size_t) chosen].dir : juce::File());
 }
 void PresetBox::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
 {
@@ -182,7 +183,7 @@ void PresetBox::paint (juce::Graphics& g)
     const float op = easeOut (t / 0.30) * (1.0f - soft (gone)); if (op < 0.01f) return; g.fillAll (juce::Colours::black.withAlpha (0.74f * op)); const auto b = box(); g.setColour (juce::Colours::black.withAlpha (op)); g.fillRoundedRectangle (b, 18.0f);
     const auto W = paper(), lit = menuLit (soundColours().c); auto in = [&] (double i) { return juce::jlimit (0.0f, 1.0f, (float) ((t - 0.05 - 0.016 * i) / 0.28)) * (1.0f - soft (gone)); }; const auto small = body (12.5f), name = body (15.5f); const float x0 = b.getX() + inset, x1 = b.getRight() - inset;
     { const P c (x0 + 10.0f, b.getY() + 45.0f); g.setColour (W.withAlpha (0.75f * in (0))); g.drawEllipse (R (15.5f, 15.5f).withCentre (c + P (-2.0f, -2.0f)), 2.2f); g.drawLine (c.x + 4.4f, c.y + 4.4f, c.x + 10.6f, c.y + 10.6f, 2.6f); }
-    for (int i = 0; i < 2; ++i) { const auto r = wordAt (i); put (g, i == 0 ? S ("Init") : mine() ? S ("Show my folder") : S ("Reset everything"), r.getX(), r.getCentreY(), r.getWidth() + 6.0f, body (14.0f), W.withAlpha (0.5f).interpolatedWith (lit, juce::jmax (foot[(size_t) i], i == 0 && current.isEmpty() ? 1.0f : 0.0f)).withMultipliedAlpha (in (1))); }
+    for (int i = 0; i < 3; ++i) { const auto r = wordAt (i); put (g, headWord (i, mine()), r.getX(), r.getCentreY(), r.getWidth() + 6.0f, body (14.0f), W.withAlpha (0.5f).interpolatedWith (lit, juce::jmax (foot[i == 2 ? 7 : (size_t) i], i == 0 && current.isEmpty() ? 1.0f : 0.0f)).withMultipliedAlpha (in (1))); }
     {   // the folders
         juce::Graphics::ScopedSaveState keep (g); g.reduceClipRegion (R (x0 - 14.0f, b.getY() + top - 2.0f, listLeft - inset + 6.0f, leftHigh() + 4.0f).toNearestInt());
         for (int f = -1; f < (int) folders.size(); ++f)
