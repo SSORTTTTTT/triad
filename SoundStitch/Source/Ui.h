@@ -427,6 +427,12 @@ private:
     float offset = 0.0f, leaveFrom = 0.0f;
 };
 
+// V17.0.1 (Triad's 753): a name too long for its place, drawn in a list or in the bar on top. It stands still at first, then slides along until its end is there, waits and comes back, again and again; what is left out fades
+// at the edges. since: seconds since it began (below 0: it stands at its start). One that fits is just drawn
+bool tooLong (const juce::String&, const juce::Font&, float room);
+void drawSlidingName (juce::Graphics&, const juce::String&, juce::Rectangle<float> place, const juce::Font&, juce::Colour, juce::Colour behind, double since, juce::Justification whenItFits = juce::Justification::centredLeft);
+float slidOutForTests (float over, double since);
+
 // Night: the preset bar. Three fading chevrons each side (step to the previous / next preset), the name (click: the
 // menu), the dots under it (where this preset sits in the list).
 class NightPresetBar final : public juce::Component, public juce::SettableTooltipClient, private juce::Timer
@@ -446,7 +452,7 @@ private:
     void timerCallback() override;
     int side (juce::Point<int>) const;    // -1 left chevrons, 1 right, 0 the name
     int hoverSide = 0;
-    juce::String oldName; double changed = -9.0; int way = 1; float dot = 0.0f;
+    juce::String oldName; double changed = -9.0; int way = 1; float dot = 0.0f; double nameSince = 0.0; juce::Rectangle<float> namePlace() const { return getLocalBounds().toFloat().reduced (60.0f, 0.0f).translated (0.0f, -5.0f); }   // V17.0.1: a long name slides
     double hoverStart = 0.0, clickL = -1.0, clickR = -1.0;
     float hovL = 0.0f, hovR = 0.0f;
 };
@@ -485,6 +491,7 @@ class WaveView final : public juce::Component, public juce::SettableTooltipClien
 {
 public:
     void settleForTests() { prevAlpha = 0.0f; prevLayer = {}; }   // the picture from before is gone
+    bool twoForTests() const { return prevAlpha > 0.0f && ! prevLayer.isNull(); }   // the one from before still lies over it
     WaveView();
     ~WaveView() override;
     // Shows a buffer. The view stays where it is (kept inside the new length); call showAll() or setView() to move it.
@@ -547,6 +554,7 @@ public:
     void setViewAnimated (double start, double end);   // eases there over a few frames
     bool isInteracting() const noexcept { return dragMode != 0; }
     bool instantSwap = false;
+    void setOrder (bool turned) { if (order >= 0 && order != (turned ? 1 : 0)) { noFadeUntil = juce::Time::getMillisecondCounterHiRes() * 0.001 + 1.5; prevAlpha = 0.0f; prevLayer = {}; } order = turned ? 1 : 0; }   // V18: Swap: what comes now is another sound, nothing fades
     static WaveView* lastClicked();   // the waveform the keyboard shortcuts act on (the last one clicked)   // the next new data is drawn straight away, with no fade from the old picture (a live preview)
     void zoomAround (double centre, double factor);
     void zoomIn()  { zoomStep (0.5); }
@@ -594,7 +602,7 @@ private:
     void syncGlide();
     bool glideMoving() const;
     juce::Image prevLayer;
-    float prevAlpha = 0.0f;
+    float prevAlpha = 0.0f; double prevSince = 0.0, noFadeUntil = 0.0; int order = -1; juce::String layerColours;
     juce::String layerViewKey;
     void stepMarker (int direction);
 public:

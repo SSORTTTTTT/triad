@@ -345,17 +345,23 @@ void ChainView::rebuild()
     if (onSelectionChanged) onSelectionChanged();
 }
 // night: an effect in the + and Replace menus: its icon and its name. Under the mouse both light up
-struct FxMenuItem final : public juce::PopupMenu::CustomComponent
+// V17.0.1 (from Triad): and the name grows a little while the four corners come round it
+struct FxMenuItem final : public juce::PopupMenu::CustomComponent, private juce::Timer
 {
     FxMenuItem (const EffectInfo& i, juce::Colour c) : juce::PopupMenu::CustomComponent (true), info (i), colour (c) {}
+    ~FxMenuItem() override { stopTimer(); }
+    void timerCallback() override { const double now = juce::Time::getMillisecondCounterHiRes(), dt = juce::jlimit (0.0, 0.05, (now - last) * 0.001); last = now; const float to = isItemHighlighted() ? 1.0f : 0.0f; if (std::abs (to - up) < 0.01f) { up = to; stopTimer(); } else up += (to - up) * (float) (1.0 - std::exp (-dt * 16.0)); repaint(); }
+    void settle() { up = isItemHighlighted() ? 1.0f : 0.0f; }   // (the pictures for tests)
     void getIdealSize (int& w, int& h) override { w = 178; h = 44; }
     void paint (juce::Graphics& g) override
     {
-        const bool on = isItemHighlighted();
-        const auto W = paper(), lit = menuLit (colour); const float y = (float) getHeight() * 0.5f;
+        const bool on = isItemHighlighted(); if (up != (on ? 1.0f : 0.0f) && ! isTimerRunning() && isShowing()) { last = juce::Time::getMillisecondCounterHiRes(); startTimerHz (60); }
+        const auto W = paper(), lit = menuLit (colour); const float y = (float) getHeight() * 0.5f, z = 14.5f + 1.1f * up;
         fxart::drawIcon (g, juce::Rectangle<float> (24.0f, 24.0f).withCentre ({ 32.0f, y }), info.name, on ? lit : W.withAlpha (0.85f));
-        g.setColour (on ? lit : W.withAlpha (0.92f)); g.setFont (body (14.5f, true)); g.drawText (info.name == "Hyper / Dimension" ? juce::String ("Hyper / Dim.") : info.name, juce::Rectangle<float> (54.0f, y - 12.0f, (float) getWidth() - 56.0f, 24.0f), juce::Justification::centredLeft);
+        const auto word = info.name == "Hyper / Dimension" ? juce::String ("Hyper / Dim.") : info.name; const auto f = body (z, true); const float x = 60.0f; g.setColour (on ? lit : W.withAlpha (0.92f)); g.setFont (f); g.drawText (word, juce::Rectangle<float> (x, y - 12.0f, (float) getWidth() - x, 24.0f), juce::Justification::centredLeft, false);
+        drawWordFrame (g, juce::Rectangle<float> (x, y - z * 0.5f, juce::GlyphArrangement::getStringWidth (f, word), z), z, lit, up);
     }
+    float up = 0.0f; double last = 0.0;
     const EffectInfo info;
     const juce::Colour colour;
 };
@@ -366,7 +372,7 @@ juce::Image addEffectMenuForTests (juce::Colour c, int highlighted)
     for (int i = 0; i < (int) list.size(); ++i)
     {
         FxMenuItem m (list[(size_t) i], c); int w = 0, h = 0; m.getIdealSize (w, h); m.setSize (w, h);
-        if (i == highlighted) m.setHighlighted (true);
+        if (i == highlighted) { m.setHighlighted (true); m.settle(); }
         juce::Graphics::ScopedSaveState ss_ (g); g.setOrigin ((i % 3) * 178, 11 + (i / 3) * 44); m.paint (g);
     }
     return im;
@@ -2293,7 +2299,7 @@ void CombinedPanel::refresh()
 {
     const auto& s = ctx.proc.getSettings();
     const auto amber = soundColours().c;
-    shown = ctx.rendered; wakeLight();
+    shown = ctx.rendered; wakeLight(); wave.setOrder (s.turned());
     const int hitIdx = s.swapped ? 1 : 0;
     if (shown != nullptr && shown->audio.getNumSamples() > 0)
     {
@@ -2763,7 +2769,7 @@ void BlendPanel::refresh()
 }
 void BlendPanel::showWave()
 {
-    const auto& s = ctx.proc.getSettings();
+    const auto& s = ctx.proc.getSettings(); wave.setOrder (s.turned());
     if (shown == nullptr || shown->audio.getNumSamples() == 0 || s.mode != 1)
     {
         wave.setAudio (nullptr, 44100.0);
@@ -3419,7 +3425,7 @@ void AdvancedStrip::paint (juce::Graphics& g)
 {
     const auto C = soundColours(); auto own = [&] (int i) { return menuLit (i < 2 ? C[cards[i]->soundIndex()] : C.c); }; const float q = grow.value >= 1.0f ? 1.0f : swing(), rest = 0.5f;
     for (int i = 0; i < 3; ++i) { const float on = i == chosen ? q : i == before ? 1.0f - q : 0.0f; if (i == chosen) { g.setColour (paper().withAlpha (rest).interpolatedWith (own (i), on)); g.setFont (light (size (i))); g.drawText (nameOf (i), word (i).withTrimmedLeft (8).toFloat(), juce::Justification::centredLeft, false); continue; } drawLitWord (g, word (i).withTrimmedLeft (8).toFloat(), nameOf (i), light (size (i)), juce::Justification::centredLeft, paper().withAlpha (rest).interpolatedWith (own (i), on), own (i), wordSide (*this, (float) word (i).getCentreX()), lights[i]); }
-    drawCorners (g, cornerBox(), own (juce::jmax (0, before)).interpolatedWith (own (chosen), before < 0 ? 1.0f : q));
+    if (framesOn()) drawCorners (g, cornerBox(), own (juce::jmax (0, before)).interpolatedWith (own (chosen), before < 0 ? 1.0f : q));
     g.setColour (gridInk().withAlpha (0.08f)); g.fillRect (wordsEnd, 20, 1, 98);
 }
 void AdvancedStrip::mouseMove (const juce::MouseEvent& e) { int o = -1; for (int i = 0; i < 3; ++i) if (word (i).contains (e.getPosition())) o = i; setMouseCursor (o >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor); if (o != over) { over = o; lights.over (o); } }
@@ -3450,16 +3456,16 @@ InstrumentStrip::InstrumentStrip (Context& c) : ctx (c),
     fader (fD, 0.0, 4000.0, 400.0, 0.0, 0.01, [] (Settings& s, float v) { s.amp.d = v; }, "How fast it falls to the sustain level");
     fader (fS, 0.0, 1.0, 0.0, 1.0, 0.01, [] (Settings& s, float v) { s.amp.s = v; }, "The level while the key is held");
     fader (fR, 0.0, 6000.0, 400.0, 30.0, 0.01, [] (Settings& s, float v) { s.amp.r = v; }, "How long it fades after the key is let go");
-    fader (fGlide, 0.0, 2000.0, 150.0, 0.0, 1.0, [] (Settings& s, float v) { if (s.glideMs <= 0.0f && v > 0.0f) s.voiceMode = 2; s.glideMs = v; }, "Glide (portamento): how long the pitch takes to reach a new note");
+    fader (fGlide, 0.0, 2000.0, 150.0, 0.0, 1.0, [] (Settings& s, float v) { s.glideMs = v; }, "Glide (portamento): how long the pitch takes to reach a new note");
     fader (fBend, 0.0, 48.0, 0.0, 2.0, 1.0, [] (Settings& s, float v) { s.bendRange = v; }, "How far the pitch wheel, or your DAW's pitch, moves the note");
     fader (fMpe, 1.0, 96.0, 0.0, 48.0, 1.0, [] (Settings& s, float v) { s.mpeRange = v; }, "MPE: how far each note's own bend reaches (Ableton Live sends 48)");
     const char* evn[] { "Attack", "Decay", "Sustain", "Release" }; int en = 0; for (auto* f : { &fA, &fD, &fS, &fR }) { f->words = true; f->setName (evn[en++]); }
     setHint (keyBox, "The key");
     voicePick = std::make_unique<VoicePick>(); envDraw = std::make_unique<EnvDraw> (*this); mpeButton = std::make_unique<SignButton> ("MPE", ChoiceSign::mpe, "MPE: each note bends on its own. In Ableton Live: right-click the plugin's title, Enable MPE Mode, then turn this on"); bendButton = std::make_unique<SignButton> ("Pitch bend", ChoiceSign::bend, "One bend for all notes: the pitch wheel, or your DAW's pitch"); glideButton = std::make_unique<SignButton> ("Glide", ChoiceSign::glide, "Glide: the pitch slides from note to note. Click: off and on");
     for (auto* q : std::initializer_list<juce::Component*> { voicePick.get(), envDraw.get(), mpeButton.get(), bendButton.get(), glideButton.get(), &after, &pitch, &keyBox }) addChildComponent (*q);
-    voicePick->onPick = [this] (int m) { const float ms = glideWas; ctx.edit ([m, ms] (Settings& s) { s.voiceMode = m; if (m == 2 && s.glideMs <= 0.0f) s.glideMs = ms; }); refresh(); };   // (1595: Legato and Glide switch each other on; Poly or Mono chosen after that keeps the Glide)
+    voicePick->onPick = [this] (int m) { const float ms = glideWas; ctx.edit ([m, ms] (Settings& s) { s.voiceMode = m; if (m == 2 && s.glideMs <= 0.0f) s.glideMs = ms; }); refresh(); };   // (V18: Legato switches Glide on; Glide leaves Poly, Mono or Legato as it is)
     mpeButton->onClick = [this] { ctx.edit ([] (Settings& s) { s.mpe = ! s.mpe; }); refresh(); }; bendButton->onClick = [this] { ctx.edit ([] (Settings& s) { s.mpe = false; }); refresh(); };
-    glideButton->onClick = [this] { const float now = ctx.proc.getSettings().glideMs, back = now > 0.0f ? 0.0f : glideWas; if (now > 0.0f) glideWas = now; ctx.edit ([back] (Settings& s) { s.glideMs = back; if (back > 0.0f) s.voiceMode = 2; }); refresh(); };
+    glideButton->onClick = [this] { const float now = ctx.proc.getSettings().glideMs, back = now > 0.0f ? 0.0f : glideWas; if (now > 0.0f) glideWas = now; ctx.edit ([back] (Settings& s) { s.glideMs = back; }); refresh(); };
     after.shown = { "Cut off", "Fade out" }; after.signs = { ChoiceSign::tailCut, ChoiceSign::tailRing }; after.setTooltip ("When a note is let go: CUT OFF stops its reverb and echoes with it, FADE OUT lets them ring on");
     after.onChange = [this] (int m) { ctx.edit ([m] (Settings& s) { s.playOut = m == 1; }); };
     pitch.shown = { "Auto tuning", "As loaded" }; pitch.signs = { ChoiceSign::fork, ChoiceSign::asLoaded }; pitch.setTooltip ("AUTO TUNING: both sounds are tuned to the key.  AS LOADED: nothing is retuned");

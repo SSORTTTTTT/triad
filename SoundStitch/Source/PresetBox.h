@@ -53,6 +53,7 @@ private:
     float standing (int folder) const, rowY (int folder) const, leftHigh() const, listBottom() const; double most() const, mostLeft() const; const Item& at (const Row& r) const { return folders[(size_t) r.folder].items[(size_t) r.item]; } bool mine() const { return chosen >= 0 && folders[(size_t) chosen].own; }
     juce::TextEditor typed; std::vector<Folder> folders; std::vector<Row> list, old; juce::StringArray with; juce::String current, query; Spot over; juce::Point<float> was; juce::Rectangle<float> frame;
     int chosen = -1, waiting = -2, oldChosen = -1; double t = 0, sw = 1, gone = 0, held = 0, last = 0, scroll = 0, scrollTo = 0, oldScroll = 0, left = 0, leftTo = 0; bool closing = false, hearts = false; juce::File carried; juce::String carriedName; bool carrying = false, carriesFolder = false; juce::Point<float> hand; int goal = -1; double goalSince = 0; int dropAt (juce::Point<float>) const;   // what is being dragged, and the folder under it
+    struct Picked { double row = -1; float width = 0; int count = 0, folder = -2; } picked; float roomFor (int) const, nameWidth (int) const; double clock = 0, overSince = 0; int overWas = -1, folderWas = -9;   // V17.0.1
     std::vector<float> glow, openness, signs, litItems, foot { 0, 0, 0, 0, 0, 0, 0, 0 };
 };
 
@@ -61,15 +62,18 @@ class PresetNamer final : public juce::Component, private juce::Timer
 {
 public:
     struct Place { juce::String name; juce::File dir; int deep = 0; };
-    struct Job { juce::String title, empty, text, go, note; std::vector<Place> places; juce::File in; std::function<juce::String (const juce::String& name, const juce::File& in)> check; std::function<void (const juce::String& name, const juce::File& in)> done; };   // check: what the word says instead of `go` ("Replace": then `note` stands over it); "!" in front: it can't be done, and why
+    struct Job { juce::String title, empty, text, go, note; std::vector<Place> places; juce::File in; std::function<juce::File (const juce::String& name, const juce::File& in)> newFolder; std::function<std::vector<Place>()> again;   // V17.0.1 (Triad's 752): "Add folder" under the folders: it makes one and says where it is ({}: it could not); again: the folders after that
+       std::function<juce::String (const juce::String& name, const juce::File& in)> check; std::function<void (const juce::String& name, const juce::File& in)> done; };   // check: what the word says instead of `go` ("Replace": then `note` stands over it); "!" in front: it can't be done, and why
     PresetNamer();
     ~PresetNamer() override { stopTimer(); }
     void open (Job); void close(); bool isOpen() const { return isVisible() && ! closing; }
     void paint (juce::Graphics&) override; void resized() override; void mouseMove (const juce::MouseEvent&) override; void mouseExit (const juce::MouseEvent&) override; void mouseUp (const juce::MouseEvent&) override; void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override; bool keyPressed (const juce::KeyPress&) override;
-    juce::Rectangle<float> spot (int what) const;                    // 0 Cancel, 1 the word that does it, 2 the folder, 10 and on: the folders to choose from
+    juce::Rectangle<float> spot (int what) const;                    // 0 Cancel, 1 the word that does it, 2 the folder, 3 Add folder, 10 and on: the folders to choose from
+    juce::Rectangle<float> panel() const; bool adds() const { return job.newFolder != nullptr; }
     juce::TextEditor& textForTests() { return typed; } juce::File placeForTests() const { return job.in; } bool listForTests() const { return listing; } void settleForTests(); juce::String wordForTests() const { return word; }
 private:
-    void timerCallback() override; int under (juce::Point<float>) const; void look(); void go(); juce::String placeName() const; juce::Rectangle<float> panel() const; static constexpr float rowH = 28.0f; int shown() const { return juce::jmin (11, (int) job.places.size()); }
+    void timerCallback() override; int under (juce::Point<float>) const; void look(); void go(); juce::String placeName() const; static constexpr float rowH = 28.0f; int shown() const { return juce::jmin (11, (int) job.places.size()); } void addFolder(); void back (const juce::File& chosen); void turnTo (Job, bool fresh);
+    std::unique_ptr<Job> waiting;                                    // the page that asked for a new folder: it comes back afterwards
     Job job; juce::TextEditor typed; juce::String word; bool can = false, listing = false, closing = false; int over = -1, first = 0; double t = 0, gone = 0, last = 0, listed = 0; float rolled = 0;
 };
 }

@@ -1,9 +1,9 @@
 cmake_minimum_required(VERSION 3.22)
 # Every new build for Thomas is the next generation: Sound Stitch V2, V3, ... Each is its own plug-in (own name and codes),
 # so a DAW always shows the new one next to the old ones and never mixes them up. Raise SS_GEN for the next version.
-set(SS_GEN 17)
+set(SS_GEN 18)
 # A repair or a small step of the same V: it takes the place of the one that is there (V17.0.1). Back to 0 when SS_GEN goes up.
-set(SS_FIX 1)
+set(SS_FIX 0)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")   # Windows: nothing else to install (no Visual C++ Redistributable)
 project(SoundStitch VERSION ${SS_GEN}.0.${SS_FIX} LANGUAGES C CXX)
 # Sound Stitch v1: the hit from one sound and the body from another, stitched in the middle.

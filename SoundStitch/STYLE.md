@@ -161,10 +161,10 @@ Trap: `MouseEvent::mouseWasClicked()` is false once the button was held for 0.3 
 Trap: a list that is also a global mouse listener hears every click twice. `PresetBox` has a small listener of its own (`Beside`), and
 `Tests/V17.cpp` clicks with a real mouse (`peer->handleMouseEvent`).
 
-## V17.0.1 (29 December 2026)
+## V18 (29 December 2026)
 | What | His pick | Where it is |
 |---|---|---|
-| Glide and Legato | 1595: one switches the other on, by itself, no setting. Poly or Mono chosen afterwards keep the glide | `InstrumentStrip` |
+| Glide and Legato | Legato switches Glide on. Glide leaves Poly and Mono as they are | `InstrumentStrip` |
 | Titles on the FX page | 1597: no corner box any more (the settings and the chooser in Advanced keep theirs) | `SoundPanel` |
 | Preset menu | 1598: "Presets only with" (all that are chosen) or "Presets with" (at least one); the signs of a preset also show what is in a splitter's bands | `PresetBox` |
 | Swap | 1599: one order on every page. Old songs sound as they did | `Settings::turned()` |
@@ -179,6 +179,13 @@ Trap: a sound over 0 dB was cut when a song was saved (FLAC cannot hold it); suc
 | The Convolve's spaces | 1611: the panel of the types, every space with its own small waveform, Load your own and My folder under them | `SpaceMenu` (`Modes.h`) |
 | Hyper / Dimension | two effects in one: Rate, Detune, Unison 0 to 7, Hyper mix; Size, Dimension mix. Older songs keep the old one until a type is chosen | `class Hyper` |
 | Chorus | 60 I, 60 II, 60 I+II: choosing one sets the knobs as the original goes | `class Chorus` |
+| Preset menu | "Close" on the top right, as in Triad; the chosen preset has the same corner frame as its folder, and it glides to the next one | `PresetBox` |
+| Picking an effect | in the + menu, in Replace and in the list of effects on the FX page the frame stands round the name under the mouse; the name grows a little and the frame comes in meanwhile. 10 px beside the word, 1.5 letters high, corners 4 + 0.16 letters long, line 2 px | `drawWordFrame` (`Modes.h`) |
+| Frame around selection | Settings, On at first: every corner frame of the plug-in, or only the colour | `framesOn()` (`Modes.h`) |
+| Long names | the preset's name on top slides by itself when it is too long; in lists it slides under the mouse. Edges fade | `drawSlidingName` (`Ui.h`) |
+| Saving a preset | "Add folder" under the folders: names a new one and comes back, with what was typed and the new folder chosen | `PresetNamer::addFolder` |
+| Big pictures | painted beside the window's thread too, in step with the screen, sixty a second | `FxAnim::Hand` |
+| Swap | each card has only its own waveform at once, nothing fades over anything | `WaveView::setOrder` |
 | Small pictures | painted by threads of their own, up to fifty a second | `ModeSheet::Painters` |
 
 Trap: what a picture keeps while it is drawn must be `thread_local`, and a file with such variables needs a `Carries` (`FxKit.h`), or a picture made on several threads loses them.

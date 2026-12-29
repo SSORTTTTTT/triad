@@ -6,6 +6,7 @@
 // The effects' pictures as Thomas chose them (24 Dec, V12): every knob does its own thing to them. See FxLive.h
 namespace ss::ui::live
 {
+thread_local juce::Colour col;   // (FxKit.h)
 namespace
 {
 using R = juce::Rectangle<float>;
@@ -136,13 +137,25 @@ void chorus (const std::vector<d>& v, d T, bool wide)
     const d A = struck (.02, .24), dep = v[1] + A * (.35 + .65 * v[1]), m = v[2], cnt = 4 + 12 * m, sp = 112 / (cnt - 1), z = wide ? .40 - .14 * A : 1, far = wide ? 1.25 : 1;   // a note: the waves swell (462). Wide: the same waves pulled out long, a note pulls them longer (772)
     for (int j = 0; j < 17; ++j) { const d k = j - 8, idx = k + 0.0, on = cl ((cnt / 2 - abs (idx)) * 1.6 + .2); if (on <= 0) continue; plt (-124, 124, [=] (d u0) { const d u = .5 + (u0 - .5) * z; return idx * sp + far * (.8 + 11 * dep) * sin (TAU * (1.7 * u + T) + j * .6) * sin (TAU * (.8 * u - T * .5) + j * .3); }, on * mn (1.15, mix (.28, 1, m) * (.62 + .38 * abs (sin (j * .6 + 1))) + .35 * A), 1.1 + .9 * m, 0, 130, m > .6); }
 }
-// the Chorus's 60 I, 60 II and 60 I+II (1623, until he has chosen): the sound itself in white, its copies fan out to both sides and close again, one side while the other opens (I+II: both together, narrow and quick)
+// the Chorus's 60 I, 60 II and 60 I+II (1653, until he has chosen): one, two and three waves of light go from left to right through lying lines. White in the middle; where a wave was, the light fades away (1645).
+// RATE the speed, DEPTH how high the waves are, MIX how bright; a note makes them flare
+struct Lit { d a, w; };                                                                  // how strong, how white
+juce::Colour tint (Lit q) { return col.interpolatedWith (juce::Colours::white, (float) cl (q.w)).withAlpha ((float) cl (q.a * shine)); }
+template <class F> juce::ColourGradient lightAlong (P a, P b, int n, F f) { juce::ColourGradient g (tint (f (0)), a, tint (f (n)), b, false); for (int i = 1; i < n; ++i) g.addColour (i / (d) n, tint (f (i))); return g; }
 void sixties (const std::vector<d>& v, d T, int k)
 {
-    const d A = struck (.02, .28), s = k == 2 ? .30 * sin (TAU * 1.1 * T) : .92 * sin (TAU * T * (k == 0 ? .26 : .42)), turns = k == 0 ? 1.6 : k == 1 ? 2.2 : 2.8, amp = 40 * (1 + .25 * A), deep = .25 + 1.5 * v[1], m = v[2]; const int n = 13;
-    auto f = [=] (d u) { return amp * sin (TAU * (turns * u + .12 * T)) * (.78 + .22 * sin (TAU * (.5 * u - .1 * T))); };
-    for (int e = -1; e <= 1; e += 2) for (int q = n; q > 0; --q) { const d open = .5 + .5 * (e < 0 && k < 2 ? -s : s), far = e * deep * (.012 + (k == 2 ? .075 : .135) * open) * q / n / (turns / 1.6), al = .35 + 1.3 * m; plt (-126, 126, [=] (d u) { return f (u - far); }, (.10 + .20 * (1 - q / (n + 1.0))) * al, q == n ? 1.5 : 4.2, 0, 130, false); if (q == n) plt (-126, 126, [=] (d u) { return f (u - far); }, mn (1, .75 * al), 1.4, 0, 130, false); }
-    plt (-126, 126, f, mn (.98, 1.5 - m), 2.0, 1, 170, false);
+    constexpr int rows = 21, stops = 72, ago = 20; const d A = struck (.02, .28), high = .25 + 1.5 * v[1], m = .30 + 1.4 * v[2], rh = 138.0 / rows, slim = k == 0 ? 1 : k == 1 ? .82 : .66, on = TAU / 5;
+    auto wave = [=] (int j, d u, d t) { const d s = k == 0 ? sin (on * t) : k == 1 ? sin (2 * on * t) : .30 * sin (5 * on * t); if (k == 0) return .5 + .25 * high * sin (TAU * .95 * u - on * t + .5 * s); if (k == 1) return .5 + (j - .5) * .36 + .15 * high * sin (TAU * (1.25 * u + .30 * j) - on * t + .45 * s * (j ? -1 : 1)); return .5 + (j - 1) * .30 + .105 * high * sin (TAU * (1.55 * u + .21 * j) - on * t + s); };
+    // where the waves are now, and where they were a moment ago
+    d at[3][ago + 1][stops + 1]; for (int j = 0; j <= k; ++j) for (int q = 0; q <= ago; ++q) for (int i = 0; i <= stops; ++i) at[j][q][i] = wave (j, i / (d) stops, T - q * .86 / ago);
+    for (int r = 0; r < rows; ++r)
+    {
+        const d y = -69 + rh * (r + .5), z = (r + .5) / rows; d glow[stops + 1], core[stops + 1];
+        for (int i = 0; i <= stops; ++i) { d g = 0, c = 0; for (int j = 0; j <= k; ++j) { c += gau (z - at[j][0][i], .070 * slim); d top = 0; for (int q = 1; q <= ago; ++q) { const d x = z - at[j][q][i]; if (abs (x) > .24 * slim) continue; const d b = 1 - q / (ago + 1.0); top = mx (top, b * b * gau (x, .085 * slim)); } g += top; } glow[i] = cl (g * m * (1 + .3 * A)); core[i] = cl (c * mn (1.15, m) * (1 + .15 * A)); }
+        auto bar = [&] (d h, auto f) { G->setGradientFill (lightAlong (pt (-123, 0), pt (123, 0), stops, f)); G->fillRect (R (-124.0f, (float) (y - h / 2), 248.0f, (float) h)); };
+        G->setColour (col.withAlpha ((float) cl (.10 * shine))); G->fillRect (R (-124.0f, (float) (y - .55), 248.0f, 1.1f));
+        bar (rh * .78, [&] (int i) { return Lit { .26 * cl (glow[i] + core[i]), 0 }; }); bar (rh * .50, [&] (int i) { return Lit { .58 * cl (glow[i] + core[i]), .1 * core[i] }; }); bar (rh * .20, [&] (int i) { return Lit { cl (.75 * glow[i] + core[i]), cl (.9 * core[i] * core[i] + .15 * A * glow[i]) }; });
+    }
 }
 // ---- Flanger: brighter plates. RATE the speed, FEEDBACK squeezes the ribbons, MIX the brightness ----
 void throughZero (const std::vector<d>&, d);

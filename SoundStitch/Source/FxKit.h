@@ -11,13 +11,13 @@ namespace ss::ui::live
 inline int cores() { static const int n = juce::SystemStats::getNumCpus() >= 6 ? 4 : 2; return n; }  inline float finer() { return cores() > 2 ? 1.4f : 1.0f; }
 // V17.0.1: the small pictures of a panel are painted beside the message thread, several at once (Painters, Modes.cpp). So everything a picture keeps while it is drawn belongs to its thread; who shares the work of one
 // picture gets a copy of it: what is not in here (G, col, shine, pale) a file adds with a Carries of its own. One of those painters does its picture alone
-inline thread_local bool painter = false;  inline int hands() { return painter ? 1 : cores(); }
+inline thread_local bool painter = false;  inline thread_local int crew = 0;   /* V18: the big picture's painter works alone in the background, so it may take helpers */  inline int hands() { return crew > 0 ? crew : painter ? 1 : cores(); }
 inline std::vector<std::function<std::function<void()>()>>& carried() { static std::vector<std::function<std::function<void()>()>> all; return all; }
 struct Carries { explicit Carries (std::function<std::function<void()>()> f) { carried().push_back (std::move (f)); } };
 using d = double; using P = juce::Point<float>; using std::sin; using std::cos; using std::abs; using std::pow; using std::exp; using std::floor; using std::sqrt; using std::tanh;
 constexpr d PI = 3.14159265358979, TAU = 2 * PI;
 inline thread_local juce::Graphics* G = nullptr; inline thread_local d p = 0, a = 0, J = 0;   /* J: how far the amount has carried things (0..1 over the loop, no jumps) */
- inline thread_local juce::Colour col;
+extern thread_local juce::Colour col;   // (its home is FxLive.cpp: the Mac's linker finds an inline one that has to be set up twice)
 inline thread_local d shine = 1, pale = 0;  inline thread_local float realX = 2, realY = 2;   // realX, realY: how many points of the screen one of the stage's is
 template <class Fn> void together (Fn part)
 {

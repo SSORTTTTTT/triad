@@ -1,11 +1,38 @@
 #include "FxEditor.h"
 #include "Filters.h"
 #include "Tones.h"
+#include "FxKit.h"
 
 namespace ss::ui
 {
 // ---- FxAnim -----------------------------------------------------------------------------------------------------------------
+struct FxAnim::Hand final : juce::Thread
+{
+    struct Job { juce::String type; juce::Colour colour; fxart::Live live; int w = 0, h = 0; float sharp = 1; juce::Point<float> offset; juce::Rectangle<float> area; };
+    struct Done { juce::Image image; juce::String type; int mode = -1; float sharp = 0; juce::Point<float> offset; };
+    Hand() : juce::Thread ("Sound Stitch: the picture") { startThread (juce::Thread::Priority::normal); }
+    ~Hand() override { signalThreadShouldExit(); notify(); stopThread (6000); }
+    void give (Job j) { { const juce::ScopedLock hold (lock); want = std::move (j); there = true; } notify(); }
+    bool take (Done& to) { const juce::ScopedLock hold (lock); if (! fresh) return false; fresh = false; to = ready; return true; }
+    void run() override
+    {
+        live::painter = true; live::crew = live::cores();
+        while (! threadShouldExit())
+        {
+            Job j; { const juce::ScopedLock hold (lock); if (there) { j = std::move (want); there = false; } } if (j.w < 2) { wait (-1); continue; }
+            const double t0 = juce::Time::getMillisecondCounterHiRes(); juce::Image im; for (auto& q : kept) if (q.isValid() && q.getReferenceCount() == 1 && q.getWidth() == j.w && q.getHeight() == j.h) { im = std::exchange (q, {}); im.clear (im.getBounds()); break; }
+            if (! im.isValid()) im = juce::Image (juce::Image::ARGB, j.w, j.h, true, juce::SoftwareImageType());
+            { juce::Graphics g (im); g.addTransform (juce::AffineTransform::scale (j.sharp).translated (j.offset.x, j.offset.y)); g.setColour (display()); g.fillRoundedRectangle (j.area, 14.0f); fxart::drawLive (g, j.area, j.type, j.colour, j.live); }
+            const double ms = juce::Time::getMillisecondCounterHiRes() - t0; took = took <= 0.0 ? ms : took * 0.9 + ms * 0.1; ++made; { const juce::ScopedLock hold (lock); ready = { im, j.type, j.live.mode, j.sharp, j.offset }; fresh = true; } auto& place = kept[(size_t) (made.load() % (int) kept.size())]; place = im;
+            if (ms > 9.0) wait ((int) (ms * 0.35));   // (a heavy one leaves the computer some room)
+        }
+    }
+    juce::CriticalSection lock; Job want; Done ready; bool there = false, fresh = false; std::array<juce::Image, 4> kept; std::atomic<int> made { 0 }; std::atomic<double> took { 0.0 };
+};
+int FxAnim::paintedForTests() const { return hand != nullptr ? hand->made.load() : 0; }
+double FxAnim::tookForTests() const { return hand != nullptr ? hand->took.load() : 0.0; }
 FxAnim::FxAnim() { setOpaque (false); }
+FxAnim::~FxAnim() { stopTimer(); screen = nullptr; hand = nullptr; }
 fxart::State FxAnim::stateFor (const Effect& e)
 {
     fxart::State s;
@@ -38,7 +65,7 @@ void FxAnim::show (const Effect* e, juce::Colour c)
     const auto was = type;
     type = e != nullptr && e->type != "Utility" && e->type != "Multiband" && (fxart::hasAnimation (e->type) || fxart::isLive (*e)) ? e->type : juce::String();   // (V12: Utility is only knobs, Multiband has its own bands)
     setVisible (type.isNotEmpty());
-    if (type.isEmpty()) { stopTimer(); return; }
+    if (type.isEmpty()) { stopTimer(); screen = nullptr; hand = nullptr; return; }
     const bool wasLive = isLive; isLive = fxart::isLive (*e);
     if (isLive)
     {
@@ -50,6 +77,7 @@ void FxAnim::show (const Effect* e, juce::Colour c)
     else state = stateFor (*e);
     if (was != type || shownAmount < 0.0) { shownAmount = state.amount; phase = was == type ? phase : 0.0; paintMs = 0.0; }
     if (! isTimerRunning()) { last = juce::Time::getMillisecondCounterHiRes(); startTimerHz (30); }
+    if (isLive && screen == nullptr) screen = std::make_unique<juce::VBlankAttachment> (this, [this] { if (byHand()) { lastShown = juce::Time::getMillisecondCounterHiRes(); tick(); } }); else if (! isLive) { screen = nullptr; hand = nullptr; shown = {}; }
     setMouseCursor (type == "Waveshaper" ? juce::MouseCursor::CrosshairCursor : juce::MouseCursor::NormalCursor);
     repaint();
 }
@@ -94,7 +122,8 @@ void FxAnim::advance (double dt)
 }
 void FxAnim::timerCallback()
 {
-    const double now = juce::Time::getMillisecondCounterHiRes(), dt = juce::jlimit (0.0, 0.25, (now - last) * 0.001);
+    const double now = juce::Time::getMillisecondCounterHiRes(); if (byHand()) { if (std::abs (getTimerInterval() - 16) > 2) startTimer (16); if (now - lastShown > 120.0) tick(); return; }   // (the screen tells when; where it doesn't, the timer does)
+    const double dt = juce::jlimit (0.0, 0.25, (now - last) * 0.001);
     last = now;
     if (! isShowing() || steppedForTests) return;
     advance (dt);
@@ -103,10 +132,23 @@ void FxAnim::timerCallback()
     if (std::abs (getTimerInterval() - 1000 / hz) > 2) startTimerHz (hz);
     repaint();
 }
+void FxAnim::tick()
+{
+    const double now = juce::Time::getMillisecondCounterHiRes(); if (now - last < 12.0) return;   // (a screen with 120 pictures a second: every other one)
+    const double dt = juce::jlimit (0.0, 0.25, (now - last) * 0.001); last = now; if (! isShowing()) return; advance (dt); if (sharp <= 0.0f || getWidth() < 4) { repaint(); return; }
+    if (hand == nullptr) hand = std::make_unique<Hand>(); if (Hand::Done q; hand->take (q)) { shown.image = q.image; shown.type = q.type; shown.mode = q.mode; shown.sharp = q.sharp; shown.offset = q.offset; repaint(); }
+    Hand::Job j; j.type = type; j.colour = colour.brighter (0.12f); j.live = live; j.sharp = sharp; j.offset = offset; j.area = getLocalBounds().toFloat(); j.w = (int) std::ceil (j.area.getWidth() * sharp + offset.x); j.h = (int) std::ceil (j.area.getHeight() * sharp + offset.y); hand->give (std::move (j));
+}
 void FxAnim::paint (juce::Graphics& g)
 {
     const double t0 = juce::Time::getMillisecondCounterHiRes();
     const auto r = getLocalBounds().toFloat();
+    if (byHand() && isShowing())
+    {
+        // as sharp as the screen, and its points exactly on the screen's (so nothing is worked out twice)
+        const float k = (float) g.getInternalContext().getPhysicalPixelScaleFactor(); if (auto* top = getTopLevelComponent()) { const auto p = top->getLocalPoint (this, juce::Point<float>()) * (k * r.getWidth() / juce::jmax (1.0f, top->getLocalArea (this, r).getWidth())); sharp = k; offset = { p.x - std::floor (p.x), p.y - std::floor (p.y) }; }
+        if (shown.image.isValid() && shown.type == type && shown.mode == live.mode && std::abs (shown.sharp - k) < 0.001f && shown.offset.getDistanceFrom (offset) < 0.01f && std::abs ((float) shown.image.getWidth() - (r.getWidth() * k + offset.x)) < 1.01f) { g.setOpacity (1.0f); g.drawImageTransformed (shown.image, juce::AffineTransform::translation (-offset.x, -offset.y).scaled (1.0f / k)); return; }
+    }
     g.setColour (display()); g.fillRoundedRectangle (r, 14.0f);
     if (isLive) { fxart::drawLive (g, r, type, colour.brighter (0.12f), live); const double took = juce::Time::getMillisecondCounterHiRes() - t0; paintMs = paintMs <= 0.0 ? took : paintMs * 0.9 + took * 0.1; return; }
     auto s = state;

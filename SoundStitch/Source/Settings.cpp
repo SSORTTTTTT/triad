@@ -128,6 +128,7 @@ void SettingsOverlay::layout()
     name ("Signature", c3, row (4)); signature.setBounds (R (c3, row (4, dy) - 10, 200, 26).toNearestInt()); choice ("signature", c3 + 216.0f, row (4, dy), { "On", "Off" }, prefs().getBoolValue ("signOn", false) ? 0 : 1, [] (int k) { pref ("signOn", k == 0); }, { "Every exported name ends with your signature", {} });
     name ("Tools of a selection", c1, row (5)); choice ("tools", c1, row (5, dy), { "Left", "Right" }, prefs().getBoolValue ("toolsRight", false) ? 1 : 0, [this] (int k) { pref ("toolsRight", k == 1); if (ctx.refresh) ctx.refresh(); }, { "Fade, reverse, cut and the rest stand left of what you selected", "They stand right of it" });
     if (NewVersion::isOn()) { name ("Test versions", c2, row (5)); choice ("tests", c2, row (5, dy), { "On", "Off" }, NewVersion::testVersions() ? 0 : 1, [this] (int k) { if (NewVersion::testVersions() == (k == 0)) return; NewVersion::setTestVersions (k == 0); versions->startOver(); }, { "Versions still being tested", "Only finished versions" }); }
+    name ("Frame around selection", c3, row (5)); choice ("frames", c3, row (5, dy), { "On", "Off" }, framesOn() ? 0 : 1, [this] (int k) { setFrames (k == 0); if (auto* top = getTopLevelComponent()) top->repaint(); }, { "What is chosen has a corner frame", "What is chosen only has its colour" });   // (V17.0.1)
     if (hot >= (int) spots.size()) hot = -1; sendBars();
     // V17 (1529): the corner box round every chosen word
     const bool still = cornersIn == b && isShowing(); cornersIn = b; std::vector<Corner> fresh;
@@ -202,7 +203,7 @@ void SettingsOverlay::paint (juce::Graphics& g)
         if (w.spot >= 0 && ! lights[w.spot].quiet() && juce::GlyphArrangement::getStringWidth (font, w.text) <= w.r.getWidth() + 2.0f) { drawLitWord (g, w.r, w.text, font, w.just, col, menuLit (c), wordSide (*this, w.r.getCentreX()), lights[w.spot]); continue; }
         g.setColour (w.spot >= 0 && w.spot == hot ? col.interpolatedWith (paper(), 0.6f) : col); g.setFont (font); g.drawText (w.text, w.r, w.just, true);
     }
-    for (const auto& q : corners) drawCorners (g, q.now, menuLit (c), 6.0f);
+    if (framesOn()) for (const auto& q : corners) drawCorners (g, q.now, menuLit (c), 6.0f);
     for (const auto& a : arrows) { juce::Path p; const auto m = a.r.getCentre(); p.startNewSubPath (m.x - 2.8f * a.dir, m.y - 5.5f); p.lineTo (m.x + 2.8f * a.dir, m.y); p.lineTo (m.x - 2.8f * a.dir, m.y + 5.5f); g.setColour (a.spot == hot ? menuLit (c) : paper().withAlpha (0.55f)); g.strokePath (p, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); }
     {
         const double u = juce::jlimit (0.0, 1.0, (clock_() - spinFrom) / 0.5); juce::Graphics::ScopedSaveState k (g); g.addTransform (juce::AffineTransform::rotation ((float) (juce::MathConstants<double>::twoPi * u * u * (3.0 - 2.0 * u)), dice.getCentreX(), dice.getCentreY())); g.setColour (hot == diceSpot ? menuLit (c) : paper().withAlpha (0.70f)); g.drawRoundedRectangle (dice, 3.0f, 1.5f); for (auto f : { P (0.28f, 0.28f), P (0.72f, 0.28f), P (0.5f, 0.5f), P (0.28f, 0.72f), P (0.72f, 0.72f) }) g.fillEllipse (R (2.8f, 2.8f).withCentre ({ dice.getX() + dice.getWidth() * f.x, dice.getY() + dice.getHeight() * f.y }));

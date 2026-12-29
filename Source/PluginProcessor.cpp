@@ -682,6 +682,7 @@ void TriadProcessor::resetDelays()
 {
     for (auto& band : bands)
     {
+        if (playingOn != nullptr && playingOn->count ((int) (&band - bands.data())) > 0) continue;   // a mutation: what is kept plays on
         band->dryDelay.reset(); band->alignDelay.reset();
         for (auto& s : band->slots) s->dryDelay.reset();
     }
@@ -2977,6 +2978,7 @@ void TriadProcessor::writeBand (juce::XmlElement& node, const Band& band, bool f
         node.setAttribute ("threshold", (double) t.thresholdDb.load());
     }
     if (t.hideMove.load()) node.setAttribute ("showMove", 0);
+    if (band.kept) node.setAttribute ("kept", true);
     for (int i = 0; i < (int) band.slots.size(); ++i)
     {
         auto& s = *band.slots[(size_t) i];
@@ -3053,6 +3055,7 @@ std::unique_ptr<TriadProcessor::Band> TriadProcessor::readBand (const juce::XmlE
         band->trigger.thresholdDb.store (juce::jlimit (minTriggerDb, maxTriggerDb, (float) node->getDoubleAttribute ("threshold", -24.0)));
     }
     if (node != nullptr) band->trigger.hideMove.store (node->getIntAttribute ("showMove", 1) == 0);
+    if (node != nullptr) band->kept = node->getBoolAttribute ("kept");
     int count = node != nullptr ? juce::jlimit (1, 4096, node->getIntAttribute ("slots", 1)) : 1;
     if (node != nullptr)
         for (auto* s : node->getChildWithTagNameIterator ("Slot"))
@@ -3242,6 +3245,7 @@ void TriadProcessor::installFromXml (int band, int slot, const juce::XmlElement&
 }
 void TriadProcessor::restoreFrom (const juce::XmlElement& xml)
 {
+    forgetMutation();
     endParameterLearn();   // LEARN listens to the effects: stop before any of them moves or goes
     const int version = xml.getIntAttribute ("version");
     const int count = version >= 2 ? juce::jlimit (1, triad::maxBands, xml.getIntAttribute ("bands", 3)) : 3;
@@ -3534,6 +3538,7 @@ void TriadProcessor::noteChange()
 {
     if (! juce::MessageManager::existsAndIsCurrentThread()) { ++historySignal->ended; return; }
     if (historyApplying || historyAwaitingLoads) return;
+    if (mutationOriginal != nullptr && juce::Time::getMillisecondCounterHiRes() - mutatedAt > 900.0) editedSinceMutation = true;   // (looked at again when it mutates: mutationSettled)
     historyDirty = true;
     historyRefresh = false;
     lastChange = juce::Time::getMillisecondCounterHiRes();
@@ -3619,6 +3624,7 @@ void TriadProcessor::commitHistory()
         historySizes.erase (historySizes.begin());
     }
     historyCursor = (int) history.size() - 1;
+    if (mutationOriginal != nullptr && mutationSettled == nullptr && ! editedSinceMutation) mutationSettled = std::make_unique<juce::XmlElement> (*history.back());
 }
 void TriadProcessor::clearHistory()
 {
@@ -3638,6 +3644,7 @@ bool TriadProcessor::undo()
     if (historyCursor <= 0) { setStatus ("Nothing to undo"); return false; }
     --historyCursor;
     applyHistory (*history[(size_t) historyCursor]);
+    if (mutationOriginal != nullptr) { if (rootOf (getPresetName()) != mutationRoot) forgetMutation(); else { editedSinceMutation = false; mutationSettled = nullptr; } }
     setStatus ("Undo" + (historyCursor > 0 ? " (" + juce::String (historyCursor) + " more step" + (historyCursor == 1 ? "" : "s") + " back)"
                                            : juce::String (" (back to the start)")));
     return true;
@@ -3649,12 +3656,14 @@ bool TriadProcessor::redo()
     if (! canRedo()) { setStatus ("Nothing to redo"); return false; }
     ++historyCursor;
     applyHistory (*history[(size_t) historyCursor]);
+    if (mutationOriginal != nullptr) { if (rootOf (getPresetName()) != mutationRoot) forgetMutation(); else { editedSinceMutation = false; mutationSettled = nullptr; } }
     const int left = (int) history.size() - 1 - historyCursor;
     setStatus ("Redo" + (left > 0 ? " (" + juce::String (left) + " more step" + (left == 1 ? "" : "s") + " forward)" : juce::String()));
     return true;
 }
-void TriadProcessor::applyHistory (const juce::XmlElement& xml)
+void TriadProcessor::applyHistory (const juce::XmlElement& xml, const std::set<int>& keep, bool mutating)
 {
+    const auto stays = [&keep] (int b) { return keep.count (b) > 0; };
     JUCE_ASSERT_MESSAGE_THREAD
     endParameterLearn();   // LEARN listens to the effects: stop before any of them moves or goes
     const juce::ScopedValueSetter<bool> applying (historyApplying, true);
@@ -3666,15 +3675,16 @@ void TriadProcessor::applyHistory (const juce::XmlElement& xml)
     std::array<std::vector<PendingLoad>, triad::maxBands + 2> loads;
     for (int b = 0; b < count; ++b)
     {
+        if (stays (b)) continue;
         const juce::XmlElement* node = nullptr;
         for (auto* n : xml.getChildWithTagNameIterator ("Band"))
             if (n->getIntAttribute ("index", -1) == b) { node = n; break; }
         fresh[(size_t) b] = readBand (node, 4, [] (int) { return 100.0f; }, loads[(size_t) b]);
     }
-    fresh[(size_t) preBand] = readBand (xml.getChildByName ("Pre"), 4, [] (int) { return 100.0f; }, loads[(size_t) preBand], true);
-    fresh[(size_t) postBand] = readBand (xml.getChildByName ("Post"), 4, [] (int) { return 100.0f; }, loads[(size_t) postBand], true);
+    if (! stays (preBand)) fresh[(size_t) preBand] = readBand (xml.getChildByName ("Pre"), 4, [] (int) { return 100.0f; }, loads[(size_t) preBand], true);
+    if (! stays (postBand)) fresh[(size_t) postBand] = readBand (xml.getChildByName ("Post"), 4, [] (int) { return 100.0f; }, loads[(size_t) postBand], true);
     for (int b = 0; b <= postBand; ++b)
-        if (fresh[(size_t) b] == nullptr) fresh[(size_t) b] = std::make_unique<Band> (true, isExtraChain (b));
+        if (fresh[(size_t) b] == nullptr && ! stays (b)) fresh[(size_t) b] = std::make_unique<Band> (true, isExtraChain (b));
     auto inUse = [count] (int b) { return b < count || isExtraChain (b); };
     struct Kept { int band, slot; juce::MemoryBlock state; };
     std::vector<Kept> kept;
@@ -3685,11 +3695,12 @@ void TriadProcessor::applyHistory (const juce::XmlElement& xml)
         // Effects still loaded are taken over by the slot with the same serial, when it holds the same effect.
         std::map<int, Slot*> loaded;
         for (int k = 0; k < numBands + 2; ++k)
-            for (auto& s : bands[(size_t) chainAt (k)]->slots)
-                if (s->effect != nullptr && s->pendingRequest == 0) loaded[s->serial] = s.get();
+            if (! stays (chainAt (k)))
+                for (auto& s : bands[(size_t) chainAt (k)]->slots)
+                    if (s->effect != nullptr && s->pendingRequest == 0) loaded[s->serial] = s.get();
         for (int b = 0; b <= postBand; ++b)
         {
-            if (! inUse (b)) continue;
+            if (! inUse (b) || stays (b)) continue;
             auto& list = loads[(size_t) b];
             for (auto it = list.begin(); it != list.end();)
             {
@@ -3709,6 +3720,7 @@ void TriadProcessor::applyHistory (const juce::XmlElement& xml)
                 target.description = from.description;
                 target.channels = from.channels;
                 target.reportedLatency = from.reportedLatency;
+                if (mutating) target.latency = from.latency;
                 target.error = from.error;
                 juce::MemoryBlock state;
                 if (auto* st = it->node->getChildByName ("State")) state.fromBase64Encoding (st->getAllSubText());
@@ -3721,6 +3733,7 @@ void TriadProcessor::applyHistory (const juce::XmlElement& xml)
         }
         for (int b = 0; b <= postBand; ++b)
         {
+            if (stays (b)) continue;
             old[(size_t) b] = std::move (bands[(size_t) b]);
             bands[(size_t) b] = std::move (fresh[(size_t) b]);
         }
@@ -3731,20 +3744,24 @@ void TriadProcessor::applyHistory (const juce::XmlElement& xml)
         std::array<int, triad::maxCrossovers> slopes {};
         readCrossovers (cuts.data());
         readSlopes (slopes.data());
-        splitter.setBandCount (numBands, cuts.data(), slopes.data());
-        for (int b = 0; b <= postBand; ++b) prepareBand (b, false);
-        resetDelays();
+        if (! mutating) splitter.setBandCount (numBands, cuts.data(), slopes.data());
+        const juce::ScopedValueSetter<const std::set<int>*> on (playingOn, mutating ? &keep : nullptr);
+        if (mutating) for (int b = 0; b <= postBand; ++b) if (old[(size_t) b] != nullptr) bands[(size_t) b]->chainLatency = old[(size_t) b]->chainLatency;   // (as late as it was, so only a real change lines the bands up again)
+        for (int b = 0; b <= postBand; ++b) if (! stays (b)) prepareBand (b, false);
+        if (! mutating) resetDelays();
         alignLatency();
-        startFadeIn();
+        // A mutation comes in band by band, so the kept ones play on; what goes through PRE or POST is the whole sound.
+        if (! mutating || ! stays (preBand) || ! stays (postBand)) startFadeIn();
+        if (mutating) for (int b = 0; b < numBands; ++b) if (! stays (b)) bands[(size_t) b]->gain.setCurrentAndTargetValue (0.0f);
     }
     // LFO undo lists stay with their LFOs.
     for (auto& previous : old)
-        for (int b = 0; b <= postBand; ++b)
+        for (int b = 0; previous != nullptr && b <= postBand; ++b)
             if (inUse (b) && bands[(size_t) b]->serial == previous->serial)
                 for (auto& l : bands[(size_t) b]->lfos)
                     if (auto* before = previous->findLfo (l->id)) { l->undo = std::move (before->undo); l->redo = std::move (before->redo); }
     for (auto& band : old)
-        for (auto& s : band->slots)
+        if (band != nullptr) for (auto& s : band->slots)
         {
             if (s->effect && wasPrepared) s->effect->releaseResources();   // no longer played: no lock needed
             retire (std::move (s->window)); retire (std::move (s->effect));
@@ -3765,6 +3782,7 @@ void TriadProcessor::applyHistory (const juce::XmlElement& xml)
             for (auto& load : loads[(size_t) b]) installFromXml (b, load.slot, *load.node, false);
     {
         const juce::ScopedLock lock (gate);
+        const juce::ScopedValueSetter<const std::set<int>*> on (playingOn, mutating ? &keep : nullptr);
         for (int b = 0; b <= postBand; ++b) if (inUse (b)) bands[(size_t) b]->relink();
         alignLatency();
     }
@@ -3804,5 +3822,42 @@ void TriadProcessor::applyHistory (const juce::XmlElement& xml)
     stateChanged();   // the host's project changed (not a new undo step: historyApplying is set)
 }
 
+// ---- MUTATE (0.29.0) ----------------------------------------------------------------------------------------------------------------
+juce::String TriadProcessor::rootOf (const juce::String& name) { const int at = name.lastIndexOf (" [Mutated "); return at > 0 && name.endsWithChar (']') ? name.substring (0, at) : name; }
+bool TriadProcessor::isChainKept (int band) const { return isValidBand (band) && bands[(size_t) band] != nullptr && bands[(size_t) band]->kept; }
+void TriadProcessor::setChainKept (int band, bool on) { JUCE_ASSERT_MESSAGE_THREAD if (isValidBand (band)) { bands[(size_t) band]->kept = on; stateChanged (false); } }
+TriadProcessor::Mutated TriadProcessor::mutate (const triad::mutation::Choice& choice, juce::Random& random, const std::function<juce::String (const juce::String&)>& nameFor)
+{
+    JUCE_ASSERT_MESSAGE_THREAD
+    if (historyDirty || history.empty()) commitHistory();   // what is there now stays a step of its own
+    auto now = createPresetXml (true);
+    // From the original, however often it is clicked; what was changed by hand since makes a new original.
+    const bool sameBands = mutationOriginal != nullptr && mutationOriginal->getIntAttribute ("bands") == numBands;
+    if (! sameBands || (editedSinceMutation && (mutationSettled == nullptr || ! now->isEquivalentTo (mutationSettled.get(), false))))
+    {
+        const auto name = getPresetName(); mutationRoot = rootOf (name.isEmpty() ? juce::String ("Untitled") : name); mutationOriginal = std::make_unique<juce::XmlElement> (*now);
+    }
+    // The kept bands and everything between the bands as they are now, the others as in the original.
+    auto from = std::make_unique<juce::XmlElement> (*now); std::set<int> keep; const auto free = [this, &keep] (int b) { return keep.count (b) == 0; };
+    for (int k = 0; k < numBands + 2; ++k) if (isChainKept (chainAt (k))) keep.insert (chainAt (k));
+    const auto nodeOf = [] (juce::XmlElement& root, int chain) -> juce::XmlElement* { for (auto* n : root.getChildIterator()) if (chain == preBand ? n->hasTagName ("Pre") : chain == postBand ? n->hasTagName ("Post") : n->hasTagName ("Band") && n->getIntAttribute ("index", -1) == chain) return n; return nullptr; };
+    const auto valueOf = [] (juce::XmlElement& root, const juce::String& id) -> juce::XmlElement* { if (auto* p = root.getChildByName ("Parameters")) for (auto* x : p->getChildIterator()) if (x->getStringAttribute ("id") == id) return x; return nullptr; };
+    for (int k = 0; k < numBands + 2; ++k)
+    {
+        const int chain = chainAt (k); if (! free (chain)) continue; auto* here = nodeOf (*from, chain); auto* there = nodeOf (*mutationOriginal, chain); if (here == nullptr || there == nullptr) continue;
+        from->replaceChildElement (here, new juce::XmlElement (*there)); if (! isExtraChain (chain)) for (const auto& id : { bandGainID (chain), bandMixID (chain) }) if (auto *a = valueOf (*from, id), *b = valueOf (*mutationOriginal, id); a != nullptr && b != nullptr) a->setAttribute ("value", b->getStringAttribute ("value"));
+    }
+    auto made = triad::mutation::mutate (*from, choice, free, random); Mutated out; out.touched = std::move (made.touched); out.name = nameFor (mutationRoot); made.state->setAttribute ("preset", out.name);
+    applyHistory (*made.state, keep, true); mutatedAt = juce::Time::getMillisecondCounterHiRes(); editedSinceMutation = false; mutationSettled = nullptr; historyDirty = true; historyRefresh = false;
+    // As a preset: without what only undo needs, and without the locks.
+    for (int k = 0; k < numBands + 2; ++k) if (auto* node = nodeOf (*made.state, chainAt (k))) { node->removeAttribute ("serial"); node->removeAttribute ("kept"); for (auto* s : node->getChildWithTagNameIterator ("Slot")) { s->removeAttribute ("serial"); while (auto* old = s->getChildByName ("Knobs")) s->removeChildElement (old, true); } }
+    out.file = std::move (made.state); return out;
+}
+bool TriadProcessor::goBackToOriginal()
+{
+    JUCE_ASSERT_MESSAGE_THREAD
+    if (mutationOriginal == nullptr) return false; if (historyDirty) commitHistory(); auto to = std::make_unique<juce::XmlElement> (*mutationOriginal); to->setAttribute ("preset", mutationRoot);
+    applyHistory (*to); mutatedAt = juce::Time::getMillisecondCounterHiRes(); editedSinceMutation = false; mutationSettled = nullptr; historyDirty = true; historyRefresh = false; return true;
+}
 juce::AudioProcessorEditor* TriadProcessor::createEditor() { return new TriadEditor (*this); }
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new TriadProcessor(); }

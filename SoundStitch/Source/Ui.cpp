@@ -2136,8 +2136,10 @@ void WaveView::paint (juce::Graphics& g)
     if (key != layerKey || layer.isNull())
     {
         // the same view with new data (the sound changed): the old picture fades out over the new one
-        if (lookId() != 0 && ! layer.isNull() && viewKey == layerViewKey && ! isInteracting() && ! instantSwap) { prevLayer = layer; prevAlpha = 1.0f; }
-        instantSwap = false;
+        const juce::String colours = juce::String::toHexString ((int) colour.getARGB()) + juce::String::toHexString ((int) colourAfter.getARGB());   // V18: another colour is another sound (Swap): that one is simply there, two of them never lie over each other
+        if (lookId() != 0 && ! layer.isNull() && viewKey == layerViewKey && colours == layerColours && juce::Time::getMillisecondCounterHiRes() * 0.001 > noFadeUntil && ! isInteracting() && ! instantSwap) { prevLayer = layer; prevAlpha = 1.0f; prevSince = juce::Time::getMillisecondCounterHiRes() * 0.001; juce::Timer::callAfterDelay (130, [safe = juce::Component::SafePointer<WaveView> (this)] { if (safe != nullptr) safe->repaint(); }); }
+        else { prevLayer = {}; prevAlpha = 0.0f; }
+        instantSwap = false; layerColours = colours;
         layerViewKey = viewKey;
         const int w = juce::jmax (1, juce::roundToInt (getWidth() * scale)), hh = juce::jmax (1, juce::roundToInt (getHeight() * scale));
         layer = juce::Image (juce::Image::ARGB, w, hh, true);
@@ -2149,6 +2151,7 @@ void WaveView::paint (juce::Graphics& g)
     g.setOpacity (1.0f);   // (an image is drawn with the alpha of the last colour set: the shades are faint)
     g.drawImageTransformed (layer, juce::AffineTransform::scale (1.0f / scale));
     if (prevAlpha > 0.0f && ! prevLayer.isNull() && (prevLayer.getWidth() != layer.getWidth() || prevLayer.getHeight() != layer.getHeight())) { prevLayer = {}; prevAlpha = 0.0f; }   // resized: no old picture to fade
+    if (prevAlpha > 0.0f) { prevAlpha = juce::jmin (prevAlpha, (float) (1.0 - (juce::Time::getMillisecondCounterHiRes() * 0.001 - prevSince) / 0.12)); if (prevAlpha <= 0.0f) { prevAlpha = 0.0f; prevLayer = {}; } }   // (V18: by the clock as well: where no pictures of the screen come, the old one is gone all the same)
     if (prevAlpha > 0.0f && ! prevLayer.isNull())
     {
         g.setOpacity (prevAlpha * prevAlpha * (3.0f - 2.0f * prevAlpha));   // eased
@@ -3360,6 +3363,19 @@ void MarqueeLabel::paint (juce::Graphics& g)
     if (offset > 0.5f)        { juce::ColourGradient fl (bg, 0.0f, 0.0f, bg.withAlpha (0.0f), fw, 0.0f, false); g.setGradientFill (fl); g.fillRect (-1.0f, 0.0f, fw + 1.0f, h); }
 }
 
+bool tooLong (const juce::String& s, const juce::Font& f, float room) { return juce::GlyphArrangement::getStringWidth (f, s) > room + 0.5f; }
+float slidOutForTests (float over, double since)
+{
+    if (since <= 0 || over <= 0) return 0.0f; const double way = juce::jmax (0.7, over / 38.0), wait = 1.1, all = 2 * (way + wait); double t = std::fmod (since, all); auto ease = [] (double x) { x = juce::jlimit (0.0, 1.0, x); return x - std::sin (juce::MathConstants<double>::twoPi * x) / juce::MathConstants<double>::twoPi * 0.55; };
+    return over * (float) (t < wait ? 0.0 : t < wait + way ? ease ((t - wait) / way) : t < 2 * wait + way ? 1.0 : 1.0 - ease ((t - 2 * wait - way) / way));
+}
+void drawSlidingName (juce::Graphics& g, const juce::String& s, juce::Rectangle<float> r, const juce::Font& f, juce::Colour c, juce::Colour behind, double since, juce::Justification fits)
+{
+    if (c.getAlpha() < 2 || r.getWidth() < 4) return; g.setFont (f); g.setColour (c); if (! tooLong (s, f, r.getWidth())) { g.drawText (s, r, fits, false); return; }
+    const float over = juce::GlyphArrangement::getStringWidth (f, s) - r.getWidth(), off = slidOutForTests (over, since), fade = juce::jmin (26.0f, r.getWidth() * 0.22f); juce::Graphics::ScopedSaveState keep (g); g.reduceClipRegion (r.getSmallestIntegerContainer()); g.drawText (s, r.withWidth (r.getWidth() + over + 6.0f).translated (-off, 0.0f), juce::Justification::centredLeft, false);
+    auto edge = [&] (float x0, float x1, float much) { if (much < 0.02f) return; juce::ColourGradient q (behind.withMultipliedAlpha (much), x0, 0, behind.withAlpha (0.0f), x1, 0, false); g.setGradientFill (q); g.fillRect (juce::Rectangle<float>::leftTopRightBottom (juce::jmin (x0, x1) - 1.0f, r.getY(), juce::jmax (x0, x1) + 1.0f, r.getBottom())); }; edge (r.getRight(), r.getRight() - fade, juce::jlimit (0.0f, 1.0f, (over - off) / 8.0f)); edge (r.getX(), r.getX() + fade, juce::jlimit (0.0f, 1.0f, off / 8.0f));
+}
+
 // ---- NightPresetBar ----
 NightPresetBar::NightPresetBar() { setMouseCursor (juce::MouseCursor::PointingHandCursor); }
 int NightPresetBar::side (juce::Point<int> p) const { return p.x < 58 ? -1 : p.x > getWidth() - 58 ? 1 : 0; }
@@ -3379,7 +3395,7 @@ void NightPresetBar::mouseUp (const juce::MouseEvent& e)
 void NightPresetBar::show (const juce::String& n, int i)
 {
     if (n == name) { if (i != index) { index = i; dot = (float) i; repaint(); } return; }
-    const double now = nowSeconds(); way = clickL > 0.0 && now - clickL < 0.6 && clickL > clickR ? -1 : 1; oldName = name; name = n; index = i; if (isShowing()) { changed = now; startTimerHz (60); } else dot = (float) i; repaint();
+    const double now = nowSeconds(); way = clickL > 0.0 && now - clickL < 0.6 && clickL > clickR ? -1 : 1; oldName = name; name = n; index = i; nameSince = now + 0.45; if (isShowing()) { changed = now; startTimerHz (60); } else dot = (float) i; repaint();
 }
 void NightPresetBar::timerCallback()
 {
@@ -3387,7 +3403,7 @@ void NightPresetBar::timerCallback()
     toward (hovL, hoverSide == -1 ? 1.0f : 0.0f);
     toward (hovR, hoverSide == 1 ? 1.0f : 0.0f);
     dot += ((float) index - dot) * 0.18f; const bool rest = std::abs (dot - (float) index) < 0.01f; if (rest) dot = (float) index; repaint();
-    const double now = nowSeconds(); if (rest && now - changed > 0.6 && hoverSide == 0 && hovL <= 0.0f && hovR <= 0.0f && now - clickL > 1.8 && now - clickR > 1.8) stopTimer();
+    const double now = nowSeconds(); if (isShowing() && tooLong (name, body (17.0f, true), namePlace().getWidth())) return; if (rest && now - changed > 0.6 && hoverSide == 0 && hovL <= 0.0f && hovR <= 0.0f && now - clickL > 1.8 && now - clickR > 1.8) stopTimer();
 }
 void NightPresetBar::paint (juce::Graphics& g)
 {
@@ -3395,14 +3411,14 @@ void NightPresetBar::paint (juce::Graphics& g)
     const double now = nowSeconds(), t = juce::jmax (0.0, now - hoverStart); const auto c = bar.getCentre().translated (0.0f, -2.0f);
     const auto wf = body (13.5f, true); const float off = bar.getWidth() * 0.5f - 31.0f;
     nightui::drawStepWord (g, c.translated (-off, -2.6f), "Prev", wf, -1, hovL, t, clickL < 0.0 ? -1.0 : now - clickL); nightui::drawStepWord (g, c.translated (off, -2.6f), "Next", wf, 1, hovR, t, clickR < 0.0 ? -1.0 : now - clickR);
-    g.setFont (body (17.0f, true)); const auto nb = bar.reduced (60.0f, 0.0f).translated (0.0f, -5.0f); const float u = (float) (now - changed); auto ramp = [] (float x) { x = juce::jlimit (0.0f, 1.0f, x); return x * x * (3.0f - 2.0f * x); };
+    g.setFont (body (17.0f, true)); const auto nb = namePlace(); const float u = (float) (now - changed); auto ramp = [] (float x) { x = juce::jlimit (0.0f, 1.0f, x); return x * x * (3.0f - 2.0f * x); };
     if (u < 0.45f)
     {
         juce::Graphics::ScopedSaveState keep (g); g.reduceClipRegion (nb.toNearestInt()); const float r = 1.0f - juce::jlimit (0.0f, 1.0f, u / 0.42f), e = 1.0f - r * r * r;
-        g.setColour (text().withMultipliedAlpha (1.0f - ramp (u / 0.15f))); g.drawText (oldName, nb.translated ((float) -way * 34.0f * e, 0.0f), juce::Justification::centred, true);
-        g.setColour (text().withMultipliedAlpha (ramp ((u - 0.13f) / 0.2f))); g.drawText (name, nb.translated ((float) way * 34.0f * (1.0f - e), 0.0f), juce::Justification::centred, true);
+        drawSlidingName (g, oldName, nb.translated ((float) -way * 34.0f * e, 0.0f), body (17.0f, true), text().withMultipliedAlpha (1.0f - ramp (u / 0.15f)), page(), -1, juce::Justification::centred);
+        drawSlidingName (g, name, nb.translated ((float) way * 34.0f * (1.0f - e), 0.0f), body (17.0f, true), text().withMultipliedAlpha (ramp ((u - 0.13f) / 0.2f)), page(), -1, juce::Justification::centred);
     }
-    else { g.setColour (text()); g.drawText (name, nb, juce::Justification::centred, true); }
+    else { drawSlidingName (g, name, nb, body (17.0f, true), text(), page(), now - nameSince, juce::Justification::centred); if (! isTimerRunning() && tooLong (name, body (17.0f, true), nb.getWidth())) startTimerHz (60); }
     nightui::drawPresetDots (g, bar, count, dot);
 }
 }

@@ -38,6 +38,7 @@
 #include "Mock69.h"
 #include "Mock70.h"
 #include "Mock71.h"
+#include "Mock72.h"
 #include "MockLogo.h"
 #include <iostream>
 
@@ -384,6 +385,13 @@ int main (int argc, char** argv)
     stitch::setSoundColoursForTests (juce::Colour (0xffe4574e), juce::Colour (0xff5fb3d9), juce::Colour (0xffb466e0));
     const juce::File dir { juce::String (argv[1]) };
     const juce::String what (argv[2]);
+    if (what == "list of knobs")   // every built-in effect: its knobs (name, default, what it is) and its modes
+    {
+        for (const auto& group : StitchFx::groups()) for (const auto& n : group.second) { auto f = triad::live::Face::make (n); std::cout << n << ": "; for (int i = 0; i < f->numKnobs(); ++i) std::cout << f->fixedName (i) << (f->knobUsed (i) ? "" : "-") << (f->knobToggle (i) ? "!" : "") << (f->knobTimed (i) ? "~" : "") << "=" << juce::String (f->defaultNormalised (i), 2) << " "; std::cout << "| main " << f->mainKnob() << " | modes " << f->modes().joinIntoString (", ") << " | spaces " << f->spaces().size() << " lanes " << f->lanes() << std::endl; }
+        return 0;
+    }
+    if (what.startsWith ("72:") || what == "72") { mock72::gifs (juce::File (argv[1]), what.fromFirstOccurrenceOf (":", false, false)); return 0; }
+
     if (what.startsWith ("fx"))   // the windows of the built-in effects (fx: all; fx:Name or fx:Name:type)
     {
         const auto one = what.fromFirstOccurrenceOf (":", false, false).upToFirstOccurrenceOf (":", false, false), kind = what.fromFirstOccurrenceOf (":", false, false).fromFirstOccurrenceOf (":", false, false);

@@ -11,7 +11,7 @@ namespace ss::ui
 class FxAnim final : public juce::Component, private juce::Timer
 {
 public:
-    FxAnim();
+    FxAnim(); ~FxAnim() override;
     void show (const Effect*, juce::Colour);     // nullptr: nothing. Call again after any change: the amount glides there
     void paint (juce::Graphics&) override;
     void mouseMove (const juce::MouseEvent&) override;
@@ -22,12 +22,15 @@ public:
     std::function<int()> notesPlayed;            // V12: how many notes have been played so far: the pictures with hits in them flash with every one
     std::function<float()> loudness;             // V13: how loud the plugin is right now (0..1): some of the Distortion's pictures follow it
     std::function<float (int)> tone;             // V15: how loud each part of the range is (ss::Tones): the light under the Filter's line follows it
-    fxart::Live& liveForTests() { return live; }
+    fxart::Live& liveForTests() { return live; } int paintedForTests() const; double tookForTests() const;   // how many pictures the hand has made; ms for one
     double phaseForTests = -1.0;                 // (the tests: a still at this place in the loop)
     bool steppedForTests = false;                // (the tests: time passes only through advance())
     void advance (double seconds);
 private:
     void timerCallback() override;
+    // V18: a live picture is painted beside the window's thread, one after the other, as fast as the screen shows them (sixty a second); the window only puts the newest one on the page. So a picture that takes long never
+    // makes the plug-in slow, and one that is quick is always smooth. Hand paints; tick comes with every picture the screen shows (or from the timer where there is none)
+    struct Hand; std::unique_ptr<Hand> hand; std::unique_ptr<juce::VBlankAttachment> screen; double lastShown = 0.0; float sharp = 0.0f; juce::Point<float> offset; struct { juce::Image image; juce::String type; int mode = -1; float sharp = 0; juce::Point<float> offset; } shown; void tick(); bool byHand() const { return isLive && ! steppedForTests; }
     std::vector<float> shownResponse;
     juce::Point<float> toField (juce::Point<float>) const;
     juce::String type;

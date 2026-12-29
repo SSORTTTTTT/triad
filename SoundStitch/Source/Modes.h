@@ -6,7 +6,10 @@
 namespace ss::ui
 {
 inline bool wasClick (const juce::MouseEvent& e) { return e.getDistanceFromDragStart() < 6; }   // however long it was held (JUCE's mouseWasClicked() forgets a click that took longer than 0.3 seconds)
+bool framesOn(); void setFrames (bool);   // V17.0.1: Settings, "Frame around selection"
 void drawCorners (juce::Graphics&, juce::Rectangle<float>, juce::Colour, float length = 9.0f, float thickness = 2.0f);   // four corners round what is chosen
+// V17.0.1 (from Triad): the frame round a word, 10 px beside it and 1.5 letters high; up: 0..1, it comes in while the word grows
+void drawWordFrame (juce::Graphics&, juce::Rectangle<float> word, float letter, juce::Colour, float up = 1.0f);
 juce::Rectangle<float> cornersFor (float textWidth, float textHeight, juce::Point<float> centre);                            // the box round a word of this size
 
 // 0 the kick, 1 a small piece that grows out of silence into the body, 2 both together. 46 x 25 (times k); t: seconds, a light runs through
@@ -127,6 +130,6 @@ public:
     int look = 0;                                                    // (0: waveforms over the names; the other two are mock-ups)
 private:
     void timerCallback() override; void go(); int itemAt (juce::Point<float>) const; int columns() const, rowsShown() const, rows() const; float cw() const, ch() const;   // itemAt: cells, 1000 + the feet, 2000 back; -1 beside, -2 nothing
-    std::vector<Item> all, shown, under; std::vector<juce::String> path; juce::Rectangle<float> line; juce::Colour colour; std::vector<float> glow, footGlow; int over = -1; double t = 0, gone = 0, last = 0, clock = 0; float scroll = 0, scrollTo = 0, backGlow = 0; bool closing = false;
+    std::vector<Item> all, shown, under; std::vector<juce::String> path; juce::Rectangle<float> line; juce::Colour colour; std::vector<float> glow, footGlow; int over = -1, overWas = -1; double t = 0, gone = 0, last = 0, clock = 0, overSince = 0; float scroll = 0, scrollTo = 0, backGlow = 0; bool closing = false;
 };
 }

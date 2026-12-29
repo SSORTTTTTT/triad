@@ -41,7 +41,7 @@ juce_add_plugin(Triad
 target_sources(Triad PRIVATE Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/CrossoverDisplay.cpp
     Source/BandStrip.cpp Source/PluginCatalog.cpp Source/AudioUnitList.cpp Source/Modulation.cpp Source/Settings.cpp
     Source/Widgets.cpp Source/Look.cpp Source/MovingIcons.cpp Source/InkMenu.cpp Source/SettingsPanel.cpp Source/Updater.cpp Source/TriadSigns.cpp Source/ShapePanel.cpp Source/LfoPage.cpp Source/LfoMenu.cpp Source/MoveMenu.cpp Source/LearnFilm.cpp Source/MatrixPage.cpp Source/PlatformWindows.cpp
-    Source/Generator.cpp Source/ShapeLibrary.cpp Source/TriadTime.cpp Source/Theme.cpp Source/LookColours.cpp Source/PluginSearch.cpp Source/FactoryPresets.cpp)
+    Source/Generator.cpp Source/ShapeLibrary.cpp Source/TriadTime.cpp Source/Theme.cpp Source/LookColours.cpp Source/PluginSearch.cpp Source/FactoryPresets.cpp Source/Mutation.cpp Source/MutateLights.cpp)
 if(APPLE)
     target_sources(Triad PRIVATE Source/PlatformWindowsMac.mm)
 endif()

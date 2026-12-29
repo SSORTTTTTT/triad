@@ -1,0 +1,221 @@
+#include "Mutation.h"
+#include "Modulation.h"
+#include "AudioEngine.h"
+#include "TimePresets.h"
+#include "TriadTime.h"
+#include "Stitch/StitchFx.h"
+#include "PluginProcessor.h"
+
+namespace triad::mutation
+{
+namespace
+{
+using juce::String; using Xml = juce::XmlElement; using Face = triad::live::Face; using Kind = TriadProcessor::Destination;
+// What a knob is allowed: which way HARSH pulls it (-1..1), how much of the way it goes, and where it has to stay.
+struct Rule { float lean = 0.0f, far = 1.0f, low = 0.0f, high = 1.0f; };
+Rule ruleFor (const String& type, const String& knob)
+{
+    const auto is = [&] (const char* t) { return type == t; }; const auto k = [&] (const char* n) { return knob == n; };
+    if (k ("Mix")) return is ("Distortion") || is ("Saturation") || is ("Waveshaper") ? Rule { .6f, .8f, .15f, 1 } : is ("Filter") || is ("Utility") || is ("Bode") ? Rule { .3f, .6f, .35f, 1 } : Rule { .5f, .7f, .06f, .78f };
+    if (is ("Distortion")) return k ("Drive") ? Rule { 1 } : k ("Tone") ? Rule { .2f, .7f, .25f, 1 } : Rule { .4f, .6f };
+    if (is ("Saturation")) return k ("Drive") ? Rule { 1 } : k ("Fuzz") ? Rule { .8f, .8f } : k ("Stereo") ? Rule { 0, .5f, .3f, .8f } : Rule { .2f };
+    if (is ("Waveshaper")) return k ("Amount") ? Rule { 1, 1, .1f, 1 } : Rule { 0, .5f, .25f, .75f };
+    if (is ("Clipper")) return k ("Ceiling") ? Rule { -.6f, .3f, .60f, 1 } : k ("Knee") ? Rule { -.7f } : Rule { .7f, .30f, 0, .45f };
+    if (is ("EQ")) return knob.endsWith ("gain") ? Rule { 0, .45f, .33f, .67f } : knob.endsWith ("freq") ? Rule { 0, .30f } : Rule { .2f, .5f, .1f, .8f };
+    if (is ("Filter")) return k ("Cutoff") ? Rule { .2f, .45f, .12f, .95f } : k ("Res") ? Rule { .7f, .8f, 0, .80f } : k ("Drive") ? Rule { .9f, .8f } : Rule {};
+    if (is ("Compressor")) return k ("Thresh") ? Rule { -.6f, .5f, .30f, 1 } : k ("Ratio") ? Rule { .7f, .6f } : Rule { 0, .12f, 0, .30f };
+    if (is ("Multiband")) return knob.endsWith ("mode") ? Rule { 0, 0 } : k ("Depth") ? Rule { .8f, .7f } : k ("In") || k ("Out") ? Rule { 0, .10f, .40f, .56f } : knob.endsWith ("gain") ? Rule { 0, .20f, .38f, .60f } : knob.endsWith ("lift") || knob.endsWith ("hold") ? Rule { 0, .35f } : k ("Upward") || k ("Downward") ? Rule { .4f, .5f, .15f, .85f } : Rule { 0, .8f };
+    if (k ("Feedback")) return is ("Bode") ? Rule { .5f, .6f, 0, .70f } : Rule { .7f, .8f, .06f, .84f };
+    if (is ("Hyper / Dimension")) return knob.endsWith ("mix") || k ("Detune") ? Rule { .5f, .9f, .05f, .95f } : Rule { .1f };
+    if (is ("Bode")) return k ("Shift") ? Rule { 0, .22f, .2f, .8f } : k ("Delay") ? Rule { 0, .5f, 0, .8f } : Rule { .4f, .7f };
+    if (is ("Reverb")) return k ("Freeze") ? Rule { 0, 0 } : k ("Decay") ? Rule { .3f, .8f, .1f, .86f } : k ("Pre-delay") ? Rule { 0, .4f, 0, .5f } : k ("Low cut") ? Rule { 0, .5f, .1f, .62f } : k ("High cut") ? Rule { .2f, .6f, .35f, 1 } : Rule { 0, .9f };
+    if (is ("Convolve")) return k ("Gain") ? Rule { 0, .06f, .42f, .56f } : k ("Attack") ? Rule { 0, .5f, 0, .40f } : k ("Pre-delay") ? Rule { 0, .4f, 0, .40f } : k ("Tone") ? Rule { .2f, .6f } : Rule { .1f, .9f };
+    if (is ("Utility")) return k ("Gain") ? Rule { 0, .04f, .44f, .56f } : k ("Width") ? Rule { .2f, .5f, .25f, .85f } : k ("Pan") ? Rule { 0, .12f, .4f, .6f } : k ("Low pass") ? Rule { 0, .35f, .6f, 1 } : k ("High pass") ? Rule { 0, .35f, 0, .35f } : k ("Mono bass") ? Rule { 0, .6f, 0, .6f } : Rule { 0, 0 };
+    if (k ("Depth") || k ("Detune")) return { .4f, .9f };
+    return {};
+}
+struct Work
+{
+    const Choice& c; juce::Random& r; Result out; float dir; std::set<std::pair<int, int>> touched;
+    float any() { return r.nextFloat(); } float both() { return 2.0f * r.nextFloat() - 1.0f; } bool chance (float p) { return r.nextFloat() < p; }
+    // A move of -1..1: never tiny, and it leans the way SOFT TO HARSH points.
+    float step (float lean) { const float v = both(), s = v < 0 ? -1.0f : 1.0f; return juce::jlimit (-1.0f, 1.0f, .80f * s * (.30f + .70f * std::abs (v)) + .80f * lean * dir); }
+    void mark (int chain, int slot) { if (touched.insert ({ chain, slot }).second) out.touched.push_back ({ chain, slot }); }
+};
+int pick (Work& w, const std::vector<float>& weights)
+{
+    float all = 0; for (float v : weights) all += v; if (all <= 0) return -1; float at = w.any() * all; for (int i = 0; i < (int) weights.size(); ++i) { at -= weights[(size_t) i]; if (at <= 0) return i; } return (int) weights.size() - 1;
+}
+// ---- An effect of Triad's own -----------------------------------------------------------------------------------------------------
+std::unique_ptr<Xml> stateOf (const Xml& slot)
+{
+    auto* st = slot.getChildByName ("State"); if (st == nullptr) return {}; juce::MemoryBlock data; if (! data.fromBase64Encoding (st->getAllSubText())) return {};
+    return juce::AudioProcessor::getXmlFromBinary (data.getData(), (int) data.getSize());
+}
+void putState (Xml& slot, const juce::MemoryBlock& data)
+{
+    if (auto* old = slot.getChildByName ("State")) slot.removeChildElement (old, true);
+    if (auto* old = slot.getChildByName ("Knobs")) slot.removeChildElement (old, true);   // (undo's own list of values: the new ones are in the state)
+    slot.createNewChildElement ("State")->addTextElement (data.toBase64Encoding());
+}
+struct Fx { std::unique_ptr<Face> face; String type; std::vector<float> at; std::vector<int> note; std::vector<float> from; };
+Fx readFx (const String& type, const Xml* state)
+{
+    Fx f; f.type = type; f.face = Face::make (type); if (state != nullptr) if (auto* e = state->getChildByName ("Effect")) if (auto* tree = e->getFirstChildElement()) f.face->load (juce::ValueTree::fromXml (*tree));
+    for (int i = 0; i < f.face->numKnobs(); ++i) { f.at.push_back (f.face->get (i)); f.note.push_back (0); f.from.push_back (f.at.back()); }
+    if (state != nullptr) { StitchFx ids (type); for (auto* x : state->getChildWithTagNameIterator ("Knob")) for (int i = 0; i < ids.numKnobs(); ++i) if (auto* p = dynamic_cast<juce::HostedAudioProcessorParameter*> (&ids.knob (i)); p != nullptr && p->getParameterID() == x->getStringAttribute ("id")) { f.at[(size_t) i] = (float) x->getDoubleAttribute ("value", f.at[(size_t) i]); f.note[(size_t) i] = x->getIntAttribute ("note"); f.from[(size_t) i] = (float) x->getDoubleAttribute ("from", f.at[(size_t) i]); } }
+    return f;
+}
+void writeFx (Xml& slot, Fx& f)
+{
+    for (int i = 0; i < (int) f.at.size(); ++i) f.face->set (i, f.at[(size_t) i]);
+    StitchFx ids (f.type); Xml root ("TriadFx"); root.setAttribute ("version", 2); root.setAttribute ("type", f.type); root.setAttribute ("mode", f.face->mode());
+    for (int i = 0; i < ids.numKnobs(); ++i) if (auto* p = dynamic_cast<juce::HostedAudioProcessorParameter*> (&ids.knob (i))) { auto* x = root.createNewChildElement ("Knob"); x->setAttribute ("id", p->getParameterID()); x->setAttribute ("value", (double) f.at[(size_t) i]); if (f.note[(size_t) i] > 0) { x->setAttribute ("note", f.note[(size_t) i]); x->setAttribute ("from", (double) f.from[(size_t) i]); } }
+    if (auto x = f.face->save().createXml()) root.createNewChildElement ("Effect")->addChildElement (x.release());
+    juce::MemoryBlock data; juce::AudioProcessor::copyXmlToBinary (root, data); putState (slot, data);
+}
+bool changeMode (Work& w, Fx& f)
+{
+    const float k = w.c.strength (modes), wild = w.c.own ? juce::jmax (.35f, k) : k;
+    if (const auto spaces = f.face->spaces(); spaces.size() > 1) { const int now = f.face->space(); const int next = w.r.nextInt (spaces.size()); if (next == now) return false; f.face->chooseSpace (next); return true; }
+    const auto names = f.face->modes(); if (names.size() < 2) return false; const int now = f.face->mode();
+    if (f.type == "EQ" || f.type == "Utility") return false;   // (stereo, mid, side: another thing, not another sound of the same)
+    int home = -1; const auto groups = f.face->modeGroups(); for (int g = 0; g < (int) groups.size(); ++g) for (int m : groups[(size_t) g].second) if (m == now) home = g;
+    std::vector<float> weight ((size_t) names.size(), 0.0f); const float wide = .20f + .35f * wild;
+    for (int m = 0; m < names.size(); ++m) { if (m == now || names[m] == "Drawn") continue; const float off = (hardness (f.type, names[m]) - w.c.harsh) / wide; float v = std::exp (-off * off) + .04f * wild; if (groups.size() > 1 && home >= 0) { bool same = false; for (int q : groups[(size_t) home].second) same = same || q == m; v *= same ? 1.0f : .02f + .30f * wild * wild; } weight[(size_t) m] = v; }
+    const int next = pick (w, weight); if (next < 0) return false; const auto before = f.at; f.face->chooseMode (next);
+    if (f.face->lanes() > 0) for (int lane = 0; lane < f.face->lanes(); ++lane) if (w.chance (.5f * wild)) f.face->chooseLane (lane, w.r.nextInt (juce::jmin (3, names.size())));
+    for (int i = 0; i < (int) f.at.size(); ++i) if (std::abs (f.face->get (i) - before[(size_t) i]) > 1.0e-4f && f.note[(size_t) i] == 0) f.at[(size_t) i] = f.face->get (i);   // (some modes bring a knob along)
+    return true;
+}
+int moveKnobs (Work& w, Fx& f, float reach, bool atLeastOne)
+{
+    std::vector<int> can; for (int i = 0; i < f.face->numKnobs(); ++i) if (f.face->knobUsed (i) && ! f.face->knobToggle (i) && ruleFor (f.type, f.face->fixedName (i)).far > 0) { if (f.type == "EQ" && f.face->option (i / 3) == 0) continue; can.push_back (i); }
+    if (can.empty()) return 0; const int sure = can[(size_t) w.r.nextInt ((int) can.size())]; int moved = 0; const float share = .45f + .55f * w.c.amount;
+    for (int i : can)
+    {
+        if (! (atLeastOne && i == sure) && ! w.chance (share)) continue; const auto rule = ruleFor (f.type, f.face->fixedName (i)); auto& v = f.at[(size_t) i]; const float d = w.step (rule.lean) * rule.far * reach;
+        if (const int note = f.note[(size_t) i]; note > 0)   // it stays on the beat, and straight, dotted or triplet
+        {
+            const float place = f.face->notePlace (i, note); int next = note; for (float far = 1; far < 5 && next == note; far += .5f) next = f.face->noteAt (i, juce::jlimit (0.0f, 1.0f, place + d * far), note); if (next == note) continue; f.note[(size_t) i] = next; ++moved; continue;
+        }
+        float to = juce::jlimit (juce::jmin (rule.low, v), juce::jmax (rule.high, v), v + d); if (const int steps = f.face->steps (i); steps > 1) to = std::round (to * (float) (steps - 1)) / (float) (steps - 1);
+        if (std::abs (to - v) > .002f) { v = to; ++moved; }
+    }
+    return moved;
+}
+// ---- LFO shapes -------------------------------------------------------------------------------------------------------------------
+mod::Shape otherShape (Work& w, const mod::Shape& was, float strength)
+{
+    // Weak: its own points move. Strong: another shape, softer or harder as SOFT TO HARSH says.
+    if (w.any() > .25f + 1.2f * strength)
+    {
+        auto s = was; const float far = .10f + .40f * strength + .20f * w.c.amount; if (s.size() < 3) { s = mod::evaluate (s, .5f) > .5f ? mod::Shape { { 0, 1, 0 }, { .5f, 1 - far, 0 }, { 1, 1, 0 } } : mod::Shape { { 0, 0, 0 }, { .5f, far, 0 }, { 1, 0, 0 } }; return s; }
+        for (size_t i = 0; i < s.size(); ++i) { if (i > 0 && s[i].x - s[i - 1].x < 1.0e-4f) continue; s[i].y = juce::jlimit (0.0f, 1.0f, s[i].y + w.both() * far); if (std::abs (s[i].curve) > .05f || w.chance (.4f * (1 - w.c.harsh))) s[i].curve = juce::jlimit (-8.0f, 8.0f, s[i].curve + w.both() * 4 * far); } mod::normalise (s); return s;
+    }
+    const float h = w.c.harsh; const std::vector<float> weights { .0f, .10f + 1.0f * h, .25f + .55f * h, .70f - .30f * h, .30f + .40f * h, .10f + .80f * h, 1.10f - .95f * h };   // basic, squares, steps, triangles, angles, hard + curve, soft
+    const auto list = mod::presetsIn (juce::jmax (1, pick (w, weights))); return list.empty() ? was : mod::preset (list[(size_t) w.r.nextInt ((int) list.size())]);
+}
+int otherLength (Work& w, int now)
+{
+    static const auto order = [] { std::vector<int> v; for (int i = 0; i < (int) mod::lengths().size(); ++i) if (const double b = mod::lengthInBeats (i, 4.0); mod::lengths()[(size_t) i].column == 1 && b >= .5 && b <= 16 && std::abs (std::log2 (b) - std::round (std::log2 (b))) < 1.0e-6) v.push_back (i); std::sort (v.begin(), v.end(), [] (int a, int b) { return mod::lengthInBeats (a, 4.0) < mod::lengthInBeats (b, 4.0); }); return v; }();
+    const auto it = std::find (order.begin(), order.end(), now); if (it == order.end()) return now; const int at = juce::jlimit (0, (int) order.size() - 1, (int) (it - order.begin()) + (w.chance (.5f + .3f * w.dir) ? -1 : 1)); return order[(size_t) at];
+}
+// ---- Another effect ---------------------------------------------------------------------------------------------------------------
+String otherEffect (Work& w, const String& now, float wild)
+{
+    std::vector<String> names; std::vector<float> weight; int home = -1, g = 0; for (const auto& group : StitchFx::groups()) { if (group.second.contains (now)) home = g; ++g; } g = 0;
+    for (const auto& group : StitchFx::groups()) { for (const auto& n : group.second) { if (n == now || n == "Utility") continue; const bool hard = group.first == "DISTORTION" || n == "Bode"; float v = n == "EQ" || n == "Compressor" || n == "Clipper" ? .25f : 1.0f; v *= hard ? .25f + 1.2f * w.c.harsh : 1.15f - .6f * w.c.harsh; if (home >= 0) v *= g == home ? 1.0f : .04f + .80f * wild * wild; names.push_back (n); weight.push_back (v); } ++g; }
+    const int k = pick (w, weight); return k < 0 ? now : names[(size_t) k];
+}
+void putEffect (Work& w, Xml& slot, const String& type, float reach)
+{
+    while (auto* old = slot.getChildByName ("PLUGIN")) slot.removeChildElement (old, true); slot.addChildElement (StitchFx::makeDescription (type).createXml().release());
+    auto f = readFx (type, nullptr); for (int i = 0; i < f.face->numKnobs(); ++i) if (const auto n = f.face->fixedName (i); ! f.face->knobTimed (i) && (n == "Drive" || (type == "Waveshaper" && n == "Amount"))) f.at[(size_t) i] = juce::jlimit (0.0f, 1.0f, .22f + .55f * w.c.harsh + .10f * w.both());
+    changeMode (w, f); moveKnobs (w, f, juce::jmax (.18f, reach), true); writeFx (slot, f);
+}
+void moveTriadTime (Work& w, Xml& slot)
+{
+    TriadTime t; auto* st = slot.getChildByName ("State"); juce::MemoryBlock data; if (st != nullptr && data.fromBase64Encoding (st->getAllSubText())) t.setStateInformation (data.getData(), (int) data.getSize());
+    if (w.c.time) { const int e = TriadTime::timeEnvelope; t.setShape (e, t.getSlot (e), timePresets::shape (w.r.nextInt (timePresets::numPresets)), false); }
+    if (w.c.volume) { const int e = TriadTime::volumeEnvelope; const auto list = mod::presetsIn (w.chance (.35f + .35f * w.c.harsh) ? 1 : w.chance (.5f) ? 0 : 6); auto s = mod::preset (list[(size_t) w.r.nextInt ((int) list.size())]); if (s.size() < 3) s = mod::duck (w.r.nextInt (12), 4); else if (const int d = mod::duckOf (s); d >= 0) s = mod::duck (d, 4); t.setShape (e, t.getSlot (e), s, false); }
+    t.getStateInformation (data); putState (slot, data);
+}
+}
+float Choice::reach() const { const float a = juce::jlimit (0.0f, 1.0f, amount), full = a < .35f ? juce::jmap (a, 0.0f, .35f, .05f, .25f) : juce::jmap (a, .35f, 1.0f, .25f, .60f); return full * (.60f + .40f * strength (knobs)); }
+float hardness (const String& type, const String& mode)
+{
+    static const std::map<String, float> of { { "Distortion/Soft Sat.", .05f }, { "Distortion/Tape Sat.", .15f }, { "Distortion/Tube", .25f }, { "Distortion/Soft Clip", .32f }, { "Distortion/Overdrive", .42f }, { "Distortion/Diode 1", .48f }, { "Distortion/Diode 2", .54f }, { "Distortion/Asym", .58f }, { "Distortion/Sine Shaper", .62f }, { "Distortion/Stomp Box", .68f }, { "Distortion/Hard Clip", .74f }, { "Distortion/Linear Fold", .80f }, { "Distortion/Sin Fold", .84f }, { "Distortion/Rectify", .90f }, { "Distortion/Downsample", .96f }, { "Distortion/Zero-Square", 1.0f },
+        { "Saturation/Tape", .15f }, { "Saturation/Transformer", .45f }, { "Saturation/Tube", .75f }, { "Waveshaper/Chebyshev", .25f }, { "Waveshaper/Asymmetric", .45f }, { "Waveshaper/Sine fold", .65f }, { "Waveshaper/Quantize", .95f }, { "Clipper/Soft", .15f }, { "Clipper/Analog", .45f }, { "Clipper/Hard", .85f }, { "Compressor/Clean", .15f }, { "Compressor/Glue", .45f }, { "Compressor/Punchy", .80f },
+        { "Multiband/Gentle", .05f }, { "Multiband/Clean", .30f }, { "Multiband/Glue", .45f }, { "Multiband/Punchy", .70f }, { "Multiband/OTT", .95f }, { "Reverb/Room", .20f }, { "Reverb/Hall", .40f }, { "Reverb/Plate", .60f }, { "Reverb/Space", .85f } };
+    const auto it = of.find (type + "/" + mode); if (it != of.end()) return it->second; return type == "Filter" ? (mode.startsWith ("Comb") || mode.startsWith ("Flange") ? .85f : mode.startsWith ("Phaser") ? .65f : mode.contains ("24") || mode.startsWith ("Ladder") ? .55f : .35f) : .5f;
+}
+Result mutate (const Xml& original, const Choice& c, const std::function<bool (int)>& mayTouch, juce::Random& r)
+{
+    Work w { c, r, {}, 2.0f * juce::jlimit (0.0f, 1.0f, c.harsh) - 1.0f, {} }; w.out.state = std::make_unique<Xml> (original); auto& root = *w.out.state; const int count = juce::jlimit (1, triad::maxBands, root.getIntAttribute ("bands", 3)); const float reach = c.reach(), much = .45f + .55f * c.amount;
+    auto* parameters = root.getChildByName ("Parameters"); const auto value = [&] (const String& id) -> Xml* { if (parameters != nullptr) for (auto* x : parameters->getChildIterator()) if (x->getStringAttribute ("id") == id) return x; return nullptr; };
+    bool anything = false; std::vector<std::pair<int, Xml*>> chains; for (auto* node : root.getChildIterator()) { const int chain = node->hasTagName ("Band") ? node->getIntAttribute ("index", -1) : node->hasTagName ("Pre") ? TriadProcessor::preBand : node->hasTagName ("Post") ? TriadProcessor::postBand : -1; if (chain >= 0 && (chain < count || TriadProcessor::isExtraChain (chain)) && mayTouch (chain)) chains.push_back ({ chain, node }); }
+    for (auto& [chain, node] : chains)
+    {
+        const auto typeOf = [] (const Xml& slot) { auto* d = slot.getChildByName ("PLUGIN"); juce::PluginDescription p; return d != nullptr && p.loadFromXml (*d) ? (p.fileOrIdentifier == TriadTime::identifier ? String ("Triad Time") : StitchFx::typeOf (p.fileOrIdentifier)) : String(); };
+        std::vector<Xml*> filled; Xml* empty = nullptr; for (auto* s : node->getChildWithTagNameIterator ("Slot")) { if (s->getChildByName ("PLUGIN") != nullptr) filled.push_back (s); else if (empty == nullptr) empty = s; }
+        std::set<int> replaced;   // slots whose knobs are other knobs now
+        // 1. Other effects, and one more.
+        if (c.does (effects))
+        {
+            const float k = c.own ? juce::jmax (.35f, c.strength (effects)) : c.strength (effects);
+            for (auto* s : filled) if (const auto type = typeOf (*s); type.isNotEmpty() && type != "Triad Time" && type != "Utility" && w.chance ((.12f + .50f * k) * (.6f + .4f * much))) { const auto next = otherEffect (w, type, k); if (next == type) continue; putEffect (w, *s, next, reach); replaced.insert (s->getIntAttribute ("id")); w.mark (chain, s->getIntAttribute ("index")); ++w.out.numEffects; }
+            if (filled.size() < 6 && w.chance ((filled.empty() ? .10f : .20f) + .40f * k * much) && (! filled.empty() || ! TriadProcessor::isExtraChain (chain)))
+            {
+                if (empty == nullptr) { const int index = node->getIntAttribute ("slots", (int) filled.size()), id = node->getIntAttribute ("nextSlot", 1000); empty = node->createNewChildElement ("Slot"); empty->setAttribute ("index", index); empty->setAttribute ("id", id); empty->setAttribute ("enabled", true); node->setAttribute ("slots", index + 1); node->setAttribute ("nextSlot", id + 1); }
+                empty->setAttribute ("mix", (double) (45.0f + 45.0f * w.any())); putEffect (w, *empty, otherEffect (w, {}, 1), reach); replaced.insert (empty->getIntAttribute ("id")); w.mark (chain, empty->getIntAttribute ("index")); ++w.out.numEffects;
+            }
+        }
+        // 2. and 3. Modes, knobs, mixes.
+        for (auto* s : filled)
+        {
+            const int id = s->getIntAttribute ("id"), index = s->getIntAttribute ("index"); if (replaced.count (id) > 0) continue; const auto type = typeOf (*s);
+            if (type == "Triad Time") { if (c.time || c.volume) { moveTriadTime (w, *s); w.mark (chain, index); ++w.out.numShapes; } }
+            else if (type.isNotEmpty())
+            {
+                const auto state = stateOf (*s); auto f = readFx (type, state.get()); bool changed = false; const float k = c.own ? juce::jmax (.35f, c.strength (modes)) : c.strength (modes);
+                if (c.does (modes) && w.chance ((.20f + .70f * k) * (.6f + .4f * much)) && changeMode (w, f)) { changed = true; ++w.out.numModes; }
+                // A knob that an LFO moves stands anywhere: what counts is where it moves from.
+                std::vector<Xml*> moved; for (auto* route : node->getChildWithTagNameIterator ("Route")) if (route->getIntAttribute ("kind") == Kind::effectParameter && route->getIntAttribute ("slot") == id) if (const int i = route->getIntAttribute ("paramIndex", -1); i >= 0 && i < (int) f.at.size()) { f.at[(size_t) i] = juce::jlimit (0.0f, 1.0f, (float) route->getDoubleAttribute ("base", f.at[(size_t) i])); moved.push_back (route); }
+                if (c.does (knobs)) if (const int n = moveKnobs (w, f, reach, true); n > 0) { changed = true; w.out.numKnobs += n; }
+                for (auto* route : moved) route->setAttribute ("base", (double) f.at[(size_t) route->getIntAttribute ("paramIndex")]);
+                if (changed) { writeFx (*s, f); w.mark (chain, index); }
+            }
+            if (c.does (knobs) && w.chance (.55f * much)) { const float was = (float) s->getDoubleAttribute ("mix", 100.0), to = juce::jlimit (juce::jmin (was, 20.0f), 100.0f, was + 100.0f * w.step (.5f) * reach * .7f); if (std::abs (to - was) > .5f) { s->setAttribute ("mix", (double) std::round (to)); w.mark (chain, index); ++w.out.numKnobs; } }
+        }
+        // Links to knobs that are not there any more.
+        for (auto* route = node->getChildByName ("Route"); route != nullptr;) { auto* next = route->getNextElementWithTagName ("Route"); if (route->getIntAttribute ("kind") == Kind::effectParameter && replaced.count (route->getIntAttribute ("slot")) > 0) node->removeChildElement (route, true); route = next; }
+        // 4. The LFOs that move something (not the ones that move the band's edges: the crossovers stay).
+        std::map<int, std::vector<Xml*>> uses; std::set<int> edges; for (auto* route : node->getChildWithTagNameIterator ("Route")) { if (route->getIntAttribute ("kind") == Kind::bandEdges) edges.insert (route->getIntAttribute ("lfo")); if (! route->getBoolAttribute ("muted", true)) uses[route->getIntAttribute ("lfo")].push_back (route); }
+        for (auto* l : node->getChildWithTagNameIterator ("Lfo"))
+        {
+            const int id = l->getIntAttribute ("id"); if (uses.count (id) == 0 || edges.count (id) > 0) continue; const float k = c.own ? juce::jmax (.35f, c.strength (shapes)) : c.strength (shapes); bool changed = false;
+            if (c.does (shapes))
+            {
+                if (w.chance ((.55f + .45f * k) * (.7f + .3f * much))) { const auto was = mod::fromXml (l->getChildByName ("Shape")); if (auto* old = l->getChildByName ("Shape")) l->removeChildElement (old, true); l->addChildElement (mod::toXml (otherShape (w, was, k), "Shape").release()); l->setAttribute ("touched", true); changed = true; }
+                if (w.chance ((.10f + .35f * k) * much)) if (const int was = l->getIntAttribute ("length", mod::defaultLength()), to = otherLength (w, was); to != was) { l->setAttribute ("length", to); changed = true; }
+            }
+            if (changed) ++w.out.numShapes;
+            for (auto* route : uses[id])
+            {
+                if (c.does (knobs) && w.chance (.5f * much)) { const float was = (float) route->getDoubleAttribute ("amount", 1.0), to = juce::jlimit (juce::jmin (was, .10f), 1.0f, was + w.step (.4f) * reach); if (std::abs (to - was) > .005f) { route->setAttribute ("amount", (double) to); ++w.out.numKnobs; changed = true; } }
+                if (changed) for (auto* s : node->getChildWithTagNameIterator ("Slot")) if (s->getIntAttribute ("id") == route->getIntAttribute ("slot") && route->getIntAttribute ("kind") != Kind::bandMix && route->getIntAttribute ("kind") != Kind::bandVolume && s->getChildByName ("PLUGIN") != nullptr) w.mark (chain, s->getIntAttribute ("index"));
+            }
+        }
+        // 5. The band's own mix, and its volume: 3 dB at most.
+        if (c.does (knobs) && ! TriadProcessor::isExtraChain (chain) && ! filled.empty())
+        {
+            if (auto* x = value (TriadProcessor::bandGainID (chain)); x != nullptr && w.chance (.6f * much)) { const double was = x->getDoubleAttribute ("value"), d = 3.0 * juce::jmin (1.0f, reach / .40f) * w.both(); x->setAttribute ("value", juce::jlimit (-60.0, juce::jmax (was, 6.0), std::round ((was + d) * 10.0) / 10.0)); }
+            if (auto* x = value (TriadProcessor::bandMixID (chain)); x != nullptr && w.chance (.4f * much)) { const float was = (float) x->getDoubleAttribute ("value", 100.0); x->setAttribute ("value", (double) std::round (juce::jlimit (juce::jmin (was, 40.0f), 100.0f, was + 100.0f * w.step (.4f) * reach * .5f))); }
+        }
+        anything = anything || ! w.out.touched.empty();
+    }
+    juce::ignoreUnused (anything); std::sort (w.out.touched.begin(), w.out.touched.end(), [] (auto a, auto b) { const auto order = [] (int k) { return k == TriadProcessor::preBand ? -1 : k; }; return order (a.first) != order (b.first) ? order (a.first) < order (b.first) : a.second < b.second; });
+    return std::move (w.out);
+}
+}
