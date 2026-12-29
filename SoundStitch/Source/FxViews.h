@@ -114,18 +114,18 @@ public:
     bool snap = true, alike = false, first = false;  // first: the shape at 0 % is being drawn, not the one at 100 %
     void flip(); void reset();
 private:
-    int find (juce::Point<float>, bool& bend) const;
+    int find (juce::Point<float>, bool& bend) const; float push() const;
     void put (std::vector<WaveshaperEffect::Node>);
     WaveshaperEffect* fx = nullptr; std::shared_ptr<const juce::AudioBuffer<float>> buf; double sr = 44100.0, level = 0; int hot = -1, held = -1; bool hotBend = false, heldBend = false; float bendFrom = 0, yFrom = 0;
 };
-// "Start from": the seven little shapes
+// "Start from": the little curves
 class ShapePicker final : public juce::Component
 {
 public:
-    std::function<void (int)> onPick; juce::Colour colour; WaveshaperEffect* fx = nullptr;
+    std::function<void (int)> onPick; juce::Colour colour; WaveshaperEffect* fx = nullptr; static int count(); juce::Rectangle<float> cell (int) const; int at (juce::Point<float>) const;   // 0 to 7: WaveshaperEffect::Curve, from 8 on startShape
     void paint (juce::Graphics&) override; void mouseMove (const juce::MouseEvent&) override; void mouseExit (const juce::MouseEvent&) override { over = -1; repaint(); } void mouseUp (const juce::MouseEvent&) override;
 private:
-    juce::Rectangle<float> cell (int) const; int over = -1;
+    int over = -1;
 };
 
 // The time menu: Milliseconds, or Notes: straight, dotted, triplet. Gives the note (0: milliseconds)

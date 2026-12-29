@@ -184,6 +184,7 @@ Trap: a sound over 0 dB was cut when a song was saved (FLAC cannot hold it); suc
 | Frame around selection | Settings, On at first: every corner frame of the plug-in, or only the colour | `framesOn()` (`Modes.h`) |
 | Long names | the preset's name on top slides by itself when it is too long; in lists it slides under the mouse. Edges fade | `drawSlidingName` (`Ui.h`) |
 | Saving a preset | "Add folder" under the folders: names a new one and comes back, with what was typed and the new folder chosen | `PresetNamer::addFolder` |
+| Waveshaper | the curves people know by name (Analog Clip, Soft Sine, Bass Shaper, Medium Curve, Hard Curve, Sinoid Fold, Digital Clip, Waveshaper), worked out exactly; DRIVE squeezes the curve on show; the chosen one has the frame; a dragged point makes it a drawn one | `WaveshaperEffect::curveAt`, `ShapePicker` |
 | Big pictures | painted beside the window's thread too, in step with the screen, sixty a second | `FxAnim::Hand` |
 | Swap | each card has only its own waveform at once, nothing fades over anything | `WaveView::setOrder` |
 | Small pictures | painted by threads of their own, up to fifty a second | `ModeSheet::Painters` |

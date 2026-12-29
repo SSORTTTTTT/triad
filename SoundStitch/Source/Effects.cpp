@@ -1592,6 +1592,10 @@ WaveshaperEffect::WaveshaperEffect() : Effect ("Waveshaper")
     addParam ("AMOUNT", 0, 1, 1.0f, Unit::percent);
     addParam ("SYMMETRY", 0, 1, 0.5f, Unit::percent);
     addParam ("MIX", 0, 1, 0.7f, Unit::percent);
+    addParam ("DRIVE", 0, 36, 0, Unit::db);                                       // V18, all from here on
+    addParam ("THRESHOLD", -50, 0, -14, Unit::db);                                // Bass Shaper: where it begins to bend
+    addParam ("CURVE", 0, 1, 0.35f, Unit::percent); addParam ("DEPTH", 0, 1, 0.30f, Unit::percent); addParam ("LINEAR", 0, 1, 0.50f, Unit::percent); addParam ("DAMP", 0, 1, 0, Unit::percent); addParam ("PERIOD", 0, 1, 0.40f, Unit::percent);   // Waveshaper
+    knobOrder = { drive, threshold, amount, symmetry, bend3, ripple, linear, damp, period, mixKnob };
     mode = drawn;   // a new one starts as a soft curve, ready to be drawn over
     for (int i = 0; i < points; ++i) curve[(size_t) i] = std::tanh (3.0f * (float) i / (float) (points - 1)) / std::tanh (3.0f);
     nodes = startShape (0);
@@ -1618,8 +1622,40 @@ std::vector<WaveshaperEffect::Node> WaveshaperEffect::startShape (int w)
     if (w == 5) return { { -1, -0.35f, 0 }, { 0, 0, -0.62f }, { 1, 1, 0 } };
     return { { -1, -1, 0 }, { 0, 0, 0 }, { 1, 1, 0 } };
 }
+bool WaveshaperEffect::knobUsed (int i) const { return i == threshold ? kind == bassShaper : i == symmetry ? kind != waveshaper : i < bend3 || kind == waveshaper; }
+float WaveshaperEffect::driven() const { return dbToGain (p (drive)); }
+float WaveshaperEffect::curveAt (int which, float x) const
+{
+    const float a = std::abs (x), s = x < 0 ? -1.0f : 1.0f; constexpr float half = juce::MathConstants<float>::halfPi, round = juce::MathConstants<float>::twoPi;
+    switch (which)
+    {
+        case analogClip:  return a <= 0.5f ? x : s * (0.5f + 0.5f * std::tanh ((a - 0.5f) * 2.0f));          // straight, then softly into the ceiling
+        case softSine:    return a >= 1 ? s : std::sin (half * x);                                          // a quarter of a sine up to the ceiling: the roundest
+        case bassShaper:  { const float t = dbToGain (p (threshold)); return a <= t ? x : t > 0.999f ? s : s * (t + (1 - t) * (1 - std::exp ((t - a) / (1 - t)))); }   // straight up to THRESHOLD, from there on it nears the ceiling and never bends sharply
+        case mediumCurve: return a >= 1 ? s : s * (1 - (1 - a) * (1 - a));                                   // steeper from the start
+        case hardCurve:   return a >= 1 ? s : s * (1 - (1 - a) * (1 - a) * (1 - a) * (1 - a));                // steeper still
+        case sinoidFold:  return std::sin (half * x);                                                        // over the ceiling it folds back, again and again
+        case digitalClip: return juce::jlimit (-1.0f, 1.0f, x);                                              // straight, then cut off
+        case waveshaper:                                                                                     // CURVE bends it (third harmonic), DEPTH lays a sine over it, PERIOD is how close its waves are, LINEAR how steep the straight part is, DAMP holds down what is quiet
+        {
+            const float q = juce::jlimit (-1.0f, 1.0f, x), hold = p (damp) * 0.45f; float y = q * 2.0f * p (linear) + p (bend3) * 2.6f * (q - q * q * q) + p (ripple) * 0.6f * std::sin (round * (1.0f + 9.0f * p (period)) * q); if (hold > 0.001f) y *= 1 - std::exp (-(q * q) / (hold * hold)); return curveAt (analogClip, y);
+        }
+        default: return x;
+    }
+}
+std::vector<WaveshaperEffect::Node> WaveshaperEffect::pointsOn (int which) const
+{
+    const int n = which == waveshaper ? 12 : which == digitalClip ? 1 : which == bassShaper ? 4 : 2; std::vector<Node> v; auto at = [&] (float x) { return juce::jlimit (-1.0f, 1.0f, curveAt (which, x)); };
+    for (int i = -n; i <= n; ++i) { const float x = (float) i / (float) n, z = (float) (i + 1) / (float) n; Node q { x, at (x), 0 }; if (i < n) { const float whole = at (z) - q.y; if (std::abs (whole) > 0.01f) { const float r = juce::jlimit (0.03f, 0.97f, (at ((x + z) * 0.5f) - q.y) / whole); q.bend = juce::jlimit (-1.0f, 1.0f, 2.0f * std::log (1.0f / r - 1.0f) / 7.0f); } } v.push_back (q); }   // (bent so that the middle of every piece lies on the curve)
+    return v;
+}
+void WaveshaperEffect::setCurve (int which)
+{
+    if (which < 0 || which >= numCurves) return; mode = drawn; kind = which; nodes = pointsOn (which); if (p (drive) < 0.05f && (which == analogClip || which == bassShaper || which == digitalClip)) params[drive].value = 9.0f;   // (without any DRIVE these three do nothing yet)
+}
 std::vector<WaveshaperEffect::Node> WaveshaperEffect::nodesNow() const
 {
+    if (mode == drawn && kind >= 0) return pointsOn (kind);
     if (mode == drawn && ! nodes.empty()) return nodes;
     std::vector<Node> v; constexpr int n = 8; for (int i = -n; i <= n; ++i) { const float x = (float) i / (float) n; v.push_back ({ x, juce::jlimit (-1.0f, 1.0f, transfer (x)), 0 }); } return v;
 }
@@ -1634,11 +1670,15 @@ void WaveshaperEffect::setShape (bool first, std::vector<Node> v)
     for (auto& q : v) { q.x = juce::jlimit (-1.0f, 1.0f, q.x); q.y = juce::jlimit (-1.0f, 1.0f, q.y); q.bend = juce::jlimit (-1.0f, 1.0f, q.bend); }
     if (mode != drawn) { nodes = nodesNow(); mode = drawn; params[0].value = 1.0f; }
     if (first && nodes.empty()) nodes = nodesNow();
+    if (! first) kind = own; else if (kind >= 0) nodes = pointsOn (kind);
     (first ? from : nodes) = std::move (v);
 }
 float WaveshaperEffect::transfer (float v) const
 {
-    const float a = p (0);
+    const float a = p (0); if (mode == drawn && (kind >= 0 || p (drive) > 0.001f) && (kind >= 0 || ! nodes.empty()))   // V18
+    {
+        const float x = v * driven(), y0 = from.empty() ? v : along (from, juce::jlimit (-1.0f, 1.0f, v)) - along (from, 0.0f), y = kind >= 0 ? curveAt (kind, x) : along (nodes, juce::jlimit (-1.0f, 1.0f, x)) - along (nodes, 0.0f); return y0 + (y - y0) * a;
+    }
     switch (mode)
     {
         case 0: return std::sin (v * (1.0f + a * 9.0f));
@@ -1667,6 +1707,7 @@ std::vector<float> WaveshaperEffect::shownCurve() const
 }
 void WaveshaperEffect::draw (float x0, float y0, float x1, float y1)
 {
+    if (kind >= 0) { nodes = pointsOn (kind); kind = own; }
     if (mode != drawn)   // from here on it is the user's own, starting from the shape on show
     {
         std::vector<float> now;
@@ -1684,7 +1725,12 @@ void WaveshaperEffect::draw (float x0, float y0, float x1, float y1)
 }
 void WaveshaperEffect::process (juce::AudioBuffer<float>& b, double)
 {
-    const float sym = (p (1) - 0.5f) * 1.2f;
+    const float sym = kind == waveshaper ? 0.0f : (p (1) - 0.5f) * 1.2f;
+    if (kind >= 0 || p (drive) > 0.001f)   // V18: four times as finely, so no wrong tones come in; as loud as it came in, whatever DRIVE does
+    {
+        const juce::AudioBuffer<float> dry (b); const float was = rms (b); if (was < 1.0e-7f) return; const float off = transfer (sym * 0.3f); satur::upFour (b, [this, sym, off] (int, float* x, int n) { for (int i = 0; i < n; ++i) x[i] = transfer (x[i] + sym * 0.3f) - off; });
+        if (const float now = rms (b); now > 1.0e-6f) b.applyGain (1.0f + (was / now - 1.0f) * 0.8f); mixDryWet (b, dry, p (2)); return;
+    }
     shape (b, p (2), 0.8f, [this, sym] (float x, int) { return transfer (x + sym * 0.3f); });
 }
 juce::ValueTree WaveshaperEffect::toTree() const
@@ -1695,6 +1741,7 @@ juce::ValueTree WaveshaperEffect::toTree() const
     t.setProperty ("curve", c.joinIntoString (" "), nullptr);
     juce::StringArray q; for (auto& v : nodes) q.add (juce::String (v.x, 4) + "," + juce::String (v.y, 4) + "," + juce::String (v.bend, 4));
     t.setProperty ("nodes", q.joinIntoString (" "), nullptr);
+    if (kind >= 0) t.setProperty ("curveKind", kind, nullptr);
     q.clear(); for (auto& v : from) q.add (juce::String (v.x, 4) + "," + juce::String (v.y, 4) + "," + juce::String (v.bend, 4)); if (! q.isEmpty()) t.setProperty ("from", q.joinIntoString (" "), nullptr);
     return t;
 }
@@ -1702,6 +1749,7 @@ void WaveshaperEffect::fromTree (const juce::ValueTree& t)
 {
     Effect::fromTree (t);
     nodes.clear(); from.clear();   // (saved before V12: only the curve)
+    kind = juce::jlimit (-1, (int) numCurves - 1, (int) t.getProperty ("curveKind", -1));
     for (int k = 0; k < 2; ++k) for (const auto& n : juce::StringArray::fromTokens (t.getProperty (k ? "from" : "nodes").toString(), " ", "")) { const auto v = juce::StringArray::fromTokens (n, ",", ""); if (v.size() == 3) (k ? from : nodes).push_back ({ v[0].getFloatValue(), v[1].getFloatValue(), v[2].getFloatValue() }); }
     if (nodes.size() == 1) nodes.clear();
     if (from.size() == 1) from.clear();

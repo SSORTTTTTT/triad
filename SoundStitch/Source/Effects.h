@@ -201,6 +201,14 @@ public:
     static float along (const std::vector<Node>&, float x);
     static std::vector<Node> startShape (int which);        // 0 soft, 1 hard, 2 fold, 3 sine, 4 steps, 5 one side, 6 a straight line
     static juce::StringArray startNames() { return { "Soft", "Hard", "Fold", "Sine", "Steps", "One side", "Line" }; }
+    // V18 (his list, 29 Dec 16:16): the saturation curves people know by name, written for this one. A curve like that is worked out exactly and goes on past the edge; the points on show are only laid over it, and as soon as one of them
+    // is dragged it is a drawn one. DRIVE pushes the sound into the curve
+    enum Curve { own = -1, analogClip, softSine, bassShaper, mediumCurve, hardCurve, sinoidFold, digitalClip, waveshaper, numCurves };
+    enum { amount, symmetry, mixKnob, drive, threshold, bend3, ripple, linear, damp, period };
+    static juce::StringArray curveNames() { return { "Analog Clip", "Soft Sine", "Bass Shaper", "Medium Curve", "Hard Curve", "Sinoid Fold", "Digital Clip", "Waveshaper" }; }
+    int kind = own; void setCurve (int which); float curveAt (int which, float x) const; float driven() const;   // driven: DRIVE as a factor
+    std::vector<Node> pointsOn (int which) const;           // points and bends laid over such a curve
+    bool knobUsed (int i) const override;
     std::vector<Node> nodesNow() const;                     // the points on show: the drawn ones, or what stands for the curve of this mode
     void setNodes (std::vector<Node>);                      // from here on it is the user's own
     float transfer (float x) const;                         // what comes out for x (-1..1), before the mix

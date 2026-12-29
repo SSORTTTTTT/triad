@@ -594,7 +594,7 @@ EffectCard::EffectCard (Context& c, juce::Colour col) : colour (col), space (c),
         v->onChange = [this] { refreshPictures(); };
     }
     eqView.onSelect = [this] { refreshEqControls(); };
-    shapes.onPick = [this] (int i) { if (auto* w = dynamic_cast<WaveshaperEffect*> (effect())) { ctx.edit ([this, w, i] (Settings&) { w->setShape (shaper.first, WaveshaperEffect::startShape (i)); }); refreshPictures(); } };
+    shapes.onPick = [this] (int i) { if (auto* w = dynamic_cast<WaveshaperEffect*> (effect())) { ctx.edit ([this, w, i] (Settings&) { constexpr int own = WaveshaperEffect::numCurves; if (i >= own) w->setShape (shaper.first, WaveshaperEffect::startShape (i - own)); else if (shaper.first) w->setShape (true, w->pointsOn (i)); else w->setCurve (i); }); if (ctx.refresh) ctx.refresh(); refreshPictures(); } };
     for (auto* w : { &snapWord, &alikeWord, &flipWord, &resetWord }) { w->leftAlign = true; w->textSize = 13.5f; }
     snapWord.onClick = [this] { shaper.snap = ! shaper.snap; snapWord.lit = shaper.snap; snapWord.repaint(); }; alikeWord.onClick = [this] { shaper.alike = ! shaper.alike; alikeWord.lit = shaper.alike; alikeWord.repaint(); };
     flipWord.onClick = [this] { shaper.flip(); }; resetWord.onClick = [this] { shaper.reset(); }; closeWord.onClick = [this] { if (onClose) onClose(); };
@@ -849,7 +849,8 @@ void EffectCard::refreshPictures()
     if (bands.isVisible()) bands.show (e, soundIn, soundRate);
     if (splitView.isVisible()) { splitView.show (static_cast<SplitterEffect*> (e), soundIn, soundRate); for (auto& l : lanes) l->follow(); }
     if (eqView.isVisible()) { auto* q = static_cast<EqEffect*> (e); eqView.show (q, soundIn, soundRate); bandWords.colour = EqView::bandColourFor (q->selected); bandWords.setSelected (q->bands[(size_t) q->selected].type); bandWords.repaint(); }
-    if (ws) { shapes.colour = colour; if (shaper.isVisible()) shaper.show (static_cast<WaveshaperEffect*> (e), soundIn, soundRate); }
+    if (ws) for (size_t i = 0; i < knobs.size() && i < knobParam.size(); ++i) if (knobs[i]->isVisible() != e->knobUsed (knobParam[i])) { followKnobs(); break; }   // (V18: another curve, other knobs; also after Undo)
+    if (ws) { shapes.colour = colour; shapes.fx = static_cast<WaveshaperEffect*> (e); shapes.repaint(); if (shaper.isVisible()) shaper.show (static_cast<WaveshaperEffect*> (e), soundIn, soundRate); }
     for (int i = 0; i < 2; ++i) if (rings[(size_t) i] != nullptr) { auto& b = static_cast<RingSwitch&> (*rings[(size_t) i]); b.on = e->mode == i; b.colour = colour; b.repaint(); }
     if (modeLine.isVisible() && ! e->isSplitter()) { modeWords.setSelected (wordFor (e->mode)); modeLine.colour = colour; modeLine.set (modeLine.all(), wordFor (e->mode)); }
     if (e->type == "Multiband") { modeLine.setInstead (multiband::differ (*e) ? multilanes::mixed : ""); for (size_t i = 0; i < knobs.size() && i < knobParam.size(); ++i) knobs[i]->setAlpha (e->knobQuiet (knobParam[i]) ? 0.34f : 1.0f); } else modeLine.setInstead ({});
@@ -979,9 +980,8 @@ void EffectCard::layoutNight (juce::Rectangle<int> r)
     }
     if (e->type == "Waveshaper")
     {
-        shaper.setBounds (r.removeFromLeft (560)); shapeAB.setBounds (shaper.getX() + 28, shaper.getY() + 24, (int) std::ceil (shapeAB.idealNightWidth()) + 2, 24); shapeAB.toFront (false); r.removeFromLeft (28); r.removeFromTop (26); shapes.setBounds (r.removeFromTop (62)); r.removeFromTop (14);
-        auto low = r.removeFromBottom (128); r.removeFromBottom (8); wave.setBounds (r); const auto used = usedKnobs(); for (size_t i = 0; i < used.size(); ++i) placeKnob (*used[i], (float) low.getX() + 62.0f + (float) i * 132.0f, (float) low.getCentreY(), i == 0 ? 26.0f : 22.0f);
-        int x = low.getX() + 438; for (auto* w : { &snapWord, &alikeWord, &flipWord, &resetWord }) { const int ww = (int) juce::GlyphArrangement::getStringWidth (body (13.5f, true), w->getButtonText()) + 6; w->setBounds (x, low.getCentreY() - 12, ww, 24); x += ww + 22; }
+        shaper.setBounds (r.removeFromLeft (560)); shapeAB.setBounds (shaper.getX() + 28, shaper.getY() + 24, (int) std::ceil (shapeAB.idealNightWidth()) + 2, 24); shapeAB.toFront (false); r.removeFromLeft (28); { auto line = r.removeFromTop (26); int x = line.getRight(); for (auto* w : { &resetWord, &flipWord, &alikeWord, &snapWord }) { const int ww = (int) juce::GlyphArrangement::getStringWidth (body (13.5f, true), w->getButtonText()) + 6; w->setBounds (x - ww, line.getY() - 4, ww, 24); x -= ww + 20; } } shapes.setBounds (r.removeFromTop (114)); r.removeFromTop (12);
+        auto low = r.removeFromBottom (128); r.removeFromBottom (8); wave.setBounds (r); const auto used = usedKnobs(); const float step = juce::jmin (132.0f, ((float) low.getWidth() - 20.0f) / (float) juce::jmax (1, (int) used.size())); for (size_t i = 0; i < used.size(); ++i) placeKnob (*used[i], (float) low.getX() + step * ((float) i + 0.5f), (float) low.getCentreY(), i == 0 ? 26.0f : 22.0f, juce::jmin (124.0f, step));
         return;
     }
     if (e->type == "Utility")
