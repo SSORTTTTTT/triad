@@ -1,5 +1,31 @@
 # Validation — Triad
 
+## Triad v28 (0.28.0), Triad Time and Triad Split on macOS (Apple Silicon) — 2026-12-29
+
+Commit `37810dc`, run 52414162950 (macos-15 runner). New in 0.28.0: see ROADMAP.md.
+
+| Check | Result |
+| --- | --- |
+| Installer `Triad-v28-0.28.0-macOS-AppleSilicon.pkg` (sha256 `48ada325...08c645`): one for all three | Built and installed over simulated older Triads (v27 too, all removed): six plug-ins (AU and VST3), signatures OK (ad-hoc) |
+| Apple's auval | AU VALIDATION SUCCEEDED for all three |
+| pluginval | SUCCESS for all six |
+| Integration tests | PASS: all integration tests |
+| Stress | PASS, no crashes, no NaN/Inf output |
+| Stress with other companies' effects | PASS, no crashes, no NaN/Inf output |
+
+Runs before it found one fault in the plug-in: a press held longer than 0.3 s on a name, an arrow, a preset or a slot was no click (JUCE's mouseWasClicked()); it is one now (Source/Stitch/WasClick.h).
+The others were the tests': GitHub's Macs have a screen 1024 wide, and clicks beside it are ignored (Tests/RealMouse.h moves the window now).
+Not checked here: a real DAW and a real screen.
+
+## Triad v28 (0.28.0), Triad Time and Triad Split on Windows (x64) — 2026-12-29
+
+Commit `c4b1158`, run 52403089114 (windows-2022); the plug-ins' source is the same as in `37810dc`.
+
+| Check | Result |
+| --- | --- |
+| Installer `Triad-v28-0.28.0-Windows-x64-Setup.exe` (sha256 `438c39eb...0bef54`): one for all three | Built, installed over the three of 0.22.0 |
+| pluginval, integration tests, stress | All passed |
+
 ## Triad v27 (0.27.0), Triad Time and Triad Split on macOS (Apple Silicon) — 2026-12-28
 
 Commit `35275ce`, run 52229842825 (macos-15 runner, Apple M1). New in 0.27.0: see ROADMAP.md.
