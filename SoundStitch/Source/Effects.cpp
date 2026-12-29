@@ -692,8 +692,8 @@ std::vector<float> offTune (const std::vector<float>& in, double sr, double late
     return out;
 }
 // ---- Chorus. 60 I, 60 II and 60 I+II (29 Dec 05:58, his favourite chorus): as the one in an analog synth of 1982 measures (written for this one, from what has been published about it): one triangle, two delay lines
-// that go against each other, 1.66 to 5.35 ms, 0.513 times a second (I) or 0.863 (II); both buttons: 9.75 times a second, only 3.3 to 3.7 ms, both sides together. A little darker than what goes in, half of it and half
-// of the sound. Choosing one of them sets the three knobs to exactly that; from there they can be turned. DEPTH 50 %: as far as the original goes ----
+// that go against each other, 1.66 to 5.35 ms, 0.513 times a second (I) or 0.863 (II); both buttons: 9.75 times a second, only 3.3 to 3.7 ms, both sides together. The copies are darker than what goes in (3 dB less at
+// 4 kHz, 12 at 8.5) and at the middle of MIX 2 dB louder than the sound itself: his recordings of 29 Dec, 23:42, measured. Choosing one of them sets the three knobs to exactly that; from there they can be turned. DEPTH 50 %: as far as the original goes ----
 class Chorus final : public Effect
 {
 public:
@@ -716,13 +716,14 @@ public:
     void process (juce::AudioBuffer<float>& b, double sr) override
     {
         if (mode > 4) { strings (b, sr, p (0), p (1), p (2), mode == 6); aged (b, sr, p (3), p (4), p (5), mode == 6); return; } if (mode < 2) { modDelay (b, sr, 7.0, 1.0 + p (1) * 8.0, p (0), 0.0, p (2), mode == 1 ? 3 : 2, mode == 1 ? 1.6 : 0.8); return; }
-        ensureStereo (b); static const Reading read; const int n = b.getNumSamples(); const bool both = mode == 4; const double m = p (2), k = 1.0 - 0.32 * (1.0 - std::abs (2.0 * m - 1.0)), dry = k * juce::jmin (1.0, 2.0 - 2.0 * m), wet = k * juce::jmin (1.0, 2.0 * m), way = (both ? 0.2 : 1.845) * p (1) * 2.0, middle = juce::jmax (3.505, way + 0.35);
+        ensureStereo (b); static const Reading read; const int n = b.getNumSamples(); const bool both = mode == 4; const double m = p (2), half = 1.0 - std::abs (2.0 * m - 1.0), k = 1.0 - 0.38 * half, dry = k * juce::jmin (1.0, 2.0 - 2.0 * m), wet = k * juce::jmin (1.0, 2.0 * m) * (1.0 + 0.265 * half), way = (both ? 0.2 : 1.845) * p (1) * 2.0, middle = juce::jmax (3.505, way + 0.35);
         for (int ch = 0; ch < 2; ++ch)
         {
             // into the line and out of it again: two gentle filters, and a line that gives way a little when it is loud
-            std::vector<float> in ((size_t) n); auto* d = b.getWritePointer (ch); auto low = Biquad::make (Biquad::lp, juce::jmin (9500.0, sr * 0.45), 0.62, 0, sr), after = Biquad::make (Biquad::lp, juce::jmin (11000.0, sr * 0.45), 0.66, 0, sr); double a1 = 0, a2 = 0, b1 = 0, b2 = 0;
+            std::vector<float> in ((size_t) n); auto* d = b.getWritePointer (ch); auto low = Biquad::make (Biquad::lp, juce::jmin (4600.0, sr * 0.45), 0.60, 0, sr), after = Biquad::make (Biquad::lp, juce::jmin (11500.0, sr * 0.45), 0.80, 0, sr); double a1 = 0, a2 = 0, b1 = 0, b2 = 0;
             auto run = [] (const Biquad& q, double x, double& z1, double& z2) { const double y = q.b0 * x + z1; z1 = q.b1 * x - q.a1 * y + z2; z2 = q.b2 * x - q.a2 * y; return y; };
-            for (int i = 0; i < n; ++i) { const double x = run (low, d[i], a1, a2); in[(size_t) i] = (float) (x - 0.045 * x * x * x / (1.0 + 0.3 * x * x)); }
+            double under = 0; const double deep = 1.0 - std::exp (-twoPi * 31.0 / sr);   // (the line does not let the very lowest through: under 31 Hz it fades)
+            for (int i = 0; i < n; ++i) { under += (d[i] - under) * deep; const double x = run (low, d[i] - under, a1, a2); in[(size_t) i] = (float) (x - 0.045 * x * x * x / (1.0 + 0.3 * x * x)); }
             const double turn = ch == 0 || both ? 0.0 : 0.5; auto lateAt = [&] (int i) { const double s = std::sin (twoPi * (turn + p (0) * i / sr)); return (middle + way * (both ? s : std::asin (0.985 * s) / 1.3974)) * 0.001 * sr; };
             constexpr int hop = 16; double from = lateAt (0); for (int i = 0; i < n; i += hop) { const double to = lateAt (i + hop), step = (to - from) / hop; for (int q = 0; q < juce::jmin (hop, n - i); ++q) d[i + q] = (float) (dry * d[i + q] + wet * run (after, read (in.data(), n, i + q - from - step * q), b1, b2)); from = to; }
         }

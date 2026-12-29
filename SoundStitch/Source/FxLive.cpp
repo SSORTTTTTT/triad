@@ -213,24 +213,51 @@ void standingRoom (const std::vector<d>& v, d T, bool wide)
     softened (all, cols, each, .35); bars (cols, stops, A, .27f, .35f, [&] (d u, Two* out) { std::copy_n (all.data() + juce::jlimit (0, cols - 1, (int) (u * cols)) * each, each, out); });
 }
 // ---- Chorus. Classic and Wide (1687, his 29 Dec, 22:28): a few wide waves of light on the thin lines, white in the middle, the light runs along them. RATE at the plug-in's own speed, DEPTH how far they swing, MIX brings in more of them and
-// brightens them. Vintage (until its own picture is picked): DRIFT: every wave wanders up and down in its own time; WOBBLE: the thin lines
-// slide to the side, as on an old tape; WARMTH: how soft and far the light round the waves is
-void lightWaves (const std::vector<d>& v, d T, bool wide, bool old)
+// brightens them
+void lightWaves (const std::vector<d>& v, d T, bool wide)
 {
-    constexpr int stops = 130, over_ = 8, all = stops + 2 * over_ + 1; const auto of = [&] (size_t i, d or_) { return i < v.size() ? v[i] : or_; }; const d A = struck(), dep = v[1] + A * (.35 + .65 * v[1]), cnt = 4 + 12 * (.05 + .22 * v[2]), sp = 112 / (cnt - 1), z = wide ? .40 - .14 * A : 1, far = (wide ? 1.35 : 1) * 2.0, m = .45 + 1.1 * v[2], drift = old ? of (3, .45) : 0, wob = old ? of (4, .35) : 0, warm = old ? of (5, .5) : .5;
-    std::array<std::array<float, (size_t) all>, 17> y {}; std::array<d, 17> al {}; for (int j = 0; j < 17; ++j)
+    constexpr int stops = 130; const d A = struck(), dep = v[1] + A * (.35 + .65 * v[1]), cnt = 4 + 12 * (.05 + .22 * v[2]), sp = 112 / (cnt - 1), z = wide ? .40 - .14 * A : 1, far = (wide ? 1.35 : 1) * 2.0, m = .45 + 1.1 * v[2];
+    std::array<std::array<float, (size_t) stops + 1>, 17> y {}; std::array<d, 17> al {}; for (int j = 0; j < 17; ++j)
     {
-        const d idx = j - 8.0, on = cl ((cnt / 2 - abs (idx)) * 1.6 + .2); if (on <= 0) continue; al[(size_t) j] = on * mn (1.2, .78 + .22 * abs (sin (j * .6 + 1)) + .30 * A); const d off = 14 * drift * (.7 * sin (TAU * (T * .093 + j * .37)) + .3 * sin (TAU * (T * .21 + j * .71)));
-        for (int i = 0; i < all; ++i) { const d u = .5 + ((i - over_) / (d) stops - .5) * z; y[(size_t) j][(size_t) i] = (float) (idx * sp + off + far * (.8 + 11 * dep) * sin (TAU * (1.7 * u + T) + j * .6) * sin (TAU * (.8 * u - T * .5) + j * .3)); }
+        const d idx = j - 8.0, on = cl ((cnt / 2 - abs (idx)) * 1.6 + .2); if (on <= 0) continue; al[(size_t) j] = on * mn (1.2, .78 + .22 * abs (sin (j * .6 + 1)) + .30 * A);
+        for (int i = 0; i <= stops; ++i) { const d u = .5 + (i / (d) stops - .5) * z; y[(size_t) j][(size_t) i] = (float) (idx * sp + far * (.8 + 11 * dep) * sin (TAU * (1.7 * u + T) + j * .6) * sin (TAU * (.8 * u - T * .5) + j * .3)); }
     }
-    const d haze = .60 * warm, wide_ = 9 + 10 * warm; slits (46, stops, A, [&] (d q, Two* out)
+    slits (46, stops, A, [&] (d q, Two* out)
     {
-        const d Y = -69 + 138 * q, slide = stops * wob * (.034 * sin (TAU * (1.3 * q + .25 * T)) + .017 * sin (TAU * (3.1 * q - .55 * T)) + .006 * sin (q * 110 + 9 * T));
+        const d Y = -69 + 138 * q;
         for (int i = 0; i <= stops; ++i)
         {
-            const d at = juce::jlimit (0.0, (d) all - 1.001, i + over_ + slide); const int k = (int) at; const float f = (float) (at - k); d g = 0, c = 0; for (int j = 0; j < 17; ++j) { if (al[(size_t) j] <= 0) continue; const auto& w = y[(size_t) j]; const d x = Y - (w[(size_t) k] + (w[(size_t) k + 1] - w[(size_t) k]) * f); if (abs (x) > 46) continue; const d l = .55 + .45 * sin (TAU * (i / (d) stops - T * .25) + 1.1 * j); g += al[(size_t) j] * (1.2 * gau (x, 7.5) + haze * gau (x, wide_)); c += al[(size_t) j] * (.80 + .60 * l) * gau (x, 4.6); }
+            d g = 0, c = 0; for (int j = 0; j < 17; ++j) { if (al[(size_t) j] <= 0) continue; const d x = Y - y[(size_t) j][(size_t) i]; if (abs (x) > 46) continue; const d l = .55 + .45 * sin (TAU * (i / (d) stops - T * .25) + 1.1 * j); g += al[(size_t) j] * (1.2 * gau (x, 7.5) + .30 * gau (x, 14)); c += al[(size_t) j] * (.80 + .60 * l) * gau (x, 4.6); }
             out[i] = { (float) cl (g * m), (float) cl (c * m) };
         }
+    });
+}
+// Vintage (1723, his 29 Dec, 23:31: "definitely a lock"): a sea of light that comes closer: every line begins far away, thin and with many small waves, and grows on its way to you, while all of them swing from side to side. RATE how fast, DEPTH how
+// high the waves are, MIX brings in every second line and brightens all of them, DRIFT: every line wanders up and down in its own time, WOBBLE: the thin lines slide to the side, as on an old tape, WARMTH: how soft and far the light round the lines is.
+// wide (1740, 23:39: "a for sure lock"): fewer lines, far apart, with waves so long that you see only a part of one
+void sea (const std::vector<d>& v, d T, bool wide)
+{
+    struct Kind { int lines; d cyc0, cyc1, top, open, low, high, fat0, fat, side, phase, shine; }; static constexpr Kind both[] { { 11, 4.2, 1.6, .16, .95, .006, .075, .0075, .020, 2.4, 9, 1 }, { 6, 1.15, .42, .10, 1.10, .010, .165, .0085, .034, 1.3, 7, .7 } }; const auto& k = both[wide ? 1 : 0];
+    constexpr int stops = 200, over_ = 10, all = stops + 2 * over_ + 1; const auto of = [&] (size_t i, d or_) { return i < v.size() ? v[i] : or_; }; const d A = struck(), t = T * .25, dep = .25 + 1.5 * v[1], m = .52 + .8 * v[2], drift = of (3, .45), wob = of (4, .35), warm = of (5, .5), x_ = TAU * t, swing = k.side * (sin (x_) + .18 * sin (3 * x_)), far = 2.4 + 2 * warm, haze = .06 + .4 * warm;
+    struct Line { std::array<float, (size_t) all> y, flat; d fat, b, light; }; std::vector<Line> lines ((size_t) k.lines); int used = 0;
+    for (int j = 0; j < k.lines; ++j)
+    {
+        const d z = fr (j / (d) k.lines + t), b = cl (z * 5) * cl ((1 - z) * 6) * (.45 + .55 * z) * (j % 2 ? cl (v[2] * 2.2) : 1); if (b < .01) continue; auto& l = lines[(size_t) used++]; l.b = b; l.light = j * 1.3; l.fat = k.fat0 + k.fat * z * z; const d near_ = pow (z, 2.05), high = (k.low + k.high * near_) * dep * (1 + .3 * A), cyc = TAU * (k.cyc0 - (k.cyc0 - k.cyc1) * z), wander_ = .055 * drift * (.25 + near_) * (.7 * sin (TAU * (T * .093 + j * .37)) + .3 * sin (TAU * (T * .21 + j * .71)));
+        for (int i = 0; i < all; ++i) { const d ph = cyc * ((i - over_) / (d) stops - .5) + swing + k.phase * z, slope = high * cyc * cos (ph) * 138 / 246; l.y[(size_t) i] = (float) (k.top + k.open * near_ + wander_ + high * sin (ph)); l.flat[(size_t) i] = (float) (1 / sqrt (1 + .75 * slope * slope)); }
+    }
+    slits (46, stops, A, [&, used] (d q, Two* out)
+    {
+        const d slide = stops * wob * (.023 * sin (TAU * (1.3 * q + t)) + .0115 * sin (TAU * (3.1 * q - 2 * t)) + .004 * sin (q * 110 + TAU * 9 * t)); std::fill_n (out, stops + 1, Two { 0, 0 });
+        for (int j = 0; j < used; ++j)
+        {
+            const auto& l = lines[(size_t) j]; const float reach = (float) (l.fat * (1.8 * far) + .01);
+            for (int i = 0; i <= stops; ++i)
+            {
+                const d at = juce::jlimit (0.0, (d) all - 1.001, i + over_ + slide); const int n = (int) at; const float f = (float) (at - n), y = l.y[(size_t) n] + (l.y[(size_t) n + 1] - l.y[(size_t) n]) * f, off = ((float) q - y) * l.flat[(size_t) n]; if (std::abs (off) > reach) continue;
+                const d w = .5 + .5 * sin (TAU * k.shine * i / stops - x_ + l.light); out[i].glow += (float) (l.b * (1.15 * gau (off, l.fat * 1.65) + haze * gau (off, l.fat * far))); out[i].core += (float) (l.b * (.55 + .75 * w) * gau (off, l.fat));
+            }
+        }
+        for (int i = 0; i <= stops; ++i) out[i] = { (float) cl (out[i].glow * m), (float) cl (out[i].core * m) };
     });
 }
 // The 60s: wide waves of light on the thin lines, white in the middle; where a wave was its light fades away (1645), very faint behind them a wide light sweeps over the lines (1672). RATE the speed, DEPTH how high the waves are, MIX how
@@ -1080,7 +1107,7 @@ void drawLive (juce::Graphics& g, juce::Rectangle<float> box, const juce::String
     else if (type == "Compressor") compressor (v, T, l.mode);
     else if (type == "Clipper") clipper (v, T, l.mode);
     else if (type == "Hyper / Dimension") { if (l.mode < 2) standingRoom (v, T, l.mode == 0); else hyper (v, T, l.mode == 3); }
-    else if (type == "Chorus") { if (l.mode < 2 || l.mode > 4) lightWaves (v, T, l.mode == 1 || l.mode == 6, l.mode > 4); else sixties (v, T, l.mode - 2); }
+    else if (type == "Chorus") { if (l.mode < 2) lightWaves (v, T, l.mode == 1); else if (l.mode > 4) sea (v, T, l.mode == 6); else sixties (v, T, l.mode - 2); }
     else if (type == "Flanger") flanger (v, T, l.mode);
     else if (type == "Phaser") phaser (v, T);
     else if (type == "Bode") { if (l.mode == 2) bodeOpposite (v, T); else bode (l.mode == 1 ? 1 : 0, v, T); }
