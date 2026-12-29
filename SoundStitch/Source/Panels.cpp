@@ -3666,10 +3666,10 @@ ExportBar::ExportBar (Context& c) : ctx (c),
     format.addItem ("WAV  24-bit  44.1 kHz", 3);
     format.addItem ("WAV  24-bit  48 kHz", 4);
     format.addItem ("WAV  24-bit  96 kHz", 5);
-    format.addItem ("WAV  32-bit float  48 kHz", 6);
+    format.addItem ("WAV  32-bit float  48 kHz", 6); format.addItem ("WAV  32-bit float  project rate", 7);
     format.onChange = [this] { applyFormat(); };
     addAndMakeVisible (format);
-    if (const int saved = prefs().getIntValue ("exportFormat", 0); saved >= 1 && saved <= 6) applyExportFormat (ctx.proc, saved);   // the standard quality
+    if (const int saved = prefs().getIntValue ("exportFormat", 0); saved >= 1 && saved <= 7) applyExportFormat (ctx.proc, saved);   // the standard quality
     level.onChange = [this] (int m) { ctx.edit ([m] (Settings& s) { s.level = m; }); };
     level.setTooltip ("The last stage, on what you hear and what you export.  SOFT CLIP: untouched up to -6 dB, then rounded off so nothing passes -0.1 dB.  "
                       "NORMALIZE: one volume change that puts the peak at -0.3 dB.  LEAVE AS IS: nothing is changed (a 24-bit file cuts off anything over 0 dB)");
@@ -3702,7 +3702,7 @@ ExportBar::ExportBar (Context& c) : ctx (c),
             if (safe == nullptr || fc.getResult() == juce::File()) return;
             auto& p = safe->ctx.proc;
             const double rate = p.exportRate > 0 ? p.exportRate : p.getHostRate();
-            const auto audio = p.renderForExport (rate);
+            auto audio = p.renderForExport (rate); if (const float top = audio.getMagnitude (0, audio.getNumSamples()); p.exportBits < 32 && top > 1.0f) audio.applyGain (0.9999f / top);   // (16 and 24 bit end at 0 dB: a louder sound is turned down as a whole, its peaks are not cut off)
             if (! writeWav (fc.getResult().withFileExtension ("wav"), audio, rate, p.exportBits))
                 say (*safe, "Couldn't write " + fc.getResult().getFullPathName());
         });
@@ -3711,19 +3711,19 @@ ExportBar::ExportBar (Context& c) : ctx (c),
 ExportBar::~ExportBar() = default; juce::Component& ExportBar::dragForTests() { return *dragTile; }
 // The export formats (1..6): WAV 24-bit at the project rate, 16-bit 44.1, 24-bit 44.1 / 48 / 96, 32-bit float 48.
 // The one chosen in the settings is the standard export quality (kept for every Sound Stitch).
-const char* const exportFormatNames[] { "WAV  24-bit  project rate", "WAV  16-bit  44.1 kHz", "WAV  24-bit  44.1 kHz", "WAV  24-bit  48 kHz", "WAV  24-bit  96 kHz", "WAV  32-bit float  48 kHz" };
+const char* const exportFormatNames[] { "WAV  24-bit  project rate", "WAV  16-bit  44.1 kHz", "WAV  24-bit  44.1 kHz", "WAV  24-bit  48 kHz", "WAV  24-bit  96 kHz", "WAV  32-bit float  48 kHz", "WAV  32-bit float  project rate" };
 void applyExportFormat (SoundStitchProcessor& p, int i)
 {
-    const int bits[] { 24, 24, 16, 24, 24, 24, 32 };
-    const double rates[] { 0, 0, 44100, 44100, 48000, 96000, 48000 };
-    p.exportBits = bits[juce::jlimit (0, 6, i)];
-    p.exportRate = rates[juce::jlimit (0, 6, i)];
+    const int bits[] { 24, 24, 16, 24, 24, 24, 32, 32 };
+    const double rates[] { 0, 0, 44100, 44100, 48000, 96000, 48000, 0 };
+    p.exportBits = bits[juce::jlimit (0, 7, i)];
+    p.exportRate = rates[juce::jlimit (0, 7, i)];
 }
 int exportFormatId (const SoundStitchProcessor& p)
 {
     const int b = p.exportBits; const double r = p.exportRate;
     if (b == 16) return 2;
-    if (b == 32) return 6;
+    if (b == 32) return r > 0 ? 6 : 7;
     if (juce::approximatelyEqual (r, 44100.0)) return 3;
     if (juce::approximatelyEqual (r, 48000.0)) return 4;
     if (juce::approximatelyEqual (r, 96000.0)) return 5;
@@ -3741,9 +3741,8 @@ juce::File ExportBar::renderToFile()
     auto folder = SoundStitchProcessor::exportFolder();
     folder.createDirectory();
     auto f = uniqueFile (folder, signedName (ctx.proc.exportName));
-    const double rate = ctx.proc.exportRate > 0 ? ctx.proc.exportRate : ctx.proc.getHostRate();
-    const auto audio = ctx.proc.renderForExport (rate);
-    if (audio.getNumSamples() == 0 || ! writeWav (f, audio, rate, ctx.proc.exportBits)) return {};
+    const double rate = ctx.proc.getHostRate(); const auto audio = ctx.proc.renderForExport (rate);   // (what the plug-in plays, as it is)
+    if (audio.getNumSamples() == 0 || ! writeWav (f, audio, rate, 32)) return {};
     return f;
 }
 juce::String ExportBar::autoNameText (bool otherWay) const
@@ -3833,7 +3832,7 @@ void ExportBar::refresh()
     }
     int id = 1;
     const int b = ctx.proc.exportBits; const double r = ctx.proc.exportRate;
-    if (b == 16) id = 2; else if (b == 32) id = 6;
+    if (b == 16) id = 2; else if (b == 32) id = r > 0 ? 6 : 7;
     else if (juce::approximatelyEqual (r, 44100.0)) id = 3; else if (juce::approximatelyEqual (r, 48000.0)) id = 4; else if (juce::approximatelyEqual (r, 96000.0)) id = 5;
     format.setSelectedId (id, juce::dontSendNotification);
     repaint();

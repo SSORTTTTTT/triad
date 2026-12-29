@@ -318,10 +318,11 @@ juce::ValueTree Sound::toTree() const
         juce::FlacAudioFormat flac;
         juce::MemoryBlock block;
         std::unique_ptr<juce::OutputStream> stream = std::make_unique<juce::MemoryOutputStream> (block, false);
+        const float top = audio.getMagnitude (0, audio.getNumSamples()); auto kept = audio; if (top > 1.0f) { kept.applyGain (1.0f / top); t.setProperty ("loud", top, nullptr); }   // (FLAC ends at 0 dB: a louder sound is stored lower, and how much)
         if (auto w = flac.createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (sampleRate)
                                                        .withNumChannels (audio.getNumChannels()).withBitsPerSample (24)))
         {
-            w->writeFromAudioSampleBuffer (audio, 0, audio.getNumSamples());
+            w->writeFromAudioSampleBuffer (kept, 0, kept.getNumSamples());
             w.reset();
             t.setProperty ("flac", block.toBase64Encoding(), nullptr);
         }
@@ -342,6 +343,7 @@ void Sound::fromTree (const juce::ValueTree& t)
         audio.setSize (2, (int) reader->lengthInSamples);
         reader->read (&audio, 0, (int) reader->lengthInSamples, 0, true, true);
         if (reader->numChannels == 1) audio.copyFrom (1, 0, audio, 0, 0, audio.getNumSamples());
+        if (const float loud = t.getProperty ("loud", 1.0f); loud > 1.0f && loud < 1000.0f) audio.applyGain (loud);
         analysis = analyse (audio, sampleRate);
     }
 }
@@ -1119,10 +1121,11 @@ juce::ValueTree Edit::toTree() const
         juce::FlacAudioFormat flac;
         juce::MemoryBlock block;
         std::unique_ptr<juce::OutputStream> stream = std::make_unique<juce::MemoryOutputStream> (block, false);
+        const float top = clip->getMagnitude (0, clip->getNumSamples()); auto kept = *clip; if (top > 1.0f) { kept.applyGain (1.0f / top); t.setProperty ("loud", top, nullptr); }
         if (auto w = flac.createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (clipRate)
                                                        .withNumChannels (clip->getNumChannels()).withBitsPerSample (24)))
         {
-            w->writeFromAudioSampleBuffer (*clip, 0, clip->getNumSamples());
+            w->writeFromAudioSampleBuffer (kept, 0, kept.getNumSamples());
             w.reset();
             t.setProperty ("flac", block.toBase64Encoding(), nullptr);
             t.setProperty ("rate", clipRate, nullptr);
@@ -1146,6 +1149,7 @@ Edit Edit::fromTree (const juce::ValueTree& t)
             auto c = std::make_shared<juce::AudioBuffer<float>> (2, (int) reader->lengthInSamples);
             reader->read (c.get(), 0, (int) reader->lengthInSamples, 0, true, true);
             if (reader->numChannels == 1) c->copyFrom (1, 0, *c, 0, 0, c->getNumSamples());
+            if (const float loud = t.getProperty ("loud", 1.0f); loud > 1.0f && loud < 1000.0f) c->applyGain (loud);
             e.clip = c;
         }
     }

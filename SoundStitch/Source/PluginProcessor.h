@@ -92,8 +92,8 @@ public:
     void resetAll();                          // every setting as it comes
     juce::String currentPreset; juce::File currentPresetFile;   // (the file, where it is one of one's own and it is known)
     juce::String exportName = "Sound Stitch 01";
-    int exportBits = 24;
-    double exportRate = 44100.0;   // 0: the project's rate (WAV 24-bit 44.1 kHz by default)
+    int exportBits = 32;           // (float: what is louder than 0 dB is kept)
+    double exportRate = 0.0;       // 0: the project's rate. Drag to DAW is always 32-bit float at the project's rate, whatever this says: the file is what the plug-in plays
 
     // ---- AudioProcessor ----
     void prepareToPlay (double sampleRate, int) override;

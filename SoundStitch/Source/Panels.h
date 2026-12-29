@@ -572,7 +572,7 @@ private:
     FlatButton savePreset { "Save preset" }, saveSound { "Save sound..." }, autoName { "Auto" };
     std::unique_ptr<DragTile> dragTile;
 public:
-    juce::String autoNameForTests() { autoName.onClick(); return name.getText(); }
+    juce::String autoNameForTests() { autoName.onClick(); return name.getText(); } juce::File renderToFileForTests() { return renderToFile(); }
     Fader& leftFaderForTests() { return fadL; }
     Fader& outputFaderForTests() { return fadR; }
     Segmented& pitchForTests() { return pitch; }
@@ -644,7 +644,7 @@ juce::File uniqueFileForTests (const juce::File& folder, const juce::String& nam
 
 // V12: the settings as a box in front of the plug-in (his pick: 3 and 5 together): the three sounds as waves, one colour editor for the
 // one that is chosen, "Additional colours" for the rest of the page, presets, and the options in three columns
-juce::File saveFolder(); juce::String signedName (juce::String); void applyExportFormat (SoundStitchProcessor&, int formatId); int exportFormatId (const SoundStitchProcessor&); extern const char* const exportFormatNames[6];
+juce::File saveFolder(); juce::String signedName (juce::String); void applyExportFormat (SoundStitchProcessor&, int formatId); int exportFormatId (const SoundStitchProcessor&); extern const char* const exportFormatNames[7];
 int newSounds();          // 0 tuned to the key, 1 as loaded
 class SettingsOverlay final : public Overlay, public juce::SettableTooltipClient, private juce::Timer, private juce::ChangeListener
 {

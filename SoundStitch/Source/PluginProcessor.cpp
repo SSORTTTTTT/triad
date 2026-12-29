@@ -418,7 +418,17 @@ const juce::AudioBuffer<float>& SoundStitchProcessor::getRendered() const
 }
 juce::AudioBuffer<float> SoundStitchProcessor::renderForExport (double sampleRate)
 {
-    return doRender (sampleRate)->audio;
+    // the whole sound as a held note plays it: with the Attack, Decay and Sustain of the Instrument page (the same steps as in processBlock)
+    auto audio = doRender (sampleRate)->audio; ss::Adsr e; { const juce::ScopedLock sl (modelLock); e = settings.amp; }
+    const float aS = (float) juce::jmax (1.0, e.a * 0.001 * sampleRate), dS = (float) juce::jmax (1.0, e.d * 0.001 * sampleRate), sus = juce::jlimit (0.0f, 1.0f, e.s); const int n = audio.getNumSamples(), chans = audio.getNumChannels();
+    if (aS <= 1.0f && sus >= 1.0f) return audio; float level = 0; int stage = 1, last = n;
+    for (int i = 0; i < n; ++i)
+    {
+        if (stage == 1) { level += 1.0f / aS; if (level >= 1.0f) { level = 1.0f; stage = 2; } } else if (stage == 2) { level -= (1.0f - sus) / dS; if (level <= sus) { level = sus; stage = 3; if (sus <= 0.0f) last = juce::jmin (n, i + 1); } }
+        for (int c = 0; c < chans; ++c) audio.getWritePointer (c)[i] *= level;
+    }
+    if (last < n) audio.setSize (chans, juce::jmax (1, last), true, false, false);   // (faded out before its end: no silence after it)
+    return audio;
 }
 
 // ---- Playback ---------------------------------------------------------------------------------------------------------------
@@ -760,7 +770,7 @@ void SoundStitchProcessor::applyStateTree (const juce::ValueTree& t, bool withSo
             gate = (bool) t.getProperty ("gate", true);
             hq = (bool) t.getProperty ("hq", false);
             exportName = t.getProperty ("exportName", exportName).toString();
-            exportBits = t.getProperty ("exportBits", 24);
+            exportBits = t.getProperty ("exportBits", 24);   // (songs from before kept these)
             exportRate = t.getProperty ("exportRate", 44100.0);
             currentPreset = t.getProperty ("preset").toString();
         }
