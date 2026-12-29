@@ -11,7 +11,7 @@ namespace ss::ui::live
 inline int cores() { static const int n = juce::SystemStats::getNumCpus() >= 6 ? 4 : 2; return n; }  inline float finer() { return cores() > 2 ? 1.4f : 1.0f; }
 // V17.0.1: the small pictures of a panel are painted beside the message thread, several at once (Painters, Modes.cpp). So everything a picture keeps while it is drawn belongs to its thread; who shares the work of one
 // picture gets a copy of it: what is not in here (G, col, shine, pale) a file adds with a Carries of its own. One of those painters does its picture alone
-inline thread_local bool painter = false;  inline int hands() { return painter ? 1 : cores(); }
+inline thread_local bool painter = false;  inline thread_local int crew = 0;   /* V18: the big picture's painter works alone in the background, so it may take helpers */  inline int hands() { return crew > 0 ? crew : painter ? 1 : cores(); }
 inline std::vector<std::function<std::function<void()>()>>& carried() { static std::vector<std::function<std::function<void()>()>> all; return all; }
 struct Carries { explicit Carries (std::function<std::function<void()>()> f) { carried().push_back (std::move (f)); } };
 using d = double; using P = juce::Point<float>; using std::sin; using std::cos; using std::abs; using std::pow; using std::exp; using std::floor; using std::sqrt; using std::tanh;

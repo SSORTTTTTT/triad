@@ -60,6 +60,7 @@ void drawCorners (G& g, R r, C c, float len, float w)
     if (c.getAlpha() < 2 || r.isEmpty()) return; const float k = w * 1.2f; juce::Path p; for (const int x : { 0, 1 }) for (const int y : { 0, 1 }) { const float X = x ? r.getRight() : r.getX(), Y = y ? r.getBottom() : r.getY(), dx = x ? -1.0f : 1.0f, dy = y ? -1.0f : 1.0f; p.startNewSubPath (X + len * dx, Y); p.lineTo (X + k * dx, Y); p.quadraticTo (X, Y, X, Y + k * dy); p.lineTo (X, Y + len * dy); }
     g.setColour (c); g.strokePath (p, St (w, St::curved, St::rounded));
 }
+void drawWordFrame (G& g, R w, float letter, C c, float up) { if (up > .02f && framesOn()) drawCorners (g, R (w.getWidth() + 20.0f, letter * 1.5f).withCentre (w.getCentre()), c.withMultipliedAlpha (juce::jlimit (0.0f, 1.0f, up)), 4.0f + letter * .16f, 2.0f); }
 R cornersFor (float w, float h, P c) { return R (w + h * .60f + 6.0f, h * 1.44f).withCentre (c); }
 
 // ---- the signs of the three sounds ----
@@ -264,7 +265,7 @@ void RowMenu::paint (G& g)
     {
         const auto& q = items[(size_t) i]; const auto r = cell (i); const float h = glow[(size_t) i], v = a * in * out (t, .012 * juce::jmin (i, 9), .012 * juce::jmin (i, 9) + .18);
         if (depth == 0) { const P c (r.getCentreX(), r.getY() + 26); drawRowSign (g, q.sign, c, 1.05f + .13f * h, W.withAlpha ((q.on ? .84f + .16f * h : .28f) * v), (q.on ? lit : W.withAlpha (.28f)).withMultipliedAlpha (v)); put (g, q.word, c.translated (0, 26), body (12.0f), (q.on ? W.withAlpha (.66f).interpolatedWith (lit, h) : W.withAlpha (.28f)).withMultipliedAlpha (v)); }
-        else if (depth == 1) { const P c = r.getCentre(); const C ink = W.withAlpha (.72f).interpolatedWith (lit, h).withMultipliedAlpha (v); const float z = 25.0f + 5.0f * h; fxart::drawIcon (g, R (z, z).withCentre (c.translated (0, -10)), q.word, ink); put (g, q.word.replace (" / Dimension", " / Dim."), c.translated (0, 17), body (11.5f + h), W.withAlpha (.62f).interpolatedWith (lit, h).withMultipliedAlpha (v)); }
+        else if (depth == 1) { const P c = r.getCentre(); const C ink = W.withAlpha (.72f).interpolatedWith (lit, h).withMultipliedAlpha (v); const float z = 25.0f + 5.0f * h; fxart::drawIcon (g, R (z, z).withCentre (c.translated (0, -10)), q.word, ink); const S w = q.word.replace (" / Dimension", " / Dim."); const float z_ = 11.5f + h; put (g, w, c.translated (0, 18), body (z_), W.withAlpha (.62f).interpolatedWith (lit, h).withMultipliedAlpha (v)); drawWordFrame (g, R (wide (body (z_), w), z_).withCentre (c.translated (0, 18)), z_, lit.withMultipliedAlpha (v), h); }
         else { const C own = menuLit (q.colour).withMultipliedAlpha (v * (q.on ? .86f + .14f * h : .3f)); const auto f = body (15.0f + h); const float w = wide (f, q.word) + 34; drawSoundSign (g, { r.getCentreX() - w * .5f + 12, r.getCentreY() }, .55f, q.id - 50, own, t); put (g, q.word, { r.getCentreX() + 17, r.getCentreY() }, f, own); }
     }
 }

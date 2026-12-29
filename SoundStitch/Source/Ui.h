@@ -491,6 +491,7 @@ class WaveView final : public juce::Component, public juce::SettableTooltipClien
 {
 public:
     void settleForTests() { prevAlpha = 0.0f; prevLayer = {}; }   // the picture from before is gone
+    bool twoForTests() const { return prevAlpha > 0.0f && ! prevLayer.isNull(); }   // the one from before still lies over it
     WaveView();
     ~WaveView() override;
     // Shows a buffer. The view stays where it is (kept inside the new length); call showAll() or setView() to move it.
@@ -553,6 +554,7 @@ public:
     void setViewAnimated (double start, double end);   // eases there over a few frames
     bool isInteracting() const noexcept { return dragMode != 0; }
     bool instantSwap = false;
+    void setOrder (bool turned) { if (order >= 0 && order != (turned ? 1 : 0)) { noFadeUntil = juce::Time::getMillisecondCounterHiRes() * 0.001 + 1.5; prevAlpha = 0.0f; prevLayer = {}; } order = turned ? 1 : 0; }   // V18: Swap: what comes now is another sound, nothing fades
     static WaveView* lastClicked();   // the waveform the keyboard shortcuts act on (the last one clicked)   // the next new data is drawn straight away, with no fade from the old picture (a live preview)
     void zoomAround (double centre, double factor);
     void zoomIn()  { zoomStep (0.5); }
@@ -600,7 +602,7 @@ private:
     void syncGlide();
     bool glideMoving() const;
     juce::Image prevLayer;
-    float prevAlpha = 0.0f;
+    float prevAlpha = 0.0f; double prevSince = 0.0, noFadeUntil = 0.0; int order = -1; juce::String layerColours;
     juce::String layerViewKey;
     void stepMarker (int direction);
 public:

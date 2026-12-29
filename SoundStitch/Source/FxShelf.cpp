@@ -71,7 +71,12 @@ void FxShelf::paint (juce::Graphics& g)
         const float a = mine ? 0.82f - 0.58f * lift : 0.82f - 0.36f * lift; const auto& word = words[(size_t) i]; const float tint = word.click < 0.0 ? 0.0f : std::exp ((float) (word.click - juce::Time::getMillisecondCounterHiRes() * 0.001) / 0.38f);
         const auto rest = W.withAlpha (a).withMultipliedAlpha (q), ink = W.withAlpha (a + (1.0f - a) * soft (glow[(size_t) i])).interpolatedWith (lit, juce::jlimit (0.0f, 1.0f, tint)).withMultipliedAlpha (q);
         if (! g.clipRegionIntersects (juce::Rectangle<float> (c.x - 20.0f, c.y - 20.0f, 230.0f, 40.0f).toNearestInt())) continue;
-        fxart::drawIcon (g, juce::Rectangle<float> (30.0f, 30.0f).withCentre (c), shelfNames[i], ink); drawLitWord (g, juce::Rectangle<float> (c.x + 32.0f, c.y - 15.0f, 190.0f, 30.0f), shortName (i), heading (18.0f), juce::Justification::centredLeft, rest, lit.withMultipliedAlpha (q), wordSide (*this, c.x + 60.0f), word);   // V15: like Prev and Next
+        fxart::drawIcon (g, juce::Rectangle<float> (30.0f, 30.0f).withCentre (c), shelfNames[i], ink); 
+        const int side = wordSide (*this, c.x + 60.0f); const auto area = juce::Rectangle<float> (c.x + 32.0f, c.y - 15.0f, 190.0f, 30.0f); drawLitWord (g, area, shortName (i), heading (18.0f), juce::Justification::centredLeft, rest, lit.withMultipliedAlpha (q), side, word);   // V15: like Prev and Next
+        {   // V17.0.1 (from Triad): the four corners come round the name while it grows and leans over (as much as drawLitWordAt lets it)
+            const float h = word.on * word.on * (3.0f - 2.0f * word.on), w = juce::GlyphArrangement::getStringWidth (heading (18.0f), shortName (i)), z = 1.0f + juce::jmin (0.13f, 9.0f / juce::jmax (20.0f, w)) * h;
+            drawWordFrame (g, juce::Rectangle<float> (w * z, 18.0f).withCentre ({ area.getX() + w * 0.5f + (float) side * 18.0f * 0.33f * h, c.y }), 18.0f * z, lit.withMultipliedAlpha (q), h * (1.0f - lift));
+        }
     }
 }
 void FxShelf::mouseMove (const juce::MouseEvent& e) { const int h = itemAt (e.position); if (h != hover) { hover = h; run(); } setMouseCursor (h >= 0 ? juce::MouseCursor::DraggingHandCursor : juce::MouseCursor::NormalCursor); }

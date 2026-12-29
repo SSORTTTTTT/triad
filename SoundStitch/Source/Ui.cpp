@@ -2136,8 +2136,10 @@ void WaveView::paint (juce::Graphics& g)
     if (key != layerKey || layer.isNull())
     {
         // the same view with new data (the sound changed): the old picture fades out over the new one
-        if (lookId() != 0 && ! layer.isNull() && viewKey == layerViewKey && ! isInteracting() && ! instantSwap) { prevLayer = layer; prevAlpha = 1.0f; }
-        instantSwap = false;
+        const juce::String colours = juce::String::toHexString ((int) colour.getARGB()) + juce::String::toHexString ((int) colourAfter.getARGB());   // V18: another colour is another sound (Swap): that one is simply there, two of them never lie over each other
+        if (lookId() != 0 && ! layer.isNull() && viewKey == layerViewKey && colours == layerColours && juce::Time::getMillisecondCounterHiRes() * 0.001 > noFadeUntil && ! isInteracting() && ! instantSwap) { prevLayer = layer; prevAlpha = 1.0f; prevSince = juce::Time::getMillisecondCounterHiRes() * 0.001; juce::Timer::callAfterDelay (130, [safe = juce::Component::SafePointer<WaveView> (this)] { if (safe != nullptr) safe->repaint(); }); }
+        else { prevLayer = {}; prevAlpha = 0.0f; }
+        instantSwap = false; layerColours = colours;
         layerViewKey = viewKey;
         const int w = juce::jmax (1, juce::roundToInt (getWidth() * scale)), hh = juce::jmax (1, juce::roundToInt (getHeight() * scale));
         layer = juce::Image (juce::Image::ARGB, w, hh, true);
@@ -2149,6 +2151,7 @@ void WaveView::paint (juce::Graphics& g)
     g.setOpacity (1.0f);   // (an image is drawn with the alpha of the last colour set: the shades are faint)
     g.drawImageTransformed (layer, juce::AffineTransform::scale (1.0f / scale));
     if (prevAlpha > 0.0f && ! prevLayer.isNull() && (prevLayer.getWidth() != layer.getWidth() || prevLayer.getHeight() != layer.getHeight())) { prevLayer = {}; prevAlpha = 0.0f; }   // resized: no old picture to fade
+    if (prevAlpha > 0.0f) { prevAlpha = juce::jmin (prevAlpha, (float) (1.0 - (juce::Time::getMillisecondCounterHiRes() * 0.001 - prevSince) / 0.12)); if (prevAlpha <= 0.0f) { prevAlpha = 0.0f; prevLayer = {}; } }   // (V18: by the clock as well: where no pictures of the screen come, the old one is gone all the same)
     if (prevAlpha > 0.0f && ! prevLayer.isNull())
     {
         g.setOpacity (prevAlpha * prevAlpha * (3.0f - 2.0f * prevAlpha));   // eased

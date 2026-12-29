@@ -8,6 +8,8 @@ namespace ss::ui
 inline bool wasClick (const juce::MouseEvent& e) { return e.getDistanceFromDragStart() < 6; }   // however long it was held (JUCE's mouseWasClicked() forgets a click that took longer than 0.3 seconds)
 bool framesOn(); void setFrames (bool);   // V17.0.1: Settings, "Frame around selection"
 void drawCorners (juce::Graphics&, juce::Rectangle<float>, juce::Colour, float length = 9.0f, float thickness = 2.0f);   // four corners round what is chosen
+// V17.0.1 (from Triad): the frame round a word, 10 px beside it and 1.5 letters high; up: 0..1, it comes in while the word grows
+void drawWordFrame (juce::Graphics&, juce::Rectangle<float> word, float letter, juce::Colour, float up = 1.0f);
 juce::Rectangle<float> cornersFor (float textWidth, float textHeight, juce::Point<float> centre);                            // the box round a word of this size
 
 // 0 the kick, 1 a small piece that grows out of silence into the body, 2 both together. 46 x 25 (times k); t: seconds, a light runs through

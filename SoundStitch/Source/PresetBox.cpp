@@ -132,7 +132,7 @@ bool PresetBox::step (double dt)
     }
     repaint(); return busy;
 }
-float PresetBox::roomFor (int i) const { const auto b = box(); return b.getRight() - inset - 3.0f - iconStep * (float) juce::jmin (12, (int) at (list[(size_t) i]).effects.size()) - (b.getX() + listLeft) - 60.0f; }
+float PresetBox::roomFor (int i) const { const auto b = box(); return b.getRight() - inset - 3.0f - iconStep * (float) juce::jmin (12, (int) at (list[(size_t) i]).effects.size()) - (b.getX() + listLeft) - 64.0f; }
 float PresetBox::nameWidth (int i) const { return juce::jmin (roomFor (i), wide (body (15.5f), at (list[(size_t) i]).name)); }
 // ---- the mouse ----
 PresetBox::Spot PresetBox::spotAt (P p) const
@@ -212,12 +212,12 @@ void PresetBox::paint (juce::Graphics& g)
             const auto& items = pass ? list : old; const float q = pass ? soft (sw) : 1.0f - soft (sw); if (q < 0.01f) continue; const double off = pass ? scroll : oldScroll; const int home = pass ? chosen : oldChosen;
             for (int i = juce::jmax (0, (int) off); i < (int) items.size() && (float) i < (float) off + rows + 1.0f; ++i)
             {
-                const auto& r = items[(size_t) i]; if (r.folder >= (int) folders.size() || r.item >= (int) folders[(size_t) r.folder].items.size()) continue; const auto& it = at (r); const float y = b.getY() + top + rowH * ((float) (i - off) + 0.5f), h = pass && i < (int) litItems.size() ? litItems[(size_t) i] : 0.0f, now = it.name == current ? 1.0f : 0.0f, a = q * in (5 + i - off); const int n = juce::jmin (12, (int) it.effects.size()); const float x = b.getX() + listLeft, end = x1 - 3.0f, room = end - iconStep * (float) n - x - 60.0f;
-                drawHeart (g, { x + 7.0f, y }, 14.0f, it.heart, W.withAlpha ((it.heart ? 1.0f : over.heart && over.item == i ? 0.9f : 0.24f + 0.36f * h) * a)); drawSlidingName (g, it.name, R (x + 26.0f, y - 18.0f, room, 36.0f), name, W.withAlpha (0.82f + 0.18f * h).interpolatedWith (lit, now).withMultipliedAlpha (a), juce::Colours::black, pass && over.item == i ? clock - overSince : -1.0);
-                if (r.folder != home) { const float w = wide (name, it.name) + 34.0f; put (g, pathOf (r.folder, home), x + w, y + 1.0f, juce::jmax (0.0f, room + 26.0f - w), small, W.withAlpha (0.36f * a)); } if (it.file != juce::File() && h > 0.02f && pass) drawPencil (g, pencilAt (i), 12.0f, (over.pencil && over.item == i ? lit : W.withAlpha (0.7f)).withMultipliedAlpha (a * h));
+                const auto& r = items[(size_t) i]; if (r.folder >= (int) folders.size() || r.item >= (int) folders[(size_t) r.folder].items.size()) continue; const auto& it = at (r); const float y = b.getY() + top + rowH * ((float) (i - off) + 0.5f), h = pass && i < (int) litItems.size() ? litItems[(size_t) i] : 0.0f, now = it.name == current ? 1.0f : 0.0f, a = q * in (5 + i - off); const int n = juce::jmin (12, (int) it.effects.size()); const float x = b.getX() + listLeft, end = x1 - 3.0f, room = end - iconStep * (float) n - x - 64.0f;
+                drawHeart (g, { x + 7.0f, y }, 14.0f, it.heart, W.withAlpha ((it.heart ? 1.0f : over.heart && over.item == i ? 0.9f : 0.24f + 0.36f * h) * a)); drawSlidingName (g, it.name, R (x + 30.0f, y - 18.0f, room, 36.0f), name, W.withAlpha (0.82f + 0.18f * h).interpolatedWith (lit, now).withMultipliedAlpha (a), juce::Colours::black, pass && over.item == i ? clock - overSince : -1.0);
+                if (r.folder != home) { const float w = wide (name, it.name) + 38.0f + (now > 0.5f && framesOn() ? 11.0f : 0.0f); put (g, pathOf (r.folder, home), x + w, y + 1.0f, juce::jmax (0.0f, room + 26.0f - w), small, W.withAlpha (0.36f * a)); } if (it.file != juce::File() && h > 0.02f && pass) drawPencil (g, pencilAt (i), 12.0f, (over.pencil && over.item == i ? lit : W.withAlpha (0.7f)).withMultipliedAlpha (a * h));
                 float xx = end; for (int e = n; --e >= 0; xx -= iconStep) fxart::drawIcon (g, R (18.0f, 18.0f).withCentre ({ xx, y }), it.effects[(size_t) e], (with.contains (it.effects[(size_t) e]) || now > 0.5f ? lit : W.withAlpha (0.50f + 0.42f * h)).withMultipliedAlpha (a));
             }
-            if (framesOn() && pass && picked.width > 0 && op > 0.01f) { const float y = b.getY() + top + rowH * ((float) (picked.row - scroll) + 0.5f); drawCorners (g, R (b.getX() + listLeft + 20.0f, y - 14.0f, picked.width + 12.0f, 28.0f), lit.withMultipliedAlpha (q * in (5)), 6.5f); }   // (V17.0.1: the chosen preset has the same corners as its folder; they glide to the next one)
+            if (framesOn() && pass && picked.width > 0 && op > 0.01f) { const float y = b.getY() + top + rowH * ((float) (picked.row - scroll) + 0.5f); drawWordFrame (g, R (b.getX() + listLeft + 30.0f, y - 8.0f, picked.width, 16.0f), 15.5f, lit.withMultipliedAlpha (q * in (5))); }   // (V17.0.1: the chosen preset has the same corners as its folder; they glide to the next one)
             if (items.empty() && pass) put (g, query.isEmpty() && with.isEmpty() ? hearts ? "No favorites yet" : "Nothing here yet" : "Nothing like that here", b.getX() + listLeft + 26.0f, b.getY() + top + rowH * 0.5f, 300.0f, name, W.withAlpha (0.42f * q * in (5)));
         }
     }
