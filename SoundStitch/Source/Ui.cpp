@@ -676,6 +676,13 @@ void ArcKnob::mouseDown (const juce::MouseEvent& e)
     if (onCaret && large && night() && valueArea.expanded (0.0f, 4.0f).contains (e.position) && e.position.x > valueArea.getCentreX()) { onCaret(); return; }   // (the caret, and the half of the value next to it)
     juce::Slider::mouseDown (e);
 }
+void ArcKnob::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
+{
+    const int n = stops ? stops() : 0; if (n < 1 || ! isEnabled()) { juce::Slider::mouseWheelMove (e, w); return; } if (e.mods.isAnyMouseButtonDown() || w.isInertial) return;
+    // one note value, one voice at a time: a wheel's click is a step, on a trackpad a short way of the fingers is
+    float v = std::abs (w.deltaX) > std::abs (w.deltaY) ? -w.deltaX : w.deltaY; if (w.isReversed) v = -v; const double now = juce::Time::getMillisecondCounterHiRes(); if (now - rolledAt > 400.0 || v * rolled < 0) rolled = 0; rolledAt = now; rolled += v; const float need = w.isSmooth ? 0.10f : 0.001f; if (std::abs (rolled) < need) return;
+    const int way = rolled > 0 ? 1 : -1; rolled = 0; const double at = std::round (valueToProportionOfLength (getValue()) * n) + way; setValue (proportionOfLengthToValue (juce::jlimit (0.0, 1.0, at / n)), juce::sendNotificationSync);
+}
 void ArcKnob::startTyping()
 {
     if (typing != nullptr) return;
@@ -712,7 +719,7 @@ void ArcKnob::finishTyping (bool apply)
         if (safe != nullptr) { safe->typing.reset(); safe->repaint(); }
     });
     typing->setVisible (false);
-    if (! apply || txt.isEmpty()) return;
+    if (! apply || txt.isEmpty()) return; if (onTyped) { onTyped (txt); return; }
     if (txt.startsWith ("auto") || txt == "a") { if (onReset) onReset(); else setValue (defaultValue, juce::sendNotificationSync); return; }
     if (txt == "off" || txt == "all") { setValue (txt == "off" ? getMinimum() : getMaximum(), juce::sendNotificationSync); return; }
     const auto shown = (format ? format (getValue()) : juce::String()).toLowerCase();

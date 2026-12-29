@@ -119,13 +119,13 @@ public:
     bool isInterestedInFileDrag (const juce::StringArray&) override; void filesDropped (const juce::StringArray&, int, int) override; void fileDragEnter (const juce::StringArray&, int, int) override; void fileDragExit (const juce::StringArray&) override;
     std::function<void()> onChange;                 // another one was chosen
     std::function<ConvolveEffect*()> effect;
-    juce::PopupMenu menu(); void openMenu (juce::Component& at); void picked (int result); void step (int by); void loadFile (const juce::File&);
+    juce::PopupMenu menu(); void openMenu (juce::Component& at, bool inFolder = false); SpaceMenu* panelForTests() const { return panel.get(); } void picked (int result); void step (int by); void loadFile (const juce::File&);
     bool curve = true;                              // its outline over the name
     bool busyForTests() const;                      // the outline is still on its way
     static juce::File folder(); static void setFolder (const juce::File&);   // My folder
     static juce::Array<juce::File> soundsIn (const juce::File& dir);          // sorted
 private:
-    void timerCallback() override; void ask();
+    void timerCallback() override; void ask(); void outlines(); std::unique_ptr<SpaceMenu> panel; juce::Component::SafePointer<juce::Component> openedAt;
     juce::Rectangle<float> nameArea() const;
     Context& ctx; StepArrow back { -1 }, next { 1 }; juce::Colour colour { 0xffb466e0 }; juce::String name, asked; bool over = false, dropping = false; std::vector<float> from, now, to; float glide = 1.0f; std::vector<juce::File> files; std::unique_ptr<juce::FileChooser> chooser; std::shared_ptr<std::atomic<int>> jobs;
 };

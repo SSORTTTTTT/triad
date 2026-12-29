@@ -218,6 +218,9 @@ public:
     bool leading = false;            // ...the effect's main knob: its name and value always lit
     bool beside = false;             // V12: name and value on the right of the ring (Multiband's three gains)
     std::function<void()> onCaret;   // V12: a time: the little caret by its value (or a double-click on it) opens the note values
+    std::function<int()> stops;      // V17.0.1: how many steps there are right now from one end to the other (note values, a number of voices); 0: none. Scrolling goes one step at a time
+    std::function<bool (const juce::String&)> onTyped;   // reads what was typed itself; false: not understood
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override; double snapValue (double v, DragMode m) override { const int n = stops ? stops() : 0; return n > 0 && m != notDragging ? proportionOfLengthToValue (std::round (valueToProportionOfLength (v) * n) / n) : v; }
     Ease hover { [this] { repaint(); } };
     bool compact = false;            // the looks' small form: the ring on the left, name and value beside it
     bool heldForTests = false;       // (the tests: behave as if a hand is on it, like a mouse drag)
@@ -226,7 +229,7 @@ public:
     juce::String note;               // a small line under the value ("auto", "was 46 ms", "1-250 ms")
     juce::Colour noteColour;
 private:
-    std::unique_ptr<juce::TextEditor> typing;
+    std::unique_ptr<juce::TextEditor> typing; float rolled = 0; double rolledAt = 0;
     juce::Rectangle<float> valueArea;   // where the value is drawn (the typing box goes there)
 };
 

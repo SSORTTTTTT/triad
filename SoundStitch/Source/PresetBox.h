@@ -19,9 +19,9 @@ public:
     void open (std::vector<Folder>, const juce::String& current);   // it covers the page below the top bar and dims it
     void refill (std::vector<Folder>, const juce::File& goTo = {});  // something was named, moved or made: the same place, or this folder
     void close();
-    void setCurrent (const juce::String& n) { if (current != n) { current = n; repaint(); } }
-    bool isOpen() const { return isVisible() && ! closing; }
-    std::function<void (int id)> onPick;                            // an item's id; 1: Init, 2: show my folder, 3: reset everything
+    void setCurrent (const juce::String&);                          // the one that is chosen now; it rolls into view (Prev and Next go on while the box is open)
+    bool isOpen() const { return isVisible() && ! closing; } bool keyPressed (const juce::KeyPress&) override;   // Escape closes it
+    std::function<void (int id)> onPick;                            // V17.0.1: it stays open, so one goes from preset to preset; a click on the name on top, beside it or Escape closes it. An item's id; 1: Init, 2: show my folder, 3: reset everything
     std::function<void (const juce::String& key, bool)> onHeart;
     std::function<void (const juce::File& dir, bool folded)> onFold;
     std::function<void (const juce::File& in)> onNewFolder;

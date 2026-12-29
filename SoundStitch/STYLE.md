@@ -174,3 +174,14 @@ Trap: a list that is also a global mouse listener hears every click twice. `Pres
 | Volumes | matched before the effects, so an effect on one sound never changes the other | `matchDry` (`Engine.h`) |
 
 Trap: a sound over 0 dB was cut when a song was saved (FLAC cannot hold it); such sounds are turned down for the file and up again when it is opened ("loud").
+| A time with a note value | turning, dragging or scrolling goes from note value to note value, and stays straight, dotted or triplet (1609) | `Param::stops()`, `ArcKnob::stops` |
+| Preset menu | stays open while presets are tried; Escape, the name on top or a click beside it closes it (1610) | `PresetBox` |
+| The Convolve's spaces | 1611: the panel of the types, every space with its own small waveform, Load your own and My folder under them | `SpaceMenu` (`Modes.h`) |
+| Hyper / Dimension | two effects in one: Rate, Detune, Unison 0 to 7, Hyper mix; Size, Dimension mix. Older songs keep the old one until a type is chosen | `class Hyper` |
+| Chorus | 60 I, 60 II, 60 I+II: choosing one sets the knobs as the original goes | `class Chorus` |
+| Small pictures | painted by threads of their own, up to fifty a second | `ModeSheet::Painters` |
+
+Trap: what a picture keeps while it is drawn must be `thread_local`, and a file with such variables needs a `Carries` (`FxKit.h`), or a picture made on several threads loses them.
+
+Trap: never stretch a small finished picture. `fine()` (`FxKit.h`) works the values out between the points and paints on the screen's own points, with a little noise against bands in the dark.
+

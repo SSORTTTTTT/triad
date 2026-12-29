@@ -67,7 +67,7 @@ public:
     struct Item { juce::String name; int mode = 0; };
     struct Group { juce::String name; std::vector<Item> items; };
     ModeSheet();
-    ~ModeSheet() override { stopTimer(); }
+    ~ModeSheet() override;
     void open (const juce::String& type, std::vector<Group>, int chosenMode, juce::Colour, juce::Rectangle<float> line);   // line: where the name that was clicked stands
     void close();
     bool isOpen() const { return isVisible() && ! closing; }
@@ -78,12 +78,14 @@ public:
     int modeForTests (int i) const { return groups[(size_t) group].items[(size_t) i].mode; }
     juce::String nameForTests (int i) const { return groups[(size_t) group].items[(size_t) i].name; }
     void settleForTests();
-    double longestForTests() const { return longest; }       // ms, the longest one frame of pictures took
+    double longestForTests() const { return longest; }       // ms, the longest the window was held up by one frame of them
+    int madeForTests() const;                                // how many small pictures were made since it opened
 private:
     struct Grid { int cols; float cw, ch, pw, ph, fs; }; Grid grid() const;
-    void timerCallback() override; void drawSome (double budget); int itemAt (juce::Point<float>) const; int groupUnder (juce::Point<float>) const; void show (int g);
-    juce::String type; std::vector<Group> groups; int group = 0, chosen = 0, over = -1, overGroup = -1, next = 0; juce::Colour colour; juce::Rectangle<float> line;
-    std::vector<juce::Image> pictures; std::vector<float> glow; double t = 0, gone = 0, last = 0, clock = 0, longest = 0; float sharp = 2.0f; bool closing = false;
+    void timerCallback() override; void tell(); int itemAt (juce::Point<float>) const; int groupUnder (juce::Point<float>) const; void show (int g);
+    juce::String type; std::vector<Group> groups; int group = 0, chosen = 0, over = -1, overGroup = -1; juce::Colour colour; juce::Rectangle<float> line;
+    struct Painters; std::unique_ptr<Painters> painters;     // V17.0.1: they make the pictures beside the message thread, several at once
+    std::vector<juce::Image> pictures; std::vector<float> glow; double t = 0, gone = 0, last = 0, longest = 0; float sharp = 2.0f; bool closing = false;
 };
 
 // What can be done with an effect (1604): one row of signs with their words, over the row that was clicked. Replace goes on to every effect with its sign (1606), Copy to to the other sounds.
@@ -106,5 +108,25 @@ public:
 private:
     void timerCallback() override; int itemAt (juce::Point<float>) const; void go (std::vector<Item>, int level);
     std::vector<Item> items; std::vector<float> glow; juce::Point<float> at; juce::Colour colour; std::function<void (int)> onPick; int depth = 0, over = -1; double t = 0, gone = 0, turned = 1, last = 0; bool closing = false;
+};
+
+// V17.0.1: the Convolve's spaces, in the same black panel as an effect's types: every space with its own small waveform (its real sound, as long as it goes on), under them Load your own and My folder. It stays
+// open, so one goes from one to the next; Escape, a click beside it or on the name closes it. Made from SpaceBox's menu, so what is in it is written in one place
+class SpaceMenu final : public juce::Component, private juce::Timer
+{
+public:
+    struct Item { int id = 0; juce::String word; bool chosen = false, enabled = true; std::vector<Item> more; };
+    SpaceMenu() { setWantsKeyboardFocus (true); setVisible (false); }
+    ~SpaceMenu() override { stopTimer(); }
+    static std::vector<Item> from (const juce::PopupMenu&);
+    std::function<std::vector<Item>()> fill; std::function<void (int id)> onPick; std::function<std::vector<float> (int id)> curve; std::function<float (int id)> length;   // curve: its outline, 0..1 (empty: not there yet); length: seconds
+    void open (juce::Rectangle<float> line, juce::Colour, bool inFolder = false); void close(); void refresh(); bool isOpen() const { return isVisible() && ! closing; }
+    void paint (juce::Graphics&) override; void mouseMove (const juce::MouseEvent&) override; void mouseExit (const juce::MouseEvent&) override; void mouseUp (const juce::MouseEvent&) override; void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override; bool keyPressed (const juce::KeyPress&) override;
+    juce::Rectangle<float> box() const, cell (int) const, foot (int) const, back() const; int level() const { return (int) path.size(); } const std::vector<Item>& cells() const { return shown; } const std::vector<Item>& feet() const { return under; }
+    void settleForTests() { t = 1; repaint(); }
+    int look = 0;                                                    // (0: waveforms over the names; the other two are mock-ups)
+private:
+    void timerCallback() override; void go(); int itemAt (juce::Point<float>) const; int columns() const, rowsShown() const, rows() const; float cw() const, ch() const;   // itemAt: cells, 1000 + the feet, 2000 back; -1 beside, -2 nothing
+    std::vector<Item> all, shown, under; std::vector<juce::String> path; juce::Rectangle<float> line; juce::Colour colour; std::vector<float> glow, footGlow; int over = -1; double t = 0, gone = 0, last = 0, clock = 0; float scroll = 0, scrollTo = 0, backGlow = 0; bool closing = false;
 };
 }

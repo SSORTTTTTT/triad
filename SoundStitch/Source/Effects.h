@@ -11,7 +11,7 @@
 // setting changes), so effects can be as heavy as they like and may make the sound longer (delay and reverb tails).
 namespace ss
 {
-enum class Unit { percent, db, hz, ms, ratio, q, plain, semis, seconds };
+enum class Unit { percent, db, hz, ms, ratio, q, plain, semis, seconds, count };
 
 struct Param
 {
@@ -25,6 +25,9 @@ struct Param
     bool timed = false;                       // V12: a time (or a speed) that can also be a note value, following the project's tempo
     int note = 0;                             // V12: 0 as set by hand (ms, Hz); 1..21: that note value, `value` follows the tempo. Saved as it is: a number never changes its meaning
     bool hidden = false;                      // V12: no knob of its own (dragged in the picture)
+    int steps = 0;                            // V17.0.1: it only stands at this many even steps from min to max (a number of voices); 0: anywhere
+    int stops() const { return note > 0 ? numDivisions - 1 : steps; }   // turning the knob goes from one to the next of these. A note value stays what it is, straight, dotted or triplet: 1/4, 1/8, 1/16 ...
+    bool read (const juce::String& typed);    // V17.0.1: what was typed over its value, "250 ms", "1/8 dotted", "2.4k"; false: not a number
     static constexpr int numNotes = 21;       // 1..18: 1/32 triplet .. 1/1 dotted, short to long; V16: 19..21: 1/64 triplet, 1/64, 1/64 dotted (at the end, so older songs keep their notes)
     static constexpr int numDivisions = 7;    // 1/1 .. 1/64
     static int noteInOrder (int place);       // V16: the notes from short to long, place 0..20: for knobs and lists

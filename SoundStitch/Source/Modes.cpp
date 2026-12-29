@@ -1,4 +1,7 @@
 #include "Modes.h"
+#include "FxKit.h"
+#include "PresetBox.h"
+#include "WordLight.h"
 #include "Effects.h"
 #include "Filters.h"
 #include "FxLive.h"
@@ -89,7 +92,7 @@ void drawModePicture (G& g, R b, const S& type, int mode, C c, d t)
     if (type == "Compressor" || type == "Clipper" || type == "Filter") for (int i = 129; i >= 0; --i) l.past.push_back ((float) loudAt (t + 6.0 - i / 60.0));
     if (type == "Filter")
     {
-        static std::map<int, std::vector<float>> kept; auto& k = kept[mode]; if (k.empty()) k = filters::isDiffuser (mode) ? filters::diffuserHill (e->p (0), e->p (1), e->p (FilterEffect::shape), e->p (FilterEffect::wet), 301) : filters::response (mode, e->p (0), e->p (1), e->p (FilterEffect::shape), e->p (FilterEffect::wet), 301);   // (measured once)
+        static thread_local std::map<int, std::vector<float>> kept; auto& k = kept[mode]; if (k.empty()) k = filters::isDiffuser (mode) ? filters::diffuserHill (e->p (0), e->p (1), e->p (FilterEffect::shape), e->p (FilterEffect::wet), 301) : filters::response (mode, e->p (0), e->p (1), e->p (FilterEffect::shape), e->p (FilterEffect::wet), 301);   // (measured once)
         if (k.empty()) return; if (! filters::isDiffuser (mode))   // small: its line, clear and white, and under it the sound it lets through (his note of 29 Dec; Triad draws them the same way)
         {
             const int n = (int) k.size(); float most = .05f; for (float v : k) most = juce::jmax (most, v); const float foot = b.getBottom(), high = b.getHeight() * .80f; auto y = [&] (float v) { return foot - high * std::pow (juce::jlimit (0.0f, 1.0f, v / most), .62f) - 2.0f; }; const C ink = menuLit (c);
@@ -132,7 +135,31 @@ void ModeLine::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDe
 P ModeLine::spotForTests (int what) const { const float half = (float) getWidth() * .5f, y = (float) getHeight() * .5f; return what == -1 ? P (8, y) : what == 1 ? P (2 * half - 8, y) : what == 0 ? P (half, y) : P (half + (what > 0 ? step() : -step()), y); }
 
 // ---- all of them ----
+// The painters: until V17 the message thread made as many of the small pictures as it had time for, about eight of each a second for the Distortion's sixteen. Now some threads of their own make them, every one up to fifty
+// times a second, always the one that has waited longest; the window only shows the newest. (Painted by JUCE's own renderer, which may work beside the message thread on every system)
+struct ModeSheet::Painters
+{
+    struct Job { S type; std::vector<int> modes; C colour; int w = 0, h = 0; float pw = 1, ph = 1; bool operator== (const Job& o) const { return type == o.type && modes == o.modes && colour == o.colour && w == o.w && h == o.h; } };
+    struct Slot { juce::Image now, before; d last = 0; bool busy = false; };
+    struct Hand final : juce::Thread { Painters& all; explicit Hand (Painters& p) : juce::Thread ("Sound Stitch: small pictures"), all (p) { startThread (juce::Thread::Priority::low); } ~Hand() override { stopThread (4000); } void run() override { live::painter = true; while (! threadShouldExit()) if (! all.one()) wait (3); } };
+    juce::CriticalSection lock; Job job; std::vector<Slot> slots; int round = 0; std::atomic<int> made { 0 }; const d begun = seconds(); std::vector<std::unique_ptr<Hand>> hands;   // (the hands go first)
+    Painters() { for (int i = juce::jlimit (1, 4, juce::SystemStats::getNumCpus() / 2); --i >= 0;) hands.push_back (std::make_unique<Hand> (*this)); }
+    ~Painters() { for (auto& h : hands) h->signalThreadShouldExit(); hands.clear(); }
+    void set (Job j) { const juce::ScopedLock hold (lock); if (j == job) return; job = std::move (j); ++round; slots.clear(); slots.resize (job.modes.size()); }
+    bool take (std::vector<juce::Image>& to) { const juce::ScopedLock hold (lock); bool any = false; for (size_t i = 0; i < to.size() && i < slots.size(); ++i) if (slots[i].now.isValid() && slots[i].now != to[i]) { to[i] = slots[i].now; any = true; } return any; }
+    bool one()
+    {
+        int i = -1, mine; Job j; juce::Image im; const d now = seconds();
+        { const juce::ScopedLock hold (lock); d oldest = now - .02; for (int k = 0; k < (int) slots.size(); ++k) if (! slots[(size_t) k].busy && slots[(size_t) k].last <= oldest) { oldest = slots[(size_t) k].last; i = k; } if (i < 0 || job.w < 2) return false; auto& q = slots[(size_t) i]; q.busy = true; q.last = now; im = std::exchange (q.before, {}); j = job; mine = round; }
+        if (! im.isValid() || im.getReferenceCount() > 1) im = juce::Image (juce::Image::ARGB, j.w, j.h, true, juce::SoftwareImageType()); else im.clear (im.getBounds());   // (still being shown: another one)
+        { G g (im); g.addTransform (juce::AffineTransform::scale ((float) j.w / j.pw, (float) j.h / j.ph)); drawModePicture (g, R (0, 0, j.pw, j.ph), j.type, j.modes[(size_t) i], j.colour, now - begun); }
+        const juce::ScopedLock hold (lock); if (mine != round) return true; auto& q = slots[(size_t) i]; q.before = std::exchange (q.now, im); q.busy = false; ++made; return true;
+    }
+};
 ModeSheet::ModeSheet() { setVisible (false); setWantsKeyboardFocus (true); setTitle ("Modes"); }
+ModeSheet::~ModeSheet() { stopTimer(); }
+int ModeSheet::madeForTests() const { return painters != nullptr ? painters->made.load() : 0; }
+void ModeSheet::tell() { if (painters == nullptr) return; const auto k = grid(); Painters::Job j; j.type = type; j.colour = colour; j.w = juce::jmax (8, juce::roundToInt (k.pw * sharp)); j.h = juce::jmax (8, juce::roundToInt (k.ph * sharp)); j.pw = k.pw; j.ph = k.ph; for (auto& q : groups[(size_t) group].items) j.modes.push_back (q.mode); painters->set (std::move (j)); }
 int ModeSheet::numItems() const { return groups.empty() ? 0 : (int) groups[(size_t) group].items.size(); }
 ModeSheet::Grid ModeSheet::grid() const
 {
@@ -146,36 +173,34 @@ R ModeSheet::box() const
 }
 R ModeSheet::cell (int i) const { const auto b = box(); const auto k = grid(); const float left = b.getX() + .5f * (b.getWidth() - k.cw * (float) k.cols); return { left + k.cw * (float) (i % k.cols), b.getY() + (groups.size() > 1 ? 62.0f : 20.0f) + k.ch * (float) (i / k.cols), k.cw, k.ch }; }
 R ModeSheet::groupAt (int i) const { const auto b = box(); const auto f = light (18.0f); float all = -32; for (auto& q : groups) all += wide (f, q.name) + 32.0f; float x = b.getCentreX() - all * .5f; for (int k = 0; k < i; ++k) x += wide (f, groups[(size_t) k].name) + 32.0f; return { x, b.getY() + 18.0f, wide (f, groups[(size_t) i].name), 30.0f }; }
-void ModeSheet::show (int g) { group = juce::jlimit (0, juce::jmax (0, (int) groups.size() - 1), g); over = -1; next = 0; t = juce::jmin (t, .10); pictures.assign ((size_t) numItems(), {}); glow.assign ((size_t) numItems(), 0.0f); drawSome (12.0); repaint(); }
+void ModeSheet::show (int g) { group = juce::jlimit (0, juce::jmax (0, (int) groups.size() - 1), g); over = -1; t = juce::jmin (t, .10); pictures.assign ((size_t) numItems(), {}); glow.assign ((size_t) numItems(), 0.0f); tell(); repaint(); }
 void ModeSheet::open (const S& ty, std::vector<Group> g, int c, C col, R l)
 {
-    type = ty; groups = std::move (g); chosen = c; colour = col; line = l; closing = false; t = gone = clock = longest = 0; overGroup = -1; int first = 0; for (int i = 0; i < (int) groups.size(); ++i) for (auto& q : groups[(size_t) i].items) if (q.mode == c) first = i;
+    type = ty; groups = std::move (g); chosen = c; colour = col; line = l; closing = false; t = gone = longest = 0; painters = std::make_unique<Painters>(); overGroup = -1; int first = 0; for (int i = 0; i < (int) groups.size(); ++i) for (auto& q : groups[(size_t) i].items) if (q.mode == c) first = i;
     setVisible (true); toFront (false); show (first); last = seconds(); startTimerHz (60); if (isShowing()) grabKeyboardFocus();
 }
-void ModeSheet::close() { if (! isVisible() || closing) return; closing = true; last = seconds(); startTimerHz (60); }
-void ModeSheet::drawSome (d budget)   // as many small pictures as there is time for in one frame; the rest have their turn in the next one
-{
-    const int n = numItems(); if (n == 0) return; const auto k = grid(); const d from = juce::Time::getMillisecondCounterHiRes(); const int w = juce::jmax (8, juce::roundToInt (k.pw * sharp)), h = juce::jmax (8, juce::roundToInt (k.ph * sharp));
-    for (int i = 0; i < n; ++i) { auto& im = pictures[(size_t) next]; if (im.getWidth() != w || im.getHeight() != h) im = juce::Image (juce::Image::ARGB, w, h, true); else im.clear (im.getBounds()); { G g (im); g.addTransform (juce::AffineTransform::scale ((float) w / k.pw, (float) h / k.ph)); drawModePicture (g, R (0, 0, k.pw, k.ph), type, groups[(size_t) group].items[(size_t) next].mode, colour, clock); } next = (next + 1) % n; if (juce::Time::getMillisecondCounterHiRes() - from > budget) break; }
-    longest = juce::jmax (longest, juce::Time::getMillisecondCounterHiRes() - from);
-}
+void ModeSheet::close() { if (! isVisible() || closing) return; closing = true; painters.reset(); last = seconds(); startTimerHz (60); }
 void ModeSheet::timerCallback()
 {
-    const d now = seconds(), dt = juce::jlimit (0.0, .05, now - last); last = now; t += dt; clock += dt; if (closing) { gone += dt / .16; if (gone >= 1) { stopTimer(); setVisible (false); closing = false; pictures.clear(); if (onGone) onGone(); return; } } else if (! isShowing()) { stopTimer(); setVisible (false); return; }
-    for (int i = 0; i < (int) glow.size(); ++i) { auto& v = glow[(size_t) i]; v += ((i == over ? 1.0f : 0.0f) - v) * (float) (1 - std::exp (-dt * 16)); } if (! closing) drawSome (7.0); repaint (box().expanded (12).getSmallestIntegerContainer()); if (t < .3 || closing) repaint();
+    const d now = seconds(), dt = juce::jlimit (0.0, .05, now - last); last = now; t += dt; if (closing) { gone += dt / .16; if (gone >= 1) { stopTimer(); setVisible (false); closing = false; pictures.clear(); if (onGone) onGone(); return; } } else if (! isShowing()) { painters.reset(); stopTimer(); setVisible (false); return; }
+    for (int i = 0; i < (int) glow.size(); ++i) { auto& v = glow[(size_t) i]; v += ((i == over ? 1.0f : 0.0f) - v) * (float) (1 - std::exp (-dt * 16)); } if (t < .5 || closing) { repaint(); if (closing) return; } tell(); const bool fresh = painters != nullptr && painters->take (pictures); bool moves = false; for (int i = 0; i < (int) glow.size(); ++i) moves = moves || std::abs (glow[(size_t) i] - (i == over ? 1.0f : 0.0f)) > .004f; if (fresh || moves) repaint (box().expanded (12).getSmallestIntegerContainer());
 }
-void ModeSheet::settleForTests() { t = 1; next = 0; clock = 1.3; drawSome (1.0e6); for (int i = 0; i < (int) glow.size(); ++i) glow[(size_t) i] = i == over ? 1.0f : 0.0f; repaint(); }
+void ModeSheet::settleForTests()
+{
+    t = 1; const auto k = grid(); const int w = juce::roundToInt (k.pw * sharp), h = juce::roundToInt (k.ph * sharp); for (int i = 0; i < numItems(); ++i) { juce::Image im (juce::Image::ARGB, w, h, true, juce::SoftwareImageType()); { G g (im); g.addTransform (juce::AffineTransform::scale ((float) w / k.pw, (float) h / k.ph)); drawModePicture (g, R (0, 0, k.pw, k.ph), type, groups[(size_t) group].items[(size_t) i].mode, colour, 1.3); } pictures[(size_t) i] = im; }
+    for (int i = 0; i < (int) glow.size(); ++i) glow[(size_t) i] = i == over ? 1.0f : 0.0f; repaint(); }
 void ModeSheet::paint (G& g)
 {
-    sharp = juce::jlimit (1.0f, 3.0f, g.getInternalContext().getPhysicalPixelScaleFactor()); const float op = out (t, 0, .20) * (1 - ease (gone, 0, 1)); if (op < .01f) return; const auto b = box(); const auto k = grid(); const C W = paper(), lit = menuLit (colour);
+    const d from = juce::Time::getMillisecondCounterHiRes(); sharp = juce::jlimit (1.0f, 3.0f, g.getInternalContext().getPhysicalPixelScaleFactor()); const float op = out (t, 0, .20) * (1 - ease (gone, 0, 1)); if (op < .01f) return; const auto b = box(); const auto k = grid(); const C W = paper(), lit = menuLit (colour);
     g.setColour (juce::Colours::black.withAlpha (.60f * op)); g.fillRect (getLocalBounds().toFloat().withBottom (line.getY() - 4.0f)); g.setColour (juce::Colours::black.withAlpha (op)); g.fillRoundedRectangle (b, 18.0f);
     if (groups.size() > 1) for (int i = 0; i < (int) groups.size(); ++i) put (g, groups[(size_t) i].name, groupAt (i).getCentre(), light (18.0f), (i == group ? lit : W.withAlpha (i == overGroup ? .9f : .52f)).withMultipliedAlpha (op));
     for (int i = 0; i < numItems(); ++i)
     {
         const float a = op * juce::jlimit (0.0f, 1.0f, (float) ((t - .03 - .010 * juce::jmin (i, 16)) / .20)); if (a <= .01f) continue; const auto c = cell (i); const auto& it = groups[(size_t) group].items[(size_t) i]; const bool on = it.mode == chosen; const float o = glow[(size_t) i]; const R pc = R (k.pw, k.ph).withCentre ({ c.getCentreX(), c.getY() + 6 + k.ph * .5f });
-        if (const auto& im = pictures[(size_t) i]; im.isValid()) { G::ScopedSaveState keep (g); g.setOpacity (a * (on ? 1.0f : .74f + .26f * o)); g.setImageResamplingQuality (G::highResamplingQuality); g.drawImage (im, pc.withSizeKeepingCentre (pc.getWidth() * (1 + .05f * o), pc.getHeight() * (1 + .05f * o))); }
+        if (const auto& im = pictures[(size_t) i]; im.isValid()) { G::ScopedSaveState keep (g); g.setOpacity (a * (on ? 1.0f : .90f + .10f * o)); g.setImageResamplingQuality (G::highResamplingQuality); g.drawImage (im, pc.withSizeKeepingCentre (pc.getWidth() * (1 + .05f * o), pc.getHeight() * (1 + .05f * o))); }
         put (g, it.name, { c.getCentreX(), c.getY() + 6 + k.ph + k.fs * 1.05f + 2 * o }, body (k.fs, true), (on ? lit : W.withAlpha (.68f + .32f * o)).withMultipliedAlpha (a));
     }
+    longest = juce::jmax (longest, juce::Time::getMillisecondCounterHiRes() - from);
 }
 int ModeSheet::itemAt (P p) const { for (int i = 0; i < numItems(); ++i) if (cell (i).contains (p)) return i; return -1; }
 int ModeSheet::groupUnder (P p) const { if (groups.size() > 1) for (int i = 0; i < (int) groups.size(); ++i) if (groupAt (i).expanded (14, 8).contains (p)) return i; return -1; }
@@ -248,4 +273,75 @@ void RowMenu::mouseUp (const juce::MouseEvent& e)
     if (! q.more.empty()) { go (q.more, q.sign == signReplace ? 1 : 2); last = seconds(); startTimerHz (60); return; } const auto pick = onPick; close(); if (pick) pick (q.id);
 }
 bool RowMenu::keyPressed (const juce::KeyPress& k) { if (k == juce::KeyPress::escapeKey) { close(); return true; } return false; }
+
+// ---- the Convolve's spaces ----
+std::vector<SpaceMenu::Item> SpaceMenu::from (const juce::PopupMenu& m)
+{
+    std::vector<Item> v; for (juce::PopupMenu::MenuItemIterator it (m); it.next();) { const auto& q = it.getItem(); if (q.isSeparator || q.isSectionHeader || q.text.isEmpty()) continue; Item e; e.id = q.itemID; e.word = q.itemID >= 900 && q.itemID < 903 && q.text.endsWith ("...") ? q.text.dropLastCharacters (3) : q.text; e.chosen = q.isTicked; e.enabled = q.isEnabled; if (q.subMenu != nullptr) { e.more = from (*q.subMenu); for (auto& z : e.more) e.chosen = e.chosen || z.chosen; } v.push_back (std::move (e)); } return v;
+}
+void SpaceMenu::open (R l, C c, bool inFolder) { line = l; colour = c; closing = false; t = gone = clock = 0; over = -1; path.clear(); if (inFolder) path.push_back ("My folder"); setVisible (true); toFront (false); refresh(); last = seconds(); startTimerHz (60); if (isShowing()) grabKeyboardFocus(); }
+void SpaceMenu::close() { if (! isVisible() || closing) return; closing = true; if (hasKeyboardFocus (true)) giveAwayKeyboardFocus(); last = seconds(); startTimerHz (60); }
+void SpaceMenu::refresh() { if (fill) all = fill(); go(); }
+void SpaceMenu::go()   // what is there on this level: the spaces (or the files and folders), and what stands under them
+{
+    const std::vector<Item>* at = &all; for (size_t k = 0; k < path.size(); ++k) { const std::vector<Item>* in = nullptr; for (auto& q : *at) if (! q.more.empty() && q.word == path[k]) in = &q.more; if (in == nullptr) { path.resize (k); break; } at = in; }
+    std::vector<Item> a, b; for (auto& q : *at) ((path.empty() && (q.id == 900 || q.id == 901 || ! q.more.empty())) || q.id == 901 || q.id == 902 ? b : a).push_back (q); if (path.size() > 1) for (auto& q : all) for (auto& z : q.more) if (q.word == path[0] && (z.id == 901 || z.id == 902)) b.push_back (z);
+    if (a.size() != shown.size()) { glow.assign (a.size(), 0.0f); scroll = scrollTo = 0; } if (b.size() != under.size()) footGlow.assign (b.size(), 0.0f); shown = std::move (a); under = std::move (b); repaint();
+}
+int SpaceMenu::columns() const { const int n = (int) shown.size(); return ! path.empty() ? 3 : look == 1 ? 2 : look == 2 ? 2 : n <= 8 ? 4 : 5; }
+float SpaceMenu::cw() const { return ! path.empty() ? 236.0f : look == 1 ? 262.0f : look == 2 ? 230.0f : 140.0f; } float SpaceMenu::ch() const { return ! path.empty() ? 31.0f : look == 1 ? 38.0f : look == 2 ? 40.0f : 82.0f; }
+int SpaceMenu::rows() const { return ((int) shown.size() + columns() - 1) / columns(); }
+int SpaceMenu::rowsShown() const { const float room = line.getY() - 30.0f - 58.0f - (path.empty() ? 20.0f : 56.0f); return juce::jlimit (1, juce::jmax (1, path.empty() ? 20 : 11), juce::jmin (juce::jmax (1, rows()), (int) (room / ch()))); }
+R SpaceMenu::box() const
+{
+    R b (cw() * (float) columns() + 44.0f, ch() * (float) rowsShown() + 58.0f + (path.empty() ? 20.0f : 56.0f)); b = b.withCentre ({ line.getCentreX(), 0 }).withBottomY (line.getY() - 8.0f); if (b.getRight() > (float) getWidth() - 16) b.setX ((float) getWidth() - 16 - b.getWidth()); if (b.getX() < 16) b.setX (16); if (b.getY() < 6) b.setY (6); return b;
+}
+R SpaceMenu::cell (int i) const { const auto b = box(); return { b.getX() + 22 + cw() * (float) (i % columns()), b.getY() + (path.empty() ? 16.0f : 52.0f) + ch() * ((float) (i / columns()) - scroll), cw(), ch() }; }
+R SpaceMenu::foot (int i) const { const auto b = box(); const auto f = body (14.0f); float all_ = -34; for (auto& q : under) all_ += wide (f, q.word) + 34 + 34; float x = b.getCentreX() - all_ * .5f; for (int k = 0; k < i; ++k) x += wide (f, under[(size_t) k].word) + 34 + 34; return { x, b.getBottom() - 43, wide (f, under[(size_t) i].word) + 34, 30 }; }
+R SpaceMenu::back() const { const auto b = box(); return { b.getX() + 22, b.getY() + 14, 40 + wide (light (19.0f), path.empty() ? S() : path.back()), 30 }; }
+int SpaceMenu::itemAt (P p) const
+{
+    if (closing) return -1; const auto b = box(); if (! b.contains (p)) return -1; if (! path.empty() && back().expanded (6, 2).contains (p)) return 2000; for (int i = 0; i < (int) under.size(); ++i) if (foot (i).expanded (10, 3).contains (p)) return 1000 + i;
+    const R list (b.getX(), b.getY() + (path.empty() ? 16.0f : 52.0f), b.getWidth(), ch() * (float) rowsShown()); if (list.contains (p)) for (int i = 0; i < (int) shown.size(); ++i) if (cell (i).contains (p)) return shown[(size_t) i].enabled ? i : -2; return -2;
+}
+void SpaceMenu::timerCallback()
+{
+    const d now = seconds(), dt = juce::jlimit (0.0, .05, now - last); last = now; t += dt; clock += dt; if (closing) { gone += dt / .14; if (gone >= 1) { stopTimer(); setVisible (false); closing = false; return; } } else if (! isShowing()) { stopTimer(); setVisible (false); return; }
+    auto to = [dt] (float& v, float w) { v += (w - v) * (float) (1 - std::exp (-dt * 17)); }; for (int i = 0; i < (int) glow.size(); ++i) to (glow[(size_t) i], i == over ? 1.0f : 0.0f); for (int i = 0; i < (int) footGlow.size(); ++i) to (footGlow[(size_t) i], over == 1000 + i ? 1.0f : 0.0f); to (backGlow, over == 2000 ? 1.0f : 0.0f); to (scroll, scrollTo); repaint();
+}
+void SpaceMenu::paint (G& g)
+{
+    const float op = out (t, 0, .18) * (1.0f - (float) juce::jlimit (0.0, 1.0, gone)); if (op < .01f) return; const auto b = box(); const C W = paper(), lit = menuLit (colour);
+    g.setColour (juce::Colours::black.withAlpha (.60f * op)); g.fillRect (getLocalBounds().toFloat().withBottom (line.getY() - 4.0f)); g.setColour (juce::Colours::black.withAlpha (op)); g.fillRoundedRectangle (b, 18.0f);
+    if (! path.empty()) { const auto r = back(); const C ink = W.withAlpha ((.70f + .30f * backGlow) * op); juce::Path p; const P c (r.getX() + 8, r.getCentreY()); p.startNewSubPath (c.translated (4, -7)); p.lineTo (c.translated (-3, 0)); p.lineTo (c.translated (4, 7)); g.setColour (ink); g.strokePath (p, St (1.9f, St::curved, St::rounded)); put (g, path.back(), { r.getX() + 24 + .5f * wide (light (19.0f), path.back()), r.getCentreY() }, light (19.0f), ink); }
+    {
+        G::ScopedSaveState keep (g); const float top = b.getY() + (path.empty() ? 16.0f : 52.0f); g.reduceClipRegion (R (b.getX(), top, b.getWidth(), ch() * (float) rowsShown()).toNearestInt());
+        for (int i = 0; i < (int) shown.size(); ++i)
+        {
+            const auto r = cell (i); if (r.getBottom() < top - 1 || r.getY() > top + ch() * (float) rowsShown() + 1) continue; const auto& q = shown[(size_t) i]; const float o = i < (int) glow.size() ? glow[(size_t) i] : 0.0f, a = op * juce::jlimit (0.0f, 1.0f, (float) ((t - .03 - .008 * juce::jmin (i, 20)) / .18)) * (q.enabled ? 1.0f : .4f); if (a <= .01f) continue;
+            const C word = (q.chosen ? lit : W.withAlpha (.72f + .28f * o)).withMultipliedAlpha (a);
+            if (! path.empty() || look == 2)   // names; a folder has its sign
+            {
+                const float fs = look == 2 && path.empty() ? 20.0f + 1.5f * o : 14.5f; const auto f = look == 2 && path.empty() ? light (fs) : body (fs); float x = r.getX() + 4; if (! q.more.empty()) { drawFolder (g, { x + 8, r.getCentreY() }, word); x += 27; } S w = q.word; const float room = r.getRight() - 14 - x; if (wide (f, w) > room) { while (w.length() > 3 && wide (f, w + "...") > room) w = w.dropLastCharacters (1); w = w.trimEnd() + "..."; } g.setFont (f); g.setColour (word); g.drawText (w, R (x, r.getY(), room + 6, r.getHeight()), juce::Justification::centredLeft, false); continue;
+            }
+            // its own waveform: thin strokes, as far as it goes on
+            const auto shape = curve ? curve (q.id) : std::vector<float>(); const float secs = length ? juce::jlimit (.05f, 9.0f, length (q.id)) : 1.0f, most = look == 1 ? 84.0f : 104.0f, w = most * (.24f + .76f * std::log (secs / .05f) / std::log (9.0f / .05f)), high = look == 1 ? 11.0f : 17.0f, x0 = look == 1 ? r.getX() + 6 : r.getCentreX() - w * .5f, y = look == 1 ? r.getCentreY() : r.getY() + 28; const int n = juce::jmax (4, juce::roundToInt (w / 3.2f));
+            const C ink = (q.chosen ? lit : W.withAlpha (.50f + .50f * o)).withMultipliedAlpha (a); g.setColour (ink); for (int k = 0; k < n; ++k) { float v = .02f; if (! shape.empty()) { const float at = ((float) k + .3f) / (float) n * (float) (shape.size() - 1); const size_t j = (size_t) at; v = shape[j] + (shape[juce::jmin (j + 1, shape.size() - 1)] - shape[j]) * (at - (float) j); v = v * (.80f + .20f * sn (k * 2.4 + i)); if (o > .01f) v *= 1 + o * .16f * sn (clock * 7 - k * .45); } const float h = juce::jmax (.8f, high * v); g.fillRoundedRectangle (R (1.7f, 2 * h).withCentre ({ x0 + 3.2f * ((float) k + .5f), y }), .85f); }
+            if (look == 1) { const auto f = body (15.0f); g.setFont (f); g.setColour (word); g.drawText (q.word, R (r.getX() + 102, r.getY(), r.getWidth() - 104, r.getHeight()), juce::Justification::centredLeft, false); }
+            else { S nm = q.word; const auto f = body (14.0f + .5f * o, true); while (nm.length() > 4 && wide (f, nm) > cw() - 8) nm = nm.dropLastCharacters (1); put (g, nm == q.word ? nm : nm.trimEnd() + "...", { r.getCentreX(), r.getY() + 60 + o }, f, word); }
+        }
+    }
+    if (rows() > rowsShown()) { const float track = ch() * (float) rowsShown() - 8, len = juce::jmax (24.0f, track * (float) rowsShown() / (float) rows()); g.setColour (W.withAlpha (.20f * op)); g.fillRoundedRectangle (b.getRight() - 12, b.getY() + (path.empty() ? 20.0f : 56.0f) + (track - len) * scroll / (float) (rows() - rowsShown()), 3, len, 1.5f); }
+    g.setColour (W.withAlpha (.09f * op)); g.fillRect (R (b.getX() + 26, b.getBottom() - 53, b.getWidth() - 52, 1.0f));
+    for (int i = 0; i < (int) under.size(); ++i) { const auto r = foot (i); const float o = footGlow[(size_t) i]; const C ink = (under[(size_t) i].chosen ? lit : W.withAlpha (.62f + .38f * o)).withMultipliedAlpha (op); if (under[(size_t) i].id == 900) drawFolderSign (g, { r.getX() + 11, r.getCentreY() }, .66f, ink, o > .05f ? clock : 0.0); else drawFolder (g, { r.getX() + 13, r.getCentreY() }, ink); put (g, under[(size_t) i].word, { r.getX() + 34 + .5f * wide (body (14.0f), under[(size_t) i].word), r.getCentreY() }, body (14.0f), ink); }
+}
+void SpaceMenu::mouseMove (const juce::MouseEvent& e) { over = itemAt (e.position); setMouseCursor (over >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor); }
+void SpaceMenu::mouseExit (const juce::MouseEvent&) { over = -1; }
+void SpaceMenu::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) { scrollTo = juce::jlimit (0.0f, (float) juce::jmax (0, rows() - rowsShown()), scrollTo - w.deltaY * 7.0f); over = itemAt (e.position); }
+void SpaceMenu::mouseUp (const juce::MouseEvent& e)
+{
+    if (closing || ! wasClick (e)) return; const int i = itemAt (e.position); if (i == -2) return; if (i == -1) { close(); return; } if (i == 2000) { path.pop_back(); shown.clear(); over = -1; go(); return; }
+    const Item q = i >= 1000 ? under[(size_t) i - 1000] : shown[(size_t) i]; if (! q.more.empty()) { path.push_back (q.word); shown.clear(); over = -1; go(); return; } juce::Component::SafePointer<SpaceMenu> me (this); if (onPick) onPick (q.id); if (me != nullptr && isOpen()) refresh();
+}
+bool SpaceMenu::keyPressed (const juce::KeyPress& k) { if (k != juce::KeyPress::escapeKey) return false; if (path.empty()) close(); else { path.pop_back(); shown.clear(); go(); } return true; }
 }

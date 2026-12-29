@@ -790,6 +790,8 @@ void EffectCard::build()
                 refreshPictures();
             };
             if (prm.timed && night()) k->onCaret = [this, i] { timePicked (i); };
+            k->stops = [this, i] { const auto* fx = effect(); return fx != nullptr && i < (int) fx->params.size() ? fx->params[(size_t) i].stops() : 0; };
+            k->onTyped = [this, i, kk = k.get()] (const juce::String& s) { auto* fx = effect(); if (fx == nullptr || i >= (int) fx->params.size()) return false; auto q = fx->params[(size_t) i]; if (! q.read (s)) return false; ctx.edit ([this, i, q] (Settings&) { if (auto* f = effect()) if (i < (int) f->params.size()) { auto& to = f->params[(size_t) i]; to.value = q.value; to.note = q.note; to.followTempo (ctx.proc.getBpm()); } }); if (auto* f = effect()) setKnob (*kk, f->params[(size_t) i].normalised()); kk->repaint(); refreshPictures(); return true; };
             k->leading = ! e->isSplitter() && i == e->mainKnob;
             addChildComponent (*k);
             k->setVisible (e->knobUsed (i));
@@ -998,6 +1000,10 @@ void EffectCard::layoutNight (juce::Rectangle<int> r)
     {
         anim.setBounds (r.getX() + third + gap, r.getY(), third, r.getHeight()); wave.setBounds (r.getX() + 2 * (third + gap), r.getY(), third, r.getHeight()); const float mid = X + (float) third * 0.5f, k = juce::jlimit (0.8f, 1.15f, H / 252.0f); const int low = n - 3;
         for (int i = 0; i < juce::jmin (3, n); ++i) placeKnob (*used[(size_t) i], mid + (float) (i - 1) * 122.0f, Y + H * (low > 0 ? 0.18f : 0.27f), (low > 0 ? 20.0f : 24.0f) * k, 120.0f); space.setBounds (juce::Rectangle<float> (300.0f, 46.0f).withCentre ({ mid, Y + H * (low > 0 ? 0.485f : 0.76f) }).toNearestInt()); for (int i = 0; i < low; ++i) placeKnob (*used[(size_t) i + 3], mid + ((float) i - 2.0f) * 84.0f, Y + H * 0.80f, 15.0f * k, 84.0f); space.toFront (false); return;
+    }
+    if (e->type == "Hyper / Dimension" && n == 6)   // the Hyper's four on top, the Dimension's two under them
+    {
+        anim.setBounds (r.getX() + third + gap, r.getY(), third, r.getHeight()); wave.setBounds (r.getX() + 2 * (third + gap), r.getY(), third, r.getHeight()); const float w = (float) third / 4.0f; for (int i = 0; i < 6; ++i) placeKnob (*used[(size_t) i], X + w * (i < 4 ? (float) i + 0.5f : (float) (i - 4) + 1.5f), Y + H * (i < 4 ? 0.26f : 0.77f), 19.0f, w); return;
     }
     // V12: every effect's two pictures have the same size and the same place; many knobs stand in two rows beside them
     if (n > 5 || ! toggles.empty())

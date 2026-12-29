@@ -29,7 +29,10 @@ bool mayFetch (const S& url, const S& version, const S& platform, const S& addre
 S fileNameOf (const S& url) { return url.fromLastOccurrenceOf ("/", false, false).retainCharacters ("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-"); }
 }
 bool NewVersion::isOn() { return theAddress().isNotEmpty(); }
-S NewVersion::address() { return theAddress(); }
+// V17.0.1: who tries out versions before everybody else has them reads another latest.json on the same page ("sound-stitch-test"); off for everybody at first
+bool NewVersion::testVersions() { return file().getBoolValue ("updatesTest", false); }
+void NewVersion::setTestVersions (bool b) { if (b == testVersions()) return; file().setValue ("updatesTest", b); save ({}, 0); }
+S NewVersion::address() { return testVersions() ? theAddress().replace ("/download/sound-stitch/", "/download/sound-stitch-test/") : theAddress(); }
 void NewVersion::setAddressForTests (const S& a) { theAddress() = a; }
 std::function<bool (const juce::File&)>& NewVersion::openerForTests() { static std::function<bool (const juce::File&)> f; return f; }
 std::function<S (const S&)>& NewVersion::installedForTests() { static std::function<S (const S&)> f; return f; }
@@ -76,7 +79,7 @@ S NewVersion::installed (const S& name)
    #endif
     return {};
 }
-void NewVersion::know (const S& json) { news = read (json, SS_VERSION, platform(), theAddress()); if (news.any()) if (const auto v = installed (news.name.upToFirstOccurrenceOf (".", false, false)); v.isNotEmpty()) news.isHere = ! isNewer (news.version, v); }   // (V17.0.1 is installed as "Sound Stitch V17")
+void NewVersion::know (const S& json) { news = read (json, SS_VERSION, platform(), address()); if (news.any()) if (const auto v = installed (news.name.upToFirstOccurrenceOf (".", false, false)); v.isNotEmpty()) news.isHere = ! isNewer (news.version, v); }   // (V17.0.1 is installed as "Sound Stitch V17")
 NewVersion::NewVersion() : juce::Thread ("Sound Stitch: updates")
 {
     // What was found the last time, so the dot is there at once.
@@ -102,6 +105,7 @@ void NewVersion::windowOpened()
     const auto since = juce::Time::currentTimeMillis() - lookedAt; if (since >= 0 && since < halfADay) return; look();   // (a clock that was wrong does not stop it for ever)
 }
 void NewVersion::look() { if (! isOn() || job != Job::none) return; begin (Job::look); }
+void NewVersion::startOver() { stop(); news = {}; lookedAt = 0; look(); }
 void NewVersion::get()
 {
     if (job != Job::none) return; if (step == Step::ready) { openInstaller(); return; } if (! news.any()) return;
@@ -110,7 +114,7 @@ void NewVersion::get()
 }
 void NewVersion::begin (Job j)
 {
-    stopThread (12000); { const juce::ScopedLock hold (lock); done = fine = false; answer.clear(); } problem.clear(); progress = 0.0; job = j; setStep (j == Job::look ? Step::looking : Step::loading);
+    stopThread (12000); { const juce::ScopedLock hold (lock); done = fine = false; answer.clear(); } problem.clear(); progress = 0.0; job = j; asked = address(); setStep (j == Job::look ? Step::looking : Step::loading);
     if (! startThread (juce::Thread::Priority::low)) { job = Job::none; problem = "Not now"; setStep (Step::failed); }
 }
 // ---- the network's thread ----
@@ -130,7 +134,7 @@ bool NewVersion::fetch (const S& url, juce::OutputStream& out, juce::int64 expec
 void NewVersion::run()
 {
     S what, text; bool ok = false;
-    if (job == Job::look) { juce::MemoryOutputStream m; ok = fetch (address(), m, 0, what); if (ok) { text = m.toUTF8(); if (! juce::JSON::parse (text).isObject()) { ok = false; what = "No connection"; } } }
+    if (job == Job::look) { juce::MemoryOutputStream m; ok = fetch (asked, m, 0, what); if (ok) { text = m.toUTF8(); if (! juce::JSON::parse (text).isObject()) { ok = false; what = "No connection"; } } }
     else
     {
         // Beside its place first; only what is exactly what it should be gets its name.

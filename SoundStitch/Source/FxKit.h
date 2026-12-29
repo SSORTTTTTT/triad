@@ -4,15 +4,48 @@
 #include <cmath>
 #include <vector>
 #include <thread>
+#include <functional>
 namespace ss::ui::live
 {
 // V13: the pictures worked out point by point share the work: part (n, of) does every of-th line. More cores: more hands, and finer pictures
-inline int hands() { static const int n = juce::SystemStats::getNumCpus() >= 6 ? 4 : 2; return n; }  inline float finer() { return hands() > 2 ? 1.4f : 1.0f; }
-template <class Fn> void together (Fn part) { const int n = hands(); std::vector<std::thread> t; for (int i = 1; i < n; ++i) t.emplace_back ([&part, i, n] { part (i, n); }); part (0, n); for (auto& q : t) q.join(); }
+inline int cores() { static const int n = juce::SystemStats::getNumCpus() >= 6 ? 4 : 2; return n; }  inline float finer() { return cores() > 2 ? 1.4f : 1.0f; }
+// V17.0.1: the small pictures of a panel are painted beside the message thread, several at once (Painters, Modes.cpp). So everything a picture keeps while it is drawn belongs to its thread; who shares the work of one
+// picture gets a copy of it: what is not in here (G, col, shine, pale) a file adds with a Carries of its own. One of those painters does its picture alone
+inline thread_local bool painter = false;  inline int hands() { return painter ? 1 : cores(); }
+inline std::vector<std::function<std::function<void()>()>>& carried() { static std::vector<std::function<std::function<void()>()>> all; return all; }
+struct Carries { explicit Carries (std::function<std::function<void()>()> f) { carried().push_back (std::move (f)); } };
 using d = double; using P = juce::Point<float>; using std::sin; using std::cos; using std::abs; using std::pow; using std::exp; using std::floor; using std::sqrt; using std::tanh;
 constexpr d PI = 3.14159265358979, TAU = 2 * PI;
-inline juce::Graphics* G = nullptr; inline d p = 0, a = 0, J = 0;   /* J: how far the amount has carried things (0..1 over the loop, no jumps) */
- inline juce::Colour col;
+inline thread_local juce::Graphics* G = nullptr; inline thread_local d p = 0, a = 0, J = 0;   /* J: how far the amount has carried things (0..1 over the loop, no jumps) */
+ inline thread_local juce::Colour col;
+inline thread_local d shine = 1, pale = 0;  inline thread_local float realX = 2, realY = 2;   // realX, realY: how many points of the screen one of the stage's is
+template <class Fn> void together (Fn part)
+{
+    const int n = hands(); if (n < 2) { part (0, 1); return; } std::vector<std::function<void()>> put; for (auto& c : carried()) put.push_back (c()); const auto c0 = col; const d s0 = shine, p0 = pale; std::vector<std::thread> t;
+    for (int i = 1; i < n; ++i) t.emplace_back ([&, i, n] { col = c0; shine = s0; pale = p0; for (auto& q : put) q(); part (i, n); }); part (0, n); for (auto& q : t) q.join();
+}
+inline juce::Image sheet (int w, int h) { return painter ? juce::Image (juce::Image::ARGB, w, h, true, juce::SoftwareImageType()) : juce::Image (juce::Image::ARGB, w, h, true); }
+// V17.0.1: a picture worked out point by point, as sharp as the screen. line (j, out): the values of row j of ny, nx of them; put (values, first, last, pixels, noise): the points. Where there are fewer values than points on
+// the screen, the ones between are worked out from their neighbours (a smooth curve through them, in full precision) and not by stretching a finished small picture: no steps, no blocks. A little noise takes the bands out of the dark
+inline const float* noiseLine (int j) { static const std::vector<float> all = [] { std::vector<float> v (64 * 64); juce::Random r (17); for (auto& q : v) q = r.nextFloat(); return v; }(); return all.data() + (j & 63) * 64; }
+struct Between { std::vector<int> at; std::vector<float> w; Between (int from, int to) : at ((size_t) to), w ((size_t) to * 4) { for (int i = 0; i < to; ++i) { const float u = ((float) i + .5f) / (float) to * (float) from - .5f, k = std::floor (u), f = u - k; at[(size_t) i] = (int) k; auto* q = w.data() + 4 * i; q[0] = ((-.5f * f + 1) * f - .5f) * f; q[1] = (1.5f * f - 2.5f) * f * f + 1; q[2] = ((-1.5f * f + 2) * f + .5f) * f; q[3] = (.5f * f - .5f) * f * f; } } };
+template <class Line, class Put> void fine (int nx, int ny, juce::Rectangle<float> where, Line line, Put put)
+{
+    const int W = juce::jlimit (8, 1800, juce::roundToInt (where.getWidth() * realX)), H = juce::jlimit (8, 1200, juce::roundToInt (where.getHeight() * realY)); auto im = sheet (W, H); const bool straight = nx >= W;
+    {
+        juce::Image::BitmapData b (im, juce::Image::BitmapData::writeOnly);
+        if (straight) together ([&] (int o, int of) { std::vector<float> v ((size_t) W); for (int j = o; j < H; j += of) { line (((float) j + .5f) / (float) H, W, v.data()); put (v.data(), W, (juce::PixelARGB*) b.getLinePointer (j), noiseLine (j)); } });
+        else
+        {
+            const Between across (nx, W), down (ny, H); std::vector<float> all ((size_t) (ny * W));
+            together ([&] (int o, int of) { std::vector<float> v ((size_t) nx + 6); for (int j = o; j < ny; j += of) { line (((float) j + .5f) / (float) ny, nx, v.data() + 3); v[0] = v[1] = v[2] = v[3]; v[(size_t) nx + 3] = v[(size_t) nx + 4] = v[(size_t) nx + 5] = v[(size_t) nx + 2]; auto* q = all.data() + (size_t) (j * W); for (int i = 0; i < W; ++i) { const float *w = across.w.data() + 4 * i, *s = v.data() + across.at[(size_t) i] + 2; q[i] = w[0] * s[0] + w[1] * s[1] + w[2] * s[2] + w[3] * s[3]; } } });
+            together ([&] (int o, int of) { std::vector<float> v ((size_t) W); for (int j = o; j < H; j += of) { const float* w = down.w.data() + 4 * j; const float* r[4]; for (int k = 0; k < 4; ++k) r[k] = all.data() + (size_t) (juce::jlimit (0, ny - 1, down.at[(size_t) j] - 1 + k) * W); for (int i = 0; i < W; ++i) v[(size_t) i] = w[0] * r[0][i] + w[1] * r[1][i] + w[2] * r[2][i] + w[3] * r[3][i]; put (v.data(), W, (juce::PixelARGB*) b.getLinePointer (j), noiseLine (j)); } });
+        }
+    }
+    juce::Graphics::ScopedSaveState k (*G); G->setImageResamplingQuality (juce::Graphics::highResamplingQuality); G->setOpacity (1); G->drawImage (im, where);
+}
+// 0: nothing, 1: the colour, 2: white
+struct Tinted { float r, g, b, much; Tinted (float m) : r (col.getFloatRed()), g (col.getFloatGreen()), b (col.getFloatBlue()), much (m) {} void operator() (const float* v, int n, juce::PixelARGB* px, const float* noise) const { for (int i = 0; i < n; ++i) { const float q = juce::jlimit (0.0f, 2.0f, v[i] * much), al = juce::jmin (1.0f, q), w = juce::jmax (0.0f, q - 1), k = al * 255, z = noise[i & 63]; auto one = [&] (float c) { return (juce::uint8) (k * (c + (1 - c) * w) + z * .999f); }; px[i].setARGB ((juce::uint8) (k + z * .999f), one (r), one (g), one (b)); } } };
 inline d hs (d n) { const d v = sin (n * 12.9898 + 78.233) * 43758.5453; return v - floor (v); }
 inline d mx (d x, d y) { return x > y ? x : y; }  inline d mn (d x, d y) { return x < y ? x : y; }
 inline d cl (d x, d lo = 0, d hi = 1) { return x < lo ? lo : (x > hi ? hi : x); }
@@ -23,7 +56,7 @@ inline d F (d k, d ph = 0) { return fr (k * p + ph); }
 inline d N (d rate, d i) { return hs (i * 7.13 + floor (p * rate) * 3.77); }   // random, changing rate times a loop
 inline P pt (d x, d y) { return { (float) x, (float) y }; }  inline P pol (d r, d th, d sx = 1, d sy = 1) { return pt (cos (th) * r * sx, sin (th) * r * sy); }
 // V15: how much brighter than drawn (1 and more): the louder the sound and the further the knobs are up. What is already full goes on towards white
-inline d shine = 1, pale = 0; inline d over (d al) { return cl ((al * shine - 1) * .9 + (shine - 1) * .35 * cl (al)); }
+inline d over (d al) { return cl ((al * shine - 1) * .9 + (shine - 1) * .35 * cl (al)); }
 inline juce::Colour C (d al, int w) { if (w == 2) return juce::Colour (0xff0b0b0e).withAlpha ((float) cl (al)); const auto c = w == 1 ? (pale > 0 ? juce::Colours::white.interpolatedWith (col.brighter (.45f), (float) (.85 * pale)) : juce::Colours::white) : shine > 1 ? col.interpolatedWith (juce::Colours::white, (float) over (al)) : col; return c.withAlpha ((float) cl (al * shine)); }
 inline void stk (const juce::Path& q, d al, d w, int wh, bool glow)
 {

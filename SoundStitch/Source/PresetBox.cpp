@@ -84,7 +84,7 @@ void PresetBox::open (std::vector<Folder> f, const S& now)
     for (int p = parentOf (chosen); p >= 0; p = parentOf (p)) { folders[(size_t) p].folded = false; openness[(size_t) p] = 1.0f; } old.clear(); left = leftTo = 0; sift (false); for (int i = 0; i < (int) list.size(); ++i) if (at (list[(size_t) i]).name == now) scroll = scrollTo = juce::jlimit (0.0, most(), (double) i - 4);
     if (chosen >= 0) { const float y = rowY (chosen) - box().getY() - top; if (y > leftHigh() - rowH) left = leftTo = juce::jlimit (0.0, mostLeft(), (double) (y - leftHigh() * 0.5f)); }
     sw = 1; t = 0; gone = 0; closing = false; over = {}; waiting = -2; frame = {}; foot.assign (5, 0.0f); typeLook (typed, menuLit (soundColours().c), juce::Justification::centredLeft, juce::Colours::black); typed.setFont (light (25.0f)); resized(); typed.setAlpha (0.0f);
-    setVisible (true); toFront (false); juce::Desktop::getInstance().addGlobalMouseListener (&beside); run();
+    setVisible (true); toFront (false); juce::Desktop::getInstance().addGlobalMouseListener (&beside); run(); if (isShowing()) grabKeyboardFocus();   // (so Escape gets here)
 }
 void PresetBox::refill (std::vector<Folder> f, const juce::File& goTo)
 {
@@ -93,13 +93,18 @@ void PresetBox::refill (std::vector<Folder> f, const juce::File& goTo)
     for (int p = parentOf (chosen); p >= 0; p = parentOf (p)) { folders[(size_t) p].folded = false; openness[(size_t) p] = 1.0f; if (onFold) onFold (folders[(size_t) p].dir, false); }
     sift (false); scroll = scrollTo = juce::jlimit (0.0, most(), s); leftTo = juce::jlimit (0.0, mostLeft(), leftTo); if (chosen >= 0) { const float y = rowY (chosen) + (float) (left - leftTo) - box().getY() - top; if (y > leftHigh() - rowH || y < 0) leftTo = juce::jlimit (0.0, mostLeft(), leftTo + y - leftHigh() * 0.5f); } over = {}; run(); repaint();
 }
-void PresetBox::close() { if (! isVisible() || closing) return; closing = true; if (typed.hasKeyboardFocus (true)) typed.giveAwayKeyboardFocus(); juce::Desktop::getInstance().removeGlobalMouseListener (&beside); run(); }
+void PresetBox::close() { if (! isVisible() || closing) return; closing = true; if (hasKeyboardFocus (true)) giveAwayKeyboardFocus(); juce::Desktop::getInstance().removeGlobalMouseListener (&beside); run(); }
 void PresetBox::choose (int f) { waiting = -2; if (f == chosen || f < -1 || f >= (int) folders.size()) return; const auto l = list; const double s = scroll; const int c = chosen; chosen = f; sift (true); old = l; oldScroll = s; oldChosen = c; }
 void PresetBox::setFolded (int f, bool b) { if (! juce::isPositiveAndBelow (f, (int) folders.size())) return; auto& q = folders[(size_t) f]; if (q.folded == b) return; q.folded = b; if (onFold) onFold (q.dir, b); if (b && chosen != f && inside (chosen, f) && chosen >= 0) choose (f); run(); }
 void PresetBox::setQuery (const S& q) { typed.setText (q); } void PresetBox::setWith (const juce::StringArray& w) { with = w; sift (true); } void PresetBox::setHearts (bool h) { hearts = h; sift (true); } void PresetBox::setAny (bool a) { if (any == a) return; any = a; if (onAny) onAny (a); if (with.isEmpty()) run(); else sift (true); }
 namespace { const char* const footWords[] { "Presets only with", "Presets with" }; }
 R PresetBox::footWordAt (int i) const { const auto b = box(); const auto f = body (13.0f); const float w0 = wide (f, footWords[0]); return R (b.getX() + inset + (i == 1 ? w0 + 22.0f : 0.0f), b.getBottom() - 81.0f, i == 1 ? wide (f, footWords[1]) : w0, 22.0f); }
-void PresetBox::pick (int id) { close(); if (onPick) onPick (id); }
+void PresetBox::pick (int id) { if (id == 2) close(); if (onPick) onPick (id); }   // (2: the folder opens in the Finder)
+void PresetBox::setCurrent (const S& n)
+{
+    if (current == n) return; current = n; run(); repaint(); for (int i = 0; i < (int) list.size(); ++i) if (at (list[(size_t) i]).name == n) { const double rows = (double) ((listBottom() - box().getY() - top) / rowH); if ((double) i < scrollTo) scrollTo = juce::jmax (0.0, (double) i - 1); else if ((double) i + 1 > scrollTo + rows) scrollTo = juce::jlimit (0.0, most(), (double) i + 2 - rows); return; }
+}
+bool PresetBox::keyPressed (const juce::KeyPress& k) { if (k == juce::KeyPress::escapeKey && ! closing) { if (! typed.isEmpty()) typed.setText ({}); else close(); return true; } return false; }
 // ---- it moves ----
 void PresetBox::run() { if (! isTimerRunning()) { last = juce::Time::getMillisecondCounterHiRes(); startTimerHz (60); } }
 void PresetBox::timerCallback() { const double now = juce::Time::getMillisecondCounterHiRes(), dt = juce::jlimit (0.0, 0.08, (now - last) * 0.001); last = now; if (! step (dt)) stopTimer(); }
@@ -155,7 +160,7 @@ void PresetBox::mouseDrag (const juce::MouseEvent& e)
 void PresetBox::pressed (const juce::MouseEvent& e)
 {
     if (closing || t < 0.05 || (above != nullptr && above->isVisible())) return; if (bar != nullptr && (e.eventComponent == bar || bar->isParentOf (e.eventComponent))) return; if (auto* p = getParentComponent(); p == nullptr || ! (p == e.eventComponent || p->isParentOf (e.eventComponent))) return;
-    if (! box().contains (e.getEventRelativeTo (this).position)) { close(); return; } if (e.eventComponent == this && typed.hasKeyboardFocus (true)) typed.giveAwayKeyboardFocus();
+    if (! box().contains (e.getEventRelativeTo (this).position)) { close(); return; } if (e.eventComponent == this && typed.hasKeyboardFocus (true)) grabKeyboardFocus();
 }
 void PresetBox::mouseUp (const juce::MouseEvent& ev)
 {

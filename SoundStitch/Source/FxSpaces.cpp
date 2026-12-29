@@ -16,19 +16,17 @@ inline float cl (float x, float lo = 0, float hi = 1) { return x < lo ? lo : x >
 inline float hs (float n) { const int q = juce::roundToInt (n * 64.0f); juce::uint32 h = (juce::uint32) q * 374761393u; h = (h ^ (h >> 13)) * 1274126177u; h ^= h >> 16; return (float) (h & 0xffffff) / 16777216.0f; }
 inline float cell (int x, int y) { juce::uint32 h = (juce::uint32) x * 374761393u + (juce::uint32) y * 668265263u; h = (h ^ (h >> 13)) * 1274126177u; h ^= h >> 16; return (float) (h & 0xffffff) / 16777216.0f; }
 inline d nz (d x, d y) { const d ix = floor (x), iy = floor (y), u = sm (x - ix), v = sm (y - iy); const int a = (int) ix, b = (int) iy; return mix (mix (cell (a, b), cell (a + 1, b), u), mix (cell (a, b + 1), cell (a + 1, b + 1), u), v); }
-Values K; d t = 0; int pxW = 234, hits = 0; d wideX = 1; const double* ages = nullptr;
+thread_local Values K; thread_local d t = 0; thread_local int pxW = 234, hits = 0; thread_local d wideX = 1; thread_local const double* ages = nullptr;
+const Carries carries { [] { return [k = K, t1 = t, p1 = pxW, h1 = hits, w1 = wideX, a1 = ages] { K = k; t = t1; pxW = p1; hits = h1; wideX = w1; ages = a1; }; } };
 d sq (d v) { return v * v; }
 d gau (d x, d w) { return exp (-(x * x) / (w * w)); }
 d fb (d x, d y) { return .56f * nz (x, y) + .29f * nz (x * 2.03f + 7, y * 2.03f + 3) + .15f * nz (x * 4.1f + 1, y * 4.1f + 9); }
 // one value for every point of the box. (An RGB picture is kept as ARGB on the Mac, so it is an ARGB one from the start, every point solid: V13 as it first came out had pink, torn pictures there)
 template <class Fn> void pix (Fn f)
 {
-    const int nx = pxW, ny = juce::roundToInt ((float) nx * 138.0f / (246.0f * wideX)); juce::Image im (juce::Image::ARGB, nx, ny, true);
-    {
-        juce::Image::BitmapData b (im, juce::Image::BitmapData::writeOnly); const auto dark = ss::ui::display(); const float r0 = dark.getFloatRed(), g0 = dark.getFloatGreen(), b0 = dark.getFloatBlue(), r1 = col.getFloatRed(), g1 = col.getFloatGreen(), b1 = col.getFloatBlue(); const float w = wideX, up1 = (float) ::ss::ui::live::shine;
-        together ([&] (int o, int of) { for (int j = o; j < ny; j += of) { auto* px = (juce::PixelARGB*) b.getLinePointer (j); for (int i = 0; i < nx; ++i) { const float v = cl (up1 * f ((-124 + 248 * ((float) i + .5f) / (float) nx) * w, -69 + 138 * ((float) j + .5f) / (float) ny), 0, 2), k = cl (v), u = cl (v - 1) * .92f; auto one = [&] (float lo, float hi) { const float c = lo + (hi - lo) * k; return (juce::uint8) (255 * (c + (1 - c) * u) + .5f); }; px[i].setARGB (255, one (r0, r1), one (g0, g1), one (b0, b1)); } } });
-    }
-    juce::Graphics::ScopedSaveState k (*G); G->setImageResamplingQuality (juce::Graphics::highResamplingQuality); G->setOpacity (1); G->drawImage (im, juce::Rectangle<float> (-124 * wideX, -69, 248 * wideX, 138));
+    struct Solid { float r0, g0, b0, r1, g1, b1, much; void operator() (const float* v, int n, juce::PixelARGB* px, const float* noise) const { for (int i = 0; i < n; ++i) { const float q = cl (much * v[i], 0, 2), k = cl (q), u = cl (q - 1) * .92f, z = noise[i & 63] * .999f; auto one = [&] (float lo, float hi) { const float c = lo + (hi - lo) * k; return (juce::uint8) (255 * (c + (1 - c) * u) + z); }; px[i].setARGB (255, one (r0, r1), one (g0, g1), one (b0, b1)); } } };
+    const auto dark = ss::ui::display(); const float w = wideX;
+    fine (pxW, juce::roundToInt ((float) pxW * 138.0f / (246.0f * w)), juce::Rectangle<float> (-124 * w, -69, 248 * w, 138), [&] (float y, int n, float* v) { for (int i = 0; i < n; ++i) v[i] = f ((-124 + 248 * ((float) i + .5f) / (float) n) * w, -69 + 138 * y); }, Solid { dark.getFloatRed(), dark.getFloatGreen(), dark.getFloatBlue(), col.getFloatRed(), col.getFloatGreen(), col.getFloatBlue(), (float) ::ss::ui::live::shine });
 }
 const d FLOOR = 22;
 d beam (d x, d y, d w = 40) { const d h = (y + 69) / 138, ww = w * (.62f + .5f * h), q = x / ww; const d e = sqrt (mx (0, 1 - q * q)); return e * (.55f + .45f * sin (q * 8 + 1.4f * sin (t * .3f) + 2 * nz (q * 4 + t * .08f, 3))) * (.20f + .08f * h) + .07f * exp (-q * q * .8f); }

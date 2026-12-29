@@ -35,6 +35,7 @@ public:
     juce::String offer() const;                                                      // "Get Sound Stitch V17", "Downloading 43 %", "Open the installer" ... "": nothing to say
     juce::String hint() const;                                                       // what a click on that does
     static bool looksByItself(); static void setLooksByItself (bool);
+    static bool testVersions(); static void setTestVersions (bool); void startOver();   // V17.0.1: also what is still being tried out. After changing it: startOver
     static juce::String mine();                                                      // "V16", "V16.0.1"
     // The parts, on their own (tests).
     static News read (const juce::String& json, const juce::String& myVersion, const juce::String& platform, const juce::String& address);
@@ -48,6 +49,7 @@ public:
     static void forgetForTests (const juce::String& news = {}, juce::int64 lookedAt = 0);
     static void pretendInDawForTests (bool);
 private:
+    juce::String asked;                                                              // the address of the look that is under way
     enum class Job { none, look, load };
     void run() override; void handleAsyncUpdate() override;
     void begin (Job); void setStep (Step); void know (const juce::String& json);
