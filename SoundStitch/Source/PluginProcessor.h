@@ -93,7 +93,7 @@ public:
     juce::String currentPreset; juce::File currentPresetFile;   // (the file, where it is one of one's own and it is known)
     juce::String exportName = "Sound Stitch 01";
     int exportBits = 32;           // (float: what is louder than 0 dB is kept)
-    double exportRate = 0.0;       // 0: the project's rate. Drag to DAW is always 32-bit float at the project's rate, whatever this says: the file is what the plug-in plays
+    double exportRate = 48000.0;   // 0: the project's rate (the standard, his wish of 29 December: 32-bit float, 48 kHz). Drag to DAW is always 32-bit float at the project's rate, whatever this says: the file is what the plug-in plays
 
     // ---- AudioProcessor ----
     void prepareToPlay (double sampleRate, int) override;
@@ -121,6 +121,7 @@ private:
     void run() override;
     void handleAsyncUpdate() override { sendChangeMessage(); }
     std::shared_ptr<Rendered> doRender (double sampleRate);
+    void bringOver();
     static juce::AudioBuffer<float> renderPass (const RenderInputs&, double sampleRate, const ss::RenderPass&, ss::RenderInfo*);   // with the edits, before the level stage
     std::atomic<double> tailLength { 0.0 }, hostBpm { 120.0 };
     std::atomic<bool> tempoMoved { false };

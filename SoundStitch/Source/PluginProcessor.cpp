@@ -416,19 +416,20 @@ const juce::AudioBuffer<float>& SoundStitchProcessor::getRendered() const
     const juce::SpinLock::ScopedLockType sl (resultLock);
     return result != nullptr ? result->audio : empty;
 }
-juce::AudioBuffer<float> SoundStitchProcessor::renderForExport (double sampleRate)
+juce::AudioBuffer<float> SoundStitchProcessor::renderForExport (double rate)
 {
+    const double sampleRate = hostRate.load();   // always what the plug-in plays (its effects at the project's rate); another rate is only converted at the end
     // the whole sound as a held note plays it: with the Attack, Decay and Sustain of the Instrument page (the same steps as in processBlock)
     auto audio = doRender (sampleRate)->audio; ss::Adsr e; { const juce::ScopedLock sl (modelLock); e = settings.amp; }
     const float aS = (float) juce::jmax (1.0, e.a * 0.001 * sampleRate), dS = (float) juce::jmax (1.0, e.d * 0.001 * sampleRate), sus = juce::jlimit (0.0f, 1.0f, e.s); const int n = audio.getNumSamples(), chans = audio.getNumChannels();
-    if (aS <= 1.0f && sus >= 1.0f) return audio; float level = 0; int stage = 1, last = n;
+    if (aS <= 1.0f && sus >= 1.0f) return ss::atRate (audio, sampleRate, rate); float level = 0; int stage = 1, last = n;
     for (int i = 0; i < n; ++i)
     {
         if (stage == 1) { level += 1.0f / aS; if (level >= 1.0f) { level = 1.0f; stage = 2; } } else if (stage == 2) { level -= (1.0f - sus) / dS; if (level <= sus) { level = sus; stage = 3; if (sus <= 0.0f) last = juce::jmin (n, i + 1); } }
         for (int c = 0; c < chans; ++c) audio.getWritePointer (c)[i] *= level;
     }
     if (last < n) audio.setSize (chans, juce::jmax (1, last), true, false, false);   // (faded out before its end: no silence after it)
-    return audio;
+    return ss::atRate (audio, sampleRate, rate);
 }
 
 // ---- Playback ---------------------------------------------------------------------------------------------------------------
@@ -746,6 +747,21 @@ juce::ValueTree SoundStitchProcessor::stateTree (bool withSounds) const
     }
     return t;
 }
+// A song from V17 or before: there the two were matched in volume after their effects. Now it is before them, and what that changes goes into the two volumes: it sounds the same, and an effect on one leaves the other alone
+void SoundStitchProcessor::bringOver()
+{
+    RenderInputs in;
+    {
+        const juce::ScopedLock sl (modelLock); if (settings.matchDry) return;
+        if (settings.mode == 1 || ! settings.autoMatch || (settings.chainA.effects.empty() && settings.chainB.effects.empty()) || ! sounds[0].loaded() || ! sounds[1].loaded()) { settings.matchDry = true; return; }
+        in.a = sounds[0]; in.b = sounds[1]; in.s.fromTree (settings.toTree());
+    }
+    for (auto* c : { &in.s.chainA, &in.s.chainB, &in.s.chainC }) c->followTempo (hostBpm.load()); in.s.chainC.effects.clear();
+    ss::RenderInfo was, now; const double sr = hostRate.load(); renderPass (in, sr, {}, &was); in.s.matchDry = true; renderPass (in, sr, {}, &now);
+    const float hit = was.hitGainDb - now.hitGainDb, body = was.bodyGainDb - now.bodyGainDb; const juce::ScopedLock sl (modelLock); const float a = settings.volDbA + (settings.swapped ? body : hit), b = settings.volDbB + (settings.swapped ? hit : body);
+    if (! std::isfinite (a) || ! std::isfinite (b) || juce::jmax (a, b) > 12.0f || juce::jmin (a, b) < -24.0f) return;   // (further than the faders go: it stays as it was)
+    settings.volDbA = a; settings.volDbB = b; settings.matchDry = true;
+}
 void SoundStitchProcessor::applyStateTree (const juce::ValueTree& t, bool withSounds)
 {
     if (! t.hasType ("SOUNDSTITCH")) return;
@@ -775,6 +791,7 @@ void SoundStitchProcessor::applyStateTree (const juce::ValueTree& t, bool withSo
             currentPreset = t.getProperty ("preset").toString();
         }
     }
+    if (withSounds) bringOver();
     settingsChanged();
 }
 void SoundStitchProcessor::getStateInformation (juce::MemoryBlock& dest)

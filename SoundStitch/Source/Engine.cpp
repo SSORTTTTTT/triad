@@ -363,7 +363,7 @@ juce::ValueTree Settings::toTree() const
     t.setProperty ("keyNote", keyNote, nullptr);
     t.setProperty ("semisA", semisA, nullptr);
     t.setProperty ("semisB", semisB, nullptr);
-    t.setProperty ("autoMatch", autoMatch, nullptr);
+    t.setProperty ("autoMatch", autoMatch, nullptr); t.setProperty ("matchDry", matchDry, nullptr);
     t.setProperty ("phaseAlign", phaseAlign, nullptr);
     t.setProperty ("snapZero", snapZero, nullptr);
     t.setProperty ("xfadeMs", xfadeMs, nullptr);
@@ -437,7 +437,7 @@ void Settings::fromTree (const juce::ValueTree& t)
     keyNote = juce::jlimit (0, 11, (int) t.getProperty ("keyNote", d.keyNote));
     semisA = t.getProperty ("semisA", d.semisA);
     semisB = t.getProperty ("semisB", d.semisB);
-    autoMatch = t.getProperty ("autoMatch", d.autoMatch);
+    autoMatch = t.getProperty ("autoMatch", d.autoMatch); matchDry = t.getProperty ("matchDry", false);   // (songs up to V17: after the effects)
     phaseAlign = t.getProperty ("phaseAlign", d.phaseAlign);
     snapZero = t.getProperty ("snapZero", d.snapZero);
     xfadeMs = t.getProperty ("xfadeMs", d.xfadeMs);
@@ -878,42 +878,52 @@ juce::AudioBuffer<float> render (const Sound& a, const Sound& b, const Settings&
     inf.beforeFx[s.swapped ? 1 : 0] = startOf (hitTrack, sr);
     inf.beforeFx[s.swapped ? 0 : 1] = startOf (bodyTrack, sr);
     const auto* was = rp.as != nullptr && rp.as->known ? rp.as : nullptr;
+    // the two are matched in volume as they are before their effects: turning one up (or filtering it) must not change the other
+    const bool dryMatch = s.autoMatch && s.matchDry && was == nullptr && ! (hitChain.effects.empty() && bodyChain.effects.empty());
+    auto startOnly = [] (const juce::AudioBuffer<float>& t, int n) { n = juce::jlimit (1, juce::jmax (1, t.getNumSamples()), n); juce::AudioBuffer<float> r (t.getNumChannels(), n); r.clear(); for (int c = 0; c < r.getNumChannels(); ++c) r.copyFrom (c, 0, t, c, 0, juce::jmin (n, t.getNumSamples())); return r; };
+    juce::AudioBuffer<float> dryHit (2, 1), dryBody (2, 1); if (dryMatch) { dryHit = startOnly (hitTrack, K + X * 4 + (int) (0.1 * sr)); dryBody = startOnly (bodyTrack, preOut + X * 4 + (int) (0.15 * sr)); }
     hitChain.process (hitTrack, sr, passFor (rp, sr, 0, K + F + X + (int) (0.06 * sr)));
     bodyChain.process (bodyTrack, sr, passFor (rp, sr, was != nullptr ? was->offset : X, preOut + (int) (0.06 * sr)));
 
-    // ---- Phase align: move the body by up to half its period so its wave lines up with the hit's at the seam ----
-    if (s.phaseAlign && was == nullptr)
+    // where the body starts, so that the two meet well
+    auto seamOf = [&] (const juce::AudioBuffer<float>& hitTrack, const juce::AudioBuffer<float>& bodyTrack, int bodySeam)
     {
-        const double period = (body.analysis.pitchHz > 0 ? sr / (body.analysis.pitchHz * std::pow (2.0, bodyShift / 12.0)) : sr * 0.02);
-        const int search = juce::jlimit (8, (int) (0.02 * sr), (int) (period * 0.5));
-        const int w = juce::jmax (X * 2, (int) (0.003 * sr));
-        double best = -1e9; int bestD = 0;
-        for (int d = -search; d <= search; ++d)
+        // ---- Phase align: move the body by up to half its period so its wave lines up with the hit's at the seam ----
+        if (s.phaseAlign)
         {
-            double num = 0, ea = 0, eb = 0;
-            for (int i = -w; i < w; ++i)
+            const double period = (body.analysis.pitchHz > 0 ? sr / (body.analysis.pitchHz * std::pow (2.0, bodyShift / 12.0)) : sr * 0.02);
+            const int search = juce::jlimit (8, (int) (0.02 * sr), (int) (period * 0.5));
+            const int w = juce::jmax (X * 2, (int) (0.003 * sr));
+            double best = -1e9; int bestD = 0;
+            for (int d = -search; d <= search; ++d)
             {
-                const int hi = K + i, bi = bodySeam + d + i;
-                if (hi < 0 || hi >= hitTrack.getNumSamples() || bi < 0 || bi >= bodyTrack.getNumSamples()) continue;
-                const float ha = (hitTrack.getSample (0, hi) + hitTrack.getSample (1, hi)) * 0.5f;
-                const float bb = (bodyTrack.getSample (0, bi) + bodyTrack.getSample (1, bi)) * 0.5f;
-                num += ha * bb; ea += ha * ha; eb += bb * bb;
+                double num = 0, ea = 0, eb = 0;
+                for (int i = -w; i < w; ++i)
+                {
+                    const int hi = K + i, bi = bodySeam + d + i;
+                    if (hi < 0 || hi >= hitTrack.getNumSamples() || bi < 0 || bi >= bodyTrack.getNumSamples()) continue;
+                    const float ha = (hitTrack.getSample (0, hi) + hitTrack.getSample (1, hi)) * 0.5f;
+                    const float bb = (bodyTrack.getSample (0, bi) + bodyTrack.getSample (1, bi)) * 0.5f;
+                    num += ha * bb; ea += ha * ha; eb += bb * bb;
+                }
+                const double c = (ea > 0 && eb > 0) ? num / std::sqrt (ea * eb) : 0.0;
+                const double score = c - 0.0005 * std::abs (d) / search;   // prefer small moves
+                if (score > best) { best = score; bestD = d; }
             }
-            const double c = (ea > 0 && eb > 0) ? num / std::sqrt (ea * eb) : 0.0;
-            const double score = c - 0.0005 * std::abs (d) / search;   // prefer small moves
-            if (score > best) { best = score; bestD = d; }
+            bodySeam = juce::jlimit (0, juce::jmax (0, bodyTrack.getNumSamples() - 1), bodySeam + bestD);
         }
-        bodySeam = juce::jlimit (0, juce::jmax (0, bodyTrack.getNumSamples() - 1), bodySeam + bestD);
-    }
-    if (hard && s.snapZero && K > 1 && K < hitTrack.getNumSamples() && was == nullptr)
-    {
-        // a hard splice meets zero to zero: the body starts on its own crossing going the same way as the hit's
-        auto monoAt = [] (const juce::AudioBuffer<float>& t, int i) { return (t.getSample (0, i) + t.getSample (1, i)) * 0.5f; };
-        const int slope = monoAt (hitTrack, K) >= monoAt (hitTrack, K - 1) ? 1 : -1;
-        const auto bm = monoOf (bodyTrack);
-        const double period = body.analysis.pitchHz > 0 ? sr / (body.analysis.pitchHz * std::pow (2.0, bodyShift / 12.0)) : sr * 0.02;
-        bodySeam = nearestZeroCrossing (bm.data(), (int) bm.size(), bodySeam, juce::jlimit (8, (int) (0.02 * sr), (int) period), slope);
-    }
+        if (hard && s.snapZero && K > 1 && K < hitTrack.getNumSamples())
+        {
+            // a hard splice meets zero to zero: the body starts on its own crossing going the same way as the hit's
+            auto monoAt = [] (const juce::AudioBuffer<float>& t, int i) { return (t.getSample (0, i) + t.getSample (1, i)) * 0.5f; };
+            const int slope = monoAt (hitTrack, K) >= monoAt (hitTrack, K - 1) ? 1 : -1;
+            const auto bm = monoOf (bodyTrack);
+            const double period = body.analysis.pitchHz > 0 ? sr / (body.analysis.pitchHz * std::pow (2.0, bodyShift / 12.0)) : sr * 0.02;
+            bodySeam = nearestZeroCrossing (bm.data(), (int) bm.size(), bodySeam, juce::jlimit (8, (int) (0.02 * sr), (int) period), slope);
+        }
+        return bodySeam;
+    };
+    if (was == nullptr) bodySeam = seamOf (hitTrack, bodyTrack, bodySeam);
 
     if (was != nullptr) bodySeam = juce::jlimit (0, juce::jmax (0, bodyTrack.getNumSamples() - 1), was->seam);
     inf.measured.known = true; inf.measured.seam = bodySeam;
@@ -923,7 +933,7 @@ juce::AudioBuffer<float> render (const Sound& a, const Sound& b, const Settings&
     if (s.autoMatch && was == nullptr)
     {
         const int w = juce::jmax ((int) (0.004 * sr), juce::jmin (K, (int) (0.012 * sr)));
-        const float rh = rmsRange (hitTrack, K - w, w), rb = rmsRange (bodyTrack, bodySeam, (int) (0.015 * sr));
+        const float rh = rmsRange (dryMatch ? dryHit : hitTrack, K - w, w), rb = dryMatch ? rmsRange (dryBody, seamOf (dryHit, dryBody, preOut), (int) (0.015 * sr)) : rmsRange (bodyTrack, bodySeam, (int) (0.015 * sr));
         if (rh > 1.0e-6f && rb > 1.0e-6f)
         {
             const float ratio = juce::jlimit (0.06f, 16.0f, rh / rb);
@@ -1207,6 +1217,21 @@ void applyLevel (juce::AudioBuffer<float>& buf, int mode, RenderInfo& info)
     info.levelDb = info.peakDb - info.rawPeakDb;
 }
 
+juce::AudioBuffer<float> atRate (const juce::AudioBuffer<float>& in, double from, double to)
+{
+    const int n = in.getNumSamples(), chans = in.getNumChannels(); if (n == 0 || from <= 0 || to <= 0 || std::abs (from - to) < 0.01) return in;
+    constexpr double pi = juce::MathConstants<double>::pi, beta = 11.0; constexpr int half = 96, fine = 512;      // Kaiser window: more than 110 dB down
+    auto bessel = [] (double x) { double sum = 1, term = 1; for (int k = 1; k < 60; ++k) { term *= (x / (2 * k)) * (x / (2 * k)); sum += term; if (term < 1e-14 * sum) break; } return sum; };
+    const double cut = juce::jmin (1.0, to / from) * 0.965, wide = half / juce::jmin (1.0, to / from), i0 = bessel (beta); const int reach = (int) std::ceil (wide), steps = reach * fine;
+    std::vector<double> h ((size_t) steps + 2, 0.0); for (int i = 0; i <= steps; ++i) { const double x = (double) i / fine, u = x / wide; if (u >= 1.0) continue; const double a = pi * cut * x; h[(size_t) i] = cut * (x < 1e-9 ? 1.0 : std::sin (a) / a) * bessel (beta * std::sqrt (1 - u * u)) / i0; }
+    const int m = juce::jmax (1, (int) std::ceil (n * to / from)); juce::AudioBuffer<float> out (chans, m); std::vector<double> w ((size_t) (2 * reach + 2));
+    for (int i = 0; i < m; ++i)
+    {
+        const double at = i * from / to; const int a = juce::jmax (0, (int) std::ceil (at - wide)), b = juce::jmin (n - 1, (int) std::floor (at + wide)); for (int k = a; k <= b; ++k) { const double x = std::abs (at - k) * fine; const int q = juce::jmin (steps, (int) x); w[(size_t) (k - a)] = h[(size_t) q] + (h[(size_t) q + 1] - h[(size_t) q]) * (x - q); }
+        for (int c = 0; c < chans; ++c) { const auto* d = in.getReadPointer (c); double sum = 0; for (int k = a; k <= b; ++k) sum += w[(size_t) (k - a)] * d[k]; out.setSample (c, i, (float) sum); }
+    }
+    return out;
+}
 bool writeWav (const juce::File& file, const juce::AudioBuffer<float>& buf, double sr, int bits)
 {
     file.deleteFile();

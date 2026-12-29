@@ -3669,7 +3669,7 @@ ExportBar::ExportBar (Context& c) : ctx (c),
     format.addItem ("WAV  32-bit float  48 kHz", 6); format.addItem ("WAV  32-bit float  project rate", 7);
     format.onChange = [this] { applyFormat(); };
     addAndMakeVisible (format);
-    if (const int saved = prefs().getIntValue ("exportFormat", 0); saved >= 1 && saved <= 7) applyExportFormat (ctx.proc, saved);   // the standard quality
+    if (const int saved = prefs().getIntValue ("exportFormat", 6); saved >= 1 && saved <= 7) applyExportFormat (ctx.proc, saved);   // the standard quality
     level.onChange = [this] (int m) { ctx.edit ([m] (Settings& s) { s.level = m; }); };
     level.setTooltip ("The last stage, on what you hear and what you export.  SOFT CLIP: untouched up to -6 dB, then rounded off so nothing passes -0.1 dB.  "
                       "NORMALIZE: one volume change that puts the peak at -0.3 dB.  LEAVE AS IS: nothing is changed (a 24-bit file cuts off anything over 0 dB)");
