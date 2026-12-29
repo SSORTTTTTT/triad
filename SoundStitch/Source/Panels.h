@@ -90,7 +90,7 @@ public:
     void arriving (float u);                        // the newest row: its icon is on its way (0..1; 1: there)
     void menuForTests (int row); void showMenuFor (int row) { menuForTests (row); }
     // V15: all of this sound's effects away at once (Undo brings them back)
-    juce::PopupMenu listMenu(); void showListMenu(); void clearEffects(); std::function<void()> onCleared;
+    juce::PopupMenu listMenu(); void showListMenu(); bool showRow (const juce::PopupMenu&, std::function<void (int)>, juce::Component* row); void clearEffects(); std::function<void()> onCleared;
     juce::Rectangle<int> rowBounds (int row) const;
 private:
     struct Row; struct Mover;
@@ -149,7 +149,7 @@ public:
     void refreshPictures();                         // night: the animation and the waveform follow the effect as it is now
     FxAnim& animForTests() { return anim; }
     FxWave& waveForTests() { return wave; }
-    juce::Component* flipForTests (int k);
+    juce::Component* flipForTests (int k); juce::Component* ringForTests (int k);
     Segmented& shapeForTests() { return shapeAB; }
     juce::ComboBox& modeForTests() { return modeBox; }
     StepArrow& arrowForTests (int dir) { return dir < 0 ? modeBack : modeNext; }
@@ -164,6 +164,7 @@ private:
     // V12
     struct Lane;                                    // a splitter's band: its effects, Mute, Solo, its level
     struct FlipSwitch;                              // Utility: a side as it is, or turned over
+    struct RingSwitch; std::array<std::unique_ptr<juce::Button>, 2> rings;   // Utility: Stereo, Mono (1601)
     BandsView bands; SplitView splitView; ShaperView shaper; ShapePicker shapes; EqView eqView; Segmented shapeAB { { "SHAPE A", "SHAPE B" }, juce::Colour (0xffb466e0) };
     SpaceBox space;                                 // V13: the Convolve
     int wordFor (int mode) const, modeFor (int word) const;
@@ -517,6 +518,8 @@ public:
     FxShelf& shelfForTests() { return shelf; }
     WordButton& nameForTests (int i) { return names[(size_t) i]; } WordButton& resetForTests (int i) { return resets[(size_t) i]; }
 private:
+    std::unique_ptr<RowMenu> menuRow;
+public: RowMenu& rowMenu() { if (menuRow == nullptr) menuRow = std::make_unique<RowMenu>(); addChildComponent (*menuRow); menuRow->setBounds (getLocalBounds()); return *menuRow; } private:   // (1604)
     void showCard(); std::array<std::unique_ptr<SoundSign>, 3> signs;   // V17: beside the three titles
     FxShelf shelf; bool open = false;
     Context& ctx;

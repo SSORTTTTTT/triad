@@ -183,4 +183,69 @@ void ModeSheet::mouseMove (const juce::MouseEvent& e) { over = itemAt (e.positio
 void ModeSheet::mouseExit (const juce::MouseEvent&) { over = overGroup = -1; }
 void ModeSheet::mouseUp (const juce::MouseEvent& e) { if (closing || ! wasClick (e)) return; if (const int q = groupUnder (e.position); q >= 0) { if (q != group) show (q); return; } if (const int i = itemAt (e.position); i >= 0) { chosen = groups[(size_t) group].items[(size_t) i].mode; const auto pick = onPick; const int m = chosen; close(); if (pick) pick (m); return; } if (! box().contains (e.position)) close(); }
 bool ModeSheet::keyPressed (const juce::KeyPress& k) { if (k == juce::KeyPress::escapeKey) { close(); return true; } return false; }
+
+// ---- the menu of an effect (1604, 1606) ----
+void drawRings (G& g, P c, bool mono, float apart, C ink)
+{
+    if (mono) { g.setColour (ink); g.drawEllipse (R (20, 20).withCentre (c), 1.8f); return; } for (int k : { -1, 1 }) { g.setColour (ink.withMultipliedAlpha (k < 0 ? 1.0f : .62f)); g.drawEllipse (R (20, 20).withCentre (c.translated ((float) k * apart, 0)), 1.8f); }
+}
+void drawRowSign (G& g, int w, P c, float k, C ink, C part)   // rows, as the effects stand on the page. 26 x 20
+{
+    juce::Graphics::ScopedSaveState keep (g); g.addTransform (juce::AffineTransform::scale (k, k, c.x, c.y)); const C dim = ink.withMultipliedAlpha (.42f); auto at = [&] (float x, float y) { return P (c.x + x, c.y + y); };
+    auto bar = [&] (P m, float l, C col) { g.setColour (col); g.fillRoundedRectangle (R (l, 3.4f).withCentre (m), 1.7f); }; auto line = [&] (P a, P b, C col) { g.setColour (col); g.drawLine ({ a, b }, 1.7f); };
+    auto tip = [&] (P q, P dir, C col, float s) { const P n (-dir.y, dir.x); juce::Path p; p.startNewSubPath (q - dir * s + n * s); p.lineTo (q); p.lineTo (q - dir * s - n * s); g.setColour (col); g.strokePath (p, St (1.7f, St::mitered, St::rounded)); };
+    if (w == signReplace) { bar (at (-3, -6), 18, dim); bar (at (-3, 6), 18, part); juce::Path p; p.startNewSubPath (at (9, -6)); p.cubicTo (at (15, -5), at (15, 5), at (10, 6)); g.setColour (ink); g.strokePath (p, St (1.7f, St::curved, St::rounded)); tip (at (9.2f, 6), { -1, .05f }, ink, 3.6f); }
+    else if (w == signDuplicate) { bar (at (0, -4.5f), 24, ink); bar (at (0, 4.5f), 24, part); }
+    else if (w == signCopy) { juce::Path back; back.addRoundedRectangle (R (15, 13).withCentre (at (-3.5f, -3)), 3); { juce::Graphics::ScopedSaveState in (g); juce::Path hole; hole.setUsingNonZeroWinding (false); hole.addRectangle (R (60, 60).withCentre (c)); hole.addRoundedRectangle (R (17.6f, 15.6f).withCentre (at (3.5f, 3)), 4); g.reduceClipRegion (hole); g.setColour (dim); g.strokePath (back, St (1.6f)); } g.setColour (part); g.drawRoundedRectangle (R (15, 13).withCentre (at (3.5f, 3)), 3, 1.6f); }
+    else if (w == signCopyTo) { g.setColour (dim); g.drawRoundedRectangle (R (13, 13).withCentre (at (-6.5f, 0)), 3, 1.6f); line (at (3.5f, 0), at (12.5f, 0), part); tip (at (13, 0), { 1, 0 }, part, 4.0f); }
+    else if (w == signPaste) { line (at (0, -10), at (0, 2), part); tip (at (0, 2.5f), { 0, 1 }, part, 4.0f); bar (at (0, 9), 24, ink); }
+    else if (w == signUp || w == signDown) { const float s = w == signUp ? 1.0f : -1.0f; bar (at (-5, -7 * s), 16, part); bar (at (-5, 0), 16, dim); bar (at (-5, 7 * s), 16, dim); line (at (10, 8 * s), at (10, -7 * s), ink); tip (at (10, -8 * s), { 0, -s }, ink, 3.8f); }
+    else if (w == signRemove) { bar (at (-10.5f, 0), 7, ink); bar (at (10.5f, 0), 7, ink); line (at (-4, -4), at (4, 4), part); line (at (4, -4), at (-4, 4), part); }
+    else { juce::Path p; p.addCentredArc (c.x, c.y + .5f, 8.5f, 8.5f, 0, -.9f, 4.6f, true); g.setColour (part); g.strokePath (p, St (1.8f, St::curved, St::rounded)); tip (at (8.5f * std::sin (-.9f) - .3f, .5f - 8.5f * std::cos (.9f) - .2f), { -.62f, .78f }, part, 4.2f); for (float y : { -2.6f, 3.0f }) bar (at (0, y), 7, dim); }
+}
+std::vector<RowMenu::Item> RowMenu::from (const juce::PopupMenu& m)
+{
+    std::vector<Item> v; for (juce::PopupMenu::MenuItemIterator it (m); it.next();)
+    {
+        const auto& q = it.getItem(); if (q.isSeparator || q.isSectionHeader || (q.text.isEmpty() && q.itemID == 0)) continue; Item e; e.id = q.itemID; e.full = q.text; e.on = q.isEnabled;
+        if (q.subMenu != nullptr) { const bool all = q.text == "Replace"; e.sign = all ? signReplace : signCopyTo; e.word = q.text; e.on = true; for (juce::PopupMenu::MenuItemIterator k (*q.subMenu); k.next();) if (const auto& z = k.getItem(); z.itemID > 0) { Item f; f.id = z.itemID; f.word = f.full = z.text; f.on = z.isEnabled; if (! all) f.colour = z.itemID == 50 ? soundColours().a : z.itemID == 51 ? soundColours().b : soundColours().c; e.more.push_back (std::move (f)); } if (all) std::sort (e.more.begin(), e.more.end(), [] (const Item& a, const Item& b) { return a.id < b.id; }); }
+        else { static const struct { int id, sign; const char* word; } known[] { { 1, signDuplicate, "Duplicate" }, { 2, signUp, "Move up" }, { 3, signDown, "Move down" }, { 4, signRemove, "Remove" }, { 5, signCopy, "Copy" }, { 6, signPaste, "Paste" }, { 7, signReset, "Reset all" } }; e.word = q.text; for (auto& k : known) if (k.id == q.itemID) { e.sign = k.sign; e.word = k.word; } }
+        v.push_back (std::move (e));
+    }
+    static const int order[] { signCopy, signCopyTo, signPaste, signDuplicate, signReplace, signUp, signDown, signRemove, signReset }; auto place = [] (const Item& e) { int i = 0; for (; i < 9 && order[i] != e.sign; ++i) {} return i; }; std::stable_sort (v.begin(), v.end(), [&] (const Item& a, const Item& b) { return place (a) < place (b); }); return v;
+}
+void RowMenu::open (std::vector<Item> i, P mouse, C col, std::function<void (int)> pick) { if (i.empty()) return; at = mouse; colour = col; onPick = std::move (pick); closing = false; t = gone = 0; setVisible (true); toFront (false); go (std::move (i), 0); turned = 1; last = seconds(); startTimerHz (60); if (isShowing()) grabKeyboardFocus(); }
+void RowMenu::go (std::vector<Item> i, int l) { items = std::move (i); depth = l; over = -1; glow.assign (items.size(), 0.0f); turned = 0; setMouseCursor (juce::MouseCursor::NormalCursor); repaint(); }
+void RowMenu::close() { if (! isVisible() || closing) return; closing = true; last = seconds(); startTimerHz (60); }
+R RowMenu::box() const
+{
+    const int n = (int) items.size(); const float w = depth == 1 ? 470.0f : depth == 2 ? 24.0f + 172.0f * (float) n : 24.0f + 74.5f * (float) n, h = depth == 1 ? 28.0f + 66.0f * (float) ((n + 4) / 5) : depth == 2 ? 62.0f : 84.0f;
+    const float x = juce::jlimit (12.0f, juce::jmax (12.0f, (float) getWidth() - 12 - w), at.x - 60.0f); float y = at.y - h - 8.0f; if (y < 6) y = juce::jmin (at.y + 24.0f, (float) getHeight() - 6 - h); return { x, juce::jmax (4.0f, y), w, h };
+}
+R RowMenu::cell (int i) const { const auto b = box(); if (depth == 1) return R (b.getX() + 18 + 86.8f * (float) (i % 5), b.getY() + 14 + 66.0f * (float) (i / 5), 86.8f, 66.0f); const float w = depth == 2 ? 172.0f : 74.5f; return { b.getX() + 12 + w * (float) i, b.getY() + 6, w, b.getHeight() - 12 }; }
+int RowMenu::itemAt (P p) const { if (closing) return -1; for (int i = 0; i < (int) items.size(); ++i) if (cell (i).contains (p)) return items[(size_t) i].on ? i : -2; return box().contains (p) ? -2 : -1; }
+void RowMenu::timerCallback()
+{
+    const d now = seconds(), dt = juce::jlimit (0.0, .05, now - last); last = now; t += dt; turned = juce::jmin (1.0, turned + dt / .16); if (closing) { gone += dt / .13; if (gone >= 1) { stopTimer(); setVisible (false); closing = false; return; } } else if (! isShowing()) { stopTimer(); setVisible (false); return; }
+    bool busy = closing || t < .4 || turned < 1; for (int i = 0; i < (int) glow.size(); ++i) { auto& v = glow[(size_t) i]; const float to = i == over ? 1.0f : 0.0f; if (std::abs (to - v) > .004f) { v += (to - v) * (float) (1 - std::exp (-dt * 18)); busy = true; } else v = to; } repaint(); if (! busy) stopTimer();
+}
+void RowMenu::paint (G& g)
+{
+    const float a = out (t, 0, .16) * (1.0f - (float) juce::jlimit (0.0, 1.0, gone)), in = (float) turned; if (a < .01f) return; const auto b = box(); { juce::Path p; p.addRoundedRectangle (b, 16); juce::DropShadow (juce::Colours::black.withAlpha (a), 30, {}).drawForPath (g, p); g.setColour (juce::Colours::black.withAlpha (a)); g.fillPath (p); }
+    const C W = paper(), lit = menuLit (colour); for (int i = 0; i < (int) items.size(); ++i)
+    {
+        const auto& q = items[(size_t) i]; const auto r = cell (i); const float h = glow[(size_t) i], v = a * in * out (t, .012 * juce::jmin (i, 9), .012 * juce::jmin (i, 9) + .18);
+        if (depth == 0) { const P c (r.getCentreX(), r.getY() + 26); drawRowSign (g, q.sign, c, 1.05f + .13f * h, W.withAlpha ((q.on ? .84f + .16f * h : .28f) * v), (q.on ? lit : W.withAlpha (.28f)).withMultipliedAlpha (v)); put (g, q.word, c.translated (0, 26), body (12.0f), (q.on ? W.withAlpha (.66f).interpolatedWith (lit, h) : W.withAlpha (.28f)).withMultipliedAlpha (v)); }
+        else if (depth == 1) { const P c = r.getCentre(); const C ink = W.withAlpha (.72f).interpolatedWith (lit, h).withMultipliedAlpha (v); const float z = 25.0f + 5.0f * h; fxart::drawIcon (g, R (z, z).withCentre (c.translated (0, -10)), q.word, ink); put (g, q.word.replace (" / Dimension", " / Dim."), c.translated (0, 17), body (11.5f + h), W.withAlpha (.62f).interpolatedWith (lit, h).withMultipliedAlpha (v)); }
+        else { const C own = menuLit (q.colour).withMultipliedAlpha (v * (q.on ? .86f + .14f * h : .3f)); const auto f = body (15.0f + h); const float w = wide (f, q.word) + 34; drawSoundSign (g, { r.getCentreX() - w * .5f + 12, r.getCentreY() }, .55f, q.id - 50, own, t); put (g, q.word, { r.getCentreX() + 17, r.getCentreY() }, f, own); }
+    }
+}
+void RowMenu::mouseMove (const juce::MouseEvent& e) { const int o = itemAt (e.position); setMouseCursor (o >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor); if (o != over) { over = o; last = seconds(); startTimerHz (60); } }
+void RowMenu::mouseExit (const juce::MouseEvent&) { over = -1; last = seconds(); startTimerHz (60); }
+void RowMenu::mouseUp (const juce::MouseEvent& e)
+{
+    if (closing || ! wasClick (e)) return; const int i = itemAt (e.position); if (i == -2) return; if (i < 0) { close(); return; } const Item q = items[(size_t) i];
+    if (! q.more.empty()) { go (q.more, q.sign == signReplace ? 1 : 2); last = seconds(); startTimerHz (60); return; } const auto pick = onPick; close(); if (pick) pick (q.id);
+}
+bool RowMenu::keyPressed (const juce::KeyPress& k) { if (k == juce::KeyPress::escapeKey) { close(); return true; } return false; }
 }

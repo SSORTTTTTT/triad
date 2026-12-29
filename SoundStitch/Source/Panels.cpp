@@ -156,7 +156,8 @@ struct ChainView::Row final : public juce::Component
     void showMenu()
     {
         juce::Component::SafePointer<ChainView> safe (&owner); const int idx = index;
-        menuColour() = owner.colour; owner.menuFor (index).showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [safe, idx] (int r) { if (safe != nullptr && r > 0) safe->menuPicked (idx, r); });
+        const auto picked = [safe, idx] (int r) { if (safe != nullptr && r > 0) safe->menuPicked (idx, r); }; if (owner.showRow (owner.menuFor (index), picked, this)) return;
+        menuColour() = owner.colour; owner.menuFor (index).showMenuAsync (juce::PopupMenu::Options().withMousePosition(), picked);
     }
     ChainView& owner;
     int index;
@@ -253,7 +254,14 @@ juce::PopupMenu ChainView::listMenu()
 void ChainView::showListMenu()
 {
     auto m = listMenu(); if (m.getNumItems() == 0) { beckon(); return; }   // (nothing here yet: its plus lights up)
-    menuColour() = colour; juce::Component::SafePointer<ChainView> safe (this); m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [safe] (int r) { if (safe != nullptr && r > 0) safe->menuPicked (-1, r); });
+    juce::Component::SafePointer<ChainView> safe (this); const auto picked = [safe] (int r) { if (safe != nullptr && r > 0) safe->menuPicked (-1, r); }; if (showRow (m, picked, nullptr)) return;
+    menuColour() = colour; m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), picked);
+}
+// the same menu as a row of signs over the page (1604)
+bool ChainView::showRow (const juce::PopupMenu& m, std::function<void (int)> picked, juce::Component* row)
+{
+    auto* page = findParentComponentOfClass<EffectsPage>(); if (! night() || page == nullptr) return false; auto at = page->getMouseXYRelative().toFloat(); if (row != nullptr) { const auto r = page->getLocalArea (row, row->getLocalBounds().withHeight (39)).toFloat(); if (! r.expanded (3).contains (at)) at = { r.getX() + 86.0f, r.getCentreY() }; at.y = r.getY() + 6.0f; }
+    page->rowMenu().open (RowMenu::from (m), at, colour, std::move (picked)); return true;
 }
 void ChainView::clearEffects()
 {
@@ -464,6 +472,18 @@ struct EffectCard::Lane final : public juce::Component
     }
     void resized() override { const int w = getWidth(), h = getHeight(); solo.setBounds (w - 36, 9, 34, 22); mute.setBounds (w - 78, 9, 36, 22); level.setBounds (0, h - 24, w - 72, 24); view.setBounds (-6, 34, w + 6, h - 34 - 26); }
     EffectCard& owner; int band; juce::Colour tint; ChainView view; Fader level; FlatButton mute { "Mute" }, solo { "Solo" }; juce::String was;
+};
+// Utility: Stereo two rings, Mono one (1601)
+struct EffectCard::RingSwitch final : public juce::Button
+{
+    RingSwitch (bool m) : juce::Button (m ? "Mono" : "Stereo"), mono (m) { setMouseCursor (juce::MouseCursor::PointingHandCursor); setHint (*this, m ? "Both sides the same" : "Left and right as they are"); }
+    void paintButton (juce::Graphics& g, bool over, bool) override
+    {
+        lit.to (on ? 1.0f : 0.0f); grow.to (over ? 1.0f : 0.0f); const auto r = getLocalBounds().toFloat(); const float k = lit.shaped(), h = grow.shaped(); const auto ink = paper().withAlpha (0.5f + 0.34f * h).interpolatedWith (menuLit (colour), k);
+        const auto c = small ? juce::Point<float> (r.getX() + 18.0f, r.getCentreY()) : r.getCentre(); { juce::Graphics::ScopedSaveState keep (g); const float z = (small ? 0.72f : 1.0f) * (1.0f + 0.08f * h); g.addTransform (juce::AffineTransform::scale (z, z, c.x, c.y)); drawRings (g, c, mono, 6.5f + 1.5f * h, ink); }
+        g.setColour (ink); g.setFont (body (13.0f, true)); g.drawText (getName(), small ? r.withTrimmedLeft (mono ? 34.0f : 38.0f) : r.withHeight (18.0f).withY (r.getCentreY() + 29.0f), small ? juce::Justification::centredLeft : juce::Justification::centred, false);
+    }
+    const bool mono; bool on = false, small = false; juce::Colour colour; Ease lit { [this] { repaint(); } }, grow { [this] { repaint(); } };
 };
 // Utility: one side as it is, or turned over. The little wave turns with it
 struct EffectCard::FlipSwitch final : public juce::Button
@@ -797,12 +817,18 @@ void EffectCard::build()
         lanesFor = laneSignature(); onButton.setVisible (true);
     }
     else { modeWords.setVisible (false); bandWords.setVisible (false); modeLine.setVisible (false); }
+    for (int i = 0; i < 2; ++i)   // Utility: Stereo and Mono are two buttons beside Left and Right, no line on top (1601)
+    {
+        auto& q = rings[(size_t) i]; if (! big || e->type != "Utility") { q.reset(); continue; } if (q == nullptr) { q = std::make_unique<RingSwitch> (i == 1); static_cast<RingSwitch&> (*q).lit.jump (e->mode == i ? 1.0f : 0.0f); q->onClick = [this, i] { if (auto* fx = effect(); fx != nullptr && fx->mode != i) chooseMode (i); }; addAndMakeVisible (*q); }
+        auto& b = static_cast<RingSwitch&> (*q); b.colour = colour; b.small = popped; b.on = e->mode == i; b.repaint(); modeLine.setVisible (false);
+    }
     const bool isCv = e->type == "Convolve"; space.setVisible (big && isCv && ! popped); presetLine.setVisible (big && isCv); if (big && isCv) modeLine.setSizes (15.5f, 13.5f, 11.5f, true); else modeLine.setSizes (25.0f, 20.0f, 15.0f, false); space.curve = ! popped; bands.setVisible (big && isMb); bands.setSmall (popped); splitView.setVisible (big && e->isSplitter()); eqView.setVisible (big && isEq); shaper.setVisible (big && isWs); shapes.setVisible (big && isWs && ! popped); shapeAB.setVisible (big && isWs && ! popped); shapeAB.colour = colour; if (! isWs || popped) { shaper.first = false; shapeAB.setSelected (1); } closeWord.setVisible (big && popped);
     for (auto* w : { &snapWord, &alikeWord, &flipWord, &resetWord }) { w->setVisible (big && isWs && ! popped); w->litColour = colour; } snapWord.lit = shaper.snap; alikeWord.lit = shaper.alike;
     refreshPictures();
     resized();
     repaint();
 }
+juce::Component* EffectCard::ringForTests (int k) { return rings[(size_t) k].get(); }
 juce::Component* EffectCard::flipForTests (int k) { return k < (int) flips.size() ? flips[(size_t) k].second.get() : nullptr; }
 void EffectCard::refreshPictures()
 {
@@ -816,6 +842,7 @@ void EffectCard::refreshPictures()
     if (splitView.isVisible()) { splitView.show (static_cast<SplitterEffect*> (e), soundIn, soundRate); for (auto& l : lanes) l->follow(); }
     if (eqView.isVisible()) { auto* q = static_cast<EqEffect*> (e); eqView.show (q, soundIn, soundRate); bandWords.colour = EqView::bandColourFor (q->selected); bandWords.setSelected (q->bands[(size_t) q->selected].type); bandWords.repaint(); }
     if (ws) { shapes.colour = colour; if (shaper.isVisible()) shaper.show (static_cast<WaveshaperEffect*> (e), soundIn, soundRate); }
+    for (int i = 0; i < 2; ++i) if (rings[(size_t) i] != nullptr) { auto& b = static_cast<RingSwitch&> (*rings[(size_t) i]); b.on = e->mode == i; b.colour = colour; b.repaint(); }
     if (modeLine.isVisible() && ! e->isSplitter()) { modeWords.setSelected (wordFor (e->mode)); modeLine.colour = colour; modeLine.set (modeLine.all(), wordFor (e->mode)); }
     if (e->type == "Multiband") { modeLine.setInstead (multiband::differ (*e) ? multilanes::mixed : ""); for (size_t i = 0; i < knobs.size() && i < knobParam.size(); ++i) knobs[i]->setAlpha (e->knobQuiet (knobParam[i]) ? 0.34f : 1.0f); } else modeLine.setInstead ({});
     if (presetLine.isVisible()) { space.show (dynamic_cast<ConvolveEffect*> (e), colour); followSpaces(); }
@@ -951,8 +978,9 @@ void EffectCard::layoutNight (juce::Rectangle<int> r)
     }
     if (e->type == "Utility")
     {
-        const auto used = usedKnobs(); const float step = juce::jmin (156.0f, ((float) W_ - 250.0f) / (float) juce::jmax (1, (int) used.size())); for (size_t i = 0; i < used.size(); ++i) placeKnob (*used[i], X + 82.0f + (float) i * step, Y + H * 0.5f + 4.0f, i == 0 ? 38.0f : 32.0f, 140.0f);
-        for (size_t i = 0; i < flips.size(); ++i) flips[i].second->setBounds (juce::Rectangle<float> (100, 110).withCentre ({ (float) r.getRight() - 170.0f + (float) i * 110.0f, Y + H * 0.5f + 4.0f }).toNearestInt());
+        const auto used = usedKnobs(); const float step = 0.885f * juce::jmin (156.0f, ((float) W_ - 250.0f) / (float) juce::jmax (1, (int) used.size())); for (size_t i = 0; i < used.size(); ++i) placeKnob (*used[i], X + 82.0f + (float) i * step, Y + H * 0.5f + 4.0f, i == 0 ? 38.0f : 32.0f, 140.0f);
+        const float mix = X + 82.0f + step * (float) (juce::jmax (1, (int) used.size()) - 1) + 32.0f, to = (float) r.getRight() - 60.0f, d = (to - mix) / 4.0f, y = Y + H * 0.5f + 4.0f; auto at = [&] (int i) { return juce::Rectangle<float> (juce::jmin (100.0f, d), 110).withCentre ({ mix + d * (float) i, y }).toNearestInt(); };
+        for (size_t i = 0; i < flips.size(); ++i) flips[i].second->setBounds (at (3 + (int) i)); for (int i = 0; i < 2; ++i) if (rings[(size_t) i] != nullptr) rings[(size_t) i]->setBounds (at (1 + i));
         return;
     }
     if (e->type == "Multiband")
@@ -988,13 +1016,15 @@ void EffectCard::resizedPopped()
     auto r = getLocalBounds().reduced (20, 0).withTrimmedBottom (14); auto top = r.removeFromTop (48); closeWord.setBounds (getWidth() - 34, 9, 34, 34);
     { const float nw = juce::GlyphArrangement::getStringWidth (heading (22.0f), e->type), sw = juce::GlyphArrangement::getStringWidth (body (12.5f), "on " + soundName); onButton.setBounds (juce::roundToInt (56.0f + nw + 12.0f + sw + 14.0f), 12, 40, 30); }   // V17 (1536): On beside the title, a cross to close, the modes over the picture
     if (modeLine.isVisible()) { const auto half = getLocalBounds().reduced (20, 0); modeLine.setBounds (half.withLeft (half.getCentreX() + 8).reduced (28, 0).withY (9).withHeight (34)); if (presetLine.isVisible()) { const auto two = modeLine.getBounds().withHeight (20).withY (5); modeLine.setBounds (two); presetLine.setBounds (two.translated (0, 20)); } }
+    for (int i = 0; i < 2; ++i) if (rings[(size_t) i] != nullptr) rings[(size_t) i]->setBounds (getWidth() / 2 + 20 + i * 104, 9, 96, 34);
     r.removeFromTop (4); if (e->isEq()) { eqView.setBounds (r.withTrimmedBottom (26)); bandWords.nightFont = 12.5f; bandWords.setBounds (r.getX(), r.getBottom() - 24, (int) std::ceil (bandWords.idealNightWidth()) + 4, 24); return; }
     const bool wide = e->type != "Utility"; auto pic = wide ? r.removeFromRight (r.getWidth() / 2) : juce::Rectangle<int>(); if (wide) r.removeFromRight (16); if (space.isVisible()) space.setBounds (pic.removeFromBottom (30).withSizeKeepingCentre (260, 26)); anim.setBounds (pic); shaper.setBounds (pic.withSizeKeepingCentre (juce::jmin (pic.getWidth(), pic.getHeight() * 3 / 2), pic.getHeight()));
     std::vector<ArcKnob*> used; for (auto* k : usedKnobs()) if (! k->beside) used.push_back (k); else { k->ring = 13.0f; }
     if (e->type == "Multiband") { bands.setBounds (pic.withTrimmedRight (104).withTrimmedBottom (-6)); for (size_t i = 0; i < knobs.size(); ++i) if (knobParam[i] >= 6) { const auto b = bands.band (knobParam[i] - 6); knobs[i]->setBounds (bands.getRight() + 6, bands.getY() + (int) b.getY() - 2, 98, (int) (b.getHeight() + bands.foot())); } }
     const int n = (int) used.size(), rows = n > 4 ? 2 : 1, per = juce::jmax (1, (n + rows - 1) / rows); const float w = (float) r.getWidth() / (float) (per + (flips.empty() ? 0 : 1));
     for (int i = 0; i < n; ++i) placeKnob (*used[(size_t) i], (float) r.getX() + w * ((float) (i % per) + 0.5f), (float) r.getY() + (float) r.getHeight() * (rows == 1 ? 0.5f : i < per ? 0.25f : 0.75f), rows == 1 ? 23.0f : 12.0f, w);
-    for (size_t i = 0; i < flips.size(); ++i) flips[i].second->setBounds (r.getRight() - (int) w + 4, r.getY() + (int) i * r.getHeight() / 2 - 6, (int) w - 4, r.getHeight() / 2 + 6); for (size_t i = 0; i < toggles.size(); ++i) toggles[i].second->setBounds (getWidth() / 2 - 100, 14, 84, 26);
+    for (size_t i = 0; i < flips.size(); ++i) flips[i].second->setBounds (r.getRight() - (int) w + (int) i * (int) (w * 0.5f), r.getCentreY() - 55, (int) (w * 0.5f), 110);   // (side by side: under each other their words met)
+    for (size_t i = 0; i < toggles.size(); ++i) toggles[i].second->setBounds (getWidth() / 2 - 100, 14, 84, 26);
 }
 void EffectCard::resized()
 {

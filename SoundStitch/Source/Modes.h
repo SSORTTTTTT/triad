@@ -85,4 +85,26 @@ private:
     juce::String type; std::vector<Group> groups; int group = 0, chosen = 0, over = -1, overGroup = -1, next = 0; juce::Colour colour; juce::Rectangle<float> line;
     std::vector<juce::Image> pictures; std::vector<float> glow; double t = 0, gone = 0, last = 0, clock = 0, longest = 0; float sharp = 2.0f; bool closing = false;
 };
+
+// What can be done with an effect (1604): one row of signs with their words, over the row that was clicked. Replace goes on to every effect with its sign (1606), Copy to to the other sounds.
+// It is made from the right-click menu's own items, so what can be chosen and what cannot is written in one place (ChainView::menuFor)
+enum RowSign { signReplace, signDuplicate, signCopy, signPaste, signUp, signDown, signRemove, signReset, signCopyTo };
+void drawRowSign (juce::Graphics&, int which, juce::Point<float> centre, float k, juce::Colour ink, juce::Colour part);
+void drawRings (juce::Graphics&, juce::Point<float> centre, bool mono, float apart, juce::Colour);        // 1601: Stereo two rings, Mono one
+class RowMenu final : public juce::Component, private juce::Timer
+{
+public:
+    struct Item { int id = 0, sign = 0; juce::String word, full; bool on = true; juce::Colour colour; std::vector<Item> more; };
+    RowMenu() { setWantsKeyboardFocus (true); }
+    ~RowMenu() override { stopTimer(); }
+    static std::vector<Item> from (const juce::PopupMenu&);
+    void open (std::vector<Item>, juce::Point<float> mouse, juce::Colour, std::function<void (int id)>);   // mouse: in the parent's coordinates
+    void close(); bool isOpen() const { return isVisible() && ! closing; }
+    void paint (juce::Graphics&) override; void mouseMove (const juce::MouseEvent&) override; void mouseExit (const juce::MouseEvent&) override; void mouseUp (const juce::MouseEvent&) override; bool keyPressed (const juce::KeyPress&) override;
+    const std::vector<Item>& shown() const { return items; } juce::Rectangle<float> box() const, cell (int) const; int level() const { return depth; }   // 0 the row, 1 every effect, 2 the other sounds
+    void settleForTests() { t = turned = 1; repaint(); }
+private:
+    void timerCallback() override; int itemAt (juce::Point<float>) const; void go (std::vector<Item>, int level);
+    std::vector<Item> items; std::vector<float> glow; juce::Point<float> at; juce::Colour colour; std::function<void (int)> onPick; int depth = 0, over = -1; double t = 0, gone = 0, turned = 1, last = 0; bool closing = false;
+};
 }
