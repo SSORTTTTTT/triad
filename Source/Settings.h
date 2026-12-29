@@ -54,10 +54,14 @@ public:
     void setSoundStrength (float);
     // 0.26.0, the settings menu. The sound's line short (as 0.24 and Sound Stitch's splitter, to start with) or tall (as 0.25), and
     // how fast it falls (0..1; 0.5 as made); hints; 60 or 120 pictures a second; the check by the dice keeps the shape too.
+    bool getPresetsWithAny() const   { return flag ("presetsWithAny", false); }   // the preset menu: "Presets with" (0.29.0)
+    void setPresetsWithAny (bool on) { setFlag ("presetsWithAny", on); }
     bool getTallSound() const        { return flag ("tallSound", false); }
     void setTallSound (bool on)      { setFlag ("tallSound", on); }
     float getSoundFall() const       { return number ("soundFall", 0.5f); }
     void setSoundFall (float v)      { setNumber ("soundFall", v); }
+    bool getSelectionFrame() const   { return flag ("selectionFrame", true); }   // (0.29.0)
+    void setSelectionFrame (bool on) { setFlag ("selectionFrame", on); }
     bool getHints() const            { return flag ("hints", true); }
     void setHints (bool on)          { setFlag ("hints", on); }
     bool getFastPictures() const     { return flag ("fastPictures", true); }

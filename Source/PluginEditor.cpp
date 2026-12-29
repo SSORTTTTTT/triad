@@ -195,7 +195,7 @@ TriadEditor::TriadEditor (TriadProcessor& p)
     presetBar->setTitle ("Presets");
     content.addAndMakeVisible (*presetBar);
     stitch::setHint (*presetBar, "All presets");
-    presetMenu = stitch::makePresetMenu (*presetBar, [this] (int id) { presetPicked (id); }, [this] (int id, bool on) { settings->setFavouritePreset (presetKey (id), on); }); stitch::setPresetMenuWish (*presetMenu, [this] (const stitch::PresetWish& w) { presetWish (w); });
+    presetMenu = stitch::makePresetMenu (*presetBar, [this] (int id) { presetPicked (id); }, [this] (int id, bool on) { settings->setFavouritePreset (presetKey (id), on); }); stitch::setPresetMenuAny (*presetMenu, settings->getPresetsWithAny(), [this] (bool any) { settings->setPresetsWithAny (any); }); stitch::setPresetMenuWish (*presetMenu, [this] (const stitch::PresetWish& w) { presetWish (w); });
     stitch::setHint (undoButton, "Undo");
     stitch::setHint (redoButton, "Redo");
     saveButton.onClick = [this]
@@ -228,6 +228,13 @@ TriadEditor::TriadEditor (TriadProcessor& p)
     viewport.setViewedComponent (&stripHolder, false);
     viewport.setScrollBarsShown (false, true);
     viewport.setScrollBarThickness (8);
+    viewport.getHorizontalScrollBar().setLookAndFeel (&bandScroll);
+    bandScroll.columns = [this]
+    {
+        std::vector<BandScroll::Column> all; const float whole = (float) juce::jmax (1, stripHolder.getWidth()), half = 0.5f * (float) stripGap; const auto add = [&] (const BandStrip& s, juce::Colour c) { all.push_back ({ ((float) s.getX() - half) / whole, ((float) s.getRight() + half) / whole, c }); };
+        if (isPreShown()) add (*preStrip, triad::stitch::quiet (0.75f)); for (const auto& s : strips) add (*s, triad::ui::bandColour (s->getBand())); if (isPostShown()) add (*postStrip, triad::stitch::quiet (0.75f));
+        for (auto& c : all) { c.from = juce::jmax (0.0f, c.from); c.to = juce::jmin (1.0f, c.to); } return all;
+    };
     bandsPage.addAndMakeVisible (viewport);
     content.addChildComponent (lfoPage);
     content.addChildComponent (matrixPage);
@@ -493,6 +500,7 @@ void TriadEditor::animate (double frameTime)
     frequencyDisplay.setMeters (meters.input, meters.output, meters.cpu, dt);
     if (tab == Tab::bands)
     {
+        bandScroll.follow (viewport.getHorizontalScrollBar(), dt);
         if (processor.getBandCount() == builtCount)
         {
             frequencyDisplay.refreshIfChanged();

@@ -141,6 +141,17 @@ inline void films (const juce::File& dir, const S& only)
         clean(); Host h; h.bands (4); h.put (0, 0, "Saturation"); pump (200); h.e->refreshNow(); auto& list = h.e->getPluginSearch(); Film f (dir, words (761, "Plug-in list - the frame"), h.whole(), 1000, { 560, 330 }); f.sound = h.music(); f.hold (.3); f.click (on (*h.row (1, 0), { 70, 16 }), .7); f.hold (.9); if (! list.isShowing()) std::cout << "no list" << std::endl;
         const auto at = [&] (int i) { const auto r = list.rowArea (i).toFloat(); return on (list, { r.getX() + 60, r.getCentreY() }); }; for (int i : { 1, 3, 5, 4 }) { f.to (at (i), .4); f.hold (.4); if (i == 3) f.still(); } f.press(); f.hold (1.8);
     }
+    if (want (767))   // 13:41, his drawing: the four corners in the left column too
+    {
+        clean(); Host h; h.bands (4); h.put (0, 0, "Saturation"); pump (200); h.e->refreshNow(); auto& list = h.e->getPluginSearch(); Film f (dir, words (767, "Plug-in list - the frame on both sides"), h.whole(), 1000, { 560, 330 }); f.sound = h.music(); f.hold (.3); f.click (on (*h.row (1, 0), { 70, 16 }), .7); f.hold (.8);
+        const auto at = [&] (int i) { const auto r = list.rowArea (i).toFloat(); return on (list, { r.getX() + 60, r.getCentreY() }); }; auto& side = list.getSide(); const auto folder = [&] (const char* n) { const int i = list.getFolders().indexOf (n); const auto r = side.row (i); return on (side, { r.getX() + 50, r.getCentreY() }); };
+        f.to (at (1), .5); f.hold (.6); f.still(); for (const char* n : { "Distortion", "Modulation", "Rhythm + Time", "Favorites", "Everything" }) { f.click (folder (n), .55); f.hold (.75); } f.to (at (3), .6); f.hold (1.0);
+    }
+    if (want (768))   // his 1598, from the Sound Stitch chat
+    {
+        clean(); Host h; plugin (h); auto& menu = h.e->getPresetMenu(); auto& bar = h.e->getPresetBar(); Film f (dir, words (768, "Presets only with, Presets with"), h.whole(), 1000, { 560, 330 }); f.sound = h.music(); f.hold (.2); f.click (mid (bar).translated (0, -4), .6); f.hold (.8);
+        const auto sign = [&] (int i) { return on (menu, stitch::presetMenuSpot (menu, -1, i, 100)); }; const auto word = [&] (bool only) { return on (menu, stitch::presetMenuWith (menu, only).getCentre()); }; const auto effect = [&] (const char* n) { return sign (stitch::presetMenuEffects().indexOf (n)); }; f.click (effect ("Distortion"), .7); f.hold (.7); f.click (effect ("Chorus"), .5); f.hold (1.3); f.still(); f.click (word (false), .7); f.hold (1.6); f.click (word (true), .5); f.hold (1.2);
+    }
     if (want (762) || want (763))
     {
         clean(); Host h; plugin (h); h.p.addLfo (0); h.e->showLfo (0, 0); pump (400); auto& page = h.e->getLfoPage(); auto& panel = page.getShapePanel(); panel.setPaletteCategory (4); panel.setPalettePage (0); pump (200);

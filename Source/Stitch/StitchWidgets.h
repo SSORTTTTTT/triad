@@ -140,6 +140,7 @@ class GrowList final : public juce::Component, private juce::Timer
 public:
     struct Item { juce::String name, count; juce::Colour heart; bool space = false; };   // heart: one before the name; space: a gap over it
     static constexpr float ratio = 46.0f / 32.0f;
+    static constexpr float inset = 12.0f;                       // the names begin here: room for the frame round the chosen one (0.29.0)
     GrowList();
     ~GrowList() override { stopTimer(); }
     float size = 16.5f;                                         // the letters of those not chosen

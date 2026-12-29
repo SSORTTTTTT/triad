@@ -160,6 +160,9 @@ void setPresetMenuWish (juce::Component&, std::function<void (const PresetWish&)
 void refreshPresetMenu (juce::Component&, const std::vector<PresetFolder>&, const juce::String& show = {});   // it stays open where it is; show: a folder's path to go to
 juce::Rectangle<float> presetMenuFolder (const juce::Component&, const juce::String& path, bool arrow = false);   // where a folder of one's own stands, or its arrow (empty: not seen now)
 juce::Rectangle<float> presetMenuNewFolder (const juce::Component&);
+juce::StringArray presetMenuEffects();   // those at the foot, in their order
+void setPresetMenuAny (juce::Component&, bool any, std::function<void (bool)> changed);   // (0.29.0, 1598) which of the two words is chosen, and who remembers it
+juce::Rectangle<float> presetMenuWith (const juce::Component&, bool only);   // (0.29.0) at the foot: "Presets only with", "Presets with"
 juce::Rectangle<float> presetMenuClose (const juce::Component&);   // (0.29.0) its Close, in the corner
 juce::String presetMenuChosen (const juce::Component&);     // the category chosen; one's own folder: "/" and its path
 void siftPresetMenuHearts (juce::Component&, bool only);    // as if Favorites had been clicked
@@ -189,6 +192,7 @@ public:
     virtual float strength() const = 0;
 };
 std::unique_ptr<Hints> makeHints (juce::Component& window);
+inline std::atomic<bool>& framesOn() { static std::atomic<bool> on { true }; return on; }   // (Settings > Frame around selection, 0.29.0) the four corners round what is chosen in the preset menu, the plug-ins' and the shapes' menus; without them it is only lit
 inline std::atomic<bool>& hintsOn() { static std::atomic<bool> on { true }; return on; }   // (Settings > Hints)
 
 // ---- A value typed in: the hints' letters, no frame, the same black behind; the number in its colour while it is chosen ----

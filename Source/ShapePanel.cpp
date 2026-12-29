@@ -1811,7 +1811,7 @@ struct ShapePanel::Menu final : juce::Component, private juce::Timer
     {
         over_.addAndMakeVisible (*this); setBounds (over_.getLocalBounds());
         box = juce::Rectangle<int> (from.getX() - 12, from.getY() - 8 - menuHeight, menuWidth, menuHeight).constrainedWithin (getLocalBounds().reduced (8));
-        side.setBounds (box.getX() + 26, box.getY() + top - 8, left - 26 - 26, menuHeight - top); const int y = box.getY() + top + rows * (cardH + gap) + 4;
+        side.setBounds (box.getX() + 26 - (int) triad::stitch::GrowList::inset, box.getY() + top - 8, left - 26 - 26 + (int) triad::stitch::GrowList::inset, menuHeight - top); const int y = box.getY() + top + rows * (cardH + gap) + 4;
         next.setBounds (box.getRight() - 26 - triad::stitch::StepWord::width, y, triad::stitch::StepWord::width, 28); prev.setBounds (next.getX() - 62 - triad::stitch::StepWord::width, y, triad::stitch::StepWord::width, 28);
         time = p.timeHost() ? p.paletteCategory >= numTypes || p.paletteCategory < 0 : p.isTimeFolder (p.paletteCategory); fill(); show (p.search.isNotEmpty() ? ids.front() : p.paletteCategory, false);
         toFront (false); if (isShowing()) grabKeyboardFocus(); startTimerHz (30);

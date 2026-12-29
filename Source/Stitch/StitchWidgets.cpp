@@ -1,5 +1,6 @@
 #include "StitchWidgets.h"
 #include "../TriadSigns.h"
+#include "../InkMenu.h"
 #include <map>
 
 namespace triad::stitch
@@ -191,12 +192,14 @@ void GrowList::paint (juce::Graphics& g)
     const auto lit = (colour ? colour() : accent()).brighter (0.15f);
     for (int i = 0; i < (int) items.size(); ++i)
     {
-        const auto r = row (i); const float up = grown[(size_t) i], z = size * (1.0f + (ratio - 1.0f) * up); const auto& it = items[(size_t) i]; float x = r.getX();
+        const auto r = row (i); const float up = grown[(size_t) i], z = size * (1.0f + (ratio - 1.0f) * up); const auto& it = items[(size_t) i]; float x = r.getX() + inset; const float from = x;
         if (! it.heart.isTransparent()) { const float s = z * 0.36f; triad::ui::drawHeart (g, juce::Rectangle<float> (s * 2.2f, s * 2.0f).withCentre ({ x + s * 1.1f, r.getCentreY() }), true, false, quiet (0.5f)); x += s * 2.2f + z * 0.42f; }
         const auto f = light (z); const float w = juce::GlyphArrangement::getStringWidth (f, it.name);
         lights->draw (g, i, { x, r.getY(), w + 6.0f, r.getHeight() }, it.name, f, juce::Justification::centredLeft, quiet (0.62f).interpolatedWith (lit, up), lit, 1);   // (to the right: they all begin on one line)
+        // 0.29.0 (Thomas's drawing): the four corners round the one that is chosen, as everywhere; they come while it grows.
+        if (up > 0.02f && framesOn().load (std::memory_order_relaxed)) { const float high = juce::jmin (r.getHeight() - 1.0f, z * 1.5f); triad::ink::drawFrame (g, juce::Rectangle<float> (from - inset + 1.5f, r.getCentreY() - high * 0.5f, x + w - from + 2.0f * inset - 3.0f, high), lit.withMultipliedAlpha (up), 4.0f + z * 0.16f, 2.0f); }
         const float shown = juce::jmax (up, lights->strength (i));
-        if (it.count.isNotEmpty() && shown > 0.01f && x + w + 12.0f + juce::GlyphArrangement::getStringWidth (body (12.0f), it.count) < r.getRight()) { g.setColour (quiet (0.42f).withMultipliedAlpha (shown)); g.setFont (body (12.0f)); g.drawText (it.count, r.withTrimmedRight (2.0f), juce::Justification::centredRight, false); }
+        if (it.count.isNotEmpty() && shown > 0.01f && x + w + 12.0f + inset * up + juce::GlyphArrangement::getStringWidth (body (12.0f), it.count) < r.getRight()) { g.setColour (quiet (0.42f).withMultipliedAlpha (shown)); g.setFont (body (12.0f)); g.drawText (it.count, r.withTrimmedRight (2.0f), juce::Justification::centredRight, false); }
     }
 }
 void GrowList::mouseMove (const juce::MouseEvent& e)

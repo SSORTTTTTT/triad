@@ -2,6 +2,7 @@
 #include "MoveMenu.h"
 #include "CrossoverDisplay.h"
 #include "BandStrip.h"
+#include "BandScroll.h"
 #include "SettingsPanel.h"
 #include "UpdateDot.h"
 #include "TriadSigns.h"
@@ -125,6 +126,7 @@ public:
     triad::signs::HeaderMark& getMark() noexcept { return mark; }
     triad::signs::PageTab& getTabButton (int i) noexcept { return *tabButtons[(size_t) juce::jlimit (0, 2, i)]; }
     juce::Button& getRedoButton() noexcept { return redoButton; }
+    juce::Viewport& getBandRow() noexcept { return viewport; } const BandScroll& getBandScroll() const noexcept { return bandScroll; }
     juce::Component& getPresetBar() noexcept { return *presetBar; }
     juce::Component& getPresetMenu() noexcept { return *presetMenu; }
     stitch::Hints& getHints() noexcept { return *hints; }
@@ -204,6 +206,7 @@ private:
     juce::Component bandsPage;
     CrossoverDisplay frequencyDisplay;
     juce::Component stripHolder;
+    BandScroll bandScroll;   // (before the viewport: its bar is drawn with it)
     juce::Viewport viewport;
     std::vector<std::unique_ptr<BandStrip>> strips;
     std::unique_ptr<BandStrip> preStrip, postStrip;

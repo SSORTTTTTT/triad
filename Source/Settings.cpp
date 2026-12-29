@@ -50,7 +50,7 @@ void TriadSettings::setUpdateNews (const juce::String& json, juce::int64 when) {
 juce::Time TriadSettings::lastChange() const { return options().getDefaultFile().getLastModificationTime(); }
 const juce::StringArray& TriadSettings::ours()
 {
-    static const juce::StringArray names { "sortBy", "autoCheck", "scale", "tallSound", "soundFall", "hints", "fastPictures", "checkKeeps", "lookColours", "lookColoursTime", "lookColoursSplit", "gridStrength", "soundStrength", "timePitchLabels", "looksForUpdates", "theme", "themeCustom",
+    static const juce::StringArray names { "sortBy", "autoCheck", "scale", "tallSound", "soundFall", "hints", "selectionFrame", "fastPictures", "checkKeeps", "lookColours", "lookColoursTime", "lookColoursSplit", "gridStrength", "soundStrength", "timePitchLabels", "looksForUpdates", "theme", "themeCustom",
                                            "startupPreset", "ghostMovement", "favouritesByType", "lfoFullSpectrum", "lfoBackdropSong", "lfoBackdropAudio", "timeBackdrop", "timeStartLength", "timeStartGrid", "timeStartTriplet", "lfoStartLength", "lfoStartGrid", "lfoStartTriplet", "clickSound" };
     return names;
 }
