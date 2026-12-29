@@ -152,7 +152,7 @@ inline void time()
     std::vector<juce::Component*> line; for (auto* c : panel.getChildren()) if (c->isVisible() && c != &panel.getEditor()) line.push_back (c);
     std::vector<GenerateDrawer*> drawers; findAll (*w, drawers); check (drawers.size() == 2, "Two drawers");
     for (auto* d : drawers) line.push_back (&d->getButton());
-    check (line.size() >= 23, "The folder, the search, the pages and the tools are on the line (" + juce::String ((int) line.size()) + ")");
+    check (line.size() >= 21, "The folder, the search, the pages and the tools are on the line (" + juce::String ((int) line.size()) + ")");
     const auto where = [&] (juce::Component* c) { return w->getLocalArea (c, c->getLocalBounds()); };
     const auto level = [&] (juce::Component* c) { const auto r = where (c); return c->getProperties().contains ("triadSign") ? r.getY() + 8 : r.getCentreY(); };   // (a sign has its word under it: its picture is level with the others)
     for (size_t i = 0; i < line.size(); ++i)

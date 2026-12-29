@@ -1,11 +1,11 @@
 cmake_minimum_required(VERSION 3.22)
 # Windows: the C++ runtime is built into each plug-in, so it loads on PCs without the Visual C++ Redistributable.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-project(Triad VERSION 0.28.0 LANGUAGES C CXX)
-# Installed as "Triad v28.vst3" / "Triad v28.component"; the plug-in IDs are unchanged from Triad 0.1,
-# so projects made with the earlier "Triad", "Triad v2" ... "Triad v27" open with Triad v28.
+project(Triad VERSION 0.29.0 LANGUAGES C CXX)
+# Installed as "Triad v29.vst3" / "Triad v29.component"; the plug-in IDs are unchanged from Triad 0.1,
+# so projects made with the earlier "Triad", "Triad v2" ... "Triad v28" open with Triad v29.
 # Each new release gets the next name (v9, v10, ...) and replaces the earlier ones when installed.
-set(TRIAD_PRODUCT_NAME "Triad v28")
+set(TRIAD_PRODUCT_NAME "Triad v29")
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 option(TRIAD_BUILD_TESTS "Build integration tests and a test effect" ON)
@@ -275,7 +275,7 @@ if(TRIAD_BUILD_TESTS)
     juce_add_console_app(TriadTests PRODUCT_NAME "Triad Tests")
     target_sources(TriadTests PRIVATE Tests/Tests.cpp Source/TriadSplit.cpp Source/SplitLink.cpp)
     if(APPLE)
-        target_sources(TriadTests PRIVATE Source/SplitLinkMac.mm)
+        target_sources(TriadTests PRIVATE Source/SplitLinkMac.mm Tests/PressKeyMac.mm)
     endif()
     target_compile_definitions(TriadTests PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1)
     target_link_libraries(TriadTests PRIVATE Triad juce::juce_audio_utils juce::juce_dsp)

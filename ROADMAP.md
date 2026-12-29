@@ -27,11 +27,24 @@ Triad's branch has the originals, Sound Stitch takes exact copies. They are chan
 
 - **His presets** (0.27.0's 230 are placeholders): Thomas makes his own in v27 and says "add my presets"; then a preset pack through the updater, and new installers. The sections, categories
   and rules are in docs/V27-PRESETS.md.
-- **0.29.0: the activation**: a code works on three computers (it was planned for 0.28.0; Thomas wanted his picks first).
+- **0.30.0 or later: the activation**: a code works on three computers (it was planned for 0.28.0; Thomas wanted his picks first).
 - **Sound Stitch's folder** (`SoundStitch/`) when its V17 is finished on `sound-stitch`: take it over; its Multiband is the same as Triad's then (above).
 - **The last build** is called Triad (or Bands) only; its number stands in the settings. Until then every version has its number in its name.
 
-## Current testing version — 0.28.0 ("Triad v28", built 2026-12-29)
+## Next testing version — 0.29.0 ("Triad v29", written 2026-12-29, not built yet)
+
+What Thomas found in v28 (29 December); tests with a real mouse in Tests/New29Tests.h. For test versions only the Apple Silicon installer is built; Windows and Intel when he says so.
+- **An effect's window** opened again right after Triad's window was closed is its own, not plain sliders (it was still waiting to be deleted). **Escape** closes the effect window in front, then the
+  next; only with none open does the DAW hear it (PlatformWindows, EscapeWatch).
+- **The preset menu** stays open when a preset is clicked, with Close in the corner; what one is on is framed, the plug-in under the mouse in the plug-in list too. **Add folder** in the list of folders
+  while saving. A preset's name that is too long slides (Sound Stitch's MarqueeLabel), an effect's in its row too.
+- **The bands** are never narrower than with four of them; more are scrolled sideways. **Add to band** in an effect's menu: the same effect with the same settings in another band, Pre or Post.
+- **Shapes**: every one can be renamed, Triad's own too (LFO Shapes/Names.xml), in Triad and Triad Time. A shape from the folders' menu brings its folder and page along; one kept from the dice is shown in
+  Generated. Undo and Redo on Triad Time's top line.
+- **The Distortion's small pictures** moved five times a second; a copy of the drawing code (FxLiveSmall.cpp, made by CMake) draws them on threads of its own.
+- **The updater** says "Quit your DAW" while a DAW still has the old Triad Time or Triad Split in memory (a rescan does not reload them).
+
+## The version before — 0.28.0 ("Triad v28", built 2026-12-29)
 
 Thomas's picks of 28 and 29 December; drawings and films in Tests/Mock54.h to Mock56.h, tests with a real mouse in Tests/New28Tests.h.
 - **Two bugs of v27**: hearts, Favorites and "only presets with" did nothing (the menu heard every click twice); "Draw the band's movement" never began in a looped one-bar pattern.

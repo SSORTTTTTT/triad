@@ -2,6 +2,9 @@
 #include "New28Tests.h"
 
 // 0.29.0: what Thomas found in v28 (29 December 2026).
+#if JUCE_MAC
+bool triadTestsPressEscape (void* view); bool triadTestsForeignFocus (void* view);   // PressKeyMac.mm
+#endif
 namespace new29Tests
 {
 using namespace new28Tests;
@@ -54,6 +57,13 @@ inline void effectWindows()
     p.showEffect (1, 0); pump (150); check (own (0) && own (1), "Two windows"); const juce::KeyPress escape (juce::KeyPress::escapeKey);
     const auto windowOf = [&] (int band) { return dynamic_cast<juce::DocumentWindow*> (p.getHostedEffect (band, 0)->getActiveEditor()->getTopLevelComponent()); }; check (windowOf (1)->keyPressed (escape) && own (0) && ! own (1), "Escape in one: only that one closes"); p.showEffect (1, 0); pump (100);
     e->askWhereToSave ("X"); pump (100); check (e->isSomethingOpen() && ! e->keyPressed (escape) && own (1), "A page of Triad's is open: Escape is for that"); e->getNameSheet().leave(); pump (400); check (! e->isSomethingOpen(), "Closed");
+   #if JUCE_MAC
+    {   // The real key, heard before the DAW: in one of Triad's own windows, in a third-party plug-in's view, and in Triad's own window.
+        const auto press = [&] (juce::Component& c) { check (triadTestsPressEscape (c.getPeer()->getNativeHandle()), "Escape is pressed"); pump (250); };
+        press (*windowOf (1)); check (own (0) && ! own (1), "The real Escape in an effect's window: only that one closes"); p.showEffect (1, 0); pump (200); check (triadTestsForeignFocus (windowOf (1)->getPeer()->getNativeHandle()), "A plug-in's own view has the keyboard"); press (*windowOf (1)); check (own (0) && ! own (1), "...there too");
+        press (*e); check (! own (0), "The real Escape in Triad's window: the effect's window in front of it"); p.showEffect (0, 0); pump (100); p.showEffect (1, 0); pump (150); check (own (0) && own (1), "Both again");
+    }
+   #endif
     check (e->keyPressed (escape) && own (0) && ! own (1), "Escape in Triad: the window in front"); check (e->keyPressed (escape) && ! own (0), "...then the next"); check (! e->keyPressed (escape), "None left: the DAW's key again"); std::cout << "PASS: effect windows opened again, and Escape" << std::endl;
 }
 // Every shape can have another name; a shape from the folders' menu brings its folder along; the dice's shape is shown where it was kept.
