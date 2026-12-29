@@ -407,8 +407,23 @@ void clipper (const std::vector<d>& v, d T, int mode)
         G->setColour (C (.55, 1)); G->fillRect (R (-124, (float) (q * ce - .36), 248, .72f));
     }
 }
+// The squares of the Delay, for every type of it. coarse (SAMPLE RATE and BITS, 1776): seen with fewer and larger squares, and with fewer steps of light
+struct Board
+{
+    d v[25][13]; bool white[25][13]; Board() { for (auto& c : v) for (auto& q : c) q = 0; for (auto& c : white) for (auto& q : c) q = false; } void whiten (d from) { for (int i = 0; i < 25; ++i) for (int j = 0; j < 13; ++j) white[i][j] = v[i][j] > from; }
+    void show (d coarse, d bits) const
+    {
+        const d c = coarse < .02 ? 1 : 1 + 2.4 * floor (coarse * 7 + .5) / 7; if (c < 1.01) { const int steps = bits > 9 ? 0 : juce::jmax (2, (int) pow (2, bits - 1.0)); for (int i = 0; i < 25; ++i) for (int j = 0; j < 13; ++j) { d q = cl (v[i][j]); if (steps) q = floor (q * steps + .5) / steps; rc ((i - 12) * 10.0, (j - 6) * 10.6, 8.4, 8.8, .05 + .95 * q, white[i][j], true, 1.5); } return; }
+        const int nx = (int) ceil (12.3 / c), ny = (int) ceil (6.5 / c), steps = juce::jmax (2, (int) mx (2, bits)); const d k2 = cl ((c - 1) / 1.6);
+        for (int a = -nx; a <= nx; ++a) for (int e = -ny; e <= ny; ++e)
+        {
+            d s = 0, n = 0, top = 0, w = 0; const d x0 = 12 + (a - .5) * c, x1 = x0 + c, y0 = 6 + (e - .5) * c, y1 = y0 + c; for (int i = juce::jmax (0, (int) floor (x0 + .5)); i <= juce::jmin (24, (int) ceil (x1 - .5)); ++i) for (int j = juce::jmax (0, (int) floor (y0 + .5)); j <= juce::jmin (12, (int) ceil (y1 - .5)); ++j) { const d part = mx (0, mn (x1, i + .5) - mx (x0, i - .5)) * mx (0, mn (y1, j + .5) - mx (y0, j - .5)); if (part < .001) continue; const d q = cl (v[i][j]); s += part * q * q; n += part; if (part > .3) top = mx (top, q); w += white[i][j] ? part : 0; }
+            if (n < .05) continue; const d q = cl (mix (1.05 * sqrt (s / n), .30 * top + .82 * sqrt (s / n), k2)), l = floor (q * steps + mix (.5, .66, k2)) / steps; rc (a * c * 10.0, e * c * 10.6, 10 * c - 1.6, 10.6 * c - 1.8, .05 + .95 * cl (l), w / n > .5, true, mn (3, 1.5 * c));
+        }
+    }
+};
 // Ping-pong (757): a ball of light jumps from wall to wall, at a wall with every repeat. TIME how long a jump takes, FEEDBACK how many there are, MIX how bright it is. Every note throws its own ball
-void pingBall (const double* age, d per, d fb, d m)
+void pingBall (Board& b, const double* age, d per, d fb, d m)
 {
     static constexpr int nx = 25, ny = 13; static thread_local d lit[nx][ny]; for (auto& c : lit) for (auto& q : c) q = 0; auto side = [] (int e) { return e == 0 ? 0 : e % 2 ? -1 : 1; }; const d bright = mix (.24, 1.35, m), slow = mn (.012, per * .05), tail = 9;
     auto spot = [&] (d bx, d by, d w, d amt) { const int x0 = (int) floor (bx - 2.6 * w) + 12, x1 = (int) ceil (bx + 2.6 * w) + 12; for (int i = juce::jmax (0, x0); i <= juce::jmin (nx - 1, x1); ++i) for (int j = 0; j < ny; ++j) lit[i][j] = mx (lit[i][j], amt * gau (hypot (i - 12 - bx, (j - 6) * 1.06 - by), w)); };
@@ -422,20 +437,75 @@ void pingBall (const double* age, d per, d fb, d m)
         // where it touches a wall a small ring runs out
         const int now_ = (int) floor (age[h] / per); for (int e = juce::jmax (1, now_ - 4); e <= now_; ++e) { const d on = age[h] - e * per, am = pow (fb, e * .62) * bright; if (am < .02 || on > .7) continue; for (int i = 0; i < nx; ++i) for (int j = 0; j < ny; ++j) { const d r = hypot (i - 12 - side (e) * 12, (j - 6) * 1.06 - 5.6), q = on - r / 30; if (r < 5.5 && q >= 0) lit[i][j] = mx (lit[i][j], .75 * am * exp (-9 * q)); } }
     }
-    for (int i = 0; i < nx; ++i) for (int j = 0; j < ny; ++j) { const d v = cl (lit[i][j]); rc ((i - 12) * 10.0, (j - 6) * 10.6, 8.4, 8.8, .05 + .95 * v, v > .78, true, 1.5); }
+    for (int i = 0; i < nx; ++i) for (int j = 0; j < ny; ++j) { const d v = cl (lit[i][j]); b.v[i][j] = v; b.white[i][j] = v > .78; }
 }
-void delayTiles (bool pingPong, d age, d per, d fb, d m)
+void delayTiles (Board& b, d age, d per, d fb, d m)
 {
     for (int i = 0; i < 25; ++i) for (int j = 0; j < 13; ++j)
     {
-        const d x = (i - 12) * 10.0, y = (j - 6) * 10.6; d v = 0, w = 0;
+        d v = 0, w = 0;
         for (int k = 0; k < 40; ++k)
         {
-            const d am = pow (fb, k), on = age - k * per; if (on < 0 || am < .012) break; const d ox = pingPong && k ? (k % 2 ? -8 : 8) : 0, r = mx (abs (i - 12 - ox), abs (j - 6) * 1.7);
+            const d am = pow (fb, k), on = age - k * per; if (on < 0 || am < .012) break; const d r = mx (abs (i - 12), abs (j - 6) * 1.7);
             const d q = (on - r * .128 * per) * 1.25 / per; if (q < 0) continue; const d e = am * exp (-mix (2.7, 1.15, fb) * q); if (k) v = mx (v, e * mix (.10, 1, m)); else w = mx (w, e * exp (-r * .05));
         }
-        rc (x, y, 8.4, 8.8, .05 + .95 * mx (v, w), mx (v, w) > .8, true, 1.5);
+        b.v[i][j] = mx (v, w); b.white[i][j] = mx (v, w) > .8;
     }
+}
+// ---- the new types on the same squares (his picks of 30 Dec, 00:27 to 02:18). age: how long ago each of the last notes was
+d ring (d age, d out) { return age <= 0 ? 0 : (1 - exp (-age / .008)) * exp (-age / out); }
+// Tape (1770): three snakes, one for each head. They set off together with the sound; the second needs twice as long, the third three times. At the end of its way each reaches its head and that lights up: the echo. What the heads read sets off again.
+// keep: how much is left after one round; heads: which of them are on: the way of one that is off stays dark
+void tapeSnakes (Board& b, const double* age, d per, d keep, int heads, d m)
+{
+    constexpr int bins = 1200; constexpr d each = .005; static thread_local std::array<float, bins> written; written.fill (0); static constexpr d reads[] { 1.0, .86, .74 }; const d T = mx (.05, per), bright = mix (.35, 1.0, sqrt (m)); d sum = 0; for (int h = 0; h < 3; ++h) if (heads & (1 << h)) sum += reads[h];
+    for (int h = 0; h < 4; ++h) if (age[h] >= 0 && age[h] < bins * each - .01) { auto& q = written[(size_t) (age[h] / each)]; q = mx (q, 1.0f); }
+    for (int i = bins; --i >= 0;) if (const float a = written[(size_t) i]; a > .03f) for (int h = 0; h < 3 && sum > 0; ++h) if (heads & (1 << h)) if (const int to = i - juce::jmax (1, (int) (T * (h + 1) / each)); to >= 0) written[(size_t) to] = (float) mn (1, written[(size_t) to] + a * keep * reads[h] / sum);
+    for (int h = 0; h < 3; ++h)
+    {
+        struct Cell { int i, j; }; std::array<Cell, 51> way {}; int L = 0; const int y0 = 1 + h * 4; for (int q = 0; q <= 12; ++q) { const int up = q % 2; for (int s = 0; s < 3; ++s) way[(size_t) L++] = { q * 2, y0 + (up ? 2 - s : s) }; if (q < 12) way[(size_t) L++] = { q * 2 + 1, y0 + (up ? 0 : 2) }; }
+        const bool on = heads & (1 << h); std::array<d, 52> lit {}; d at = 0; if (on) for (int i = 0; i < bins; ++i) if (const d a = written[(size_t) i]; a > .03)
+        {
+            const d gone = i * each, l = pow (a * reads[h], .55) * bright, p = floor (gone / (T * (h + 1)) * (L - 1)); at = mx (at, l * ring (gone - T * (h + 1), .14)); if (p > L + 34) continue; for (int s = juce::jmin (L - 1, (int) p); s >= 0 && p - s < 34; --s) lit[(size_t) s] = mx (lit[(size_t) s], l * exp (-(p - s) / 6.0));
+        }
+        for (int s = 0; s < L; ++s) { auto& q = b.v[way[(size_t) s].i][way[(size_t) s].j]; q = mx (q, mx (on ? .10 : .035, lit[(size_t) s])); } for (int k = 0; k < 3; ++k) { auto& q = b.v[24][y0 + k]; q = mx (q, on ? .30 + .9 * at : .10); }
+    }
+    b.whiten (.8);
+}
+// Reverse (1755): the picture of Stereo, backwards: the light gathers from the edges and closes in the middle, just when the echo stops
+void backwards (Board& b, const double* age, d per, d fb, d m)
+{
+    const d P = mx (.05, per), bright = mix (.35, 1.0, sqrt (m)); struct Swell_ { d left, l; }; std::array<Swell_, 64> all {}; int n = 0; for (int h = 0; h < 4; ++h) { d a = 1; for (int k = 1; k < 40 && a > .03 && n < 64; ++k, a *= fb) if (const d left = (k + 1) * P - age[h]; left > 0 && left < 3 * P) all[(size_t) n++] = { left, pow (a, .8) * bright }; }
+    for (int i = 0; i < 25; ++i) for (int j = 0; j < 13; ++j) { const d r = mx (abs (i - 12), abs (j - 6) * 1.7); d v = 0; for (int e = 0; e < n; ++e) { const d left = all[(size_t) e].left - r * .075 * P; if (left >= 0 && left < P * 1.3) v = mx (v, all[(size_t) e].l * exp (-left / (.30 * P))); } for (int h = 0; h < 4; ++h) v = mx (v, .9 * ring (age[h], .10) * gau (r, 2.2)); b.v[i][j] = v; } b.whiten (.8);
+}
+// Cloud (1759): the first echo is a clean ring, the next ones scatter, until it only sparkles. DIFFUSION: how soon
+void scatter (Board& b, const double* age, d per, d fb, d m, d diffuse)
+{
+    const d T = mx (.05, per), bright = mix (.35, 1.0, sqrt (m)); struct Echo_ { d age, l, far; int k; }; std::array<Echo_, 80> all {}; int n = 0; for (int h = 0; h < 4; ++h) { d a = 1; for (int k = 0; k < 24 && a > .03 && n < 80; ++k) { const d on = age[h] - k * T; if (on < 0) break; if (on < .9 + 1.4 * T) all[(size_t) n++] = { on, pow (a, .7) * (k ? bright : 1), cl (k / 6.0 * diffuse / .7), k }; a *= k ? fb : .9; } }
+    for (int i = 0; i < 25; ++i) for (int j = 0; j < 13; ++j) { const d r = mx (abs (i - 12), abs (j - 6) * 1.7); d v = 0; for (int e = 0; e < n; ++e) { const auto& q = all[(size_t) e]; const d own = q.far > 0 ? hs (i * 13.7 + j * 71.3 + q.k * 5.1) : 0, on = q.age - (1 - q.far) * r * .10 * T - q.far * own * 1.35 * T; if (on < 0) continue; const d l = q.l * exp (-on / (.085 + .14 * q.far)); if (l > v) v = mx (v, l * (1 - .35 * q.far * hs (i * 3.1 + j * 17.7 + q.k))); } b.v[i][j] = v; } b.whiten (.8);
+}
+// Analog (1771): with every echo squares light up in random places and blink away, fewer with every echo. TONE pulled down turns them, step by step, into lamps that warm the squares around them and cool down slowly (1772). count: how many notes there were
+void lamps (Board& b, const double* age, int count, d per, d fb, d m, d tone)
+{
+    const d T = mx (.05, per), bright = mix (.35, 1.0, sqrt (m)), soft = cl ((1 - tone) * 1.5); static thread_local d warm[25][13]; for (auto& c : warm) for (auto& q : c) q = 0; static thread_local bool hot[25][13]; for (auto& c : hot) for (auto& q : c) q = false;
+    for (int h = 0; h < 4; ++h)
+    {
+        d a = 1; for (int k = 0; k < 24 && a > .03; ++k)
+        {
+            const d on = age[h] - k * T; if (on < 0) break; const d am = a; a *= k ? fb : .9; if (on > 2) continue; const int no = ((count - h) * 31 + k * 7) % 7919; const d l = pow (am, .45) * (k ? bright : 1);
+            if (soft < .995 && on < .8) for (int i = 0; i < 25; ++i) for (int j = 0; j < 13; ++j)
+            {
+                if (hs (i * 12.9898 + j * 78.233 + no * .37) > .05 + .21 * pow (am, .7)) continue; const d q = on - .05 * hs (i * 3.3 + j * 9.1 + no), life = .07 + .34 * hs (i * 7.7 + j * 2.1 + no * 1.3); if (q < 0) continue; const bool blinks = hs (i + j * 31.0 + no * 2.2) > .55;
+                b.v[i][j] = mx (b.v[i][j], (1 - soft) * l * (q < life ? 1 - .35 * q / life : exp (-(q - life) / .045)) * (.42 + .58 * hs (i * 4.9 + j * 6.1 + no * .7)) * (blinks && fr (q / .085) > .55 ? .25 : 1));
+            }
+            if (soft > .005) for (int q = 0; q < 4 + (int) (7 * am); ++q)
+            {
+                const d t = on - .035 * q * hs (q + no), out = .16 + .10 * hs (q * 3.1 + no); if (t <= 0) continue; const d w = soft * l * (1 - exp (-t / .018)) * (.62 * exp (-t / out) + .38 * exp (-t / (out * 2.6))); const int x0 = (int) (1.5 + 23 * hs (q * 17.3 + no * .71)), y0 = (int) (1.5 + 11 * hs (q * 5.9 + no * 1.13));
+                for (int x = juce::jmax (0, x0 - 3); x <= juce::jmin (24, x0 + 3); ++x) for (int y = juce::jmax (0, y0 - 3); y <= juce::jmin (12, y0 + 3); ++y) { const d r2 = (x - x0) * (x - x0) + (y - y0) * (y - y0); warm[x][y] = mx (warm[x][y], w * (r2 < .5 ? 1.15 : .80 * exp (-r2 / 3.6))); if (r2 < .5 && w > .42) hot[x][y] = true; }
+            }
+        }
+    }
+    for (int i = 0; i < 25; ++i) for (int j = 0; j < 13; ++j) b.v[i][j] = mx (b.v[i][j], warm[i][j]); b.whiten (.8); for (int i = 0; i < 25; ++i) for (int j = 0; j < 13; ++j) b.white[i][j] = b.white[i][j] || hot[i][j];
 }
 void diffuserLook (int look, d fc, d res, d shape, d t)
 {
@@ -1060,7 +1130,7 @@ std::vector<double> liveValues (const Effect& e)
     if (t == "Compressor") return { nrm (e, 0), std::sqrt (juce::jlimit (0.0, 1.0, (e.p (1) - 1.0) / 19.0)), nrm (e, 2) };
     if (t == "Phaser") return { nrm (e, 0), nrm (e, 1), nrm (e, 2), e.mode == 1 ? 1.0 : 0.0 };
     if (t == "Bode") return { nrm (e, 0), nrm (e, 1) * (e.mode == 0 ? 0.4 : 1.0), nrm (e, 3), nrm (e, 5), nrm (e, 2), nrm (e, 4), nrm (e, 6), e.mode == 2 ? 1.0 : 0.0 };
-    if (t == "Delay") return { juce::jlimit (0.03, 4.0, e.p (0) * 0.001), e.p (1), e.p (2), e.mode == 1 ? 1.0 : 0.0 };
+    if (t == "Delay") { const auto& q = static_cast<const DelayEffect&> (e); return { juce::jlimit (0.03, 4.0, e.p (0) * 0.001), e.p (1), e.p (2), (double) e.mode, e.p (DelayEffect::tone), q.coarse(), e.p (DelayEffect::bits), (double) q.heads(), e.p (DelayEffect::diffusion), q.round() }; }
     if (t == "Reverb") return { nrm (e, 2), nrm (e, 1), nrm (e, 0), juce::jlimit (0.0, 1.5, e.p (3) / 500.0), nrm (e, 4), nrm (e, 5), nrm (e, 6), nrm (e, 7), nrm (e, 8), nrm (e, 9), e.mode < 3 ? e.p (10) : 0.0 };
     if (t == "Convolve") { const bool old = static_cast<const ConvolveEffect&> (e).asBefore; return { nrm (e, 0), nrm (e, 1), nrm (e, 2), old ? 0.0 : std::sqrt (juce::jlimit (0.0, 1.0, e.p (3) / 1000.0)), old ? 0.5 : (double) e.p (4), old ? 0.0 : e.p (5) / 500.0, old ? 0.0 : (double) e.p (6), old ? 0.5 : nrm (e, 7) }; }
     if (diffuses (e)) return { nrm (e, 0), e.p (1), e.p (3) };
@@ -1082,7 +1152,7 @@ double liveSpeed (const Effect& e)
 }
 double liveEvery (const Effect& e)
 {
-    if (e.type == "Delay") { const double fb = juce::jmax (0.05, (double) e.p (1)), n = juce::jlimit (1.0, 12.0, std::log (0.06) / std::log (fb)); return juce::jlimit (1.4, 6.0, e.p (0) * 0.001 * (n + 1.5) + 0.7); }
+    if (e.type == "Delay") { const double fb = juce::jmax (0.05, static_cast<const DelayEffect&> (e).round()), n = juce::jlimit (1.0, 12.0, std::log (0.06) / std::log (fb)); return juce::jlimit (1.4, 6.0, e.p (0) * 0.001 * (n + (e.mode == DelayEffect::tape || e.mode == DelayEffect::reverse ? 2.5 : 1.5)) + 0.7); }
     return e.type == "Reverb" ? 2.2 : e.type == "Convolve" ? 3.4 : movedByHits (e) || (e.type == "Filter" && ! diffuses (e)) ? 2.4 : 0.0;
 }
 // Tube, Soft Clip and Hard Clip follow the loudness, Diode 1 ducks and shoots up, Diode 2 comes towards you, Linear Fold ducks, Sin Fold gets more drive, Zero-Square rushes on, Downsample, Asym,
@@ -1090,7 +1160,7 @@ double liveEvery (const Effect& e)
 int distortionWay (int mode) { static constexpr int ways[] { 10, 10, 10, 9, 5, 9, 7, 6, 7, 9, 86, 16, 53, 22, 42, 26 }; return juce::isPositiveAndBelow (mode, (int) std::size (ways)) ? ways[mode] : 0; }
 double moveOf (const juce::String& t, const std::vector<double>& v) { if (t == "Compressor" || t == "Clipper") return 1.0; const size_t i = t == "Bode" ? 4 : 2; return i < v.size() ? std::pow (juce::jlimit (0.0, 1.0, v[i]), 0.6) : 0.0; }   // MIX: how much of it one sees move
 double hitForce (const std::vector<double>& v) { return v.size() < 3 ? 0.0 : std::pow (juce::jmax (0.0, v[2]), 0.7) * (0.55 + 0.60 * v[0]); }
-bool liveGlides (const juce::String& type, size_t i) { return ! (type == "Delay" && i == 0); }
+bool liveGlides (const juce::String& type, size_t i) { return ! (type == "Delay" && (i == 0 || i == 3 || i == 7)); }
 void drawLive (juce::Graphics& g, juce::Rectangle<float> box, const juce::String& type, juce::Colour colour, const Live& l)
 {
     using namespace live;
@@ -1119,7 +1189,11 @@ void drawLive (juce::Graphics& g, juce::Rectangle<float> box, const juce::String
         const int nx = juce::jlimit (110, 300, juce::roundToInt (box.getWidth() / 1.9f)); if (l.mode == 1) soft::pool (v, T + 6, juce::roundToInt ((float) nx * finer()), wide, l.age);
         else { spaces::Values q { (float) v[0], (float) v[1], (float) v[2], (float) v[3], (float) v[4], (float) v[5], (float) v[6], (float) v[7] }; static const spaces::Look looks[] { spaces::Look::spring, spaces::Look::spring, spaces::Look::plate, spaces::Look::metal, spaces::Look::cabs, spaces::Look::weird }; static const float sharp[] { 1.40f, 1, 1.25f, 1, 1.45f, 1 }; const int m = juce::jlimit (0, 5, l.mode); spaces::draw (looks[m], q, T + 6, l.age, l.hits, juce::roundToInt ((float) juce::jmin (nx, 236) * sharp[m] * finer()), wide); }
     }
-    else if (type == "Delay") { if (v[3] > 0.5) pingBall (l.age, v[0], v[1], v[2]); else delayTiles (false, l.age[0], v[0], v[1], v[2]); }
+    else if (type == "Delay")   // v: TIME, FEEDBACK, MIX, the type, TONE, how coarse, BITS, the heads, DIFFUSION, how much is left after a round
+    {
+        Board b; const int m = (int) v[3]; if (m == DelayEffect::pingPong) pingBall (b, l.age, v[0], v[1], v[2]); else if (m == DelayEffect::tape) tapeSnakes (b, l.age, v[0], v[9], (int) v[7], v[2]); else if (m == DelayEffect::reverse) backwards (b, l.age, v[0], v[1], v[2]); else if (m == DelayEffect::cloud) scatter (b, l.age, v[0], v[9], v[2], v[8]); else if (m == DelayEffect::analog) lamps (b, l.age, l.hits, v[0], v[9], v[2], v[4]); else delayTiles (b, l.age[0], v[0], v[1], v[2]);
+        b.show (v[5], v[6]);
+    }
     else if (type == "Filter" && ! l.resp.empty()) tinted (l.resp, l.tones, T, wide);
     else if (type == "Filter") diffuserLook (1, 20.0 * std::pow (1000.0, v[0]), v[1], v[2], T);
     else if (type == "Reverb")

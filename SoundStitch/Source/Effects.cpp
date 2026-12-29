@@ -1084,49 +1084,105 @@ public:
     }
 };
 
-class Delay final : public Effect
+// ---- Delay ----
+namespace
 {
-public:
-    Delay() : Effect ("Delay")
+double cubicAt (const std::vector<double>& d, double p) { const int n = (int) d.size(), i = (int) std::floor (p); const double f = p - i; auto at = [&] (int k) { return k < 0 || k >= n ? 0.0 : d[(size_t) k]; }; const double a = at (i - 1), b = at (i), c = at (i + 1), e = at (i + 2), c1 = .5 * (c - a), c2 = a - 2.5 * b + 2 * c - .5 * e, c3 = .5 * (e - a) + 1.5 * (b - c); return ((c3 * f + c2) * f + c1) * f + b; }
+struct OnePole { double z = 0, k = 1; void set (double hz, double sr) { k = 1 - std::exp (-twoPi * hz / sr); } double low (double x) { z += (x - z) * k; return z; } double high (double x) { return x - low (x); } };
+struct ShortMirror { std::vector<double> d; size_t w = 0; double g; ShortMirror (double ms, double gain, double sr) : d ((size_t) (ms * .001 * sr) + 1, 0.0), g (gain) {} double run (double x) { double& s = d[w]; const double y = s - g * x; s = x + g * y; w = (w + 1) % d.size(); return y; } };
+double tapeRound (double x, double much) { const double k = 1 + 7 * much * much + 1.5 * much; return std::tanh (k * x) / std::pow (k, .78); }
+// DRIVE: Warm rounds it off, a little more on one side; Grit bites and folds a little; Hard cuts it off. gain 1 for a quiet sound when `kept` (inside the echo's round, so that it never grows), else about as loud as before
+double dirty (double x, double much, int kind, bool kept)
+{
+    if (much < 1.0e-4) return x; const double k = std::pow (10.0, much * (kind == 0 ? 24.0 : 30.0) / 20.0), v = k * x; double y; if (kind == 0) { const double b = .18 * much; y = std::tanh (v + b) - std::tanh (b); } else if (kind == 1) { const double c = v / (1 + std::abs (v)); y = 1.35 * c - .35 * std::sin (juce::MathConstants<double>::pi * c) * (.4 + .6 * (v > 0)); } else y = juce::jlimit (-1.0, 1.0, v);
+    const double fine = juce::jmin (1.0, much * 12); return x + fine * (y * (kept ? 1.0 / std::pow (k, .80) : 1.0 / std::pow (k, .62)) - x);
+}
+// SAMPLE RATE and BITS: taken less often, and with fewer steps
+struct Coarse { double held = 0, ct = 1, per = 1, step = 0; bool on = false; void set (double hz, double bits, double sr) { on = hz < 43900 || bits < 15.9; per = juce::jmin (1.0, hz / sr); step = bits < 15.9 ? std::pow (2.0, 1 - bits) : 0; } double run (double x) { if (! on) return x; ct += per; if (ct >= 1) { ct -= 1; held = step > 0 ? (x < 0 ? -1 : 1) * std::floor (std::abs (x) / step + .35) * step : x; } return held; } };
+}
+DelayEffect::DelayEffect() : Effect ("Delay")
+{
+    modes = { "Stereo", "Ping-pong", "Tape", "Reverse", "Cloud", "Analog" }; modeOrder = { 0, 1, 2, 3, 4, 5 };
+    addParam ("TIME", 10, 1000, 180, Unit::ms, true); params.back().timed = true;
+    addParam ("FEEDBACK", 0, 0.95f, 0.45f, Unit::percent);
+    addParam ("MIX", 0, 1, 0.35f, Unit::percent);   // (V12: 15 % could hardly be heard)
+    addParam ("TONE", 0, 1, 1, Unit::percent); addParam ("DRIVE", 0, 1, 0, Unit::percent); addParam ("SAMPLE RATE", 1000, 44100, 44100, Unit::hz, true); addParam ("BITS", 2, 16, 16, Unit::plain); addParam ("WIDTH", 0, 1, 1, Unit::percent);
+    addParam ("SPRING", 0, 1, 0.25f, Unit::percent); addParam ("WOBBLE", 0, 1, 0.35f, Unit::percent); addParam ("NOISE", 0, 1, 0.15f, Unit::percent); addParam ("DIFFUSION", 0, 1, 0.7f, Unit::percent);
+    addParam ("PLACE", 0, 1, 1, Unit::plain); addParam ("DIRT", 0, 2, 0, Unit::plain); for (auto* h : { "HEAD 1", "HEAD 2", "HEAD 3" }) addParam (h, 0, 1, 1, Unit::plain);
+    mainKnob = 1;
+}
+juce::String DelayEffect::knobText (int i, const Param& at) const
+{
+    if (i == bits) return at.value > 15.9f ? juce::String ("Off") : juce::String (at.value, at.value < 9.95f ? 1 : 0); if (i == rate && at.value > 43900) return "Off"; if (i == tone && at.value > 0.999f) return "Open"; return at.text();
+}
+double DelayEffect::coarse() const { const double a = 1 - std::log (juce::jlimit (3000.0, 44100.0, (double) p (rate)) / 3000.0) / std::log (44100.0 / 3000.0), b = (16 - juce::jlimit (3.5, 16.0, (double) p (bits))) / 12.5; return p (rate) > 43900 && p (bits) > 15.9f ? 0.0 : juce::jlimit (0.0, 1.0, juce::jmax (a, b * .8, .6 * a + .6 * b)); }
+double DelayEffect::round() const
+{
+    const double fb = juce::jlimit (0.0, .95, (double) p (feedback)) / .95; if (fb <= 0) return 0; if (mode == tape) { const int h = heads(), n = (h & 1) + ((h >> 1) & 1) + ((h >> 2) & 1); return n == 0 ? 0.0 : .97 * std::pow (fb, n == 1 ? .71 : n == 2 ? .54 : .32); } if (mode == analog) return .97 * std::pow (fb, .64); if (mode == cloud) return .96 * std::pow (fb, .86); return p (feedback);
+}
+void DelayEffect::processDry (juce::AudioBuffer<float>& b, double) { ensureStereo (b); }
+double DelayEffect::tailSeconds() const
+{
+    const double fb = juce::jmax (0.05, round()), repeats = juce::jlimit (1.0, 40.0, std::log (0.001) / std::log (fb)), T = p (time) * 0.001; const int h = heads(); const double far = mode == tape ? (h & 4 ? 3.0 : h & 2 ? 2.0 : 1.0) : 1.0;
+    return juce::jmin (9.0, T * (repeats * (mode == tape ? .5 + .5 * far : 1.0) + (mode == tape ? far - 1 : mode == reverse ? 2 : 0)) + (mode == cloud ? .35 * p (diffusion) * repeats * .5 : 0.0) + (mode == tape && p (spring) > .01f ? 2.2 : 0.0));
+}
+void DelayEffect::process (juce::AudioBuffer<float>& b, double sr)
+{
+    ensureStereo (b); const int n = b.getNumSamples(); const bool plain = mode <= pingPong && p (tone) > .999f && p (drive) < 1.0e-4f && p (rate) > 43900 && p (bits) > 15.9f && p (width) > .999f; juce::AudioBuffer<float> dry (b), wet (2, n); wet.clear(); const int delay = juce::jmax (1, (int) (p (time) * 0.001 * sr));
+    if (plain)   // to the last bit as in every version before
     {
-        modes = { "Stereo", "Ping-pong" };
-        addParam ("TIME", 10, 1000, 180, Unit::ms, true); params.back().timed = true;
-        addParam ("FEEDBACK", 0, 0.95f, 0.45f, Unit::percent);
-        addParam ("MIX", 0, 1, 0.35f, Unit::percent);   // (V12: 15 % could hardly be heard)
-        mainKnob = 1;
+        for (int i = 0; i < n; ++i) for (int ch = 0; ch < 2; ++ch) { if (i < delay) continue; const int src = mode == 1 ? 1 - ch : ch; const float v = dry.getSample (ch, i - delay) * (mode == 1 && ch == 1 ? 0.0f : 1.0f) + wet.getSample (src, i - delay) * p (1); wet.setSample (ch, i, v); }
+        for (int ch = 0; ch < 2; ++ch) b.addFrom (ch, 0, wet, ch, 0, n, p (2)); return;
     }
-    bool ringsOn() const override { return p (2) > 0.001f; }
-    void processDry (juce::AudioBuffer<float>& b, double) override { ensureStereo (b); }
-    double tailSeconds() const override
+    const double T = juce::jmax (1.0, p (time) * 0.001 * sr), open = std::pow (30.0, (double) p (tone) - 1), push = p (drive), g = round(), move = p (wobble); const bool after = p (place) > .5f, clear = p (tone) > .999f; const int kind = juce::jlimit (0, 2, juce::roundToInt (p (dirt))); juce::Random rnd (3);
+    std::vector<double> in[2], line[2] { std::vector<double> ((size_t) n), std::vector<double> ((size_t) n) }, out[2] { std::vector<double> ((size_t) n), std::vector<double> ((size_t) n) }; for (int c = 0; c < 2; ++c) { in[c].resize ((size_t) n); const auto* d = dry.getReadPointer (c); for (int i = 0; i < n; ++i) in[c][(size_t) i] = after ? d[i] : dirty (d[i], push, kind, false); }
+    // what happens to an echo on every round: TONE, SAMPLE RATE and BITS, and DRIVE when it stands after the echo
+    OnePole lo[2], lo2[2], hi[2], bump[2], hiss[2]; Coarse fewer[2]; const double top = sr * .45, base = mode == tape ? 5200 : mode == analog ? 2300 : mode == reverse ? 9000 : mode == cloud ? 7700 : 18000; for (int c = 0; c < 2; ++c) { lo[c].set (juce::jlimit (60.0, top, base * open), sr); lo2[c].set (juce::jlimit (60.0, top, (mode == analog ? 3300 : 7800) * open), sr); hi[c].set (mode == tape ? 85 : mode == analog ? 60 : 90, sr); bump[c].set (130, sr); hiss[c].set (900, sr); fewer[c].set (p (rate), p (bits), sr); }
+    auto colour = [&] (int c, double x) { return dirty (fewer[c].run (x), after ? push : 0.0, kind, true); };
+    if (mode <= pingPong)
     {
-        const double fb = juce::jmax (0.05, (double) p (1));
-        const double repeats = juce::jlimit (1.0, 40.0, std::log (0.001) / std::log (fb));
-        return juce::jmin (9.0, p (0) * 0.001 * repeats);
+        const int D = (int) T; for (int i = D; i < n; ++i) { double v[2]; for (int c = 0; c < 2; ++c) { const int src = mode == 1 ? 1 - c : c; v[c] = (mode == 1 && c == 1 ? 0.0 : in[c][(size_t) (i - D)]) + out[src][(size_t) (i - D)] * g; } for (int c = 0; c < 2; ++c) out[c][(size_t) i] = colour (c, clear ? v[c] : lo[c].low (v[c])); }
     }
-    void process (juce::AudioBuffer<float>& b, double sr) override
+    else if (mode == tape)
     {
-        ensureStereo (b);
-        juce::AudioBuffer<float> dry (b);
-        const int delay = juce::jmax (1, (int) (p (0) * 0.001 * sr));
-        const int n = b.getNumSamples();
-        juce::AudioBuffer<float> wet (2, n);
-        wet.clear();
+        // three heads on one tape, the second twice as far as the first, the third three times. What they read goes back onto the tape: every round a little darker and rounder. The hiss is there while something is on the tape
+        const int h = heads(); double drift = 0, slow = 0, sum = 0; int many = 0; for (int e = 0; e < 3; ++e) if (h & (1 << e)) { sum += headGain (e); ++many; } const double fair = 1 / std::sqrt ((double) juce::jmax (1, many)), back_ = many ? g / juce::jmax (.3, sum * fair) / std::pow (2.72, .22) : 0; double heard = 0; const double fall = std::exp (-1 / (.35 * sr));
         for (int i = 0; i < n; ++i)
-            for (int ch = 0; ch < 2; ++ch)
-            {
-                if (i < delay) continue;
-                const int src = mode == 1 ? 1 - ch : ch;
-                const float v = dry.getSample (ch, i - delay) * (mode == 1 && ch == 1 ? 0.0f : 1.0f)
-                              + wet.getSample (src, i - delay) * p (1);
-                wet.setSample (ch, i, v);
-            }
-        for (int ch = 0; ch < 2; ++ch)
         {
-            b.copyFrom (ch, 0, dry, ch, 0, n);
-            b.addFrom (ch, 0, wet, ch, 0, n, p (2));
+            const double t = i / sr; slow += (rnd.nextDouble() * 2 - 1 - slow) * .96 / sr; drift += (slow * 260 - drift) * 19.2 / sr; const double wow = move * (.0016 * std::sin (twoPi * .55 * t) + .0007 * std::sin (twoPi * 1.3 * t + 1) + .00022 * std::sin (twoPi * 6.7 * t) + .00012 * std::sin (twoPi * 11.3 * t + 2) + .0010 * drift);
+            for (int c = 0; c < 2; ++c)
+            {
+                double back = 0; for (int e = 0; e < 3; ++e) if (h & (1 << e)) { const double late = juce::jmax (2.0, T * (e + 1) * (1 + wow * (1 + .35 * e)) + (c ? 1 : -1) * (e - 1) * .00054 * sr); back += headGain (e) * cubicAt (line[c], i - late); }
+                back = hi[c].high (lo2[c].low (lo[c].low (back * fair))); back += .28 * bump[c].low (back); back = colour (c, back); heard = juce::jmax (std::abs (back), heard * fall); const double air = p (noise) * .0075 * juce::jmin (1.0, heard * 60) * hiss[c].high (rnd.nextDouble() * 2 - 1);
+                out[c][(size_t) i] = back + air; line[c][(size_t) i] = tapeRound (in[c][(size_t) i] + back_ * back, .40);
+            }
         }
     }
-};
+    else if (mode == reverse)
+    {
+        // cut into pieces as long as TIME, each of them played backwards; the repeats are the same again, later
+        const int P = juce::jmax (64, (int) T), F = juce::jmin (P / 3, (int) (.012 * sr)); std::vector<double> rev[2]; for (int c = 0; c < 2; ++c) { rev[c].assign ((size_t) n, 0.0); for (int i = P; i < n; ++i) { const int k = i / P, ph = i - k * P, src = k * P - 1 - ph; rev[c][(size_t) i] = juce::jmin (1.0, juce::jmin (ph / (double) F, (P - ph) / (.004 * sr))) * in[c][(size_t) src]; } }
+        for (int i = 0; i < n; ++i) for (int c = 0; c < 2; ++c) { const int late = (int) (c ? P * 1.018 : P); const double r = i >= late ? g * out[c][(size_t) (i - late)] : 0; out[c][(size_t) i] = colour (c, (clear ? rev[c][(size_t) i] : lo2[c].low (rev[c][(size_t) i])) + lo[c].low (r)); }
+    }
+    else if (mode == cloud)
+    {
+        // every round goes through a row of short mirrors: the first echo is still clear, the next ones melt, the end is a room
+        std::vector<ShortMirror> row[2]; for (int c = 0; c < 2; ++c) for (double ms : { 7.3, 11.9, 19.7, 31.1, 43.7, 59.3 }) row[c].push_back (ShortMirror (ms * (c ? 1.07 : 1), .885 * p (diffusion), sr));
+        for (int i = 0; i < n; ++i) { double y[2]; for (int c = 0; c < 2; ++c) { const double late = juce::jmax (2.0, T * (1 + .00042 * std::sin (twoPi * (.31 + .07 * c) * i / sr + c))); double v = colour (c, cubicAt (line[c], i - late)); out[c][(size_t) i] = v; if (! clear) out[c][(size_t) i] = lo2[c].low (v); for (auto& m : row[c]) v = m.run (v); y[c] = hi[c].high (lo[c].low (v)); } for (int c = 0; c < 2; ++c) line[c][(size_t) i] = in[c][(size_t) i] + g * (.86 * y[c] + .14 * y[1 - c]); }
+    }
+    else
+    {
+        // the warm pedal: soft and dark, every echo darker than the last; its time breathes a little
+        const double back_ = g / 1.1 / std::pow (1.83, .22); for (int i = 0; i < n; ++i) for (int c = 0; c < 2; ++c) { const double late = juce::jmax (2.0, T * (1 + .0022 * move * std::sin (twoPi * .8 * i / sr + (c ? 1.9 : 0)))); const double y = colour (c, 1.1 * hi[c].high (lo2[c].low (lo[c].low (cubicAt (line[c], i - late))))); out[c][(size_t) i] = y; line[c][(size_t) i] = tapeRound (in[c][(size_t) i] + back_ * y, .25); }
+    }
+    for (int c = 0; c < 2; ++c) { auto* w = wet.getWritePointer (c); for (int i = 0; i < n; ++i) w[i] = (float) out[c][(size_t) i]; }
+    if (mode == tape && p (spring) > .001f)   // the spring in the same box: it hears the echoes and a little of the sound itself
+    {
+        juce::AudioBuffer<float> s (2, n); for (int c = 0; c < 2; ++c) { s.copyFrom (c, 0, wet, c, 0, n); s.addFrom (c, 0, dry, c, 0, n, heads() ? .35f : 1.0f); } const float was = rms (s); static thread_local std::unique_ptr<Effect> box; if (box == nullptr) { box = createEffect ("Convolve"); box->typeChosen (0); for (auto& q : box->params) if (q.name == "MIX") q.value = 1; } box->process (s, sr); if (const float now = rms (s); was > 1.0e-7f && now > 1.0e-7f) for (int c = 0; c < 2; ++c) wet.addFrom (c, 0, s, c, 0, n, 1.25f * p (spring) * was / now);
+    }
+    if (p (width) < .999f) { auto* l = wet.getWritePointer (0); auto* r = wet.getWritePointer (1); const float w = p (width); for (int i = 0; i < n; ++i) { const float m = .5f * (l[i] + r[i]), s = .5f * (l[i] - r[i]) * w; l[i] = m + s; r[i] = m - s; } }
+    for (int ch = 0; ch < 2; ++ch) b.addFrom (ch, 0, wet, ch, 0, n, p (mix));
+}
 
 class Reverb final : public Effect
 {
@@ -1732,11 +1788,11 @@ float WaveshaperEffect::curveAt (int which, float x) const
     const float a = std::abs (x), s = x < 0 ? -1.0f : 1.0f; constexpr float half = juce::MathConstants<float>::halfPi, round = juce::MathConstants<float>::twoPi;
     switch (which)
     {
-        case analogClip:  return a <= 0.5f ? x : s * (0.5f + 0.5f * std::tanh ((a - 0.5f) * 2.0f));          // straight, then softly into the ceiling
+        case analogClip:  { constexpr float t = 0.737f; return a <= t ? x : s * (1 - (1 - t) * std::exp ((t - a) / (1 - t))); }   // straight up to three quarters, then softly into the ceiling (measured, his recordings of 30 Dec: also the next two)
         case softSine:    return a >= 1 ? s : std::sin (half * x);                                          // a quarter of a sine up to the ceiling: the roundest
         case bassShaper:  { const float t = dbToGain (p (threshold)); return a <= t ? x : t > 0.999f ? s : s * (t + (1 - t) * (1 - std::exp ((t - a) / (1 - t)))); }   // straight up to THRESHOLD, from there on it nears the ceiling and never bends sharply
-        case mediumCurve: return a >= 1 ? s : s * (1 - (1 - a) * (1 - a));                                   // steeper from the start
-        case hardCurve:   return a >= 1 ? s : s * (1 - (1 - a) * (1 - a) * (1 - a) * (1 - a));                // steeper still
+        case mediumCurve: return a <= 1.0f / 3.0f ? 2 * x : a >= 2.0f / 3.0f ? s : s * (1 - juce::square (2 - 3 * a) / 3.0f);   // twice as steep, and at two thirds it is full
+        case hardCurve:   return std::atan (10.0f * x) / std::atan (10.0f);                                     // steeper still, and it never quite stops growing
         case sinoidFold:  return std::sin (half * x);                                                        // over the ceiling it folds back, again and again
         case digitalClip: return juce::jlimit (-1.0f, 1.0f, x);                                              // straight, then cut off
         case waveshaper:                                                                                     // CURVE bends it (third harmonic), DEPTH lays a sine over it, PERIOD is how close its waves are, LINEAR how steep the straight part is, DAMP holds down what is quiet
@@ -2056,7 +2112,7 @@ std::unique_ptr<Effect> createEffect (const juce::String& type)
     if (type == "Flanger") return std::make_unique<Flanger>();
     if (type == "Phaser") return std::make_unique<Phaser>();
     if (type == "Bode") return std::make_unique<Bode>();
-    if (type == "Delay") return std::make_unique<Delay>();
+    if (type == "Delay") return std::make_unique<DelayEffect>();
     if (type == "Reverb") return std::make_unique<Reverb>();
     if (type == "Convolve") return std::make_unique<ConvolveEffect>();
     if (type == "Utility") return std::make_unique<Utility>();

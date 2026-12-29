@@ -188,6 +188,27 @@ public:
 };
 
 // ---- Waveshaper: the wave goes through a curve. "Drawn": the one the user draws (0..1 in, 0..1 out, the same for the lower half) ----
+// The Delay (V18, his 30 Dec, 00:07 to 02:18: "the best delay that there is"). Stereo and Ping-pong as they always were; Tape: three heads on one tape that never runs quite evenly, with a spring; Reverse: every echo backwards; Cloud: every round
+// melts more, until it is a room; Analog: the warm, dark pedal. For all of them: TONE, DRIVE before or after the echo, SAMPLE RATE and BITS, WIDTH. As it stands when it is new, nothing of that does anything: songs from before sound as they did
+class DelayEffect final : public Effect
+{
+public:
+    enum { time, feedback, mix, tone, drive, rate, bits, width, spring, wobble, noise, diffusion, place, dirt, head1, head2, head3 };
+    enum { stereo, pingPong, tape, reverse, cloud, analog };
+    DelayEffect();
+    bool knobUsed (int i) const override { return i <= width || (mode == tape && i <= noise) || (mode == analog && i == wobble) || (mode == cloud && i == diffusion); }   // (place, dirt and the heads are words, not knobs)
+    static int pageOf (int i) { return i >= tone && i <= bits ? 1 : 0; }   // Echo, Sound
+    int heads() const { return (p (head1) > .5f ? 1 : 0) | (p (head2) > .5f ? 2 : 0) | (p (head3) > .5f ? 4 : 0); }
+    double coarse() const;                                  // 0: as clean as it goes in; 1: SAMPLE RATE and BITS all the way down (the picture gets coarser with it)
+    static double headGain (int h) { return h == 0 ? 1.0 : h == 1 ? 0.86 : 0.74; }
+    double round() const;                                   // how much of the sound is left after one round
+    juce::String knobText (int i, const Param& at) const override;
+    bool ringsOn() const override { return p (mix) > 0.001f; }
+    void processDry (juce::AudioBuffer<float>&, double) override;
+    double tailSeconds() const override;
+    void process (juce::AudioBuffer<float>&, double) override;
+};
+
 class WaveshaperEffect final : public Effect
 {
 public:
