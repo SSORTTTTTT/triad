@@ -645,6 +645,7 @@ void LfoPage::select (int b, int l)
     band = TriadProcessor::isExtraChain (b) ? b : juce::jlimit (0, juce::jmax (0, processor.getBandCount() - 1), b);
     lfo = juce::jlimit (0, juce::jmax (0, processor.getLfoCount (band) - 1), l);
     host.band = band; host.lfo = lfo;
+    shapes.setWalkPlace (juce::String (band) + "/" + juce::String (lfo));
     shapes.setHost (&host);
     builtSignature.clear();
     refresh();

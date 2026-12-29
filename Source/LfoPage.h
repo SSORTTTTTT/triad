@@ -23,7 +23,6 @@ struct LfoShapeHost final : ShapeHost
     bool undo() override { return processor.undoLfo (band, lfo); }
     bool redo() override { return processor.redoLfo (band, lfo); }
     int getLength() const override { return processor.getLfoInfo (band, lfo).length; }
-    double getBeatsPerBar() const override { return processor.getSongPlace().beatsPerBar; }
     bool canResetShape() const override { return true; }
     void resetShape() override { processor.resetLfoShape (band, lfo); }
     void setLength (int index) override { processor.setLfoLength (band, lfo, index); }

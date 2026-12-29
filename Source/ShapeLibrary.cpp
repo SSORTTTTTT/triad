@@ -81,20 +81,20 @@ Shape decays (std::initializer_list<float> widths, std::initializer_list<float> 
 const Shape sine { { 0, 0.5f, -1.6f }, { 0.25f, 1, 1.6f }, { 0.5f, 0.5f, -1.6f }, { 0.75f, 0, 1.6f }, { 1, 0.5f, 0 } };
 
 // ---- Sidechain shapes (0.29.0): one beat of each, for the kick to come through -----------------------------------------------
-// A beat is written on 16 columns, so in a bar every point is on the 1/64 grid; a rise is two curves that meet halfway up, equally steep there. PUMP 1/4 is the last one.
+// A beat is written on 16 columns, so in a bar every point is on the 1/64 grid; a rise is two curves that meet halfway up, equally steep there. At its end it drops to where the next beat starts. PUMP 1/4 is the last one.
 const std::vector<Shape>& duckBeats()
 {
     static const std::vector<Shape> list {
-        grid ({ { 0, 1.5f }, { 1, 0, 2.6f }, { 4, 8, -2.6f }, { 7, 16 }, { 16, 16 } }),   // the usual one: down with the kick, back before the middle
-        grid ({ { 0, 0 }, { 2, 0, 3.0f }, { 5, 8, -3.0f }, { 8, 16 }, { 16, 16 } }),   // stays down for a moment first
-        grid ({ { 0, 0 }, { 2, 0, 1.6f }, { 6, 9, -4.5f }, { 13, 16 }, { 16, 16 } }),   // comes back quickly, then takes its time
-        grid ({ { 0, 1 }, { 1, 0, 1.7f }, { 3, 9, -5.3f }, { 7, 16 }, { 16, 16 } }),   // short
+        grid ({ { 0, 1.5f }, { 1, 0, 2.6f }, { 4, 8, -2.6f }, { 7, 16 }, { 16, 16 }, { 16, 1.5f } }),   // the usual one: down with the kick, back before the middle
+        grid ({ { 0, 0 }, { 2, 0, 3.0f }, { 5, 8, -3.0f }, { 8, 16 }, { 16, 16 }, { 16, 0 } }),   // stays down for a moment first
+        grid ({ { 0, 0 }, { 2, 0, 1.6f }, { 6, 9, -4.5f }, { 13, 16 }, { 16, 16 }, { 16, 0 } }),   // comes back quickly, then takes its time
+        grid ({ { 0, 1 }, { 1, 0, 1.7f }, { 3, 9, -5.3f }, { 7, 16 }, { 16, 16 }, { 16, 1 } }),   // short
         grid ({ { 0, 0, 5.2f }, { 8, 16 }, { 14, 16, 2.4f }, { 16, 0 } }),   // swells to the off-beat, gone before the next kick
         grid ({ { 0, 16 }, { 3, 16, 4.4f }, { 11, 0 }, { 12, 0, 3.6f }, { 16, 16 } }),   // the other way: loud on the beat, down after it
-        grid ({ { 0, 1.5f }, { 1, 0 }, { 5, 11, -1.1f }, { 8, 16 }, { 16, 16 } }),   // a straight rise with a round top
-        grid ({ { 0, 0 }, { 1, 0, 3.6f }, { 6, 8, -3.6f }, { 11, 16 }, { 16, 16 } }),   // long and smooth
-        grid ({ { 0, 0 }, { 4, 0, 3.0f }, { 6, 9, -4.0f }, { 8, 16 }, { 16, 16 } }),   // down for a whole 1/16, then straight back
-        grid ({ { 0, 0, 1.6f }, { 2, 10, -5.0f }, { 5, 16 }, { 16, 16 } }),   // only the click of the kick
+        grid ({ { 0, 1.5f }, { 1, 0 }, { 5, 11, -1.1f }, { 8, 16 }, { 16, 16 }, { 16, 1.5f } }),   // a straight rise with a round top
+        grid ({ { 0, 0 }, { 1, 0, 3.6f }, { 6, 8, -3.6f }, { 11, 16 }, { 16, 16 }, { 16, 0 } }),   // long and smooth
+        grid ({ { 0, 0 }, { 4, 0, 3.0f }, { 6, 9, -4.0f }, { 8, 16 }, { 16, 16 }, { 16, 0 } }),   // down for a whole 1/16, then straight back
+        grid ({ { 0, 0, 1.6f }, { 2, 10, -5.0f }, { 5, 16 }, { 16, 16 }, { 16, 0 } }),   // only the click of the kick
         grid ({ { 0, 0 }, { 7, 0 }, { 8, 16 }, { 13, 16, 2.8f }, { 15, 0 }, { 16, 0 } }),   // the off-beat only
         grid ({ { 0, 16 }, { 3, 16, 3.4f }, { 7, 0 }, { 9, 0, 3.8f }, { 16, 16 } }),   // a hole in the middle
         { { 0, 0, -4.0f }, { 0.6f, 1, 0 }, { 1, 1, 0 } }
@@ -252,7 +252,7 @@ const std::vector<Preset>& presets()
         }
         for (auto& e : sorted) p.push_back (std::move (e));
         // ---- SIDECHAIN (0.29.0), in BASIC but last in the list: the shapes before keep their numbers. ----
-        for (int n = 0; n < numDucks() - 1; ++n) p.push_back ({ basic, "Sidechain " + juce::String (n + 1), duck (n, 4) });
+        for (int n = 0; n < numDucks() - 1; ++n) p.push_back ({ basic, "Sidechain " + juce::String (n + 1), duck (n, 1) });
         return p;
     }();
     return list;

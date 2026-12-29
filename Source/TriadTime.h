@@ -49,7 +49,6 @@ public:
     void setSlot (int envelope, int slot);                     // as a gesture (automation follows)
     int getLength (int envelope) const;                        // index into triad::mod::lengths()
     void setLength (int envelope, int lengthIndex);
-    double getBeatsPerBar() const noexcept { return songBeatsPerBar.load (std::memory_order_relaxed); }   // the song's (4 until it plays)
     // The window's grid (0.25.0): kept with the song; a new Triad Time starts as the settings say (TriadSettings::TimeStart).
     std::atomic<int> songsLoaded { 0 };                        // how often a state was loaded (the window forgets which presets its waves came from)
     std::atomic<int> gridDivision { 64 };

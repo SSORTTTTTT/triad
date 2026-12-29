@@ -35,6 +35,8 @@
 #include "Mock66.h"
 #include "Mock67.h"
 #include "Mock68.h"
+#include "Mock69.h"
+#include "MockLogo.h"
 #include <iostream>
 
 namespace mockpointer { bool available(); void moveTo (int x, int y); void button (bool down); }
@@ -592,6 +594,8 @@ int main (int argc, char** argv)
     }
     if (what.startsWith ("53")) { film27::make (dir, what.fromFirstOccurrenceOf (":", false, false)); return 0; }
     if (what.startsWith ("52")) { real27::menus (dir, what.fromFirstOccurrenceOf (":", false, false)); return 0; }
+    if (what == "logo") { mocklogo::run (dir); return 0; }
+    if (what.startsWith ("69")) { mock69::gifs (dir, what.fromFirstOccurrenceOf (":", false, false)); return 0; }
     if (what.startsWith ("68")) { mock68::gifs (dir, what.fromFirstOccurrenceOf (":", false, false)); return 0; }
     if (what.startsWith ("67")) { mock67::gifs (dir, what.fromFirstOccurrenceOf (":", false, false)); return 0; }
     if (what.startsWith ("66")) { mock66::gifs (dir, what.fromFirstOccurrenceOf (":", false, false)); return 0; }

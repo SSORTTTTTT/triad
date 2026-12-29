@@ -23,7 +23,6 @@ struct ShapeHost
     virtual bool undo() { return false; }
     virtual bool redo() { return false; }
     virtual int getLength() const = 0;                // index into triad::mod::lengths()
-    virtual double getBeatsPerBar() const { return 4.0; }   // the song's
     virtual void setLength (int) = 0;
     virtual bool allowsLength (int index) const { juce::ignoreUnused (index); return true; }
     virtual float getPhase() const = 0;               // the playing position 0..1 (< 0: not playing)
@@ -158,6 +157,7 @@ public:
     juce::Point<float> toScreen (const triad::mod::Point&) const;
     const triad::mod::Shape& getShape() const noexcept { return shape; }
     std::function<void()> onChange;
+    std::function<void (const triad::mod::Shape& was, bool again)> onStep;   // after undo (again: redo), before onChange
     int getLayerRenders() const noexcept { return layerRenders; }
     void frame (double time);   // every frame of the screen (up to 120 a second): the playing position
     static triad::mod::Shape clipboard;
@@ -280,7 +280,6 @@ public:
     bool isPaletteCurrent (int paletteButton) const;       // the shape on the grid (outlined)
     // The folders (0.26.0, Thomas: "extra" was confusing): the shapes by type, seven of them, whoever drew them (by hand, or the dice); then
     // one's own.
-    static inline bool oneBeatCards = true;  // a sidechain shape's card shows one beat of the four (0.29.0)
     static constexpr int numTypes = 7;        // Basic, Squares, Steps, Triangles, Angles, Hard + curve, Soft
     static const std::vector<int>& presetsOf (int type);      // what is in one, in its order
     static juce::String presetTitle (int type, int position); // and as what
@@ -364,7 +363,12 @@ private:
     std::unique_ptr<juce::Component> menu;   // (a Menu)
     bool isTimeFolder (int category) const noexcept { return category >= timeFolder && category < allFolder; }
     bool timeHost() const { return host != nullptr && host->offersTimePresets(); }
-    triad::mod::Shape fitted (const triad::mod::Shape&) const;   // a sidechain shape: one duck on each beat of the pattern, however long that is
+    // A sidechain shape (0.29.0, Thomas: "it just needs to be that one shape ... it switches the bars to 1/4"): one duck over the whole grid, and the
+    // length goes to one beat. The next other shape, and undo, bring the length of before back.
+    void use (const triad::mod::Shape&);
+    void stepped (const triad::mod::Shape& was, bool again);
+    juce::String gridKey() const;                             // the shape on the grid (favouriteShapes::keyOf); one PUMP on each beat is PUMP 1/4
+    struct Took { juce::String place, was, now; int lengthWas, lengthNow; }; std::vector<Took> took; std::map<juce::String, int> lengthBefore;
     bool ducksFirst() const { return host != nullptr && host->ducksFirst(); }
     int validCategory (int category) const;
 

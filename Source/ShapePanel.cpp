@@ -33,8 +33,8 @@ public:
     bool favourite = false;
     bool showName = false;           // the browser's tiles (0.16.1): the name under the shape, the heart beside it
     bool current = false;            // the shape on the grid: outlined
-    // 0.29.0: a sidechain shape's card shows one beat of it, large, with the drop to the next.
-    void showOneBeat (int duck) { picture = mod::duck (duck, 1); picture.push_back ({ 1.0f, picture.front().y, 0.0f }); }
+    // 0.29.0: a sidechain shape's card shows it once, large, as it comes on the grid.
+    void showOneBeat (int duck) { picture = mod::duck (duck, 1); }
     const mod::Shape& getShape() const noexcept { return shape; }
     juce::Rectangle<float> heartArea() const
     {
@@ -184,15 +184,19 @@ void ShapeEditor::setHost (ShapeHost* h)
 juce::Colour ShapeEditor::shapeColour() const { return host != nullptr ? host->getColour() : accent; }
 bool ShapeEditor::undo()
 {
+    const auto was = shape;
     if (host == nullptr || ! host->undo()) return false;
     reload();
+    if (onStep) onStep (was, false);
     if (onChange) onChange();
     return true;
 }
 bool ShapeEditor::redo()
 {
+    const auto was = shape;
     if (host == nullptr || ! host->redo()) return false;
     reload();
+    if (onStep) onStep (was, true);
     if (onChange) onChange();
     return true;
 }
@@ -1267,8 +1271,8 @@ bool write (const std::vector<Entry>& entries)
     return ok;
 }
 }
-// (A sidechain shape is the same one with four beats or with eight: 0.29.0.)
-juce::String keyOf (const mod::Shape& shape) { const int d = mod::duckOf (shape); return mod::toText (d < 0 ? shape : mod::duck (d, 4)); }
+// (A sidechain shape is the same one, however many times it is there: 0.29.0.)
+juce::String keyOf (const mod::Shape& shape) { const int d = mod::duckOf (shape); return mod::toText (d < 0 ? shape : mod::duck (d, d == mod::numDucks() - 1 ? 4 : 1)); }
 bool rename (const mod::Shape& shape, const juce::String& name)
 {
     const auto key = keyOf (shape); auto list = current(); bool found = false; for (auto& e : list) if (e.key == key && e.name != name) { e.name = name; found = true; } return found && write (list);
@@ -1338,6 +1342,7 @@ ShapePanel::ShapePanel()
 {
     addAndMakeVisible (editor);
     editor.onChange = [this] { updateToolbar(); refreshCurrent(); if (onChange) onChange(); };
+    editor.onStep = [this] (const mod::Shape& was, bool again) { stepped (was, again); };
     stitch::setHint (lengthButton, "How long, right-click to type");
     for (auto* b : { &prevLength, &nextLength }) b->onType = [this] { typeLength(); };
     lengthButton.onType = [this] { typeLength(); };
@@ -1635,18 +1640,46 @@ juce::String ShapePanel::folderName (int category)
     if (category >= timeFolder && category < allFolder) return spokenFolder (triad::timePresets::folderNames[juce::jlimit (0, triad::timePresets::numFolders - 1, category - timeFolder)]);
     return category == allFolder ? "Everything" : category == favouritesFolder ? "Favorites" : category == userFolder ? "Saved" : category == generatedFolder ? "Generated" : typeNames[juce::jlimit (0, numTypes - 1, category)];
 }
-mod::Shape ShapePanel::fitted (const mod::Shape& s) const
+namespace
 {
-    const int d = host != nullptr ? mod::duckOf (s) : -1; if (d < 0) return s;
-    const double beats = mod::lengthInBeats (host->getLength(), host->getBeatsPerBar()); return beats > 0.0 ? mod::duck (d, juce::jlimit (1, 128, juce::roundToInt (beats))) : s;
+int oneBeat() { static const int i = [] { const auto& all = mod::lengths(); for (int k = 0; k < (int) all.size(); ++k) if (all[(size_t) k].column == 1 && juce::exactlyEqual (all[(size_t) k].beats, 1.0)) return k; return mod::defaultLength(); }(); return i; }
+}
+void ShapePanel::use (const mod::Shape& chosen)
+{
+    // (PUMP 1/4 is one of them in Triad Time; for Triad's LFOs it stays four in its bar.)
+    const int d = mod::duckOf (chosen); const bool ducks = d >= 0 && (d < mod::numDucks() - 1 || ducksFirst()); auto next = ducks ? mod::duck (d, 1) : chosen;
+    if (host != nullptr)
+    {
+        const int was = host->getLength(); const auto text = mod::toText (editor.getShape()); const auto before = lengthBefore.find (walkPlace);
+        if (ducks && was != oneBeat() && host->allowsLength (oneBeat())) { lengthBefore[walkPlace] = was; host->setLength (oneBeat()); }
+        else if (! ducks && before != lengthBefore.end()) { if (was == oneBeat()) host->setLength (before->second); lengthBefore.erase (before); }
+        if (const int now = host->getLength(); now != was) { auto s = next; mod::normalise (s); took.push_back ({ walkPlace, text, mod::toText (s), was, now }); if (took.size() > 100) took.erase (took.begin()); }
+    }
+    editor.apply ([&next] (const mod::Shape&) { return next; });
+}
+void ShapePanel::stepped (const mod::Shape& was, bool again)
+{
+    if (host == nullptr) return; const auto from = mod::toText (was), to = mod::toText (editor.getShape()); const int length = host->getLength();
+    for (auto t = took.rbegin(); t != took.rend(); ++t)
+        if (t->place == walkPlace && from == (again ? t->was : t->now) && to == (again ? t->now : t->was) && length == (again ? t->lengthWas : t->lengthNow))
+        {
+            const int next = again ? t->lengthNow : t->lengthWas; if (next == oneBeat()) lengthBefore[walkPlace] = length; else lengthBefore.erase (walkPlace);
+            host->setLength (next); return;
+        }
+}
+juce::String ShapePanel::gridKey() const
+{
+    const auto key = triad::favouriteShapes::keyOf (editor.getShape());
+    if (host == nullptr || ! ducksFirst() || host->getLength() != oneBeat()) return key;
+    static const auto one = triad::favouriteShapes::keyOf (mod::duck (mod::numDucks() - 1, 1)), four = triad::favouriteShapes::keyOf (mod::duck (mod::numDucks() - 1, 4)); return key == one ? four : key;
 }
 std::unique_ptr<juce::Button> ShapePanel::makeTile (const PaletteShape& entry, bool named, std::function<void()> used)
 {
     auto b = std::make_unique<ShapeButton> (entry.name, entry.shape, named && host != nullptr ? host->getColour() : accent);
     b->showName = named;
-    if (const int d = mod::duckOf (entry.shape); oneBeatCards && d >= 0 && d < mod::numDucks() - 1) b->showOneBeat (d);   // (Pump 1/4 says how often by itself)
-    b->current = triad::favouriteShapes::keyOf (entry.shape) == triad::favouriteShapes::keyOf (editor.getShape());
-    b->onClick = [this, shape = entry.shape, used] { editor.apply ([now = fitted (shape)] (const mod::Shape&) { return now; }); if (used) used(); };
+    if (const int d = mod::duckOf (entry.shape); d >= 0 && (d < mod::numDucks() - 1 || ducksFirst())) b->showOneBeat (d);
+    b->current = triad::favouriteShapes::keyOf (entry.shape) == gridKey();
+    b->onClick = [this, shape = entry.shape, used] { use (shape); if (used) used(); };
     b->favourite = triad::favouriteShapes::contains (entry.shape);
     b->onHeart = [this, name = entry.name, shape = entry.shape, button = b.get()]
     {
@@ -1697,14 +1730,14 @@ void ShapePanel::refreshWalk()
 ShapePanel::Walk ShapePanel::getWalk()
 {
     if (walkOf.isEmpty()) refreshWalk();
-    Walk w { walkNames, -1, search.isNotEmpty() ? juce::String ("Search") : paletteFolderName() }; const auto on = triad::favouriteShapes::keyOf (editor.getShape()); auto& was = walkAt[walkPlace]; const int before = was.first == walkOf ? walkNames.indexOf (was.second) : -1;
+    Walk w { walkNames, -1, search.isNotEmpty() ? juce::String ("Search") : paletteFolderName() }; const auto on = gridKey(); auto& was = walkAt[walkPlace]; const int before = was.first == walkOf ? walkNames.indexOf (was.second) : -1;
     if (before >= 0 && walkKeys[(size_t) before] == on) w.at = before; else if (const auto it = std::find (walkKeys.begin(), walkKeys.end(), on); it != walkKeys.end()) w.at = (int) (it - walkKeys.begin()); else w.at = before;
     if (w.at >= 0) was = { walkOf, walkNames[w.at] }; return w;
 }
 void ShapePanel::walkTo (int index)
 {
     if (walkOf.isEmpty()) refreshWalk(); const auto one = shapesOf (search.isNotEmpty() ? -1 : paletteCategory, index, 1); if (index < 0 || one.empty()) return;
-    walkAt[walkPlace] = { walkOf, one.front().name.upToFirstOccurrenceOf (":", false, false).trim() }; editor.apply ([shape = fitted (one.front().shape)] (const mod::Shape&) { return shape; }); setPalettePage (index / pageSize());
+    walkAt[walkPlace] = { walkOf, one.front().name.upToFirstOccurrenceOf (":", false, false).trim() }; use (one.front().shape); setPalettePage (index / pageSize());
 }
 void ShapePanel::setWalkPlace (const juce::String& place) { walkPlace = place; }
 void ShapePanel::forgetWalk() { walkAt.erase (walkPlace); if (onWalk) onWalk(); }
@@ -2420,7 +2453,7 @@ bool ShapePanel::isPaletteCurrent (int index) const
 void ShapePanel::refreshCurrent()
 {
     if (presetButtons.empty()) return;
-    const auto onGrid = triad::favouriteShapes::keyOf (editor.getShape());
+    const auto onGrid = gridKey();
     for (auto& button : presetButtons)
         if (auto* b = dynamic_cast<ShapeButton*> (button.get()))
             if (const bool now = triad::favouriteShapes::keyOf (b->getShape()) == onGrid; now != b->current) { b->current = now; b->repaint(); }
