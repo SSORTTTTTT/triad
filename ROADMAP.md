@@ -34,7 +34,7 @@ Triad's branch has the originals, Sound Stitch takes exact copies. They are chan
 ## Planned: 0.30.0 and 0.31.0 (Thomas, 29 December 2026)
 
 - **0.30.0**: the presets he makes with v29, and **Mutate preset**: Amount (subtle to extreme), Soft to Harsh, Chaos; every mutation saved by itself in a section Mutations beside User; Back; the check and the X teach it; "Mutate Triad
-  Time as well" for its patterns; other companies' plug-ins stay as they are. In the preset menu right of "Reset everything", and as an icon between Save and Settings (drawings 769 to 788, Tests/Mock58.h). Later in Sound Stitch too.
+  Time as well" for its patterns; other companies' plug-ins stay as they are. In the preset menu right of "Reset everything", and as an icon left of Save, with Save beside Settings (drawings 789 to 805, Tests/Mock59.h; a right-click on it has the switches for Triad Time and Triad Volume). Later in Sound Stitch too.
 - **0.31.0**: activation with a code.
 
 ## Next testing version — 0.29.0 ("Triad v29", written 2026-12-29, not built yet)
