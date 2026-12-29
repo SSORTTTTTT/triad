@@ -126,11 +126,11 @@ template <class Row> void slits (int rows, int stops, d A, Row row)
     juce::Graphics::ScopedSaveState keep (*G); G->setOpacity (1); G->drawImage (im, R (-123, -69, 246, 138));
 }
 // the same with upright lines: column (u, at): the light along one of them, from the top down. fat: how thick they are (a part of the way from one to the next)
-template <class Column> void bars (int columns, int stops, d A, float fat, Column column)
+template <class Column> void bars (int columns, int stops, d A, float fat, float cream, Column column)
 {
     const int W = juce::jlimit (8, 1800, juce::roundToInt (246 * realX)), H = juce::jlimit (8, 1200, juce::roundToInt (138 * realY)); columns = juce::jlimit (21, columns, (int) (W / 4.6)) | 1; const float pitch = (float) W / (float) columns; auto im = sheet (W, H);
     std::vector<Two> all ((size_t) (columns * (stops + 1))); together ([&] (int o, int of) { for (int q = o; q < columns; q += of) column ((q + .5) / columns, all.data() + (size_t) (q * (stops + 1))); });
-    const float cr = col.getFloatRed(), cg = col.getFloatGreen(), cb = col.getFloatBlue(), sh = (float) shine, wh = (float) (1 - .85 * pale), flare = (float) (.12 * A);
+    const float cr = col.getFloatRed(), cg = col.getFloatGreen(), cb = col.getFloatBlue(), sh = (float) shine, wh = (float) (1 - .85 * pale), flare = (float) (.12 * A), wg = 1 - .114f * cream, wb = 1 - .294f * cream;   // (cream: the white a little warmer)
     { juce::Image::BitmapData b (im, juce::Image::BitmapData::writeOnly); together ([&] (int o, int of)
     {
         auto one = [] (float x) { return x < 0 ? 0.0f : x > 1 ? 1.0f : x; };
@@ -139,7 +139,7 @@ template <class Column> void bars (int columns, int stops, d A, float fat, Colum
             const Two* at = all.data() + (size_t) (q * (stops + 1)); const float mid = ((float) q + .5f) * pitch, thick = pitch * fat, soft_ = pitch * juce::jmin (.45f, fat * 1.9f); const int x0 = juce::jmax (0, (int) std::floor (mid - soft_)), x1 = juce::jmin (W, (int) std::ceil (mid + soft_)); std::array<float, 48> in {}, out {}; const int n = juce::jmin (48, x1 - x0); for (int k = 0; k < n; ++k) { auto cover = [&] (float h) { return juce::jlimit (0.0f, 1.0f, juce::jmin ((float) (x0 + k) + 1, mid + h) - juce::jmax ((float) (x0 + k), mid - h)); }; in[(size_t) k] = cover (thick); out[(size_t) k] = cover (soft_); }
             for (int y = 0; y < H; ++y)
             {
-                const float u = ((float) y + .5f) / (float) H * (float) stops; const int i = juce::jmin (stops - 1, (int) u); const float f = u - (float) i, g = at[i].glow + (at[i + 1].glow - at[i].glow) * f, c = at[i].core + (at[i + 1].core - at[i].core) * f, w = one ((.85f * c * c + flare * g) * wh), a0 = one ((.055f + .62f * g + .95f * c) * sh), s0 = .20f * one ((g + c) * sh), R_ = cr + (1 - cr) * w, G_ = cg + (1 - cg) * w, B_ = cb + (1 - cb) * w;
+                const float u = ((float) y + .5f) / (float) H * (float) stops; const int i = juce::jmin (stops - 1, (int) u); const float f = u - (float) i, g = at[i].glow + (at[i + 1].glow - at[i].glow) * f, c = at[i].core + (at[i + 1].core - at[i].core) * f, w = one ((.85f * c * c + flare * g) * wh), a0 = one ((.055f + .62f * g + .95f * c) * sh), s0 = .20f * one ((g + c) * sh), R_ = cr + (1 - cr) * w, G_ = cg + (wg - cg) * w, B_ = cb + (wb - cb) * w;
                 auto* px = (juce::PixelARGB*) b.getLinePointer (y) + x0; for (int k = 0; k < n; ++k) { const float a = a0 * in[(size_t) k], z = s0 * out[(size_t) k] * (1 - a), al = a + z; px[k].setARGB ((juce::uint8) (al * 255.0f + .5f), (juce::uint8) ((R_ * a + cr * z) * 255.0f + .5f), (juce::uint8) ((G_ * a + cg * z) * 255.0f + .5f), (juce::uint8) ((B_ * a + cb * z) * 255.0f + .5f)); }
             }
         }
@@ -170,17 +170,43 @@ void hyper (const std::vector<d>& v, d T, int mode)
     };
     slits (46, 190, A, [&] (d z, Two* out) { const d y = -69 + 138 * z; for (int i = 0; i <= 95; ++i) out[i] = out[190 - i] = light (123.0 * (95 - i) / 95, y); });   // (left and right are the same)
 }
-// ---- Chorus. Classic and Wide keep the pictures they have (his 29 Dec, 15:45): RATE at the plugin's own speed, DEPTH how far the waves swing, MIX brings in more of them and brightens them ----
-void chorus (const std::vector<d>& v, d T, bool wide)
+// Vintage (1705): two giant walls of light that stream out of an upright slit and past us on both sides, hundreds of lights drawn out long by the speed; Classic and Wide lie, these stand. Wide: two slits. UNISON: how many streaks; DETUNE: how
+// far they fan out; HYPER MIX: how bright they are; RATE: the speed; SIZE: how deep the walls go; DIMENSION MIX: the walls themselves and the broad beams on them; DRIFT: the slit wanders; WOBBLE: the thin lines slide; WARMTH: the shine round it
+float dice (int a, int b) { auto h = (juce::uint32) a * 374761393u + (juce::uint32) b * 668265263u + 1274126177u; h = (h ^ (h >> 13)) * 1103515245u; h ^= h >> 16; return (float) (h & 0xffffff) / 16777215.0f; }
+void vintageRoom (const std::vector<d>& v, d T, bool wide)
 {
-    const d A = struck (.02, .24), dep = v[1] + A * (.35 + .65 * v[1]), m = v[2], cnt = 4 + 12 * m, sp = 112 / (cnt - 1), z = wide ? .40 - .14 * A : 1, far = wide ? 1.25 : 1;   // a note: the waves swell (462). Wide: the same waves pulled out long, a note pulls them longer (772)
-    for (int j = 0; j < 17; ++j) { const d k = j - 8, idx = k + 0.0, on = cl ((cnt / 2 - abs (idx)) * 1.6 + .2); if (on <= 0) continue; plt (-124, 124, [=] (d u0) { const d u = .5 + (u0 - .5) * z; return idx * sp + far * (.8 + 11 * dep) * sin (TAU * (1.7 * u + T) + j * .6) * sin (TAU * (.8 * u - T * .5) + j * .3); }, on * mn (1.15, mix (.28, 1, m) * (.62 + .38 * abs (sin (j * .6 + 1))) + .35 * A), 1.1 + .9 * m, 0, 130, m > .6); }
+    const auto of = [&] (size_t i, d or_) { return i < v.size() ? v[i] : or_; }; const d A = struck (.02, .30), t = T / 5, many = .30 + 1.22 * v[0], deep = mix (1.45, .55, v[1]), fan = mix (88, 20, cl (of (3, .3) * 1.15 + .36)), hyp = cl (.08 + 1.84 * of (4, v[2]), 0, 1.6), dim = cl (3.2 * of (5, .6 * v[2]), 0, 1.7), drift = of (6, .45), wob = of (7, .35) / .35, warm = of (8, .5);
+    constexpr int stops = 160; const int W = juce::jlimit (8, 1800, juce::roundToInt (246 * realX)), cols = juce::jlimit (21, 75, (int) (W / 4.6)) | 1, each = stops + 1; const d gap = wide ? 61.5 : 0, reach = 123 - gap, slit = drift * (9 * sin (TAU * .43 * t) + 5 * sin (TAU * 1.13 * t + 1.3)); std::vector<Two> all ((size_t) (cols * each));
+    struct Layer { int rows, speed; d dens, some; int seed; d thick, glow, core; }; const Layer layers[] { { 4, 3, .26, .95, 11, .80, 1.10 * dim, .80 * dim }, { 9, 4, .34, .80 * many, 37, .62, 1.35 * hyp, 1.6 * hyp }, { 17, 5, .46, .55 * many, 91, .60, 1.0 * hyp, 1.3 * hyp } };
+    together ([&] (int o, int n) { for (int q = o; q < cols; q += n)
+    {
+        const d u = (q + .5) / cols, x = -123 + 246 * u - slit, s = wide ? abs (abs (x) - gap) : abs (x), z = reach / (s + 5.0), tall = (123 + fan) / (s + fan) / 69, calm = cl ((s - 3) / 12), slide = wob * (.42 * sin (TAU * (u * 1.3 + t)) + .22 * sin (TAU * (u * 3.1 - 2 * t)) + .10 * sin (q * 2.4 + TAU * 7 * t)), lampG = .80 * gau (s, 6) + .26 * gau (s, 26), lampC = gau (s, 1.9), flick = .85 + .15 * sin (TAU * 3 * t) + .5 * A, wall = .6 * dim * (.10 + .16 * pow (.5 + .5 * cos (TAU * (z * .22 + t)), 2)), hum = 1 - .17 * gau (fr (u + t + .5) - .5, .16), flare = 1 + .4 * A;
+        for (int i = 0; i <= stops; ++i)
+        {
+            const d y = -69 + 138.0 * i / stops, h = (y + slide) * tall; d g = 0, c = 0; if (calm > 0 && abs (h) < 2.4)
+            {
+                for (const auto& w : layers)
+                {
+                    if (w.glow < .004) continue; const d at = h * w.rows + (w.rows % 2 ? 0 : .5), i0 = floor (at + .5); const int k = (int) i0; const d fat = w.thick * (.45 + .55 * dice (k, w.seed + 9)), across = gau ((at - i0) * 2, fat); if (across < .01) continue;
+                    const d own = dice (k, w.seed), p = z * deep * w.dens * (.75 + .5 * dice (k, w.seed + 5)) + t * w.speed + own * 7; const int j = (int) floor (p); const d f = p - j; if (dice (j, k * 7 + w.seed) > w.some) continue;
+                    const d len = .45 + .55 * dice (j, k * 3 + w.seed + 1); if (f >= len) continue; const d in = cl (f / .05), much = .5 + .5 * dice (j, k * 5 + w.seed + 3); g += w.glow * across * in * pow (1 - f / len, .8) * much; c += w.core * across * across * (dice (j, k + w.seed + 2) > .5f ? 1 : .15) * much * in * exp (-f / (len * .33));
+                }
+                const d side = calm * exp (-pow (abs (h) / 1.7, 6)); g = side * (wall + g) * flare; c *= side;
+            }
+            const d up = 1 - .30 * pow (abs (y) / 69, 2), dark = hum * (1 - .34 * pow (cl (hypot ((u - .5) * 1.75, (y / 138) * 1.75)), 3.2)); all[(size_t) (q * each + i)] = { (float) (dark * cl (g + up * flick * lampG)), (float) (dark * cl (c + up * flick * lampC)) };
+        }
+    } });
+    // the soft shine round what is bright: up and down each line, then over the lines beside it
+    auto soft = all; together ([&] (int o, int n) { const float k = (float) exp (-1.0 / (stops * .028)); for (int q = o; q < cols; q += n) { const Two* a = all.data() + q * each; Two* s = soft.data() + q * each; float run = 0; for (int i = 0; i < each; ++i) s[i].glow = run = run * k + (1 - k) * (a[i].glow + a[i].core); run = 0; for (int i = each; --i >= 0;) { run = run * k + (1 - k) * (a[i].glow + a[i].core); s[i].glow = .5f * (s[i].glow + run); } } });
+    const int far = juce::jmax (1, juce::roundToInt (cols * .07)); std::vector<float> weigh; for (int e = -far; e <= far; ++e) weigh.push_back ((float) gau (e, far * .6)); const float halo = (float) (.70 * warm);
+    bars (cols, stops, A, .27f, (float) (.7 * warm), [&] (d u, Two* out) { const int q = juce::jlimit (0, cols - 1, (int) (u * cols)); float total = 0; for (int e = -far; e <= far; ++e) if (q + e >= 0 && q + e < cols) total += weigh[(size_t) (e + far)]; for (int i = 0; i < each; ++i) out[i] = all[(size_t) (q * each + i)]; for (int e = -far; e <= far; ++e) if (q + e >= 0 && q + e < cols) { const float k = halo * weigh[(size_t) (e + far)] / total; const Two* s = soft.data() + (q + e) * each; for (int i = 0; i < each; ++i) out[i].glow += k * s[i].glow; } });
 }
-// Vintage Classic and Vintage Wide (1687): fewer and wider waves of light on the thin lines, white in the middle, the light runs along them. DEPTH and MIX as above; DRIFT: every wave wanders up and down in its own time; WOBBLE: the thin lines
+// ---- Chorus. Classic and Wide (1687, his 29 Dec, 22:28): a few wide waves of light on the thin lines, white in the middle, the light runs along them. RATE at the plug-in's own speed, DEPTH how far they swing, MIX brings in more of them and
+// brightens them. Vintage (until its own picture is picked): DRIFT: every wave wanders up and down in its own time; WOBBLE: the thin lines
 // slide to the side, as on an old tape; WARMTH: how soft and far the light round the waves is
-void vintageWaves (const std::vector<d>& v, d T, bool wide)
+void lightWaves (const std::vector<d>& v, d T, bool wide, bool old)
 {
-    constexpr int stops = 130, over_ = 8, all = stops + 2 * over_ + 1; const auto of = [&] (size_t i, d or_) { return i < v.size() ? v[i] : or_; }; const d A = struck(), dep = v[1] + A * (.35 + .65 * v[1]), cnt = 4 + 12 * (.05 + .22 * v[2]), sp = 112 / (cnt - 1), z = wide ? .40 - .14 * A : 1, far = (wide ? 1.35 : 1) * 2.0, m = .45 + 1.1 * v[2], drift = of (3, .45), wob = of (4, .35), warm = of (5, .5);
+    constexpr int stops = 130, over_ = 8, all = stops + 2 * over_ + 1; const auto of = [&] (size_t i, d or_) { return i < v.size() ? v[i] : or_; }; const d A = struck(), dep = v[1] + A * (.35 + .65 * v[1]), cnt = 4 + 12 * (.05 + .22 * v[2]), sp = 112 / (cnt - 1), z = wide ? .40 - .14 * A : 1, far = (wide ? 1.35 : 1) * 2.0, m = .45 + 1.1 * v[2], drift = old ? of (3, .45) : 0, wob = old ? of (4, .35) : 0, warm = old ? of (5, .5) : .5;
     std::array<std::array<float, (size_t) all>, 17> y {}; std::array<d, 17> al {}; for (int j = 0; j < 17; ++j)
     {
         const d idx = j - 8.0, on = cl ((cnt / 2 - abs (idx)) * 1.6 + .2); if (on <= 0) continue; al[(size_t) j] = on * mn (1.2, .78 + .22 * abs (sin (j * .6 + 1)) + .30 * A); const d off = 14 * drift * (.7 * sin (TAU * (T * .093 + j * .37)) + .3 * sin (TAU * (T * .21 + j * .71)));
@@ -992,7 +1018,7 @@ std::vector<double> liveValues (const Effect& e)
     if (t == "Reverb") return { nrm (e, 2), nrm (e, 1), nrm (e, 0), juce::jlimit (0.0, 1.5, e.p (3) / 500.0), nrm (e, 4), nrm (e, 5), nrm (e, 6), nrm (e, 7), nrm (e, 8), nrm (e, 9), e.mode < 3 ? e.p (10) : 0.0 };
     if (t == "Convolve") { const bool old = static_cast<const ConvolveEffect&> (e).asBefore; return { nrm (e, 0), nrm (e, 1), nrm (e, 2), old ? 0.0 : std::sqrt (juce::jlimit (0.0, 1.0, e.p (3) / 1000.0)), old ? 0.5 : (double) e.p (4), old ? 0.0 : e.p (5) / 500.0, old ? 0.0 : (double) e.p (6), old ? 0.5 : nrm (e, 7) }; }
     if (diffuses (e)) return { nrm (e, 0), e.p (1), e.p (3) };
-    if (t == "Hyper / Dimension" && e.params.size() > 5 && e.knobUsed (5)) { const double many = e.p (4) / 7.0, hyper = many > 0 ? e.p (2) : 0.0; return { many, nrm (e, 1), 0.8 * (1.0 - (1.0 - hyper) * (1.0 - e.p (5))), e.p (0), e.p (2), e.p (5) }; }   // (V18: every knob has its own part of the picture)
+    if (t == "Hyper / Dimension" && e.params.size() > 5 && e.knobUsed (5)) { const double many = e.p (4) / 7.0, hyper = many > 0 ? e.p (2) : 0.0; return { many, nrm (e, 1), 0.8 * (1.0 - (1.0 - hyper) * (1.0 - e.p (5))), e.p (0), e.p (2), e.p (5), e.p (6), e.p (7), e.p (8) }; }   // (V18: every knob has its own part of the picture)
     if (t == "Hyper / Dimension") return { 0.25 + 0.75 * nrm (e, 0), nrm (e, 1), nrm (e, 2), 0.3, nrm (e, 2), 0.6 * nrm (e, 2) };   // (a song from V17 and before: its three knobs)
     std::vector<double> v; for (int i = 0; i < (int) e.params.size(); ++i) v.push_back (nrm (e, i)); return v;
 }
@@ -1037,8 +1063,8 @@ void drawLive (juce::Graphics& g, juce::Rectangle<float> box, const juce::String
     else if (type == "Distortion") distortion (v, T + 3, l.mode, l);
     else if (type == "Compressor") compressor (v, T, l.mode);
     else if (type == "Clipper") clipper (v, T, l.mode);
-    else if (type == "Hyper / Dimension") hyper (v, T, l.mode);
-    else if (type == "Chorus") { if (l.mode < 2) chorus (v, T, l.mode == 1); else if (l.mode > 4) vintageWaves (v, T, l.mode == 6); else sixties (v, T, l.mode - 2); }
+    else if (type == "Hyper / Dimension") { if (l.mode > 1) vintageRoom (v, T, l.mode == 3); else hyper (v, T, l.mode); }
+    else if (type == "Chorus") { if (l.mode < 2 || l.mode > 4) lightWaves (v, T, l.mode == 1 || l.mode == 6, l.mode > 4); else sixties (v, T, l.mode - 2); }
     else if (type == "Flanger") flanger (v, T, l.mode);
     else if (type == "Phaser") phaser (v, T);
     else if (type == "Bode") { if (l.mode == 2) bodeOpposite (v, T); else bode (l.mode == 1 ? 1 : 0, v, T); }

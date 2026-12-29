@@ -720,22 +720,22 @@ public:
 class Hyper final : public Effect
 {
 public:
-    enum { detune, size, mixH, rate, unison, mixD };                             // (the first three are where V17 and before had DETUNE, SIZE and MIX)
+    enum { detune, size, mixH, rate, unison, mixD, drift, wobble, warmth };                             // (the first three are where V17 and before had DETUNE, SIZE and MIX)
     bool asBefore = false;                                                       // a song from V17 or before: it keeps its sound and its three knobs until a type is chosen
     Hyper() : Effect ("Hyper / Dimension")
     {
-        modes = { "Wide", "Classic" };                                           // how far the copies stand apart
+        modes = { "Wide", "Classic", "Vintage Classic", "Vintage Wide" }; modeOrder = { 1, 0, 2, 3 };   // how far the copies stand apart; Vintage: the same out of an old machine (`aged`)
         addParam ("DETUNE", 0, 1, 0.30f, Unit::percent);
         addParam ("SIZE", 0, 1, 0.50f, Unit::percent);
         addParam ("HYPER MIX", 0, 1, 0.50f, Unit::percent);
         addParam ("RATE", 0.05f, 8, 0.6f, Unit::hz, true); params.back().timed = true;
         addParam ("UNISON", 0, 7, 4, Unit::count); params.back().steps = 7;
-        addParam ("DIMENSION MIX", 0, 1, 0.30f, Unit::percent);
+        addParam ("DIMENSION MIX", 0, 1, 0.30f, Unit::percent); addParam ("DRIFT", 0, 1, 0.45f, Unit::percent); addParam ("WOBBLE", 0, 1, 0.35f, Unit::percent); addParam ("WARMTH", 0, 1, 0.5f, Unit::percent);
         order();
     }
-    void order() { if (asBefore) knobOrder = { detune, size, mixH, rate, unison, mixD }; else knobOrder = { rate, detune, unison, mixH, size, mixD }; }
+    void order() { if (asBefore) knobOrder = { detune, size, mixH, rate, unison, mixD, drift, wobble, warmth }; else knobOrder = { rate, detune, unison, mixH, size, mixD, drift, wobble, warmth }; } bool wide() const { return mode == 0 || mode == 3; }
     juce::String knobName (int i) const override { return asBefore && i == mixH ? juce::String ("MIX") : Effect::knobName (i); }
-    bool knobUsed (int i) const override { return ! asBefore || i <= mixH; }
+    bool knobUsed (int i) const override { return asBefore ? i <= mixH : i < drift || mode > 1; }
     void typeChosen (int m) override { if (asBefore) { asBefore = false; for (int i : { (int) rate, (int) unison, (int) mixD }) params[(size_t) i].value = params[(size_t) i].def; order(); } Effect::typeChosen (m); }
     juce::ValueTree toTree() const override { auto t = Effect::toTree(); if (! asBefore) t.setProperty ("made", 18, nullptr); return t; }
     void fromTree (const juce::ValueTree& t) override { Effect::fromTree (t); asBefore = (int) t.getProperty ("made", 0) < 18; order(); }
@@ -748,7 +748,7 @@ public:
         if (const double m = p (mixH); voices > 0 && m > 0.0005)
         {
             static const double speeds[] { 1.0, 0.83, 1.19, 0.71, 1.37, 0.91, 1.09 }, lates[] { 0.7, 2.9, 1.6, 4.3, 3.6, 5.2, 2.2 };
-            const double r = juce::jmax (0.02, (double) p (rate)), amount = std::pow ((double) p (detune), 1.4), way = juce::jmin (16.0, 26.0 * amount * std::pow (0.6 / r, 0.6)), spread = mode == 0 ? 1.0 : 0.5, dry = std::cos (m * juce::MathConstants<double>::halfPi), wet = std::sin (m * juce::MathConstants<double>::halfPi) / std::sqrt ((double) voices), deep = (1 - dry) / voices, k2 = 1.0 - std::exp (-twoPi * 260.0 / sr);   // (up high the copies add up as noise does, down low, where a wave is much longer than they are late, as one sound: the level stays the same)
+            const double r = juce::jmax (0.02, (double) p (rate)), amount = std::pow ((double) p (detune), 1.4), way = juce::jmin (16.0, 26.0 * amount * std::pow (0.6 / r, 0.6)), spread = wide() ? 1.0 : 0.5, dry = std::cos (m * juce::MathConstants<double>::halfPi), wet = std::sin (m * juce::MathConstants<double>::halfPi) / std::sqrt ((double) voices), deep = (1 - dry) / voices, k2 = 1.0 - std::exp (-twoPi * 260.0 / sr);   // (up high the copies add up as noise does, down low, where a wave is much longer than they are late, as one sound: the level stays the same)
             std::vector<float> out[2]; for (auto& o : out) o.assign ((size_t) n, 0.0f);
             for (int v = 0; v < voices; ++v)
             {
@@ -770,6 +770,7 @@ public:
             for (int i = 0; i < n; ++i) { const float s = (float) m * side[(size_t) i]; high[0][(size_t) i] = (float) keep * (high[0][(size_t) i] + s); high[1][(size_t) i] = (float) keep * (high[1][(size_t) i] - s); }
         }
         for (int ch = 0; ch < 2; ++ch) { auto* d = b.getWritePointer (ch); for (int i = 0; i < n; ++i) d[i] = low[ch][(size_t) i] + high[ch][(size_t) i]; }
+        if (mode > 1) aged (b, sr, p (drift), p (wobble), p (warmth), wide());
     }
 };
 

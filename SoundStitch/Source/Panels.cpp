@@ -1032,6 +1032,10 @@ void EffectCard::layoutNight (juce::Rectangle<int> r)
     {
         anim.setBounds (r.getX() + third + gap, r.getY(), third, r.getHeight()); wave.setBounds (r.getX() + 2 * (third + gap), r.getY(), third, r.getHeight()); const float w = (float) third / 4.0f; for (int i = 0; i < 6; ++i) placeKnob (*used[(size_t) i], X + w * (i < 4 ? (float) i + 0.5f : (float) (i - 4) + 1.5f), Y + H * (i < 4 ? 0.26f : 0.77f), 19.0f, w); return;
     }
+    if (e->type == "Hyper / Dimension" && n == 9)   // Vintage: the Hyper's four on top; the Dimension's two and Drift, Wobble, Warmth under them
+    {
+        anim.setBounds (r.getX() + third + gap, r.getY(), third, r.getHeight()); wave.setBounds (r.getX() + 2 * (third + gap), r.getY(), third, r.getHeight()); for (int i = 0; i < 9; ++i) { const float w = (float) third / (i < 4 ? 4.0f : 5.0f); placeKnob (*used[(size_t) i], X + w * ((float) (i < 4 ? i : i - 4) + 0.5f), Y + H * (i < 4 ? 0.26f : 0.77f), 19.0f, w); } return;
+    }
     // V12: every effect's two pictures have the same size and the same place; many knobs stand in two rows beside them
     if (n > 5 || ! toggles.empty())
     {
