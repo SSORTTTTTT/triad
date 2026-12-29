@@ -12,7 +12,7 @@ void drawPencil (juce::Graphics&, juce::Point<float> centre, float size, juce::C
 class PresetBox final : public juce::Component, private juce::Timer
 {
 public:
-    struct Item { juce::String name; std::vector<juce::String> effects; int id = 0; juce::File file; juce::String key; bool heart = false; };   // file: one of one's own. key: what a heart is kept under
+    struct Item { juce::String name; std::vector<juce::String> effects; int id = 0; juce::File file; juce::String key; bool heart = false, files = false; };   // files: its sounds are in it (V18). file: one of one's own. key: what a heart is kept under
     struct Folder { juce::String name; std::vector<Item> items; int deep = 0; bool own = false, folded = false; juce::File dir; };              // in the order they stand; one inside another comes after it, one deeper
     PresetBox();
     ~PresetBox() override;
@@ -63,16 +63,16 @@ class PresetNamer final : public juce::Component, private juce::Timer
 public:
     struct Place { juce::String name; juce::File dir; int deep = 0; };
     struct Job { juce::String title, empty, text, go, note; std::vector<Place> places; juce::File in; std::function<juce::File (const juce::String& name, const juce::File& in)> newFolder; std::function<std::vector<Place>()> again;   // V17.0.1 (Triad's 752): "Add folder" under the folders: it makes one and says where it is ({}: it could not); again: the folders after that
-       std::function<juce::String (const juce::String& name, const juce::File& in)> check; std::function<void (const juce::String& name, const juce::File& in)> done; };   // check: what the word says instead of `go` ("Replace": then `note` stands over it); "!" in front: it can't be done, and why
+       std::function<juce::String (const juce::String& name, const juce::File& in)> check; std::function<void (const juce::String& name, const juce::File& in)> done; juce::String more; std::function<void (const juce::String& name, const juce::File& in)> doMore; };   // more: a third word beside `go`, and what it does (V18: "Save preset with files included"). check: what the word says instead of `go` ("Replace": then `note` stands over it); "!" in front: it can't be done, and why
     PresetNamer();
     ~PresetNamer() override { stopTimer(); }
     void open (Job); void close(); bool isOpen() const { return isVisible() && ! closing; }
     void paint (juce::Graphics&) override; void resized() override; void mouseMove (const juce::MouseEvent&) override; void mouseExit (const juce::MouseEvent&) override; void mouseUp (const juce::MouseEvent&) override; void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override; bool keyPressed (const juce::KeyPress&) override;
-    juce::Rectangle<float> spot (int what) const;                    // 0 Cancel, 1 the word that does it, 2 the folder, 3 Add folder, 10 and on: the folders to choose from
+    juce::Rectangle<float> spot (int what) const;                    // 0 Cancel, 1 the word that does it, 2 the folder, 3 Add folder, 4 the third word, 10 and on: the folders to choose from
     juce::Rectangle<float> panel() const; bool adds() const { return job.newFolder != nullptr; }
     juce::TextEditor& textForTests() { return typed; } juce::File placeForTests() const { return job.in; } bool listForTests() const { return listing; } void settleForTests(); juce::String wordForTests() const { return word; }
 private:
-    void timerCallback() override; int under (juce::Point<float>) const; void look(); void go(); juce::String placeName() const; static constexpr float rowH = 28.0f; int shown() const { return juce::jmin (11, (int) job.places.size()); } void addFolder(); void back (const juce::File& chosen); void turnTo (Job, bool fresh);
+    void timerCallback() override; int under (juce::Point<float>) const; void look(); void go (bool more = false); juce::String moreWord() const; juce::String placeName() const; static constexpr float rowH = 28.0f; int shown() const { return juce::jmin (11, (int) job.places.size()); } void addFolder(); void back (const juce::File& chosen); void turnTo (Job, bool fresh);
     std::unique_ptr<Job> waiting;                                    // the page that asked for a new folder: it comes back afterwards
     Job job; juce::TextEditor typed; juce::String word; bool can = false, listing = false, closing = false; int over = -1, first = 0; double t = 0, gone = 0, last = 0, listed = 0; float rolled = 0;
 };

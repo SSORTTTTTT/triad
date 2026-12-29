@@ -84,7 +84,7 @@ public:
     // ---- presets (the settings and effects, not the sounds) ----
     static juce::File presetFolder(); static juce::File& presetFolderForTests();   // (somewhere else than the real one)
     static juce::File exportFolder();
-    bool savePreset (const juce::String& name, const juce::File& in = {});   // in: one of the folders in presetFolder() (none: that one itself)
+    bool savePreset (const juce::String& name, const juce::File& in = {}, bool withFiles = false);   // V18 withFiles: the two sounds are kept in it, and everything as it stands on the pages (his "Save preset with files included"); otherwise the effects only. in: one of the folders in presetFolder() (none: that one itself)
     bool loadPreset (const juce::File&);
     void initPreset();                        // V13: no effects
     // V13: presets hold effects only: the three lists. The ones that come with it, then one's own files; -1: none of them (Init)

@@ -11,12 +11,12 @@ namespace
 {
 using R = juce::Rectangle<float>;
 // ---- V15: how a note moves the pictures (his picks from twenty ways each, 26 Dec): seconds since the last four, how loud it is, how far the knobs let it move ----
-struct Beat { d age[4] { 9, 9, 9, 9 }, level = 0, rush = 0, much = 0, play = -1; int count = 0; const std::vector<float>* past = nullptr; d pastAt = 0; }; thread_local Beat beat;
+struct Beat { d age[4] { 9, 9, 9, 9 }, level = 0, rush = 0, much = 0, play = -1, loud = 0; int count = 0; const std::vector<float>* past = nullptr; d pastAt = 0; }; thread_local Beat beat;
 d gau (d x, d w) { return exp (-(x * x) / (w * w)); }
 d struck (d in = .012, d out = .20) { d s = 0; for (d t : beat.age) if (t > 0) s += (1 - exp (-t / in)) * exp (-t / out); return beat.much * tanh (1.25 * s); }   // up at once, then away: 0..1
 void solid2 (const juce::Path& q, juce::Colour c) { G->setColour (c); G->fillPath (q); }
-// the Chorus (1746, his 30 Dec, 00:07: "honestly perfect"): the louder the sound, the higher the waves and the brighter their light; a note makes them jump. high: how high the waves are (1: as DEPTH has them), light: how bright. Nothing plays: as DEPTH and MIX have them, a little calmer
-struct Swell { d high = 1, light = 1, extra = 0; }; Swell swell() { if (beat.play < 0) return {}; d hit = 0; for (d a : beat.age) if (a > 0) hit += (1 - exp (-a / .010)) * exp (-a / .17); const d l = cl (.50 * pow (cl (beat.level), 1.4) + .62 * hit), k = cl (beat.much * 2.2), p = beat.play; return { mix (1, mix (1 + .30 * l, .49 + 1.38 * l, p), k), mix (1, mix (.84 + .24 * l, .62 + .46 * l, p), k), k * l }; }
+// the Chorus (1746, his 30 Dec, 00:07: "honestly perfect"): the louder the sound, the higher the waves and the brighter their light; a note makes them jump. The height goes by how loud it is against the last seconds, the light by how loud it really is. high: how high the waves are (1: as DEPTH has them), light: how bright. Nothing plays: as DEPTH and MIX have them, a little calmer
+struct Swell { d high = 1, light = 1, extra = 0; }; Swell swell() { if (beat.play < 0) return {}; d hit = 0; for (d a : beat.age) if (a > 0) hit += (1 - exp (-a / .010)) * exp (-a / .17); const d l = cl (.50 * pow (cl (beat.level), 1.4) + .62 * hit), k = cl (beat.much * 2.2), p = beat.play, b = cl (.45 * l + .55 * beat.loud); return { mix (1, mix (1 + .30 * l, .49 + 1.38 * l, p), k), mix (.84 + .24 * b, .58 + .51 * b, p), k * l }; }
 d loudBefore (d ago) { if (beat.past == nullptr || beat.past->size() < 2) return 0; const auto& q = *beat.past; const d x = (d) q.size() - 1 - (ago * 60 - beat.pastAt) - 1; if (x < 0) return 0; const size_t i = (size_t) mn (x, (d) q.size() - 2); return mix (q[i], q[i + 1], cl (x - (d) i)); }
 // ---- Saturation, in a field of dots: how bright and how large each of them is says h (x, y). V13: every type has its own picture (his picks, 25 Dec). Tube: spots, MIX brings in one for every 20 %. Tape (235): a long
 // tape folded to and fro. Transformer (241): the field between two coils. WARMTH makes all of it larger and brighter, DRIVE bends it out of shape, COLOR lifts one side (left the lows, right the highs), FUZZ makes the
@@ -1104,7 +1104,7 @@ void drawLive (juce::Graphics& g, juce::Rectangle<float> box, const juce::String
     g.addTransform (juce::AffineTransform::scale (stretches ? sx : k0, stretches ? sy : k0).translated (box.getCentreX(), box.getCentreY()));
     { const float real = g.getInternalContext().getPhysicalPixelScaleFactor(); const float here = real / std::sqrt ((stretches ? sx : k0) * (stretches ? sy : k0)); realX = here * (stretches ? sx : k0); realY = here * (stretches ? sy : k0); }   // (asked after the scaling above: that is in it)
     G = &g; col = colour; const auto& v = l.v; const double T = l.T; const bool field = type == "Reverb" || type == "Convolve"; shine = field ? l.light : juce::jmax (1.0, l.light); pale = field ? 0.0 : juce::jlimit (0.0, 1.0, (1.0 - l.light) * 2.2); beat = {};   // (quiet: white turns into the colour before all of it gets darker)
-    beat.level = l.level; beat.play = l.play; beat.rush = l.rush; beat.much = moveOf (type, v); beat.count = l.hits; beat.past = &l.past; beat.pastAt = l.pastAt; for (int i = 0; i < 4; ++i) beat.age[i] = l.age[i];
+    beat.level = l.level; beat.play = l.play; beat.loud = l.loud; beat.rush = l.rush; beat.much = moveOf (type, v); beat.count = l.hits; beat.past = &l.past; beat.pastAt = l.pastAt; for (int i = 0; i < 4; ++i) beat.age[i] = l.age[i];
     if (type == "Saturation") saturation (v, T, l.mode);
     else if (type == "Distortion") distortion (v, T + 3, l.mode, l);
     else if (type == "Compressor") compressor (v, T, l.mode);

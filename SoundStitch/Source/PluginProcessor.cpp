@@ -813,13 +813,14 @@ juce::File SoundStitchProcessor::exportFolder()
 {
     return juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("Sound Stitch/Exports");
 }
-bool SoundStitchProcessor::savePreset (const juce::String& name, const juce::File& in)
+bool SoundStitchProcessor::savePreset (const juce::String& name, const juce::File& in, bool withFiles)
 {
     const auto clean = juce::File::createLegalFileName (name.trim());
     if (clean.isEmpty()) return false;
     const auto dir = in == juce::File() ? presetFolder() : in; dir.createDirectory(); const auto file = dir.getChildFile (clean + ".sspreset");
     juce::ValueTree t ("SOUNDSTITCH"), only ("SETTINGS"); t.setProperty ("version", SS_VERSION, nullptr); t.setProperty ("effectsOnly", 1, nullptr);
     only.appendChild (settings.chainA.toTree ("CHAIN_A"), nullptr); only.appendChild (settings.chainB.toTree ("CHAIN_B"), nullptr); only.appendChild (settings.chainC.toTree ("CHAIN_C"), nullptr); t.appendChild (only, nullptr);
+    if (withFiles) { t = stateTree (true); t.setProperty ("withFiles", 1, nullptr); for (auto* n : { "loop", "gate", "hq", "exportName", "exportBits", "exportRate", "preset" }) t.removeProperty (n, nullptr); for (auto c : t) if (c.hasType ("SOUND")) c.removeProperty ("path", nullptr); }   // (what belongs to this window and not to the sound stays out)
     auto xml = t.createXml();
     if (xml == nullptr || ! xml->writeTo (file)) return false;
     currentPreset = clean; currentPresetFile = file;
@@ -831,6 +832,16 @@ bool SoundStitchProcessor::loadPreset (const juce::File& f)
     auto xml = juce::XmlDocument::parse (f);
     if (xml == nullptr) return false;
     const auto t = juce::ValueTree::fromXml (*xml); if (! t.hasType ("SOUNDSTITCH")) return false;
+    if (t.hasProperty ("withFiles"))   // V18: with its sounds: everything is as it was when it was saved, and Undo brings back what was there before
+    {
+        checkpoint (true); std::array<ss::Sound, 2> in; for (const auto& c : t) if (c.hasType ("SOUND")) in[(size_t) juce::jlimit (0, 1, (int) c.getProperty ("slot", 0))].fromTree (c);
+        {
+            const juce::ScopedLock sl (modelLock); settings.fromTree (t.getChildWithName ("SETTINGS")); settings.swapped = settings.blendSwapped = settings.turned(); pushInstrument();
+            for (int m = 0; m < 2; ++m) { combinedEdits[(size_t) m].clear(); for (const auto& e : t.getChildWithName (m == 0 ? "EDITS" : "EDITS_BLEND")) combinedEdits[(size_t) m].push_back (ss::Edit::fromTree (e)); }
+            for (size_t i = 0; i < 2; ++i) { sounds[i] = std::move (in[i]); ++soundVersion[i]; } for (auto* c : { &settings.chainA, &settings.chainB, &settings.chainC }) c->followTempo (getBpm());
+        }
+        currentPreset = f.getFileNameWithoutExtension(); currentPresetFile = f; settingsChanged(); return true;
+    }
     ss::Settings from; from.fromTree (t.getChildWithName ("SETTINGS")); checkpoint (true);   // (a preset from before V13 holds more: only its effects are taken)
     { const juce::ScopedLock sl (modelLock); settings.chainA = from.chainA; settings.chainB = from.chainB; settings.chainC = from.chainC; }
     currentPreset = f.getFileNameWithoutExtension(); currentPresetFile = f; settingsChanged();
