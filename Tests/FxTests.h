@@ -114,6 +114,7 @@ inline void run()
                 {
                     const double to = s->proportionOfLengthToValue (0.62); s->setValue (to, juce::sendNotificationSync); fx->follow(); int hit = 0;
                     for (int i = 0; i < fx->numKnobs(); ++i) if (std::abs (fx->knob (i).getValue() - 0.62f) < 2.0e-3f) ++hit;
+                    if (timed >= 0 && s->getName() == fx->face().knobName (timed) && fx->note (timed) > 0) hit = fx->note (timed) == fx->face().noteAt (timed, 0.62f, 9) ? 1 : 0;   // (0.29.0: with a note value it goes from one to the next)
                     check (hit > 0, say ("turning " + s->getName() + " in its window turns the knob"));
                 }
         }
