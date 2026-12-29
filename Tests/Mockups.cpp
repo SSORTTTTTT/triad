@@ -39,6 +39,7 @@
 #include "Mock70.h"
 #include "Mock71.h"
 #include "Mock72.h"
+#include "Mock73.h"
 #include "MockLogo.h"
 #include <iostream>
 
@@ -390,6 +391,7 @@ int main (int argc, char** argv)
         for (const auto& group : StitchFx::groups()) for (const auto& n : group.second) { auto f = triad::live::Face::make (n); std::cout << n << ": "; for (int i = 0; i < f->numKnobs(); ++i) std::cout << f->fixedName (i) << (f->knobUsed (i) ? "" : "-") << (f->knobToggle (i) ? "!" : "") << (f->knobTimed (i) ? "~" : "") << "=" << juce::String (f->defaultNormalised (i), 2) << " "; std::cout << "| main " << f->mainKnob() << " | modes " << f->modes().joinIntoString (", ") << " | spaces " << f->spaces().size() << " lanes " << f->lanes() << std::endl; }
         return 0;
     }
+    if (what.startsWith ("73:") || what == "73") { mock73::gifs (juce::File (argv[1]), what.fromFirstOccurrenceOf (":", false, false)); return 0; }
     if (what.startsWith ("72:") || what == "72") { mock72::gifs (juce::File (argv[1]), what.fromFirstOccurrenceOf (":", false, false)); return 0; }
 
     if (what.startsWith ("fx"))   // the windows of the built-in effects (fx: all; fx:Name or fx:Name:type)
