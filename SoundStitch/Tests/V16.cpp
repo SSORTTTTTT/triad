@@ -109,7 +109,12 @@ void reading()
     juce::StringArray let; for (const auto& u : { mac.replace ("https://", "http://"), juce::String ("https://example.com/x.pkg"), mac.replace ("SSORTTTTTT", "somebody"), mac.replace ("triad-downloads", "triad"), mac.replace ("v17.0.0", "v16.5.0"), mac.replace ("sound-stitch-v17.0.0", "v0.27.0"), base + "../sound-stitch/x.pkg", base + "%2e%2e/x.pkg", mac + "?x=.pkg", base + "x.sh", base + "x.exe", juce::String ("file:///x.pkg"), juce::String ("http://127.0.0.1:47300/x.pkg"), juce::String() }) if (sees (u, good, "10").any()) let.add (u); check (let.isEmpty(), "only an installer from the place of exactly that version " + let.joinIntoString (", "));
     check (! sees (mac, "abc", "10").any() && ! sees (mac, juce::String::repeatedString ("zz", 32), "10").any() && ! sees (mac, good, "0").any() && ! sees (mac, good, "-5").any() && ! sees (mac, good, "99999999999").any(), "...with a size and a SHA-256 that can be right");
     bool quiet = true; for (const auto* rubbish : { "", "{", "[]", "null", "{\"soundstitch\":3}", "{\"soundstitch\":{\"version\":[1]},\"presets\":{}}", "{\"triad\":{\"version\":\"99.0.0\"}}", "<html>404</html>" }) quiet = quiet && ! V::read (rubbish, "16.0.0", "mac-arm", at).any(); check (quiet, "rubbish is nothing");
-    check (V::mine() == "V" + juce::String (SS_GEN), "this one is " + V::mine());
+    {   // a repair: V17.0.0 is offered V17.0.1, V17.0.1 is not; its installer has the whole number
+        const juce::String repaired = "https://github.com/SSORTTTTTT/triad-downloads/releases/download/sound-stitch-v17.0.1/Sound-Stitch-V17.0.1-macOS-AppleSilicon.pkg"; const auto j = latest ("17.0.1", repaired, good, "1000", "mac-arm", "Sound Stitch V17.0.1");
+        check (V::read (j, "17.0.0", "mac-arm", at).name == "Sound Stitch V17.0.1" && ! V::read (j, "17.0.1", "mac-arm", at).any() && ! V::read (j, "18.0.0", "mac-arm", at).any(), "V17.0.1 is for V17, not for one that has it");
+        juce::String asked; V::installedForTests() = [&] (const juce::String& n) { asked = n; return juce::String ("17.0.1"); }; const auto was = V::address(); V::setAddressForTests (at); V::forgetForTests (j.replace ("17.0.1", "99.0.1").replace ("mac-arm", V::platform()).replace (".pkg", V::platform() == "windows" ? ".exe" : ".pkg"), 1); { V u; check (! u.hasNews() || asked == "Sound Stitch V99", "it is looked for under the name it is installed with: " + asked); } V::installedForTests() = nullptr; V::forgetForTests(); V::setAddressForTests (was);
+    }
+    { juce::String number (SS_VERSION); while (number.endsWith (".0")) number = number.dropLastCharacters (2); check (V::mine() == "V" + number && number.upToFirstOccurrenceOf (".", false, false) == juce::String (SS_GEN), "this one is " + V::mine()); }
 }
 struct Win
 {

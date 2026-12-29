@@ -76,7 +76,7 @@ S NewVersion::installed (const S& name)
    #endif
     return {};
 }
-void NewVersion::know (const S& json) { news = read (json, SS_VERSION, platform(), theAddress()); if (news.any()) if (const auto v = installed (news.name); v.isNotEmpty()) news.isHere = ! isNewer (news.version, v); }
+void NewVersion::know (const S& json) { news = read (json, SS_VERSION, platform(), theAddress()); if (news.any()) if (const auto v = installed (news.name.upToFirstOccurrenceOf (".", false, false)); v.isNotEmpty()) news.isHere = ! isNewer (news.version, v); }   // (V17.0.1 is installed as "Sound Stitch V17")
 NewVersion::NewVersion() : juce::Thread ("Sound Stitch: updates")
 {
     // What was found the last time, so the dot is there at once.

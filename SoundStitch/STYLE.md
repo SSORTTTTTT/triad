@@ -160,3 +160,17 @@ Trap: `MouseEvent::mouseWasClicked()` is false once the button was held for 0.3 
 
 Trap: a list that is also a global mouse listener hears every click twice. `PresetBox` has a small listener of its own (`Beside`), and
 `Tests/V17.cpp` clicks with a real mouse (`peer->handleMouseEvent`).
+
+## V17.0.1 (29 December 2026)
+| What | His pick | Where it is |
+|---|---|---|
+| Glide and Legato | 1595: one switches the other on, by itself, no setting. Poly or Mono chosen afterwards keep the glide | `InstrumentStrip` |
+| Titles on the FX page | 1597: no corner box any more (the settings and the chooser in Advanced keep theirs) | `SoundPanel` |
+| Preset menu | 1598: "Presets only with" (all that are chosen) or "Presets with" (at least one); the signs of a preset also show what is in a splitter's bands | `PresetBox` |
+| Swap | 1599: one order on every page. Old songs sound as they did | `Settings::turned()` |
+| Stereo and Mono | 1601: two buttons of two rings and one ring, between Mix and Left and Right; no line on top | `RingSwitch`, `drawRings` |
+| The menu of an effect | 1604: one row of signs; Replace opens every effect as a grid (1606), Copy to the other sounds | `RowMenu`, `drawRowSign` (`Modes.h`) |
+| Dragging and Export | what is dragged is always 32-bit float at the DAW's rate, exactly what is heard. Export converts the same sound; at first WAV 32-bit float 48 kHz; 16 and 24 bit are turned down as a whole when they would clip | `renderForExport`, `atRate` |
+| Volumes | matched before the effects, so an effect on one sound never changes the other | `matchDry` (`Engine.h`) |
+
+Trap: a sound over 0 dB was cut when a song was saved (FLAC cannot hold it); such sounds are turned down for the file and up again when it is opened ("loud").
