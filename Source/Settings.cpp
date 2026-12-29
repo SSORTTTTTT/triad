@@ -205,7 +205,7 @@ void TriadSettings::setLfoBackdrop (bool audioTrigger, Backdrop mode)
 TriadSettings::Backdrop TriadSettings::getTimeBackdrop() const
 {
     reload();
-    return (Backdrop) juce::jlimit (0, 2, file->getIntValue ("timeBackdrop", (int) Backdrop::off));
+    return (Backdrop) juce::jlimit (0, 2, file->getIntValue ("timeBackdrop", (int) Backdrop::waveform));
 }
 void TriadSettings::setTimeBackdrop (Backdrop mode)
 {

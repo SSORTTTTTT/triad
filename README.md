@@ -102,7 +102,7 @@ and also installed as a plug-in of its own (**Triad Time**, VST3 and AU) for any
   list for every Triad and Triad Time on the computer (`~/Music/Triad/Favorites.triadfavs`).
 - **Behind the grid** (new in 0.15.0, Triad Time's gear, or Triad's under TRIAD TIME): **the waveform** of the sound
   coming in, across the pattern, or **the spectrum** (as Triad's, Pro-Q style, in the TIME or VOLUME colour), under the
-  TIME and VOLUME lines; off to start with.
+  TIME and VOLUME lines; the waveform to start with (since 0.29.0).
 - **Pitch labels** (new in 0.11.0): each straight TIME line can read which way it plays and how far the pitch moves:
   "FWD -12 st" (half speed), "FWD -24 st" (a quarter speed), "FWD +12 st" (double), "REV 0 st" (backwards at normal
   speed), "REV -12 st" (backwards at half speed), "FREEZE" (the diagonal). The gear at the top right of Triad Time's

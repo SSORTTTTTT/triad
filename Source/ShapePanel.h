@@ -365,7 +365,9 @@ private:
     bool timeHost() const { return host != nullptr && host->offersTimePresets(); }
     // A sidechain shape (0.29.0, Thomas: "it just needs to be that one shape ... it switches the bars to 1/4"): one duck over the whole grid, and the
     // length goes to one beat. The next other shape, and undo, bring the length of before back.
-    void use (const triad::mod::Shape&);
+    // Any of Volume's shapes with "sidechain" in its name (or its folder's) does the same: a saved one too, as it was drawn.
+    void use (const triad::mod::Shape&, bool sidechain = false);
+    bool saysSidechain (const PaletteShape&) const;
     void stepped (const triad::mod::Shape& was, bool again);
     juce::String gridKey() const;                             // the shape on the grid (favouriteShapes::keyOf); one PUMP on each beat is PUMP 1/4
     struct Took { juce::String place, was, now; int lengthWas, lengthNow; }; std::vector<Took> took; std::map<juce::String, int> lengthBefore;

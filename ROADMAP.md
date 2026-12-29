@@ -58,7 +58,9 @@ What Thomas found in v28 (29 December); tests with a real mouse in Tests/New29Te
 - **The bar under the bands** (Source/BandScroll.h): a piece for each band in its colour, what one sees is lit and glides.
 - **Sidechain shapes** (871): twelve of them, in Basic. Triad Time's Volume opens there: the plain shapes on top (without the flat one, which is what the bin does), Sidechain 1 to 6 and Pump 1/4 under them, the
   rest on the next page. One shape over the whole grid, and a click sets the length to 1/4 (872; ShapePanel::use), so it ducks on
-  each beat; the next other shape, and undo, bring the length of before back. Volume remembers its own folder.
+  each beat; the next other shape, and undo, bring the length of before back. Any
+  of Volume's shapes with "sidechain" in its name does the same, saved ones too. Volume remembers its own folder.
+- **The waveform** is behind Triad Time's grid from the first load, for Time and Volume (it was nothing; 895).
 - **The updater** says "Quit your DAW" while a DAW still has the old Triad Time or Triad Split in memory (a rescan does not reload them).
 
 ## The version before — 0.28.0 ("Triad v28", built 2026-12-29)
