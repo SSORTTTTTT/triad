@@ -179,6 +179,10 @@ Trap: a sound over 0 dB was cut when a song was saved (FLAC cannot hold it); suc
 | The Convolve's spaces | 1611: the panel of the types, every space with its own small waveform, Load your own and My folder under them | `SpaceMenu` (`Modes.h`) |
 | Hyper / Dimension | two effects in one: Rate, Detune, Unison 0 to 7, Hyper mix; Size, Dimension mix. Older songs keep the old one until a type is chosen | `class Hyper` |
 | Chorus | 60 I, 60 II, 60 I+II: choosing one sets the knobs as the original goes | `class Chorus` |
+| Preset menu | "Close" on the top right, as in Triad; the chosen preset has the same corner frame as its folder, and it glides to the next one | `PresetBox` |
+| Frame around selection | Settings, On at first: every corner frame of the plug-in, or only the colour | `framesOn()` (`Modes.h`) |
+| Long names | the preset's name on top slides by itself when it is too long; in lists it slides under the mouse. Edges fade | `drawSlidingName` (`Ui.h`) |
+| Saving a preset | "Add folder" under the folders: names a new one and comes back, with what was typed and the new folder chosen | `PresetNamer::addFolder` |
 | Small pictures | painted by threads of their own, up to fifty a second | `ModeSheet::Painters` |
 
 Trap: what a picture keeps while it is drawn must be `thread_local`, and a file with such variables needs a `Carries` (`FxKit.h`), or a picture made on several threads loses them.

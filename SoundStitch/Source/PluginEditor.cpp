@@ -613,7 +613,11 @@ void SoundStitchEditor::askSave()
 {
     const auto root = SoundStitchProcessor::presetFolder(); const bool mine = proc.currentPresetFile.getFileNameWithoutExtension() == proc.currentPreset && proc.currentPresetFile.existsAsFile(); ss::ui::PresetNamer::Job j; j.title = "Save this preset"; j.empty = "Name this preset"; j.go = "Save"; j.note = "There is one with this name in this folder. Replace it?"; j.text = mine ? proc.currentPreset : juce::String(); j.places = presetPlaces ({}); j.in = mine ? proc.currentPresetFile.getParentDirectory() : root.getChildFile (prefs().getValue ("presetSaveIn"));
     j.check = [] (const juce::String& n, const juce::File& in) { return in.getChildFile (n + ".sspreset").existsAsFile() ? juce::String ("Replace") : juce::String(); };
-    j.done = [this, root] (const juce::String& n, const juce::File& in) { if (! proc.savePreset (n, in)) { ss::ui::say (*this, "Couldn't write " + in.getChildFile (n + ".sspreset").getFullPathName()); return; } prefs().setValue ("presetSaveIn", in == root ? juce::String() : in.getRelativePathFrom (root)); prefs().saveIfNeeded(); ownRead = -1.0e9; refreshAll(); if (content->presetBox.isOpen()) content->presetBox.refill (presetFolders()); }; content->presetNamer.open (std::move (j));
+    j.done = [this, root] (const juce::String& n, const juce::File& in) { if (! proc.savePreset (n, in)) { ss::ui::say (*this, "Couldn't write " + in.getChildFile (n + ".sspreset").getFullPathName()); return; } prefs().setValue ("presetSaveIn", in == root ? juce::String() : in.getRelativePathFrom (root)); prefs().saveIfNeeded(); ownRead = -1.0e9; refreshAll(); if (content->presetBox.isOpen()) content->presetBox.refill (presetFolders()); }; addsFolder (j); content->presetNamer.open (std::move (j));
+}
+void SoundStitchEditor::addsFolder (ss::ui::PresetNamer::Job& j)   // "Add folder" where one says into which folder it goes
+{
+    j.newFolder = [this] (const juce::String& n, const juce::File& d) { const auto made = d.getChildFile (n); if (const auto r = made.createDirectory(); r.failed()) { ss::ui::say (*this, r.getErrorMessage()); return juce::File(); } ownRead = -1.0e9; if (content->presetBox.isOpen()) content->presetBox.refill (presetFolders()); return made; }; j.again = [this] { return presetPlaces ({}); };
 }
 void SoundStitchEditor::askNewFolder (const juce::File& in)
 {
@@ -628,7 +632,7 @@ void SoundStitchEditor::askName (const juce::File& what, const juce::File& into)
     {
         movePreset (what, d.getChildFile (n + end));
     };
-    content->presetNamer.open (std::move (j));
+    if (! folder) addsFolder (j); content->presetNamer.open (std::move (j));
 }
 void SoundStitchEditor::dropPreset (const juce::File& what, const juce::File& into) { const auto to = into.getChildFile (what.getFileName()); if (to.exists()) askName (what, into); else movePreset (what, to); }   // (one with this name is there already: another name, nothing is replaced)
 bool SoundStitchEditor::movePreset (const juce::File& what, const juce::File& to)

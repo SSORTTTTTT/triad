@@ -6,6 +6,7 @@
 // The effects' pictures as Thomas chose them (24 Dec, V12): every knob does its own thing to them. See FxLive.h
 namespace ss::ui::live
 {
+thread_local juce::Colour col;   // (FxKit.h)
 namespace
 {
 using R = juce::Rectangle<float>;

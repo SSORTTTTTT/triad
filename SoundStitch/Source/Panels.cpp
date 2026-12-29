@@ -3419,7 +3419,7 @@ void AdvancedStrip::paint (juce::Graphics& g)
 {
     const auto C = soundColours(); auto own = [&] (int i) { return menuLit (i < 2 ? C[cards[i]->soundIndex()] : C.c); }; const float q = grow.value >= 1.0f ? 1.0f : swing(), rest = 0.5f;
     for (int i = 0; i < 3; ++i) { const float on = i == chosen ? q : i == before ? 1.0f - q : 0.0f; if (i == chosen) { g.setColour (paper().withAlpha (rest).interpolatedWith (own (i), on)); g.setFont (light (size (i))); g.drawText (nameOf (i), word (i).withTrimmedLeft (8).toFloat(), juce::Justification::centredLeft, false); continue; } drawLitWord (g, word (i).withTrimmedLeft (8).toFloat(), nameOf (i), light (size (i)), juce::Justification::centredLeft, paper().withAlpha (rest).interpolatedWith (own (i), on), own (i), wordSide (*this, (float) word (i).getCentreX()), lights[i]); }
-    drawCorners (g, cornerBox(), own (juce::jmax (0, before)).interpolatedWith (own (chosen), before < 0 ? 1.0f : q));
+    if (framesOn()) drawCorners (g, cornerBox(), own (juce::jmax (0, before)).interpolatedWith (own (chosen), before < 0 ? 1.0f : q));
     g.setColour (gridInk().withAlpha (0.08f)); g.fillRect (wordsEnd, 20, 1, 98);
 }
 void AdvancedStrip::mouseMove (const juce::MouseEvent& e) { int o = -1; for (int i = 0; i < 3; ++i) if (word (i).contains (e.getPosition())) o = i; setMouseCursor (o >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor); if (o != over) { over = o; lights.over (o); } }

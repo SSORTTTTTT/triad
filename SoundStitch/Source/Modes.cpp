@@ -52,6 +52,9 @@ void splitHills (G& g, R b, int bands, C lit, d t)
 d loudAt (d t) { const d q = std::fmod (t, .6); return juce::jlimit (0.0, 1.0, (.80 * std::exp (-q / .11) + .2 * std::exp (-q / .45)) * (1 - std::exp (-q / .004))); }
 }
 // ---- the corner box ----
+namespace { int framesNow = -1; }
+bool framesOn() { if (framesNow < 0) framesNow = prefs().getBoolValue ("frames", true) ? 1 : 0; return framesNow == 1; }
+void setFrames (bool on) { framesNow = on ? 1 : 0; prefs().setValue ("frames", on); prefs().saveIfNeeded(); }
 void drawCorners (G& g, R r, C c, float len, float w)
 {
     if (c.getAlpha() < 2 || r.isEmpty()) return; const float k = w * 1.2f; juce::Path p; for (const int x : { 0, 1 }) for (const int y : { 0, 1 }) { const float X = x ? r.getRight() : r.getX(), Y = y ? r.getBottom() : r.getY(), dx = x ? -1.0f : 1.0f, dy = y ? -1.0f : 1.0f; p.startNewSubPath (X + len * dx, Y); p.lineTo (X + k * dx, Y); p.quadraticTo (X, Y, X, Y + k * dy); p.lineTo (X, Y + len * dy); }
@@ -306,7 +309,7 @@ int SpaceMenu::itemAt (P p) const
 }
 void SpaceMenu::timerCallback()
 {
-    const d now = seconds(), dt = juce::jlimit (0.0, .05, now - last); last = now; t += dt; clock += dt; if (closing) { gone += dt / .14; if (gone >= 1) { stopTimer(); setVisible (false); closing = false; return; } } else if (! isShowing()) { stopTimer(); setVisible (false); return; }
+    const d now = seconds(), dt = juce::jlimit (0.0, .05, now - last); last = now; t += dt; clock += dt; if (over != overWas) { overWas = over; overSince = clock; } if (closing) { gone += dt / .14; if (gone >= 1) { stopTimer(); setVisible (false); closing = false; return; } } else if (! isShowing()) { stopTimer(); setVisible (false); return; }
     auto to = [dt] (float& v, float w) { v += (w - v) * (float) (1 - std::exp (-dt * 17)); }; for (int i = 0; i < (int) glow.size(); ++i) to (glow[(size_t) i], i == over ? 1.0f : 0.0f); for (int i = 0; i < (int) footGlow.size(); ++i) to (footGlow[(size_t) i], over == 1000 + i ? 1.0f : 0.0f); to (backGlow, over == 2000 ? 1.0f : 0.0f); to (scroll, scrollTo); repaint();
 }
 void SpaceMenu::paint (G& g)
@@ -322,7 +325,7 @@ void SpaceMenu::paint (G& g)
             const C word = (q.chosen ? lit : W.withAlpha (.72f + .28f * o)).withMultipliedAlpha (a);
             if (! path.empty() || look == 2)   // names; a folder has its sign
             {
-                const float fs = look == 2 && path.empty() ? 20.0f + 1.5f * o : 14.5f; const auto f = look == 2 && path.empty() ? light (fs) : body (fs); float x = r.getX() + 4; if (! q.more.empty()) { drawFolder (g, { x + 8, r.getCentreY() }, word); x += 27; } S w = q.word; const float room = r.getRight() - 14 - x; if (wide (f, w) > room) { while (w.length() > 3 && wide (f, w + "...") > room) w = w.dropLastCharacters (1); w = w.trimEnd() + "..."; } g.setFont (f); g.setColour (word); g.drawText (w, R (x, r.getY(), room + 6, r.getHeight()), juce::Justification::centredLeft, false); continue;
+                const float fs = look == 2 && path.empty() ? 20.0f + 1.5f * o : 14.5f; const auto f = look == 2 && path.empty() ? light (fs) : body (fs); float x = r.getX() + 4; if (! q.more.empty()) { drawFolder (g, { x + 8, r.getCentreY() }, word); x += 27; } drawSlidingName (g, q.word, R (x, r.getY(), r.getRight() - 14 - x, r.getHeight()), f, word, juce::Colours::black, i == over ? clock - overSince : -1.0); continue;
             }
             // its own waveform: thin strokes, as far as it goes on
             const auto shape = curve ? curve (q.id) : std::vector<float>(); const float secs = length ? juce::jlimit (.05f, 9.0f, length (q.id)) : 1.0f, most = look == 1 ? 84.0f : 104.0f, w = most * (.24f + .76f * std::log (secs / .05f) / std::log (9.0f / .05f)), high = look == 1 ? 11.0f : 17.0f, x0 = look == 1 ? r.getX() + 6 : r.getCentreX() - w * .5f, y = look == 1 ? r.getCentreY() : r.getY() + 28; const int n = juce::jmax (4, juce::roundToInt (w / 3.2f));

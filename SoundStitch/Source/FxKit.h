@@ -17,7 +17,7 @@ struct Carries { explicit Carries (std::function<std::function<void()>()> f) { c
 using d = double; using P = juce::Point<float>; using std::sin; using std::cos; using std::abs; using std::pow; using std::exp; using std::floor; using std::sqrt; using std::tanh;
 constexpr d PI = 3.14159265358979, TAU = 2 * PI;
 inline thread_local juce::Graphics* G = nullptr; inline thread_local d p = 0, a = 0, J = 0;   /* J: how far the amount has carried things (0..1 over the loop, no jumps) */
- inline thread_local juce::Colour col;
+extern thread_local juce::Colour col;   // (its home is FxLive.cpp: the Mac's linker finds an inline one that has to be set up twice)
 inline thread_local d shine = 1, pale = 0;  inline thread_local float realX = 2, realY = 2;   // realX, realY: how many points of the screen one of the stage's is
 template <class Fn> void together (Fn part)
 {
