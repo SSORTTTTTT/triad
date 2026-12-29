@@ -71,7 +71,8 @@ struct Settings
 {
     int mode = 0;                         // 0 STITCH (hit of one, body of the other), 1 BLEND (ring mod over the whole sound)
     bool swapped = false;                 // false: A gives the hit and B the body
-    bool blendSwapped = false;            // BLEND: false: A is the carrier and B the modulator (A x B); true: B x A
+    bool blendSwapped = false;            // BLEND: false: A is the carrier and B the modulator (A x B); true: B x A. SWAP turns both round, so every page shows the same order
+    bool turned() const { return mode == 1 ? blendSwapped : swapped; }   // the sounds as they stand on the pages: true: B on the left
     float hitStartMs = -1.0f;             // STITCH: where the hit starts in its file (ms from the file's start; -1: auto, where it is detected)
     float keepMs = -1.0f;                 // the hit's length (-1: auto, from the analysis)
     float fadeMs = 6.0f;                  // the hit's fade-out

@@ -279,7 +279,7 @@ public:
     void fileDragExit (const juce::StringArray&) override { dragOver = false; light.hold (false); repaint(); }
     void browse();
     OpeningLight& lightForTests() { return light; }
-    int soundIndex() const;
+    int soundIndex() const; bool isA() const { return soundIndex() == 0; }
     WaveView& waveView() { return wave; }
 private:
     Context& ctx;

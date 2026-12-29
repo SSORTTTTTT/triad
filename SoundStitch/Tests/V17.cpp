@@ -7,6 +7,7 @@
 #include "../Source/Modes.h"
 #include "../Source/Presets.h"
 #include "../Source/MultiLanesArt.h"
+#include <algorithm>
 #include <iostream>
 #include <set>
 using namespace ss::ui;
@@ -54,6 +55,8 @@ struct Win
     juce::Image shot (float sc = 1.0f) { return ed->createComponentSnapshot (ed->getLocalBounds(), true, sc); }
     R in (juce::Component& c) { return ed->getLocalArea (&c, c.getLocalBounds()).toFloat(); }
 };
+// the card on the left (0) or on the right (1) of the page that is open
+SoundPanel& cardOn (Win& w, int side) { std::vector<SoundPanel*> all, seen;  every<SoundPanel> (*w.e, all); for (auto* q : all) if (q->isShowing()) seen.push_back (q); if (seen.size() != 2) { check (false, "two cards on this page"); return w.e->soundPanelForTests (side); } std::sort (seen.begin(), seen.end(), [] (auto* a, auto* b) { return a->getX() < b->getX(); }); return *seen[(size_t) side]; }
 double ink (const juce::Image& im, R r) { double q = 0; int n = 0; for (int y = (int) r.getY(); y < (int) r.getBottom(); y += 2) for (int x = (int) r.getX(); x < (int) r.getRight(); x += 2) { q += im.getPixelAt (x, y).getBrightness(); ++n; } return q / juce::jmax (1, n); }
 double apart (const juce::Image& a, const juce::Image& b) { double q = 0; for (int y = 0; y < a.getHeight(); y += 2) for (int x = 0; x < a.getWidth(); x += 2) { const auto c = a.getPixelAt (x, y), d = b.getPixelAt (x, y); q += std::abs (c.getRed() - d.getRed()) + std::abs (c.getGreen() - d.getGreen()) + std::abs (c.getBlue() - d.getBlue()); } return q / (a.getWidth() * a.getHeight() / 4 * 765.0); }
 
@@ -147,7 +150,7 @@ void tools (Win& w)
         prefs().setValue ("toolsRight", false); for (auto* q : v) { const double a = q->getViewStart(), b = q->getViewEnd(); q->setSelection (a + (b - a) * 0.46, a + (b - a) * 0.66); q->editBarForTests(); } pump (40); shotTo ("tools " + where, w.shot()); check (v.size() >= 2 && wrong.isEmpty(), where + ": ten tools and Hide beside the selection on " + S ((int) v.size()) + " waveforms, left or right, always inside, above the numbers " + wrong.joinIntoString (", ")); for (auto* q : v) q->clearSelection(); pump (250);
     }
     w.e->setSimpleForTests (true); w.e->showTab (0); w.e->syncForTests(); pump (120); auto& v = w.e->soundWaveForTests (0); auto& other = w.e->soundWaveForTests (1); auto select = [&] (WaveView& q, double a, double b) { const double s = q.getViewStart(), e = q.getViewEnd(); q.setSelection (s + (e - s) * a, s + (e - s) * b); q.editBarForTests(); pump (30); }; auto at = [&] (WaveView& q, int i) { return q.editSignForTests (i).getCentre(); };
-    { bool under = true; for (int t : { 0, 1, 3 }) { w.e->showTab (t); w.sync(); pump (80); for (int i = 0; i < 2; ++i) { auto& q = w.e->soundPanelForTests (i); const R wave = w.in (q.waveView()); std::vector<Fader*> fs; every<Fader> (q, fs); for (auto* f : fs) if (f->isShowing() && w.in (*f).getCentreY() < wave.getBottom()) under = false; if (wave.getY() > 64) under = false; } shotTo (t == 0 ? "page Stitch" : t == 1 ? "page Blend" : "page Instrument", w.shot()); } check (under, "Stitch, Blend and Instrument: the waveforms right under the top bar, their names and faders below them"); w.e->showTab (0); w.sync(); pump (80); }
+    { bool under = true; for (int t : { 0, 1, 3 }) { w.e->showTab (t); w.sync(); pump (80); for (int i = 0; i < 2; ++i) { auto& q = cardOn (w, i); const R wave = w.in (q.waveView()); std::vector<Fader*> fs; every<Fader> (q, fs); for (auto* f : fs) if (f->isShowing() && w.in (*f).getCentreY() < wave.getBottom()) under = false; if (wave.getY() > 64) under = false; } shotTo (t == 0 ? "page Stitch" : t == 1 ? "page Blend" : "page Instrument", w.shot()); } check (under, "Stitch, Blend and Instrument: the waveforms right under the top bar, their names and faders below them"); w.e->showTab (0); w.sync(); pump (80); }
     // the numbers in the middle: the same place whatever is selected
     { auto brightAt = [&] { const auto im = v.createComponentSnapshot (v.getLocalBounds(), true, 1.0f); int lo = im.getWidth(), hi = 0; for (int y = im.getHeight() - 18 - 26; y < im.getHeight() - 18 - 8; ++y) for (int x = 0; x < im.getWidth(); ++x) if (im.getPixelAt (x, y).getBrightness() > 0.45f) { lo = juce::jmin (lo, x); hi = juce::jmax (hi, x); } return P ((float) lo, (float) hi); }; std::vector<P> ends; bool middle = true; for (auto part : { std::pair<double, double> { 0.40, 0.55 }, { 0.70, 0.90 }, { 0.30, 0.42 } }) { select (v, part.first, part.second); const auto p = brightAt(); ends.push_back (p); middle = middle && std::abs ((p.x + p.y) * 0.5f - (float) v.getWidth() * 0.5f) < 22; } check (middle && std::abs (ends[0].x - ends[1].x) < 8 && std::abs (ends[0].x - ends[2].x) < 8, "From, To, Length and Samples stand in the middle, wherever the selection is (" + S (ends[0].x, 0) + " to " + S (ends[0].y, 0) + " of " + S (v.getWidth()) + ")"); }
     // what each does, with the mouse
@@ -177,6 +180,17 @@ void glides (Win& w)
         run (10, { juce::MidiMessage::noteOn (1, 60, 0.8f) }); if (! over) run (5, { juce::MidiMessage::noteOff (1, 60) }); run (5, { juce::MidiMessage::noteOn (1, 72, 0.8f) }); const float mid = p.voicePitchForTests(); const bool slides = mid > 60.5f && mid < 71.5f; if (slides != (g == 0 || over)) wrong.add (S (m) + S (g) + S ((int) over));
     }
     check (wrong.isEmpty(), "Poly, Mono and Legato: Always slides to every note, Legato only where the notes overlap " + wrong.joinIntoString (" "));
+}
+// ---- Swap: one order on every page ----
+void swapping()
+{
+    std::cout << "V17: Swap" << std::endl; Win w; w.e->setSimpleForTests (true); auto order = [&] (int tab) { w.e->showTab (tab); w.sync(); pump (60); const int l = cardOn (w, 0).soundIndex(), r = cardOn (w, 1).soundIndex(); return l == 0 && r == 1 ? 1 : l == 1 && r == 0 ? 2 : 0; }; auto every_ = [&] { S s; for (int t : { 0, 3, 1, 3, 2, 0 }) if (t != 2) s << order (t); else { w.e->showTab (2); w.sync(); std::vector<SoundSign*> g; every<SoundSign> (w.page(), g); s << (g.size() == 3 && g[0]->whichForTests() == 1 && g[1]->whichForTests() == 0 && g[2]->whichForTests() == 2 ? 2 : 1); } return s; };
+    check (every_() == "111111", "A on the left everywhere"); w.p.swapSounds(); w.sync(); const S s1 = every_(); check (s1 == "222222", "swapped on Stitch: B on the left on Stitch, Blend and Instrument, the little waves too " + s1); for (int t : { 1, 3 }) { order (t); shotTo (t == 1 ? "swapped Blend" : "swapped Instrument", w.shot()); } w.e->showTab (2); w.sync(); w.page().openPage (false); pump (700); shotTo ("swapped FX", w.shot());
+    // what is changed on the left belongs to the sound on the left
+    order (1); auto& left = cardOn (w, 0); { std::vector<Fader*> fs; every<Fader> (left, fs); for (auto* f : fs) if (f->isShowing()) { f->setValue (-7.0, juce::sendNotificationSync); break; } } w.sync(); check (juce::approximatelyEqual (w.p.getSettings().volDbB, -7.0f) && ! juce::approximatelyEqual (w.p.getSettings().volDbA, -7.0f), "the left volume on Blend is Sound B's"); w.p.edit ([] (ss::Settings& s) { s.volDbB = 0; }); order (3); { auto& q = cardOn (w, 0); w.p.edit ([&] (ss::Settings& s) { q.envFor (s).r = 777; }); const auto& s = w.p.getSettings(); check (juce::approximatelyEqual (s.mode == 1 ? s.adsrB.r : s.stEnvB.r, 777.0f), "the left envelope on Instrument too"); w.p.edit ([&] (ss::Settings& s_) { q.envFor (s_).r = 20; }); }
+    order (1); w.p.swapBlend(); w.sync(); const S s2 = every_(); check (s2 == "111111", "swapped back on Blend: back everywhere " + s2); { const bool was = w.p.getSettings().swapped; w.p.swapBlend(); const bool turned = w.p.getSettings().swapped != was && w.p.getSettings().blendSwapped != was; w.p.undo(); check (turned && w.p.getSettings().swapped == was && w.p.getSettings().blendSwapped == was, "one Undo brings both back"); }
+    // a song from before, with two orders: what is heard stays as it is
+    bool same = true, one = true; for (int m = 0; m < 2; ++m) { SoundStitchProcessor p; p.setSoundForTests (0, made (0)); p.setSoundForTests (1, made (1)); p.edit ([&] (ss::Settings& s) { s.mode = m; s.ringHow = 2; s.swapped = m == 0; s.blendSwapped = m == 1; s.keepMs = 30; }); juce::MemoryBlock song; p.getStateInformation (song); SoundStitchProcessor q; q.prepareToPlay (44100, 512); q.setStateInformation (song.getData(), (int) song.getSize()); one = one && q.getSettings().swapped && q.getSettings().blendSwapped; q.renderNow(); const juce::AudioBuffer<float> now (q.getRendered()); q.edit ([&] (ss::Settings& s) { s.swapped = m == 0; s.blendSwapped = m == 1; }); q.renderNow(); const auto& before = q.getRendered(); same = same && now.getNumSamples() == before.getNumSamples(); for (int i = 0; same && i < now.getNumSamples(); ++i) same = juce::approximatelyEqual (now.getSample (0, i), before.getSample (0, i)); } check (same && one, "a song from before with two orders: it sounds the same, and has one order now");
 }
 // ---- the presets, in real folders ----
 void presets()
@@ -223,7 +237,7 @@ static void speed()
 int v17Tests (const juce::String& pictures)
 {
     juce::ScopedJuceInitialiser_GUI gui; nightMode() = true; bad = 0; if (pictures.isNotEmpty()) pics = juce::File (pictures); const S only = juce::SystemStats::getEnvironmentVariable ("V17_ONLY", {}); auto on = [&] (const char* n) { return only.isEmpty() || only.contains (n); };
-    if (on ("lanes")) lanes(); if (on ("line") || on ("pages") || on ("tools") || on ("corners") || on ("glides")) { Win w; if (on ("line")) topLine (w); if (on ("pages")) pages (w); if (on ("tools")) tools (w); if (on ("corners")) corners (w); if (on ("glides")) glides (w); } if (on ("presets")) presets(); if (on ("speed")) speed(); std::cout << "        (a press of 25 ms took at most " << juce::String (held, 0) << " ms)" << std::endl; std::cout << (bad == 0 ? S ("ALL V17 TESTS PASSED") : S (bad) + " FAILED") << std::endl; return bad;
+    if (on ("lanes")) lanes(); if (on ("line") || on ("pages") || on ("tools") || on ("corners") || on ("glides")) { Win w; if (on ("line")) topLine (w); if (on ("pages")) pages (w); if (on ("tools")) tools (w); if (on ("corners")) corners (w); if (on ("glides")) glides (w); } if (on ("swap")) swapping(); if (on ("presets")) presets(); if (on ("speed")) speed(); std::cout << "        (a press of 25 ms took at most " << juce::String (held, 0) << " ms)" << std::endl; std::cout << (bad == 0 ? S ("ALL V17 TESTS PASSED") : S (bad) + " FAILED") << std::endl; return bad;
 }
 #ifdef ALONE
 int main (int argc, char** argv) { return v17Tests (argc > 1 ? S (argv[1]) : S()); }

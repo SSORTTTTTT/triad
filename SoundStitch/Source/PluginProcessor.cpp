@@ -67,7 +67,7 @@ void SoundStitchProcessor::swapSounds()
     checkpoint (true);
     {
         const juce::ScopedLock sl (modelLock);
-        settings.swapped = ! settings.swapped;
+        settings.swapped = settings.blendSwapped = ! settings.turned();   // (one order for Stitch, Blend and the Instrument page)
     }
     settingsChanged();
 }
@@ -76,7 +76,7 @@ void SoundStitchProcessor::swapBlend()
     checkpoint (true);
     {
         const juce::ScopedLock sl (modelLock);
-        settings.blendSwapped = ! settings.blendSwapped;
+        settings.swapped = settings.blendSwapped = ! settings.turned();
     }
     settingsChanged();
 }
@@ -743,6 +743,7 @@ void SoundStitchProcessor::applyStateTree (const juce::ValueTree& t, bool withSo
     {
         const juce::ScopedLock sl (modelLock);
         settings.fromTree (t.getChildWithName ("SETTINGS"));
+        settings.swapped = settings.blendSwapped = settings.turned();   // (songs from before had two orders: the one that is heard stays)
         pushInstrument();
         if (withSounds)
         {

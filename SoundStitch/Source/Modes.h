@@ -16,7 +16,7 @@ class SoundSign final : public juce::Component, private juce::Timer
 public:
     explicit SoundSign (int w) : which (w) { setInterceptsMouseClicks (false, false); }
     ~SoundSign() override { stopTimer(); }
-    juce::Colour colour;
+    juce::Colour colour; void setWhich (int w) { if (which != w) { which = w; repaint(); } } int whichForTests() const { return which; }
     void paint (juce::Graphics&) override;
     void visibilityChanged() override { check(); } void parentHierarchyChanged() override { check(); }
 private:
