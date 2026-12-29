@@ -1,4 +1,5 @@
 #pragma once
+// (02:36: no thin line along the edge any more, "it makes it look cheap"; kept: 934, 936, 939, 941, 943)
 // 934 to 943 (30 December 2026, 02:12): "something coming out of the bars ... kind of like how dust behind the bars", "rays of light coming out", "this twinkle, the sparkle stuff", "subtle". And every light so far, close by, one after the other, the ones he kept and the
 // ones he turned down, so that he can choose from them. No small pictures on top any more.
 #include "Mock72.h"
@@ -22,7 +23,7 @@ inline void lights73 (G& g, const Scene69& s, int kind, double t)
         const auto dust = [&] (int many, float up, float al_) { G::ScopedSaveState o (g); roundIt (g, r, c, 40 * K); for (int i = 0; i < many; ++i) { const double born = 1.2 * rnd (n, i, 1), life = 1.1 + .7 * rnd (n, i, 2), b = (a - born) / life; if (b <= 0 || b >= 1) continue; const float x = r.getX() + w * (.05f + .90f * rnd (n, i, 4)) + 3 * K * std::sin ((float) t * 1.7f + (float) i), y = top + 2 * K - up * K * (.5f + .5f * rnd (n, i, 6)) * (float) b; dot67 (g, { x, y }, (.55f + .55f * rnd (n, i, 5)) * K, i % 3 ? soft_ : whiter (k, .85f), al_ * std::sin (pi * (float) b) * (.55f + .45f * std::sin ((float) t * 7 + (float) i))); } };
         switch (kind)
         {
-            case rays: beams (.62f, 11); hairline (g, r, k, .5f, .36f, .60f * e, K, true); letters (g, q, soft_, .45f * e); break;
+            case rays: beams (.62f, 11); letters (g, q, soft_, .45f * e); break;
             case risingLines:   // hair-thin, one after the other, out of the upper edge
             {
                 G::ScopedSaveState o (g); { G::ScopedSaveState o2 (g); roundIt (g, r, c, 40 * K); for (int i = 0; i < 34; ++i) { const double born = 1.35 * rnd (n, i, 1), life = .75 + .55 * rnd (n, i, 2), b = (a - born) / life; if (b <= 0 || b >= 1) continue; const float x = r.getX() + w * (.05f + .90f * ((float) i + rnd (n, i, 3)) / 34), long_ = (7 + 13 * rnd (n, i, 4)) * K, foot = top + 2 * K - 7 * K * easeOut (b), al = std::sin (pi * (float) b) * (.45f + .45f * rnd (n, i, 5)); juce::ColourGradient z (whiter (k, .6f).withAlpha (al), x, foot, k.withAlpha (0.0f), x, foot - long_, false); g.setGradientFill (z); g.fillRect (R (x - .4f * K, foot - long_, .8f * K, long_)); } }
@@ -31,7 +32,7 @@ inline void lights73 (G& g, const Scene69& s, int kind, double t)
             case twinkles:   // small stars just outside the edge, each once
             {
                 { G::ScopedSaveState o (g); roundIt (g, r, c, 30 * K); for (int i = 0; i < 17; ++i) { const double born = 1.5 * rnd (n, i, 1), life = .55 + .45 * rnd (n, i, 2), b = (a - born) / life; if (b <= 0 || b >= 1) continue; const bool up = rnd (n, i, 3) > .30f; const float x = r.getX() + w * (.03f + .94f * rnd (n, i, 4)), y = up ? top - (1 + 8 * rnd (n, i, 5)) * K : r.getBottom() + (1 + 4 * rnd (n, i, 5)) * K, v = std::sin (pi * (float) b); star (g, { x, y - 2 * K * (float) b }, (2.0f + 2.8f * rnd (n, i, 6)) * K * (.4f + .6f * v), k, v); } }
-                hairline (g, r, k, .5f, .45f, .35f * e, K, true); letters (g, q, soft_, .40f * e); break;
+                letters (g, q, soft_, .40f * e); break;
             }
             case sparkleTrail:   // a point of light runs along the edge; what it leaves behind rises, sparkles and is gone
             {
@@ -46,7 +47,7 @@ inline void lights73 (G& g, const Scene69& s, int kind, double t)
             case aurora:   // a curtain of light stands on the upper edge and sways
             {
                 const float m = 30 * K; { G::ScopedSaveState o (g); roundIt (g, r, c, m); const float z = (float) t, f = 2.3f * (float) n; light (g, { r.getX(), top - m, w, m + 2 * K }, k, .55f, [=] (float x, float y) { const float X = x / K, d_ = juce::jmax (0.0f, m - y) / K, u = x / w - .5f; const float fold = .5f + .28f * std::sin (X * .046f + z * .9f + f) + .22f * std::sin (X * .097f - z * 1.3f + f), fine_ = .70f + .18f * std::sin (X * .47f + 3 * std::sin (X * .05f + z * .7f)) + .12f * std::sin (X * .83f - 2.4f * std::sin (X * .031f - z * .5f)); return e * .50f * fold * fine_ * std::exp (-d_ / (3.5f + 9.5f * fold)) * bell (u / .36f); }); }
-                hairline (g, r, k, .5f, .36f, .55f * e, K, true); letters (g, q, soft_, .45f * e); break;
+                letters (g, q, soft_, .45f * e); break;
             }
             case comesBack:   // it leaves the bar in little arcs and falls back into it; the edge lights where it lands
             {
@@ -57,14 +58,14 @@ inline void lights73 (G& g, const Scene69& s, int kind, double t)
             case echoes:   // its own outline leaves it, twice, thinner and thinner
             {
                 { G::ScopedSaveState o (g); roundIt (g, r, c, 30 * K); for (int j = 0; j < 3; ++j) { const double b = (a - .34 * j) / 1.45; if (b <= 0 || b >= 1) continue; const float d_ = 12 * K * easeOut (b), v = std::pow (1 - (float) b, 1.7f); g.setColour (whiter (k, .45f).withAlpha (.75f * v)); g.drawRoundedRectangle (r.expanded (d_), c + d_ * .8f, (.35f + .75f * v) * K); } }
-                hairline (g, r, k, .5f, .40f, .50f * e, K, true); letters (g, q, soft_, .45f * e); break;
+                letters (g, q, soft_, .45f * e); break;
             }
             case mist:   // light as fine as breath rises from behind it
             {
                 const float m = 30 * K; { G::ScopedSaveState o (g); roundIt (g, r, c, m); const float z = (float) t, f = 3.1f * (float) n; light (g, { r.getX(), top - m, w, m + 2 * K }, k, .25f, [=] (float x, float y) { const float X = x / K, d_ = juce::jmax (0.0f, m - y) / K, u = x / w - .5f, Y = d_ - 9 * z; const float a1 = std::sin (X * .060f + 1.4f * std::sin (Y * .11f + f) + f), a2 = std::sin (X * .113f - Y * .14f + 1.1f * std::sin (X * .031f + z * .5f)), v = .5f + .25f * a1 + .25f * a2; return e * .34f * v * v * std::exp (-d_ * d_ / 260) * bell (u / .38f); }); }
                 hairline (g, r, k, .5f, .36f, .35f * e, K, true); letters (g, q, soft_, .45f * e); break;
             }
-            case raysAndDust: beams (.46f, 12); dust (24, 24, .95f); hairline (g, r, k, .5f, .36f, .50f * e, K, true); letters (g, q, soft_, .45f * e); break;
+            case raysAndDust: beams (.46f, 12); dust (24, 24, .95f); letters (g, q, soft_, .45f * e); break;
             default: break;
         }
     }
@@ -74,9 +75,9 @@ inline S name73 (int kind) { return kind < glass ? nameOf (kind) : kind < rays ?
 // One film of each: once in the whole window, once close by. Nothing on top.
 inline void films73 (const juce::File& dir, Home67& home, const S& only)
 {
-    for (int kind = rays; kind < endOfOut; ++kind)
+    for (int kind = glass; kind < endOfOut; ++kind)
     {
-        const int number = number73 (kind); if (only.isNotEmpty() && ! only.contains (S (number))) continue; filmDither = "bayer:bayer_scale=4"; Stage69 s (home); s.kind = kind; s.show = lights73; s.times = plan73; s.view = s.view.withTop (0); s.e.getMutateIcon().setVisible (false); for (auto& l : s.lock) l.setVisible (false); Film m (dir, S (number) + " " + name73 (kind), s.view, 900, { 700, 420 }); s.attach (m); const R full = s.view; const float asp = full.getHeight() / full.getWidth(); const R close_ (0, full.getBottom() - 520 * asp - 6, 520, 520 * asp); m.over = [&] (G& g, d t) { s.draw (g, t); };
+        if (kind == endOfFine) kind = rays; const int number = number73 (kind); if (only.isEmpty() ? kind < rays : ! only.contains (S (number))) continue; filmDither = "bayer:bayer_scale=4"; Stage69 s (home); s.kind = kind; s.show = lights73; s.times = plan73; s.view = s.view.withTop (0); s.e.getMutateIcon().setVisible (false); for (auto& l : s.lock) l.setVisible (false); Film m (dir, S (number) + " " + name73 (kind), s.view, 900, { 700, 420 }); s.attach (m); const R full = s.view; const float asp = full.getHeight() / full.getWidth(); const R close_ (0, full.getBottom() - 520 * asp - 6, 520, 520 * asp); m.over = [&] (G& g, d t) { s.draw (g, t); };
         const auto look = [&] (R r) { m.view = r; m.k = (float) m.w / r.getWidth(); }; m.hold (.30); m.to (s.me.translated (3, 5), .5); m.hold (.2); s.tap (m, [&] { s.go (m); }); m.hold (2.7);
         for (int i = 1; i <= 9; ++i) { const float u = smooth ((float) i / 9); look ({ full.getX() + (close_.getX() - full.getX()) * u, full.getY() + (close_.getY() - full.getY()) * u, full.getWidth() + (close_.getWidth() - full.getWidth()) * u, full.getHeight() + (close_.getHeight() - full.getHeight()) * u }); m.frame(); }
         m.hold (.25); s.go (m); m.hold (3.1); look (full); m.hold (.05);
@@ -91,5 +92,5 @@ inline void every73 (const juce::File& dir, Home67& home, const S& only)
         const int number = number73 (kind); if (only.isNotEmpty() && ! only.contains (S (number))) continue; filmDither = "bayer:bayer_scale=4"; Stage69 s (home); s.kind = kind; s.show = lights73; s.times = plan73; s.view = s.view.withTop (0); s.e.getMutateIcon().setVisible (false); for (auto& l : s.lock) l.setVisible (false); const R full = s.view; const R close_ (0, full.getBottom() - 330, 720, 324); Film m (dir, S (number) + " " + name73 (kind), close_, 900, { 700, 380 }); s.attach (m); m.over = [&] (G& g, d t) { s.draw (g, t); }; m.hold (.15); s.go (m); m.hold (3.1);
     }
 }
-inline void gifs (const juce::File& dir, const S& only) { Home67 home; if (only.startsWith ("all")) every73 (dir, home, only.fromFirstOccurrenceOf ("all", false, false).trimCharactersAtStart (":")); else films73 (dir, home, only); }
+inline void gifs (const juce::File& dir, const S& only) { Home67 home; withLine() = ! only.startsWith ("plain"); if (only.startsWith ("all")) every73 (dir, home, only.fromFirstOccurrenceOf ("all", false, false).trimCharactersAtStart (":")); else films73 (dir, home, only); }
 }
