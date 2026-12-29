@@ -577,7 +577,7 @@ public:
     Fader& outputFaderForTests() { return fadR; }
     Segmented& pitchForTests() { return pitch; }
     juce::ComboBox& keyBoxForTests() { return keyBox; }
-    juce::String autoNameText() const;
+    juce::String autoNameText (bool otherWay = false) const;
 private:
     std::unique_ptr<juce::FileChooser> chooser;
     juce::File renderToFile();

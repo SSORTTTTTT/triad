@@ -3746,13 +3746,14 @@ juce::File ExportBar::renderToFile()
     if (audio.getNumSamples() == 0 || ! writeWav (f, audio, rate, ctx.proc.exportBits)) return {};
     return f;
 }
-juce::String ExportBar::autoNameText() const
+juce::String ExportBar::autoNameText (bool otherWay) const
 {
-    // "<Sound A's file> x <Sound B's file>", without the extensions
+    // "<the first sound's file> x <the second one's>", without the extensions: as they stand on the pages (swapped: Sound B first)
+    const bool turned = ctx.proc.getSettings().turned() != otherWay;
     auto stem = [] (const juce::String& n) { return n.containsChar ('.') ? n.upToLastOccurrenceOf (".", false, false).trim() : n.trim(); };
     juce::StringArray parts;
-    for (int i = 0; i < 2; ++i)
-        if (ctx.proc.getSound (i).loaded() && stem (ctx.proc.getSound (i).name).isNotEmpty()) parts.add (stem (ctx.proc.getSound (i).name));
+    for (int k = 0; k < 2; ++k)
+        if (const int i = turned ? 1 - k : k; ctx.proc.getSound (i).loaded() && stem (ctx.proc.getSound (i).name).isNotEmpty()) parts.add (stem (ctx.proc.getSound (i).name));
     return parts.joinIntoString (" x ");
 }
 void ExportBar::refresh()
@@ -3760,6 +3761,8 @@ void ExportBar::refresh()
     // Auto name always (a setting): the name follows the two sounds, every time one is loaded or swapped
     if (prefs().getBoolValue ("autoNameAlways", false) && ! name.hasKeyboardFocus (true))
         if (const auto n = autoNameText(); n.isNotEmpty() && n != ctx.proc.exportName) ctx.proc.exportName = n;
+    // made with Auto and swapped after that: the name turns round too
+    if (! name.hasKeyboardFocus (true) && ctx.proc.exportName.isNotEmpty() && ctx.proc.exportName == autoNameText (true)) if (const auto n = autoNameText(); n.isNotEmpty() && n != ctx.proc.exportName) ctx.proc.exportName = n;
     autoName.tinted = prefs().getBoolValue ("autoNameAlways", false);
     if (! name.hasKeyboardFocus (true)) name.setText (ctx.proc.exportName, false);
     if (lookId() != 0 || name.findColour (juce::TextEditor::backgroundColourId) != field())
