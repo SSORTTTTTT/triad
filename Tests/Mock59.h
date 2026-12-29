@@ -129,7 +129,7 @@ inline void draw59 (const Pen& p, int k)
 // Three faders, as the dice has them, for the right-click's second version.
 struct Sliders final : juce::Component
 {
-    triad::stitch::ValueSlider v[3]; const char* left[3] { "Subtle", "Soft", "Calm" }; const char* right[3] { "Extreme", "Harsh", "Wild" }; const char* word[3] { "Amount", "Soft to Harsh", "Chaos" }; static constexpr int each = 47;
+    triad::stitch::ValueSlider v[3]; const char* left[3] { "Subtle", "Soft", "Calm" }; const char* right[3] { "Extreme", "Harsh", "Wild" }; const char* word[3] { "Amount", "Soft to Harsh", "Chaos" }; static constexpr int each = 56;
     Sliders() { setSize (252, 3 * each + 2); const double start[] { 35, 25, 20 }; for (int i = 0; i < 3; ++i) { v[i].setSliderStyle (juce::Slider::LinearHorizontal); v[i].setTextBoxStyle (juce::Slider::NoTextBox, true, 0, 0); v[i].setRange (0, 100, 0); v[i].setValue (start[i], juce::dontSendNotification); v[i].setColour (juce::Slider::trackColourId, triad::stitch::accent()); addAndMakeVisible (v[i]); } }
     void resized() override { for (int i = 0; i < 3; ++i) v[i].setBounds (-4, i * each + 14, getWidth() + 8, 20); }
     void paint (G& g) override { for (int i = 0; i < 3; ++i) { const int y = i * each; g.setFont (stitch::body (13.0f, true)); g.setColour (W (.94f)); g.drawText (word[i], 0, y, 160, 15, juce::Justification::centredLeft, false); g.drawText (S (juce::roundToInt (v[i].getValue())) + "%", getWidth() - 60, y, 60, 15, juce::Justification::centredRight, false); g.setFont (stitch::body (10.5f, true)); g.setColour (W (.42f)); g.drawText (left[i], 0, y + 32, 90, 12, juce::Justification::centredLeft, false); g.drawText (right[i], getWidth() - 90, y + 32, 90, 12, juce::Justification::centredRight, false); } }
