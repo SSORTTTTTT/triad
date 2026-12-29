@@ -55,6 +55,11 @@ bool isGeneratedCategory (int category);
 bool isExtraCategory (int category);
 int numHandMadeShapes (int category);              // a hand-made folder's own shapes (before its EXTRA ones)
 
+// The sidechain shapes (0.29.0) and "Pump 1/4": the same on each beat, so there can be as many as a pattern has beats.
+int numDucks();
+Shape duck (int which, int beats);                // one of them, that many times
+int duckOf (const Shape&);                        // which one this is, however many times (-1: none)
+
 // LFO lengths, as in ShaperBox's length menu: triplet, straight, dotted and free (Hz) columns.
 struct Length
 {

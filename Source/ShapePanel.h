@@ -23,6 +23,7 @@ struct ShapeHost
     virtual bool undo() { return false; }
     virtual bool redo() { return false; }
     virtual int getLength() const = 0;                // index into triad::mod::lengths()
+    virtual double getBeatsPerBar() const { return 4.0; }   // the song's
     virtual void setLength (int) = 0;
     virtual bool allowsLength (int index) const { juce::ignoreUnused (index); return true; }
     virtual float getPhase() const = 0;               // the playing position 0..1 (< 0: not playing)
@@ -42,6 +43,7 @@ struct ShapeHost
     virtual bool fillsUnderLine() const { return true; }   // design: false for band-edge LFOs (their backdrop shows the band)
     // Triad Time's TIME: its own preset folders (pitch and chops, TimePresets.h) in the palette, first in the folder menu.
     virtual bool offersTimePresets() const { return false; }
+    virtual bool ducksFirst() const { return false; }        // Triad Time (0.29.0): BASIC opens with a line of sidechain shapes, without the flat one
     // The proportions ShaperBox draws its grid with (width / height of the plot, 1 bar across and 1 bar down).
     static constexpr float shaperBoxAspect = 3.48f;   // (Triad Time's grid had these proportions until 0.25.0; it is taller now)
     // A label on a straight line (Triad Time's TIME: what it plays, "FWD -12 st", "REV 0 st", "FREEZE"), and when the
@@ -278,6 +280,7 @@ public:
     bool isPaletteCurrent (int paletteButton) const;       // the shape on the grid (outlined)
     // The folders (0.26.0, Thomas: "extra" was confusing): the shapes by type, seven of them, whoever drew them (by hand, or the dice); then
     // one's own.
+    static inline bool oneBeatCards = true;  // a sidechain shape's card shows one beat of the four (0.29.0)
     static constexpr int numTypes = 7;        // Basic, Squares, Steps, Triangles, Angles, Hard + curve, Soft
     static const std::vector<int>& presetsOf (int type);      // what is in one, in its order
     static juce::String presetTitle (int type, int position); // and as what
@@ -361,6 +364,8 @@ private:
     std::unique_ptr<juce::Component> menu;   // (a Menu)
     bool isTimeFolder (int category) const noexcept { return category >= timeFolder && category < allFolder; }
     bool timeHost() const { return host != nullptr && host->offersTimePresets(); }
+    triad::mod::Shape fitted (const triad::mod::Shape&) const;   // a sidechain shape: one duck on each beat of the pattern, however long that is
+    bool ducksFirst() const { return host != nullptr && host->ducksFirst(); }
     int validCategory (int category) const;
 
     ShapeHost* host = nullptr;

@@ -56,6 +56,8 @@ What Thomas found in v28 (29 December); tests with a real mouse in Tests/New29Te
 - **Frames**: four corners round the chosen folder in the plug-in list and the shapes' folders too (GrowList); More settings > Frame around selection turns them off there and in the preset menu.
 - **The preset menu's foot**: "Presets only with" (all of the chosen effects) or "Presets with" (at least one of them), as in Sound Stitch (1598), remembered.
 - **The bar under the bands** (Source/BandScroll.h): a piece for each band in its colour, what one sees is lit and glides.
+- **Sidechain shapes** (871): twelve of them, in Basic. Triad Time's Volume opens there: the plain shapes on top (without the flat one, which is what the bin does), Sidechain 1 to 6 and Pump 1/4 under them, the
+  rest on the next page. One duck on each beat, however long the pattern is (mod::duck, ShapePanel::fitted); a card shows one beat. Volume remembers its own folder.
 - **The updater** says "Quit your DAW" while a DAW still has the old Triad Time or Triad Split in memory (a rescan does not reload them).
 
 ## The version before — 0.28.0 ("Triad v28", built 2026-12-29)

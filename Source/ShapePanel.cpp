@@ -33,6 +33,8 @@ public:
     bool favourite = false;
     bool showName = false;           // the browser's tiles (0.16.1): the name under the shape, the heart beside it
     bool current = false;            // the shape on the grid: outlined
+    // 0.29.0: a sidechain shape's card shows one beat of it, large, with the drop to the next.
+    void showOneBeat (int duck) { picture = mod::duck (duck, 1); picture.push_back ({ 1.0f, picture.front().y, 0.0f }); }
     const mod::Shape& getShape() const noexcept { return shape; }
     juce::Rectangle<float> heartArea() const
     {
@@ -64,11 +66,12 @@ public:
         // Drawn from the shape's own points (steps exactly, curves finely), so dense shapes stay crisp.
         juce::Path p;
         auto at = [&area] (float x, float y) { return juce::Point<float> (area.getX() + area.getWidth() * x, area.getBottom() - area.getHeight() * y); };
-        for (size_t i = 0; i < shape.size(); ++i)
+        const auto& line = picture.empty() ? shape : picture;
+        for (size_t i = 0; i < line.size(); ++i)
         {
-            const auto& b = shape[i];
+            const auto& b = line[i];
             if (i == 0) { p.startNewSubPath (at (b.x, b.y)); continue; }
-            const auto& a = shape[i - 1];
+            const auto& a = line[i - 1];
             const float width = (b.x - a.x) * area.getWidth();
             if (std::abs (a.curve) > 1.0e-3f && width > 1.0f)
                 for (int k = 1; k < juce::jmax (2, (int) (width / 1.5f)); ++k)
@@ -79,7 +82,7 @@ public:
             p.lineTo (at (b.x, b.y));
         }
         g.setColour (over || current ? colour : textColour.withAlpha (triad::stitch::enabled() ? 0.7f : 0.85f));
-        g.strokePath (p, juce::PathStrokeType (shape.size() > 40 ? 1.1f : (showName ? 1.8f : 1.6f), juce::PathStrokeType::beveled, juce::PathStrokeType::butt));
+        g.strokePath (p, juce::PathStrokeType (line.size() > 40 ? 1.1f : (showName ? 1.8f : 1.6f), juce::PathStrokeType::beveled, juce::PathStrokeType::butt));
         if (showName)
         {
             g.setColour (current ? (triad::stitch::enabled() ? colour.brighter (0.3f) : textColour) : dimTextColour);
@@ -102,7 +105,7 @@ public:
         }
     }
 private:
-    mod::Shape shape;
+    mod::Shape shape, picture;       // picture: what the card draws, where that isn't the whole shape
     juce::Colour colour;
     bool overHeart = false;
 };
@@ -1264,7 +1267,8 @@ bool write (const std::vector<Entry>& entries)
     return ok;
 }
 }
-juce::String keyOf (const mod::Shape& shape) { return mod::toText (shape); }
+// (A sidechain shape is the same one with four beats or with eight: 0.29.0.)
+juce::String keyOf (const mod::Shape& shape) { const int d = mod::duckOf (shape); return mod::toText (d < 0 ? shape : mod::duck (d, 4)); }
 bool rename (const mod::Shape& shape, const juce::String& name)
 {
     const auto key = keyOf (shape); auto list = current(); bool found = false; for (auto& e : list) if (e.key == key && e.name != name) { e.name = name; found = true; } return found && write (list);
@@ -1459,7 +1463,7 @@ void ShapePanel::setHost (ShapeHost* h)
     // Triad Time's TIME envelope opens its own folders (and remembers the one chosen there); everything else Triad's.
     if (timeHost() != wasTime)
     {
-        const int wanted = timeHost() ? settings->getTimePaletteCategory (timeFolder) : settings->getPaletteCategory();
+        const int wanted = timeHost() ? settings->getTimePaletteCategory (timeFolder) : ducksFirst() ? settings->getVolumePaletteCategory() : settings->getPaletteCategory();
         const int category = validCategory (wanted);
         if (category != paletteCategory) { paletteCategory = category; palettePage = pageLeftOn (timeHost(), category); rebuildPalette(); }
         else if (layout == Layout::browser) rebuildPalette();
@@ -1507,6 +1511,24 @@ const std::array<TypeFolder, ShapePanel::numTypes>& typeFolders()
         return f;
     }();
     return folders;
+}
+}
+namespace
+{
+// 0.29.0 (Thomas: "sidechain shapes ... really important to have on the start"): BASIC as Triad Time shows it, seven to a line. The plain ones, a line of
+// sidechain shapes with Pump 1/4, and the rest of them on the next page. The flat one is what the bin does: it stays in Everything and in the search.
+const TypeFolder& duckingBasics()
+{
+    static const auto folder = []
+    {
+        TypeFolder f; const auto& all = typeFolders()[0];
+        for (const char* name : { "Ramp down", "Ramp up", "Triangle", "Sine", "Square", "Saw 1/4", "Gate 1/8",
+                                  "Sidechain 1", "Sidechain 2", "Sidechain 3", "Sidechain 4", "Sidechain 5", "Sidechain 6", "Pump 1/4",
+                                  "Sidechain 7", "Sidechain 8", "Sidechain 9", "Sidechain 10", "Sidechain 11", "Sidechain 12", "Pump" })
+            if (const int k = all.names.indexOf (name); k >= 0) { f.presets.push_back (all.presets[(size_t) k]); f.names.add (name); }
+        return f;
+    }();
+    return folder;
 }
 }
 const std::vector<int>& ShapePanel::presetsOf (int type) { return typeFolders()[(size_t) juce::jlimit (0, numTypes - 1, type)].presets; }
@@ -1561,6 +1583,7 @@ int ShapePanel::countOf (int category) const
     if (category == favouritesFolder) return (int) triad::favouriteShapes::load().size();
     if (isTimeFolder (category)) return (int) triad::timePresets::presetsIn (category - timeFolder).size();
     if (category == allFolder) { int n = triad::timePresets::numPresets; for (int c = 0; c < numTypes; ++c) n += (int) presetsOf (c).size(); return n; }
+    if (category == 0 && ducksFirst()) return (int) duckingBasics().presets.size();
     return (int) presetsOf (category).size();
 }
 std::vector<ShapePanel::PaletteShape> ShapePanel::shapesOf (int category, int first, int count) const
@@ -1599,6 +1622,11 @@ std::vector<ShapePanel::PaletteShape> ShapePanel::shapesOf (int category, int fi
         for (int c = 0; c < numTypes; ++c) addType (c, true);
         for (int f = 0; f < triad::timePresets::numFolders; ++f) addTime (f, true);
     }
+    else if (category == 0 && ducksFirst())
+    {
+        const auto& in = duckingBasics();
+        for (int i = 0; i < (int) in.presets.size(); ++i) if (wanted()) list.push_back ({ triad::shapeNames::of (typeNames[0], in.names[i]), mod::preset (in.presets[(size_t) i]), {}, typeNames[0], in.names[i] });
+    }
     else addType (juce::jlimit (0, numTypes - 1, category), false);
     return list;
 }
@@ -1607,12 +1635,18 @@ juce::String ShapePanel::folderName (int category)
     if (category >= timeFolder && category < allFolder) return spokenFolder (triad::timePresets::folderNames[juce::jlimit (0, triad::timePresets::numFolders - 1, category - timeFolder)]);
     return category == allFolder ? "Everything" : category == favouritesFolder ? "Favorites" : category == userFolder ? "Saved" : category == generatedFolder ? "Generated" : typeNames[juce::jlimit (0, numTypes - 1, category)];
 }
+mod::Shape ShapePanel::fitted (const mod::Shape& s) const
+{
+    const int d = host != nullptr ? mod::duckOf (s) : -1; if (d < 0) return s;
+    const double beats = mod::lengthInBeats (host->getLength(), host->getBeatsPerBar()); return beats > 0.0 ? mod::duck (d, juce::jlimit (1, 128, juce::roundToInt (beats))) : s;
+}
 std::unique_ptr<juce::Button> ShapePanel::makeTile (const PaletteShape& entry, bool named, std::function<void()> used)
 {
     auto b = std::make_unique<ShapeButton> (entry.name, entry.shape, named && host != nullptr ? host->getColour() : accent);
     b->showName = named;
+    if (const int d = mod::duckOf (entry.shape); oneBeatCards && d >= 0 && d < mod::numDucks() - 1) b->showOneBeat (d);   // (Pump 1/4 says how often by itself)
     b->current = triad::favouriteShapes::keyOf (entry.shape) == triad::favouriteShapes::keyOf (editor.getShape());
-    b->onClick = [this, shape = entry.shape, used] { editor.apply ([shape] (const mod::Shape&) { return shape; }); if (used) used(); };
+    b->onClick = [this, shape = entry.shape, used] { editor.apply ([now = fitted (shape)] (const mod::Shape&) { return now; }); if (used) used(); };
     b->favourite = triad::favouriteShapes::contains (entry.shape);
     b->onHeart = [this, name = entry.name, shape = entry.shape, button = b.get()]
     {
@@ -1670,7 +1704,7 @@ ShapePanel::Walk ShapePanel::getWalk()
 void ShapePanel::walkTo (int index)
 {
     if (walkOf.isEmpty()) refreshWalk(); const auto one = shapesOf (search.isNotEmpty() ? -1 : paletteCategory, index, 1); if (index < 0 || one.empty()) return;
-    walkAt[walkPlace] = { walkOf, one.front().name.upToFirstOccurrenceOf (":", false, false).trim() }; editor.apply ([shape = one.front().shape] (const mod::Shape&) { return shape; }); setPalettePage (index / pageSize());
+    walkAt[walkPlace] = { walkOf, one.front().name.upToFirstOccurrenceOf (":", false, false).trim() }; editor.apply ([shape = fitted (one.front().shape)] (const mod::Shape&) { return shape; }); setPalettePage (index / pageSize());
 }
 void ShapePanel::setWalkPlace (const juce::String& place) { walkPlace = place; }
 void ShapePanel::forgetWalk() { walkAt.erase (walkPlace); if (onWalk) onWalk(); }
@@ -1693,6 +1727,7 @@ void ShapePanel::setPaletteCategory (int category)
     paletteCategory = category;
     palettePage = search.isEmpty() ? pageLeftOn (timeHost(), category) : 0;
     if (timeHost()) settings->setTimePaletteCategory (category);
+    else if (ducksFirst()) settings->setVolumePaletteCategory (category);
     else settings->setPaletteCategory (category);
     rebuildPalette();
 }
@@ -1751,6 +1786,7 @@ juce::File ShapePanel::saveShapeToUser (const juce::String& name)
     if (host != nullptr) host->setStatus ("Saved \"" + file.getFileNameWithoutExtension() + "\"");
     paletteCategory = userFolder;
     if (timeHost()) settings->setTimePaletteCategory (userFolder);
+    else if (ducksFirst()) settings->setVolumePaletteCategory (userFolder);
     else settings->setPaletteCategory (userFolder);
     const auto list = shapesOf (userFolder, 0, 1 << 30);
     for (int k = 0; k < (int) list.size(); ++k)

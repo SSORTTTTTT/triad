@@ -27,6 +27,8 @@ public:
     void setDiceSource (const juce::String& tasteKey, int source);
     int getTimePaletteCategory (int fallback) const;   // the folder open for Triad Time's TIME envelope
     void setTimePaletteCategory (int);
+    int getVolumePaletteCategory() const;              // ... and for its VOLUME envelope (0.29.0: its own; it opens on Basic, where the sidechain shapes are)
+    void setVolumePaletteCategory (int);
 
     // Triad Time's pitch labels on the TIME grid's straight lines ("FWD -12 st", "REV 0 st", "FREEZE"): off, while a
     // point is dragged (the default), or always.

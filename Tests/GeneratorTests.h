@@ -202,6 +202,7 @@ inline void run()
             const auto list = mod::presetsIn (c);
             if (mod::isGeneratedCategory (c)) require (list.size() >= 33, "Every generated folder has at least three pages of shapes");
             else if (mod::isExtraCategory (c)) require (list.size() >= 300, "EXTRA has every preview shape (300 or more)");
+            else if (c == 0) require (mod::numHandMadeShapes (c) == 22, "Basic: the ten of always and twelve sidechain shapes");
             else require (mod::numHandMadeShapes (c) >= 1 && mod::numHandMadeShapes (c) <= 11, "Every hand-made folder has 1 to 11 hand-made shapes (its first page)");
             std::set<juce::String> names;
             for (int i : list) names.insert (mod::presetName (i));

@@ -158,6 +158,18 @@ void TriadSettings::setTimePaletteCategory (int category)
     file->saveIfNeeded();
     loadedModification = options().getDefaultFile().getLastModificationTime();
 }
+int TriadSettings::getVolumePaletteCategory() const
+{
+    reload();
+    return file->getIntValue ("volumePalette", 0);
+}
+void TriadSettings::setVolumePaletteCategory (int category)
+{
+    reload();
+    file->setValue ("volumePalette", category);
+    file->saveIfNeeded();
+    loadedModification = options().getDefaultFile().getLastModificationTime();
+}
 void TriadSettings::setPaletteCategory (int category)
 {
     reload();

@@ -645,6 +645,7 @@ struct EnvelopeHost final : ShapeHost
     bool undo() override { return processor.undo (envelope); }
     bool redo() override { return processor.redo (envelope); }
     int getLength() const override { return processor.getLength (envelope); }
+    double getBeatsPerBar() const override { return processor.getBeatsPerBar(); }
     void setLength (int index) override { processor.setLength (envelope, index); }
     bool allowsLength (int index) const override
     {
@@ -684,6 +685,7 @@ struct EnvelopeHost final : ShapeHost
     std::unique_ptr<triad::ui::SpectrumBackdrop> spectrumView;
     bool shadeBelowDiagonal() const override { return envelope == TriadTime::timeEnvelope; }
     bool offersTimePresets() const override { return envelope == TriadTime::timeEnvelope; }
+    bool ducksFirst() const override { return true; }
     juce::String segmentLabel (const mod::Point& from, const mod::Point& to) const override
     {
         if (envelope != TriadTime::timeEnvelope) return {};
