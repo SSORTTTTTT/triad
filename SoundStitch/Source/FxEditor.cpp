@@ -87,7 +87,8 @@ void FxAnim::advance (double dt)
         }
         // V15: the louder, the brighter, every picture. Nothing plays: as bright as the notes it pretends
         quietFor = loud > 0.003 ? 0.0 : quietFor + dt; const bool resting = quietFor > 1.2; const double a = live.age[0], shown = resting && every > 0.0 && pretend ? 0.45 * (1.0 - std::exp (-a / 0.012)) * std::exp (-a / 0.5) : 0.0;
-        light.step (juce::jmax (loud, shown), dt, resting); live.light = type == "Filter" && ! live.resp.empty() ? 1.0 : light.light (fxart::power (type, live.v));
+        light.step (juce::jmax (loud, shown), dt, resting); if (type == "Chorus" && moves) live.play = live.play < 0 ? (resting ? 0.0 : 1.0) : live.play + ((resting ? 0.0 : 1.0) - live.play) * (1.0 - std::exp (-dt * (resting ? 2.0 : 24.0)));
+        live.light = (type == "Filter" && ! live.resp.empty()) || live.play >= 0 ? 1.0 : light.light (fxart::power (type, live.v));
         return;
     }
     phase += dt / fxart::loopSeconds (type);
