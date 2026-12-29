@@ -2,6 +2,8 @@
 #include "Ui.h"
 #include "Effects.h"
 #include "FxLive.h"
+#include "Modes.h"
+#include <array>
 // V12: the big pictures on the FX page you work in with the mouse: Multiband's three bands, the splitter with the sound moving through it, the waveshaper's
 // curve, and the sound behind the EQ. And the menu that sets a time in milliseconds or as a note value.
 namespace ss::ui
@@ -52,13 +54,19 @@ public:
     void tick (double) override;
     juce::Rectangle<float> band (int b) const;
     double place = 0;                                                // how far the sound has run by, in columns
+    BandsView(); void resized() override;
+    void setSmall (bool b) { if (small != b) { small = b; resized(); } }   // in a splitter's small window: less under each lane
+    std::array<ModeLine, 3> lines;                                   // V17: under each lane: its own mode
+    float foot() const { return small ? 17.0f : 25.0f; }             // ... in this much room
 private:
     int find (juce::Point<float>) const;                            // which line: band * 2 + (0 the white one, 1 the dashed one)
     float yOf (int b, double db) const;
     void levels();                                                   // the sound's level in each band, column by column
     Effect* fx = nullptr; std::shared_ptr<const juce::AudioBuffer<float>> buf; double sr = 44100.0; std::vector<float> level[3]; int hot = -1, held = -1;
     // V15 (581): what has run by, newest at the right: the sound itself where a note plays it, otherwise the sound going round
-    static constexpr long kept = 1024; std::vector<float> run[3]; long newest = 0; float loop (int b, long column) const; float ran (int b, long column) const; void fill();
+    float loop (int b, long column) const; void fill();
+    struct Seen { fxart::Live live; std::vector<float> db; float before = -100.0f; int was = -1; double fresh = 1.0; }; Seen seen[3]; double slide = 0, dry = 0;   // V17: what each lane's picture knows: how loud it was, sixty times a second, and when its hits came
+    static constexpr size_t kept = 132; bool small = false;
 };
 
 // The splitter: the bands' curves with the sound's spectrum moving through them. A divider is dragged left and right; its dot up and down makes it softer or harder (V13, as in Triad), a click on the words beside it lists them all

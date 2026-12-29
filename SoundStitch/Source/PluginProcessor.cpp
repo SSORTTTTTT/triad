@@ -67,7 +67,7 @@ void SoundStitchProcessor::swapSounds()
     checkpoint (true);
     {
         const juce::ScopedLock sl (modelLock);
-        settings.swapped = ! settings.swapped;
+        settings.swapped = settings.blendSwapped = ! settings.turned();   // (one order for Stitch, Blend and the Instrument page)
     }
     settingsChanged();
 }
@@ -76,7 +76,7 @@ void SoundStitchProcessor::swapBlend()
     checkpoint (true);
     {
         const juce::ScopedLock sl (modelLock);
-        settings.blendSwapped = ! settings.blendSwapped;
+        settings.swapped = settings.blendSwapped = ! settings.turned();
     }
     settingsChanged();
 }
@@ -416,9 +416,20 @@ const juce::AudioBuffer<float>& SoundStitchProcessor::getRendered() const
     const juce::SpinLock::ScopedLockType sl (resultLock);
     return result != nullptr ? result->audio : empty;
 }
-juce::AudioBuffer<float> SoundStitchProcessor::renderForExport (double sampleRate)
+juce::AudioBuffer<float> SoundStitchProcessor::renderForExport (double rate)
 {
-    return doRender (sampleRate)->audio;
+    const double sampleRate = hostRate.load();   // always what the plug-in plays (its effects at the project's rate); another rate is only converted at the end
+    // the whole sound as a held note plays it: with the Attack, Decay and Sustain of the Instrument page (the same steps as in processBlock)
+    auto audio = doRender (sampleRate)->audio; ss::Adsr e; { const juce::ScopedLock sl (modelLock); e = settings.amp; }
+    const float aS = (float) juce::jmax (1.0, e.a * 0.001 * sampleRate), dS = (float) juce::jmax (1.0, e.d * 0.001 * sampleRate), sus = juce::jlimit (0.0f, 1.0f, e.s); const int n = audio.getNumSamples(), chans = audio.getNumChannels();
+    if (aS <= 1.0f && sus >= 1.0f) return ss::atRate (audio, sampleRate, rate); float level = 0; int stage = 1, last = n;
+    for (int i = 0; i < n; ++i)
+    {
+        if (stage == 1) { level += 1.0f / aS; if (level >= 1.0f) { level = 1.0f; stage = 2; } } else if (stage == 2) { level -= (1.0f - sus) / dS; if (level <= sus) { level = sus; stage = 3; if (sus <= 0.0f) last = juce::jmin (n, i + 1); } }
+        for (int c = 0; c < chans; ++c) audio.getWritePointer (c)[i] *= level;
+    }
+    if (last < n) audio.setSize (chans, juce::jmax (1, last), true, false, false);   // (faded out before its end: no silence after it)
+    return ss::atRate (audio, sampleRate, rate);
 }
 
 // ---- Playback ---------------------------------------------------------------------------------------------------------------
@@ -534,7 +545,7 @@ void SoundStitchProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         for (auto& v : voices) if (v.on() && v.stage < 4 && ! v.preview && (best == nullptr || v.age > best->age)) best = &v;
         return best;
     };
-    auto startVoice = [&] (int note, float velocity, int channel, bool preview) -> VoiceState*
+    auto startVoice = [&] (int note, float velocity, int channel, bool preview, bool overlaps = false) -> VoiceState*
     {
         auto r = latest();
         if (r == nullptr || r->audio.getNumSamples() == 0) return nullptr;
@@ -548,9 +559,9 @@ void SoundStitchProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         v.buf = r; playing = r;
         v.note = note; v.channel = channel; v.vel = velocity; v.preview = preview;
         v.pitch = v.target = (float) note;
-        // glide: from the last note played (ALWAYS mode, glide on)
+        // glide: from the last note played (always, or only where the notes overlap)
         const float gms = inst.glideMs.load();
-        if (! preview && gms > 0.0f && inst.glideMode.load() == 0 && lastPitch >= 0.0f) { v.pitch = lastPitch; setGlide (v, (float) note, gms); }
+        if (! preview && gms > 0.0f && (inst.glideMode.load() == 0 || overlaps) && lastPitch >= 0.0f) { v.pitch = lastPitch; setGlide (v, (float) note, gms); }
         v.stage = 1; v.level = 0.0f;
         ++notesPlayed;
         v.age = ++voiceClock;
@@ -577,7 +588,7 @@ void SoundStitchProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         else
         {
             if (mode != 0) for (auto& v : voices) if (v.on() && ! v.preview && v.stage != 5 && ! v.ringing && ! letRing (v, 0.004f * (float) sr)) fadeOut (v, 0.004);   // MONO: one note at a time (what rings may ring on)
-            startVoice (note, velocity, channel, false);
+            startVoice (note, velocity, channel, false, overlapping);
         }
         lastPitch = (float) note;
     };
@@ -593,7 +604,7 @@ void SoundStitchProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
                 // a key is still held: back to it (gliding, in LEGATO / with slides)
                 const int back = held[(size_t) heldCount - 1];
                 if (mode == 2 || slide) { setGlide (*cur, (float) back, slide ? (inst.glideMs.load() > 0.0f ? inst.glideMs.load() : inst.slideMs.load()) : inst.glideMs.load()); cur->note = back; }
-                else { if (! letRing (*cur, 0.004f * (float) sr)) fadeOut (*cur, 0.004); startVoice (back, cur->vel, channel, false); }
+                else { if (! letRing (*cur, 0.004f * (float) sr)) fadeOut (*cur, 0.004); startVoice (back, cur->vel, channel, false, true); }
                 lastPitch = (float) back;
                 return;
             }
@@ -736,6 +747,21 @@ juce::ValueTree SoundStitchProcessor::stateTree (bool withSounds) const
     }
     return t;
 }
+// A song from V17 or before: there the two were matched in volume after their effects. Now it is before them, and what that changes goes into the two volumes: it sounds the same, and an effect on one leaves the other alone
+void SoundStitchProcessor::bringOver()
+{
+    RenderInputs in;
+    {
+        const juce::ScopedLock sl (modelLock); if (settings.matchDry) return;
+        if (settings.mode == 1 || ! settings.autoMatch || (settings.chainA.effects.empty() && settings.chainB.effects.empty()) || ! sounds[0].loaded() || ! sounds[1].loaded()) { settings.matchDry = true; return; }
+        in.a = sounds[0]; in.b = sounds[1]; in.s.fromTree (settings.toTree());
+    }
+    for (auto* c : { &in.s.chainA, &in.s.chainB, &in.s.chainC }) c->followTempo (hostBpm.load()); in.s.chainC.effects.clear();
+    ss::RenderInfo was, now; const double sr = hostRate.load(); renderPass (in, sr, {}, &was); in.s.matchDry = true; renderPass (in, sr, {}, &now);
+    const float hit = was.hitGainDb - now.hitGainDb, body = was.bodyGainDb - now.bodyGainDb; const juce::ScopedLock sl (modelLock); const float a = settings.volDbA + (settings.swapped ? body : hit), b = settings.volDbB + (settings.swapped ? hit : body);
+    if (! std::isfinite (a) || ! std::isfinite (b) || juce::jmax (a, b) > 12.0f || juce::jmin (a, b) < -24.0f) return;   // (further than the faders go: it stays as it was)
+    settings.volDbA = a; settings.volDbB = b; settings.matchDry = true;
+}
 void SoundStitchProcessor::applyStateTree (const juce::ValueTree& t, bool withSounds)
 {
     if (! t.hasType ("SOUNDSTITCH")) return;
@@ -743,6 +769,7 @@ void SoundStitchProcessor::applyStateTree (const juce::ValueTree& t, bool withSo
     {
         const juce::ScopedLock sl (modelLock);
         settings.fromTree (t.getChildWithName ("SETTINGS"));
+        settings.swapped = settings.blendSwapped = settings.turned();   // (songs from before had two orders: the one that is heard stays)
         pushInstrument();
         if (withSounds)
         {
@@ -759,11 +786,12 @@ void SoundStitchProcessor::applyStateTree (const juce::ValueTree& t, bool withSo
             gate = (bool) t.getProperty ("gate", true);
             hq = (bool) t.getProperty ("hq", false);
             exportName = t.getProperty ("exportName", exportName).toString();
-            exportBits = t.getProperty ("exportBits", 24);
+            exportBits = t.getProperty ("exportBits", 24);   // (songs from before kept these)
             exportRate = t.getProperty ("exportRate", 44100.0);
             currentPreset = t.getProperty ("preset").toString();
         }
     }
+    if (withSounds) bringOver();
     settingsChanged();
 }
 void SoundStitchProcessor::getStateInformation (juce::MemoryBlock& dest)
@@ -775,24 +803,26 @@ void SoundStitchProcessor::setStateInformation (const void* data, int size)
     if (auto xml = getXmlFromBinary (data, size)) applyStateTree (juce::ValueTree::fromXml (*xml), true);
 }
 
+juce::File& SoundStitchProcessor::presetFolderForTests() { static juce::File f; return f; }
 juce::File SoundStitchProcessor::presetFolder()
 {
+    if (presetFolderForTests() != juce::File()) return presetFolderForTests();
     return juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("Sound Stitch/Presets");
 }
 juce::File SoundStitchProcessor::exportFolder()
 {
     return juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("Sound Stitch/Exports");
 }
-bool SoundStitchProcessor::savePreset (const juce::String& name)
+bool SoundStitchProcessor::savePreset (const juce::String& name, const juce::File& in)
 {
     const auto clean = juce::File::createLegalFileName (name.trim());
     if (clean.isEmpty()) return false;
-    presetFolder().createDirectory();
+    const auto dir = in == juce::File() ? presetFolder() : in; dir.createDirectory(); const auto file = dir.getChildFile (clean + ".sspreset");
     juce::ValueTree t ("SOUNDSTITCH"), only ("SETTINGS"); t.setProperty ("version", SS_VERSION, nullptr); t.setProperty ("effectsOnly", 1, nullptr);
     only.appendChild (settings.chainA.toTree ("CHAIN_A"), nullptr); only.appendChild (settings.chainB.toTree ("CHAIN_B"), nullptr); only.appendChild (settings.chainC.toTree ("CHAIN_C"), nullptr); t.appendChild (only, nullptr);
     auto xml = t.createXml();
-    if (xml == nullptr || ! xml->writeTo (presetFolder().getChildFile (clean + ".sspreset"))) return false;
-    currentPreset = clean;
+    if (xml == nullptr || ! xml->writeTo (file)) return false;
+    currentPreset = clean; currentPresetFile = file;
     sendChangeMessage();
     return true;
 }
@@ -803,18 +833,18 @@ bool SoundStitchProcessor::loadPreset (const juce::File& f)
     const auto t = juce::ValueTree::fromXml (*xml); if (! t.hasType ("SOUNDSTITCH")) return false;
     ss::Settings from; from.fromTree (t.getChildWithName ("SETTINGS")); checkpoint (true);   // (a preset from before V13 holds more: only its effects are taken)
     { const juce::ScopedLock sl (modelLock); settings.chainA = from.chainA; settings.chainB = from.chainB; settings.chainC = from.chainC; }
-    currentPreset = f.getFileNameWithoutExtension(); settingsChanged();
+    currentPreset = f.getFileNameWithoutExtension(); currentPresetFile = f; settingsChanged();
     return true;
 }
 bool SoundStitchProcessor::loadFactory (int i)
 {
     if (! juce::isPositiveAndBelow (i, (int) ss::presets::all().size())) return false; checkpoint (true);
     { const juce::ScopedLock sl (modelLock); ss::presets::load (i, settings); settings.chainA.followTempo (getBpm()); settings.chainB.followTempo (getBpm()); settings.chainC.followTempo (getBpm()); }
-    currentPreset = ss::presets::all()[(size_t) i].name; settingsChanged(); return true;
+    currentPreset = ss::presets::all()[(size_t) i].name; currentPresetFile = juce::File(); settingsChanged(); return true;
 }
 void SoundStitchProcessor::initPreset()
 {
-    checkpoint (true); { const juce::ScopedLock sl (modelLock); for (auto* c : { &settings.chainA, &settings.chainB, &settings.chainC }) c->effects.clear(); } currentPreset = {}; settingsChanged();
+    checkpoint (true); { const juce::ScopedLock sl (modelLock); for (auto* c : { &settings.chainA, &settings.chainB, &settings.chainC }) c->effects.clear(); } currentPreset = {}; currentPresetFile = juce::File(); settingsChanged();
 }
 void SoundStitchProcessor::resetAll()
 {
@@ -823,7 +853,7 @@ void SoundStitchProcessor::resetAll()
         const juce::ScopedLock sl (modelLock);
         settings = ss::Settings();
     }
-    currentPreset = {};
+    currentPreset = {}; currentPresetFile = juce::File();
     settingsChanged();
 }
 

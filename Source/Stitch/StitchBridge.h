@@ -42,6 +42,9 @@ struct KnobStyle
 std::unique_ptr<juce::Slider> makeKnob (const juce::String& name, std::function<juce::String (double)> format);
 void styleKnob (juce::Slider&, const KnobStyle&);
 bool openKnobCaret (juce::Slider&);                         // as if it had been clicked (tests, films)
+void setKnobStops (juce::Slider&, std::function<int()> steps);   // (0.29.0) how many steps there are right now from one end to the other (0: none): drag and wheel go from one to the next
+void setKnobTyped (juce::Slider&, std::function<bool (const juce::String&)>);   // reads what was typed over its value itself
+void setKnobReset (juce::Slider&, std::function<void()>);                       // a double-click: this instead of its first value
 void setKnobCaret (juce::Slider&, std::function<void()>);   // a little caret by its value: a click there opens this (note values)
 void setKnobLit (juce::Slider&, bool);              // the light it has under the mouse, for one that does not take the mouse itself
 void setKnobHoverForTests (juce::Slider&, float);   // (mockups: as if the mouse were on it)

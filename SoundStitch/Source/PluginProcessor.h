@@ -82,18 +82,18 @@ public:
     double getHostRate() const noexcept { return hostRate.load(); }
 
     // ---- presets (the settings and effects, not the sounds) ----
-    static juce::File presetFolder();
+    static juce::File presetFolder(); static juce::File& presetFolderForTests();   // (somewhere else than the real one)
     static juce::File exportFolder();
-    bool savePreset (const juce::String& name);
+    bool savePreset (const juce::String& name, const juce::File& in = {});   // in: one of the folders in presetFolder() (none: that one itself)
     bool loadPreset (const juce::File&);
     void initPreset();                        // V13: no effects
     // V13: presets hold effects only: the three lists. The ones that come with it, then one's own files; -1: none of them (Init)
     bool loadFactory (int index);
     void resetAll();                          // every setting as it comes
-    juce::String currentPreset;
+    juce::String currentPreset; juce::File currentPresetFile;   // (the file, where it is one of one's own and it is known)
     juce::String exportName = "Sound Stitch 01";
-    int exportBits = 24;
-    double exportRate = 44100.0;   // 0: the project's rate (WAV 24-bit 44.1 kHz by default)
+    int exportBits = 32;           // (float: what is louder than 0 dB is kept)
+    double exportRate = 48000.0;   // 0: the project's rate (the standard, his wish of 29 December: 32-bit float, 48 kHz). Drag to DAW is always 32-bit float at the project's rate, whatever this says: the file is what the plug-in plays
 
     // ---- AudioProcessor ----
     void prepareToPlay (double sampleRate, int) override;
@@ -121,6 +121,7 @@ private:
     void run() override;
     void handleAsyncUpdate() override { sendChangeMessage(); }
     std::shared_ptr<Rendered> doRender (double sampleRate);
+    void bringOver();
     static juce::AudioBuffer<float> renderPass (const RenderInputs&, double sampleRate, const ss::RenderPass&, ss::RenderInfo*);   // with the edits, before the level stage
     std::atomic<double> tailLength { 0.0 }, hostBpm { 120.0 };
     std::atomic<bool> tempoMoved { false };

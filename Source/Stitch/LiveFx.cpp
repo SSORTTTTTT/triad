@@ -446,6 +446,7 @@ private:
     const char kind; std::vector<float> line[2], plain[2]; int size = 0, w = 0, voices = 1, wait = 0, pw = 0; bool fresh = true; float waits = 0, toWaits = 0;
     double turn = 0, base = 1, atBase = 1, toDepth = 1, depth = 1, speed = 1, apartBy = 0; float back = 0, fb[2] {};
 };
+#include "LiveSway.h"
 class Phaser final : public PerSample
 {
 public:
@@ -921,8 +922,8 @@ std::unique_ptr<Effect> create (const juce::String& n)
     if (n == "Clipper") return std::make_unique<Clipper>();
     if (n == "Compressor") return std::make_unique<Compressor>();
     if (n == "Multiband") return std::make_unique<Multiband>();
-    if (n == "Hyper / Dimension") return std::make_unique<Sway> ("Hyper / Dimension");
-    if (n == "Chorus") return std::make_unique<Sway> ("Chorus");
+    if (n == "Hyper / Dimension") return std::make_unique<HyperDimension>();
+    if (n == "Chorus") return std::make_unique<SixtyChorus>();
     if (n == "Flanger") return std::make_unique<Sway> ("Flanger");
     if (n == "Phaser") return std::make_unique<Phaser>();
     if (n == "Saturation") return std::make_unique<Saturation>();

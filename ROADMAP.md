@@ -41,7 +41,13 @@ What Thomas found in v28 (29 December); tests with a real mouse in Tests/New29Te
 - **The bands** are never narrower than with four of them; more are scrolled sideways. **Add to band** in an effect's menu: the same effect with the same settings in another band, Pre or Post.
 - **Shapes**: every one can be renamed, Triad's own too (LFO Shapes/Names.xml), in Triad and Triad Time. A shape from the folders' menu brings its folder and page along; one kept from the dice is shown in
   Generated. Undo and Redo on Triad Time's top line.
-- **The Distortion's small pictures** moved five times a second; a copy of the drawing code (FxLiveSmall.cpp, made by CMake) draws them on threads of its own.
+- **The small pictures of an effect's types** moved five times a second; threads of their own draw them now, for every effect (Sound Stitch's drawing code is safe there since its V17.0.1; TypePanel, BesidePainter).
+- **Sound Stitch V17.0.1's effects** (SoundStitch/ at 004f497; the installer waits for "effects final" from there): the Chorus's 60 I, 60 II and 60 I+II, the new Hyper / Dimension with six knobs (an older song keeps the old
+  one until a type is chosen), played live by Source/Stitch/LiveSway.h, within -100 dB of Sound Stitch's own; the Chorus's RATE goes to 10 Hz (StitchFx state version 2 converts older songs); a time with a note value
+  goes from one value to the next and stays dotted or triplet; "1/8 dotted" can be typed; the Convolve's spaces in a panel, each with its waveform.
+- **Frames**: four corners round the chosen folder in the plug-in list and the shapes' folders too (GrowList); More settings > Frame around selection turns them off there and in the preset menu.
+- **The preset menu's foot**: "Presets only with" (all of the chosen effects) or "Presets with" (at least one of them), as in Sound Stitch (1598), remembered.
+- **The bar under the bands** (Source/BandScroll.h): a piece for each band in its colour, what one sees is lit and glides.
 - **The updater** says "Quit your DAW" while a DAW still has the old Triad Time or Triad Split in memory (a rescan does not reload them).
 
 ## The version before — 0.28.0 ("Triad v28", built 2026-12-29)

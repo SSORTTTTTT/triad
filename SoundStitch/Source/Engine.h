@@ -71,7 +71,8 @@ struct Settings
 {
     int mode = 0;                         // 0 STITCH (hit of one, body of the other), 1 BLEND (ring mod over the whole sound)
     bool swapped = false;                 // false: A gives the hit and B the body
-    bool blendSwapped = false;            // BLEND: false: A is the carrier and B the modulator (A x B); true: B x A
+    bool blendSwapped = false;            // BLEND: false: A is the carrier and B the modulator (A x B); true: B x A. SWAP turns both round, so every page shows the same order
+    bool turned() const { return mode == 1 ? blendSwapped : swapped; }   // the sounds as they stand on the pages: true: B on the left
     float hitStartMs = -1.0f;             // STITCH: where the hit starts in its file (ms from the file's start; -1: auto, where it is detected)
     float keepMs = -1.0f;                 // the hit's length (-1: auto, from the analysis)
     float fadeMs = 6.0f;                  // the hit's fade-out
@@ -84,6 +85,7 @@ struct Settings
     bool wholeSemis = false;              // tune by whole semitones only (keeps the sound's own cents)
     float semisA = 0.0f, semisB = 0.0f;   // Manual: each sound's own shift (semitones, fractions = cents)
     bool autoMatch = true, phaseAlign = true, snapZero = true;
+    bool matchDry = true;                 // the volumes are matched as the sounds are before their effects, so an effect on one never changes the other (false: a song from V17 or before that could not be brought over)
     float xfadeMs = 4.0f;                 // 0: off (a hard splice, zero crossing to zero crossing)
     float balance = 0.0f;                 // -1 more hit .. +1 more body
     float outputDb = -0.8f;
@@ -189,5 +191,7 @@ bool loadSound (const juce::File&, Sound&, juce::String& error);
 // NORMALIZE: one gain that puts the peak at -0.3 dB. OFF: nothing (a 24-bit file clips anything over 0 dB).
 void applyLevel (juce::AudioBuffer<float>&, int mode, RenderInfo&);
 float softClip (float x) noexcept;
+// The same sound at another sample rate (a long, steep filter; nothing is lost up to 20 kHz)
+juce::AudioBuffer<float> atRate (const juce::AudioBuffer<float>&, double from, double to);
 bool writeWav (const juce::File&, const juce::AudioBuffer<float>&, double sampleRate, int bits);
 }

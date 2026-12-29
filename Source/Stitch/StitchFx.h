@@ -30,6 +30,7 @@ public:
     void resetKnob (int i);
     int note (int i) const noexcept { return notes[(size_t) i].load(); }   // 0: as set, 1..18 a note value
     void setNote (int i, int note);
+    float shownPlace (int i) const;                            // where its knob stands: with a note value at that note's place, and what an LFO adds from there
     void chooseMode (int);
     void chooseLane (int lane, int mode);                      // the Multiband: one lane's type
     void chooseSpace (int);

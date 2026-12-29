@@ -173,6 +173,11 @@ void StitchFx::setNote (int i, int n)
     noteAt[(size_t) i] = knobs[(size_t) i]->getValue(); notes[(size_t) i] = n;
     keep();
 }
+float StitchFx::shownPlace (int i) const
+{
+    const int n = note (i); if (n <= 0) return shown->get (i);
+    return juce::jlimit (0.0f, 1.0f, shown->notePlace (i, n) + knobs[(size_t) i]->getValue() - noteAt[(size_t) i].load());
+}
 void StitchFx::options (const Face& f) { for (int i = 0; f.option (i) >= 0; ++i) live->setOption (i, f.option (i)); }
 void StitchFx::push()
 {
@@ -191,7 +196,7 @@ void StitchFx::keep()
     const juce::ScopedLock hold (stateLock);
     kept = std::move (t);
 }
-void StitchFx::chooseMode (int m) { shown->chooseMode (m); push(); live->setTree (shown->save()); serve(); }
+void StitchFx::chooseMode (int m) { if (kind == "Chorus" && m >= 2 && m != shown->mode() && note (0) > 0) notes[0] = 0; /* (a 60 sets its own speed) */ shown->chooseMode (m); push(); live->setTree (shown->save()); serve(); }
 void StitchFx::chooseLane (int k, int m) { shown->chooseLane (k, m); push(); }
 void StitchFx::chooseSpace (int k) { shown->chooseSpace (k); push(); live->setTree (shown->save()); serve(); }
 bool StitchFx::loadSpace (const juce::File& f, juce::String& why) { if (! shown->loadFile (f, why)) return false; push(); live->setTree (shown->save()); serve(); return true; }
@@ -229,7 +234,7 @@ const juce::AudioBuffer<float>& StitchFx::heard()
 void StitchFx::getStateInformation (juce::MemoryBlock& data)
 {
     juce::XmlElement root ("TriadFx");
-    root.setAttribute ("version", 1); root.setAttribute ("type", kind); root.setAttribute ("mode", mode.load());
+    root.setAttribute ("version", 2); root.setAttribute ("type", kind); root.setAttribute ("mode", mode.load());
     for (int i = 0; i < numKnobs(); ++i)
     {
         auto* x = root.createNewChildElement ("Knob");
@@ -260,6 +265,10 @@ void StitchFx::setStateInformation (const void* data, int size)
                 noteAt[(size_t) i] = (float) x->getDoubleAttribute ("from", values[(size_t) i]);
                 notes[(size_t) i] = juce::jlimit (0, Face::noteNames().size(), x->getIntAttribute ("note"));
             }
+    if (kind == "Chorus" && xml->getIntAttribute ("version", 1) < 2)   // until 0.28.0 RATE ended at 5 Hz, now at 10 (60 I+II): as fast as it was
+    {
+        const auto again = [&] (float v) { return read->normalise (0, 0.05f * std::pow (5.0f / 0.05f, juce::jlimit (0.0f, 1.0f, v))); }; if (xml->getChildByName ("Knob") != nullptr) { values[0] = again (values[0]); noteAt[0] = again (noteAt[0].load()); }
+    }
     for (int i = 0; i < numKnobs(); ++i) knobs[(size_t) i]->setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, values[(size_t) i]));
     mode = read->mode(); tellLatency();
     options (*read);
@@ -335,9 +344,17 @@ public:
                 stitch::KnobStyle style; style.colour = colour; style.ring = 21.0f; style.leading = i == face.mainKnob(); style.defaultValue = face.plain (i, face.defaultNormalised (i), 0, 120.0);
                 stitch::styleKnob (s, style);
                 if (face.knobTimed (i)) stitch::setKnobCaret (s, [this, k] { noteMenu (k); });
+                // 0.29.0 (Sound Stitch 1609): with a note value it goes from one to the next; a number of voices one by one.
+                stitch::setKnobStops (s, [this, k] { return fx.note (k) > 0 ? Face::noteSteps : fx.face().steps (k); });
+                stitch::setKnobReset (s, [this, k] { fx.resetKnob (k); fx.follow(); refresh(); });
+                stitch::setKnobTyped (s, [this, k] (const juce::String& t) { int n = 0; float at = 0; if (! fx.face().typed (k, t, n, at)) return false; auto& p = fx.knob (k); p.beginChangeGesture(); if (n > 0) fx.setNote (k, n); else fx.moveKnob (k, at); p.endChangeGesture(); fx.follow(); refresh(); return true; });
                 s.onDragStart = [this, k] { fx.knob (k).beginChangeGesture(); held = k; };
                 s.onDragEnd = [this, k] { fx.knob (k).endChangeGesture(); held = -1; };
-                s.onValueChange = [this, k, slider = item.knob.get()] { fx.moveKnob (k, fx.face().normalise (k, (float) slider->getValue())); fx.face().refreshPicture(); };
+                s.onValueChange = [this, k, slider = item.knob.get()] 
+                {
+                    const float at = fx.face().normalise (k, (float) slider->getValue()); if (const int n = fx.note (k); n > 0) { if (const int to = fx.face().noteAt (k, at, n); to != n) { fx.setNote (k, to); fx.follow(); } } else fx.moveKnob (k, at);
+                    fx.face().refreshPicture();
+                };
                 addChildComponent (s);
             }
             items.push_back (std::move (item));
@@ -453,6 +470,7 @@ private:
         else { for (const auto& [name, list] : groups) if (groups.size() < 2 || std::find (list.begin(), list.end(), face.mode()) != list.end()) { if (groups.size() > 1) kind = name; for (int i : list) listed.push_back (i); } for (size_t i = 0; i < listed.size(); ++i) { names.add (modes[listed[i]]); if (listed[i] == face.mode()) at = (int) i; } }
         type.setVisible (picture != nullptr && names.size() > 1); if (type.isVisible() && laneLines.isEmpty()) type.set (names, at); group.setVisible (kind.isNotEmpty() && ! convolve()); kinds.setVisible (convolve()); if (convolve()) kinds.set (modes, face.mode()); if (group.isVisible()) group.setButtonText (kind); loadSign->setVisible (convolve());
         for (int k = 0; k < modeWords.size(); ++k) modeWords[k]->setToggleState (k == face.mode(), juce::dontSendNotification);
+        const auto order = face.knobOrder(); std::stable_sort (items.begin(), items.end(), [&order] (const Item& a, const Item& b) { return std::find (order.begin(), order.end(), a.index) < std::find (order.begin(), order.end(), b.index); });   // (Hyper / Dimension of an older song: three, until a type is chosen)
         for (auto& i : items)
         {
             const bool used = face.knobUsed (i.index);
@@ -467,7 +485,7 @@ private:
     {
         auto& face = fx.face();
         for (auto& i : items)
-            if (i.knob != nullptr) { if (i.index != held) i.knob->setValue (face.plain (i.index, face.get (i.index), 0, 120.0), juce::dontSendNotification); i.knob->repaint(); }
+            if (i.knob != nullptr) { if (i.index != held) i.knob->setValue (face.plain (i.index, fx.shownPlace (i.index), 0, 120.0), juce::dontSendNotification); i.knob->repaint(); }
             else i.word->setToggleState (fx.knob (i.index).getValue() > 0.5f, juce::dontSendNotification);
         showLanes();
     }
@@ -509,9 +527,8 @@ private:
     }
     void spaceMenu()
     {
-        using namespace triad::ink; Sheet s; s.title = "Space"; Part p, own { Part::list, {}, {}, 0, 4, true }; const auto names = fx.face().spaces(); const int at = fx.face().space();
-        for (int i = 0; i < names.size(); ++i) { Entry e; e.id = i + 1; e.word = names[i]; e.lit = i == at; p.entries.push_back (std::move (e)); } { Entry e; e.id = 1000; e.word = "Your own sound"; e.sign = "folder"; own.entries.push_back (std::move (e)); } s.parts = { std::move (p), std::move (own) };
-        open (std::move (s), type, [this] (int r) { if (r < 1000) fx.chooseSpace (r - 1); else pickFile(); });
+        if (spaces == nullptr) { spaces = triad::live::makeSpacePanel (fx.face(), [this] (int k) { if (k < 0) pickFile(); else { fx.chooseSpace (k); refresh(); } }); addAndMakeVisible (*spaces); }
+        const int from = 66; spaces->setBounds (getLocalBounds().withTrimmedTop (from)); spaces->toFront (false); triad::live::openSpacePanel (*spaces, juce::Rectangle<float> ((float) type.getBounds().getCentreX() - 60.0f, (float) (getHeight() - from) - 2.0f, 120.0f, 2.0f), colour);
     }
     void pickFile()
     {
@@ -540,7 +557,7 @@ private:
     std::vector<Item> items;
     look::TurningNames type, kinds { "Another mode" }; DropWord group; std::vector<int> listed; juce::Rectangle<float> between; juce::OwnedArray<juce::TextButton> modeWords;   // the types on the top line, the kind of them beside the title; Utility's two under the knobs
     bool convolve() const { return ! fx.face().spaces().isEmpty(); }
-    std::unique_ptr<look::TypePanel> types; juce::OwnedArray<look::TurningNames> laneLines;
+    std::unique_ptr<juce::Component> spaces; std::unique_ptr<look::TypePanel> types; juce::OwnedArray<look::TurningNames> laneLines;
     std::unique_ptr<juce::Button> loadSign;   // Convolve: a folder, a sound of one's own
     juce::OwnedArray<juce::TextButton> words;
     std::unique_ptr<juce::FileChooser> chooser;

@@ -8,13 +8,22 @@
 #include "Tones.h"
 #include "StitchFace.h"
 #include "FxLive.h"
+#include "FxKit.h"
+#include "Modes.h"
+#include "PresetBox.h"
+#include <set>
 #include "Filters.h"
 #include "MultiLanesArt.h"
 #include "MultiEffect.h"
 #include "StitchBridge.h"
 #include <deque>
 
-namespace ss::ui::fxartsmall { void drawLive (juce::Graphics&, juce::Rectangle<float> box, const juce::String& type, juce::Colour, const fxart::Live&); }   // the copy for other threads (CMakeLists.txt)
+// Modes.cpp's panel of spaces can show folders with it (a folder of one's own; Triad has none there). It stands in PresetBox.cpp, which Triad does not take.
+void ss::ui::drawFolder (juce::Graphics& g, juce::Point<float> c, juce::Colour ink, juce::Colour)
+{
+    juce::Path f; f.startNewSubPath (c.x - 8.0f, c.y + 6.0f); f.lineTo (c.x - 8.0f, c.y - 6.0f); f.lineTo (c.x - 2.5f, c.y - 6.0f); f.lineTo (c.x - 0.5f, c.y - 3.5f); f.lineTo (c.x + 8.0f, c.y - 3.5f); f.lineTo (c.x + 8.0f, c.y + 6.0f); f.closeSubPath(); g.setColour (ink); g.strokePath (f, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+}
+
 namespace triad::live
 {
 namespace
@@ -109,6 +118,10 @@ public:
     bool knobHidden (int i) const override { return eq != nullptr || at (i).hidden; }
     bool knobToggle (int i) const override { return at (i).toggle; }
     bool knobTimed (int i) const override { return at (i).timed; }
+    float notePlace (int i, int note) const override { auto q = at (i); q.note = note; return q.normalised(); }
+    int noteAt (int i, float place, int like) const override { auto q = at (i); q.note = like; q.setNormalised (juce::jlimit (0.0f, 1.0f, place)); return q.note; }
+    bool typed (int i, const juce::String& text, int& note, float& place) const override { auto q = at (i); q.note = 0; if (! q.read (text)) return false; note = q.note; q.note = 0; place = q.normalised(); return true; }
+    int steps (int i) const override { return at (i).steps; }
     float defaultNormalised (int i) const override { auto q = at (i); q.value = q.def; return q.normalised(); }
     float plain (int i, float n, int note, double bpm) const override
     {
@@ -237,7 +250,8 @@ void eqSlices (juce::Graphics& g, juce::Rectangle<float> b, int mode, juce::Colo
 }
 void drawTypePicture (juce::Graphics& g, juce::Rectangle<float> b, const juce::String& type, int mode, juce::Colour c, double t, bool beside)
 {
-    using namespace ss::ui; juce::Graphics::ScopedSaveState keep (g); { juce::Path round; round.addRoundedRectangle (b, 7.0f); g.reduceClipRegion (round); } g.setColour (juce::Colour (0xff050507)); g.fillRect (b);
+    using namespace ss::ui; if (beside) ss::ui::live::painter = true;   // (Sound Stitch V17.0.1: everything a picture keeps while it is drawn belongs to its thread; one of these threads does its picture alone)
+    juce::Graphics::ScopedSaveState keep (g); { juce::Path round; round.addRoundedRectangle (b, 7.0f); g.reduceClipRegion (round); } g.setColour (juce::Colour (0xff050507)); g.fillRect (b);
     const double q = std::fmod (t, 0.6); fxart::Live l; l.mode = mode; l.T = 5.0 + t; for (int i = 0; i < 4; ++i) l.age[i] = q + i * 0.6; l.hits = 6 + (int) (t / 0.6); l.level = madeUp (t + 6.0);
     if (type == "EQ") { eqSlices (g, b, mode, c, t); return; }
     if (type == "Multiband")   // its three lanes, all in this mode
@@ -252,7 +266,7 @@ void drawTypePicture (juce::Graphics& g, juce::Rectangle<float> b, const juce::S
     const auto e = ss::createEffect (type); e->mode = mode; l.v = fxart::liveValues (*e); l.way = fxart::distortionWay (mode); for (int i = 129; i >= 0; --i) l.past.push_back ((float) madeUp (t + 6.0 - i / 60.0));
     if (type == "Filter")
     {
-        using F = ss::FilterEffect; static std::map<int, std::vector<float>> kept; auto& k = kept[mode]; if (k.empty()) k = ss::filters::isDiffuser (mode) ? ss::filters::diffuserHill (e->p (0), e->p (1), e->p (F::shape), e->p (F::wet), 301) : ss::filters::response (mode, e->p (0), e->p (1), e->p (F::shape), e->p (F::wet), 301);
+        using F = ss::FilterEffect; static thread_local std::map<int, std::vector<float>> kept; auto& k = kept[mode]; if (k.empty()) k = ss::filters::isDiffuser (mode) ? ss::filters::diffuserHill (e->p (0), e->p (1), e->p (F::shape), e->p (F::wet), 301) : ss::filters::response (mode, e->p (0), e->p (1), e->p (F::shape), e->p (F::wet), 301);
         if (! ss::filters::isDiffuser (mode))   // small: its line, clear, and the sound under it that it lets through
         {
             const int n = (int) k.size(); float most = 0.05f; for (float v : k) most = juce::jmax (most, v); const float foot = b.getBottom(), high = b.getHeight() * 0.80f; const auto y = [&] (float v) { return foot - high * std::pow (juce::jlimit (0.0f, 1.0f, v / most), 0.62f) - 2.0f; };
@@ -260,8 +274,47 @@ void drawTypePicture (juce::Graphics& g, juce::Rectangle<float> b, const juce::S
             light.lineTo (b.getRight(), foot + 2.0f); light.closeSubPath(); g.setGradientFill (juce::ColourGradient (c.withAlpha (0.85f), 0.0f, b.getY() + b.getHeight() * 0.2f, c.withAlpha (0.25f), 0.0f, foot, false)); g.fillPath (light); g.setColour (juce::Colours::white.withAlpha (0.95f)); g.strokePath (line, juce::PathStrokeType (1.7f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); return;
         }
     }
-    if (beside) fxartsmall::drawLive (g, b, type, c, l); else fxart::drawLive (g, b, type, c, l);
+    fxart::drawLive (g, b, type, c, l);
 }
-bool drawsBeside (const juce::String& type) { return type == "Distortion"; }
+bool drawsBeside (const juce::String&) { return true; }
+namespace
+{
+// The outline of every built-in space, each worked out once, beside the window's thread.
+struct SpaceOutlines
+{
+    ~SpaceOutlines() { pool.removeAllJobs (true, 6000); }
+    std::vector<float> get (int mode, int i)
+    {
+        const juce::ScopedLock hold (lock); const int key = mode * 100 + i; if (const auto k = kept.find (key); k != kept.end()) return k->second;
+        if (wanted.insert (key).second) pool.addJob ([this, mode, i, key] { ss::ConvolveEffect fresh; fresh.typeChosen (mode); fresh.choose (i); auto v = fresh.outline (64); const juce::ScopedLock in (lock); kept[key] = std::move (v); }); return {};
+    }
+    int size() const { const juce::ScopedLock hold (lock); return (int) kept.size(); }
+    juce::CriticalSection lock; std::map<int, std::vector<float>> kept; std::set<int> wanted; juce::ThreadPool pool { juce::ThreadPoolOptions().withThreadName ("Triad spaces").withNumberOfThreads (1).withDesiredThreadPriority (juce::Thread::Priority::low) };
+};
+class SpacePanel final : public juce::Component
+{
+public:
+    SpacePanel (Face& f, std::function<void (int)> pick) : face (f)
+    {
+        setInterceptsMouseClicks (false, true); addChildComponent (menu);
+        menu.fill = [this]
+        {
+            std::vector<ss::ui::SpaceMenu::Item> v; const auto names = face.spaces(); for (int i = 0; i < names.size(); ++i) { ss::ui::SpaceMenu::Item e; e.id = i + 1; e.word = names[i]; e.chosen = i == face.space(); v.push_back (std::move (e)); }
+            if (face.space() < 0 && face.spaceName().isNotEmpty()) { ss::ui::SpaceMenu::Item e; e.id = 903; e.word = face.spaceName(); e.chosen = true; v.push_back (std::move (e)); } ss::ui::SpaceMenu::Item own; own.id = 900; own.word = "Load your own"; v.push_back (std::move (own)); return v;
+        };
+        menu.onPick = [pick = std::move (pick)] (int id) { if (id == 900) pick (-1); else if (id < 900) pick (id - 1); };
+        menu.curve = [this] (int id) { return id >= 1 && id < 900 ? outlines->get (face.mode(), id - 1) : std::vector<float>(); };
+        menu.length = [this] (int id) { const auto& all = ss::impulse::list (face.mode()); return id >= 1 && id <= (int) all.size() ? all[(size_t) id - 1].seconds : 1.5f; };
+    }
+    void resized() override { menu.setBounds (getLocalBounds()); }
+    ss::ui::SpaceMenu menu; Face& face; juce::SharedResourcePointer<SpaceOutlines> outlines;
+};
+}
+std::unique_ptr<juce::Component> makeSpacePanel (Face& f, std::function<void (int)> pick) { return std::make_unique<SpacePanel> (f, std::move (pick)); }
+void openSpacePanel (juce::Component& c, juce::Rectangle<float> line, juce::Colour colour) { if (auto* p = dynamic_cast<SpacePanel*> (&c)) p->menu.open (line, colour); }
+bool isSpacePanelOpen (const juce::Component& c) { const auto* p = dynamic_cast<const SpacePanel*> (&c); return p != nullptr && p->menu.isOpen(); }
+void closeSpacePanel (juce::Component& c) { if (auto* p = dynamic_cast<SpacePanel*> (&c)) p->menu.close(); }
+juce::Rectangle<float> spacePanelCell (const juce::Component& c, int i) { const auto* p = dynamic_cast<const SpacePanel*> (&c); return p == nullptr ? juce::Rectangle<float>() : i < 0 ? p->menu.foot (0) : p->menu.cell (i); }
+int numSpaceOutlines() { return juce::SharedResourcePointer<SpaceOutlines>()->size(); }
 void drawFxIcon (juce::Graphics& g, juce::Rectangle<float> r, const juce::String& type, juce::Colour c) { ss::ui::fxart::drawIcon (g, r, type, c); }
 }

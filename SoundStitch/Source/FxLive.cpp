@@ -10,7 +10,7 @@ namespace
 {
 using R = juce::Rectangle<float>;
 // ---- V15: how a note moves the pictures (his picks from twenty ways each, 26 Dec): seconds since the last four, how loud it is, how far the knobs let it move ----
-struct Beat { d age[4] { 9, 9, 9, 9 }, level = 0, rush = 0, much = 0; int count = 0; const std::vector<float>* past = nullptr; d pastAt = 0; } beat;
+struct Beat { d age[4] { 9, 9, 9, 9 }, level = 0, rush = 0, much = 0; int count = 0; const std::vector<float>* past = nullptr; d pastAt = 0; }; thread_local Beat beat;
 d gau (d x, d w) { return exp (-(x * x) / (w * w)); }
 d struck (d in = .012, d out = .20) { d s = 0; for (d t : beat.age) if (t > 0) s += (1 - exp (-t / in)) * exp (-t / out); return beat.much * tanh (1.25 * s); }   // up at once, then away: 0..1
 void solid2 (const juce::Path& q, juce::Colour c) { G->setColour (c); G->fillPath (q); }
@@ -136,6 +136,14 @@ void chorus (const std::vector<d>& v, d T, bool wide)
     const d A = struck (.02, .24), dep = v[1] + A * (.35 + .65 * v[1]), m = v[2], cnt = 4 + 12 * m, sp = 112 / (cnt - 1), z = wide ? .40 - .14 * A : 1, far = wide ? 1.25 : 1;   // a note: the waves swell (462). Wide: the same waves pulled out long, a note pulls them longer (772)
     for (int j = 0; j < 17; ++j) { const d k = j - 8, idx = k + 0.0, on = cl ((cnt / 2 - abs (idx)) * 1.6 + .2); if (on <= 0) continue; plt (-124, 124, [=] (d u0) { const d u = .5 + (u0 - .5) * z; return idx * sp + far * (.8 + 11 * dep) * sin (TAU * (1.7 * u + T) + j * .6) * sin (TAU * (.8 * u - T * .5) + j * .3); }, on * mn (1.15, mix (.28, 1, m) * (.62 + .38 * abs (sin (j * .6 + 1))) + .35 * A), 1.1 + .9 * m, 0, 130, m > .6); }
 }
+// the Chorus's 60 I, 60 II and 60 I+II (1623, until he has chosen): the sound itself in white, its copies fan out to both sides and close again, one side while the other opens (I+II: both together, narrow and quick)
+void sixties (const std::vector<d>& v, d T, int k)
+{
+    const d A = struck (.02, .28), s = k == 2 ? .30 * sin (TAU * 1.1 * T) : .92 * sin (TAU * T * (k == 0 ? .26 : .42)), turns = k == 0 ? 1.6 : k == 1 ? 2.2 : 2.8, amp = 40 * (1 + .25 * A), deep = .25 + 1.5 * v[1], m = v[2]; const int n = 13;
+    auto f = [=] (d u) { return amp * sin (TAU * (turns * u + .12 * T)) * (.78 + .22 * sin (TAU * (.5 * u - .1 * T))); };
+    for (int e = -1; e <= 1; e += 2) for (int q = n; q > 0; --q) { const d open = .5 + .5 * (e < 0 && k < 2 ? -s : s), far = e * deep * (.012 + (k == 2 ? .075 : .135) * open) * q / n / (turns / 1.6), al = .35 + 1.3 * m; plt (-126, 126, [=] (d u) { return f (u - far); }, (.10 + .20 * (1 - q / (n + 1.0))) * al, q == n ? 1.5 : 4.2, 0, 130, false); if (q == n) plt (-126, 126, [=] (d u) { return f (u - far); }, mn (1, .75 * al), 1.4, 0, 130, false); }
+    plt (-126, 126, f, mn (.98, 1.5 - m), 2.0, 1, 170, false);
+}
 // ---- Flanger: brighter plates. RATE the speed, FEEDBACK squeezes the ribbons, MIX the brightness ----
 void throughZero (const std::vector<d>&, d);
 void flanger (const std::vector<d>& v, d T, int mode)
@@ -178,7 +186,7 @@ void phaser (const std::vector<d>& v, d T)
     const d lamp = struck(); hal (ox, oy, 15 + 22 * lamp, .5 + .5 * m, 1); dt (ox, oy, 4.6 + 2.5 * lamp, 1, 1);
 }
 // ---- Filter (733): under its line light comes up from below with the sound, the lows at the left, the highs at the right, the louder the higher and the brighter. What the filter takes away stays dark.
-// In the corner the sound itself comes in ----
+// (Until V16 the sound itself came in at the corner; his note of 29 Dec: out) ----
 d cloud (d x, d y) { auto one = [] (d x1, d y1) { const d ix = floor (x1), iy = floor (y1), u = sm (x1 - ix), v = sm (y1 - iy); auto h = [] (d m, d n) { return hs (m * 1.17 + n * 57.31); }; return mix (mix (h (ix, iy), h (ix + 1, iy), u), mix (h (ix, iy + 1), h (ix + 1, iy + 1), u), v); }; return .50 * one (x, y) + .28 * one (x * 2.03 + 7, y * 2.03 + 3) + .14 * one (x * 4.1 + 1, y * 4.1 + 9) + .08 * one (x * 8.2 + 4, y * 8.2 + 2); }
 void tinted (const std::vector<float>& resp, const std::vector<double>& tones, d t, d wide)
 {
@@ -189,7 +197,7 @@ void tinted (const std::vector<float>& resp, const std::vector<double>& tones, d
     {
         // how high the light stands at u (0..1: 20 Hz to 20 kHz), smoothly from one part of the range to the next
         const int n = (int) tones.size(); auto high = [&] (d u) -> d { if (n < 2) return 0; const d x = cl ((u * 3 - log10 (45.0 / 20)) / log10 (11000.0 / 45)) * (n - 1); d s = 0, w = 0; for (int i = 0; i < n; ++i) { const d q = gau (x - i, .62); s += q * tones[(size_t) i]; w += q; } return s / w * (u < .12 ? .62 + .38 * sm (u / .12) : u > .92 ? 1 - .5 * sm ((u - .92) / .08) : 1); };
-        const int nx = juce::roundToInt (150 * wide), ny = 84; const d up = .9 * t + 2.6 * beat.rush; juce::Image im (juce::Image::ARGB, nx, ny, true); { juce::Image::BitmapData b (im, juce::Image::BitmapData::writeOnly); for (int i = 0; i < nx; ++i)
+        const int nx = juce::roundToInt (150 * wide), ny = 84; const d up = .9 * t + 2.6 * beat.rush; juce::Image im = sheet (nx, ny); { juce::Image::BitmapData b (im, juce::Image::BitmapData::writeOnly); for (int i = 0; i < nx; ++i)
         {
             const d u = (i + .5) / nx, h = 1.06 * high (u), tp = top (u); for (int j = 0; j < ny; ++j) { const d y1 = -69 + 138 * (j + .5) / ny, y = cl ((69 - y1) / mx (12, 69 - tp)), q = sm (cl ((.02 + h - y) / .36 + .5)); if (y1 < tp - 3) continue; const d x = (2 * u - 1) * wide, w = .07 + (.16 + 1.5 * h) * q * (q > .001 ? .70 + .5 * cloud (x * 2.6 + 2, y * 1.4 - up * .5) : 0); b.setPixelColour (i, j, col.interpolatedWith (juce::Colours::white, (float) cl ((w - .72) * .80)).withAlpha ((float) cl (.70 * w))); }
         } }
@@ -197,10 +205,8 @@ void tinted (const std::vector<float>& resp, const std::vector<double>& tones, d
     }
     for (int i = 9; i > 0; --i) { G->setColour (juce::Colours::white.withAlpha (.014f + .003f * (float) (9 - i))); G->strokePath (line, juce::PathStrokeType (1.5f + .62f * (float) i, juce::PathStrokeType::curved)); }
     stk (line, .88, 1.5, 1, false);
-    // the sound coming in at the corner, as loud as it was
-    if (beat.past != nullptr && beat.past->size() > 10) { const d w = 112, y0 = -49, secs = 1.2; juce::Path q, e; q.startNewSubPath (pt (-X, y0)); for (int i = 0; i <= 300; ++i) { const d u = i / 300.0, ago = u * secs; const P z = pt (-X + w * u, y0 - 17 * loudBefore (ago) * sin (TAU * 13 * (t - ago))); q.lineTo (z); i ? e.lineTo (z) : e.startNewSubPath (z); } q.lineTo (pt (-X + w, y0)); q.closeSubPath(); const auto c0 = C (1, 0), c1 = C (0, 0); G->setGradientFill (juce::ColourGradient (c0.withMultipliedAlpha (.45f), pt (-X, 0), c1, pt (-X + w, 0), false)); G->fillPath (q); G->setGradientFill (juce::ColourGradient (C (1, 1), pt (-X, 0), c1, pt (-X + w, 0), false)); G->strokePath (e, juce::PathStrokeType (1.0f)); }
 }
-d wideX = 1;   // a box much wider than the stage: how much further the stream runs sideways
+thread_local d wideX = 1;   // a box much wider than the stage: how much further the stream runs sideways
 // ---- Bode: a stream of small particles. What each knob really does: SHIFT lifts (or lowers) every one by the same amount, SPREAD sends the two sides apart, BLUR smears them, FEEDBACK: every repeat is shifted again,
 // MIX how many of them are the shifted ones (the rest stay grey and straight). Twenty paths to run along: u along the way, l which lane (0..1), s how far it is shifted (-1..1) ----
 using Way = P (*) (d u, d l, d s, d t); struct Path_ { const char* n; Way f; d speed; };
@@ -258,7 +264,7 @@ void clipper (const std::vector<d>& v, d T, int mode)
 // Ping-pong (757): a ball of light jumps from wall to wall, at a wall with every repeat. TIME how long a jump takes, FEEDBACK how many there are, MIX how bright it is. Every note throws its own ball
 void pingBall (const double* age, d per, d fb, d m)
 {
-    static constexpr int nx = 25, ny = 13; static d lit[nx][ny]; for (auto& c : lit) for (auto& q : c) q = 0; auto side = [] (int e) { return e == 0 ? 0 : e % 2 ? -1 : 1; }; const d bright = mix (.24, 1.35, m), slow = mn (.012, per * .05), tail = 9;
+    static constexpr int nx = 25, ny = 13; static thread_local d lit[nx][ny]; for (auto& c : lit) for (auto& q : c) q = 0; auto side = [] (int e) { return e == 0 ? 0 : e % 2 ? -1 : 1; }; const d bright = mix (.24, 1.35, m), slow = mn (.012, per * .05), tail = 9;
     auto spot = [&] (d bx, d by, d w, d amt) { const int x0 = (int) floor (bx - 2.6 * w) + 12, x1 = (int) ceil (bx + 2.6 * w) + 12; for (int i = juce::jmax (0, x0); i <= juce::jmin (nx - 1, x1); ++i) for (int j = 0; j < ny; ++j) lit[i][j] = mx (lit[i][j], amt * gau (hypot (i - 12 - bx, (j - 6) * 1.06 - by), w)); };
     for (int h = 0; h < 4; ++h)
     {
@@ -319,9 +325,10 @@ void bodeOpposite (const std::vector<d>& v, d T)
 }
 // ---- Distortion: a picture for each mode. DRIVE does to it what the mode does to the sound, TONE takes the colour out, MIX sets how fast it moves (never fast) ----
 // (one value per step in x that changes into another as t goes on, and what is made of it)
-d D = 0, T = 0;
+thread_local d D = 0, T = 0;
 // what a hit does to the pictures: up (u, v) = how much higher everything stands at a place (u: 0 left .. 1 right, v: 0 back .. 1 front). 1 = as without a hit
-struct Hit { int way = 0, count = 0; d age[4] { 9, 9, 9, 9 }, much = 0, level = 0, hard = 0; } hit;
+struct Hit { int way = 0, count = 0; d age[4] { 9, 9, 9, 9 }, much = 0, level = 0, hard = 0; }; thread_local Hit hit;
+const Carries carries { [] { return [b = beat, w = wideX, d1 = D, t1 = T, h = hit] { beat = b; wideX = w; D = d1; T = t1; hit = h; }; } };
 d rise (d t, d in, d out) { return t <= 0 ? 0 : (1 - exp (-t / in)) * exp (-t / out); }
 d push (d u, d v)
 {
@@ -366,12 +373,6 @@ template <class Fn> void roll (Fn h, int nr = 13, d spd = .6, d H0 = 7, d H1 = 5
 template <class Fn> void fire (Fn h, int n = 4, d H0 = 104, d dH = 22, bool down = false, int res = 420) { for (int k = 0; k < n; ++k) { const d H = H0 - dH * k; glass ([=] (d u) { const d h1 = H * h (u, k) * up (u, n > 1 ? k / (n - 1.0) : 1); return down ? -72 + h1 : 72 - h1; }, down ? -72 : 72, .13 + .14 * k, .5 + .16 * k, 1.1 + .3 * k, k == n - 1, res); } }
 // a closed line round the middle: r (turn 0..1)
 template <class Fn> void ring (Fn r, d al, d w, bool wh, d fill = 0, d cy = 0, int n = 480, d sx = 1.35, d sy = .95) { juce::Path q; for (int i = 0; i <= n; ++i) { const d u = (d) i / n; const P z = pol (r (u), TAU * u, sx, sy); const P e = pt (z.x, z.y + cy); i ? q.lineTo (e) : q.startNewSubPath (e); } q.closeSubPath(); if (fill > 0) { G->setColour (C (fill, 0)); G->fillPath (q); } if (al > .01) stk (q, al, w, wh, false); }
-// every point worked out: 0 = black, 1 = the colour, 2 = white
-template <class Fn> void field (Fn f, int nx = 205)
-{
-    const int ny = nx * 138 / 246; juce::Image im (juce::Image::ARGB, nx, ny, true); { juce::Image::BitmapData b (im, juce::Image::BitmapData::writeOnly); for (int j = 0; j < ny; ++j) for (int i = 0; i < nx; ++i) { const d v = cl (f (-123 + 246.0 * i / (nx - 1), -69 + 138.0 * j / (ny - 1)), 0, 2); b.setPixelColour (i, j, col.interpolatedWith (juce::Colours::white, (float) cl (v - 1)).withAlpha ((float) cl (v))); } }
-    juce::Graphics::ScopedSaveState k (*G); G->setImageResamplingQuality (juce::Graphics::highResamplingQuality); G->drawImage (im, R (-123, -69, 246, 138));
-}
 d nz (d x, d y) { const d iy = floor (y), ix = floor (x), u = sm (x - ix), v = sm (y - iy); return .5 + .5 * mix (mix (node (ix, 0, iy), node (ix + 1, 0, iy), u), mix (node (ix, 0, iy + 1), node (ix + 1, 0, iy + 1), u), v); }
 d fb2 (d x, d y) { return .62 * nz (x, y) + .38 * nz (x * 2.1 + 7, y * 2.1 + 3); }
 void tri3 (P a1, P b1, P c1, juce::Colour c) { juce::Path q; q.addTriangle (a1, b1, c1); G->setColour (c); G->fillPath (q); } void quad (P a1, P b1, P c1, P e1, juce::Colour c) { juce::Path q; q.addQuadrilateral (a1.x, a1.y, b1.x, b1.y, c1.x, c1.y, e1.x, e1.y); G->setColour (c); G->fillPath (q); }
@@ -405,7 +406,7 @@ d dome (d r) { return r < 1 ? sqrt (1 - r * r) : 0; }      // half a ball
 struct Pair { d px, pz, bx, bz; }; Pair pair() { const d a0 = T * .45; return { -.42 + .05 * cos (a0), .50 + .09 * sin (a0), .42 + .05 * cos (a0 + 2), .52 + .08 * sin (a0 * .8 + 1) }; }
 d peak (d r) { return mix (.8 * exp (-r * r * 10), 3.1 * exp (-r * 5.0), D); } d belly (d r, d R0) { return dome (r / R0); }
 // Tube: a lava lamp, heated from below. Where the blobs are is worked out here, the picture itself further down (soft::lava)
-struct LavaBlob { float x, y, r2; }; void lavaLamp();
+struct LavaBlob { float x, y, r2; }; void lavaLamp(); void softBands();
 // ---- hits that wreck the lines (Rectify and Sine Shaper, his wish of 25 Dec, 21:46): 11 to 20 ----
 // a line goes through here on its way to the screen; without a hit it comes out as it went in
 struct Blow { d t, w, seed; };   // one hit: its age, how badly things are broken right now (0..1 and a little more), its own chance
@@ -651,7 +652,7 @@ struct ModeLook { const char* n; void (*f)(); }; const ModeLook modeLooks[] {   
 { "Stomp Box: The ground breaks into plates", [] { const d b = T * .62; const int nr = 9; for (int j = 0; j <= nr; ++j) { const d v = j / (d) nr, v2 = v - .86 / nr, y0 = -30 + 96 * pow (v, 1.3), y1 = -30 + 96 * pow (mx (0, v2), 1.3), Z = (v - .5) * 2.0, w0 = mix (12.5, 21, v), w1 = mix (12.5, 21, mx (0, v2)); for (int i = -7; i <= 7; ++i) { const d X = i / 5.6, r = hypot (X, Z); d s = 0; for (int e = 0; e < 2; ++e) { const d ph = fr (b) + e; s += exp (-pow ((r - ph * 1.25) / (.17 + .06 * ph), 2)) * exp (-ph * .75); } if (hit.way) s = mx (0, s * (1 - (hit.way > 51 ? .9 : .75) * mn (1, hit.much)) + .95 * push (i / 14.0 + .5, v)); const d H = mn (mix (2, .75, D) * (hit.way ? 1.5 : 1), s * (1.1 + 1.0 * D * hs (i * 3 + j * 17))) * (13 + 24 * v), tl = D * 6 * s * (hs (i * 7 + j * 5) - .5), jx = D * 2.2 * s * (hs (i + j * 9) - .5); const P a1 = pt ((i - .46) * w0 + jx, y0 - H + tl), b1 = pt ((i + .46) * w0 + jx, y0 - H - tl), c1 = pt ((i + .46) * w1 + jx, y1 - H - tl), e1 = pt ((i - .46) * w1 + jx, y1 - H + tl); quad (a1, b1, pt (b1.x, y0 + 4), pt (a1.x, y0 + 4), shade (.05 + .22 * s)); quad (a1, b1, c1, e1, shade (.10 + .10 * v + .85 * cl (s))); auto g = poly ({ a1, b1, c1, e1 }); stk (g, .25 + .35 * v + .4 * cl (s), .7 + .5 * v, s > .85, false); } } } },
 { "Tape Sat.: Warm layers", [] { const int n = 9; for (int k = 0; k < n; ++k) { const d q = k / (n - 1.0), y0 = mix (-52, 64, q), g = 1 - abs (2 * q - 1); auto f = [=] (d u) { const d h = Sm (u * 3.0 + T * (.25 + .20 * q) + k * .55, 0, 0) + .25 * sin (u * 8 + T * .7 + k); const d w = up (u, q); return y0 - (7 + 13 * D) * w * tanh (h * (1 + 2.2 * D)) * (.6 + .6 * g) - 6 * D * g - 12 * (w - 1) * g; }; full (f, 74, shade (.12 + (.55 + .75 * D) * pow (g, 1.2) + .10 * q), 260); plt (-124, 124, f, .18 + .3 * g, .8, 0, 260, false); } } },
 { "Overdrive: Burning ranges", [] { if (hit.way > 41) { squares (hit.way); return; } for (int k = 0; k < 5; ++k) { const d z = k / 4.0, y0 = 4 + 60 * z, sp = (.30 + 1.0 * z) * (hit.way == 41 ? .08 : 1); auto r = [=] (d u) { return y0 - (12 + 20 * z) * (.45 + .55 * up (u, z, 1.3)) * (.35 + rough (u * (5 - 2.2 * z) + T * sp, 0, k)); }; auto f = [=] (d u) { return r (u) - (12 + 30 * z) * up (u, z, 1.7) * tongue (u * (15 - 6 * z) + T * sp * 3, T * 1.6, k + 9); }; full (f, 72, juce::Colours::black, 320); full (f, 72, C (.12 + .20 * z, 0), 320); plt (-124, 124, f, .35 + .65 * z, .9 + 1.0 * z, k == 3, 420, false); plt (-124, 124, r, .20 + .25 * z, .8, 0, 260, false); } } },
-{ "Soft Sat.: Soft light in bands", [] { field ([] (d x, d y) { d s = 0; for (int k = 0; k < 5; ++k) { const d c = -48 + 24 * k + 11 * sin (x / 52 + T * .45 + k * 1.4) + 5 * sin (x / 23 - T * .5 + k), z = push (x / 246 + .5, k / 4.0), w = mix (4.5, 13.5, D) * (.8 + .4 * sin (x / 40 + T * .3 + k * 2)) * cl (1 + .9 * z, .3, 2.6), q = (y - c + 9 * z) / w; s += cl (1 + .45 * z, .3, 2) * (y < c ? exp (-q * q * .55) : exp (-q * q * 1.6)) * (.45 + .35 * D) * (.7 + .3 * sin (x / 33 - T * .4 + k * 1.1)); } return 1.35 * tanh (s * 1.1); }, 205); } },
+{ "Soft Sat.: Soft light in bands", softBands },
 };
 void distortion (const std::vector<d>& v, d t, int mode, const fxart::Live& l)
 {
@@ -683,11 +684,10 @@ struct RV { d mix = .7, decay = .45, size = .45, pre = 0, diff = .4, move = .35,
 // row (y, x, v): a whole line of points at once
 template <class Fn> void fieldRows (Fn row, int nx, float wide)
 {
-    const int ny = juce::roundToInt ((float) nx * 138.0f / (246.0f * wide)); juce::Image im (juce::Image::ARGB, nx, ny, true); std::vector<float> xs ((size_t) nx); for (int i = 0; i < nx; ++i) xs[(size_t) i] = (d) ((-123 + 246.0 * i / (nx - 1)) * wide);
-    { juce::Image::BitmapData b (im, juce::Image::BitmapData::writeOnly); const float cr = col.getFloatRed(), cg = col.getFloatGreen(), cb = col.getFloatBlue(); together ([&] (int o, int of) { std::vector<float> line ((size_t) nx); for (int j = o; j < ny; j += of) { auto* px = (juce::PixelARGB*) b.getLinePointer (j); row ((d) (-69 + 138.0 * j / (ny - 1)), xs.data(), line.data()); for (int i = 0; i < nx; ++i) { const d v = cl (line[(size_t) i] * (d) shine, 0, 2); const float al = cl (v), w = cl (v - 1), k = al * 255; px[i].setARGB ((juce::uint8) k, (juce::uint8) (k * (cr + (1 - cr) * w)), (juce::uint8) (k * (cg + (1 - cg) * w)), (juce::uint8) (k * (cb + (1 - cb) * w))); } } }); }
-    juce::Graphics::ScopedSaveState k (*G); G->setImageResamplingQuality (juce::Graphics::highResamplingQuality); G->drawImage (im, R (-123 * wide, -69, 246 * wide, 138));
+    // (on the screen's own points, or worked out between fewer of them: fine, FxKit.h)
+    fine (nx, juce::roundToInt ((float) nx * 138.0f / (246.0f * wide)), R (-123 * wide, -69, 246 * wide, 138), [&] (float y, int n, float* v) { static thread_local std::vector<float> xs; static thread_local float xsWide = 0; if ((int) xs.size() != n || xsWide != wide) { xs.resize ((size_t) n); xsWide = wide; for (int i = 0; i < n; ++i) xs[(size_t) i] = (-123 + 246 * ((float) i + .5f) / (float) n) * wide; } row (-69 + 138 * y, xs.data(), v, n); }, Tinted ((float) shine));
 }
-template <class Fn> void field (Fn f, int nx, float wide) { fieldRows ([&] (d y, const float* xs, float* v) { for (int i = 0; i < nx; ++i) v[i] = f (xs[i], y); }, nx, wide); }
+template <class Fn> void field (Fn f, int nx, float wide) { fieldRows ([&] (d y, const float* xs, float* v, int n) { for (int i = 0; i < n; ++i) v[i] = f (xs[i], y); }, nx, wide); }
 d netc (d x, d y, d t, int n = 5) { const d px = fr (x) * TAU - 250, py = fr (y) * TAU - 250; d i = px, j = py, c = 1; static const d ph[] { 0, 1.9, 4.1, 2.6, 5.3 }; for (int k = 0; k < n; ++k) { const d q = t * (k % 2 ? 1 : -1) + ph[k]; const d ni = px + cos (q - i) + sin (q + j), nj = py + sin (q - j) + cos (q + i); i = ni; j = nj; const d s = sin (i + q), o = cos (j + q); c += 200 * abs (s * o) / std::sqrt (px * px * o * o + py * py * s * s + 1e-9f); } return cl (abs (1.17 - pow (c / n, 1.4)), 0, 1.2); }
 // ---- Convolve (his pick, 54): a pool on the floor of a dark room. Light falls on it through a hole in the ceiling and dances on the back wall. SIZE opens the hole and shows more of the
 // water, TONE dulls the colour, MIX makes it brighter until it sparkles. The water always moves a little; now and then a ring bubbles up somewhere. V13: DECAY how far light and waves get, DAMP sharp to matt, GAIN how much the water moves; ATTACK and PRE-DELAY how the light comes up after a note ----
@@ -778,8 +778,8 @@ void space (const RV& v, int nx, float wide)
         auto& q = nets[num++]; q.tile = 1 / (base * (1 + .62f * k)); q.t = (k % 2 ? -1 : 1) * T * .8f; const d soft = mix (8, 2.5f, cl (v.diff * .7f + .22f * k)); d e = 0; for (d a0 : v.age) { const d t = a0 - (.02f + v.pre * .42f) * k; if (t > 0) e += (1 - exp (-t / (.012f + .10f * v.diff))) * exp (-t / (.16f + .55f * v.fb)); }
         q.on = .88f * m * w * (.50f + .85f * (v.freeze ? 1.0f : mn (e, 1.3f))); for (int i = 0; i < Net::steps + 2; ++i) q.curve[i] = q.on * pow (cl (abs (1.17f - pow (i * (2.0f / Net::steps), 1.4f)), 0, 1.2f), soft); w *= mix (.10f, .86f, v.fb); if (w < .03f) break;
     }
-    nx = juce::jmin (nx, 256); float across[4][256]; for (int k = 0; k < num; ++k) for (int i = 0; i < nx; ++i) across[k][i] = wob * .7f * sin ((d) ((-123 + 246.0 * i / (nx - 1)) * wide) / 41 - T * .8f + k * 2.3f);
-    fieldRows ([&] (d y, const float* xs, float* out)
+    nx = juce::jmin (nx, 256, juce::roundToInt (246 * wide * realX)); float across[4][256]; for (int k = 0; k < num; ++k) for (int i = 0; i < nx; ++i) across[k][i] = wob * .7f * sin ((-123 + 246 * ((float) i + .5f) / (float) nx) * wide / 41 - T * .8f + k * 2.3f);
+    fieldRows ([&] (d y, const float* xs, float* out, int)
     {
         float X[256], Y[256], c[256]; for (int i = 0; i < nx; ++i) out[i] = 0;
         for (int k = 0; k < num; ++k)
@@ -798,7 +798,7 @@ void lava (const live::LavaBlob* b, int n, d D, d floorAt, d roofAt)
         d s = 0, gx = 0, gy = 0; for (int i = 0; i < n; ++i) { const d dx = x - b[i].x, dy = y - b[i].y, q = 1 / (dx * dx + dy * dy + 8), a = b[i].r2 * q, g = 2 * a * q; s += a; gx -= dx * g; gy -= dy * g; }
         const d e1 = k1 * exp ((y - 72 + 5 * sin (x / 27 + floorAt)) / 9), e2 = k2 * exp (-(y + 72 + 5 * sin (x / 31 - roofAt)) / 9); s += e1 + e2; gy += (e1 - e2) / 9;
         const d slope = std::sqrt (gx * gx + gy * gy) + 1e-5f, h = cl ((y + 72) / 144), dark = .02f + air * h * h * h, in = (s - 1) / (.7f * slope); if (in < -9) return dark;
-        const d lit = mix (.28f, hotTo, h * std::sqrt (h) * mix (1, h, .4f)) * (.80f + .34f * exp (-mx (0, s - 1) * 1.6f) * gy / slope); return mix (dark, lit, sig (in));
+        const d lit = mix (.28f, hotTo, h * std::sqrt (h) * mix (1, h, .4f)) * (.80f + .34f * exp (-mx (0, s - 1) * 1.6f) * gy / (slope + .012f)); return mix (dark, lit, sig (in));
     }, 330, 1);
 }
 // ---- Space's star dust (his pick, 24 Dec 22:05): SIZE zooms out: what is there draws together and gets smaller, more and more comes in from the edges. MIX more of them, FEEDBACK they leave copies behind,
@@ -812,7 +812,7 @@ struct Dust
     void glow (d x, d y, d r, d al, int white) { add (x, y, r, r, al, white, 0); }   void dot (d x, d y, d r, d al, int white) { if (al > .01f && r > 0) add (x, y, r, r, al, white, 1); }   void bar (d x, d y, d halfW, d halfH, d al, int white) { add (x, y, halfW, halfH, al, white, 2); }
     void draw()
     {
-        if (all.empty()) return; juce::Image im (juce::Image::ARGB, W, H, true); { juce::Image::BitmapData b (im, juce::Image::BitmapData::writeOnly); const float cr = col.getFloatRed() * 255, cg = col.getFloatGreen() * 255, cb = col.getFloatBlue() * 255;
+        if (all.empty()) return; juce::Image im = sheet (W, H); { juce::Image::BitmapData b (im, juce::Image::BitmapData::writeOnly); const float cr = col.getFloatRed() * 255, cg = col.getFloatGreen() * 255, cb = col.getFloatBlue() * 255;
         together ([&] (int o, int of)
         {
             // how much light there is and how much of it is white, for every point of this helper's lines (o, o + of, ...)
@@ -860,7 +860,23 @@ namespace ss::ui::live
 {
 namespace
 {
-void lavaLamp() { static LavaBlob b[11]; for (int i = 0; i < 11; ++i) { const d r = (10 + 10 * hs (i + 8)) * (.80 + .55 * D); b[i] = { (float) (-108 + 216 * (i + .5) / 11 + 12 * sin (T * .28 + i * 2.1)), (float) (88 * (1 - 4 * abs (fr (T * (.045 + .030 * hs (i + 2)) + (i * 7 % 11 + .5) / 11) - .5))), (float) (r * r) }; const d k = push (b[i].x / 248 + .5, cl ((b[i].y + 60) / 120)); b[i].y -= (float) (30 * k); b[i].r2 *= (float) cl (1 + .55 * k, .25, 2.4); } soft::lava (b, 11, (float) D, (float) std::fmod (T * .5, TAU), (float) std::fmod (T * .4, TAU)); }
+void lavaLamp() { LavaBlob b[11]; for (int i = 0; i < 11; ++i) { const d r = (10 + 10 * hs (i + 8)) * (.80 + .55 * D); b[i] = { (float) (-108 + 216 * (i + .5) / 11 + 12 * sin (T * .28 + i * 2.1)), (float) (88 * (1 - 4 * abs (fr (T * (.045 + .030 * hs (i + 2)) + (i * 7 % 11 + .5) / 11) - .5))), (float) (r * r) }; const d k = push (b[i].x / 248 + .5, cl ((b[i].y + 60) / 120)); b[i].y -= (float) (30 * k); b[i].r2 *= (float) cl (1 + .55 * k, .25, 2.4); } soft::lava (b, 11, (float) D, (float) std::fmod (T * .5, TAU), (float) std::fmod (T * .4, TAU)); }
+// Soft Sat.: soft light in bands. What belongs to a column is worked out once, then every point of the screen on its own: its bands end sharply where a hit lifts them, so nothing between points can be guessed
+void softBands()
+{
+    const int W = juce::jlimit (8, 1800, juce::roundToInt (246 * realX)), H = juce::jlimit (8, 1200, juce::roundToInt (138 * realY)); struct Band { float c, foot, thin, high; }; std::vector<Band> all ((size_t) W * 5);
+    for (int i = 0; i < W; ++i) for (int k = 0; k < 5; ++k)
+    {
+        const d x = -123 + 246 * (i + .5) / W, c = -48 + 24 * k + 11 * sin (x / 52 + T * .45 + k * 1.4) + 5 * sin (x / 23 - T * .5 + k), z = push (x / 246 + .5, k / 4.0), w = mix (4.5, 13.5, D) * (.8 + .4 * sin (x / 40 + T * .3 + k * 2)) * cl (1 + .9 * z, .3, 2.6);
+        all[(size_t) (k * W + i)] = { (float) c, (float) (c - 9 * z), (float) (1 / w), (float) (cl (1 + .45 * z, .3, 2) * (.45 + .35 * D) * (.7 + .3 * sin (x / 33 - T * .4 + k * 1.1))) };
+    }
+    fine (W, H, R (-123, -69, 246, 138), [&, sharpY = (float) H / 138.0f] (float at, int n, float* v)
+    {
+        auto fall = [] (float x) { float q = 1 + juce::jmax (-24.0f, x) * (1.0f / 256); q *= q; q *= q; q *= q; q *= q; q *= q; q *= q; q *= q; q *= q; return q; }; const float y = -69 + 138 * at; for (int i = 0; i < n; ++i) v[i] = 0;
+        for (int k = 0; k < 5; ++k) { const auto* b = all.data() + k * W; for (int i = 0; i < n; ++i) { const float q = (y - b[i].foot) * b[i].thin, qq = q * q, over = juce::jmin (1.0f, juce::jmax (0.0f, (b[i].c - y) * sharpY + .5f)); v[i] += b[i].high * (over * fall (qq * -.55f) + (1 - over) * fall (qq * -1.6f)); } }
+        for (int i = 0; i < n; ++i) { const float x = juce::jmin (4.5f, v[i] * 1.1f), q = x * x; v[i] = 1.35f * juce::jmin (1.0f, x * (135135 + q * (17325 + q * (378 + q))) / (135135 + q * (62370 + q * (3150 + q * 28)))); }
+    }, Tinted (1.0f));
+}
 }
 }
 
@@ -902,14 +918,16 @@ std::vector<double> liveValues (const Effect& e)
     if (t == "Reverb") return { nrm (e, 2), nrm (e, 1), nrm (e, 0), juce::jlimit (0.0, 1.5, e.p (3) / 500.0), nrm (e, 4), nrm (e, 5), nrm (e, 6), nrm (e, 7), nrm (e, 8), nrm (e, 9), e.mode < 3 ? e.p (10) : 0.0 };
     if (t == "Convolve") { const bool old = static_cast<const ConvolveEffect&> (e).asBefore; return { nrm (e, 0), nrm (e, 1), nrm (e, 2), old ? 0.0 : std::sqrt (juce::jlimit (0.0, 1.0, e.p (3) / 1000.0)), old ? 0.5 : (double) e.p (4), old ? 0.0 : e.p (5) / 500.0, old ? 0.0 : (double) e.p (6), old ? 0.5 : nrm (e, 7) }; }
     if (diffuses (e)) return { nrm (e, 0), e.p (1), e.p (3) };
+    if (t == "Hyper / Dimension" && e.params.size() > 5 && e.knobUsed (5)) { const double many = e.p (4) / 7.0, hyper = many > 0 ? e.p (2) : 0.0; return { juce::jlimit (0.0, 1.0, 0.42 * many + 0.40 * e.p (0) * (many > 0 ? 1.0 : 0.0)), nrm (e, 1), 0.8 * (1.0 - (1.0 - hyper) * (1.0 - e.p (5))) }; }   // (more copies: more lines; either MIX opens them)
     std::vector<double> v; for (int i = 0; i < (int) e.params.size(); ++i) v.push_back (nrm (e, i)); return v;
 }
 double liveSpeed (const Effect& e)
 {
     const auto& t = e.type;
-    if (t == "Chorus") return e.p (0);
+    if (t == "Chorus") { static const double as[] { 0.513, 0.863, 9.75 }; return e.mode < 2 ? (double) juce::jmin (1.6f, e.p (0)) : juce::jlimit (0.15, 2.5, std::sqrt (e.p (0) / as[juce::jmin (2, e.mode - 2)])); }   // (the 60s: 1 where the original stands; 60 I+II goes 9.75 times a second, its picture never does)
     if (t == "Flanger") return e.mode == 1 ? 0.208 * std::pow (juce::jmax (0.01, (double) e.p (0)) / 0.4, 0.6) : 0.08 + 0.8 * e.p (0);   // (Through-zero: as in the film he chose at the first setting of RATE; never more than two white moments a second)
     if (t == "Phaser") return 0.9 * e.p (0);
+    if (t == "Hyper / Dimension" && e.params.size() > 5 && e.knobUsed (5)) return 0.45 + 1.1 * nrm (e, 3);
     if (t == "Bode" && e.mode == 2) return 0.10 + 3.0 * std::abs (nrm (e, 0) - 0.5);
     if (t == "Distortion") { const double m = nrm (e, 2); return 0.22 + 1.25 * m * m; }
     if (t == "Reverb") { const double q = e.mode == 3 ? nrm (e, 9) : nrm (e, 5); return e.mode < 3 && e.p (10) > 0.5f ? 0.0 : e.mode == 3 ? 0.15 + 4.5 * q * q : 0.4 + 3.2 * q * q; }
@@ -937,6 +955,7 @@ void drawLive (juce::Graphics& g, juce::Rectangle<float> box, const juce::String
     const float sx = box.getWidth() / 246.0f, sy = box.getHeight() / 138.0f; const bool wider = sx / sy > 1.12f, widens = wider && (type == "Reverb" || type == "Bode" || type == "Convolve" || (type == "Filter" && ! l.resp.empty())), stretches = wider && (type == "Distortion" || type == "Compressor" || type == "Chorus" || type == "Flanger" || type == "Hyper / Dimension" || type == "Clipper");
     const float wide = widens ? sx / sy : 1.0f; wideX = wide; const float k0 = widens ? sy : juce::jmax (sx, sy);
     g.addTransform (juce::AffineTransform::scale (stretches ? sx : k0, stretches ? sy : k0).translated (box.getCentreX(), box.getCentreY()));
+    { const float real = g.getInternalContext().getPhysicalPixelScaleFactor(); const float here = real / std::sqrt ((stretches ? sx : k0) * (stretches ? sy : k0)); realX = here * (stretches ? sx : k0); realY = here * (stretches ? sy : k0); }   // (asked after the scaling above: that is in it)
     G = &g; col = colour; const auto& v = l.v; const double T = l.T; const bool field = type == "Reverb" || type == "Convolve"; shine = field ? l.light : juce::jmax (1.0, l.light); pale = field ? 0.0 : juce::jlimit (0.0, 1.0, (1.0 - l.light) * 2.2); beat = {};   // (quiet: white turns into the colour before all of it gets darker)
     beat.level = l.level; beat.rush = l.rush; beat.much = moveOf (type, v); beat.count = l.hits; beat.past = &l.past; beat.pastAt = l.pastAt; for (int i = 0; i < 4; ++i) beat.age[i] = l.age[i];
     if (type == "Saturation") saturation (v, T, l.mode);
@@ -944,7 +963,7 @@ void drawLive (juce::Graphics& g, juce::Rectangle<float> box, const juce::String
     else if (type == "Compressor") compressor (v, T, l.mode);
     else if (type == "Clipper") clipper (v, T, l.mode);
     else if (type == "Hyper / Dimension") hyper (v, T, l.mode);
-    else if (type == "Chorus") chorus (v, T, l.mode == 1);
+    else if (type == "Chorus") { if (l.mode < 2) chorus (v, T, l.mode == 1); else sixties (v, T, l.mode - 2); }
     else if (type == "Flanger") flanger (v, T, l.mode);
     else if (type == "Phaser") phaser (v, T);
     else if (type == "Bode") { if (l.mode == 2) bodeOpposite (v, T); else bode (l.mode == 1 ? 1 : 0, v, T); }

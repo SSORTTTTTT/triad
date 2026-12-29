@@ -676,6 +676,13 @@ void ArcKnob::mouseDown (const juce::MouseEvent& e)
     if (onCaret && large && night() && valueArea.expanded (0.0f, 4.0f).contains (e.position) && e.position.x > valueArea.getCentreX()) { onCaret(); return; }   // (the caret, and the half of the value next to it)
     juce::Slider::mouseDown (e);
 }
+void ArcKnob::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
+{
+    const int n = stops ? stops() : 0; if (n < 1 || ! isEnabled()) { juce::Slider::mouseWheelMove (e, w); return; } if (e.mods.isAnyMouseButtonDown() || w.isInertial) return;
+    // one note value, one voice at a time: a wheel's click is a step, on a trackpad a short way of the fingers is
+    float v = std::abs (w.deltaX) > std::abs (w.deltaY) ? -w.deltaX : w.deltaY; if (w.isReversed) v = -v; const double now = juce::Time::getMillisecondCounterHiRes(); if (now - rolledAt > 400.0 || v * rolled < 0) rolled = 0; rolledAt = now; rolled += v; const float need = w.isSmooth ? 0.10f : 0.001f; if (std::abs (rolled) < need) return;
+    const int way = rolled > 0 ? 1 : -1; rolled = 0; const double at = std::round (valueToProportionOfLength (getValue()) * n) + way; setValue (proportionOfLengthToValue (juce::jlimit (0.0, 1.0, at / n)), juce::sendNotificationSync);
+}
 void ArcKnob::startTyping()
 {
     if (typing != nullptr) return;
@@ -712,7 +719,7 @@ void ArcKnob::finishTyping (bool apply)
         if (safe != nullptr) { safe->typing.reset(); safe->repaint(); }
     });
     typing->setVisible (false);
-    if (! apply || txt.isEmpty()) return;
+    if (! apply || txt.isEmpty()) return; if (onTyped) { onTyped (txt); return; }
     if (txt.startsWith ("auto") || txt == "a") { if (onReset) onReset(); else setValue (defaultValue, juce::sendNotificationSync); return; }
     if (txt == "off" || txt == "all") { setValue (txt == "off" ? getMinimum() : getMaximum(), juce::sendNotificationSync); return; }
     const auto shown = (format ? format (getValue()) : juce::String()).toLowerCase();
@@ -1298,73 +1305,133 @@ juce::String msLabel (double ms)
 }
 }
 
-// Over a selection (V15, his picks 710 and 401): eight signs that do what they stand for under the mouse, the name under each, lit like Prev and Next. The wave steps back behind them, no box.
-// It lies over the whole waveform, but only the signs take the mouse.
+// The tools of a selection (V17, his pick 1585): two columns of five beside it, on the side chosen in the settings (on the other one where there is no room), an arrow under them that rolls them up.
+// The signs do what they stand for under the mouse. It lies over the whole waveform, but only the signs take the mouse. The right-click on a selection opens these same tools, no second menu.
 struct WaveView::EditBar final : public juce::Component, public juce::SettableTooltipClient, public juce::Timer
 {
-    static constexpr int count = 8;
-    explicit EditBar (WaveView& o) : owner (o) { setPaintingIsUnclipped (true); lights.area = [this] { return rows.getSmallestIntegerContainer().expanded (12, 8).getIntersection (getLocalBounds()); }; }
-    static const char* name (int i) { static const char* const n[] { "Cut", "Copy", "Paste", "Duplicate", "Delete", "Silence", "Fade in", "Fade out" }; return n[i]; }
-    static int command (int i) { static const int c[] { cut, copy, paste, duplicate, remove, silence, fadeIn, fadeOut }; return c[i]; }
-    static const char* tip (int i) { static const char* const t[] { "Cut  (Cmd+X)", "Copy  (Cmd+C)", "Paste over the selection  (Cmd+V)", "Duplicate: a copy right after it  (Cmd+D)", "Delete  (Backspace)", "Silence", "Fade in across the selection", "Fade out across the selection" }; return t[i]; }
-    bool can (int i) const { return command (i) != paste || (owner.canPaste != nullptr && owner.canPaste()); }
-    void place()   // the names as large as they fit (18 at most), the middle of the row over the middle of the selection
+    static constexpr int count = 10, fold = 10;
+    struct Tool { const char* name; int sign, command; const char* tip; };
+    static const Tool& tool (int i)
     {
-        const auto r = owner.plotArea(); const float room = r.getWidth() - 24.0f; float w[count] {}, all = 0; size = 18.0f; gap = 26.0f; auto measure = [&] { all = 0; for (int i = 0; i < count; ++i) { w[i] = juce::jmax (size * 1.9f, juce::GlyphArrangement::getStringWidth (font(), name (i))); all += w[i]; } };
-        for (measure(); all + gap * (count - 1) > room && size > 11.0f; measure()) { if (gap > 14.0f) gap -= 2.0f; else size -= 0.5f; } if (all + gap * (count - 1) > room) gap = juce::jmax (4.0f, (room - all) / (count - 1)); if (editBarSize >= 1.0f && all + 44.0f * (count - 1) < room * 0.92f) gap = 44.0f; const float k = editBarSize; if (k < 1.0f) { size *= k; gap *= k; measure(); }   // (977: smaller, and close together)
-        const float wide = all + gap * (count - 1), mid = 0.5f * (juce::jmax (0.0f, owner.sampleToX (owner.selStart)) + juce::jmin (r.getWidth(), owner.sampleToX (owner.selEnd))), small = juce::jlimit (0.62f, 1.0f, r.getHeight() / 190.0f); sign = juce::jmin (34.0f * k, size * 1.95f) * small; const float top = r.getY() + 14.0f * small;
-        float x = juce::jlimit (12.0f, juce::jmax (12.0f, r.getWidth() - 12.0f - wide), mid - wide * 0.5f); for (int i = 0; i < count; ++i) { cell[i] = { x - gap * 0.5f, top - 6.0f, w[i] + gap, sign + size * 1.45f + 18.0f * small * k }; x += w[i] + gap; } rows = cell[0].getUnion (cell[count - 1]);
+        static const Tool t[count] { { "Cut", 0, cut, "Cut  (Cmd+X)" }, { "Copy", 1, copy, "Copy  (Cmd+C)" }, { "Paste", 2, paste, "Paste over the selection  (Cmd+V)" }, { "Duplicate", 3, duplicate, "Duplicate: a copy right after it  (Cmd+D)" }, { "Delete", 4, remove, "Delete  (Backspace)" },
+                                     { "Silence", 5, silence, "Silence" }, { "Reverse", 8, reverse, "Reverse: it plays backwards" }, { "Fade in", 6, fadeIn, "Fade in across the selection" }, { "Fade out", 7, fadeOut, "Fade out across the selection" }, { "Zoom in", 10, zoomToSelection, "Zoom in on the selection" } }; return t[i];
     }
+    static juce::Array<EditBar*>& all() { static juce::Array<EditBar*> a; return a; }
+    explicit EditBar (WaveView& o) : owner (o) { setPaintingIsUnclipped (true); lights.area = [this] { return rows.getSmallestIntegerContainer().expanded (18, 8).getIntersection (getLocalBounds()); }; all().add (this); roll = rolled() ? 0.0f : 1.0f; }
+    ~EditBar() override { all().removeFirstMatchingValue (this); }
+    // rolled up: the same for all three waveforms, and next time too. peek: the right-click opened them, for this selection only
+    static bool rolled() { return prefs().getBoolValue ("toolsHidden", false); }
+    bool isOpen() const { return ! rolled() || peek; }
+    static void setRolled (bool r) { prefs().setValue ("toolsHidden", r); prefs().saveIfNeeded(); for (auto* b : all()) { b->peek = false; b->go(); } }
+    void setPeek (bool p) { if (peek == p) return; peek = p; go(); }
+    void rightClicked() { if (! isOpen()) setPeek (true); else { shownOff = juce::Time::getMillisecondCounterHiRes() * 0.001; go(); } }     // (they are there already: every sign shows once what it does)
+    void go() { last = juce::Time::getMillisecondCounterHiRes(); startTimerHz (60); }
+    bool can (int i) const { return i == fold || tool (i).command != paste || (owner.canPaste != nullptr && owner.canPaste()); }
+    void place()
+    {
+        const auto r = owner.plotArea(); const float k = editBarSize, h = r.getHeight() - 10.0f, foot = r.getHeight() >= 90.0f ? 54.0f : 4.0f; cw = 68.0f * k; foldH = 42.0f * k; ch = juce::jmax (16.0f, juce::jmin (k * juce::jmin (62.0f, (h - 54.0f) / 5.0f), (r.getHeight() - 8.0f - foot - foldH) / 5.0f)); names = ch >= 33.0f; size = 12.0f * k; sign = juce::jmin (27.0f * k, names ? ch * 0.46f : ch * 0.80f);
+        const float x0 = owner.sampleToX (owner.selStart), x1 = owner.sampleToX (owner.selEnd), wide = 2.0f * cw, left = juce::jmin (x0, r.getWidth()) - 12.0f - wide, right = juce::jmax (x1, 0.0f) + 12.0f; const bool goesLeft = left >= 2.0f, goesRight = right + wide <= r.getWidth() - 2.0f, wantsRight = prefs().getBoolValue ("toolsRight", false);
+        const float x = wantsRight ? goesRight ? right : goesLeft ? left : juce::jmin (r.getWidth(), x1) - 10.0f - wide : goesLeft ? left : goesRight ? right : juce::jmax (0.0f, x0) + 10.0f;     // (no room beside it: just inside it)
+        for (int i = 0; i < count; ++i) cell[i] = { x + cw * (float) (i / 5), r.getY() + 8.0f + ch * (float) (i % 5), cw, ch }; cell[fold] = { x, r.getY() + 8.0f + ch * 5.0f, wide, foldH }; rows = cell[0].getUnion (cell[fold]);
+    }
+    float lifted() const { const float t = roll * roll * (3.0f - 2.0f * roll); return -ch * 5.0f * (1.0f - t); }
     juce::Font font() const { return body (size, true); }
-    void appear (bool now) { if (now == shown) return; shown = now; if (now) { setVisible (true); over = -1; } else { setOver (-1); } last = juce::Time::getMillisecondCounterHiRes(); startTimerHz (60); }
-    void timerCallback() override { const double n = juce::Time::getMillisecondCounterHiRes(); const float d = (float) juce::jlimit (0.0, 0.05, (n - last) * 0.001); last = n; in = juce::jlimit (0.0f, 1.0f, in + (shown ? d / 0.34f : -d / 0.18f)); if (in <= 0.0f && ! shown) setVisible (false); if ((shown && in >= 1.0f) || (! shown && in <= 0.0f)) stopTimer(); repaint(); }
-    void settle() { in = shown ? 1.0f : 0.0f; setVisible (shown); stopTimer(); repaint(); }
+    void appear (bool now) { if (now == shown) return; shown = now; if (now) { setVisible (true); over = -1; } else { peek = false; setOver (-1); } go(); }
+    void timerCallback() override
+    {
+        const double n = juce::Time::getMillisecondCounterHiRes(); const float d = (float) juce::jlimit (0.0, 0.05, (n - last) * 0.001); last = n; in = juce::jlimit (0.0f, 1.0f, in + (shown ? d / 0.34f : -d / 0.18f)); const float want = isOpen() ? 1.0f : 0.0f; roll = want > roll ? juce::jmin (want, roll + d / 0.42f) : juce::jmax (want, roll - d / 0.42f); if (! shown && in <= 0.0f) roll = want;
+        if (in <= 0.0f && ! shown) setVisible (false); if (((shown && in >= 1.0f) || (! shown && in <= 0.0f)) && juce::approximatelyEqual (roll, want) && n * 0.001 - shownOff > 1.2) stopTimer(); repaint(); if (auto* p = getParentComponent()) p->repaint();
+    }
+    void settle() { in = shown ? 1.0f : 0.0f; roll = isOpen() ? 1.0f : 0.0f; shownOff = -10.0; setVisible (shown); stopTimer(); repaint(); }
     juce::Colour tint() const { return owner.signColour.isTransparent() ? owner.colour : owner.signColour; }   // (781 to 783) Sound A: its colour, Sound B: its, the combined or blended sound: that one's
+    static void paintTool (juce::Graphics& g, juce::Component& c, juce::Rectangle<float> r, const char* name, int which, float sign, float size, bool names, juce::Colour part, bool ok, const WordLight& l, float late, float act)
+    {
+        const float o = ok ? l.on * l.on * (3.0f - 2.0f * l.on) : 0.0f, flash = ok ? std::exp ((float) -sinceClick (l) / 0.40f) : 0.0f, all = names ? sign + 2.0f + size : sign, top = r.getCentreY() - 0.5f * all; const auto ink = paper().withAlpha (late * (ok ? 0.86f + 0.14f * o : 0.30f)).interpolatedWith (part.withAlpha (late), flash), z = part.withAlpha (late * (ok ? 0.95f : 0.36f));
+        drawEditSign (g, which, { r.getCentreX(), top + 0.5f * sign }, sign * (1.0f + 0.10f * o), ink, z, ok && l.over ? (float) juce::jlimit (0.0, 1.0, (sinceOver (l) - 0.05) / 0.45) : act); if (! names) return;
+        const auto wordAt = juce::Rectangle<float> (r.getWidth() + 8.0f, size * 1.5f).withCentre ({ r.getCentreX(), top + all - 0.5f * size + 1.0f }); if (ok) drawLitWord (g, wordAt, name, body (size, true), juce::Justification::centred, paper().withAlpha (0.82f * late), part.withAlpha (late), wordSide (c, r.getCentreX()), l); else { g.setFont (body (size, true)); g.setColour (paper().withAlpha (0.30f * late)); g.drawText (name, wordAt, juce::Justification::centred, false); }
+    }
+    static void behind (juce::Graphics& g, juce::Rectangle<float> r, float a)   // the wave steps back behind them, softly at both sides
+    {
+        const auto dark = display(); const float e = 14.0f / (r.getWidth() + 28.0f); juce::ColourGradient z (dark.withAlpha (0.0f), r.getX() - 14.0f, 0, dark.withAlpha (0.0f), r.getRight() + 14.0f, 0, false); z.addColour (e, dark.withAlpha (0.90f * a)); z.addColour (1.0f - e, dark.withAlpha (0.90f * a)); g.setGradientFill (z); g.fillRect (r.expanded (14.0f, 0));
+    }
     void paint (juce::Graphics& g) override
     {
-        const auto r = owner.plotArea(); const float a = in * in * (3.0f - 2.0f * in); const auto dark = display(); const float solid = rows.getBottom() - 4.0f, soft = juce::jmin (46.0f, juce::jmax (12.0f, r.getBottom() - solid));
-        g.setColour (dark.withAlpha (0.34f * a)); g.fillRect (r.withTop (solid + soft)); { juce::ColourGradient z (dark.withAlpha (0.965f * a), 0, solid, dark.withAlpha (0.34f * a), 0, solid + soft, false); g.setGradientFill (z); g.fillRect (r.withTop (solid).withHeight (soft)); } g.setColour (dark.withAlpha (0.965f * a)); g.fillRect (r.withBottom (solid));
-        owner.drawSelected (g, a);
-        const auto part = menuLit (tint()); for (int i = 0; i < count; ++i)
-        {
-            const float t = juce::jlimit (0.0f, 1.0f, in * 1.5f - 0.07f * (float) i), late = shown ? t * t * (3.0f - 2.0f * t) : a; if (late <= 0.0f) continue; const auto& l = lights[i]; const bool ok = can (i); const auto c = cell[i]; const float o = ok ? l.on * l.on * (3.0f - 2.0f * l.on) : 0.0f, flash = ok ? std::exp ((float) -sinceClick (l) / 0.40f) : 0.0f;
-            const auto ink = paper().withAlpha (late * (ok ? 0.80f + 0.20f * o : 0.30f)).interpolatedWith (part.withAlpha (late), flash); const auto z = part.withAlpha (late * (ok ? 0.92f : 0.36f));
-            drawEditSign (g, i, { c.getCentreX(), c.getY() + 6.0f + sign * 0.5f + 5.0f * (1.0f - late) }, sign * (1.0f + 0.12f * o), ink, z, ok && l.over ? (float) juce::jlimit (0.0, 1.0, (sinceOver (l) - 0.05) / 0.45) : 1.0f);
-            const auto wordAt = juce::Rectangle<float> (c.getWidth(), size * 1.5f).withCentre ({ c.getCentreX(), c.getBottom() - size * 0.95f }); if (ok) drawLitWord (g, wordAt, name (i), font(), juce::Justification::centred, paper().withAlpha (0.82f * late), part.withAlpha (late), wordSide (*this, c.getCentreX()), l); else { g.setFont (font()); g.setColour (paper().withAlpha (0.30f * late)); g.drawText (name (i), wordAt, juce::Justification::centred, false); }
-        }
+        const float a = in * in * (3.0f - 2.0f * in), t = roll * roll * (3.0f - 2.0f * roll), drop = 1.0f - std::pow (1.0f - in, 3.0f); owner.drawSelected (g, a); const auto see = rows.withHeight ((ch * 5.0f * t + foldH) * drop); behind (g, see, a);
+        juce::Graphics::ScopedSaveState keep (g); g.reduceClipRegion (see.expanded (14.0f, 0).withTop (see.getY() - 4.0f).getSmallestIntegerContainer()); const float up = lifted() - (ch * 5.0f + foldH) * (1.0f - drop); const auto part = menuLit (tint()); const double off = juce::Time::getMillisecondCounterHiRes() * 0.001 - shownOff;
+        if (t > 0.0f) for (int i = 0; i < count; ++i) paintTool (g, *this, cell[i].translated (0, up), tool (i).name, tool (i).sign, sign, size, names, part, can (i), lights[i], a, (float) juce::jlimit (0.0, 1.0, (off - 0.03 * i) / 0.45));
+        const auto f = cell[fold].translated (0, up); const auto& l = lights[fold]; const float o = l.on * l.on * (3.0f - 2.0f * l.on), k = 1.2f * editBarSize * (1.0f + 0.12f * o), way = 2.0f * t - 1.0f, y = f.getY() + 14.0f * editBarSize; juce::Path p; p.startNewSubPath (f.getCentreX() - 6.0f * k, y + 3.2f * k * way); p.lineTo (f.getCentreX(), y - 3.2f * k * way); p.lineTo (f.getCentreX() + 6.0f * k, y + 3.2f * k * way);
+        g.setColour (part.withMultipliedAlpha (a)); g.strokePath (p, juce::PathStrokeType (1.9f * k, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); drawLitWord (g, juce::Rectangle<float> (f.getWidth(), size * 1.6f).withCentre ({ f.getCentreX(), y + 17.0f * editBarSize }), roll > 0.5f ? "Hide" : "Show", font(), juce::Justification::centred, paper().withAlpha (0.82f * a), part.withAlpha (a), wordSide (*this, f.getCentreX()), l);
     }
-    int itemAt (juce::Point<float> p) const { for (int i = 0; i < count; ++i) if (cell[i].contains (p)) return i; return -1; }
+    int itemAt (juce::Point<float> p) const { p.y -= lifted(); if (cell[fold].contains (p)) return fold; if (roll > 0.9f) for (int i = 0; i < count; ++i) if (cell[i].contains (p)) return i; return -1; }
     bool hitTest (int x, int y) override { return shown && itemAt ({ (float) x, (float) y }) >= 0; }
-    void setOver (int i) { if (i == over) return; over = i; lights.over (i >= 0 && can (i) ? i : -1); setTooltip (i >= 0 ? tip (i) : ""); setMouseCursor (i >= 0 && can (i) ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor); }
+    void setOver (int i) { if (i == over) return; over = i; lights.over (i >= 0 && can (i) ? i : -1); setTooltip (i == fold ? isOpen() ? "Roll the tools up. A right-click on the selection brings them back" : "Show the tools" : i >= 0 ? tool (i).tip : ""); setMouseCursor (i >= 0 && can (i) ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor); }
     void mouseMove (const juce::MouseEvent& e) override { setOver (itemAt (e.position)); }
     void mouseExit (const juce::MouseEvent&) override { setOver (-1); }
     void mouseDown (const juce::MouseEvent& e) override { if (e.mods.isPopupMenu()) { owner.showMenu(); return; } pressed = itemAt (e.position); if (pressed >= 0 && can (pressed)) lights.press (pressed); }
-    void mouseUp (const juce::MouseEvent& e) override { const int i = itemAt (e.position); if (i >= 0 && i == pressed && can (i)) owner.editCommand (command (i)); pressed = -1; }
+    void mouseUp (const juce::MouseEvent& e) override { const int i = itemAt (e.position), was = std::exchange (pressed, -1); if (i < 0 || i != was || ! can (i)) return; if (i < fold) owner.editCommand (tool (i).command); else { setRolled (isOpen()); setOver (-1); } }
     void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override { owner.mouseWheelMove (e.getEventRelativeTo (&owner), w); }
     void mouseMagnify (const juce::MouseEvent& e, float s) override { owner.mouseMagnify (e.getEventRelativeTo (&owner), s); }
-    WaveView& owner; WordLights lights { *this, count }; juce::Rectangle<float> cell[count], rows; float size = 18.0f, gap = 26.0f, sign = 34.0f, in = 0.0f; bool shown = false; int over = -1, pressed = -1; double last = 0.0;
+    WaveView& owner; WordLights lights { *this, count + 1 }; juce::Rectangle<float> cell[count + 1], rows; float cw = 54.0f, ch = 50.0f, foldH = 34.0f, size = 9.6f, sign = 21.0f, in = 0.0f, roll = 1.0f; bool names = true, shown = false, peek = false; int over = -1, pressed = -1; double last = 0.0, shownOff = -10.0;
 };
-// (903) four small columns under what is selected: From, To, Length (in the sound's colour) and Samples, on the foot of the waveform, which steps back for them
+// The right-click where nothing is selected (V17, 1585): the few things that work there, small, in one column at the mouse
+struct WaveView::QuickBar final : public juce::Component, public juce::SettableTooltipClient, private juce::Timer
+{
+    struct Item { juce::String name; int sign; bool can; std::function<void()> run; juce::String tip; };
+    explicit QuickBar (WaveView& o) : owner (o) { setPaintingIsUnclipped (true); setWantsKeyboardFocus (false); }
+    ~QuickBar() override { stopTimer(); }
+    void open (juce::Point<float> at, std::vector<Item> list)
+    {
+        items = std::move (list); const float k = WaveView::editBarSize; cw = 82.0f * k; ch = 58.0f * k; const auto r = owner.plotArea(); const float w = cw, h = ch * (float) items.size(); float x = at.x + 10.0f, y = at.y + 4.0f; if (x + w > r.getRight() - 14.0f) x = at.x - 12.0f - w; if (y + h > r.getBottom() - 6.0f) y = r.getBottom() - 6.0f - h;
+        box = { juce::jmax (r.getX() + 14.0f, x), juce::jmax (r.getY() + 6.0f, y), w, h }; closing = false; over = pressed = -1; setBounds (owner.getLocalBounds()); setVisible (true); toFront (false); lights.over (-1); last = juce::Time::getMillisecondCounterHiRes(); startTimerHz (60); repaint();
+    }
+    void close() { if (! isVisible() || closing) return; closing = true; last = juce::Time::getMillisecondCounterHiRes(); startTimerHz (60); }
+    bool isOpen() const { return isVisible() && ! closing; }
+    juce::Rectangle<float> cell (int i) const { return { box.getX(), box.getY() + ch * (float) i, cw, ch }; }
+    int itemAt (juce::Point<float> p) const { for (int i = 0; i < (int) items.size(); ++i) if (cell (i).contains (p)) return i; return -1; }
+    void timerCallback() override
+    {
+        const double n = juce::Time::getMillisecondCounterHiRes(); const float d = (float) juce::jlimit (0.0, 0.05, (n - last) * 0.001); last = n; in = juce::jlimit (0.0f, 1.0f, in + (closing ? -d / 0.14f : d / 0.22f)); if (closing && in <= 0.0f) { stopTimer(); setVisible (false); closing = false; return; }
+        if (in >= 1.0f && ! closing) stopTimer(); repaint();
+    }
+    void settle() { if (! closing) in = 1.0f; repaint(); }
+    void paint (juce::Graphics& g) override
+    {
+        const float a = in * in * (3.0f - 2.0f * in); EditBar::behind (g, box.expanded (0, 5), a); const auto part = menuLit (owner.editBar->tint()); const float k = WaveView::editBarSize; for (int i = 0; i < (int) items.size(); ++i) EditBar::paintTool (g, *this, cell (i), items[(size_t) i].name.toRawUTF8(), items[(size_t) i].sign, 26.0f * k, 12.0f * k, true, part, items[(size_t) i].can, lights[i], a, 1.0f);
+    }
+    void setOver (int i) { if (i == over) return; over = i; const bool ok = i >= 0 && items[(size_t) i].can; lights.over (ok ? i : -1); setTooltip (i >= 0 ? items[(size_t) i].tip : ""); setMouseCursor (ok ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor); }
+    void mouseMove (const juce::MouseEvent& e) override { setOver (itemAt (e.position)); if (! box.expanded (110.0f).contains (e.position)) close(); }     // (the mouse has gone somewhere else)
+    void mouseExit (const juce::MouseEvent& e) override { setOver (-1); if (! getLocalBounds().contains (e.getPosition())) close(); }
+    void mouseDown (const juce::MouseEvent& e) override { pressed = itemAt (e.position); if (pressed < 0) { close(); if (e.mods.isPopupMenu()) owner.mouseDown (e.getEventRelativeTo (&owner)); } else if (items[(size_t) pressed].can) lights.press (pressed); }
+    void mouseUp (const juce::MouseEvent& e) override { const int i = itemAt (e.position); if (i < 0 || i != std::exchange (pressed, -1) || ! items[(size_t) i].can) return; const auto run = items[(size_t) i].run; close(); if (run) run(); }
+    void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override { close(); owner.mouseWheelMove (e.getEventRelativeTo (&owner), w); }
+    WaveView& owner; WordLights lights { *this, 5 }; std::vector<Item> items; juce::Rectangle<float> box; float cw = 66.0f, ch = 46.0f, in = 0.0f; bool closing = false; int over = -1, pressed = -1; double last = 0.0;
+};
+// (903) four small columns: From, To, Length (in the sound's colour) and Samples, on the foot of the waveform, which steps back for them. V17: always in the middle of the view, wherever the selection and its tools are
 void WaveView::drawSelected (juce::Graphics& g, float a) const
 {
     if (! hasSelection() || a <= 0.0f) return; const auto r = plotArea(); if (r.getHeight() < 90.0f) return; const auto dark = display(); const float top = r.getBottom() - 54.0f; { juce::ColourGradient z (dark.withAlpha (0.0f), 0, top - 24.0f, dark.withAlpha (0.95f * a), 0, top + 8.0f, false); g.setGradientFill (z); g.fillRect (r.withTop (top - 24.0f)); }
     const float x0 = sampleToX (selStart), x1 = sampleToX (selEnd);
     const char* const head[] { "From", "To", "Length", "Samples" }; const juce::String what[] { msLabel (selStart / rate * 1000.0), msLabel (selEnd / rate * 1000.0), msLabel ((selEnd - selStart) / rate * 1000.0), juce::String (juce::roundToInt (selEnd - selStart)) }; const auto small = body (13.0f), big = body (14.5f, true); float w[4], all = 0.0f;
-    for (int i = 0; i < 4; ++i) { w[i] = juce::jmax (i < 3 ? 56.0f : 46.0f, juce::jmax (juce::GlyphArrangement::getStringWidth (small, head[i]), juce::GlyphArrangement::getStringWidth (big, what[i]))); all += w[i]; } const float gap = juce::jlimit (8.0f, 22.0f, (r.getWidth() - 24.0f - all) / 3.0f), wide = all + 3.0f * gap;
-    float x = juce::jlimit (12.0f, juce::jmax (12.0f, r.getWidth() - 12.0f - wide), 0.5f * (juce::jmax (0.0f, x0) + juce::jmin (r.getWidth(), x1)) - 0.5f * wide); const auto own = menuLit (signColour.isTransparent() ? colour : signColour);
-    for (const float e : { x0, x1 }) { const bool through = e > x - 8.0f && e < x + wide + 8.0f; g.setColour (paper().withAlpha (0.95f * a)); g.fillRect (juce::Rectangle<float> (e - 1.0f, top - 24.0f, 2.0f, (through ? r.getBottom() - 50.0f : r.getBottom()) - top + 24.0f).getIntersection (r)); }   // (its two edges stop over the words where they would run through them)
+    for (int i = 0; i < 4; ++i) { w[i] = juce::jmax (i < 3 ? 64.0f : 50.0f, juce::jmax (juce::GlyphArrangement::getStringWidth (small, head[i]), juce::GlyphArrangement::getStringWidth (big, what[i]))); all += w[i]; } const float gap = juce::jlimit (8.0f, 22.0f, (r.getWidth() - 24.0f - all) / 3.0f), wide = all + 3.0f * gap;
+    float x = juce::jmax (12.0f, 0.5f * (r.getWidth() - wide)); const auto own = menuLit (signColour.isTransparent() ? colour : signColour);
+    for (const float e : { x0, x1 }) { g.setColour (paper().withAlpha (0.95f * a)); g.fillRect (juce::Rectangle<float> (e - 1.0f, top - 24.0f, 2.0f, 28.0f).getIntersection (r)); }   // (its two edges end over the words)
     for (int i = 0; i < 4; ++i) { g.setFont (small); g.setColour (paper().withAlpha (0.50f * a)); g.drawText (head[i], juce::Rectangle<float> (x, r.getBottom() - 45.0f, w[i] + 6.0f, 18.0f), juce::Justification::centredLeft, false); g.setFont (big); g.setColour ((i == 2 ? own : paper().withAlpha (0.95f)).withMultipliedAlpha (a)); g.drawText (what[i], juce::Rectangle<float> (x, r.getBottom() - 27.0f, w[i] + 8.0f, 21.0f), juce::Justification::centredLeft, false); x += w[i] + gap; }
 }
-float WaveView::editBarSize = 0.65f;   // (977: 35 % smaller than in the first build)
+float WaveView::editBarSize = 0.80f;   // (1585: 20 % smaller than in the first drawing)
  juce::Component& WaveView::editBarForTests() { editBar->place(); editBar->settle(); return *editBar; }
-juce::Rectangle<float> WaveView::editSignForTests (int i) const { return editBar->cell[juce::jlimit (0, 7, i)]; }
+juce::Rectangle<float> WaveView::editSignForTests (int i) const { return editBar->cell[juce::jlimit (0, 10, i)].translated (0, editBar->lifted()); }
+juce::Component& WaveView::quickBarForTests() { quickBar->settle(); return *quickBar; }
+bool WaveView::isQuickBarOpen() const { return quickBar != nullptr && quickBar->isOpen(); }
+juce::Rectangle<float> WaveView::quickItemForTests (int i) const { return quickBar->cell (i); }
+bool WaveView::toolsOpen() const { return editBar->isOpen(); }
+void WaveView::setToolsHidden (bool h) { EditBar::setRolled (h); }
 
 WaveView::WaveView()
 {
     setMouseCursor (juce::MouseCursor::IBeamCursor);
     setWantsKeyboardFocus (true);
     editBar = std::make_unique<EditBar> (*this);
-    addChildComponent (*editBar);
+    addChildComponent (*editBar); quickBar = std::make_unique<QuickBar> (*this); addChildComponent (*quickBar);
     setTooltip ("Drag to select  |  scroll or pinch to zoom  |  Option + scroll: taller  |  Cmd + drag or the ruler: move  |  click a line, then arrow keys: next zero crossing  |  right-click for edits");
     vblank = std::make_unique<juce::VBlankAttachment> (this, [this] (double t) { frame (t); });
 }
@@ -2347,32 +2414,14 @@ void WaveView::editCommand (int command)
         default: return;
     }
 }
+// The right-click: on a selection its own tools (they open if they were rolled up); with nothing selected only what works there
 void WaveView::showMenu()
 {
-    juce::PopupMenu m; menuColour() = colour;
-    const bool sel = hasSelection(), paste_ = canPaste != nullptr && canPaste();
-    const bool ed = editable && onApplyEdit != nullptr;
-    m.addItem (cut, "Cut", ed && sel, false);
-    m.addItem (copy, "Copy", sel && onCopy != nullptr, false);
-    m.addItem (paste, sel ? "Paste over the selection" : "Paste at the cursor", ed && paste_, false);
-    m.addItem (duplicate, "Duplicate", ed && sel, false);
-    m.addItem (remove, "Delete", ed && sel, false);
-    m.addSeparator();
-    m.addItem (silence, "Silence", ed && sel, false);
-    m.addItem (fadeIn, "Fade in", ed && sel, false);
-    m.addItem (fadeOut, "Fade out", ed && sel, false);
-    m.addItem (reverse, "Reverse", ed && sel, false);
-    m.addSeparator();
-    m.addItem (selectAll, "Select all");
-    m.addItem (zoomToSelection, "Zoom to the selection", sel);
-    if (onZoomToSeam) m.addItem (101, "Zoom to the seam");
-    m.addItem (100, "Show all");
-    juce::Component::SafePointer<WaveView> safe (this);
-    m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [safe] (int r)
-    {
-        if (safe == nullptr || r == 0) return;
-        if (r == 100) safe->showAll(); else if (r == 101) { if (safe->onZoomToSeam) safe->onZoomToSeam(); } else safe->editCommand (r);
-    });
+    if (quickBar->isVisible()) quickBar->close(); const bool ed = editable && onApplyEdit != nullptr; if (ed && hasSelection()) { editBar->rightClicked(); return; }
+    std::vector<QuickBar::Item> v; auto run = [this] (int c) { return [this, c] { editCommand (c); }; };
+    if (ed) v.push_back ({ "Paste", 2, canPaste != nullptr && canPaste(), run (paste), "Paste at the cursor  (Cmd+V)" }); if (hasSelection()) { if (onCopy) v.push_back ({ "Copy", 1, true, run (copy), "Copy  (Cmd+C)" }); v.push_back ({ "Zoom in", 10, true, run (zoomToSelection), "Zoom in on the selection" }); }
+    v.push_back ({ "Select all", 9, true, run (selectAll), "Select all  (Cmd+A)" }); v.push_back ({ "Show all", 11, true, [this] { showAll(); }, "See the whole sound" }); if (onZoomToSeam) v.push_back ({ "The seam", 12, true, [this] { if (onZoomToSeam) onZoomToSeam(); }, "Zoom right in on where the two sounds meet" });
+    quickBar->open (menuAt, std::move (v));
 }
 bool WaveView::keyPressed (const juce::KeyPress& k)
 {
@@ -2385,6 +2434,7 @@ bool WaveView::keyPressed (const juce::KeyPress& k)
     if (cmd && c == 'd' && editable) { editCommand (duplicate); return true; }
     if (cmd && c == 'a') { editCommand (selectAll); return true; }
     if ((k.getKeyCode() == juce::KeyPress::backspaceKey || k.getKeyCode() == juce::KeyPress::deleteKey) && editable && hasSelection()) { editCommand (remove); return true; }
+    if (k.getKeyCode() == juce::KeyPress::escapeKey && quickBar->isOpen()) { quickBar->close(); return true; }
     if (k.getKeyCode() == juce::KeyPress::escapeKey && hasSelection()) { clearSelection(); return true; }
     // a line you clicked: the arrow keys move it to the next / previous zero crossing
     if (selectedMarker >= 0 && (k.getKeyCode() == juce::KeyPress::leftKey || k.getKeyCode() == juce::KeyPress::rightKey))
@@ -2400,7 +2450,8 @@ void WaveView::mouseDown (const juce::MouseEvent& e)
     grabKeyboardFocus();
     moved = false;
     if (audio == nullptr) return;
-    if (e.mods.isPopupMenu()) { showMenu(); return; }
+    menuAt = e.position; if (e.mods.isPopupMenu()) { showMenu(); return; }
+    if (quickBar->isVisible()) quickBar->close();
     const float x = (float) e.x;
     panAnchor = e.x;
     panStart = viewStart;
@@ -2410,7 +2461,7 @@ void WaveView::mouseDown (const juce::MouseEvent& e)
     if (e.mods.isCommandDown() || (showRuler && e.y > getHeight() - 18)) { dragMode = 5; setMouseCursor (juce::MouseCursor::DraggingHandCursor); return; }
     if (hasSelection() && std::abs (sampleToX (selStart) - x) < 5.0f) { dragMode = 3; return; }
     if (hasSelection() && std::abs (sampleToX (selEnd) - x) < 5.0f) { dragMode = 4; return; }
-    dragMode = 2;
+    dragMode = 2; editBar->setPeek (false);
     anchor = snapped (xToSample (x), e.mods.isAltDown());
 }
 void WaveView::mouseDrag (const juce::MouseEvent& e)

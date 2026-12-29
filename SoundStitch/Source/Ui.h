@@ -218,6 +218,9 @@ public:
     bool leading = false;            // ...the effect's main knob: its name and value always lit
     bool beside = false;             // V12: name and value on the right of the ring (Multiband's three gains)
     std::function<void()> onCaret;   // V12: a time: the little caret by its value (or a double-click on it) opens the note values
+    std::function<int()> stops;      // V17.0.1: how many steps there are right now from one end to the other (note values, a number of voices); 0: none. Scrolling goes one step at a time
+    std::function<bool (const juce::String&)> onTyped;   // reads what was typed itself; false: not understood
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override; double snapValue (double v, DragMode m) override { const int n = stops ? stops() : 0; return n > 0 && m != notDragging ? proportionOfLengthToValue (std::round (valueToProportionOfLength (v) * n) / n) : v; }
     Ease hover { [this] { repaint(); } };
     bool compact = false;            // the looks' small form: the ring on the left, name and value beside it
     bool heldForTests = false;       // (the tests: behave as if a hand is on it, like a mouse drag)
@@ -226,7 +229,7 @@ public:
     juce::String note;               // a small line under the value ("auto", "was 46 ms", "1-250 ms")
     juce::Colour noteColour;
 private:
-    std::unique_ptr<juce::TextEditor> typing;
+    std::unique_ptr<juce::TextEditor> typing; float rolled = 0; double rolledAt = 0;
     juce::Rectangle<float> valueArea;   // where the value is drawn (the typing box goes there)
 };
 
@@ -568,7 +571,7 @@ public:
     void mouseDoubleClick (const juce::MouseEvent&) override;
     bool keyPressed (const juce::KeyPress&) override;
 private:
-    struct EditBar;
+    struct EditBar; struct QuickBar;
     double xToSample (float x) const;
     float sampleToX (double s) const;
     int markerAt (float x) const;
@@ -599,7 +602,8 @@ public:
     void showMenuForTests() { showMenu(); }
     void drawSelected (juce::Graphics&, float alpha) const;   // V15 (903): From, To, Length and Samples at the foot of what is selected
     static float editBarSize;   // the signs over a selection: 1 as in the first V15 build
-    juce::Component& editBarForTests(); juce::Rectangle<float> editSignForTests (int) const;   // V15: the signs over a selection
+    juce::Component& editBarForTests(); juce::Rectangle<float> editSignForTests (int) const;   // 0 to 9: Cut Copy Paste Duplicate Delete, Silence Reverse Fade in Fade out Zoom in; 10: Hide or Show
+    juce::Component& quickBarForTests(); juce::Rectangle<float> quickItemForTests (int) const; bool isQuickBarOpen() const; bool toolsOpen() const; static void setToolsHidden (bool);
 private:
     void showMenu();
     void placeEditBar();
@@ -614,7 +618,7 @@ private:
     std::vector<float> monoData; // the audio as one channel
     struct Peak { float lo, hi, sq; };
     std::vector<Peak> peaks;     // per 64 samples
-    std::unique_ptr<EditBar> editBar;
+    std::unique_ptr<EditBar> editBar; std::unique_ptr<QuickBar> quickBar; juce::Point<float> menuAt;   // V17: the tools beside a selection; the few of the right-click without one
     // the cached layer: redrawn only when the view, size, audio or colours change (not when a marker moves)
     juce::Image layer;
     juce::String layerKey;

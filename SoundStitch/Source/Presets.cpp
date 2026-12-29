@@ -1,4 +1,5 @@
 #include "Presets.h"
+#include <algorithm>
 
 namespace ss::presets
 {
@@ -20,7 +21,7 @@ const std::vector<Made>& made()
         { "Percussion", "Tight Snap", { { "Distortion", "Diode 1", { { "DRIVE", .28f }, { "MIX", .45f } } }, { "Compressor", "Punchy", { { "THRESH", -20 }, { "RATIO", 4 }, { "GAIN", 6 } } }, { "EQ", nullptr, {}, { { cut, 60, 0, .71f }, { bell, 210, 1.5f, 1 }, { bell, 3200, 2.5f, .9f }, { high, 9000, 2, .71f } } }, { "Clipper", "Soft", { { "GAIN", 0 } } } } },
         { "Percussion", "Wood Room", { { "Saturation", "Tube", { { "DRIVE", .32f }, { "MIX", .7f } } }, { "Convolve", "Room", { { "MIX", .24f }, { "SIZE", .42f }, { "DAMP", .2f } }, {}, {}, "Wood Room" } } },
         { "Percussion", "Crushed Hat", { { "Distortion", "Downsample", { { "DRIVE", .34f }, { "MIX", .6f } } }, { "Filter", "High 12", { { "CUTOFF", 420 }, { "RES", .12f }, { "DRIVE", .15f } } } } },
-        { "Percussion", "Wide Clap", { { "Hyper / Dimension", "Wide", { { "DETUNE", .22f }, { "SIZE", .5f }, { "MIX", .45f } } }, { "Reverb", "Plate", { { "SIZE", .32f }, { "DECAY", .30f }, { "MIX", .22f }, { "LOW CUT", 260 } } } } },
+        { "Percussion", "Wide Clap", { { "Hyper / Dimension", "Wide", { { "DETUNE", .25f }, { "RATE", .8f }, { "UNISON", 5 }, { "HYPER MIX", .45f }, { "SIZE", .45f }, { "DIMENSION MIX", .35f } } }, { "Reverb", "Plate", { { "SIZE", .32f }, { "DECAY", .30f }, { "MIX", .22f }, { "LOW CUT", 260 } } } } },
         { "Percussion", "Rim in a Can", { { "Convolve", "Metal", { { "MIX", .34f }, { "SIZE", .3f }, { "DECAY", .28f } }, {}, {}, "Oil Drum" }, { "Filter", "Peak 12", { { "CUTOFF", 1500 }, { "RES", .3f }, { "DRIVE", 0 }, { "MIX", .35f } } }, { "Clipper", "Soft", { { "GAIN", 0 } } } } },
         { "Percussion", "Dusty Perc", { { "Saturation", "Tape", { { "DRIVE", .5f }, { "WARMTH", .7f }, { "FUZZ", .12f } } }, { "EQ", nullptr, {}, { { cut, 70, 0, .71f }, { bell, 600, 1.5f, 1 }, { off, 9500, 0, .71f } } }, { "Delay", "Ping-pong", { { "FEEDBACK", .22f }, { "MIX", .14f } }, {}, {}, nullptr, sixteenth } } },
         { "Percussion", "Long Shaker", { { "Delay", "Ping-pong", { { "FEEDBACK", .38f }, { "MIX", .24f } }, {}, {}, nullptr, sixteenth }, { "Reverb", "Room", { { "SIZE", .4f }, { "DECAY", .35f }, { "MIX", .2f }, { "LOW CUT", 300 } } } } },
@@ -41,7 +42,7 @@ const std::vector<Made>& made()
         // ---- Synth ----
         { "Synth", "Glass Pluck", { { "Delay", "Ping-pong", { { "FEEDBACK", .4f }, { "MIX", .26f } }, {}, {}, nullptr, eighth }, { "Reverb", "Plate", { { "SIZE", .6f }, { "DECAY", .55f }, { "MIX", .3f }, { "HIGH CUT", 14000 } } } } },
         { "Synth", "Night Pad", { { "Chorus", "Wide", { { "RATE", .28f }, { "DEPTH", .5f }, { "MIX", .45f } } }, { "Reverb", "Hall", { { "SIZE", .75f }, { "DECAY", .7f }, { "MIX", .42f } } }, { "Filter", "Low pass", { { "CUTOFF", 3800 }, { "RES", .1f }, { "DRIVE", 0 } } } } },
-        { "Synth", "Wide Keys", { { "Hyper / Dimension", "Classic", { { "DETUNE", .3f }, { "SIZE", .5f }, { "MIX", .3f } } }, { "Chorus", "Classic", { { "RATE", .6f }, { "DEPTH", .3f }, { "MIX", .16f } } } } },
+        { "Synth", "Wide Keys", { { "Hyper / Dimension", "Wide", { { "DETUNE", .3f }, { "RATE", .5f }, { "UNISON", 4 }, { "HYPER MIX", .4f }, { "SIZE", .5f }, { "DIMENSION MIX", .3f } } }, { "Chorus", "Classic", { { "RATE", .6f }, { "DEPTH", .3f }, { "MIX", .16f } } } } },
         { "Synth", "Cold Lead", { { "Distortion", "Soft Clip", { { "DRIVE", .4f }, { "MIX", .6f } } }, { "Flanger", "Through-zero", { { "RATE", .15f }, { "MIX", .25f } } }, { "Delay", "Stereo", { { "FEEDBACK", .35f }, { "MIX", .25f } }, {}, {}, nullptr, dotted } } },
         { "Synth", "Slow Swirl", { { "Phaser", "8-stage", { { "RATE", .15f }, { "FEEDBACK", .5f }, { "MIX", .5f } } }, { "Reverb", "Space", { { "SIZE", .6f }, { "MIX", .3f } } } } },
         { "Synth", "Far Bells", { { "Bode", "Stereo spread", { { "SHIFT", 45 }, { "SPREAD", .6f }, { "MIX", .3f } } }, { "Convolve", "Metal", { { "MIX", .32f }, { "SIZE", .6f } }, {}, {}, "Church Bell" } } },
@@ -87,5 +88,5 @@ void load (int index, Settings& s)
     if (! juce::isPositiveAndBelow (index, (int) made().size())) return; const auto& m = made()[(size_t) index];
     auto fill = [] (Chain& c, const std::vector<Fx>& v) { c.effects.clear(); for (const auto& f : v) if (auto e = build (f)) c.effects.push_back (std::move (e)); }; fill (s.chainA, m.a); fill (s.chainB, m.b); fill (s.chainC, m.all);
 }
-std::vector<juce::String> effectsOf (int index) { std::vector<juce::String> v; if (juce::isPositiveAndBelow (index, (int) made().size())) { const auto& m = made()[(size_t) index]; for (auto* c : { &m.a, &m.b, &m.all }) for (const auto& f : *c) v.push_back (f.name); } return v; }
+std::vector<juce::String> effectsOf (int index) { std::vector<juce::String> v; if (juce::isPositiveAndBelow (index, (int) made().size())) { const auto& m = made()[(size_t) index]; for (auto* c : { &m.a, &m.b, &m.all }) for (const auto& f : *c) { v.push_back (f.name); std::vector<juce::String> in; for (const auto& band : f.bands) for (const auto& k : band) if (std::find (in.begin(), in.end(), juce::String (k.name)) == in.end()) in.push_back (k.name); v.insert (v.end(), in.begin(), in.end()); } } return v; }   // (a splitter: then what is in its bands, each once)
 }

@@ -8,7 +8,8 @@ cd "$(dirname "$0")"
 ROOT="$PWD"
 
 GEN="$(sed -n 's/^set(SS_GEN \([0-9]*\)).*/\1/p' "$ROOT/CMakeLists.txt")"
-VERSION="$GEN.0.0"
+FIX="$(sed -n 's/^set(SS_FIX \([0-9]*\)).*/\1/p' "$ROOT/CMakeLists.txt")"; FIX="${FIX:-0}"   # 1 in V17.0.1: the same plug-in, repaired
+VERSION="$GEN.0.$FIX"; SHORT="$GEN"; if [ "$FIX" != 0 ]; then SHORT="$VERSION"; fi
 PRODUCT="Sound Stitch V$GEN"
 JUCE_COMMIT="29396c22c93392d6738e021b83196283d6e4d850"   # JUCE 8.0.12 (as Triad)
 BUILD_DIR="$ROOT/build-mac"
@@ -22,7 +23,7 @@ if [[ "$ARCHS" == *x86_64* && "$MIN_OS" != "12.0" ]]; then
 else
     CHIPS="AppleSilicon"; BUILT_FOR="Built natively for Apple Silicon (macOS $MIN_OS or later)."
 fi
-PKG_PATH="$OUT_DIR/Sound-Stitch-V$GEN-macOS-$CHIPS.pkg"
+PKG_PATH="$OUT_DIR/Sound-Stitch-V$SHORT-macOS-$CHIPS.pkg"
 
 export PATH="/opt/homebrew/bin:/usr/local/bin:/Applications/CMake.app/Contents/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
 exec > >(tee "$LOG") 2>&1

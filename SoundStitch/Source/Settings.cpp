@@ -106,7 +106,7 @@ void SettingsOverlay::layout()
         if (shown < all.size()) { juce::StringArray rest; for (int i = shown; i < all.size(); ++i) rest.add (all[i]); const R r (X - 7, py - 14, width ("More", 14.5f) + 14, 28); say_ ("More", X, py, 14.5f, rest.contains (now) ? 2 : 1, spot ("presets", r, [this, rest, now, r, use] { menu (rest, rest.indexOf (now), r, [rest, use] (int i) { use (rest[i]); }); })); }
     }
     // ---- the options ----
-    auto& pr = ctx.proc; const auto& st = pr.getSettings(); auto row = [&] (int i, float off = 0) { return top + 504.0f + 74.0f * (float) i + off - 4.0f; }; const float c1 = x, c2 = x + col, c3 = x + col * 2.0f, dy = 21.0f;
+    auto& pr = ctx.proc; const auto& st = pr.getSettings(); auto row = [&] (int i, float off = 0) { return top + 500.0f + 61.5f * (float) i + off; }; const float c1 = x, c2 = x + col, c3 = x + col * 2.0f, dy = 21.0f;
     name ("New sounds", c1, row (0)); choice ("new", c1, row (0, dy), { "Auto tuning", "As loaded" }, newSounds(), [] (int i) { pref ("tuneNew", i == 0); }, { "Every sound you load is tuned to the key", "Sounds load as they are" });
     if (NewVersion::isOn()) { name ("Updates", c1, row (1)); choice ("updates", c1, row (1, dy), { "Look by itself", "By hand" }, NewVersion::looksByItself() ? 0 : 1, [this] (int k) { NewVersion::setLooksByItself (k == 0); if (k == 0) versions->windowOpened(); }, { "At most twice a day", "Only when you click" }); }
     name ("Key", c1, row (2)); stepper ("key", c1 - 8, row (2, dy), 110, keys, st.keyNote, [this] (int k) { ctx.edit ([k] (Settings& q) { q.keyNote = k; }); }, "The key sounds are tuned to");
@@ -122,11 +122,17 @@ void SettingsOverlay::layout()
         word ("Change", "folder", [this] { chooser = std::make_unique<juce::FileChooser> ("Where Save sound opens", saveFolder()); juce::Component::SafePointer<SettingsOverlay> safe (this); chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories, [safe] (const juce::FileChooser& fc) { if (safe == nullptr || fc.getResult() == juce::File()) return; pref ("saveFolder", fc.getResult().getFullPathName()); safe->layout(); safe->repaint(); }); }, "Choose where Save sound opens"); if (custom) word ("Reset", "folderReset", [this] { prefs().removeValue ("saveFolder"); prefs().saveIfNeeded(); layout(); repaint(); }, "Back to Music / Sound Stitch / Exports");
         words.push_back ({ f.getParentDirectory().getFileName() + " / " + f.getFileName(), R (c3, row (0, dy) - 14, X + 6.0f - c3, 28), 15.0f, 3, spot ("path", R (c3, row (0, dy) - 14, X + 6.0f - c3, 28), [f] { f.createDirectory(); f.revealToUser(); }, f.getFullPathName()) });
     }
-    { juce::StringArray q; for (auto* z : exportFormatNames) q.add (z); name ("Quality", c3, row (1)); stepper ("quality", c3 - 8, row (1, dy), 256, q, juce::jlimit (0, 5, exportFormatId (pr) - 1), [this] (int k) { applyExportFormat (ctx.proc, k + 1); pref ("exportFormat", k + 1); if (ctx.refresh) ctx.refresh(); }, "How every sound you export is written"); }
+    { juce::StringArray q; for (auto* z : exportFormatNames) q.add (z); name ("Quality", c3, row (1)); stepper ("quality", c3 - 8, row (1, dy), 256, q, juce::jlimit (0, 6, exportFormatId (pr) - 1), [this] (int k) { applyExportFormat (ctx.proc, k + 1); pref ("exportFormat", k + 1); if (ctx.refresh) ctx.refresh(); }, "How Export writes it. What you drag is always exactly what you hear"); }
     name ("Double quality while rendering", c3, row (2)); choice ("double", c3, row (2, dy), { "On", "Off" }, pr.hq.load() ? 0 : 1, [this] (int k) { if (ctx.proc.hq.load() == (k == 0)) return; ctx.proc.hq = k == 0; ctx.proc.settingsChanged(); if (ctx.refresh) ctx.refresh(); }, { "Cleaner distortion and clipping, a little slower", {} });
     name ("Names", c3, row (3)); choice ("names", c3, row (3, dy), { "Sound A x Sound B", "Typed" }, prefs().getBoolValue ("autoNameAlways", false) ? 0 : 1, [this] (int k) { pref ("autoNameAlways", k == 0); if (ctx.refresh) ctx.refresh(); }, { "The export is always named after the two sounds", "You name it yourself (Auto does it once)" });
     name ("Signature", c3, row (4)); signature.setBounds (R (c3, row (4, dy) - 10, 200, 26).toNearestInt()); choice ("signature", c3 + 216.0f, row (4, dy), { "On", "Off" }, prefs().getBoolValue ("signOn", false) ? 0 : 1, [] (int k) { pref ("signOn", k == 0); }, { "Every exported name ends with your signature", {} });
+    name ("Tools of a selection", c1, row (5)); choice ("tools", c1, row (5, dy), { "Left", "Right" }, prefs().getBoolValue ("toolsRight", false) ? 1 : 0, [this] (int k) { pref ("toolsRight", k == 1); if (ctx.refresh) ctx.refresh(); }, { "Fade, reverse, cut and the rest stand left of what you selected", "They stand right of it" });
+    if (NewVersion::isOn()) { name ("Test versions", c2, row (5)); choice ("tests", c2, row (5, dy), { "On", "Off" }, NewVersion::testVersions() ? 0 : 1, [this] (int k) { if (NewVersion::testVersions() == (k == 0)) return; NewVersion::setTestVersions (k == 0); versions->startOver(); }, { "Versions still being tested", "Only finished versions" }); }
     if (hot >= (int) spots.size()) hot = -1; sendBars();
+    // V17 (1529): the corner box round every chosen word
+    const bool still = cornersIn == b && isShowing(); cornersIn = b; std::vector<Corner> fresh;
+    for (const auto& w_ : words) if (w_.style == 2 && w_.spot >= 0) { const auto& id = spots[(size_t) w_.spot].id; if (id == "done" || id == "update") continue; const S group = id == "presets" ? S ("preset") : id.upToFirstOccurrenceOf (":", false, false); const float ww = width (w_.text, w_.size); const R to (w_.r.getX() - 10.0f, w_.r.getCentreY() - 11.0f, ww + 20.0f, 22.5f); Corner c { group, to, to }; if (still) for (auto& q : corners) if (q.id == group) c.now = q.now; fresh.push_back (c); }
+    corners = std::move (fresh);
 }
 // ---- the motors of the three sliders ----
 void SettingsOverlay::sendBars()
@@ -142,6 +148,8 @@ void SettingsOverlay::drive()
 {
     bool any = false; for (size_t i = 0; i < 3; ++i) if (motors[i].wasSent()) { any = true; if (! motors[i].isDriving()) motors[i].stop(); }
     if (any) repaint (bars[0].getUnion (bars[2]).expanded (20.0f, 8.0f).getSmallestIntegerContainer());
+    const double t = clock_(), dt = juce::jlimit (0.0, 0.05, t - cornersAt); cornersAt = t; const float q = (float) (1.0 - std::exp (-dt * 14.0));
+    for (auto& c : corners) if (c.now != c.goal) { const auto was = c.now; auto to = [q] (float a, float z) { return std::abs (z - a) < 0.2f ? z : a + (z - a) * q; }; c.now = { to (was.getX(), c.goal.getX()), to (was.getY(), c.goal.getY()), to (was.getWidth(), c.goal.getWidth()), to (was.getHeight(), c.goal.getHeight()) }; repaint (was.getUnion (c.now).expanded (3.0f).getSmallestIntegerContainer()); }
     if (shownOffer != versions->offer()) newsMoved(); if (! newDotAt.isOrigin()) repaint (R (12.0f, 12.0f).withCentre (newDotAt).getSmallestIntegerContainer());
 }
 // ---- a newer Sound Stitch ----
@@ -194,6 +202,7 @@ void SettingsOverlay::paint (juce::Graphics& g)
         if (w.spot >= 0 && ! lights[w.spot].quiet() && juce::GlyphArrangement::getStringWidth (font, w.text) <= w.r.getWidth() + 2.0f) { drawLitWord (g, w.r, w.text, font, w.just, col, menuLit (c), wordSide (*this, w.r.getCentreX()), lights[w.spot]); continue; }
         g.setColour (w.spot >= 0 && w.spot == hot ? col.interpolatedWith (paper(), 0.6f) : col); g.setFont (font); g.drawText (w.text, w.r, w.just, true);
     }
+    for (const auto& q : corners) drawCorners (g, q.now, menuLit (c), 6.0f);
     for (const auto& a : arrows) { juce::Path p; const auto m = a.r.getCentre(); p.startNewSubPath (m.x - 2.8f * a.dir, m.y - 5.5f); p.lineTo (m.x + 2.8f * a.dir, m.y); p.lineTo (m.x - 2.8f * a.dir, m.y + 5.5f); g.setColour (a.spot == hot ? menuLit (c) : paper().withAlpha (0.55f)); g.strokePath (p, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); }
     {
         const double u = juce::jlimit (0.0, 1.0, (clock_() - spinFrom) / 0.5); juce::Graphics::ScopedSaveState k (g); g.addTransform (juce::AffineTransform::rotation ((float) (juce::MathConstants<double>::twoPi * u * u * (3.0 - 2.0 * u)), dice.getCentreX(), dice.getCentreY())); g.setColour (hot == diceSpot ? menuLit (c) : paper().withAlpha (0.70f)); g.drawRoundedRectangle (dice, 3.0f, 1.5f); for (auto f : { P (0.28f, 0.28f), P (0.72f, 0.28f), P (0.5f, 0.5f), P (0.28f, 0.72f), P (0.72f, 0.72f) }) g.fillEllipse (R (2.8f, 2.8f).withCentre ({ dice.getX() + dice.getWidth() * f.x, dice.getY() + dice.getHeight() * f.y }));

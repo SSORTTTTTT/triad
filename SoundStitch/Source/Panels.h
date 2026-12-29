@@ -1,5 +1,6 @@
 #pragma once
 #include "Ui.h"
+#include "Modes.h"
 #include "FxEditor.h"
 #include "FxViews.h"
 #include "PluginProcessor.h"
@@ -89,7 +90,7 @@ public:
     void arriving (float u);                        // the newest row: its icon is on its way (0..1; 1: there)
     void menuForTests (int row); void showMenuFor (int row) { menuForTests (row); }
     // V15: all of this sound's effects away at once (Undo brings them back)
-    juce::PopupMenu listMenu(); void showListMenu(); void clearEffects(); std::function<void()> onCleared;
+    juce::PopupMenu listMenu(); void showListMenu(); bool showRow (const juce::PopupMenu&, std::function<void (int)>, juce::Component* row); void clearEffects(); std::function<void()> onCleared;
     juce::Rectangle<int> rowBounds (int row) const;
 private:
     struct Row; struct Mover;
@@ -118,13 +119,13 @@ public:
     bool isInterestedInFileDrag (const juce::StringArray&) override; void filesDropped (const juce::StringArray&, int, int) override; void fileDragEnter (const juce::StringArray&, int, int) override; void fileDragExit (const juce::StringArray&) override;
     std::function<void()> onChange;                 // another one was chosen
     std::function<ConvolveEffect*()> effect;
-    juce::PopupMenu menu(); void picked (int result); void step (int by); void loadFile (const juce::File&);
+    juce::PopupMenu menu(); void openMenu (juce::Component& at, bool inFolder = false); SpaceMenu* panelForTests() const { return panel.get(); } void picked (int result); void step (int by); void loadFile (const juce::File&);
     bool curve = true;                              // its outline over the name
     bool busyForTests() const;                      // the outline is still on its way
     static juce::File folder(); static void setFolder (const juce::File&);   // My folder
     static juce::Array<juce::File> soundsIn (const juce::File& dir);          // sorted
 private:
-    void timerCallback() override; void ask();
+    void timerCallback() override; void ask(); void outlines(); std::unique_ptr<SpaceMenu> panel; juce::Component::SafePointer<juce::Component> openedAt;
     juce::Rectangle<float> nameArea() const;
     Context& ctx; StepArrow back { -1 }, next { 1 }; juce::Colour colour { 0xffb466e0 }; juce::String name, asked; bool over = false, dropping = false; std::vector<float> from, now, to; float glide = 1.0f; std::vector<juce::File> files; std::unique_ptr<juce::FileChooser> chooser; std::shared_ptr<std::atomic<int>> jobs;
 };
@@ -148,7 +149,7 @@ public:
     void refreshPictures();                         // night: the animation and the waveform follow the effect as it is now
     FxAnim& animForTests() { return anim; }
     FxWave& waveForTests() { return wave; }
-    juce::Component* flipForTests (int k);
+    juce::Component* flipForTests (int k); juce::Component* ringForTests (int k);
     Segmented& shapeForTests() { return shapeAB; }
     juce::ComboBox& modeForTests() { return modeBox; }
     StepArrow& arrowForTests (int dir) { return dir < 0 ? modeBack : modeNext; }
@@ -163,6 +164,7 @@ private:
     // V12
     struct Lane;                                    // a splitter's band: its effects, Mute, Solo, its level
     struct FlipSwitch;                              // Utility: a side as it is, or turned over
+    struct RingSwitch; std::array<std::unique_ptr<juce::Button>, 2> rings;   // Utility: Stereo, Mono (1601)
     BandsView bands; SplitView splitView; ShaperView shaper; ShapePicker shapes; EqView eqView; Segmented shapeAB { { "SHAPE A", "SHAPE B" }, juce::Colour (0xffb466e0) };
     SpaceBox space;                                 // V13: the Convolve
     int wordFor (int mode) const, modeFor (int word) const;
@@ -173,7 +175,7 @@ private:
     int popBand = -1;
     Segmented modeWords { {}, juce::Colours::white }, bandWords { {}, juce::Colours::white };
     FlatButton snapWord { "Snap" }, alikeWord { "Both sides alike" }, flipWord { "Flip" }, resetWord { "Reset" };
-    FlatButton closeWord { "Close" };
+    CrossButton closeWord;
     void openPop (int band, int effectIndex);
     void setBandCount (int);
     std::vector<ArcKnob*> usedKnobs();
@@ -191,6 +193,7 @@ public:
     ShaperView& shaperForTests() { return shaper; }
     EqView& eqForTests() { return eqView; }
     Segmented& modeWordsForTests() { return modeWords; }
+    ModeLine& modeLineForTests() { return modeLine; } ModeLine& presetLineForTests() { return presetLine; } ModeSheet* modeSheetForTests() { return modeSheet.get(); } void showModesForTests() { showModes(); }
 private:
     FxAnim anim;
     FxWave wave;
@@ -201,10 +204,10 @@ private:
     Context& ctx;
     Chain* chain = nullptr;
     int index = -1;
+    ModeLine modeLine, presetLine; std::vector<juce::File> ownSpaces; juce::String ownSpacesOf; void followSpaces(); std::unique_ptr<ModeSheet> modeSheet; void chooseMode (int), showModes(), layoutNight (juce::Rectangle<int>);   // V17 (1510, 1514)
     juce::ComboBox modeBox;
     StepArrow modeBack { -1 }, modeNext { 1 };      // V12: < Tube >: step through the types; a click on the name opens the whole list
     void stepMode (int by);
-    void placeModes (juce::Rectangle<int>& top, int height);
     FlatButton onButton { "On" }, editBands { "Edit bands" };
     std::vector<std::unique_ptr<ArcKnob>> knobs;
     std::vector<int> knobParam;                     // which of the effect's settings each knob turns
@@ -277,7 +280,7 @@ public:
     void fileDragExit (const juce::StringArray&) override { dragOver = false; light.hold (false); repaint(); }
     void browse();
     OpeningLight& lightForTests() { return light; }
-    int soundIndex() const;
+    int soundIndex() const; bool isA() const { return soundIndex() == 0; }
     WaveView& waveView() { return wave; }
 private:
     Context& ctx;
@@ -417,7 +420,7 @@ public:
     juce::Component* controlForTests (const juce::String& name);
     juce::Rectangle<int> word (int) const;
     void settleForTests() { in.jump (1.0f); grow.jump (1.0f); fade(); }
-    static constexpr float wordSmall = 32.0f, wordLarge = 46.0f; static constexpr int wordsEnd = 204;   // V15: the names, and the line after them
+    static constexpr float wordSmall = 22.0f, wordLarge = 34.0f; static constexpr int wordsEnd = 204;   // V15: the names, and the line after them
     float size (int) const;
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -431,7 +434,8 @@ private:
     Context& ctx; SoundPanel* cards[2]; CombinedPanel* together; BlendPanel* blend;
     std::vector<Mirror> sliders; std::vector<std::unique_ptr<Dot>> dots; std::unique_ptr<EnvShape> shape;
     Fader low { "Low end", [] (double v) { const int b = juce::roundToInt (v * 100.0); return juce::String (100 - b) + " / " + juce::String (b); } }, mids { "Mids", [] (double v) { const int b = juce::roundToInt (v * 100.0); return juce::String (100 - b) + " / " + juce::String (b); } };
-    float wordFrom[3] { wordLarge, wordSmall, wordSmall }; float swing() const; Ease grow { [this] { repaint(); }, 0.42f };
+    float wordFrom[3] { wordLarge, wordSmall, wordSmall }; float swing() const; Ease grow { [this] { repaint(); }, 0.36f }; juce::Rectangle<float> boxFrom; int before = -1; juce::String nameOf (int) const; juce::Rectangle<float> boxOf (int) const;   // V17 (1527): the corner box slides to the chosen one
+public: juce::Rectangle<float> cornerBox() const; private:
     int chosen = 0, over = -1; Ease in { [this] { fade(); }, 0.2f }; WordLights lights { *this, 3 };
 };
 
@@ -463,7 +467,7 @@ public:
     Segmented& afterForTests() { return after; }
     Segmented& pitchForTests() { return pitch; }
     juce::ComboBox& keyBoxForTests() { return keyBox; }
-    juce::Component& voicePickForTests(); juce::Component& envelopeForTests(); juce::Button& mpeForTests();
+    juce::Component& voicePickForTests(); juce::Component& envelopeForTests(); juce::Button& mpeForTests(); juce::Button& glideForTests();
     juce::Point<float> envelopePointForTests (int k) const;
     Fader& valueForTests (int k) { return *std::array<Fader*, 6> { &fA, &fD, &fS, &fR, &fGlide, &fBend }[(size_t) k]; }
 };
@@ -514,7 +518,9 @@ public:
     FxShelf& shelfForTests() { return shelf; }
     WordButton& nameForTests (int i) { return names[(size_t) i]; } WordButton& resetForTests (int i) { return resets[(size_t) i]; }
 private:
-    void showCard();
+    std::unique_ptr<RowMenu> menuRow;
+public: RowMenu& rowMenu() { if (menuRow == nullptr) menuRow = std::make_unique<RowMenu>(); addChildComponent (*menuRow); menuRow->setBounds (getLocalBounds()); return *menuRow; } private:   // (1604)
+    void showCard(); std::array<std::unique_ptr<SoundSign>, 3> signs;   // V17: beside the three titles
     FxShelf shelf; bool open = false;
     Context& ctx;
     WaveView strip;
@@ -569,12 +575,12 @@ private:
     FlatButton savePreset { "Save preset" }, saveSound { "Save sound..." }, autoName { "Auto" };
     std::unique_ptr<DragTile> dragTile;
 public:
-    juce::String autoNameForTests() { autoName.onClick(); return name.getText(); }
+    juce::String autoNameForTests() { autoName.onClick(); return name.getText(); } juce::File renderToFileForTests() { return renderToFile(); }
     Fader& leftFaderForTests() { return fadL; }
     Fader& outputFaderForTests() { return fadR; }
     Segmented& pitchForTests() { return pitch; }
     juce::ComboBox& keyBoxForTests() { return keyBox; }
-    juce::String autoNameText() const;
+    juce::String autoNameText (bool otherWay = false) const;
 private:
     std::unique_ptr<juce::FileChooser> chooser;
     juce::File renderToFile();
@@ -641,7 +647,7 @@ juce::File uniqueFileForTests (const juce::File& folder, const juce::String& nam
 
 // V12: the settings as a box in front of the plug-in (his pick: 3 and 5 together): the three sounds as waves, one colour editor for the
 // one that is chosen, "Additional colours" for the rest of the page, presets, and the options in three columns
-juce::File saveFolder(); juce::String signedName (juce::String); void applyExportFormat (SoundStitchProcessor&, int formatId); int exportFormatId (const SoundStitchProcessor&); extern const char* const exportFormatNames[6];
+juce::File saveFolder(); juce::String signedName (juce::String); void applyExportFormat (SoundStitchProcessor&, int formatId); int exportFormatId (const SoundStitchProcessor&); extern const char* const exportFormatNames[7];
 int newSounds();          // 0 tuned to the key, 1 as loaded
 class SettingsOverlay final : public Overlay, public juce::SettableTooltipClient, private juce::Timer, private juce::ChangeListener
 {
@@ -694,6 +700,8 @@ private:
     SoundColours soundsBefore; NightColours nightBefore; juce::String presetBefore;
     juce::TextEditor signature; std::unique_ptr<juce::TextEditor> hex; std::unique_ptr<juce::FileChooser> chooser;
     std::array<juce::Path, 3> shapes; juce::String shapesOf;
+    struct Corner { juce::String id; juce::Rectangle<float> now, goal; }; std::vector<Corner> corners; double cornersAt = 0; juce::Rectangle<float> cornersIn;   // V17 (1529): the corner box round every chosen word; it slides to another one
+public: juce::Rectangle<float> cornerForTests (const juce::String& id) const { for (auto& c : corners) if (c.id == id) return c.goal; return {}; } private:
     // V16: a newer Sound Stitch: left of Done
     juce::SharedResourcePointer<NewVersion> versions; juce::String shownOffer; juce::Point<float> newDotAt; void useNewVersion(), newsMoved(); void changeListenerCallback (juce::ChangeBroadcaster*) override;
 };

@@ -522,13 +522,15 @@ public:
     }
 };
 
+// V17: three lanes, and each of them is Clean, Punchy, Glue, Gentle or OTT (MultiLanes.h, shared with Triad). The lanes' own modes, three hidden values at the end, decide the sound; `mode` is the one last
+// chosen for all three
 class Multiband final : public Effect
 {
 public:
-    enum { depth = 0, time, upward, in, out, downward, gain0, lo0 = 9, hi0 = 12 };   // (bands: 0 high, 1 mid, 2 low, as they stand on the page)
+    enum { depth = 0, time, upward, in, out, downward, gain0, lo0 = 9, hi0 = 12, mode0 = multiband::mode0 };   // (bands: 0 high, 1 mid, 2 low, as they stand on the page)
     Multiband() : Effect ("Multiband")
     {
-        modes = { "OTT", "Gentle" };
+        for (auto* n : multilanes::names) modes.add (n);
         addParam ("DEPTH", 0, 1, 0.6f, Unit::percent);
         addParam ("TIME", 0.1f, 2, 1, Unit::percent);
         addParam ("UPWARD", 0, 2, 1, Unit::percent);
@@ -538,8 +540,11 @@ public:
         for (auto n : { "HIGH", "MID", "LOW" }) addParam (n, -24, 24, 0, Unit::db);
         for (auto n : { "HIGH LIFT", "MID LIFT", "LOW LIFT" }) { addParam (n, -60, -6, -32, Unit::db); params.back().hidden = true; }
         for (auto n : { "HIGH HOLD", "MID HOLD", "LOW HOLD" }) { addParam (n, -48, 0, -19, Unit::db); params.back().hidden = true; }
+        for (auto n : { "HIGH MODE", "MID MODE", "LOW MODE" }) { addParam (n, 0, (float) multilanes::numModes - 1.0f, (float) multilanes::clean, Unit::plain); params.back().hidden = true; }
         mainKnob = 0;
     }
+    void typeChosen (int m) override { Effect::typeChosen (m); for (int b = 0; b < 3; ++b) params[(size_t) (mode0 + b)].value = (float) mode; }   // all three at once, always
+    bool knobQuiet (int i) const override { if (i != upward) return false; for (int b = 0; b < 3; ++b) if (multilanes::lifts (multiband::laneMode (*this, b))) return false; return true; }
     void fromTree (const juce::ValueTree& t) override
     {
         Effect::fromTree (t);
@@ -548,36 +553,23 @@ public:
             const Multiband fresh; params = fresh.params;
             params[depth].value = juce::jlimit (0.0f, 1.0f, ((float) t.getProperty ("p0", 0.3f) + (float) t.getProperty ("p1", 0.45f) + (float) t.getProperty ("p2", 0.2f)) / 3.0f);
         }
+        if (! t.hasProperty ("p" + juce::String ((int) mode0))) typeChosen (multilanes::fromBefore ((int) t.getProperty ("mode", 0)));   // saved before V17: OTT or Gentle, all of it
     }
-    // what comes out (dB) for a level going in (dB), once it has settled. The page draws with it
-    double held (int band, double db) const
-    {
-        const double hi = p (hi0 + band), lo = juce::jmin ((double) p (lo0 + band), hi), soft = mode == 0 ? 1.0 : 0.55, d = p (depth) * soft; double r = db;
-        if (db > hi) r = db - (db - hi) * juce::jmin (0.97, 0.9 * d * p (downward));
-        else if (db < lo) { const double lift = juce::jmin (30.0, (lo - db) * juce::jmin (0.92, 0.72 * d * p (upward))); r = db + lift * juce::jlimit (0.0, 1.0, (db + 84.0) / 24.0); }   // (never the noise under everything)
-        return r;
-    }
-    double makeUp() const { return 6.5 * p (depth) * juce::jmin (1.0f, p (downward)) * (mode == 0 ? 1.0 : 0.55); }
     void process (juce::AudioBuffer<float>& b, double sr) override
     {
         b.applyGain (dbToGain (p (in)));
         juce::AudioBuffer<float> low (b), mid (b), high (b);
-        lrFilter (low, false, 120, sr, false);  lrAllpass (low, 2500, sr, false);
-        lrFilter (mid, true, 120, sr, false);   lrFilter (mid, false, 2500, sr, false);
-        lrFilter (high, true, 120, sr, false);  lrFilter (high, true, 2500, sr, false);
-        juce::AudioBuffer<float>* bands[] { &high, &mid, &low };
-        const double atk[] { 5.0, 11.0, 26.0 }, rel[] { 90.0, 130.0, 210.0 };
+        lrFilter (low, false, multilanes::lowSplit, sr, false);  lrAllpass (low, multilanes::highSplit, sr, false);
+        lrFilter (mid, true, multilanes::lowSplit, sr, false);   lrFilter (mid, false, multilanes::highSplit, sr, false);
+        lrFilter (high, true, multilanes::lowSplit, sr, false);  lrFilter (high, true, multilanes::highSplit, sr, false);
+        juce::AudioBuffer<float>* bands[] { &high, &mid, &low }; const multilanes::Knobs knobs = multiband::knobs (*this);
         for (int k = 0; k < 3; ++k)
         {
-            auto& band = *bands[k]; const double t = p (time) * (mode == 0 ? 1.0 : 2.0);
-            const double a = std::exp (-1.0 / (atk[k] * t * 0.001 * sr)), r = std::exp (-1.0 / (rel[k] * t * 0.001 * sr)), peakFall = std::exp (-1.0 / ((k == 2 ? 0.022 : 0.006) * sr));
-            const double up = makeUp() + p (gain0 + k); double peak = 0, g = 0; bool first = true;
+            auto& band = *bands[k]; multilanes::Lane lane; lane.prepare (sr, k); lane.set (multiband::laneMode (*this, k), knobs); const double hold = p (hi0 + k), lift = p (lo0 + k), gain = p (gain0 + k);
             for (int i = 0; i < band.getNumSamples(); ++i)
             {
                 double v = 0; for (int ch = 0; ch < band.getNumChannels(); ++ch) v = juce::jmax (v, (double) std::abs (band.getSample (ch, i)));
-                peak = juce::jmax (v, peak * peakFall); const double db = 20.0 * std::log10 (juce::jmax (1.0e-6, peak)), want = held (k, db) - db;
-                if (first) { g = 0; first = false; } g = want < g ? want + (g - want) * a : want + (g - want) * r;
-                const float amp = dbToGain ((float) (g + up)); for (int ch = 0; ch < band.getNumChannels(); ++ch) band.setSample (ch, i, band.getSample (ch, i) * amp);
+                const float amp = dbToGain ((float) (lane.next (v, hold, lift) + gain)); for (int ch = 0; ch < band.getNumChannels(); ++ch) band.setSample (ch, i, band.getSample (ch, i) * amp);
             }
         }
         const float o = dbToGain (p (out));
@@ -619,21 +611,54 @@ void modDelay (juce::AudioBuffer<float>& b, double sr, double baseMs, double dep
     mixDryWet (b, dry, mix);
 }
 
+// a value between two samples of a finished sound: twelve points, the highs stay (before the sound: silence)
+struct Reading
+{
+    static constexpr int points = 12, phases = 256; std::vector<float> w; Reading() : w ((size_t) (points * (phases + 1)))
+    {
+        for (int q = 0; q <= phases; ++q) { double sum = 0; for (int k = 0; k < points; ++k) { const double x = k - points / 2 + 1 - (double) q / phases, a = x / (points / 2.0), s = std::abs (x) < 1e-9 ? 1.0 : std::sin (juce::MathConstants<double>::pi * x) / (juce::MathConstants<double>::pi * x), c = std::abs (a) >= 1 ? 0.0 : 0.42 + 0.5 * std::cos (juce::MathConstants<double>::pi * a) + 0.08 * std::cos (twoPi * a); w[(size_t) (q * points + k)] = (float) (s * c); sum += s * c; } for (int k = 0; k < points; ++k) w[(size_t) (q * points + k)] /= (float) sum; }
+    }
+    float operator() (const float* d, int n, double at) const
+    {
+        const double f = std::floor (at); const int i = (int) f - points / 2 + 1; if (i + points <= 0 || i >= n) return 0.0f; const double ph = (at - f) * phases; const int q = (int) ph; const float u = (float) (ph - q); const float *a = w.data() + q * points, *b = a + points; float s = 0;
+        if (i >= 0 && i + points <= n) { for (int k = 0; k < points; ++k) s += d[i + k] * (a[k] + (b[k] - a[k]) * u); return s; } for (int k = 0; k < points; ++k) if (const int j = i + k; j >= 0 && j < n) s += d[j] * (a[k] + (b[k] - a[k]) * u); return s;
+    }
+};
+// ---- Chorus. 60 I, 60 II and 60 I+II (29 Dec 05:58, his favourite chorus): as the one in an analog synth of 1982 measures (written for this one, from what has been published about it): one triangle, two delay lines
+// that go against each other, 1.66 to 5.35 ms, 0.513 times a second (I) or 0.863 (II); both buttons: 9.75 times a second, only 3.3 to 3.7 ms, both sides together. A little darker than what goes in, half of it and half
+// of the sound. Choosing one of them sets the three knobs to exactly that; from there they can be turned. DEPTH 50 %: as far as the original goes ----
 class Chorus final : public Effect
 {
 public:
     Chorus() : Effect ("Chorus")
     {
-        modes = { "Classic", "Wide" };
-        addParam ("RATE", 0.05f, 5, 0.8f, Unit::hz, true); params.back().timed = true;
+        modes = { "Classic", "Wide", "60 I", "60 II", "60 I+II" };
+        addParam ("RATE", 0.05f, 10, 0.8f, Unit::hz, true); params.back().timed = true;
         addParam ("DEPTH", 0, 1, 0.35f, Unit::percent);
         addParam ("MIX", 0, 1, 0.25f, Unit::percent);
         mainKnob = 1;
     }
+    void typeChosen (int m) override
+    {
+        const int was = mode; Effect::typeChosen (m); if (was == mode) return; if (was < 2) for (size_t i = 0; i < 3; ++i) { before[i] = params[i].value; notes[i] = params[i].note; }
+        static const float speeds[] { 0.513f, 0.863f, 9.75f }; if (mode >= 2) { params[0].note = 0; params[0].value = speeds[mode - 2]; params[1].value = params[2].value = 0.5f; } else if (was >= 2) for (size_t i = 0; i < 3; ++i) { params[i].value = before[i]; params[i].note = notes[i]; }   // (back to Classic or Wide: the knobs as they were there)
+    }
     void process (juce::AudioBuffer<float>& b, double sr) override
     {
-        modDelay (b, sr, 7.0, 1.0 + p (1) * 8.0, p (0), 0.0, p (2), mode == 1 ? 3 : 2, mode == 1 ? 1.6 : 0.8);
+        if (mode < 2) { modDelay (b, sr, 7.0, 1.0 + p (1) * 8.0, p (0), 0.0, p (2), mode == 1 ? 3 : 2, mode == 1 ? 1.6 : 0.8); return; }
+        ensureStereo (b); static const Reading read; const int n = b.getNumSamples(); const bool both = mode == 4; const double m = p (2), k = 1.0 - 0.32 * (1.0 - std::abs (2.0 * m - 1.0)), dry = k * juce::jmin (1.0, 2.0 - 2.0 * m), wet = k * juce::jmin (1.0, 2.0 * m), way = (both ? 0.2 : 1.845) * p (1) * 2.0, middle = juce::jmax (3.505, way + 0.35);
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            // into the line and out of it again: two gentle filters, and a line that gives way a little when it is loud
+            std::vector<float> in ((size_t) n); auto* d = b.getWritePointer (ch); auto low = Biquad::make (Biquad::lp, juce::jmin (9500.0, sr * 0.45), 0.62, 0, sr), after = Biquad::make (Biquad::lp, juce::jmin (11000.0, sr * 0.45), 0.66, 0, sr); double a1 = 0, a2 = 0, b1 = 0, b2 = 0;
+            auto run = [] (const Biquad& q, double x, double& z1, double& z2) { const double y = q.b0 * x + z1; z1 = q.b1 * x - q.a1 * y + z2; z2 = q.b2 * x - q.a2 * y; return y; };
+            for (int i = 0; i < n; ++i) { const double x = run (low, d[i], a1, a2); in[(size_t) i] = (float) (x - 0.045 * x * x * x / (1.0 + 0.3 * x * x)); }
+            const double turn = ch == 0 || both ? 0.0 : 0.5; auto lateAt = [&] (int i) { const double s = std::sin (twoPi * (turn + p (0) * i / sr)); return (middle + way * (both ? s : std::asin (0.985 * s) / 1.3974)) * 0.001 * sr; };
+            constexpr int hop = 16; double from = lateAt (0); for (int i = 0; i < n; i += hop) { const double to = lateAt (i + hop), step = (to - from) / hop; for (int q = 0; q < juce::jmin (hop, n - i); ++q) d[i + q] = (float) (dry * d[i + q] + wet * run (after, read (in.data(), n, i + q - from - step * q), b1, b2)); from = to; }
+        }
     }
+private:
+    std::array<float, 3> before { 0.8f, 0.35f, 0.25f }; std::array<int, 3> notes {};
 };
 
 class Flanger final : public Effect
@@ -653,19 +678,63 @@ public:
     }
 };
 
+// ---- Hyper / Dimension, as he wants it since 29 Dec 05:45: two effects in one, each with its own MIX (what each of them does is told in every manual of such an effect; the numbers and the way it is written are our own).
+// Hyper: up to seven copies, a few thousandths of a second late, each of them drifting sharp and flat on its own way: RATE how fast, DETUNE how far, UNISON how many (0: off).
+// Dimension: four short repeats that swell slowly; what they add on the left they take away on the right, so all of it is width and the middle stays as it was. SIZE how late they are.
+// The low end under 110 Hz goes around both of them: a bass that is copied a little late cancels itself out ----
 class Hyper final : public Effect
 {
 public:
+    enum { detune, size, mixH, rate, unison, mixD };                             // (the first three are where V17 and before had DETUNE, SIZE and MIX)
+    bool asBefore = false;                                                       // a song from V17 or before: it keeps its sound and its three knobs until a type is chosen
     Hyper() : Effect ("Hyper / Dimension")
     {
-        modes = { "Wide", "Classic" };
-        addParam ("DETUNE", 0, 1, 0.25f, Unit::percent);
-        addParam ("SIZE", 0, 1, 0.4f, Unit::percent);
-        addParam ("MIX", 0, 1, 0.3f, Unit::percent);
+        modes = { "Wide", "Classic" };                                           // how far the copies stand apart
+        addParam ("DETUNE", 0, 1, 0.30f, Unit::percent);
+        addParam ("SIZE", 0, 1, 0.50f, Unit::percent);
+        addParam ("HYPER MIX", 0, 1, 0.50f, Unit::percent);
+        addParam ("RATE", 0.05f, 8, 0.6f, Unit::hz, true); params.back().timed = true;
+        addParam ("UNISON", 0, 7, 4, Unit::count); params.back().steps = 7;
+        addParam ("DIMENSION MIX", 0, 1, 0.30f, Unit::percent);
+        order();
     }
+    void order() { if (asBefore) knobOrder = { detune, size, mixH, rate, unison, mixD }; else knobOrder = { rate, detune, unison, mixH, size, mixD }; }
+    juce::String knobName (int i) const override { return asBefore && i == mixH ? juce::String ("MIX") : Effect::knobName (i); }
+    bool knobUsed (int i) const override { return ! asBefore || i <= mixH; }
+    void typeChosen (int m) override { if (asBefore) { asBefore = false; for (int i : { (int) rate, (int) unison, (int) mixD }) params[(size_t) i].value = params[(size_t) i].def; order(); } Effect::typeChosen (m); }
+    juce::ValueTree toTree() const override { auto t = Effect::toTree(); if (! asBefore) t.setProperty ("made", 18, nullptr); return t; }
+    void fromTree (const juce::ValueTree& t) override { Effect::fromTree (t); asBefore = (int) t.getProperty ("made", 0) < 18; order(); }
     void process (juce::AudioBuffer<float>& b, double sr) override
     {
-        modDelay (b, sr, 4.0 + p (1) * 22.0, 0.5 + p (0) * 3.0, 0.9 + p (0) * 2.0, 0.0, p (2), mode == 0 ? 5 : 3, 2.1);
+        if (asBefore) { modDelay (b, sr, 4.0 + p (size) * 22.0, 0.5 + p (detune) * 3.0, 0.9 + p (detune) * 2.0, 0.0, p (mixH), mode == 0 ? 5 : 3, 2.1); return; }
+        ensureStereo (b); const int n = b.getNumSamples(), voices = juce::jlimit (0, 7, juce::roundToInt (p (unison))); static const Reading read;
+        std::vector<float> low[2], high[2]; const double k = 1.0 - std::exp (-twoPi * 110.0 / sr);
+        for (int ch = 0; ch < 2; ++ch) { low[ch].resize ((size_t) n); high[ch].resize ((size_t) n); const auto* d = b.getReadPointer (ch); double a = 0, c = 0; for (int i = 0; i < n; ++i) { a += (d[i] - a) * k; c += (a - c) * k; low[ch][(size_t) i] = (float) c; high[ch][(size_t) i] = d[i] - (float) c; } }
+        if (const double m = p (mixH); voices > 0 && m > 0.0005)
+        {
+            static const double speeds[] { 1.0, 0.83, 1.19, 0.71, 1.37, 0.91, 1.09 }, lates[] { 0.7, 2.9, 1.6, 4.3, 3.6, 5.2, 2.2 };
+            const double r = juce::jmax (0.02, (double) p (rate)), amount = std::pow ((double) p (detune), 1.4), way = juce::jmin (16.0, 26.0 * amount * std::pow (0.6 / r, 0.6)), spread = mode == 0 ? 1.0 : 0.5, dry = std::cos (m * juce::MathConstants<double>::halfPi), wet = std::sin (m * juce::MathConstants<double>::halfPi) / std::sqrt ((double) voices), deep = (1 - dry) / voices, k2 = 1.0 - std::exp (-twoPi * 260.0 / sr);   // (up high the copies add up as noise does, down low, where a wave is much longer than they are late, as one sound: the level stays the same)
+            std::vector<float> out[2]; for (auto& o : out) o.assign ((size_t) n, 0.0f);
+            for (int v = 0; v < voices; ++v)
+            {
+                const int pair = v / 2, pairs = (voices + 1) / 2; const bool middle = v == voices - 1 && voices % 2 == 1; const double pos = middle ? 0.0 : (v % 2 ? 1 : -1) * spread * (1.0 - (double) pair / pairs), begin = 0.17 + v * 0.381966;
+                for (int ch = 0; ch < 2; ++ch)
+                {
+                    const double gain = std::sqrt (2.0) * (ch == 0 ? std::cos ((pos + 1) * juce::MathConstants<double>::pi / 4) : std::sin ((pos + 1) * juce::MathConstants<double>::pi / 4)); if (gain < 1e-6) continue; const double turn = begin + (middle && ch == 1 ? 0.5 : 0.0); const auto* d = high[ch].data(); auto* o = out[ch].data();
+                    // (out and back at an even speed, softly round at both ends: a copy is a little too high for a while, then a little too low)
+                    auto lateAt = [&] (int i) { return (lates[v] * (0.35 + 0.65 * spread) + way * (0.5 + 0.5 * std::asin (0.94 * std::sin (twoPi * (turn + r * speeds[v] * i / sr))) / 1.2226)) * 0.001 * sr; }; constexpr int hop = 16; double from = lateAt (0); for (int i = 0; i < n; i += hop) { const double to = lateAt (i + hop), step = (to - from) / hop; for (int q = 0; q < juce::jmin (hop, n - i); ++q) o[i + q] += (float) gain * read (d, n, i + q - from - step * q); from = to; }
+                }
+            }
+            for (int ch = 0; ch < 2; ++ch) { double under = 0; for (int i = 0; i < n; ++i) { const double o = out[ch][(size_t) i]; under += (o - under) * k2; high[ch][(size_t) i] = (float) (dry * high[ch][(size_t) i] + deep * under + wet * (o - under)); } }
+        }
+        if (const double m = p (mixD); m > 0.0005)
+        {
+            static const double parts[] { 0.31, 0.52, 0.77, 1.0 }, signs[] { 1, -1, -1, 1 }, swells[] { 0.43, 0.61, 0.53, 0.37 }; const double latest = 2.5 + 40.0 * std::pow ((double) p (size), 1.3), keep = 1.0 / std::sqrt (1.0 + 0.5 * m * m); std::vector<float> mid ((size_t) n), side ((size_t) n, 0.0f);
+            for (int i = 0; i < n; ++i) mid[(size_t) i] = 0.5f * (high[0][(size_t) i] + high[1][(size_t) i]);
+            for (int q = 0; q < 4; ++q) { const double late = parts[q] * latest * 0.001 * sr; for (int i = 0; i < n; ++i) side[(size_t) i] += (float) (0.65 * signs[q] * (0.72 + 0.28 * std::sin (twoPi * (swells[q] * i / sr + q * 0.27)))) * read (mid.data(), n, i - late); }
+            for (int i = 0; i < n; ++i) { const float s = (float) m * side[(size_t) i]; high[0][(size_t) i] = (float) keep * (high[0][(size_t) i] + s); high[1][(size_t) i] = (float) keep * (high[1][(size_t) i] - s); }
+        }
+        for (int ch = 0; ch < 2; ++ch) { auto* d = b.getWritePointer (ch); for (int i = 0; i < n; ++i) d[i] = low[ch][(size_t) i] + high[ch][(size_t) i]; }
     }
 };
 
@@ -1145,7 +1214,7 @@ ConvolveEffect::ConvolveEffect() : Effect ("Convolve")
     addParam ("PRE-DELAY", 0, 500, 0, Unit::ms); params.back().curve = 0.4f; params.back().timed = true;
     addParam ("DAMP", 0, 1, 0, Unit::percent);
     addParam ("GAIN", -12, 12, 0, Unit::db);
-    mainKnob = 2; mode = impulse::room; modeOrder = { impulse::room, impulse::spring, impulse::plate, impulse::metal, impulse::cabs, impulse::weird };
+    mainKnob = 2; mode = impulse::room;
 }
 juce::String ConvolveEffect::knobText (int i, const Param& at) const
 {
@@ -1194,7 +1263,7 @@ bool ConvolveEffect::load (const juce::File& f, juce::String& whyNot)
     const float top = b.getMagnitude (0, most); if (top < 1.0e-5f) { whyNot = f.getFileName() + " is silent"; return false; } int first = 0; while (first < most - 8 && juce::jmax (std::abs (b.getSample (0, first)), std::abs (b.getSample (1, first))) < top * 0.002f) ++first;
     const int n = juce::jmin (most - first, (int) (12.0 * r->sampleRate)); juce::AudioBuffer<float> cut (2, n); for (int c = 0; c < 2; ++c) cut.copyFrom (c, 0, b, c, first, n); cut.applyGain (0.9f / top); if (n > 512 && most - first > n) cut.applyGainRamp (n - 512, 512, 1, 0); impulse::trim (cut);
     const auto data = packed (cut, r->sampleRate); if (data.isEmpty()) { whyNot = "Couldn't read " + f.getFileName(); return false; }
-    auto o = unpacked (data, data.hashCode64(), f.getFileNameWithoutExtension(), f.getFullPathName()); if (o == nullptr) { whyNot = "Couldn't read " + f.getFileName(); return false; } own = o; asBefore = false; return true;
+    auto o = unpacked (data, data.hashCode64() * 31 + f.getFullPathName().hashCode64(), f.getFileNameWithoutExtension(), f.getFullPathName()); if (o == nullptr) { whyNot = "Couldn't read " + f.getFileName(); return false; } own = o; asBefore = false; return true;
 }
 juce::ValueTree ConvolveEffect::toTree() const
 {
@@ -1340,7 +1409,7 @@ int Param::nearestNote (double bpm) const
 }
 float Param::normalised() const
 {
-    if (note > 0) { const float n = (float) placeOf (note) / (float) (numNotes - 1); return unit == Unit::hz ? 1.0f - n : n; }   // (a speed: shorter notes are faster)
+    if (note > 0) { const float n = (float) (placeOf (note) / 3) / (float) (numDivisions - 1); return unit == Unit::hz ? 1.0f - n : n; }   // (a speed: shorter notes are faster)
     if (logScale && min > 0) return (float) (std::log (value / min) / std::log (max / min));
     if (centred) return 0.5f + 0.5f * std::copysign (std::cbrt (std::abs (value) / max), value);
     const float n = (value - min) / (max - min);
@@ -1349,10 +1418,23 @@ float Param::normalised() const
 void Param::setNormalised (float n)
 {
     n = juce::jlimit (0.0f, 1.0f, n);
-    if (note > 0) { note = noteInOrder (juce::roundToInt ((unit == Unit::hz ? 1.0f - n : n) * (float) (numNotes - 1))); return; }
+    if (note > 0) { note = noteInOrder (juce::roundToInt ((unit == Unit::hz ? 1.0f - n : n) * (float) (numDivisions - 1)) * 3 + placeOf (note) % 3); return; }
+    if (steps > 0) { value = min + (max - min) * (float) juce::roundToInt (n * (float) steps) / (float) steps; return; }
     if (logScale && min > 0) { value = min * std::pow (max / min, n); return; }
     if (centred) { const float c = std::abs (n - 0.5f) < 0.004f ? 0.0f : n * 2.0f - 1.0f; value = c * c * c * max; return; }
     value = min + (juce::approximatelyEqual (curve, 1.0f) ? n : std::pow (n, 1.0f / curve)) * (max - min);
+}
+bool Param::read (const juce::String& typed)
+{
+    const auto t = typed.trim().toLowerCase(); if (timed && t.containsChar ('/'))
+    {
+        static const char* d[] { "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64" }; const auto first = t.upToFirstOccurrenceOf (" ", false, false).retainCharacters ("0123456789/"), rest = t.fromFirstOccurrenceOf ("/", false, false).trimCharactersAtStart ("0123456789 ");
+        for (int i = 0; i < numDivisions; ++i) if (first == d[i]) { note = noteFrom (i, rest.startsWithChar ('d') || rest.startsWithChar ('.') ? 1 : rest.startsWithChar ('t') ? 2 : 0); return true; } return false;
+    }
+    if (t == "off" && min <= 0 && max >= 0) { value = 0; note = 0; return true; }
+    const auto num = t.replaceCharacter (',', '.').retainCharacters ("0123456789.-+"); if (! num.containsAnyOf ("0123456789")) { if (unit == Unit::plain && t == "c") { value = 0; return true; } return false; } float v = num.getFloatValue();
+    if (unit == Unit::percent) v *= 0.01f; else if (unit == Unit::plain && max <= 1.0f) v *= t.startsWithChar ('l') ? -0.01f : 0.01f; else if (unit == Unit::hz && t.containsChar ('k')) v *= 1000.0f; else if (unit == Unit::ms && t.endsWithChar ('s') && ! t.endsWith ("ms")) v *= 1000.0f; else if (unit == Unit::seconds && t.endsWith ("ms")) v *= 0.001f;
+    note = 0; value = juce::jlimit (min, max, v); if (steps > 0) setNormalised ((value - min) / (max - min)); return true;
 }
 juce::String Param::text() const
 {
@@ -1374,6 +1456,7 @@ juce::String Param::text() const
         case Unit::q:       return juce::String (value, 2);
         case Unit::semis:   return sign (value) + juce::String (std::abs (value), 1) + " st";
         case Unit::seconds: return juce::String (value, 2) + " s";
+        case Unit::count:   return value < 0.5f ? juce::String ("Off") : juce::String (juce::roundToInt (value));
         case Unit::plain:   return std::abs (value) < 0.02f ? "C" : (value < 0 ? "L" : "R") + juce::String (juce::roundToInt (std::abs (value) * 100));
     }
     return juce::String (value);

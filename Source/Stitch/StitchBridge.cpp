@@ -45,6 +45,9 @@ void styleKnob (juce::Slider& s, const KnobStyle& st)
     }
 }
 bool openKnobCaret (juce::Slider& s) { if (auto* k = dynamic_cast<ArcKnob*> (&s); k != nullptr && k->onCaret) { k->onCaret(); return true; } return false; }
+void setKnobStops (juce::Slider& s, std::function<int()> f) { if (auto* k = dynamic_cast<ArcKnob*> (&s)) k->stops = std::move (f); }
+void setKnobTyped (juce::Slider& s, std::function<bool (const juce::String&)> f) { if (auto* k = dynamic_cast<ArcKnob*> (&s)) k->onTyped = std::move (f); }
+void setKnobReset (juce::Slider& s, std::function<void()> f) { if (auto* k = dynamic_cast<ArcKnob*> (&s)) k->onReset = std::move (f); }
 void setKnobCaret (juce::Slider& s, std::function<void()> f) { if (auto* k = dynamic_cast<ArcKnob*> (&s)) k->onCaret = std::move (f); }
 void setKnobLit (juce::Slider& s, bool on) { if (auto* k = dynamic_cast<ArcKnob*> (&s)) k->hover.to (on ? 1.0f : 0.0f); }
 void setKnobHoverForTests (juce::Slider& s, float v) { if (auto* k = dynamic_cast<ArcKnob*> (&s)) { k->hover.jump (v); k->repaint(); } }

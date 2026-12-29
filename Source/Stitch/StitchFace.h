@@ -27,7 +27,13 @@ public:
     virtual float normalise (int, float plain) const = 0;
     virtual std::vector<int> knobOrder() const = 0;
     virtual int mainKnob() const = 0;
-    static juce::StringArray noteNames();                              // 1..18
+    static juce::StringArray noteNames();                              // 1..21
+    // 0.29.0 (Sound Stitch 1609): with a note value the knob turns from one to the next, 1/4, 1/8, 1/16 ..., and stays straight, dotted or triplet. Where that note stands on the knob (0..1), and which one stands there.
+    virtual float notePlace (int knob, int note) const = 0;
+    virtual int noteAt (int knob, float place, int like) const = 0;
+    virtual bool typed (int knob, const juce::String& text, int& note, float& place) const = 0;   // what was typed over its value, "250 ms", "1/8 dotted", "2.4k"; false: not understood
+    virtual int steps (int knob) const = 0;                            // it only stands at so many even steps (a number of voices); 0: anywhere
+    static constexpr int noteSteps = 6;
 
     virtual juce::StringArray modes() const = 0;
     virtual std::vector<std::pair<juce::String, std::vector<int>>> modeGroups() const = 0;   // for the menu; a group may have no name
@@ -73,6 +79,11 @@ public:
 };
 // One type of an effect as a small moving picture, with a sound that is made up for it (0.28.0: a click on the type's name shows them all). t: seconds.
 void drawTypePicture (juce::Graphics&, juce::Rectangle<float>, const juce::String& type, int mode, juce::Colour, double t, bool beside = false);
+// 0.29.0 (Sound Stitch 1611): the Convolve's spaces in a black panel, each with its own small waveform, under them Load your own. It stays open, so one goes from one to the next; a click beside it or Escape closes it.
+// `line`: it opens upwards from there. onPick: 0 .. the space, -1 Load your own.
+std::unique_ptr<juce::Component> makeSpacePanel (Face&, std::function<void (int)> onPick);
+void openSpacePanel (juce::Component&, juce::Rectangle<float> line, juce::Colour);
+bool isSpacePanelOpen (const juce::Component&); void closeSpacePanel (juce::Component&); juce::Rectangle<float> spacePanelCell (const juce::Component&, int i); int numSpaceOutlines();   // (tests, films)
 bool drawsBeside (const juce::String& type);   // (0.29.0) its pictures cost so much that other threads draw them (beside = true: safe there)
 void drawFxIcon (juce::Graphics&, juce::Rectangle<float>, const juce::String& type, juce::Colour);
 }

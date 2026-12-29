@@ -5,12 +5,13 @@
 #include "Filters.h"
 #include "Impulse.h"
 #include "Slopes.h"
+#include "MultiLanes.h"
 
 // Sound Stitch effects. Everything here runs offline on a short one-shot (the sound is re-rendered whenever a
 // setting changes), so effects can be as heavy as they like and may make the sound longer (delay and reverb tails).
 namespace ss
 {
-enum class Unit { percent, db, hz, ms, ratio, q, plain, semis, seconds };
+enum class Unit { percent, db, hz, ms, ratio, q, plain, semis, seconds, count };
 
 struct Param
 {
@@ -24,6 +25,9 @@ struct Param
     bool timed = false;                       // V12: a time (or a speed) that can also be a note value, following the project's tempo
     int note = 0;                             // V12: 0 as set by hand (ms, Hz); 1..21: that note value, `value` follows the tempo. Saved as it is: a number never changes its meaning
     bool hidden = false;                      // V12: no knob of its own (dragged in the picture)
+    int steps = 0;                            // V17.0.1: it only stands at this many even steps from min to max (a number of voices); 0: anywhere
+    int stops() const { return note > 0 ? numDivisions - 1 : steps; }   // turning the knob goes from one to the next of these. A note value stays what it is, straight, dotted or triplet: 1/4, 1/8, 1/16 ...
+    bool read (const juce::String& typed);    // V17.0.1: what was typed over its value, "250 ms", "1/8 dotted", "2.4k"; false: not a number
     static constexpr int numNotes = 21;       // 1..18: 1/32 triplet .. 1/1 dotted, short to long; V16: 19..21: 1/64 triplet, 1/64, 1/64 dotted (at the end, so older songs keep their notes)
     static constexpr int numDivisions = 7;    // 1/1 .. 1/64
     static int noteInOrder (int place);       // V16: the notes from short to long, place 0..20: for knobs and lists
@@ -70,6 +74,7 @@ public:
     virtual juce::String knobName (int i) const { return params[(size_t) i].name; }
     virtual bool knobUsed (int) const { return true; }
     virtual juce::String knobText (int, const Param& at) const { return at.text(); }   // what the knob says when it stands there
+    virtual bool knobQuiet (int) const { return false; }   // V17: does nothing in this mode: it stays where it is, only quieter
     virtual void typeChosen (int newMode) { mode = juce::jlimit (0, juce::jmax (0, modes.size() - 1), newMode); }   // from the menu
     virtual std::vector<std::pair<juce::String, std::pair<int, int>>> modeGroups() const { return {}; }              // the menu's groups: name, first, how many
     // Processes the buffer in place; may make it longer (tail).
@@ -240,4 +245,13 @@ void crossoverAllpass (juce::AudioBuffer<float>&, double hz, double sampleRate);
 struct EffectInfo { juce::String name, description; };
 const std::vector<EffectInfo>& effectList();
 std::unique_ptr<Effect> createEffect (const juce::String& type);
+// V17: the Multiband's lanes: 0 High, 1 Mid, 2 Low, as they stand on the page
+namespace multiband
+{
+enum { gain0 = 6, lift0 = 9, hold0 = 12, mode0 = 15 };
+inline int laneMode (const Effect& e, int lane) { return juce::jlimit (0, multilanes::numModes - 1, juce::roundToInt (e.p (mode0 + lane))); }
+inline bool differ (const Effect& e) { return laneMode (e, 0) != laneMode (e, 1) || laneMode (e, 1) != laneMode (e, 2); }
+inline multilanes::Knobs knobs (const Effect& e) { return { (double) e.p (0), (double) e.p (1), (double) e.p (2), (double) e.p (5) }; }
+inline void setLane (Effect& e, int lane, int mode) { e.params[(size_t) (mode0 + lane)].value = (float) mode; if (! differ (e)) e.mode = mode; }   // (all three the same again: that is the one on top)
+}
 }

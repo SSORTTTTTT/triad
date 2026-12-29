@@ -99,7 +99,7 @@ void FxShelf::carry (double dt)
 }
 void FxShelf::mouseUp (const juce::MouseEvent& e)
 {
-    if (carried == nullptr) { if (pressed >= 0 && e.mouseWasClicked()) for (auto* v : chains) if (v != nullptr) v->beckon(); pressed = -1; return; }   // (only a click: the three plus signs show where it can go)
+    if (carried == nullptr) { if (pressed >= 0 && wasClick (e)) for (auto* v : chains) if (v != nullptr) v->beckon(); pressed = -1; return; }   // (only a click: the three plus signs show where it can go)
     if (flying) return; hand = e.position; carry (0.0); pressed = -1; flying = true; flown = 0.0; from = getLocalPoint (carried->getParentComponent(), carried->getBounds().toFloat().getCentre()); fromSize = carried->size; const int slot = target != nullptr ? target->offered() : -1;
     for (auto* v : chains) if (v != nullptr) v->offer (false, -1);
     if (target != nullptr) { landed = juce::jlimit (0, target->chain() != nullptr ? (int) target->chain()->effects.size() : 0, slot); target->putAt (landed, createEffect (shelfNames[held])); target->arriving (0.0f); }
