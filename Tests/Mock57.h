@@ -15,6 +15,7 @@ inline P on (juce::Component& c, P at) { return c.localPointToGlobal (at); }
 inline P mid (juce::Component& c) { return on (c, c.getLocalBounds().toFloat().getCentre()); }
 inline P item (int id) { auto* m = ink::open(); jassert (m != nullptr); return on (*m, ink::boundsOf (id).getCentre()); }
 
+inline S filmDither { "bayer:bayer_scale=4" };   // "none": smaller, for flat pictures
 struct Film
 {
     // Moves and presses go straight to the window under the mouse (X's own events can wait behind the windows' messages here for ever); the real pointer comes along, for who asks where it is.
@@ -25,7 +26,7 @@ struct Film
     Film (const juce::File& d, const S& named, R part, int wide, P start) : dir (d), name (named), view (part), w (wide), h (juce::roundToInt (part.getHeight() * (float) wide / part.getWidth()) / 2 * 2), k ((float) wide / part.getWidth()), at (start)
     {
         dir.createDirectory(); row.resize ((size_t) (w * h * 3));
-        const S command = "env -u LD_PRELOAD ffmpeg -loglevel error -y -f rawvideo -pix_fmt rgb24 -s " + S (w) + "x" + S (h) + " -r " + S (fps) + " -i - -filter_complex \"split[a][b];[a]palettegen=max_colors=255:stats_mode=full[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle\" -loop 0 \"" + dir.getChildFile (name + ".gif").getFullPathName() + "\"";
+        const S command = "env -u LD_PRELOAD ffmpeg -loglevel error -y -f rawvideo -pix_fmt rgb24 -s " + S (w) + "x" + S (h) + " -r " + S (fps) + " -i - -filter_complex \"split[a][b];[a]palettegen=max_colors=255:stats_mode=full[p];[b][p]paletteuse=dither=" + filmDither + ":diff_mode=rectangle\" -loop 0 \"" + dir.getChildFile (name + ".gif").getFullPathName() + "\"";
         pipe = popen (command.toRawUTF8(), "w"); mockpointer::moveTo ((int) at.x, (int) at.y); pump (120); base = juce::Time::getMillisecondCounterHiRes();
     }
     ~Film() { pclose (pipe); const auto f = dir.getChildFile (name + ".gif"); std::cout << "  " << name << ": " << n << " frames, " << f.getSize() / 1024 << " KB, at most " << S (late, 0) << " ms late" << (pictured ? "" : ", NO PICTURE") << std::endl; }

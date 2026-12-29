@@ -35,7 +35,7 @@ Triad's branch has the originals, Sound Stitch takes exact copies. They are chan
 
 - **0.30.0**: the presets he makes with v29, and **Mutate preset**: Amount (subtle to extreme), Soft to Harsh, Chaos; every mutation saved by itself in a section Mutations beside User; Back; the check and the X teach it; "Mutate Triad
   Time as well" for its patterns; other companies' plug-ins stay as they are. In the preset menu right of "Reset everything", and as an icon left of Save, with Save beside Settings (drawing 770, Tests/Mock58.h; a right-click on it has the switches for Triad Time and Triad Volume). Later in Sound Stitch too.
-- **Mutate's menu** (planned on 29 December, 15:53; the icon is 770; drawn as 816 to 823, Tests/Mock61.h): a click on the icon mutates; its drop-down (or a right-click) opens the sliders, Triad Time and Triad Volume as well, and a picture as Learn's, in three
+- **Mutate's menu** (planned on 29 December, 15:53; the icon is 770; drawn as 816 to 834, Tests/Mock61.h and Mock62.h; the effects on its third screen: Waveshaper and Delay, the Delay becomes a Reverb, and a third one may join): a click on the icon mutates; its drop-down (or a right-click) opens the sliders, Triad Time and Triad Volume as well, and a picture as Learn's, in three
   screens: the icon's own drawing evolving, the LFOs changing, the knobs and effects changing. The picture turns slowly from left to right and back.
 - **0.31.0**: activation with a code.
 
