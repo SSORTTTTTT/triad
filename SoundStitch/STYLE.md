@@ -189,7 +189,9 @@ Trap: a sound over 0 dB was cut when a song was saved (FLAC cannot hold it); suc
 | Waveshaper: Curve, Color, Output | three pages of knobs, so there is never more than one row. Color: an EQ before the curve and the same one turned round after it (a shelf at 180 Hz, a bell anywhere, up to 18 dB), two points to drag. Clip Off, Soft, Hard at the very end: never over what Output says | `ColourView`, `WaveshaperEffect::process` |
 | Chorus 60 I, 60 II, 60 I+II | 1681, 1694, 1695: wide waves of light on thin lying lines; two, five, two large with four slim quick ones | `sixties` (`FxLive.cpp`) |
 | Chorus Classic, Wide | 1687 (moved here 22:28): a few wide waves of light on the thin lines | `lightWaves` (`FxLive.cpp`) |
-| Hyper / Dimension Vintage Classic, Vintage Wide | 1705: walls of light that stream out of an upright slit, on upright thin lines; Classic and Wide lie, these stand. Every knob has its own part | `vintageRoom` (`FxLive.cpp`) |
+| Hyper / Dimension | Classic and Wide: 1705, walls of light that stream out of an upright slit, on upright thin lines. Vintage Classic and Vintage Wide: 1679, the room of light on lying lines (swapped 22:50). Every knob has its own part | `standingRoom`, `hyper` (`FxLive.cpp`) |
+| Phaser | 1701: the fan of light on the thin lines of an old screen, a warm lamp on top | `phaser` (`FxLive.cpp`) |
+| Distortion | stays sharp, no lines over it (tried 1713 and 1714, 29 Dec): the types must be easy to tell apart | |
 | Vintage (Chorus and Hyper / Dimension) | three knobs of their own: Drift (the pitch wanders), Wobble (an uneven tape), Warmth (fuller below, softer on top). All three at 0: the ordinary one | `aged` (`Effects.cpp`) |
 | Order of types | new types are added at the end of `modes` (songs keep the number), `modeOrder` says in which order they are shown | `Effect::modeOrder` |
 | Big pictures | painted beside the window's thread too, in step with the screen, sixty a second | `FxAnim::Hand` |
