@@ -1,4 +1,5 @@
 #pragma once
+#include "HandPaint.h"
 #include "FxArt.h"
 #include "FxLive.h"
 #include "Effects.h"
@@ -30,7 +31,7 @@ private:
     void timerCallback() override;
     // V18: a live picture is painted beside the window's thread, one after the other, as fast as the screen shows them (sixty a second); the window only puts the newest one on the page. So a picture that takes long never
     // makes the plug-in slow, and one that is quick is always smooth. Hand paints; tick comes with every picture the screen shows (or from the timer where there is none)
-    struct Hand; std::unique_ptr<Hand> hand; std::unique_ptr<juce::VBlankAttachment> screen; double lastShown = 0.0; float sharp = 0.0f; juce::Point<float> offset; struct { juce::Image image; juce::String type; int mode = -1; float sharp = 0; juce::Point<float> offset; } shown; void tick(); bool byHand() const { return isLive && ! steppedForTests; }
+    HandPaint hand; std::unique_ptr<juce::VBlankAttachment> screen; double lastShown = 0.0; juce::String tag() const { return type + " " + juce::String (live.mode); } void tick(); bool byHand() const { return isLive && ! steppedForTests; }
     std::vector<float> shownResponse;
     juce::Point<float> toField (juce::Point<float>) const;
     juce::String type;
@@ -59,7 +60,8 @@ private:
     static double secondsFor (const juce::String& type);
     void run() override;
     void timerCallback() override;
-    void drawShape (juce::Graphics&, juce::Rectangle<float>, const Shape&, float scale, juce::Colour, bool lit) const;
+    static void drawShape (juce::Graphics&, juce::Rectangle<float>, const Shape&, float scale, juce::Colour, bool lit); static void draw (juce::Graphics&, juce::Rectangle<float>, const Shape& before, const Shape& after, const Shape& target, juce::Colour);
+    HandPaint hand; void again(); int glidedTo = -1; juce::Colour drawnIn;
     juce::CriticalSection lock;
     std::unique_ptr<Job> next;
     std::shared_ptr<Result> ready;
