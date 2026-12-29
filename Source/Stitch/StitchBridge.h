@@ -155,7 +155,7 @@ float presetBarSlid (const juce::Component& bar);                     // how far
 void setPresetBar (juce::Component&, const juce::String& name, int index);   // (another preset: its name slides in, the dot glides over)
 
 // ---- The preset menu (575, 646, 647): search, sections, categories beside their presets, the effects inside (StitchPresets.cpp; only in Triad) ----
-struct PresetFolder { struct Item { juce::String name; std::vector<juce::String> effects; int id = 0; bool heart = false; }; juce::String section, name; std::vector<Item> items; juce::String path; };   // section (0.27.0): Mix, Motion, Time, User; path (0.28.0): of one's own folders, "Drums/808s", "" for the one everything is in
+struct PresetFolder { struct Item { juce::String name; std::vector<juce::String> effects; int id = 0; bool heart = false; }; juce::String section, name; std::vector<Item> items; juce::String path; };   // section (0.27.0): Mix, Motion, Time, Mutations (0.29.0), User; path (0.28.0): of one's own folders, "Drums/808s", "" for the one everything is in
 std::unique_ptr<juce::Component> makePresetMenu (juce::Component& bar, std::function<void (int id)> onPick, std::function<void (int id, bool)> onHeart = {});   // onHeart: a favorite now, or not any more
 // One's own folders and presets (0.28.0, 719): what was asked for in the menu. newFolder: in the folder `path`; folderMenu, presetMenu: a right-click on one, at `at` (of the menu); movePreset: dragged into `path`.
 struct PresetWish { enum Kind { newFolder, folderMenu, presetMenu, movePreset } kind = newFolder; juce::String path; int id = 0; juce::Point<int> at; };
@@ -166,11 +166,12 @@ juce::Rectangle<float> presetMenuNewFolder (const juce::Component&);
 juce::StringArray presetMenuEffects();   // those at the foot, in their order
 void setPresetMenuAny (juce::Component&, bool any, std::function<void (bool)> changed);   // (0.29.0, 1598) which of the two words is chosen, and who remembers it
 juce::Rectangle<float> presetMenuWith (const juce::Component&, bool only);   // (0.29.0) at the foot: "Presets only with", "Presets with"
+juce::Rectangle<float> presetMenuMutate (const juce::Component&);  // (0.29.0) "Mutate preset", beside it (item id 4)
 juce::Rectangle<float> presetMenuClose (const juce::Component&);   // (0.29.0) its Close, in the corner
 juce::String presetMenuChosen (const juce::Component&);     // the category chosen; one's own folder: "/" and its path
 void siftPresetMenuHearts (juce::Component&, bool only);    // as if Favorites had been clicked
 void heartPresetMenu (juce::Component&, int item);          // as if this one's heart had been
-//   // an item's id; 1: Init, 2: show my folder, 3: reset everything
+//   // an item's id; 1: Init, 2: show my folder, 3: reset everything, 4: mutate it
 void openPresetMenu (juce::Component&, const std::vector<PresetFolder>&, const juce::String& current);
 void closePresetMenu (juce::Component&);
 bool isPresetMenuOpen (const juce::Component&);

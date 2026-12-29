@@ -1,6 +1,7 @@
 #pragma once
 #include "LookColours.h"
 #include "MovingIcons.h"
+#include "MutateLights.h"
 #include "Settings.h"
 #include "Stitch/StitchWidgets.h"
 #include "Stitch/TurningNames.h"
@@ -89,4 +90,6 @@ private:
     std::unique_ptr<juce::Button> folderSign { stitch::makeSignButton (stitch::SignButton::load, "Plug-ins kept elsewhere") };   // beside "Add a folder"
     struct Die final : triad::moving::DiceButton { Die() : DiceButton ("Randomize") {} void paintButton (juce::Graphics& g, bool, bool) override { const auto r = getLocalBounds().toFloat(); paintDice (g, r.withSizeKeepingCentre (23.0f, 23.0f)); } } die;   // (as large as the words beside it)
     double progressAt = 0.0;
+public:
+    triad::mutate::LightChooser mutateLights;                    // (0.29.0, 893) over the page: which light a mutation has
 };

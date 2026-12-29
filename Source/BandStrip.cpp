@@ -1,4 +1,5 @@
 #include "BandStrip.h"
+#include "TriadSigns.h"
 #include "InkMenu.h"
 #include "Stitch/WasClick.h"
 #include "Settings.h"
@@ -278,6 +279,8 @@ BandStrip::BandStrip (TriadProcessor& p, StripHost& h, int b)
     // The editor rebuilds strips from its timer, so this strip is not deleted inside its own callback.
     removeButton.onClick = [this] { processor.removeBand (band); };
     if (! isExtra()) addAndMakeVisible (removeButton);
+    lock.setTitle ((isPre() ? juce::String ("PRE") : isPost() ? juce::String ("POST") : "Band " + juce::String (band + 1)) + " lock"); lock.setClickingTogglesState (true); lock.setToggleState (processor.isChainKept (band), juce::dontSendNotification); lock.setMouseCursor (juce::MouseCursor::PointingHandCursor); lock.setWantsKeyboardFocus (false);
+    stitch::setHint (lock, "Mutate skips it"); lock.onClick = [this] { processor.setChainKept (band, lock.getToggleState()); }; addAndMakeVisible (lock);
     stitch::setHint (menuButton, "Copy, save, remove and more");
     menuButton.onClick = [this] { host.showBandMenu (band, menuButton); };
     addAndMakeVisible (menuButton);
@@ -450,6 +453,7 @@ void BandStrip::update (const std::vector<float>& crossovers, int bandCount, flo
     if (chain != chainLatency) { chainLatency = chain; repaint(); }
     const bool silent = ! isExtra() && processor.isAnyBandSoloed() && ! processor.isBandSoloed (band);
     if (silent != shownSilent) { shownSilent = silent; repaint(); }
+    lock.setToggleState (processor.isChainKept (band), juce::dontSendNotification);
 }
 // The band's edges (they move with the dividers: every frame, so automation moves them smoothly).
 void BandStrip::updateEdges (const std::vector<float>& crossovers, int bandCount, float nyquist)
@@ -516,7 +520,7 @@ void BandStrip::resized()
     menuButton.setBounds (w - 58, 8, 28, 24);
     startLabel.setBounds (8, 32, w / 2 - 12, 20);
     endLabel.setBounds (w / 2 + 4, 32, w / 2 - 12, 20);
-    if (streamlined) { removeButton.setVisible (false); menuButton.setBounds (w - 34, 8, 28, 24); placeRange(); }
+    if (streamlined) { lock.setBounds (isExtra() ? w - 64 : w - (compact ? 144 : 64), 7, 28, 26); removeButton.setVisible (false); menuButton.setBounds (w - 34, 8, 28, 24); placeRange(); }
     slotView.setBounds (4, headerHeight(), w - 8, getHeight() - headerHeight() - footerHeight());
     layoutRows();
     layoutRows();   // again, now that the viewport knows whether it needs a scroll bar
@@ -540,6 +544,11 @@ void BandStrip::resized()
         soloButton.setBounds (muteButton.getRight() + 4, footerTop + 50, 38, 24);
     }
 }
+juce::Rectangle<int> BandStrip::getUpperPart() const { return getLocalBounds().withTrimmedBottom (footerHeight()); }
+void BandStrip::Lock::paintButton (juce::Graphics& g, bool over, bool)
+{
+    const bool on = getToggleState(); const auto k = stitch::paper().withAlpha (over ? 0.82f : 0.42f); triad::signs::drawSign (g, triad::signs::Sign::lock, getLocalBounds().toFloat().getCentre(), 0.50f, on ? strip.colour : k, strip.colour, strip.band, on, -1.0);
+}
 juce::String BandStrip::title() const { return isPre() ? juce::String ("Pre") : isPost() ? juce::String ("Post") : "Band " + juce::String (band + 1); }
 juce::Point<int> BandStrip::rangeAt() const
 {
@@ -555,8 +564,9 @@ void BandStrip::placeRange()
     // 0.25.0 (Thomas): beside the name, on its line, when there is room (else under it).
     const auto at = rangeAt();
     if (startLabel.isBeingEdited() || endLabel.isBeingEdited()) return;   // (a value is being typed: it stays where it is)
-    startLabel.setBounds (at.x, at.y, widthOf (startLabel), 20);
-    endLabel.setBounds (startLabel.getRight() + 16, at.y, widthOf (endLabel), 20);
+    // (0.29.0: the lock stands after it. Long numbers, such as 1.25 kHz to 12.5 kHz: a little closer together)
+    const bool tight = wideHeader() && at.x + widthOf (startLabel) + 16 + widthOf (endLabel) - 8 > lock.getX() + 6; startLabel.setBounds (at.x - (tight ? 6 : 0), at.y, widthOf (startLabel), 20);
+    endLabel.setBounds (startLabel.getRight() + (tight ? 8 : 16), at.y, widthOf (endLabel), 20);
     repaint (0, 0, getWidth(), headerHeight());
 }
 void BandStrip::colourFooter()
@@ -599,7 +609,7 @@ void BandStrip::paint (juce::Graphics& g)
     if (! isExtra() && streamlined)
     {
         g.setColour (quiet (0.4f)); g.setFont (stitch::body (12.0f));
-        g.drawText (juce::String::fromUTF8 ("\xe2\x80\x93"), startLabel.getRight() - 4, startLabel.getY(), 16, 20, juce::Justification::centred, false);
+        g.drawText (juce::String::fromUTF8 ("\xe2\x80\x93"), (startLabel.getRight() + endLabel.getX()) / 2 - 12, startLabel.getY(), 16, 20, juce::Justification::centred, false);
     }
     else if (! isExtra())
     {
@@ -609,7 +619,7 @@ void BandStrip::paint (juce::Graphics& g)
     else
     {
         g.setColour (quiet (0.4f)); g.setFont (stitch::body (12.0f));
-        g.drawText (isPre() ? "Before the bands" : "After the bands", rangeAt().x, rangeAt().y, getWidth() - rangeAt().x - 60, 20, juce::Justification::centredLeft, false);
+        g.drawText (isPre() ? "Before the bands" : "After the bands", rangeAt().x, rangeAt().y, getWidth() - rangeAt().x - 68, 20, juce::Justification::centredLeft, false);
     }
     const int footerTop = getHeight() - footerHeight();
     auto latencyWords = [&] (juce::Rectangle<float> area, juce::Justification just)

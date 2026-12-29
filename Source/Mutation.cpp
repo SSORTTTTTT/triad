@@ -142,6 +142,12 @@ void moveTriadTime (Work& w, Xml& slot)
     t.getStateInformation (data); putState (slot, data);
 }
 }
+juce::String Choice::toText() const { int mask = 0; for (int i = 0; i < numParts; ++i) mask |= on[(size_t) i] ? 1 << i : 0; return String (amount, 3) + " " + String (harsh, 3) + " " + String (chaos, 3) + " " + String (own ? mask : -1) + " " + String ((int) time) + " " + String ((int) volume); }
+Choice Choice::fromText (const String& text)
+{
+    Choice c; const auto t = juce::StringArray::fromTokens (text, " ", {}); if (t.size() < 6) return c; const auto unit = [&] (int i) { return juce::jlimit (0.0f, 1.0f, t[i].getFloatValue()); }; c.amount = unit (0); c.harsh = unit (1); c.chaos = unit (2); const int mask = t[3].getIntValue(); c.own = mask >= 0;
+    for (int i = 0; i < numParts; ++i) c.on[(size_t) i] = c.own ? (mask & (1 << i)) != 0 : c.does (i); c.time = t[4].getIntValue() != 0; c.volume = t[5].getIntValue() != 0; return c;
+}
 float Choice::reach() const { const float a = juce::jlimit (0.0f, 1.0f, amount), full = a < .35f ? juce::jmap (a, 0.0f, .35f, .05f, .25f) : juce::jmap (a, .35f, 1.0f, .25f, .60f); return full * (.60f + .40f * strength (knobs)); }
 float hardness (const String& type, const String& mode)
 {

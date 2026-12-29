@@ -137,6 +137,9 @@ public:
     juce::Slider& getShownVolume() { return volumeShown->isVisible() ? *volumeShown : volume; }
     juce::Button& getMuteButton() { return muteButton; }
     juce::Button& getSoloButton() { return soloButton; }
+    juce::Button& getLock() { return lock; }                  // (0.29.0) MUTATE leaves it as it is
+    juce::Rectangle<int> getRowsArea() const { return slotView.getBounds(); }   // where its rows are seen
+    juce::Rectangle<int> getUpperPart() const;                // all of it but the volume
     int getBand() const noexcept { return band; }
     bool isPre() const noexcept { return band == TriadProcessor::preBand; }     // the PRE chain's strip
     bool isPost() const noexcept { return band == TriadProcessor::postBand; }   // the POST chain's strip
@@ -175,6 +178,8 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> mixAttachment, volumeAttachment;
     juce::TextButton muteButton { "MUTE" }, soloButton { "SOLO" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> muteAttachment, soloAttachment;
+    // Open or shut, always there: a locked band stays exactly as it is while the others mutate (0.29.0, 861).
+    struct Lock final : public juce::Button { explicit Lock (BandStrip& s) : juce::Button ("Lock"), strip (s) {} void paintButton (juce::Graphics&, bool, bool) override; BandStrip& strip; } lock { *this };
     bool shownSilent = false;   // another band is soloed: this one is not heard
     float startHz = 0.0f, endHz = 0.0f, level = 0.0f, peakHold = 0.0f;
     int chainLatency = 0;

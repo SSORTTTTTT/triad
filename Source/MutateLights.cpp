@@ -26,15 +26,24 @@ Path ringPart (R r, float c, float from, float to) { Path p; const int n = juce:
 void softLight (G& g, P z, float r, C k, float al) { if (al < .01f) return; g.setGradientFill (juce::ColourGradient (k.withAlpha (juce::jmin (1.0f, al)), z, k.withAlpha (0.0f), z.translated (r, 0), true)); g.fillEllipse (R (2 * r, 2 * r).withCentre (z)); }
 void twinkle (G& g, P z, float r, C k, float al) { if (al < .02f || r < .2f) return; Path p; for (int i = 0; i < 8; ++i) { const float a = tau * (float) i / 8, q = i % 2 ? r * .20f : r; const P y = z + P (std::cos (a) * q, std::sin (a) * q); if (i) p.lineTo (y); else p.startNewSubPath (y); } p.closeSubPath(); softLight (g, z, r * 1.1f, k, .35f * al); g.setColour (whiter (k, .55f).withAlpha (juce::jmin (1.0f, al))); g.fillPath (p); }
 void neon (G& g, const Path& p, C k, float al, float w) { if (al < .01f) return; g.setColour (k.withAlpha (juce::jmin (1.0f, .14f * al))); g.strokePath (p, St (w * 5, St::curved, St::rounded)); g.setColour (k.withAlpha (juce::jmin (1.0f, .30f * al))); g.strokePath (p, St (w * 2.6f, St::curved, St::rounded)); g.setColour (whiter (k, .35f).withAlpha (juce::jmin (1.0f, al))); g.strokePath (p, St (w, St::curved, St::rounded)); }
-void letters (G& g, const Goal& q, C k, float al) { if (al < .02f || ! q.text.isValid()) return; g.setColour (k.withAlpha (juce::jmin (1.0f, al))); g.drawImage (q.text, (int) q.r.getX(), (int) q.r.getY(), (int) q.r.getWidth(), (int) q.r.getHeight(), 0, 0, q.text.getWidth(), q.text.getHeight(), true); }
+// The letters of a row in a colour. (Pixel by pixel into a picture: drawing a colour through a mask took thirty times as long.)
+const juce::Image& inkedLetters (const Goal& q, const std::function<juce::PixelARGB (float)>& inkAt, float from, float to_)
+{
+    if (! q.made.isValid()) q.made = juce::Image (juce::Image::ARGB, q.text.getWidth(), q.text.getHeight(), true, juce::SoftwareImageType()); const int w = q.text.getWidth(), h = q.text.getHeight(), a = juce::jlimit (0, w, (int) std::floor (from * (float) w)), b = juce::jlimit (a, w, (int) std::ceil (to_ * (float) w)); if (b <= a) return q.made; const juce::Image::BitmapData in (q.text, juce::Image::BitmapData::readOnly), out (q.made, a, 0, b - a, h, juce::Image::BitmapData::writeOnly);
+    std::vector<juce::PixelARGB> row ((size_t) (b - a)); for (int x = a; x < b; ++x) row[(size_t) (x - a)] = inkAt (((float) x + .5f) / (float) w); for (int y = 0; y < h; ++y) for (int x = a; x < b; ++x) { auto c = row[(size_t) (x - a)]; c.multiplyAlpha ((int) reinterpret_cast<const juce::PixelARGB*> (in.getPixelPointer (x, y))->getAlpha()); *reinterpret_cast<juce::PixelARGB*> (out.getPixelPointer (x - a, y)) = c; } return q.made;
+}
+void letters (G& g, const Goal& q, C k, float al)
+{
+    if (al < .02f || ! q.text.isValid()) return; const auto one = k.withAlpha (1.0f); if (! q.lit.isValid() || q.litWith != one) { const auto c = one.getPixelARGB(); q.lit = inkedLetters (q, [c] (float) { return c; }, 0, 1).createCopy(); q.litWith = one; }
+    g.setOpacity (juce::jmin (1.0f, al)); g.drawImage (q.lit, (int) q.r.getX(), (int) q.r.getY(), (int) q.r.getWidth(), (int) q.r.getHeight(), 0, 0, q.lit.getWidth(), q.lit.getHeight()); g.setOpacity (1.0f);
+}
 void fillRow (G& g, R r, C k, float al, float k_) { if (al < .005f) return; g.setColour (k.withAlpha (juce::jmin (1.0f, al))); g.fillRoundedRectangle (r, 6 * k_); }
 void planFlying (Scene& s, int kind)
 {
-    std::map<int, int> order; for (const auto& q : s.goals) if (! order.count (q.band)) { const int n = (int) order.size(); order[q.band] = n; } std::map<int, int> slot; int n = 0;
+    int n = 0;
     for (auto& q : s.goals)
     {
-        const int b = order[q.band], i = slot[q.band]++; const P z = aim (q); const float far = z.getDistanceFrom (s.me) / s.k;
-        switch (kind)
+                switch (kind)
         {
             case stars: q.when = .50 + .11 * n; break;
  case stardust: q.when = .98 + .05 * n; break; case fireflies: q.when = 1.05 + .06 * n; break;
@@ -49,7 +58,6 @@ void bandLight (G& g, const Scene& s, int kind, const Area& b, double t)
 {
     const double a = t - b.when; if (a < 0 || b.when > 1.0e5) return; const float l = (float) std::exp (-a * 1.3), in = eased (a, 0, .22); if (l < .02f) return; const C k = triad::ui::bandColour (b.band); const R r = b.r; const float K = s.k;
     const auto wash = [&] (bool fromTop, float al) { g.setGradientFill (juce::ColourGradient (k.withAlpha (al * l * in), 0, fromTop ? r.getY() : r.getBottom(), k.withAlpha (0.0f), 0, fromTop ? r.getBottom() : r.getY(), false)); g.fillRoundedRectangle (r, 9 * K); };
-    const auto edges = [&] (float al) { const float h = r.getHeight() * eased (a, 0, .30); for (float x : { r.getX(), r.getRight() }) { Path p; p.startNewSubPath (x, r.getY()); p.lineTo (x, r.getY() + h); neon (g, p, k, al * l, 1.4f * K); } };
     switch (kind)
     {
         case flying: break;
@@ -79,7 +87,7 @@ void landed (G& g, const Scene& s, int kind, const Goal& q, int n, double t)
 }
 void flyingLights (G& g, const Scene& s, int kind, double t)
 {
-    if (t < 0 || t > 6 || s.goals.empty()) return; const float K = s.k; const P me = s.me; const C white_ = juce::Colours::white, lamp = s.lamp, blue = lamp.interpolatedWith (C (0xff7cc4ec), .65f); G::ScopedSaveState keep (g); g.reduceClipRegion (s.room.toNearestInt());
+    if (t < 0 || t > 6 || s.goals.empty()) return; const float K = s.k; const P me = s.me; const C white_ = juce::Colours::white, lamp = s.lamp; G::ScopedSaveState keep (g); g.reduceClipRegion (s.room.toNearestInt());
     for (const auto& b : s.bands) bandLight (g, s, kind, b, t); std::map<int, std::vector<const Goal*>> per; for (const auto& q : s.goals) per[q.band].push_back (&q);
     
     
@@ -126,7 +134,12 @@ void floorGlow (G& g, R c, C k, float al, float K)
     juce::ColourGradient line (k.withAlpha (0.0f), c.getX(), 0, k.withAlpha (0.0f), c.getRight(), 0, false); line.addColour (.5, whiter (k, .45f).withAlpha (juce::jmin (1.0f, .95f * al))); line.addColour (.2, k.withAlpha (juce::jmin (1.0f, .45f * al))); line.addColour (.8, k.withAlpha (juce::jmin (1.0f, .45f * al))); g.setGradientFill (line); g.fillRect (c.getX(), y - .8f * K, w, 1.6f * K);
     const int m = juce::jmax (2, juce::roundToInt (9 * K)); for (int i = 0; i < m; ++i) { const float f = 1 - ((float) i + .5f) / (float) m; juce::ColourGradient z (k.withAlpha (0.0f), c.getX() + w * .10f, 0, k.withAlpha (0.0f), c.getRight() - w * .10f, 0, false); z.addColour (.5, k.withAlpha (.24f * al * f * f)); g.setGradientFill (z); g.fillRect (c.getX(), y + (float) i, w, 1.0f); }
 }
-void lettersSwept (G& g, const Goal& q, C k, float at, float wide, float al) { if (al < .02f || ! q.text.isValid()) return; const float x = q.r.getX() + q.r.getWidth() * at, w = q.r.getWidth() * wide; juce::ColourGradient z (k.withAlpha (0.0f), x - w, q.r.getY(), k.withAlpha (0.0f), x + w * .7f, q.r.getY() + 6, false); z.addColour (.6, juce::Colours::white.withAlpha (juce::jmin (1.0f, al))); g.setGradientFill (z); g.drawImage (q.text, (int) q.r.getX(), (int) q.r.getY(), (int) q.r.getWidth(), (int) q.r.getHeight(), 0, 0, q.text.getWidth(), q.text.getHeight(), true); }
+void lettersSwept (G& g, const Goal& q, C k, float at, float wide, float al)   // a light goes over them
+{
+    if (al < .02f || ! q.text.isValid()) return; const float a = at - wide, b = at + wide * .7f, from = juce::jlimit (0.0f, 1.0f, a), to_ = juce::jlimit (0.0f, 1.0f, b); if (to_ - from < .002f) return; const auto top = juce::Colours::white.withAlpha (juce::jmin (1.0f, al)), none = k.withAlpha (0.0f);
+    const auto& im = inkedLetters (q, [&] (float u) { const float x = juce::jlimit (0.0f, 1.0f, (u - a) / (b - a)); return none.interpolatedWith (top, x < .6f ? x / .6f : (1 - x) / .4f).getPixelARGB(); }, from, to_); const int w = im.getWidth(), x0 = (int) std::floor (from * (float) w), x1 = juce::jmin (w, (int) std::ceil (to_ * (float) w)); if (x1 <= x0) return;
+    G::ScopedSaveState s (g); const R room (q.r.getX() + q.r.getWidth() * (float) x0 / (float) w, q.r.getY(), q.r.getWidth() * (float) (x1 - x0) / (float) w, q.r.getHeight()); g.drawImage (im.getClippedImage ({ x0, 0, x1 - x0, im.getHeight() }), room, juce::RectanglePlacement::stretchToFit);
+}
 void laterLights (G& g, const Scene& s, int kind, double t)
 {
     if (kind < underglow) { flyingLights (g, s, kind, t); return; } if (t < 0 || t > 6 || s.goals.empty()) return; const float K = s.k; const P me = s.me; const C white_ = juce::Colours::white, lamp = s.lamp; G::ScopedSaveState keep (g); g.reduceClipRegion (s.room.toNearestInt());
@@ -139,14 +152,14 @@ void laterLights (G& g, const Scene& s, int kind, double t)
     // ---- one way that becomes many
     if (kind == constellation)
             {
-            for (const auto& [band, all] : per) { const C k = triad::ui::bandColour (band); std::vector<P> v { me.translated (0, 9 * K) }; const P e = row (*all[0]).getTopLeft(); for (int i = 1; i <= 4; ++i) { const float u = (float) i / 5; v.push_back (me + (e - me) * u + P ((rnd (band, i, 1) - .5f) * 120, (rnd (band, i, 2) - .5f) * 74) * K); } for (const auto* q : all) { const R r = row (*q); for (const P z : { r.getTopLeft(), r.getTopRight(), r.getBottomRight(), r.getBottomLeft() }) v.push_back (z); v.push_back (r.getTopLeft()); }
+            for (const auto& one : per) { const int band = one.first; const auto& all = one.second; const C k = triad::ui::bandColour (band); std::vector<P> v { me.translated (0, 9 * K) }; const P e = row (*all[0]).getTopLeft(); for (int i = 1; i <= 4; ++i) { const float u = (float) i / 5; v.push_back (me + (e - me) * u + P ((rnd (band, i, 1) - .5f) * 120, (rnd (band, i, 2) - .5f) * 74) * K); } for (const auto* q : all) { const R r = row (*q); for (const P z : { r.getTopLeft(), r.getTopRight(), r.getBottomRight(), r.getBottomLeft() }) v.push_back (z); v.push_back (r.getTopLeft()); }
                 const auto when = [&] (int i) { return i <= 4 ? .06 + .15 * i : all[0]->when + .11 * (i - 5); }; const float last_ = (float) when ((int) v.size() - 1); for (int i = 0; i + 1 < (int) v.size(); ++i) { const float u = eased (t, when (i), when (i + 1)), gone = 1 - (i < 4 ? eased (t, when (i + 1) + .45, when (i + 1) + 1.1) : eased (t, last_ + .8, last_ + 1.7)); if (u <= 0 || gone < .01f || (i >= 5 && (i - 4) % 5 == 0)) continue; g.setColour (lamp.interpolatedWith (k, juce::jmin (1.0f, (float) i / 4)).withAlpha (.55f * gone)); g.drawLine ({ v[(size_t) i], v[(size_t) i] + (v[(size_t) i + 1] - v[(size_t) i]) * u }, .9f * K); }
                 for (int i = 1; i < (int) v.size(); ++i) { const double a = t - when (i); const float gone = 1 - (i <= 4 ? eased (a, .55, 1.2) : eased (t, last_ + .9, last_ + 1.8)); if (a < 0 || gone < .01f) continue; twinkle (g, v[(size_t) i], (i <= 4 ? 4.6f : 3.6f) * K * (1 + .9f * (float) std::exp (-a * 6)), k, gone * (.75f + .25f * std::sin ((float) t * 7 + (float) i * 2))); } }
         }
     // ---- to each plug-in, and there
     int n = 0; for (const auto& q : s.goals)
     {
-        ++n; const R r = row (q); const float c = 8 * K; const P to_ = aim (q); const C k = triad::ui::bandColour (q.band); const double u = (t - .10) / (q.when - .10), a = t - q.when; const float l = a < 0 ? 0 : (float) std::exp (-a * 1.35), in = eased (a, 0, .25);
+        ++n; const R r = row (q); const float c = 8 * K; const P to_ = aim (q); const C k = triad::ui::bandColour (q.band); const double u = (t - .10) / (q.when - .10), a = t - q.when; const float l = a < 0 ? 0 : (float) std::exp (-a * 1.35);
         const auto frame = [&] (float al) { if (al > .02f) ink::drawFrame (g, r, k.withAlpha (juce::jmin (1.0f, al)), c, 1.7f * K); };
         switch (kind)
         {
@@ -182,10 +195,10 @@ void plan (Scene& s, int kind)
 void draw (G& g, const Scene& s, int kind, double t)
 {
     if (kind < underline) { laterLights (g, s, kind, t); return; } if (t < 0 || t > 6 || s.goals.empty()) return; const float K = s.k; const C white_ = juce::Colours::white; G::ScopedSaveState keep (g); g.reduceClipRegion (s.room.toNearestInt());
-    int n = 0; for (const auto& q : s.goals)
+    for (const auto& q : s.goals)
     {
-        ++n; const double a = t - q.when; if (a < 0 && kind != glowWave) continue; const R r = q.r.reduced (2 * K, 3 * K); const float c = 8 * K, x0 = r.getX() + 7 * K, x1 = r.getRight() - 7 * K, y = r.getBottom(), w = x1 - x0; const C k = triad::ui::bandColour (q.band), soft_ = whiter (k, .35f); const float gone = 1 - eased (a, 1.05, 2.1);
-        const auto fill = [&] (float al) { fillRow (g, r, k, al, K * 1.3f); }; const auto clip = [&] { Path p; p.addRoundedRectangle (r, c); g.reduceClipRegion (p); };
+        const double a = t - q.when; if (a < 0 && kind != glowWave) continue; const R r = q.r.reduced (2 * K, 3 * K); const float c = 8 * K, x0 = r.getX() + 7 * K, x1 = r.getRight() - 7 * K, y = r.getBottom(), w = x1 - x0; const C k = triad::ui::bandColour (q.band), soft_ = whiter (k, .35f); const float gone = 1 - eased (a, 1.05, 2.1);
+        const auto clip = [&] { Path p; p.addRoundedRectangle (r, c); g.reduceClipRegion (p); };
         switch (kind)
         {
             case underline: { const float e = easeOut (a / .60); thread (g, x0, x0 + w * e, y, k, .55f, gone, K); if (a < .62) lettersSwept (g, q, k, e, .20f, 1.1f); letters (g, q, soft_, .75f * eased (a, .25, .7) * gone); break; }
@@ -195,7 +208,7 @@ void draw (G& g, const Scene& s, int kind, double t)
             case openLine: { const float e = easeOut (a / .65), m = (x0 + x1) * .5f; thread (g, m, m - w * .5f * e, y, k, .75f, gone, K); thread (g, m, m + w * .5f * e, y, k, .75f, gone, K); letters (g, q, soft_, .8f * eased (a, .1, .7) * gone); break; }
             case edgeLight: { const float e = inOut (a, .35, .55, 1.1), into = r.getWidth() * (.25f + .45f * eased (a, 0, .9)); { G::ScopedSaveState o (g); clip(); g.setGradientFill (juce::ColourGradient (k.withAlpha (.36f * e), r.getX(), 0, k.withAlpha (0.0f), r.getX() + into, 0, false)); g.fillRect (r); } g.setColour (whiter (k, .5f).withAlpha (e)); const float h = (r.getHeight() - 8 * K) * eased (a, 0, .3); g.fillRoundedRectangle (r.getX() - .4f * K, r.getCentreY() - h * .5f, 2.0f * K, h, 1.0f * K); letters (g, q, soft_, .75f * e); break; }
             case halo: { const float e = inOut (a, .50, .45, 1.2); for (int i = 0; i < 11; ++i) { g.setColour (k.withAlpha (.24f * e * std::exp (-(float) i * .34f))); g.drawRoundedRectangle (r.expanded ((float) i * 1.0f * K), c + (float) i * K, 1.5f * K); } g.setColour (whiter (k, .25f).withAlpha (.55f * e)); g.drawRoundedRectangle (r, c, .9f * K); letters (g, q, soft_, .6f * e); break; }
-            case glowWave: { const float x = s.room.getX() - 130 * K + (s.room.getWidth() + 260 * K) * (float) ((t - .05 - (q.when - lineAt (s, q.r.getX()))) / 1.7), wide = 105 * K; if (x + 3 * wide < r.getX() || x - 3 * wide > r.getRight()) break; const auto at_ = [&] (float z) { const float u = (z - x) / wide; return std::exp (-u * u); }; juce::ColourGradient z (k.withAlpha (.34f * at_ (r.getX())), r.getX(), 0, k.withAlpha (.34f * at_ (r.getRight())), r.getRight(), 0, false), v (soft_.withAlpha (at_ (q.r.getX())), q.r.getX(), 0, soft_.withAlpha (at_ (q.r.getRight())), q.r.getRight(), 0, false); for (int i = 1; i < 10; ++i) { const float u = (float) i / 10; z.addColour (u, k.withAlpha (.34f * at_ (r.getX() + r.getWidth() * u))); v.addColour (u, soft_.withAlpha (at_ (q.r.getX() + q.r.getWidth() * u))); } g.setGradientFill (z); g.fillRoundedRectangle (r, c); if (q.text.isValid()) { g.setGradientFill (v); g.drawImage (q.text, (int) q.r.getX(), (int) q.r.getY(), (int) q.r.getWidth(), (int) q.r.getHeight(), 0, 0, q.text.getWidth(), q.text.getHeight(), true); } break; }
+            case glowWave: { const float x = s.room.getX() - 130 * K + (s.room.getWidth() + 260 * K) * (float) ((t - .05 - (q.when - lineAt (s, q.r.getX()))) / 1.7), wide = 105 * K; if (x + 3 * wide < r.getX() || x - 3 * wide > r.getRight()) break; const auto at_ = [&] (float z) { const float u = (z - x) / wide; return std::exp (-u * u); }; juce::ColourGradient z (k.withAlpha (.34f * at_ (r.getX())), r.getX(), 0, k.withAlpha (.34f * at_ (r.getRight())), r.getRight(), 0, false); for (int i = 1; i < 10; ++i) { const float u = (float) i / 10; z.addColour (u, k.withAlpha (.34f * at_ (r.getX() + r.getWidth() * u))); } g.setGradientFill (z); g.fillRoundedRectangle (r, c); if (q.text.isValid()) { const auto& im = inkedLetters (q, [&] (float u) { return soft_.withAlpha (juce::jlimit (0.0f, 1.0f, at_ (q.r.getX() + q.r.getWidth() * u))).getPixelARGB(); }, 0, 1); g.setOpacity (1.0f); g.drawImage (im, q.r, juce::RectanglePlacement::stretchToFit); } break; }
             default: break;
         }
     }
@@ -204,12 +217,40 @@ void miniature (G& g, R c, int kind, double t, C lamp)
 {
     g.setColour (C (0xff0d0d11)); g.fillRoundedRectangle (c, 7); Scene s; s.k = .34f; s.lamp = lamp; s.me = { c.getRight() - 11, c.getY() + 9 }; s.room = c; const float w = std::floor ((c.getWidth() - 20) / 2); const bool floor_ = kind == underglow || kind == glowLights || kind == embers;
     for (int j = 0; j < 2; ++j) { const float x = std::floor (c.getX() + 7 + (float) j * (w + 6)); for (int m = 0; m <= j; ++m) { const int len = 17 + 6 * ((j + m) % 2); const R row (x, std::floor (c.getBottom()) - (floor_ ? 34 : 29) + 12 * (float) m, w, 11); g.setColour (W (.05f)); g.fillRoundedRectangle (row.reduced (1), 3); g.setColour (triad::ui::bandColour (j).withAlpha (.9f)); g.fillEllipse (R (3.4f, 3.4f).withCentre ({ x + 6, row.getCentreY() })); g.setColour (W (.45f)); g.fillRoundedRectangle (x + 12, row.getCentreY() - 1, (float) len, 2, 1); s.goals.push_back ({ row, j, 0, pill ((int) w, 11, len) }); } s.bands.push_back ({ { x - 2, c.getBottom() - (floor_ ? 42.0f : 31.0f), w + 4, 29 }, j, 0 }); }
-    dot (g, s.me, 2.0f, W (1), .85f); plan (s, kind); draw (g, s, kind, t);
+    dot (g, s.me, 2.0f, W (1), .85f); if (kind < 0) return; plan (s, kind); draw (g, s, kind, t);
 }
 double lasts (const Scene& s, int light) { return light == noLight ? 0.0 : last (s) + (light == glowWave ? 2.4 : 3.6); }
 juce::Image lettersOf (juce::Component& window, juce::Rectangle<int> row)
 {
     auto im = window.createComponentSnapshot (row, true, 2.0f).convertedToFormat (juce::Image::ARGB); const juce::Image::BitmapData px (im, juce::Image::BitmapData::readWrite);
     for (int y = 0; y < im.getHeight(); ++y) for (int x = 0; x < im.getWidth(); ++x) { const auto c = px.getPixelColour (x, y); px.setPixelColour (x, y, juce::Colours::white.withAlpha (juce::jlimit (0.0f, 1.0f, (c.getBrightness() - .30f) * 1.9f))); } return im;
+}
+// ---- Which one, in the settings ------------------------------------------------------------------------------------------------------
+namespace { constexpr float cw = 146, ch = 112, gap = 8, edge = 18, head = 46; }
+LightChooser::LightChooser() { setWantsKeyboardFocus (true); setVisible (false); }
+R LightChooser::box() const { constexpr int rows = (count + columns - 1) / columns; return getLocalBounds().toFloat().withSizeKeepingCentre (2 * edge + columns * cw + (columns - 1) * gap, head + (float) rows * ch + (float) (rows - 1) * gap + edge); }
+R LightChooser::cell (int i) const { const R b = box(); return { b.getX() + edge + (float) (i % columns) * (cw + gap), b.getY() + head + (float) (i / columns) * (ch + gap), cw, ch }; }
+int LightChooser::at (P p) const { for (int i = 0; i < count; ++i) if (cell (i).expanded (gap * .5f).contains (p)) return i; return -1; }
+void LightChooser::open (int light) { chosen = juce::jlimit (0, count - 1, light + 1); hot = -1; closing = false; in = 0; now = last = seconds(); bright.fill (0); setVisible (true); toFront (true); if (isShowing()) grabKeyboardFocus(); repaint(); }
+void LightChooser::close() { closing = true; }
+void LightChooser::step (double)
+{
+    if (! isVisible()) return; const double t = seconds(), dt = juce::jlimit (0.0, .1, t - last); if (! closing && in >= 1 && dt < 1.0 / 45) return;   // (thirty pictures a second are enough for so many at once)
+    last = now = t; in = juce::jlimit (0.0f, 1.0f, in + (float) dt * (closing ? -6.0f : 5.0f)); if (closing && in <= 0) { setVisible (false); if (auto* p = getParentComponent(); p != nullptr && p->isShowing()) p->grabKeyboardFocus(); return; } for (int i = 0; i < count; ++i) go (bright[(size_t) i], i == hot || i == chosen ? 1.0f : 0.0f, .25f, dt); repaint();
+}
+void LightChooser::mouseMove (const juce::MouseEvent& e) { hot = at (e.position); setMouseCursor (hot >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor); }
+void LightChooser::mouseExit (const juce::MouseEvent&) { hot = -1; }
+void LightChooser::mouseUp (const juce::MouseEvent& e) { const int i = at (e.position); if (i >= 0) { chosen = i; if (onChoose) onChoose (i - 1); } else if (! box().contains (e.position)) close(); }
+bool LightChooser::keyPressed (const juce::KeyPress& k) { if (k == juce::KeyPress::escapeKey || k == juce::KeyPress::returnKey) { close(); return true; } return false; }
+void LightChooser::paint (G& g)
+{
+    const float a = in * in * (3 - 2 * in); if (a < .01f) return; const C lamp = lampNow(); g.setColour (juce::Colours::black.withAlpha (.55f * a)); g.fillAll(); G::ScopedSaveState o (g); g.addTransform (juce::AffineTransform::translation (0, 8 * (1 - a))); if (a < .99f) g.beginTransparencyLayer (a); const R b = box();
+    g.setColour (juce::Colours::black); g.fillRoundedRectangle (b, 14); g.setColour (W (.13f)); g.drawRoundedRectangle (b.reduced (.5f), 14, 1); g.setFont (stitch::light (19.0f)); g.setColour (W (.95f)); g.drawText ("Lights when mutating", R (b.getX() + edge + 4, b.getY() + 10, 300, 28), juce::Justification::centredLeft, false);
+    for (int i = 0; i < count; ++i)
+    {
+        const R c = cell (i); const float q = bright[(size_t) i]; g.setColour (C (0xff0c0c0f).interpolatedWith (C (0xff18181e), q)); g.fillRoundedRectangle (c, 9); miniature (g, c.withTrimmedBottom (24), i - 1, std::fmod (now + .37 * i, 3.4) - .15, lamp);
+        g.setFont (stitch::body (juce::GlyphArrangement::getStringWidth (stitch::body (12.0f, true), lightName (i - 1)) > cw - 8 ? 10.4f : 12.0f, true)); g.setColour (i == chosen ? lamp : W (.55f + .40f * q)); g.drawText (lightName (i - 1), R (c.getX(), c.getBottom() - 23, c.getWidth(), 18), juce::Justification::centred, false); if (i == chosen) ink::drawFrame (g, c.reduced (1), lamp, 10, 2.0f);
+    }
+    if (a < .99f) g.endTransparencyLayer();
 }
 }

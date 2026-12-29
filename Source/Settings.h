@@ -70,6 +70,11 @@ public:
     void setFastPictures (bool on)   { setFlag ("fastPictures", on); }
     bool getCheckKeeps() const       { return flag ("checkKeeps", true); }
     void setCheckKeeps (bool on)     { setFlag ("checkKeeps", on); }
+    // 0.29.0, MUTATE: how far it goes (triad::mutation::Choice as text), and the light that goes over what changed (triad::mutate::lightName, "Off"; "": the stock one).
+    juce::String getMutation() const          { return text ("mutation"); }
+    void setMutation (const juce::String& t)  { setText ("mutation", t); }
+    juce::String getMutationLight() const     { return text ("mutationLight"); }
+    void setMutationLight (const juce::String& t) { setText ("mutationLight", t); }
     // 0.27.0, the updater: looks by itself (to start with: yes), when it last did, and what it found (latest.json).
     bool getLooksForUpdates() const  { return flag ("looksForUpdates", true); }
     void setLooksForUpdates (bool on) { setFlag ("looksForUpdates", on); }
@@ -138,6 +143,8 @@ private:
     bool flag (const char* name, bool made) const;
     void setFlag (const char* name, bool);
     float number (const char* name, float made) const;
+    juce::String text (const char* name) const;
+    void setText (const char* name, const juce::String&);
     void setNumber (const char* name, float);
     TimeStart startOf (const juce::String& name, TimeStart made) const;
     void setStart (const juce::String& name, TimeStart);

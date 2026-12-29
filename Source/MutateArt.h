@@ -56,7 +56,7 @@ inline C solid (C c) { return juce::Colours::black.overlaidWith (c); }
 struct Space
 {
     const Pen& p; float deep = 7; bool flat = false;   // flat: the light of 770 (near is bright, far is dim, nothing shines)
-    std::vector<std::pair<float, std::function<void()>>> bits;
+    std::vector<std::pair<float, std::function<void()>>> bits {};
     P at (V v) const { const float s = 1 / (1 - v.z * .018f); return { v.x * s, v.y * s }; }
     float near_ (float z) const { return juce::jlimit (0.0f, 1.0f, .5f + .5f * z / deep); }
     C shade (C c, float z, float least = .40f) const { if (flat) return juce::Colours::black.interpolatedWith (solid (c), .44f + .56f * juce::jmin (1.0f, near_ (z) * 1.35f)); return juce::Colours::black.interpolatedWith (solid (c), least + (1 - least) * std::pow (near_ (z), .62f)); }
@@ -82,4 +82,9 @@ inline void bigHelix (G& g, P centre, float scale, float spin, float light, C la
       const auto on = [&] (float u, int side) { const float a = tau * turns * .5f * u + spin + (side ? pi : 0); return rz ({ wide_ * std::sin (a), half * u, wide_ * std::cos (a) }, lean); }; for (int side : { 0, 1 }) s.curve ([&] (float u) { return on (2 * u - 1, side); }, 70, [&] (float) { return white_; }, 1.0f, 0, 1, 2);
       for (int i = 0; i < 7; ++i) { const float u = -1 + 2 * ((float) i + .5f) / 7; const V a = on (u, 0), b = on (u, 1), m = (a + b) * .5f; const bool hot = i == 1 || i == 3 || i == 4 || i == 6; s.seg (a, m + (a - m) * .22f, white_.withMultipliedAlpha (.75f), .75f, 0); s.seg (b, m + (b - m) * .22f, hot ? solid (lamp) : white_.withMultipliedAlpha (.75f), .75f, 0); if (hot) s.ball (b, 1.55f + .5f * light, solid (lamp)); } s.draw(); } g.endTransparencyLayer();
 }
+// ---- What moves ----
+inline C lampNow() { return stitch::menuLit (stitch::accent()); }
+inline void go (float& x, float to, float each, double dt) { x += (to - x) * (1 - std::pow (1 - each, (float) (dt * 30.0))); if (std::abs (to - x) < .002f) x = to; }   // (as fast at 60 pictures a second as at 120)
+inline bool there (float x, float to) { return juce::exactlyEqual (x, to); }
+inline double seconds() { return juce::Time::getMillisecondCounterHiRes() * .001; }
 }

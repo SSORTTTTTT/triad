@@ -74,7 +74,7 @@ public:
     struct Mutated { juce::String name; std::vector<std::pair<int, int>> touched; std::unique_ptr<juce::XmlElement> file; };
     Mutated mutate (const triad::mutation::Choice&, juce::Random&, const std::function<juce::String (const juce::String& root)>& nameFor);
     bool goBackToOriginal();                                 // to the preset the mutations came from
-    juce::String getOriginalName() const { return mutationOriginal != nullptr && getPresetName() != mutationRoot ? mutationRoot : juce::String(); }   // empty: nothing to go back to
+    juce::String getOriginalName() const { return mutationOriginal != nullptr && getPresetName() != mutationShown ? mutationShown : juce::String(); }   // empty: nothing to go back to
     static juce::String rootOf (const juce::String& presetName);   // "Airy Keys [Mutated 2]" -> "Airy Keys"
     bool isChainKept (int band) const;
     void setChainKept (int band, bool);
@@ -627,10 +627,10 @@ private:
     void applyHistory (const juce::XmlElement&, const std::set<int>& keep = {}, bool mutating = false);   // keep: chains that stay as they are, playing on (MUTATE)
     // ---- MUTATE (0.29.0) ----
     std::unique_ptr<juce::XmlElement> mutationOriginal, mutationSettled;   // the preset it all starts from; how the last mutation stood once everything was in
-    juce::String mutationRoot;                                 // the original's name
+    juce::String mutationRoot, mutationShown;                  // what its mutations are called after; the original's own name
     double mutatedAt = 0.0; bool editedSinceMutation = false;
     const std::set<int>* playingOn = nullptr;                   // while a mutation is taken over: the chains whose delays go on
-    void forgetMutation() { mutationOriginal = nullptr; mutationSettled = nullptr; mutationRoot = {}; editedSinceMutation = false; }
+    void forgetMutation() { mutationOriginal = nullptr; mutationSettled = nullptr; mutationRoot = mutationShown = {}; editedSinceMutation = false; }
     void watchEffect (juce::AudioPluginInstance&);
     struct OwnWatch;
     std::unique_ptr<OwnWatch> ownWatch;

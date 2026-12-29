@@ -51,9 +51,11 @@ juce::Time TriadSettings::lastChange() const { return options().getDefaultFile()
 const juce::StringArray& TriadSettings::ours()
 {
     static const juce::StringArray names { "sortBy", "autoCheck", "scale", "tallSound", "soundFall", "hints", "selectionFrame", "fastPictures", "checkKeeps", "lookColours", "lookColoursTime", "lookColoursSplit", "gridStrength", "soundStrength", "timePitchLabels", "looksForUpdates", "theme", "themeCustom",
-                                           "startupPreset", "ghostMovement", "favouritesByType", "lfoFullSpectrum", "lfoBackdropSong", "lfoBackdropAudio", "timeBackdrop", "timeStartLength", "timeStartGrid", "timeStartTriplet", "lfoStartLength", "lfoStartGrid", "lfoStartTriplet", "clickSound" };
+                                           "startupPreset", "ghostMovement", "favouritesByType", "lfoFullSpectrum", "lfoBackdropSong", "lfoBackdropAudio", "timeBackdrop", "timeStartLength", "timeStartGrid", "timeStartTriplet", "lfoStartLength", "lfoStartGrid", "lfoStartTriplet", "clickSound", "mutation", "mutationLight" };
     return names;
 }
+juce::String TriadSettings::text (const char* name) const { reload(); return file->getValue (name); }
+void TriadSettings::setText (const char* name, const juce::String& t) { reload(); file->setValue (name, t); file->saveIfNeeded(); loadedModification = options().getDefaultFile().getLastModificationTime(); }
 int TriadSettings::getClickSound() const { reload(); return juce::jlimit (0, 5, file->getIntValue ("clickSound", 4)); }
 void TriadSettings::setClickSound (int i) { reload(); file->setValue ("clickSound", juce::jlimit (0, 5, i)); file->saveIfNeeded(); loadedModification = options().getDefaultFile().getLastModificationTime(); }
 juce::String TriadSettings::allSettings() const

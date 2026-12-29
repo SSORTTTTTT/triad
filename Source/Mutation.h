@@ -17,6 +17,7 @@ struct Choice
     bool does (int part) const { return own ? on[(size_t) part] : part <= juce::jlimit (0, 3, (int) (chaos * 4.0f)); }
     float strength (int part) const { return juce::jlimit (0.0f, 1.0f, (chaos - 0.25f * (float) part) * 4.0f); }   // in its quarter
     float reach() const;                                     // how far a knob may move, 0..1 of its way
+    juce::String toText() const; static Choice fromText (const juce::String&);   // as the settings keep it ("": the stock one)
 };
 struct Result
 {

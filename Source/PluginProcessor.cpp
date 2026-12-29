@@ -3835,10 +3835,10 @@ TriadProcessor::Mutated TriadProcessor::mutate (const triad::mutation::Choice& c
     const bool sameBands = mutationOriginal != nullptr && mutationOriginal->getIntAttribute ("bands") == numBands;
     if (! sameBands || (editedSinceMutation && (mutationSettled == nullptr || ! now->isEquivalentTo (mutationSettled.get(), false))))
     {
-        const auto name = getPresetName(); mutationRoot = rootOf (name.isEmpty() ? juce::String ("Untitled") : name); mutationOriginal = std::make_unique<juce::XmlElement> (*now);
+        const auto name = getPresetName(); mutationShown = name.isEmpty() ? juce::String ("Untitled") : name; mutationRoot = rootOf (mutationShown); mutationOriginal = std::make_unique<juce::XmlElement> (*now);
     }
     // The kept bands and everything between the bands as they are now, the others as in the original.
-    auto from = std::make_unique<juce::XmlElement> (*now); std::set<int> keep; const auto free = [this, &keep] (int b) { return keep.count (b) == 0; };
+    auto from = std::make_unique<juce::XmlElement> (*now); std::set<int> keep; const auto free = [&keep] (int b) { return keep.count (b) == 0; };
     for (int k = 0; k < numBands + 2; ++k) if (isChainKept (chainAt (k))) keep.insert (chainAt (k));
     const auto nodeOf = [] (juce::XmlElement& root, int chain) -> juce::XmlElement* { for (auto* n : root.getChildIterator()) if (chain == preBand ? n->hasTagName ("Pre") : chain == postBand ? n->hasTagName ("Post") : n->hasTagName ("Band") && n->getIntAttribute ("index", -1) == chain) return n; return nullptr; };
     const auto valueOf = [] (juce::XmlElement& root, const juce::String& id) -> juce::XmlElement* { if (auto* p = root.getChildByName ("Parameters")) for (auto* x : p->getChildIterator()) if (x->getStringAttribute ("id") == id) return x; return nullptr; };
@@ -3847,7 +3847,8 @@ TriadProcessor::Mutated TriadProcessor::mutate (const triad::mutation::Choice& c
         const int chain = chainAt (k); if (! free (chain)) continue; auto* here = nodeOf (*from, chain); auto* there = nodeOf (*mutationOriginal, chain); if (here == nullptr || there == nullptr) continue;
         from->replaceChildElement (here, new juce::XmlElement (*there)); if (! isExtraChain (chain)) for (const auto& id : { bandGainID (chain), bandMixID (chain) }) if (auto *a = valueOf (*from, id), *b = valueOf (*mutationOriginal, id); a != nullptr && b != nullptr) a->setAttribute ("value", b->getStringAttribute ("value"));
     }
-    auto made = triad::mutation::mutate (*from, choice, free, random); Mutated out; out.touched = std::move (made.touched); out.name = nameFor (mutationRoot); made.state->setAttribute ("preset", out.name);
+    auto made = triad::mutation::mutate (*from, choice, free, random); Mutated out; if (made.touched.empty()) return out;   // (nothing in it that may change: all of it stays, also its name)
+    out.touched = std::move (made.touched); out.name = nameFor (mutationRoot); made.state->setAttribute ("preset", out.name);
     applyHistory (*made.state, keep, true); mutatedAt = juce::Time::getMillisecondCounterHiRes(); editedSinceMutation = false; mutationSettled = nullptr; historyDirty = true; historyRefresh = false;
     // As a preset: without what only undo needs, and without the locks.
     for (int k = 0; k < numBands + 2; ++k) if (auto* node = nodeOf (*made.state, chainAt (k))) { node->removeAttribute ("serial"); node->removeAttribute ("kept"); for (auto* s : node->getChildWithTagNameIterator ("Slot")) { s->removeAttribute ("serial"); while (auto* old = s->getChildByName ("Knobs")) s->removeChildElement (old, true); } }
@@ -3856,7 +3857,7 @@ TriadProcessor::Mutated TriadProcessor::mutate (const triad::mutation::Choice& c
 bool TriadProcessor::goBackToOriginal()
 {
     JUCE_ASSERT_MESSAGE_THREAD
-    if (mutationOriginal == nullptr) return false; if (historyDirty) commitHistory(); auto to = std::make_unique<juce::XmlElement> (*mutationOriginal); to->setAttribute ("preset", mutationRoot);
+    if (mutationOriginal == nullptr) return false; if (historyDirty) commitHistory(); auto to = std::make_unique<juce::XmlElement> (*mutationOriginal); to->setAttribute ("preset", mutationShown);
     applyHistory (*to); mutatedAt = juce::Time::getMillisecondCounterHiRes(); editedSinceMutation = false; mutationSettled = nullptr; historyDirty = true; historyRefresh = false; return true;
 }
 juce::AudioProcessorEditor* TriadProcessor::createEditor() { return new TriadEditor (*this); }

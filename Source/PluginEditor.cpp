@@ -205,6 +205,7 @@ TriadEditor::TriadEditor (TriadProcessor& p)
         juce::ignoreUnused (safe); askWhereToSave (current.isNotEmpty() && current != "Init" ? current : juce::String());
     };
     content.addAndMakeVisible (saveButton);
+    content.addAndMakeVisible (mutateIcon); mutateIcon.onMutate = [this] { mutate(); }; mutateIcon.onMenu = [this] { openMutateMenu(); }; mutateNote.onBack = [this] { mutateBack(); }; mutateNote.onShown = [this] (bool on) { mutateIcon.setQuiet (on); };
     gearButton.onClick = [this] { openSettings(); };
     content.addAndMakeVisible (gearButton); updateDot.over (gearButton);
     undoButton.onClick = [this] { undo(); };
@@ -242,6 +243,7 @@ TriadEditor::TriadEditor (TriadProcessor& p)
     status.setFont (stitch::body (11.5f));
     status.setColour (juce::Label::textColourId, triad::stitch::quiet (0.45f));
     content.addAndMakeVisible (status);
+    content.addAndMakeVisible (mutateLights); content.addChildComponent (mutateNote);   // (over the bands, under everything that opens)
     content.addChildComponent (prompt); content.addChildComponent (nameSheet);
     SettingsPanel::apply (*settings);
     startGrid = settings->getLfoStart();
@@ -314,7 +316,7 @@ void TriadEditor::layoutContent()
     presetBar->setBounds (logicalWidth / 2 + 54, 3, 288, 50);   // as wide as in Sound Stitch
     presetButton.setBounds (presetBar->getBounds());
     gearButton.setBounds (logicalWidth - margin - 26, 14, 26, 26); updateDot.follow (gearButton);
-    saveButton.setBounds (gearButton.getX() - 36, 14, 26, 26);
+    saveButton.setBounds (gearButton.getX() - 36, 14, 26, 26); mutateIcon.setTopLeftPosition (saveButton.getX() - 36 + 13 - (int) mutateIcon.centre().x, 27 - (int) mutateIcon.centre().y); mutateLights.setBounds (0, 0, logicalWidth, logicalHeight);   // (Mutate, Save, Settings)
     redoButton.setBounds (presetBar->getX() - 46, 14, 34, 26);
     undoButton.setBounds (redoButton.getX() - 38, 14, 34, 26);
     const auto page = juce::Rectangle<int> (margin, headerHeight + 8, logicalWidth - 2 * margin, logicalHeight - headerHeight - 8 - 30);
@@ -691,6 +693,53 @@ bool TriadEditor::savePreset (const juce::String& name, const juce::String& plac
     processor.setStatus (ok ? "Saved preset " + name : "Could not save the preset in " + folder.getFullPathName());
     return ok;
 }
+// ---- MUTATE (0.29.0) -----------------------------------------------------------------------------------
+void TriadEditor::mutate()
+{
+    namespace tree = triad::presetTree; const auto root = TriadSettings::presetFolder(); const auto place = tree::dayFolder(); const auto folder = root.getChildFile (place); const auto where = "Saved in " + tree::daySpoken (place); const auto menu = mutateMenu.lock();
+    if (processor.getOriginalName().isEmpty()) { originalFile = lastPreset; originalFactory = lastFactory; }
+    // Its name: the original's, with the next number that is free in the day's folder.
+    auto made = processor.mutate (triad::mutation::Choice::fromText (settings->getMutation()), mutationChance, [&] (const juce::String& name)
+    {
+        const auto base = tree::clean (name).substring (0, 60); int next = 1; for (const auto& f : tree::presetsIn (folder)) { const auto n = f.getFileNameWithoutExtension(); if (n.startsWithIgnoreCase (base + " [Mutated ") && n.endsWithChar (']')) next = juce::jmax (next, n.substring (base.length() + 10).getIntValue() + 1); }
+        return base + " [Mutated " + juce::String (next) + "]";
+    });
+    if (made.name.isEmpty())   // nothing in it may change
+    {
+        bool open = false; for (int b = 0; b < processor.getBandCount(); ++b) open = open || ! processor.isChainKept (b); const auto line = open ? juce::String ("Add an effect, or turn on New FX") : juce::String ("Every band is locked"); processor.setStatus ("Nothing to mutate. " + line);
+        if (menu == nullptr) { mutateNote.show ("Nothing to mutate", line, {}); mutateNote.setBounds (juce::Rectangle<int> (mutateNote.wide(), triad::mutate::Note::high).withPosition (logicalWidth - 12 - mutateNote.wide(), 58).expanded (triad::mutate::Note::pad)); } return;
+    }
+    folder.createDirectory(); const auto file = folder.getChildFile (made.name + ".triadpreset"); const bool ok = made.file != nullptr && made.file->writeTo (file); if (ok) { lastPreset = file; lastFactory = -1; } processor.setStatus (ok ? where : "Could not save it in " + folder.getFullPathName()); shownPreset.clear();
+    mutateIcon.hit(); timerCallback(); lightUp (made.touched); if (stitch::isPresetMenuOpen (*presetMenu)) stitch::refreshPresetMenu (*presetMenu, presetFolders());
+    // What stayed: said once under its name, when something is locked.
+    juce::StringArray kept; for (int b = 0; b < processor.getBandCount(); ++b) if (processor.isChainKept (b)) kept.add (juce::String (b + 1)); const auto line = ! ok ? juce::String ("It could not be saved") : where; if (menu != nullptr) { menu->mutated (made.name, line + "."); return; }
+    mutateNote.show (made.name, kept.isEmpty() || ! ok ? line : where + (kept.size() == 1 ? ", band " + kept[0] + " stayed" : juce::String (", ") + juce::String (kept.size()) + " bands stayed"), processor.getOriginalName());
+    mutateNote.setBounds (juce::Rectangle<int> (mutateNote.wide(), triad::mutate::Note::high).withPosition (logicalWidth - 12 - mutateNote.wide(), 58).expanded (triad::mutate::Note::pad));
+}
+void TriadEditor::mutateBack()
+{
+    if (! processor.goBackToOriginal()) return; lastPreset = originalFile; lastFactory = originalFactory; shownPreset.clear(); processor.setStatus ("Back to " + processor.getPresetName()); mutateLights.stop(); mutateNote.leave(); if (const auto menu = mutateMenu.lock()) menu->wentBack(); timerCallback();
+}
+void TriadEditor::openMutateMenu()
+{
+    if (mutateMenu.lock() != nullptr) { triad::ink::close(); return; } mutateNote.leave(); juce::Component::SafePointer<TriadEditor> safe (this); triad::mutate::Menu::Doors doors; doors.mutate = [safe] { if (safe != nullptr) safe->mutate(); }; doors.back = [safe] { if (safe != nullptr) safe->mutateBack(); }; doors.original = [safe] { return safe != nullptr ? safe->processor.getOriginalName() : juce::String(); };
+    auto menu = std::make_shared<triad::mutate::Menu> (processor, *settings, std::move (doors)); mutateMenu = menu; mutateIcon.setOpen (true); triad::ink::show (triad::mutate::Menu::sheet (menu), mutateIcon, [safe] (int) { if (safe != nullptr) { safe->mutateIcon.setOpen (false); safe->timerCallback(); } }, false, mutateIcon.getLocalBounds().withTrimmedBottom (2));
+}
+// The lights go over what is seen of it: the plug-ins that changed, and the part of their bands they stand in.
+void TriadEditor::lightUp (const std::vector<std::pair<int, int>>& touched)
+{
+    const int light = triad::mutate::lightNamed (settings->getMutationLight()); if (tab != Tab::bands || light == triad::mutate::noLight) { mutateLights.stop(); return; } triad::mutate::Scene scene; scene.me = mutateIcon.getPosition().toFloat() + mutateIcon.centre(); scene.room = content.getLocalBounds().toFloat(); scene.lamp = triad::stitch::menuLit (triad::stitch::accent()); const auto seen = content.getLocalArea (&viewport, viewport.getLocalBounds());
+    std::vector<int> chains; if (isPreShown()) chains.push_back (TriadProcessor::preBand); for (int b = 0; b < (int) strips.size(); ++b) chains.push_back (b); if (isPostShown()) chains.push_back (TriadProcessor::postBand);
+    for (int chain : chains)
+    {
+        auto* strip = getStrip (chain); if (strip == nullptr) continue; std::vector<int> slots; for (const auto& [c, s] : touched) if (c == chain && s >= 0 && s < strip->getNumRows() && std::find (slots.begin(), slots.end(), s) == slots.end()) slots.push_back (s); std::sort (slots.begin(), slots.end());
+        const auto whole = content.getLocalArea (strip, strip->getUpperPart()).getIntersection (seen), rows = content.getLocalArea (strip, strip->getRowsArea()).getIntersection (seen); bool any = false; int foot = rows.getY();
+        for (int s : slots) { auto& row = strip->getRow (s); const auto r = content.getLocalArea (&row, row.getLocalBounds()); if (r.getCentreY() < rows.getY() || r.getCentreY() > rows.getBottom() || ! rows.withHeight (r.getHeight()).withY (r.getY()).contains (r.reduced (r.getWidth() / 4, 0))) continue; scene.goals.push_back ({ r.toFloat(), chain, 0.0, {} }); any = true; }
+        for (int s = 0; s < strip->getNumRows(); ++s) { auto& row = strip->getRow (s); foot = juce::jmax (foot, juce::jmin (rows.getBottom(), content.getLocalArea (&row, row.getLocalBounds()).getBottom() + 4)); }
+        if (any) scene.bands.push_back ({ whole.withTop (whole.getY() + 34).withBottom (juce::jmax (whole.getY() + 60, foot)).reduced (4, 0).toFloat(), chain, 0.0, whole.toFloat() });
+    }
+    mutateLights.start (std::move (scene), light, [this] (juce::Rectangle<float> r) { return triad::mutate::lettersOf (bandsPage, bandsPage.getLocalArea (&content, r.toNearestInt())); });
+}
 // ---- One's own folders and presets (0.28.0, 719 to 721). Nothing is ever deleted here, and nothing replaced without a question. ----------------
 bool TriadEditor::isSomethingOpen() const
 {
@@ -700,7 +749,7 @@ bool TriadEditor::isSomethingOpen() const
 bool TriadEditor::keyPressed (const juce::KeyPress& k) { return k == juce::KeyPress::escapeKey && ! isSomethingOpen() && processor.closeFrontEffectWindow(); }
 void TriadEditor::askWhereToSave (const juce::String& name)
 {
-    namespace presetTree = triad::presetTree; const auto root = TriadSettings::presetFolder(); auto places = std::make_shared<juce::StringArray> (juce::StringArray { juce::String() }); places->addArray (presetTree::foldersIn (root)); triad::stitch::NameSheet::Ask a; a.title = "Save this preset"; a.empty = "Name this preset"; a.text = name; a.go = "Save"; for (const auto& f : *places) a.folders.add (presetTree::spoken (f));
+    namespace presetTree = triad::presetTree; const auto root = TriadSettings::presetFolder(); auto places = std::make_shared<juce::StringArray> (juce::StringArray { juce::String() }); places->addArray (presetTree::ownFoldersIn (root)); triad::stitch::NameSheet::Ask a; a.title = "Save this preset"; a.empty = "Name this preset"; a.text = name; a.go = "Save"; for (const auto& f : *places) a.folders.add (presetTree::spoken (f));
     const auto here = lastPreset.existsAsFile() && lastPreset.isAChildOf (root) && lastPreset.getFileNameWithoutExtension() == name ? presetTree::placeOf (root, lastPreset.getParentDirectory()) : savedIn; a.folder = juce::jmax (0, places->indexOf (here));
     juce::Component::SafePointer<TriadEditor> safe (this); a.done = [safe, places, root] (const juce::String& typed, int in, bool sure) -> juce::String
     {
@@ -711,7 +760,7 @@ void TriadEditor::askWhereToSave (const juce::String& name)
     a.addFolder = [safe, places, root] (const juce::String& typed, int in, juce::StringArray& folders, int& now) -> juce::String
     {
         if (safe == nullptr) return {}; juce::String made; root.createDirectory(); if (const auto e = presetTree::makeFolder (root, (*places)[juce::jmax (0, in)], typed, made); e.isNotEmpty()) return e;
-        *places = juce::StringArray { juce::String() }; places->addArray (presetTree::foldersIn (root)); folders.clear(); for (const auto& f : *places) folders.add (presetTree::spoken (f)); now = juce::jmax (0, places->indexOf (made)); stitch::refreshPresetMenu (*safe->presetMenu, safe->presetFolders()); return {};
+        *places = juce::StringArray { juce::String() }; places->addArray (presetTree::ownFoldersIn (root)); folders.clear(); for (const auto& f : *places) folders.add (presetTree::spoken (f)); now = juce::jmax (0, places->indexOf (made)); stitch::refreshPresetMenu (*safe->presetMenu, safe->presetFolders()); return {};
     };
     nameSheet.show (std::move (a));
 }
@@ -720,14 +769,14 @@ void TriadEditor::presetWish (const stitch::PresetWish& w)
     namespace presetTree = triad::presetTree; using W = stitch::PresetWish; const auto root = TriadSettings::presetFolder(); const auto folderOf = [root] (const juce::String& p) { return p.isEmpty() ? root : root.getChildFile (p); }; juce::Component::SafePointer<TriadEditor> safe (this); const auto files = presetFiles(); const auto file = w.id >= 1000 && w.id - 1000 < files.size() ? files[w.id - 1000] : juce::File();
     if (w.kind == W::newFolder)
     {
-        juce::StringArray places { juce::String() }; places.addArray (presetTree::foldersIn (root)); triad::stitch::NameSheet::Ask a; a.title = "New folder"; a.empty = "Name this folder"; a.go = "Create"; for (const auto& f : places) a.folders.add (presetTree::spoken (f)); a.folder = juce::jmax (0, places.indexOf (w.path));
+        juce::StringArray places { juce::String() }; places.addArray (presetTree::ownFoldersIn (root)); triad::stitch::NameSheet::Ask a; a.title = "New folder"; a.empty = "Name this folder"; a.go = "Create"; for (const auto& f : places) a.folders.add (presetTree::spoken (f)); a.folder = juce::jmax (0, places.indexOf (w.path));
         a.done = [safe, places, root] (const juce::String& typed, int in, bool) -> juce::String { if (safe == nullptr) return {}; juce::String made; root.createDirectory(); const auto e = presetTree::makeFolder (root, places[juce::jmax (0, in)], typed, made); if (e.isEmpty()) { safe->savedIn = made; stitch::refreshPresetMenu (*safe->presetMenu, safe->presetFolders(), made); } return e; }; nameSheet.show (std::move (a)); return;
     }
     if (w.kind == W::movePreset) { if (file != juce::File()) if (const auto e = movePreset (file, folderOf (w.path)); e.isNotEmpty()) processor.setStatus (e); return; }
     // A right-click: rename it, put it somewhere else, see it on the disk. (Deleting is not here: that is done in the folder itself, on purpose.)
     using namespace triad::ink; const bool folder = w.kind == W::folderMenu; const auto what = folder ? folderOf (w.path) : file; if (what == juce::File() || ! what.exists() || (folder && w.path.isEmpty())) return; Sheet s; s.small = s.edge = true; s.title = folder ? what.getFileName() : what.getFileNameWithoutExtension(); if (s.title.length() > 30) s.title = s.title.substring (0, 29).trim() + juce::String::fromUTF8 ("\xe2\x80\xa6");
     const auto entry = [] (int id, const juce::String& word, const char* sign) { Entry e; e.id = id; e.word = word; e.sign = sign; return e; }; Part p { Part::list, {}, {}, 0 }; if (folder) p.entries.push_back (entry (1, "New folder in it", "newfolder")); p.entries.push_back (entry (2, "Rename", "pencil"));
-    juce::StringArray places { juce::String() }; places.addArray (presetTree::foldersIn (root)); const auto now = presetTree::placeOf (root, what.getParentDirectory()); { auto move = entry (-1, "Move to", "right"); move.more = std::make_shared<Sheet>(); move.more->small = move.more->edge = true; move.more->title = "Move to"; Part q { Part::list, {}, {}, 0 }; for (int i = 0; i < places.size(); ++i) { if (folder && (places[i] == w.path || places[i].startsWith (w.path + "/"))) continue; auto e = entry (100 + i, presetTree::spoken (places[i]), "folder"); e.can = places[i] != now; q.entries.push_back (std::move (e)); } move.can = q.entries.size() > 1; move.more->parts.push_back (std::move (q)); p.entries.push_back (std::move (move)); }
+    juce::StringArray places { juce::String() }; places.addArray (presetTree::ownFoldersIn (root)); const auto now = presetTree::placeOf (root, what.getParentDirectory()); { auto move = entry (-1, "Move to", "right"); move.more = std::make_shared<Sheet>(); move.more->small = move.more->edge = true; move.more->title = "Move to"; Part q { Part::list, {}, {}, 0 }; for (int i = 0; i < places.size(); ++i) { if (folder && (places[i] == w.path || places[i].startsWith (w.path + "/"))) continue; auto e = entry (100 + i, presetTree::spoken (places[i]), "folder"); e.can = places[i] != now; q.entries.push_back (std::move (e)); } move.can = q.entries.size() > 1; move.more->parts.push_back (std::move (q)); p.entries.push_back (std::move (move)); }
    #if JUCE_MAC
     p.entries.push_back (entry (3, "Show in Finder", "folder"));
    #else
@@ -845,9 +894,11 @@ std::vector<stitch::PresetFolder> TriadEditor::presetFolders()
         if (to == list.end()) { auto last = std::find_if (list.rbegin(), list.rend(), [&e] (const auto& f) { return f.section == e.section; }); to = list.insert (last == list.rend() ? list.end() : last.base(), { e.section, e.category, {} }); }
         to->items.push_back ({ e.name, timeAndVolume (e.effects, e.category), firstFactoryId + i });   // (one that came later stands with the others of its category)
     }
+    // The mutations (0.29.0), a category for every day, the last one first.
+    const auto root = TriadSettings::presetFolder(); const auto files = presetFiles(); const size_t before = list.size(); const auto days = triad::presetTree::daysIn (root); for (const auto& d : days) list.push_back ({ "Mutations", triad::presetTree::daySpoken (d), {}, {} });
     // One's own (0.28.0): what is in no folder, then the folders, each before those inside it, also the empty ones.
-    const auto root = TriadSettings::presetFolder(); const auto files = presetFiles(); const size_t first = list.size(); list.push_back ({ "User", "My presets", {}, {} }); for (const auto& f : triad::presetTree::foldersIn (root)) list.push_back ({ "User", f.fromLastOccurrenceOf ("/", false, false), {}, f });
-    for (int i = 0; i < files.size(); ++i) { const auto place = triad::presetTree::placeOf (root, files[i].getParentDirectory()); for (size_t k = first; k < list.size(); ++k) if (list[k].path == place) { list[k].items.push_back ({ files[i].getFileNameWithoutExtension(), timeAndVolume (effectsIn (files[i]), {}), 1000 + i }); break; } }
+    const size_t first = list.size(); list.push_back ({ "User", "My presets", {}, {} }); for (const auto& f : triad::presetTree::ownFoldersIn (root)) list.push_back ({ "User", f.fromLastOccurrenceOf ("/", false, false), {}, f });
+    for (int i = 0; i < files.size(); ++i) { const auto place = triad::presetTree::placeOf (root, files[i].getParentDirectory()); if (const int day = days.indexOf (place); day >= 0) { list[before + (size_t) day].items.push_back ({ files[i].getFileNameWithoutExtension(), timeAndVolume (effectsIn (files[i]), {}), 1000 + i }); continue; } for (size_t k = first; k < list.size(); ++k) if (list[k].path == place) { list[k].items.push_back ({ files[i].getFileNameWithoutExtension(), timeAndVolume (effectsIn (files[i]), {}), 1000 + i }); break; } }
     if (const auto hearts = settings->getFavouritePresets(); ! hearts.isEmpty()) for (auto& f : list) for (auto& x : f.items) x.heart = hearts.contains (presetKey (x.id));
     return list;
 }
@@ -861,6 +912,7 @@ void TriadEditor::presetPicked (int id)
 {
     const auto files = presetFiles();
     if (id == 1 || id == 3) { processor.initialize(); rebuildStrips(); }
+    else if (id == 4) { mutate(); return; }
     else if (id == 2) { TriadSettings::presetFolder().createDirectory(); TriadSettings::presetFolder().revealToUser(); }
     else if (id >= firstFactoryId) loadFactoryPreset (id - firstFactoryId);
     else if (id >= 1000 && id - 1000 < files.size()) loadPreset (files[id - 1000]);

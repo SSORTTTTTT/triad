@@ -8,6 +8,7 @@
 #include "TriadSigns.h"
 #include "LfoPage.h"
 #include "MatrixPage.h"
+#include "MutateMenu.h"
 #include "PluginCatalog.h"
 #include "PluginSearch.h"
 #include "Settings.h"
@@ -79,6 +80,11 @@ public:
     // category of the VST3 of the same name; Audio Units only say "Effect").
     juce::String favouriteTypeOf (const EffectEntry&, const std::vector<EffectEntry>& all) const;
 
+    // MUTATE (0.29.0): a new version of the preset, kept in the day's folder; back to the one they came from; its menu.
+    void mutate(); void mutateBack(); void openMutateMenu();
+    triad::mutate::Icon& getMutateIcon() noexcept { return mutateIcon; } triad::mutate::Note& getMutateNote() noexcept { return mutateNote; } triad::mutate::Lights& getMutateLights() noexcept { return mutateLights; }
+    std::shared_ptr<triad::mutate::Menu> getMutateMenu() const { return mutateMenu.lock(); }   // while it is open
+    juce::Random mutationChance;                                   // (tests: the same ones again)
     void setTab (Tab);
     void openSettings (SettingsPanel::Page = SettingsPanel::bands);   // the gear (0.26.0)
     SettingsPanel& getSettingsPanel() noexcept { return settingsPanel; }
@@ -134,6 +140,7 @@ public:
     std::vector<stitch::PresetFolder> presetFolders();
     juce::String presetKey (int id) const;
     void presetPicked (int id);
+    void showPresets() { showPresetMenu(); }
     juce::Array<juce::File> presetFiles() const;                // one's own
     bool loadFactoryPreset (int index);                          // one of Triad's (FactoryPresets)
     static constexpr int firstFactoryId = 1000000;               // their ids in the menu
@@ -203,6 +210,8 @@ private:
     std::unique_ptr<juce::Button> undoOwner { stitch::makeUndo (false) }, redoOwner { stitch::makeUndo (true) };   // his pick 350
     juce::Button &undoButton { *undoOwner }, &redoButton { *redoOwner };
     juce::Button& saveButton { *saveOwner };
+    triad::mutate::Icon mutateIcon; triad::mutate::Lights mutateLights; triad::mutate::Note mutateNote; std::weak_ptr<triad::mutate::Menu> mutateMenu; juce::File originalFile; int originalFactory = -1;   // where the preset came from that the mutations are made of
+    void lightUp (const std::vector<std::pair<int, int>>& touched);
     juce::Component bandsPage;
     CrossoverDisplay frequencyDisplay;
     juce::Component stripHolder;

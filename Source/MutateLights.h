@@ -1,5 +1,7 @@
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <array>
+#include <functional>
 #include <vector>
 
 // The lights of a mutation (0.29.0): twenty-one of them, the ones Thomas kept (873 to 920, 29 and 30 December 2026); one is chosen under More settings, "Lights when mutating". Everything is worked out from the time since the click, so the same code draws
@@ -10,7 +12,7 @@ enum Light { noLight = -1, flying, sparks, stars, stardust, fireflies, pixels, c
 constexpr int stockLight = glimmer;
 juce::String lightName (int);                               // "Off" for noLight
 int lightNamed (const juce::String&);                       // unknown: the stock one
-struct Goal { juce::Rectangle<float> r; int band; double when = 0; juce::Image text; };        // a plug-in's row; when: seconds after the click; text: its letters, to be lit
+struct Goal { juce::Rectangle<float> r; int band; double when = 0; juce::Image text {}; mutable juce::Image lit {}, made {}; mutable juce::Colour litWith {}; };        // a plug-in's row; when: seconds after the click; text: its letters, to be lit (the others: those in a colour, kept from one picture to the next)
 struct Area { juce::Rectangle<float> r; int band; double when = 0; juce::Rectangle<float> floor {}; };   // where a band's plug-ins stand; floor: all of it, down to its volume
 struct Scene { juce::Point<float> me; juce::Rectangle<float> room; std::vector<Goal> goals; std::vector<Area> bands; juce::Colour lamp; float k = 1; };   // me: the icon; k: 1 as in the window
 void plan (Scene&, int light);                              // when the light reaches each
@@ -19,4 +21,19 @@ double lasts (const Scene&, int light);                     // when all of it is
 void draw (juce::Graphics&, const Scene&, int light, double seconds);
 void miniature (juce::Graphics&, juce::Rectangle<float>, int light, double seconds, juce::Colour lamp);
 juce::Image lettersOf (juce::Component& window, juce::Rectangle<int> row);   // what is written there, as light
+// The panel in the settings: the lights as small moving pictures (893).
+class LightChooser final : public juce::Component
+{
+public:
+    LightChooser();
+    std::function<void (int)> onChoose;
+    void open (int chosen); void close();
+    bool isOpen() const noexcept { return isVisible() && ! closing; }
+    juce::Rectangle<float> cell (int i) const; juce::Rectangle<float> box() const;   // 0: Off, then the lights
+    static constexpr int count = numLights + 1, columns = 6;
+    void paint (juce::Graphics&) override; void mouseMove (const juce::MouseEvent&) override; void mouseExit (const juce::MouseEvent&) override; void mouseUp (const juce::MouseEvent&) override; bool keyPressed (const juce::KeyPress&) override;
+private:
+    void step (double); int at (juce::Point<float>) const;
+    int chosen = 0, hot = -1; float in = 0; bool closing = false; double now = 0, last = 0; std::array<float, (size_t) count> bright {}; juce::VBlankAttachment frames { this, [this] (double t) { step (t); } };
+};
 }

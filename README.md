@@ -65,6 +65,18 @@ put a Triad Split on each (PLAY 1, 2, 3; all in LINK A) and any FL plug-ins afte
 **Ableton Live:** an Audio Effect Rack with one chain per band, each starting with a Triad Split (PLAY 1, 2, 3; LINK A),
 then any Live devices; the rack adds the chains back up. Save it as a rack preset to reuse it.
 
+### Mutate (new in 0.29.0)
+
+The helix left of Save. A click makes a new version of the preset that is open, and saves it by itself: "Airy Keys [Mutated 1]", in the preset menu under **Mutations**, a folder for every day. Each one starts from the original,
+so they never drift away; "Back to Airy Keys" is in the note under the icon. The arrow beside the icon (or a right-click) opens its menu:
+
+- **Amount**: how far it may go. **Soft to Harsh**: gentler or harder settings. **Chaos**: what may change; to 25 % only the knobs, to 50 % the LFO shapes too, to 75 % the effects' modes too, over that also the effects themselves.
+- **Knobs, LFO shapes, Modes, New FX**: pick them by hand; they stay as you picked them, and Chaos only says how strongly ("Follow Chaos" gives them back).
+- **Mutate bands**: which of Pre, the bands and Post it may touch; the same as the **lock** beside Mute in each band. A locked band stays exactly as it sounds now.
+- **Mutate Triad Time as well**, **Mutate Triad Volume as well**: its two patterns.
+
+It never moves the crossovers or anything inside other companies' plug-ins (only their mix), and a band's volume by 3 dB at most. What changed lights up: which light, or none, is chosen under More settings > Lights when mutating.
+
 ### Triad Time (new in 0.8.0)
 
 A time and volume gate in the spirit of Gross Beat, by Thomas Ross: built into Triad (load it into any band, PRE or POST)

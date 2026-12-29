@@ -60,12 +60,13 @@ void SettingsPanel::apply (const TriadSettings& s)
 SettingsPanel::SettingsPanel (For what) : owner (what == For::time ? LookOwner::time : what == For::split ? LookOwner::split : LookOwner::triad), forTime (what != For::triad), forSplit (what == For::split)
 {
     setWantsKeyboardFocus (true); stitch::setSurface (*this, juce::Colours::black);
+    addChildComponent (mutateLights); mutateLights.onChoose = [this] (int light) { settings->setMutationLight (triad::mutate::lightName (light)); layout(); repaint(); };
     stitch::setHint (die, "New colors by chance"); die.onClick = [this] { press ("random"); }; addChildComponent (die); folderSign->onClick = [this] { if (window.addFolder) window.addFolder(); if (window.changed) window.changed(); layout(); repaint(); }; addChildComponent (*folderSign);
     // The metronome's sound (716): it turns like the types of an effect, and each is heard once.
     clickNames.setSizes (15.0f, 14.0f, 11.0f, true); clickNames.onChoose = [this] (int i) { settings->setClickSound (i); if (window.hearClick) window.hearClick (i); layout(); repaint(); }; clickNames.onAll = [this] { if (window.hearClick) window.hearClick (settings->getClickSound()); }; addChildComponent (clickNames);
 }
 void SettingsPanel::open (Page p) { sure = false; keptAt = -10.0; asOpened = settings->allSettings(); if (forTime && ! forSplit && p == bands) p = colours; setVisible (true); toFront (false); setPage (p); if (isShowing()) grabKeyboardFocus(); startTimerHz (30); }
-void SettingsPanel::close() { typing.close(); stopTimer(); setVisible (false); if (window.changed) window.changed(); }
+void SettingsPanel::close() { typing.close(); mutateLights.setVisible (false); stopTimer(); setVisible (false); if (window.changed) window.changed(); }
 void SettingsPanel::setPage (Page p) { page = p; sure = false; typing.close(); chooseColour (page == colours ? role : band); }
 void SettingsPanel::chooseColour (int i)
 {
@@ -80,7 +81,7 @@ R SettingsPanel::frame() const { return R (boxWidth, juce::jmin (boxHeight, (flo
 // ---- where everything is, and what a click does -------------------------------------------------------------------------------------------
 void SettingsPanel::layout()
 {
-    const LookScope scope (owner);
+    mutateLights.setBounds (getLocalBounds()); const LookScope scope (owner);
     spots.clear(); words.clear(); arrows.clear(); bars.clear(); blocks.clear(); if (getWidth() <= 0) return;
     const auto f = frame(); const float x = f.getCentreX() - inner * 0.5f, top = f.getY();
     words.push_back ({ "Settings", { x, top + 21.0f, 150.0f, 40.0f }, 27.0f, 4, -1, false });
@@ -221,6 +222,8 @@ void SettingsPanel::layoutMore (float x, float top)
     name (shownProgress.isNotEmpty() ? shownProgress : S ("The list"), x, y + dy);
     word ("rescan", "Rescan everything", word ("refresh", "Look for new", x, y + dy + 21.0f, 1, [this] { if (window.lookForPlugins) window.lookForPlugins(); }, "Only what is new"), y + dy + 21.0f, 1, [this] { if (window.rescanPlugins) window.rescanPlugins(); }, "Every plug-in again");
     onOff ("types", x, y + dy * 2.0f, "Favorites in types", s.getFavouritesByType(), [this] (bool on) { settings->setFavouritesByType (on); });
+    // (0.29.0) the light of a mutation: its name, a small arrow; a click opens the panel with all of them.
+    name ("Lights when mutating", x + 116.0f, y + dy * 2.0f); { const int now = triad::mutate::lightNamed (s.getMutationLight()); const auto n = now == triad::mutate::glowLights ? S ("With underglow") : triad::mutate::lightName (now); const float at_ = word ("mutationLight", n, x + 116.0f, y + dy * 2.0f + 21.0f, 3, [this, now] { mutateLights.open (now); }, "See all of them"); arrows.push_back ({ R (26.0f, 28.0f).withCentre ({ at_ - 6.0f, y + dy * 2.0f + 21.5f }), 0, (int) spots.size() - 1 }); }
     onOff ("hints", x, y + dy * 3.0f, "Hints", s.getHints(), [this] (bool on) { settings->setHints (on); apply (*settings); });
     onOff ("frames", x + 116.0f, y + dy * 3.0f, "Frame around selection", s.getSelectionFrame(), [this] (bool on) { settings->setSelectionFrame (on); apply (*settings); });   // (0.29.0, Thomas: "framing around selection, so you can turn it on and off")
     name ("Folders with plug-ins", c2, y); float at = y + 21.0f;
@@ -301,7 +304,7 @@ void SettingsPanel::paint (juce::Graphics& g)
         else triad::ink::drawSign (g, "reset", c, ink (over ? 1.0f : 0.8f), accent_, 0.62f);
     }
     if (naming && typing.box() != nullptr) { const auto b = typing.box()->getBounds().toFloat(); stitch::drawPen (g, { b.getX() - 9.0f, b.getCentreY() }, accent_, 1.0f, -1.0); }
-    for (const auto& a : arrows) { const auto c = a.area.getCentre(); const float d = (float) a.way * 2.6f; juce::Path p; p.startNewSubPath (c.x - d, c.y - 5.0f); p.lineTo (c.x + d, c.y); p.lineTo (c.x - d, c.y + 5.0f); g.setColour (ink (hot == a.spot ? 0.95f : 0.55f)); g.strokePath (p, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); }
+    for (const auto& a : arrows) { const auto c = a.area.getCentre(); const float d = (float) a.way * 2.6f; juce::Path p; if (a.way == 0) { p.startNewSubPath (c.x - 4.0f, c.y - 2.0f); p.lineTo (c.x, c.y + 2.0f); p.lineTo (c.x + 4.0f, c.y - 2.0f); } else { p.startNewSubPath (c.x - d, c.y - 5.0f); p.lineTo (c.x + d, c.y); p.lineTo (c.x - d, c.y + 5.0f); } g.setColour (ink (hot == a.spot ? 0.95f : 0.55f)); g.strokePath (p, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); }
 }
 // The first three large, side by side as they are in the window, the seven others small under them; each breathes on its own.
 void SettingsPanel::paintBands (juce::Graphics& g, double t) const

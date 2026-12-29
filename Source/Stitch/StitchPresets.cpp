@@ -59,7 +59,7 @@ public:
     bool isOpen() const { return isVisible() && ! closing; }
     void setCurrent (const juce::String& n) { if (n == current) return; current = n; currentId = 0; framed = 1.0f; run(); }
     R box() const { return R (juce::jmin (boxWide, (float) getWidth() - 16.0f), juce::jmin (boxHigh, (float) getHeight() - 16.0f)).withCentre ({ (float) getWidth() * 0.5f, (float) getHeight() * 0.5f - 2.0f }); }
-    void resized() override { const auto b = box(); typed.setBounds (R (b.getX() + inset + 36.0f, b.getY() + 26.0f, 380.0f, 40.0f).toNearestInt()); }
+    void resized() override { const auto b = box(); typed.setBounds (R (b.getX() + inset + 36.0f, b.getY() + 26.0f, 262.0f, 40.0f).toNearestInt()); }
     // (where things are, for the tests and the films too)
     R tabAt (int i) const { const auto b = box(); const auto f = light (tabSize), small = body (12.5f); float x = b.getX() + inset; for (int k = 0; k < i; ++k) x += wide (f, sections[k]) + 18.0f + wide (small, juce::String (counts[(size_t) k])) + 34.0f; return { x, b.getY() + 114.0f - 18.0f, wide (f, sections[i]), 36.0f }; }
     P sectionAt (int i) const { return tabAt (i).getCentre(); }
@@ -77,7 +77,11 @@ public:
     P itemAt (int i) const { const auto b = box(); return { b.getX() + listLeft + 100.0f, b.getY() + listTop + rowH * ((float) (i - scroll) + 0.5f) }; }
     P effectAt (int i) const { const auto b = box(); const float s = (b.getWidth() - 2.0f * inset + 6.0f) / (float) everyEffect().size(); return { b.getX() + inset - 3.0f + s * ((float) i + 0.5f), b.getBottom() - 36.0f }; }
     // Init, "Show my folder" (or "Reset everything") and, in the corner, Close (0.29.0): a click on a preset leaves the menu open now, so one can hear one after the other.
-    R wordAt (int i) const { const auto b = box(); const auto f = body (14.0f); const float shut = wide (f, "Close"), last = wide (f, last_()), first = wide (f, "Init"), end = b.getRight() - inset + 6.0f, e = end - shut - 28.0f; return i == 2 ? R (end - shut, b.getY() + 34.0f, shut, 24.0f) : i == 1 ? R (e - last, b.getY() + 34.0f, last, 24.0f) : R (e - last - 28.0f - first, b.getY() + 34.0f, first, 24.0f); }
+    R wordAt (int i) const   // 0: Init, 1: the one after it, 3: Mutate preset (0.29.0), 2: Close
+    {
+        const auto b = box(); const auto f = body (14.0f); const float shut = wide (f, "Close"), other = wide (f, "Mutate preset"), last = wide (f, last_()), first = wide (f, "Init"), end = b.getRight() - inset + 6.0f, m = end - shut - 26.0f - other, e = m - 26.0f - last;
+        return i == 2 ? R (end - shut, b.getY() + 34.0f, shut, 24.0f) : i == 3 ? R (m, b.getY() + 34.0f, other, 24.0f) : i == 1 ? R (e, b.getY() + 34.0f, last, 24.0f) : R (e - 26.0f - first, b.getY() + 34.0f, first, 24.0f);
+    }
     R clearAt() const { const auto b = box(); const float w = wide (body (13.0f), "Clear"); return { b.getRight() - inset + 6.0f - w, b.getBottom() - 81.0f, w, 22.0f }; }
     R withAt (int i) const { const auto b = box(); const auto f = body (13.0f); const float first = wide (f, withWord (0)); return { b.getX() + inset + (i == 0 ? 0.0f : first + 30.0f), b.getBottom() - 80.5f, wide (f, withWord (i)), 21.0f }; }   // 0: all of them, 1: at least one
     static const char* withWord (int i) { return i == 0 ? "Presets only with" : "Presets with"; }
@@ -97,7 +101,7 @@ public:
         {   // the search
             const P c (b.getX() + inset + 10.0f, b.getY() + 45.0f); g.setColour (W.withAlpha (0.75f * in (0))); g.drawEllipse (R (15.5f, 15.5f).withCentre (c + P (-2.0f, -2.0f)), 2.2f); g.drawLine (c.x + 4.4f, c.y + 4.4f, c.x + 10.6f, c.y + 10.6f, 2.6f);
         }
-        for (int i = 0; i < 3; ++i) { const auto r = wordAt (i); put (i == 0 ? juce::String ("Init") : i == 1 ? last_() : juce::String ("Close"), r.getX(), r.getCentreY(), r.getWidth() + 4.0f, body (14.0f), juce::jmax (foot[(size_t) (i == 2 ? 5 : i)], i == 0 && current.isEmpty() ? 1.0f : 0.0f), in (1), i == 2 ? 0.80f : 0.50f); }
+        for (int i = 0; i < 4; ++i) { const auto r = wordAt (i); put (i == 0 ? juce::String ("Init") : i == 1 ? last_() : i == 2 ? juce::String ("Close") : juce::String ("Mutate preset"), r.getX(), r.getCentreY(), r.getWidth() + 4.0f, body (14.0f), juce::jmax (foot[(size_t) (i == 2 ? 5 : i == 3 ? 8 : i)], i == 0 && current.isEmpty() ? 1.0f : 0.0f), in (1), i == 2 ? 0.80f : 0.50f); }
         // the sections
         for (int i = 0; i < sections.size(); ++i) { const auto r = tabAt (i); put (sections[i], r.getX(), r.getCentreY(), r.getWidth() + 6.0f, tab, juce::jmax (i == section ? 1.0f : 0.0f, tabs[(size_t) i] * 0.6f), in (2 + i), 0.55f); put (juce::String (counts[(size_t) i]), r.getRight() + 7.0f + 11.0f * juce::jlimit (0.0f, 1.0f, i == section ? 1.0f : 0.0f), r.getCentreY() + 3.0f, 60.0f, small, 0.0f, in (2 + i), 0.38f); }
         if (framesOn().load (std::memory_order_relaxed) && tabFrame.getWidth() > 1.0f) corners (g, tabFrame, lit.withMultipliedAlpha (in (3 + section)), 9.0f, 2.0f);
@@ -164,7 +168,7 @@ public:
         if (s.effect >= 0) { const auto& n = everyEffect()[s.effect]; if (with.contains (n)) with.removeString (n); else with.add (n); sift (true); return; } if (s.foot == 2) { with.clear(); sift (true); return; } if (s.foot == 6 || s.foot == 7) { setAny (s.foot == 7); return; }
         if (s.foot == 3) { setHearts (! hearts); return; } if (s.item >= 0 && s.heart) { heart (s.item); return; }
         if (s.foot == 5) { close(); return; } if (s.item >= 0) { load (s.item); return; }
-        int id = 0; if (s.foot == 0) id = 1; else if (s.foot == 1) id = mine() ? 2 : 3; if (id > 0) pick (id);
+        int id = 0; if (s.foot == 0) id = 1; else if (s.foot == 1) id = mine() ? 2 : 3; else if (s.foot == 8) id = 4; if (id > 0) pick (id);
     }
     void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
     {
@@ -242,20 +246,21 @@ private:
     }
     Spot spotAt (P p) const
     {
-        Spot s; const auto b = box(); if (! b.contains (p)) return s; for (int i = 0; i < 3; ++i) if (wordAt (i).expanded (10.0f, 6.0f).contains (p)) { s.foot = i == 2 ? 5 : i; return s; } const float y = p.y - b.getY();
-        if (y < 80.0f) { s.search = p.x < b.getX() + 460.0f; return s; } if (y < listTop - 8.0f) { if (heartsAt().expanded (10.0f, 6.0f).contains (p)) { s.foot = 3; return s; } for (int i = 0; i < sections.size(); ++i) if (tabAt (i).expanded (14.0f, 8.0f).contains (p)) s.section = i; return s; }
+        Spot s; const auto b = box(); if (! b.contains (p)) return s; for (int i = 0; i < 4; ++i) if (wordAt (i).expanded (10.0f, 6.0f).contains (p)) { s.foot = i == 2 ? 5 : i == 3 ? 8 : i; return s; } const float y = p.y - b.getY();
+        if (y < 80.0f) { s.search = p.x < b.getX() + 345.0f; return s; } if (y < listTop - 8.0f) { if (heartsAt().expanded (10.0f, 6.0f).contains (p)) { s.foot = 3; return s; } for (int i = 0; i < sections.size(); ++i) if (tabAt (i).expanded (14.0f, 8.0f).contains (p)) s.section = i; return s; }
         if (p.y > b.getBottom() - footRule) { if (! with.isEmpty() && clearAt().expanded (12.0f, 5.0f).contains (p)) { s.foot = 2; return s; } for (int i = 0; i < 2; ++i) if (withAt (i).expanded (12.0f, 5.0f).contains (p)) { s.foot = 6 + i; return s; } for (int i = 0; i < everyEffect().size(); ++i) if (R (38.0f, 44.0f).withCentre (effectAt (i)).contains (p)) s.effect = i; return s; }
         if (mine() && newFolderAt().contains (p)) { s.foot = 4; return s; } const int row = (int) std::floor ((y - listTop) / rowH); if (row < 0 || row >= rowsShown) return s; if (p.x < b.getX() + listLeft - 16.0f) { if (row < catRows() && juce::isPositiveAndBelow (row + down, (int) cats.size())) { s.cat = row + down; s.arrow = cats[(size_t) s.cat].folds && std::abs (p.x - arrowAt (s.cat).x) < 13.0f; } return s; }
         const int i = (int) std::floor ((y - listTop) / rowH + scroll); if (juce::isPositiveAndBelow (i, (int) list.size())) { s.item = i; s.heart = p.x < b.getX() + listLeft + 20.0f; } return s;
     }
     juce::TextEditor typed; std::vector<PresetFolder> all; juce::StringArray sections, with; juce::String current, query, chosen { "All" }; std::vector<int> counts; std::vector<Cat> cats; std::set<juce::String> opened; int dragged = -1; bool draggedFar = false; juce::String draggedName; std::vector<Row> list, old; Spot over; P was; R tabFrame, catFrame;
-    int section = 0, waiting = -1, down = 0; double rest = 0, t = 0, sw = 1, gone = 0, held = 0, last = 0, scroll = 0, scrollTo = 0, oldScroll = 0; bool closing = false, hearts = false, tagged = false, oldTagged = false; std::vector<float> tabs, glow, signs, foot { 0, 0, 0, 0, 0, 0, 0, 0 }; std::vector<std::pair<int, float>> litItems; int currentId = 0; float framed = 0.0f;   // currentId: which one of that name was clicked (0: any); framed: its frame is on its way in
+    int section = 0, waiting = -1, down = 0; double rest = 0, t = 0, sw = 1, gone = 0, held = 0, last = 0, scroll = 0, scrollTo = 0, oldScroll = 0; bool closing = false, hearts = false, tagged = false, oldTagged = false; std::vector<float> tabs, glow, signs, foot { 0, 0, 0, 0, 0, 0, 0, 0, 0 }; std::vector<std::pair<int, float>> litItems; int currentId = 0; float framed = 0.0f;   // currentId: which one of that name was clicked (0: any); framed: its frame is on its way in
 };
 }
 void setPresetMenuWish (juce::Component& c, std::function<void (const PresetWish&)> f) { if (auto* b = dynamic_cast<PresetMenu*> (&c)) b->onWish = std::move (f); }
 void refreshPresetMenu (juce::Component& c, const std::vector<PresetFolder>& f, const juce::String& show) { if (auto* b = dynamic_cast<PresetMenu*> (&c); b != nullptr && b->isOpen()) b->refresh (f, show, show.isNotEmpty()); }
 juce::Rectangle<float> presetMenuFolder (const juce::Component& c, const juce::String& path, bool arrow) { auto* b = dynamic_cast<const PresetMenu*> (&c); return b != nullptr ? b->folderAt (path, arrow) : juce::Rectangle<float>(); }
 juce::Rectangle<float> presetMenuNewFolder (const juce::Component& c) { auto* b = dynamic_cast<const PresetMenu*> (&c); return b != nullptr ? b->newFolderAt() : juce::Rectangle<float>(); }
+juce::Rectangle<float> presetMenuMutate (const juce::Component& c) { auto* b = dynamic_cast<const PresetMenu*> (&c); return b != nullptr ? b->wordAt (3) : juce::Rectangle<float>(); }
 juce::Rectangle<float> presetMenuClose (const juce::Component& c) { auto* b = dynamic_cast<const PresetMenu*> (&c); return b != nullptr ? b->wordAt (2) : juce::Rectangle<float>(); }
 juce::String presetMenuChosen (const juce::Component& c) { auto* b = dynamic_cast<const PresetMenu*> (&c); return b != nullptr ? b->chosenKey() : juce::String(); }
 juce::Rectangle<float> presetMenuWith (const juce::Component& c, bool only) { auto* b = dynamic_cast<const PresetMenu*> (&c); return b != nullptr ? b->withAt (only ? 0 : 1) : juce::Rectangle<float>(); }
