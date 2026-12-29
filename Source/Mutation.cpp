@@ -34,6 +34,23 @@ Rule ruleFor (const String& type, const String& knob)
     if (k ("Depth") || k ("Detune")) return { .4f, .9f };
     return {};
 }
+// How far a knob may go in this mode: beyond it the sound is gone or jumps up (a rectifier at full drive makes one flat line of it, a high pass far up leaves nothing).
+struct Room { float low = 0, high = 1; };
+Room roomFor (const String& type, const String& mode, const String& knob)
+{
+    const auto starts = [&] (std::initializer_list<const char*> l) { for (auto* t : l) if (mode.startsWith (t)) return true; return false; };
+    if (type == "Distortion") { if (mode == "Rectify") return knob == "Drive" ? Room { 0, .55f } : knob == "Mix" ? Room { 0, .72f } : Room {}; return knob == "Drive" ? Room { 0, mode == "Zero-Square" ? .75f : .90f } : Room {}; }
+    if (type == "Saturation") return knob == "Drive" ? Room { 0, .85f } : Room {};
+    if (type == "Clipper") return knob == "Gain" ? Room { 0, .12f } : Room {};
+    if (type == "Waveshaper") return knob == "Mix" ? Room { 0, .52f } : knob == "Amount" ? Room { 0, .88f } : Room {};
+    if (type == "Filter")
+    {
+        if (mode.contains ("shelf") || mode.startsWith ("Bell") || mode == "Add bass") return knob == "Res" ? Room { 0, .22f } : knob == "Cutoff" ? Room { .15f, .85f } : Room {};   // (there Res is how much louder)
+        const bool one = ! mode.contains ("+") && ! mode.contains (">"), plain = starts ({ "Low", "High", "Band", "Peak", "Notch", "Ladder" }); if (knob == "Cutoff") return one && mode.startsWith ("High") ? Room { 0, .42f } : one && starts ({ "Low", "Ladder low" }) ? Room { .42f, 1 } : one && mode.startsWith ("Band") ? Room { .30f, .72f } : plain ? Room { .20f, .85f } : Room { .15f, .80f };
+        if (knob == "Res") return plain ? Room { 0, .70f } : Room { 0, .34f }; if (knob == "Mix") return plain ? Room {} : Room { 0, .70f }; if (knob == "Drive") return Room { 0, .55f };
+    }
+    return {};
+}
 struct Work
 {
     const Choice& c; juce::Random& r; Result out; float dir; std::set<std::pair<int, int>> touched;
@@ -74,6 +91,8 @@ void writeFx (Xml& slot, Fx& f)
     if (auto x = f.face->save().createXml()) root.createNewChildElement ("Effect")->addChildElement (x.release());
     juce::MemoryBlock data; juce::AudioProcessor::copyXmlToBinary (root, data); putState (slot, data);
 }
+// Another mode: what stands beyond its room comes in.
+void keepIn (Fx& f) { for (int i = 0; i < juce::jmin ((int) f.at.size(), f.face->numKnobs()); ++i) if (f.note[(size_t) i] == 0) { const auto room = roomFor (f.type, f.face->modes()[f.face->mode()], f.face->fixedName (i)); f.at[(size_t) i] = juce::jlimit (room.low, room.high, f.at[(size_t) i]); } }
 bool changeMode (Work& w, Fx& f)
 {
     const float k = w.c.strength (modes), wild = w.c.own ? juce::jmax (.35f, k) : k;
@@ -82,11 +101,11 @@ bool changeMode (Work& w, Fx& f)
     if (f.type == "EQ" || f.type == "Utility") return false;   // (stereo, mid, side: another thing, not another sound of the same)
     int home = -1; const auto groups = f.face->modeGroups(); for (int g = 0; g < (int) groups.size(); ++g) for (int m : groups[(size_t) g].second) if (m == now) home = g;
     std::vector<float> weight ((size_t) names.size(), 0.0f); const float wide = .20f + .35f * wild;
-    for (int m = 0; m < names.size(); ++m) { if (m == now || names[m] == "Drawn") continue; const float off = (hardness (f.type, names[m]) - w.c.harsh) / wide; float v = std::exp (-off * off) + .04f * wild; if (groups.size() > 1 && home >= 0) { bool same = false; for (int q : groups[(size_t) home].second) same = same || q == m; v *= same ? 1.0f : .02f + .30f * wild * wild; } weight[(size_t) m] = v; }
+    for (int m = 0; m < names.size(); ++m) { if (m == now || names[m] == "Drawn" || names[m].contains ("shelf") || names[m].startsWith ("Bell") || names[m] == "Add bass") continue; const float off = (hardness (f.type, names[m]) - w.c.harsh) / wide; float v = std::exp (-off * off) + .04f * wild; if (groups.size() > 1 && home >= 0) { bool same = false; for (int q : groups[(size_t) home].second) same = same || q == m; v *= same ? 1.0f : .02f + .30f * wild * wild; } weight[(size_t) m] = v; }
     const int next = pick (w, weight); if (next < 0) return false; const auto before = f.at; f.face->chooseMode (next);
     if (f.face->lanes() > 0) for (int lane = 0; lane < f.face->lanes(); ++lane) if (w.chance (.5f * wild)) f.face->chooseLane (lane, w.r.nextInt (juce::jmin (3, names.size())));
     for (int i = 0; i < (int) f.at.size(); ++i) if (std::abs (f.face->get (i) - before[(size_t) i]) > 1.0e-4f && f.note[(size_t) i] == 0) f.at[(size_t) i] = f.face->get (i);   // (some modes bring a knob along)
-    return true;
+    keepIn (f); return true;
 }
 int moveKnobs (Work& w, Fx& f, float reach, bool atLeastOne)
 {
@@ -99,7 +118,7 @@ int moveKnobs (Work& w, Fx& f, float reach, bool atLeastOne)
         {
             const float place = f.face->notePlace (i, note); int next = note; for (float far = 1; far < 5 && next == note; far += .5f) next = f.face->noteAt (i, juce::jlimit (0.0f, 1.0f, place + d * far), note); if (next == note) continue; f.note[(size_t) i] = next; ++moved; continue;
         }
-        float to = juce::jlimit (juce::jmin (rule.low, v), juce::jmax (rule.high, v), v + d); if (const int steps = f.face->steps (i); steps > 1) to = std::round (to * (float) (steps - 1)) / (float) (steps - 1);
+        const auto room = roomFor (f.type, f.face->modes()[f.face->mode()], f.face->fixedName (i)); float to = juce::jlimit (juce::jmin (juce::jmax (rule.low, room.low), v), juce::jmax (juce::jmin (rule.high, room.high), v), v + d); if (const int steps = f.face->steps (i); steps > 1) to = std::round (to * (float) (steps - 1)) / (float) (steps - 1);
         if (std::abs (to - v) > .002f) { v = to; ++moved; }
     }
     return moved;
@@ -122,17 +141,17 @@ int otherLength (Work& w, int now)
     const auto it = std::find (order.begin(), order.end(), now); if (it == order.end()) return now; const int at = juce::jlimit (0, (int) order.size() - 1, (int) (it - order.begin()) + (w.chance (.5f + .3f * w.dir) ? -1 : 1)); return order[(size_t) at];
 }
 // ---- Another effect ---------------------------------------------------------------------------------------------------------------
-String otherEffect (Work& w, const String& now, float wild)
+String otherEffect (Work& w, const String& now, float wild, const std::set<String>& here)   // here: what its band has already, so there are not two of one kind
 {
     std::vector<String> names; std::vector<float> weight; int home = -1, g = 0; for (const auto& group : StitchFx::groups()) { if (group.second.contains (now)) home = g; ++g; } g = 0;
-    for (const auto& group : StitchFx::groups()) { for (const auto& n : group.second) { if (n == now || n == "Utility") continue; const bool hard = group.first == "DISTORTION" || n == "Bode"; float v = n == "EQ" || n == "Compressor" || n == "Clipper" ? .25f : 1.0f; v *= hard ? .25f + 1.2f * w.c.harsh : 1.15f - .6f * w.c.harsh; if (home >= 0) v *= g == home ? 1.0f : .04f + .80f * wild * wild; names.push_back (n); weight.push_back (v); } ++g; }
+    for (const auto& group : StitchFx::groups()) { for (const auto& n : group.second) { if (n == now || n == "Utility" || here.count (n) > 0) continue; const bool hard = group.first == "DISTORTION" || n == "Bode"; float v = n == "EQ" || n == "Compressor" || n == "Clipper" ? .25f : 1.0f; v *= hard ? .25f + 1.2f * w.c.harsh : 1.15f - .6f * w.c.harsh; if (home >= 0) v *= g == home ? 1.0f : .04f + .80f * wild * wild; names.push_back (n); weight.push_back (v); } ++g; }
     const int k = pick (w, weight); return k < 0 ? now : names[(size_t) k];
 }
 void putEffect (Work& w, Xml& slot, const String& type, float reach)
 {
     while (auto* old = slot.getChildByName ("PLUGIN")) slot.removeChildElement (old, true); slot.addChildElement (StitchFx::makeDescription (type).createXml().release());
     auto f = readFx (type, nullptr); for (int i = 0; i < f.face->numKnobs(); ++i) if (const auto n = f.face->fixedName (i); ! f.face->knobTimed (i) && (n == "Drive" || (type == "Waveshaper" && n == "Amount"))) f.at[(size_t) i] = juce::jlimit (0.0f, 1.0f, .22f + .55f * w.c.harsh + .10f * w.both());
-    changeMode (w, f); moveKnobs (w, f, juce::jmax (.18f, reach), true); writeFx (slot, f);
+    changeMode (w, f); keepIn (f); moveKnobs (w, f, juce::jmax (.18f, reach), true); writeFx (slot, f);
 }
 void moveTriadTime (Work& w, Xml& slot)
 {
@@ -169,12 +188,13 @@ Result mutate (const Xml& original, const Choice& c, const std::function<bool (i
         // 1. Other effects, and one more.
         if (c.does (effects))
         {
+            std::set<String> here; for (auto* s : filled) here.insert (typeOf (*s));
             const float k = c.own ? juce::jmax (.35f, c.strength (effects)) : c.strength (effects);
-            for (auto* s : filled) if (const auto type = typeOf (*s); type.isNotEmpty() && type != "Triad Time" && type != "Utility" && w.chance ((.12f + .50f * k) * (.6f + .4f * much))) { const auto next = otherEffect (w, type, k); if (next == type) continue; putEffect (w, *s, next, reach); replaced.insert (s->getIntAttribute ("id")); w.mark (chain, s->getIntAttribute ("index")); ++w.out.numEffects; }
+            for (auto* s : filled) if (const auto type = typeOf (*s); type.isNotEmpty() && type != "Triad Time" && type != "Utility" && w.chance ((.12f + .50f * k) * (.6f + .4f * much))) { const auto next = otherEffect (w, type, k, here); if (next == type) continue; here.erase (type); here.insert (next); putEffect (w, *s, next, reach); replaced.insert (s->getIntAttribute ("id")); w.mark (chain, s->getIntAttribute ("index")); ++w.out.numEffects; }
             if (filled.size() < 6 && w.chance ((filled.empty() ? .10f : .20f) + .40f * k * much) && (! filled.empty() || ! TriadProcessor::isExtraChain (chain)))
             {
                 if (empty == nullptr) { const int index = node->getIntAttribute ("slots", (int) filled.size()), id = node->getIntAttribute ("nextSlot", 1000); empty = node->createNewChildElement ("Slot"); empty->setAttribute ("index", index); empty->setAttribute ("id", id); empty->setAttribute ("enabled", true); node->setAttribute ("slots", index + 1); node->setAttribute ("nextSlot", id + 1); }
-                empty->setAttribute ("mix", (double) (45.0f + 45.0f * w.any())); putEffect (w, *empty, otherEffect (w, {}, 1), reach); replaced.insert (empty->getIntAttribute ("id")); w.mark (chain, empty->getIntAttribute ("index")); ++w.out.numEffects;
+                empty->setAttribute ("mix", (double) (45.0f + 45.0f * w.any())); if (const auto next = otherEffect (w, {}, 1, here); next.isNotEmpty()) putEffect (w, *empty, next, reach); replaced.insert (empty->getIntAttribute ("id")); w.mark (chain, empty->getIntAttribute ("index")); ++w.out.numEffects;
             }
         }
         // 2. and 3. Modes, knobs, mixes.
