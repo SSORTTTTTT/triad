@@ -163,8 +163,10 @@ S Updater::waitingIn (const juce::File& executable, const S& running)
     const auto contents = executable.getParentDirectory().getParentDirectory(); if (executable.getParentDirectory().getFileName() != "MacOS" || contents.getFileName() != "Contents") return {};
     const auto text = contents.getChildFile ("Info.plist").loadFileAsString(); const auto version = text.fromFirstOccurrenceOf ("<key>CFBundleShortVersionString</key>", false, false).fromFirstOccurrenceOf ("<string>", false, false).upToFirstOccurrenceOf ("</string>", false, false).trim(); return isNewer (version, running) ? version : S();
 }
+S& Updater::waitingForTests() { static S v; return v; }   // (films: there is no DAW with an old copy)
 S Updater::waiting()
 {
+    if (waitingForTests().isNotEmpty()) return waitingForTests();
    #if JUCE_MAC
     static S last; static juce::uint32 looked = 0; const auto now = juce::Time::getMillisecondCounter(); if (looked != 0 && now - looked < 3000) return last; looked = juce::jmax ((juce::uint32) 1, now); return last = waitingIn (juce::File::getSpecialLocation (juce::File::currentExecutableFile), TRIAD_VERSION);
    #else

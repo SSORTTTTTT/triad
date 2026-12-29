@@ -43,7 +43,7 @@ public:
     static juce::File folder();                                                      // ~/Music/Triad/Updates: where installers are kept
     // The version that is installed when it is newer than the one that is running (0.29.0): FL Studio keeps Triad Time in memory until it is quit, a rescan does not change that (Thomas: "the
     // updater doesn't update triad time when i re-scan"). "": this is the one that is installed. Known on macOS, from the plug-in's own bundle.
-    static juce::String waiting(); static juce::String waitingIn (const juce::File& executable, const juce::String& running);
+    static juce::String waiting(); static juce::String& waitingForTests(); static juce::String waitingIn (const juce::File& executable, const juce::String& running);
     static std::function<bool (const juce::File&)>& opener();                        // tests: instead of opening it
     void lookedLongAgoForTests() { lookedAt = 0; }
 private:
