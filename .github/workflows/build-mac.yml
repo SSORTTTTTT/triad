@@ -69,6 +69,8 @@ jobs:
       TRIAD_ARCHS: ${{ contains(inputs.runner, 'intel') && 'arm64;x86_64' || 'arm64' }}
       RESULTS: ${{ contains(inputs.runner, 'intel') && 'ci-results-intel' || 'ci-results' }}
     steps:
+      - name: Keep the screen awake
+        run: sudo pmset -a displaysleep 0 sleep 0 disablesleep 1 || true
       - uses: actions/checkout@v4
 
       - name: Build AU + VST3 and create the .pkg (Build-Mac.command)
@@ -177,7 +179,9 @@ jobs:
           echo "$PWD/$scanner" > scanner-path.txt
           mkdir -p ci-ui
           set +e   # keep going after a failure, to collect its crash report
-          "$exe" "$PWD/build-tests/TriadTestEffect_artefacts/Release/VST3/Triad Test Effect.vst3" \
+          sudo pmset -a displaysleep 0 sleep 0 || true   # (the Intel build takes an hour: its screen fell asleep, and windows got no pictures any more)
+          caffeinate -u -t 5 || true
+          caffeinate -d -i "$exe" "$PWD/build-tests/TriadTestEffect_artefacts/Release/VST3/Triad Test Effect.vst3" \
                  "$PWD/build-tests/TriadTestSynth_artefacts/Release/VST3/Triad Test Synth.vst3" \
                  "$PWD/build-tests/fixtures/Triad Crash Fixture.vst3" \
                  "$PWD/$scanner" \
