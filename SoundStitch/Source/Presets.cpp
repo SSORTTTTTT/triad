@@ -1,4 +1,5 @@
 #include "Presets.h"
+#include <algorithm>
 
 namespace ss::presets
 {
@@ -87,5 +88,5 @@ void load (int index, Settings& s)
     if (! juce::isPositiveAndBelow (index, (int) made().size())) return; const auto& m = made()[(size_t) index];
     auto fill = [] (Chain& c, const std::vector<Fx>& v) { c.effects.clear(); for (const auto& f : v) if (auto e = build (f)) c.effects.push_back (std::move (e)); }; fill (s.chainA, m.a); fill (s.chainB, m.b); fill (s.chainC, m.all);
 }
-std::vector<juce::String> effectsOf (int index) { std::vector<juce::String> v; if (juce::isPositiveAndBelow (index, (int) made().size())) { const auto& m = made()[(size_t) index]; for (auto* c : { &m.a, &m.b, &m.all }) for (const auto& f : *c) v.push_back (f.name); } return v; }
+std::vector<juce::String> effectsOf (int index) { std::vector<juce::String> v; if (juce::isPositiveAndBelow (index, (int) made().size())) { const auto& m = made()[(size_t) index]; for (auto* c : { &m.a, &m.b, &m.all }) for (const auto& f : *c) { v.push_back (f.name); std::vector<juce::String> in; for (const auto& band : f.bands) for (const auto& k : band) if (std::find (in.begin(), in.end(), juce::String (k.name)) == in.end()) in.push_back (k.name); v.insert (v.end(), in.begin(), in.end()); } } return v; }   // (a splitter: then what is in its bands, each once)
 }

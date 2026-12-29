@@ -534,7 +534,7 @@ void SoundStitchProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         for (auto& v : voices) if (v.on() && v.stage < 4 && ! v.preview && (best == nullptr || v.age > best->age)) best = &v;
         return best;
     };
-    auto startVoice = [&] (int note, float velocity, int channel, bool preview) -> VoiceState*
+    auto startVoice = [&] (int note, float velocity, int channel, bool preview, bool overlaps = false) -> VoiceState*
     {
         auto r = latest();
         if (r == nullptr || r->audio.getNumSamples() == 0) return nullptr;
@@ -548,9 +548,9 @@ void SoundStitchProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         v.buf = r; playing = r;
         v.note = note; v.channel = channel; v.vel = velocity; v.preview = preview;
         v.pitch = v.target = (float) note;
-        // glide: from the last note played (ALWAYS mode, glide on)
+        // glide: from the last note played (always, or only where the notes overlap)
         const float gms = inst.glideMs.load();
-        if (! preview && gms > 0.0f && inst.glideMode.load() == 0 && lastPitch >= 0.0f) { v.pitch = lastPitch; setGlide (v, (float) note, gms); }
+        if (! preview && gms > 0.0f && (inst.glideMode.load() == 0 || overlaps) && lastPitch >= 0.0f) { v.pitch = lastPitch; setGlide (v, (float) note, gms); }
         v.stage = 1; v.level = 0.0f;
         ++notesPlayed;
         v.age = ++voiceClock;
@@ -577,7 +577,7 @@ void SoundStitchProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         else
         {
             if (mode != 0) for (auto& v : voices) if (v.on() && ! v.preview && v.stage != 5 && ! v.ringing && ! letRing (v, 0.004f * (float) sr)) fadeOut (v, 0.004);   // MONO: one note at a time (what rings may ring on)
-            startVoice (note, velocity, channel, false);
+            startVoice (note, velocity, channel, false, overlapping);
         }
         lastPitch = (float) note;
     };
@@ -593,7 +593,7 @@ void SoundStitchProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
                 // a key is still held: back to it (gliding, in LEGATO / with slides)
                 const int back = held[(size_t) heldCount - 1];
                 if (mode == 2 || slide) { setGlide (*cur, (float) back, slide ? (inst.glideMs.load() > 0.0f ? inst.glideMs.load() : inst.slideMs.load()) : inst.glideMs.load()); cur->note = back; }
-                else { if (! letRing (*cur, 0.004f * (float) sr)) fadeOut (*cur, 0.004); startVoice (back, cur->vel, channel, false); }
+                else { if (! letRing (*cur, 0.004f * (float) sr)) fadeOut (*cur, 0.004); startVoice (back, cur->vel, channel, false, true); }
                 lastPitch = (float) back;
                 return;
             }

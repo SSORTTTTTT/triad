@@ -127,7 +127,6 @@ void SettingsOverlay::layout()
     name ("Names", c3, row (3)); choice ("names", c3, row (3, dy), { "Sound A x Sound B", "Typed" }, prefs().getBoolValue ("autoNameAlways", false) ? 0 : 1, [this] (int k) { pref ("autoNameAlways", k == 0); if (ctx.refresh) ctx.refresh(); }, { "The export is always named after the two sounds", "You name it yourself (Auto does it once)" });
     name ("Signature", c3, row (4)); signature.setBounds (R (c3, row (4, dy) - 10, 200, 26).toNearestInt()); choice ("signature", c3 + 216.0f, row (4, dy), { "On", "Off" }, prefs().getBoolValue ("signOn", false) ? 0 : 1, [] (int k) { pref ("signOn", k == 0); }, { "Every exported name ends with your signature", {} });
     name ("Tools of a selection", c1, row (5)); choice ("tools", c1, row (5, dy), { "Left", "Right" }, prefs().getBoolValue ("toolsRight", false) ? 1 : 0, [this] (int k) { pref ("toolsRight", k == 1); if (ctx.refresh) ctx.refresh(); }, { "Fade, reverse, cut and the rest stand left of what you selected", "They stand right of it" });
-    name ("Glide and Legato", c2, row (5)); choice ("glide", c2, row (5, dy), { "Together", "Separate" }, glideWithLegato() ? 0 : 1, [] (int k) { pref ("glideLegato", k == 0); }, { "Switch one on and the other comes on too", "Each on its own" });
     if (hot >= (int) spots.size()) hot = -1; sendBars();
     // V17 (1529): the corner box round every chosen word
     const bool still = cornersIn == b && isShowing(); cornersIn = b; std::vector<Corner> fresh;

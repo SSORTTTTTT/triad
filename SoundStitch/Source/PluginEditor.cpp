@@ -427,6 +427,7 @@ SoundStitchEditor::SoundStitchEditor (SoundStitchProcessor& p)
     content->presetBar.onName = [this] { showPresetMenu(); }; content->presetBox.bar = &content->presetBar;
     content->presetBox.onPick = [this] (int id) { presetPicked (id, ownPresets (false)); }; content->presetBox.above = &content->presetNamer;
     // V17: hearts, folded folders, a new folder, another name or another folder for a preset
+    content->presetBox.any = prefs().getBoolValue ("presetsWithAny", false); content->presetBox.onAny = [] (bool a) { prefs().setValue ("presetsWithAny", a); prefs().saveIfNeeded(); };
     content->presetBox.onHeart = [] (const juce::String& key, bool on) { auto k = juce::StringArray::fromLines (prefs().getValue ("presetHearts")); k.removeEmptyStrings(); k.removeString (key); if (on) k.add (key); prefs().setValue ("presetHearts", k.joinIntoString ("\n")); prefs().saveIfNeeded(); };
     content->presetBox.onFold = [this] (const juce::File& dir, bool folded) { const bool usual = dir != SoundStitchProcessor::presetFolder(); auto k = juce::StringArray::fromLines (prefs().getValue ("presetFolds")); k.removeEmptyStrings(); k.removeString (presetKey (dir)); if (folded != usual) k.add (presetKey (dir)); prefs().setValue ("presetFolds", k.joinIntoString ("\n")); prefs().saveIfNeeded(); };
     content->presetBox.onNewFolder = [this] (const juce::File& in) { askNewFolder (in); }; content->presetBox.onName = [this] (const juce::File& f) { askName (f); }; content->presetBox.onDrop = [this] (const juce::File& what, const juce::File& into) { dropPreset (what, into); };
@@ -598,7 +599,7 @@ std::vector<ss::ui::PresetBox::Folder> SoundStitchEditor::presetFolders()
         for (const auto& file : f.files)
         {
             ss::ui::PresetBox::Item it; it.name = file.getFileNameWithoutExtension(); it.id = 100000 + n++; it.file = file; it.key = presetKey (file); it.heart = hearts.contains (it.key); auto& k = known[file.getFullPathName()];
-            if (const auto when = file.getLastModificationTime().toMilliseconds(); k.first != when) { k.first = when; k.second.clear(); if (auto xml = juce::parseXML (file)) { ss::Settings s; s.fromTree (juce::ValueTree::fromXml (*xml).getChildWithName ("SETTINGS")); for (auto* c : { &s.chainA, &s.chainB, &s.chainC }) for (auto& e : c->effects) k.second.push_back (e->type); } } it.effects = k.second; o.items.push_back (std::move (it));
+            if (const auto when = file.getLastModificationTime().toMilliseconds(); k.first != when) { k.first = when; k.second.clear(); if (auto xml = juce::parseXML (file)) { ss::Settings s; s.fromTree (juce::ValueTree::fromXml (*xml).getChildWithName ("SETTINGS")); for (auto* c : { &s.chainA, &s.chainB, &s.chainC }) for (auto& e : c->effects) { k.second.push_back (e->type); if (e->isSplitter()) { std::vector<juce::String> in; for (const auto& band : static_cast<ss::SplitterEffect&> (*e).bandChains) for (const auto& q : band.effects) if (std::find (in.begin(), in.end(), q->type) == in.end()) in.push_back (q->type); k.second.insert (k.second.end(), in.begin(), in.end()); } } }   /* (a splitter: then what is in its bands, each once) */ } it.effects = k.second; o.items.push_back (std::move (it));
         }
         v.push_back (std::move (o));
     }

@@ -77,7 +77,6 @@ bool deleteColourPreset (const juce::String& name);
  #define SS_ALT "Option"
 #endif
 juce::PropertiesFile& prefs();                       // ~/Library/Application Support/Sound Stitch/SoundStitch.settings
-inline bool glideWithLegato() { /* a setting: Legato and Glide switch each other on */ return prefs().getBoolValue ("glideLegato", false); }
 
 // The interface colours, from the Triad theme of the moment.
 // ---- the settings' "Additional colours": everything on the page that is not one of the three sounds ----

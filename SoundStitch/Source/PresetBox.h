@@ -36,9 +36,10 @@ public:
     // where things are
     juce::Rectangle<float> box() const;
     juce::Point<float> folderAt (int) const, foldAt (int) const, itemAt (int) const, heartAt (int) const, pencilAt (int item) const, effectAt (int) const;   // folder -1: All
-    juce::Rectangle<float> favoritesAt() const, newFolderAt() const, clearAt() const, wordAt (int) const;
+    juce::Rectangle<float> favoritesAt() const, newFolderAt() const, clearAt() const, wordAt (int) const, footWordAt (int) const;
+    bool any = false; void setAny (bool); std::function<void (bool)> onAny;   // the icons at the foot: false "Presets only with" (all of the chosen ones), true "Presets with" (at least one of them)
     int shownFolder() const { return chosen; }                      // -1: All
-    juce::StringArray names() const; int numItems() const { return (int) list.size(); } int numFolders() const { return (int) folders.size(); } const Folder& folder (int i) const { return folders[(size_t) i]; }
+    juce::StringArray names() const; const Item& itemForTests (int i) const { return at (list[(size_t) i]); } int numItems() const { return (int) list.size(); } int numFolders() const { return (int) folders.size(); } const Folder& folder (int i) const { return folders[(size_t) i]; }
     void choose (int folder); void setFolded (int folder, bool); void setQuery (const juce::String&); void setWith (const juce::StringArray&); void setHearts (bool);
     static const juce::StringArray& everyEffect();
 private:
@@ -51,7 +52,7 @@ private:
     float standing (int folder) const, rowY (int folder) const, leftHigh() const, listBottom() const; double most() const, mostLeft() const; const Item& at (const Row& r) const { return folders[(size_t) r.folder].items[(size_t) r.item]; } bool mine() const { return chosen >= 0 && folders[(size_t) chosen].own; }
     juce::TextEditor typed; std::vector<Folder> folders; std::vector<Row> list, old; juce::StringArray with; juce::String current, query; Spot over; juce::Point<float> was; juce::Rectangle<float> frame;
     int chosen = -1, waiting = -2, oldChosen = -1; double t = 0, sw = 1, gone = 0, held = 0, last = 0, scroll = 0, scrollTo = 0, oldScroll = 0, left = 0, leftTo = 0; bool closing = false, hearts = false; juce::File carried; juce::String carriedName; bool carrying = false, carriesFolder = false; juce::Point<float> hand; int goal = -1; double goalSince = 0; int dropAt (juce::Point<float>) const;   // what is being dragged, and the folder under it
-    std::vector<float> glow, openness, signs, litItems, foot { 0, 0, 0, 0, 0 };
+    std::vector<float> glow, openness, signs, litItems, foot { 0, 0, 0, 0, 0, 0, 0 };
 };
 
 // V17 (720, 721): the name of a preset or of a folder, written as "Name this sound" is, and under it the folder it goes into
