@@ -624,6 +624,39 @@ struct Reading
         if (i >= 0 && i + points <= n) { for (int k = 0; k < points; ++k) s += d[i + k] * (a[k] + (b[k] - a[k]) * u); return s; } for (int k = 0; k < points; ++k) if (const int j = i + k; j >= 0 && j < n) s += d[j] * (a[k] + (b[k] - a[k]) * u); return s;
     }
 };
+// ---- Vintage (V18, his idea of 29 Dec, 15:45): what an old machine does to a sound. DRIFT: the pitch wanders slowly; WOBBLE: a tape that does not run quite round, with a little flutter; WARMTH: fuller below, softer on top, a little
+// saturated. wide: left and right wander each on their own. As loud as it came in ----
+double wander (double t, unsigned seed)                                                // a smooth walk between -1 and 1, one step a unit
+{
+    auto h = [seed] (long i) { unsigned x = (unsigned) i * 374761393u + seed * 668265263u; x = (x ^ (x >> 13)) * 1274126177u; return ((x ^ (x >> 16)) & 0xffffff) / (double) 0x7fffff - 1.0; }; const double f = std::floor (t), u = t - f, e = u * u * u * (u * (u * 6 - 15) + 10); return h ((long) f) * (1 - e) + h ((long) f + 1) * e;
+}
+void aged (juce::AudioBuffer<float>& b, double sr, double drift, double wobble, double warmth, bool wide)
+{
+    const float was = rms (b); if (was < 1.0e-7f) return; const int n = b.getNumSamples(); static const Reading read; const bool moves = drift > 0.003 || wobble > 0.003;
+    for (int ch = 0; ch < b.getNumChannels(); ++ch)
+    {
+        auto* d = b.getWritePointer (ch); const unsigned own = 17u + (wide ? 31u * (unsigned) ch : 0u);
+        if (moves)
+        {
+            const std::vector<float> in (d, d + n); double late = 0, step = 0; constexpr int hop = 16; for (int i = 0; i < n; ++i)
+            {
+                if (i % hop == 0)   // how far off the pitch is, in cents
+                {
+                    const double t = i / sr, turn = t * 1.05 + 0.10 * wander (t * 0.35, 77), slow = 34 * drift * (0.75 * wander (t * 0.42 + 3, own) + 0.45 * wander (t * 1.05 + 9, own + 5)), wow = wobble * (26 * std::sin (twoPi * turn) * (0.8 + 0.35 * wander (t * 0.6, 41)) + 7 * std::sin (twoPi * 2 * turn + 1.1)), flutter = wobble * 4.5 * std::sin (twoPi * 6.7 * t + 1.5 * wander (t * 2, 91));
+                    step = std::pow (2.0, (1 - std::exp (-t / 0.09)) * (slow + wow + flutter) / 1200) - 1;
+                }
+                late -= step; d[i] = read (in.data(), n, i - late);
+            }
+        }
+        if (warmth > 0.003)
+        {
+            const float peak = juce::jmax (1.0e-6f, b.getMagnitude (ch, 0, n)); const double k = (0.35 + 1.5 * warmth) / peak, off = 0.16 * warmth, zero = std::tanh (off); juce::AudioBuffer<float> one (&d, 1, n); runFilter (Biquad::make (Biquad::lowShelf, 210, 0.70710678, 2.6 * warmth, sr), one);
+            satur::upFour (one, [k, off, zero] (int, float* x, int m) { for (int i = 0; i < m; ++i) x[i] = (float) ((std::tanh (x[i] * k + off) - zero) / k); });
+            runFilter (Biquad::make (Biquad::highShelf, juce::jmin (4200.0, sr * 0.45), 0.70710678, -5.0 * warmth, sr), one); runFilter (Biquad::make (Biquad::lp, juce::jmin (juce::jmap (std::pow (warmth, 0.7), 19000.0, 6800.0), sr * 0.45), 0.62, 0, sr), one); runFilter (Biquad::make (Biquad::hp, 6, 0.70710678, 0, sr), one);
+        }
+    }
+    if (const float now = rms (b); now > 1.0e-7f) b.applyGain (was / now);
+}
 // ---- Chorus. 60 I, 60 II and 60 I+II (29 Dec 05:58, his favourite chorus): as the one in an analog synth of 1982 measures (written for this one, from what has been published about it): one triangle, two delay lines
 // that go against each other, 1.66 to 5.35 ms, 0.513 times a second (I) or 0.863 (II); both buttons: 9.75 times a second, only 3.3 to 3.7 ms, both sides together. A little darker than what goes in, half of it and half
 // of the sound. Choosing one of them sets the three knobs to exactly that; from there they can be turned. DEPTH 50 %: as far as the original goes ----
@@ -632,20 +665,22 @@ class Chorus final : public Effect
 public:
     Chorus() : Effect ("Chorus")
     {
-        modes = { "Classic", "Wide", "60 I", "60 II", "60 I+II" };
+        modes = { "Classic", "Wide", "60 I", "60 II", "60 I+II", "Vintage Classic", "Vintage Wide" }; modeOrder = { 0, 1, 5, 6, 2, 3, 4 };
         addParam ("RATE", 0.05f, 10, 0.8f, Unit::hz, true); params.back().timed = true;
         addParam ("DEPTH", 0, 1, 0.35f, Unit::percent);
         addParam ("MIX", 0, 1, 0.25f, Unit::percent);
+        addParam ("DRIFT", 0, 1, 0.45f, Unit::percent); addParam ("WOBBLE", 0, 1, 0.35f, Unit::percent); addParam ("WARMTH", 0, 1, 0.5f, Unit::percent);   // (Vintage only)
         mainKnob = 1;
     }
+    static bool sixty (int m) { return m >= 2 && m <= 4; } bool knobUsed (int i) const override { return i < 3 || mode > 4; }
     void typeChosen (int m) override
     {
-        const int was = mode; Effect::typeChosen (m); if (was == mode) return; if (was < 2) for (size_t i = 0; i < 3; ++i) { before[i] = params[i].value; notes[i] = params[i].note; }
-        static const float speeds[] { 0.513f, 0.863f, 9.75f }; if (mode >= 2) { params[0].note = 0; params[0].value = speeds[mode - 2]; params[1].value = params[2].value = 0.5f; } else if (was >= 2) for (size_t i = 0; i < 3; ++i) { params[i].value = before[i]; params[i].note = notes[i]; }   // (back to Classic or Wide: the knobs as they were there)
+        const int was = mode; Effect::typeChosen (m); if (was == mode) return; if (! sixty (was)) for (size_t i = 0; i < 3; ++i) { before[i] = params[i].value; notes[i] = params[i].note; }
+        static const float speeds[] { 0.513f, 0.863f, 9.75f }; if (sixty (mode)) { params[0].note = 0; params[0].value = speeds[mode - 2]; params[1].value = params[2].value = 0.5f; } else if (sixty (was)) for (size_t i = 0; i < 3; ++i) { params[i].value = before[i]; params[i].note = notes[i]; }   // (back to one of the others: the knobs as they were there)
     }
     void process (juce::AudioBuffer<float>& b, double sr) override
     {
-        if (mode < 2) { modDelay (b, sr, 7.0, 1.0 + p (1) * 8.0, p (0), 0.0, p (2), mode == 1 ? 3 : 2, mode == 1 ? 1.6 : 0.8); return; }
+        if (! sixty (mode)) { const bool wide = mode == 1 || mode == 6; modDelay (b, sr, 7.0, 1.0 + p (1) * 8.0, p (0), 0.0, p (2), wide ? 3 : 2, wide ? 1.6 : 0.8); if (mode > 4) aged (b, sr, p (3), p (4), p (5), wide); return; }
         ensureStereo (b); static const Reading read; const int n = b.getNumSamples(); const bool both = mode == 4; const double m = p (2), k = 1.0 - 0.32 * (1.0 - std::abs (2.0 * m - 1.0)), dry = k * juce::jmin (1.0, 2.0 - 2.0 * m), wet = k * juce::jmin (1.0, 2.0 * m), way = (both ? 0.2 : 1.845) * p (1) * 2.0, middle = juce::jmax (3.505, way + 0.35);
         for (int ch = 0; ch < 2; ++ch)
         {
