@@ -13,13 +13,14 @@ inline C solid (C c) { return juce::Colours::black.overlaidWith (c); }
 // Things in a room: each is drawn from the back to the front; what is near is brighter, thicker, larger, and cuts what it passes over.
 struct Space
 {
-    const Pen& p; float deep = 7; std::vector<std::pair<float, std::function<void()>>> bits;
+    const Pen& p; float deep = 7; bool flat = false;   // flat: the light of 770 (near is bright, far is dim, nothing shines)
+    std::vector<std::pair<float, std::function<void()>>> bits;
     P at (V v) const { const float s = 1 / (1 - v.z * .018f); return { v.x * s, v.y * s }; }
     float near_ (float z) const { return juce::jlimit (0.0f, 1.0f, .5f + .5f * z / deep); }
-    C shade (C c, float z, float least = .40f) const { return juce::Colours::black.interpolatedWith (solid (c), least + (1 - least) * std::pow (near_ (z), .62f)); }
+    C shade (C c, float z, float least = .40f) const { if (flat) return juce::Colours::black.interpolatedWith (solid (c), .44f + .56f * juce::jmin (1.0f, near_ (z) * 1.35f)); return juce::Colours::black.interpolatedWith (solid (c), least + (1 - least) * std::pow (near_ (z), .62f)); }
     void seg (V a, V b, C c, float k = 1, float halo = 1.5f) { const float z = (a.z + b.z) * .5f; bits.push_back ({ z, [this, a, b, c, k, halo, z] { const float n = near_ (z), w = p.w * k * (.70f + .48f * n); Path q; q.startNewSubPath (at (a)); q.lineTo (at (b)); if (halo > 0) { p.g.setColour (juce::Colours::black); p.g.strokePath (q, St (w + halo, St::curved, St::butt)); } p.g.setColour (shade (c, z)); p.g.strokePath (q, St (w, St::curved, St::rounded)); } }); }
     void curve (std::function<V (float)> f, int n, std::function<C (float)> c, float k = 1, float from = 0, float to = 1, float joins = 0) { if (to - from < .004f) return; for (int i = 0; i < n; ++i) { const float u = from + (to - from) * (float) i / (float) n, v = from + (to - from) * (float) (i + 1) / (float) n; seg (f (u), f (v), c ((u + v) * .5f), k, u < joins ? 0.0f : 1.5f); } }
-    void ball (V c, float r, C k) { if (r < .08f) return; bits.push_back ({ c.z + r * .6f, [this, c, r, k] { auto& g = p.g; const P m = at (c); const float s = r * (.84f + .28f * near_ (c.z)); g.setColour (juce::Colours::black); g.fillEllipse (R (2 * s + 1.5f, 2 * s + 1.5f).withCentre (m)); const C full = shade (k, c.z, .5f); juce::ColourGradient q (full.interpolatedWith (juce::Colours::white, .55f), m.translated (-s * .36f, -s * .42f), full.interpolatedWith (juce::Colours::black, .50f), m.translated (s * .72f, s * .84f), true); q.addColour (.45, full); g.setGradientFill (q); g.fillEllipse (R (2 * s, 2 * s).withCentre (m)); } }); }
+    void ball (V c, float r, C k) { if (r < .08f) return; bits.push_back ({ c.z + r * .6f, [this, c, r, k] { auto& g = p.g; const P m = at (c); const float s = r * (.84f + .28f * near_ (c.z)); if (! flat) { g.setColour (juce::Colours::black); g.fillEllipse (R (2 * s + 1.5f, 2 * s + 1.5f).withCentre (m)); } const C full = shade (k, c.z, .5f); if (flat) { g.setColour (full); g.fillEllipse (R (2 * s, 2 * s).withCentre (m)); return; } juce::ColourGradient q (full.interpolatedWith (juce::Colours::white, .55f), m.translated (-s * .36f, -s * .42f), full.interpolatedWith (juce::Colours::black, .50f), m.translated (s * .72f, s * .84f), true); q.addColour (.45, full); g.setGradientFill (q); g.fillEllipse (R (2 * s, 2 * s).withCentre (m)); } }); }
     // A cell: a bubble, bright at its rim, a light on its upper left, its core a little off the middle.
     void cell (V c, float r, C skin, C core, float coreR, float k = 1)
     {
