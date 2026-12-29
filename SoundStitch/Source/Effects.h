@@ -1,4 +1,5 @@
 #pragma once
+#include "Shapes.h"
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_dsp/juce_dsp.h>
 #include <juce_data_structures/juce_data_structures.h>
@@ -72,6 +73,7 @@ public:
     float p (int i) const { return params[(size_t) i].value; }
     // V11: a knob can change what it is with the type (the filter's fourth: STAGES, BLEND, DAMP ...), or not be there at all
     virtual juce::String knobName (int i) const { return params[(size_t) i].name; }
+    virtual juce::String typeWord() const { return juce::isPositiveAndBelow (mode, modes.size()) ? modes[mode] : juce::String(); }   // what a chain writes beside its name
     virtual bool knobUsed (int) const { return true; }
     virtual juce::String knobText (int, const Param& at) const { return at.text(); }   // what the knob says when it stands there
     virtual bool knobQuiet (int) const { return false; }   // V17: does nothing in this mode: it stays where it is, only quieter
@@ -203,11 +205,17 @@ public:
     static juce::StringArray startNames() { return { "Soft", "Hard", "Fold", "Sine", "Steps", "One side", "Line" }; }
     // V18 (his list, 29 Dec 16:16): the saturation curves people know by name, written for this one. A curve like that is worked out exactly and goes on past the edge; the points on show are only laid over it, and as soon as one of them
     // is dragged it is a drawn one. DRIVE pushes the sound into the curve
-    enum Curve { own = -1, analogClip, softSine, bassShaper, mediumCurve, hardCurve, sinoidFold, digitalClip, waveshaper, numCurves };
-    enum { amount, symmetry, mixKnob, drive, threshold, bend3, ripple, linear, damp, period };
+    // `kind` is the number of the shape (Shapes.h): 0 to 7 these curves, 8 to 14 startShape, 15 Lift, from 16 on the ones of Shapes.cpp; own: drawn
+    enum Curve { own = -1, analogClip, softSine, bassShaper, mediumCurve, hardCurve, sinoidFold, digitalClip, waveshaper, numCurves, firstStart = numCurves, oneSide = firstStart + 5, lift = shapes::perGroup - 1, numShapes = shapes::count };
+    enum { amount, symmetry, mixKnob, drive, threshold, bend3, ripple, linear, damp, period, colour, lows, highs, hertz, width, clip, output };
+    static int pageOf (int param) { return param == mixKnob ? -1 : param >= clip ? 2 : param >= colour ? 1 : 0; }   // on which page of the card its knob stands: Curve, Color, Output. -1: on the first and the last
+    static juce::String shapeName (int which); static float wideOf (int which);   // wideOf: how far a small picture shows it
+    // COLOR: an EQ before the curve, the same one turned round after it: what it lifts gets more of the curve, what it lowers less. LOWS a shelf, HIGHS a bell wherever FREQUENCY puts it
+    static constexpr double mostColour = 18.0, lowsAt = 180.0; bool coloured() const { return p (colour) > 0.5f && (std::abs (p (lows)) > 0.004f || std::abs (p (highs)) > 0.004f); } double colourDb (double hz) const;
     static juce::StringArray curveNames() { return { "Analog Clip", "Soft Sine", "Bass Shaper", "Medium Curve", "Hard Curve", "Sinoid Fold", "Digital Clip", "Waveshaper" }; }
-    int kind = own; void setCurve (int which); float curveAt (int which, float x) const; float driven() const;   // driven: DRIVE as a factor
+    int kind = own; bool named() const { return mode == drawn && kind >= 0; } void setCurve (int which); float curveAt (int which, float x) const; float driven() const;   // driven: DRIVE as a factor
     std::vector<Node> pointsOn (int which) const;           // points and bends laid over such a curve
+    juce::String typeWord() const override; juce::String knobText (int i, const Param& at) const override { return (i == lows || i == highs) && at.value > 0.004f ? "+" + at.text() : at.text(); }
     bool knobUsed (int i) const override;
     std::vector<Node> nodesNow() const;                     // the points on show: the drawn ones, or what stands for the curve of this mode
     void setNodes (std::vector<Node>);                      // from here on it is the user's own

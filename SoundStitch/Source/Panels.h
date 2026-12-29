@@ -165,7 +165,7 @@ private:
     struct Lane;                                    // a splitter's band: its effects, Mute, Solo, its level
     struct FlipSwitch;                              // Utility: a side as it is, or turned over
     struct RingSwitch; std::array<std::unique_ptr<juce::Button>, 2> rings;   // Utility: Stereo, Mono (1601)
-    BandsView bands; SplitView splitView; ShaperView shaper; ShapePicker shapes; EqView eqView; Segmented shapeAB { { "SHAPE A", "SHAPE B" }, juce::Colour (0xffb466e0) };
+    BandsView bands; SplitView splitView; ShaperView shaper; ShapePicker shapes; ColourView colourView; EqView eqView; Segmented shapeAB { { "SHAPE A", "SHAPE B" }, juce::Colour (0xffb466e0) };
     SpaceBox space;                                 // V13: the Convolve
     int wordFor (int mode) const, modeFor (int word) const;
     struct Dim; std::unique_ptr<Dim> dimmer;       // behind an opened effect: click it to close
@@ -173,6 +173,9 @@ private:
     std::vector<std::pair<int, std::unique_ptr<FlipSwitch>>> flips;
     std::unique_ptr<EffectCard> pop;                // an effect in a band, opened in front of the crossover
     int popBand = -1;
+    // V18, the Waveshaper: the kinds of shapes over the grid, the three pages of its knobs (Curve, Color, Output), Clip
+    Segmented kindWords { {}, juce::Colours::white }, pageWords { { "Curve", "Color", "Output" }, juce::Colours::white }, clipWords { { "Off", "Soft", "Hard" }, juce::Colours::white }; FlatButton colourWord { "On" }; int knobPage = 0, kindSeen = -2;
+    bool knobShown (int param) const; void pickShape (int which); void turnTo (int page);
     Segmented modeWords { {}, juce::Colours::white }, bandWords { {}, juce::Colours::white };
     FlatButton snapWord { "Snap" }, alikeWord { "Both sides alike" }, flipWord { "Flip" }, resetWord { "Reset" };
     CrossButton closeWord;
@@ -190,7 +193,7 @@ public:
     void openPopForTests (int band, int i) { openPop (band, i); }
     BandsView& bandsForTests() { return bands; }
     SplitView& splitForTests() { return splitView; }
-    ShaperView& shaperForTests() { return shaper; }
+    ShaperView& shaperForTests() { return shaper; } ShapePicker& shapesForTests() { return shapes; } ColourView& colourForTests() { return colourView; } Segmented& kindsForTests() { return kindWords; } Segmented& pagesForTests() { return pageWords; } Segmented& clipForTests() { return clipWords; } FlatButton& colourOnForTests() { return colourWord; }
     EqView& eqForTests() { return eqView; }
     Segmented& modeWordsForTests() { return modeWords; }
     ModeLine& modeLineForTests() { return modeLine; } ModeLine& presetLineForTests() { return presetLine; } ModeSheet* modeSheetForTests() { return modeSheet.get(); } void showModesForTests() { showModes(); }

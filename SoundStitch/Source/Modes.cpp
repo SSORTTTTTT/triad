@@ -77,12 +77,19 @@ void SoundSign::paint (G& g) { drawSoundSign (g, getLocalBounds().toFloat().getC
 // ---- one mode as a small picture ----
 bool hasModePictures (const S& type)
 {
-    if (type == "EQ" || type == "Multiband" || type.startsWith ("Splitter")) return true; if (type == "Utility" || type == "Waveshaper") return false; const auto e = createEffect (type); return e != nullptr && e->modes.size() > 1 && fxart::isLive (*e);
+    if (type == "EQ" || type == "Multiband" || type.startsWith ("Splitter")) return true; if (type == "Waveshaper") return true; if (type == "Utility") return false; const auto e = createEffect (type); return e != nullptr && e->modes.size() > 1 && fxart::isLive (*e);
 }
 void drawModePicture (G& g, R b, const S& type, int mode, C c, d t)
 {
     G::ScopedSaveState keep (g); juce::Path clip; clip.addRoundedRectangle (b, 7.0f); g.reduceClipRegion (clip); g.setColour (display()); g.fillRect (b);
     if (type == "EQ") { eqSlices (g, b, mode, menuLit (c), t); return; } if (type.startsWith ("Splitter")) { splitHills (g, b, mode + 2, menuLit (c), t); return; }
+    if (type == "Waveshaper")   // the shape, and DRIVE turned up and down again: 0 to 18 dB (his 29 Dec, 18:31)
+    {
+        static const WaveshaperEffect plain; const float up = .5f - .5f * (float) std::cos (2.0 * juce::MathConstants<double>::pi * t / 3.4), dr = std::pow (10.0f, 18.0f * up / 20.0f); const R f = b.reduced (b.getWidth() * .10f, b.getHeight() * .15f); const float mx = f.getCentreX(), my = f.getCentreY(); auto Y = [&] (float x) { return my - .5f * f.getHeight() * juce::jlimit (-1.0f, 1.0f, plain.curveAt (mode, x * dr)); }; const C W = paper(), ink = menuLit (c);
+        g.setColour (W.withAlpha (.07f)); g.fillRect (R (f.getX(), my - .5f, f.getWidth(), 1.0f)); g.fillRect (R (mx - .5f, f.getY(), 1.0f, f.getHeight())); { juce::Path l, dq; l.startNewSubPath (f.getX(), f.getBottom()); l.lineTo (f.getRight(), f.getY()); const float da[] { 3, 4 }; St (.9f).createDashedStroke (dq, l, da, 2); g.setColour (W.withAlpha (.20f)); g.fillPath (dq); }
+        constexpr int n = 420; juce::Path q, u; u.startNewSubPath (f.getX(), my); for (int i = 0; i <= n; ++i) { const float x = -1 + 2 * (float) i / (float) n; const P z (f.getX() + f.getWidth() * (float) i / (float) n, Y (x)); if (i) q.lineTo (z); else q.startNewSubPath (z); u.lineTo (z); } u.lineTo (f.getRight(), my); u.closeSubPath();
+        g.setColour (ink.withAlpha (.16f + .10f * up)); g.fillPath (u); g.setColour (ink.withAlpha (.20f)); g.strokePath (q, St (4.2f, St::curved, St::rounded)); g.setColour (ink.brighter (.2f * up)); g.strokePath (q, St (1.8f, St::curved, St::rounded)); return;
+    }
     if (type == "Multiband")   // its three lanes, all of them in this mode
     {
         const float gap = 4.0f, h = (b.getHeight() - 2.0f * gap) / 3.0f; for (int k = 0; k < 3; ++k)
