@@ -11,7 +11,7 @@ using namespace triad::ui;
 
 namespace
 {
-constexpr int margin = 24, headerHeight = 52, stripGap = 10, minStripWidth = 196, maxStripWidth = 420;
+constexpr int margin = 24, headerHeight = 52, stripGap = 10, maxStripWidth = 420;
 // 0.18.0 (Thomas): the frequency panel 1.5 times as tall (was 210); the band footers take half the room they did.
 constexpr int displayHeight = 315;
 juce::Array<juce::File> filesIn (const juce::File& folder, const juce::String& pattern)
@@ -221,7 +221,9 @@ TriadEditor::TriadEditor (TriadProcessor& p)
     frequencyDisplay.onTogglePost = [this] { togglePost(); };
     lfoPage.askName = [this] (const juce::String& title, const juce::String& initial, std::function<void (const juce::String&)> done)
     {
-        prompt.show (title, initial, std::move (done));
+        // (0.29.0: the page a preset is named on, for shapes too)
+        triad::stitch::NameSheet::Ask a; a.title = title; a.empty = "Name this shape"; a.text = initial; a.go = title.startsWith ("Rename") ? "Rename" : "Save";
+        a.done = [done = std::move (done)] (const juce::String& name, int, bool) -> juce::String { if (name.isEmpty()) return "It needs a name"; done (name); return {}; }; nameSheet.show (std::move (a));
     };
     viewport.setViewedComponent (&stripHolder, false);
     viewport.setScrollBarsShown (false, true);
@@ -391,7 +393,8 @@ void TriadEditor::layoutStrips()
     const int available = viewport.getWidth();
     const bool pre = isPreShown(), post = isPostShown();
     const int n = juce::jmax (1, (int) strips.size() + (pre ? 1 : 0) + (post ? 1 : 0));
-    const int width = juce::jlimit (minStripWidth, maxStripWidth, (available - stripGap * (n - 1)) / n);
+    // 0.29.0 (Thomas: "can't see what plugins are ... keep the band area size the same when adding a band"): never narrower than with four of them; with more the row is scrolled sideways.
+    const int narrowest = (available - stripGap * 3) / 4, width = juce::jlimit (narrowest, maxStripWidth, (available - stripGap * (n - 1)) / n);
     const int total = n * width + stripGap * (n - 1);
     const int height = juce::jmax (100, viewport.getHeight() - 8);
     stripHolder.setSize (juce::jmax (total, available), height);
@@ -681,14 +684,26 @@ bool TriadEditor::savePreset (const juce::String& name, const juce::String& plac
     return ok;
 }
 // ---- One's own folders and presets (0.28.0, 719 to 721). Nothing is ever deleted here, and nothing replaced without a question. ----------------
+bool TriadEditor::isSomethingOpen() const
+{
+    if (nameSheet.isOpen() || prompt.isVisible() || settingsPanel.isVisible() || pluginSearch.isVisible() || stitch::isPresetMenuOpen (*presetMenu) || triad::ink::open() != nullptr || lfoPage.isMenuOpen()) return true;
+    auto* focused = juce::Component::getCurrentlyFocusedComponent(); return dynamic_cast<juce::TextEditor*> (focused) != nullptr && isParentOf (focused);
+}
+bool TriadEditor::keyPressed (const juce::KeyPress& k) { return k == juce::KeyPress::escapeKey && ! isSomethingOpen() && processor.closeFrontEffectWindow(); }
 void TriadEditor::askWhereToSave (const juce::String& name)
 {
-    namespace presetTree = triad::presetTree; const auto root = TriadSettings::presetFolder(); juce::StringArray places { juce::String() }; places.addArray (presetTree::foldersIn (root)); triad::stitch::NameSheet::Ask a; a.title = "Save this preset"; a.empty = "Name this preset"; a.text = name; a.go = "Save"; for (const auto& f : places) a.folders.add (presetTree::spoken (f));
-    const auto here = lastPreset.existsAsFile() && lastPreset.isAChildOf (root) && lastPreset.getFileNameWithoutExtension() == name ? presetTree::placeOf (root, lastPreset.getParentDirectory()) : savedIn; a.folder = juce::jmax (0, places.indexOf (here));
+    namespace presetTree = triad::presetTree; const auto root = TriadSettings::presetFolder(); auto places = std::make_shared<juce::StringArray> (juce::StringArray { juce::String() }); places->addArray (presetTree::foldersIn (root)); triad::stitch::NameSheet::Ask a; a.title = "Save this preset"; a.empty = "Name this preset"; a.text = name; a.go = "Save"; for (const auto& f : *places) a.folders.add (presetTree::spoken (f));
+    const auto here = lastPreset.existsAsFile() && lastPreset.isAChildOf (root) && lastPreset.getFileNameWithoutExtension() == name ? presetTree::placeOf (root, lastPreset.getParentDirectory()) : savedIn; a.folder = juce::jmax (0, places->indexOf (here));
     juce::Component::SafePointer<TriadEditor> safe (this); a.done = [safe, places, root] (const juce::String& typed, int in, bool sure) -> juce::String
     {
-        if (safe == nullptr) return {}; const auto n = presetTree::clean (typed); if (n.isEmpty()) return "It needs a name"; const auto place = places[juce::jmax (0, in)]; const auto file = (place.isEmpty() ? root : root.getChildFile (place)).getChildFile (n + ".triadpreset"); if (file.existsAsFile() && ! sure) return file == safe->lastPreset ? "Save it over the old one?" : "There is another one with this name here. Replace it?";
+        if (safe == nullptr) return {}; const auto n = presetTree::clean (typed); if (n.isEmpty()) return "It needs a name"; const auto place = (*places)[juce::jmax (0, in)]; const auto file = (place.isEmpty() ? root : root.getChildFile (place)).getChildFile (n + ".triadpreset"); if (file.existsAsFile() && ! sure) return file == safe->lastPreset ? "Save it over the old one?" : "There is another one with this name here. Replace it?";
         if (! safe->savePreset (n, place)) return "It could not be saved there"; safe->savedIn = place; safe->timerCallback(); return {};
+    };
+    // 0.29.0 (Thomas: "add a button that says add folder"): a new folder from here, inside the one that is chosen.
+    a.addFolder = [safe, places, root] (const juce::String& typed, int in, juce::StringArray& folders, int& now) -> juce::String
+    {
+        if (safe == nullptr) return {}; juce::String made; root.createDirectory(); if (const auto e = presetTree::makeFolder (root, (*places)[juce::jmax (0, in)], typed, made); e.isNotEmpty()) return e;
+        *places = juce::StringArray { juce::String() }; places->addArray (presetTree::foldersIn (root)); folders.clear(); for (const auto& f : *places) folders.add (presetTree::spoken (f)); now = juce::jmax (0, places->indexOf (made)); stitch::refreshPresetMenu (*safe->presetMenu, safe->presetFolders()); return {};
     };
     nameSheet.show (std::move (a));
 }

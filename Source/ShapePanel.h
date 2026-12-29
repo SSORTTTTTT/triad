@@ -216,6 +216,14 @@ bool rename (const juce::File&, const juce::String& newName);
 bool remove (const juce::File&);                                        // to the Trash when there is one
 }
 
+// The names one gives to Triad's own shapes (0.29.0, Thomas: "I want to be able to rename LFOs"): a list beside one's own shapes, for every Triad and Triad Time. `usual`: folder and name as they come.
+namespace triad::shapeNames
+{
+juce::String of (const juce::String& folder, const juce::String& usual);       // its name now
+bool has (const juce::String& folder, const juce::String& usual);
+bool set (const juce::String& folder, const juce::String& usual, const juce::String& name);   // "" or the usual one: as it came
+}
+
 // FAVORITES (0.15.0): the shapes and patterns marked with the heart, in Triad and Triad Time (one list for the computer,
 // in TriadSettings::favouriteShapesFile()). A favourite is the shape itself, so it stays if a folder changes later.
 namespace triad::favouriteShapes
@@ -227,6 +235,7 @@ bool contains (const triad::mod::Shape&);
 bool add (const juce::String& name, const triad::mod::Shape&);
 bool remove (const triad::mod::Shape&);
 bool toggle (const juce::String& name, const triad::mod::Shape&);   // true: now a favourite
+bool rename (const triad::mod::Shape&, const juce::String& name);   // (0.29.0) its name in the list
 juce::int64 version();                                         // changes whenever the list does (any window, any plug-in)
 }
 
@@ -303,7 +312,7 @@ public:
     juce::Button* getMenuShape (int i) const;                // the shapes shown (a click uses it)
     static constexpr int menuWidth = 620, menuHeight = 340;
     juce::Button& getSaveButton() noexcept { return saveButton; }
-    void showUserShapeMenu (const juce::File&);
+    void goTo (int category, int index);                     // (0.29.0) that folder, on the page with its shape `index`
     std::function<void()> onChange;           // the shape or the length changed
     // 0.28.0 (714): the presets of the section one is in, one after the other, for a line that walks through them (Triad Time's top).
     // at: the one on the grid, also when it was changed by hand since; -1: none of these.
@@ -321,6 +330,7 @@ public:
     juce::TextEditor* getTypingBox() const { return typing.box(); }
     juce::Button& getLengthButton() noexcept { return lengthButton; }
     juce::Button& getUndoButton() noexcept { return undoButton; }
+    void setUndoOutside() { undoOutside = true; }           // (0.29.0) the window has Undo and Redo on its own top line
     juce::Button& getRedoButton() noexcept { return redoButton; }
     juce::Button& getPrevPage() noexcept { return prevPage; }
     juce::Button& getNextPage() noexcept { return nextPage; }
@@ -337,7 +347,10 @@ private:
     void stepLength (int direction);
     void rebuildPalette();
     void refreshWalk(); juce::StringArray walkNames; std::vector<juce::String> walkKeys; juce::String walkOf, walkPlace; std::map<juce::String, std::pair<juce::String, juce::String>> walkAt;   // walkAt: for each wave the section and the name of the preset it came from
-    struct PaletteShape { juce::String name; triad::mod::Shape shape; juce::File file; };
+    struct PaletteShape { juce::String name; triad::mod::Shape shape; juce::File file; juce::String folder = {}, usual = {}; };   // folder, usual: Triad's own, as it came (shapeNames)
+    void showShapeMenu (const PaletteShape&);                // a right-click on a tile
+    void renameShape (const PaletteShape&, const juce::String& name);
+    void namesChanged();
     std::vector<PaletteShape> shapesOf (int category, int first, int count) const;   // some of a folder's (all of the search's: category -1)
     int countOf (int category) const;
     static juce::String folderName (int category);
@@ -381,7 +394,7 @@ private:
     int searchCount() const;
     Layout layout = Layout::strip;
     std::unique_ptr<Browser> browser;
-    bool oneRow = false;
+    bool oneRow = false, undoOutside = false;
     int toolbarEnd = 0, gridInsetRight = 0;
     juce::String search;
     int folderBeforeFavourites = 0;

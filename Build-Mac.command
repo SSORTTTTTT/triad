@@ -294,7 +294,7 @@ EOF
 cat > "$PKG_WORK/resources/conclusion.html" <<EOF
 <html><body style="font-family: -apple-system, Helvetica; font-size: 13px;">
 <h2>$PRODUCT, $TIME_PRODUCT and $SPLIT_PRODUCT are installed</h2>
-<p>Open your DAW and rescan plug-ins if needed.</p>
+<p><b>Quit your DAW completely</b> if it is still open, then open it again: it keeps the old $TIME_PRODUCT and $SPLIT_PRODUCT in memory until then, and a rescan alone does not change that. $PRODUCT has a new name, so rescan plug-ins if you do not see it.</p>
 </body></html>
 EOF
 cat > "$PKG_WORK/distribution.xml" <<EOF

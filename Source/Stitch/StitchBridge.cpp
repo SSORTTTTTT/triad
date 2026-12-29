@@ -115,17 +115,53 @@ void drawIcon (juce::Graphics& g, juce::Rectangle<float> r, Icon i, juce::Colour
     drawBasicIcon (g, r, map[(int) i], c);
 }
 
+namespace
+{
+// A preset's name that is too long for the bar (0.29.0, Thomas: "make text do the sliding view like in Sound Stitch when the name is too long"): Sound Stitch's own label for it over the bar's middle. It
+// slides along once when the preset comes, and again whenever the mouse is on it.
+class LongName final : public juce::Component, private juce::Timer, private juce::ComponentListener
+{
+public:
+    explicit LongName (NightPresetBar& b) : bar (b)
+    {
+        setInterceptsMouseClicks (false, false); label.font = body (17.0f, true); label.fitJustification = juce::Justification::centred; addAndMakeVisible (label); bar.addChildComponent (*this); bar.addMouseListener (this, false); bar.addComponentListener (this);
+    }
+    void show (const juce::String& n, int i)
+    {
+        name = n; index = i; const auto room = bar.getLocalBounds().reduced (62, 0).translated (0, -5).withTrimmedTop (5).withTrimmedBottom (12); const bool wide = room.getWidth() > 20 && juce::GlyphArrangement::getStringWidth (label.font, n) > (float) room.getWidth() + 1.0f;
+        bar.show (wide ? juce::String::repeatedString (" ", 1 + std::abs (n.hashCode()) % 97) : n, i); setVisible (wide); if (! wide) { stopTimer(); label.setHovered (false); shown = {}; return; }
+        setBounds (room); label.setBounds (getLocalBounds()); label.colour = text(); if (n == shown) return; shown = n; label.setHovered (false); label.setText (n); going = false; startTimer (900);
+    }
+    MarqueeLabel label;
+private:
+    void timerCallback() override
+    {
+        if (over) { stopTimer(); return; } if (! going) { going = true; label.setHovered (true); startTimer ((int) (1000.0 * (1.9 + 2.0 * juce::jmax (0.0f, label.textWidth() - (float) label.getWidth()) / 40.0f))); return; } stopTimer(); going = false; label.setHovered (false);
+    }
+    void mouseMove (const juce::MouseEvent& e) override { hover (e.x > 58 && e.x < bar.getWidth() - 58); }
+    void mouseEnter (const juce::MouseEvent& e) override { mouseMove (e); }
+    void mouseExit (const juce::MouseEvent&) override { hover (false); }
+    void hover (bool on) { if (on == over) return; over = on; if (! isVisible()) return; stopTimer(); going = false; label.setHovered (on); }
+    void componentMovedOrResized (juce::Component&, bool, bool resized) override { if (resized && name.isNotEmpty()) show (name, index); }
+    NightPresetBar& bar; juce::String name, shown; int index = 0; bool over = false, going = false;
+};
+struct HeldName final : juce::ReferenceCountedObject { explicit HeldName (NightPresetBar& b) : line (b) {} LongName line; };
+LongName* longName (const juce::Component& bar) { auto* held = dynamic_cast<HeldName*> (bar.getProperties()["longName"].getObject()); return held != nullptr ? &held->line : nullptr; }
+}
+juce::Rectangle<int> presetBarSliding (const juce::Component& bar) { auto* n = longName (bar); return n != nullptr && n->isVisible() ? n->getBounds() : juce::Rectangle<int>(); }
+float presetBarSlid (const juce::Component& bar) { auto* n = longName (bar); return n != nullptr && n->isVisible() ? n->label.offsetForTests() : 0.0f; }
 std::unique_ptr<juce::Component> makePresetBar (std::function<void (int)> onStep, std::function<void()> onName)
 {
     init();
     auto bar = std::make_unique<NightPresetBar>();
     bar->onStep = std::move (onStep);
     bar->onName = std::move (onName);
+    bar->getProperties().set ("longName", juce::var (new HeldName (*bar)));
     return bar;
 }
 void setPresetBar (juce::Component& c, const juce::String& name, int index)
 {
-    if (auto* b = dynamic_cast<NightPresetBar*> (&c)) { b->count = 5; b->show (name, index % 5); }   // (five dots, round and round, as in Sound Stitch)
+    if (auto* b = dynamic_cast<NightPresetBar*> (&c)) { b->count = 5; if (auto* n = longName (c)) n->show (name, index % 5); else b->show (name, index % 5); }   // (five dots, round and round, as in Sound Stitch)
 }
 
 std::unique_ptr<juce::Button> makeSignButton (SignButton which, const juce::String& hint)

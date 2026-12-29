@@ -31,3 +31,22 @@ bool triadMacSendCurrentKey (void* targetView)
     [window sendEvent: event];
     return true;
 }
+
+// Escape, before anything else in the DAW hears it (0.29.0): FL Studio closes Triad's whole window on it. `pressed` is asked with the window it went to and the view that has the keyboard there;
+// true: it was for Triad, and nobody else gets it. Held down, it counts once.
+void* triadMacWatchEscape (bool (*pressed) (void* context, void* window, void* view), void* context)
+{
+    __block bool taken = false;
+    id monitor = [NSEvent addLocalMonitorForEventsMatchingMask: NSEventMaskKeyDown handler: ^NSEvent* (NSEvent* event)
+    {
+        const NSEventModifierFlags others = NSEventModifierFlagCommand | NSEventModifierFlagOption | NSEventModifierFlagControl | NSEventModifierFlagShift;
+        if ([event keyCode] != 53 || ([event modifierFlags] & others) != 0) return event;
+        if ([event isARepeat]) return taken ? nil : event;
+        NSWindow* window = [event window]; taken = false; if (window == nil) return event;
+        NSResponder* first = [window firstResponder]; if ([first isKindOfClass: [NSText class]]) return event;   // something is being typed there
+        taken = pressed (context, (void*) window, (void*) first); return taken ? nil : event;
+    }];
+    return (void*) [monitor retain];
+}
+void triadMacStopWatching (void* monitor) { [NSEvent removeMonitor: (id) monitor]; [(id) monitor release]; }
+void* triadMacWindowOf (void* view) { return (void*) [(NSView*) view window]; }

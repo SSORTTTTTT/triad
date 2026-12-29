@@ -101,7 +101,7 @@ void Updater::windowOpened()
 void Updater::look() { if (! isOn() || job != Job::none) return; begin (Job::look); }
 void Updater::get()
 {
-    if (job != Job::none) return; if (step == Step::ready) { openInstaller(); return; } if (! news.any()) return;
+    if (job != Job::none || waiting().isNotEmpty()) return; if (step == Step::ready) { openInstaller(); return; } if (! news.any()) return;
     wanted = news.hasTriad() ? news.installer : news.pack; const auto to = news.hasTriad() ? folder() : packFolder(); const auto name = news.hasTriad() ? fileNameOf (wanted.url) : news.packId + ".zip";
     if (name.isEmpty() || ! to.createDirectory()) { problem = "Could not save it"; setStep (Step::failed); return; }
     target = to.getChildFile (name); if (Keep::it() == nullptr) Keep::it() = new Keep(); begin (Job::load);
@@ -158,8 +158,22 @@ void Updater::openInstaller()
     if (! fetched.existsAsFile()) { if (news.any()) setStep (Step::available); return; }
     if (const auto& f = opener()) { f (fetched); return; } if (! fetched.startAsProcess()) fetched.revealToUser();
 }
+S Updater::waitingIn (const juce::File& executable, const S& running)
+{
+    const auto contents = executable.getParentDirectory().getParentDirectory(); if (executable.getParentDirectory().getFileName() != "MacOS" || contents.getFileName() != "Contents") return {};
+    const auto text = contents.getChildFile ("Info.plist").loadFileAsString(); const auto version = text.fromFirstOccurrenceOf ("<key>CFBundleShortVersionString</key>", false, false).fromFirstOccurrenceOf ("<string>", false, false).upToFirstOccurrenceOf ("</string>", false, false).trim(); return isNewer (version, running) ? version : S();
+}
+S Updater::waiting()
+{
+   #if JUCE_MAC
+    static S last; static juce::uint32 looked = 0; const auto now = juce::Time::getMillisecondCounter(); if (looked != 0 && now - looked < 3000) return last; looked = juce::jmax ((juce::uint32) 1, now); return last = waitingIn (juce::File::getSpecialLocation (juce::File::currentExecutableFile), TRIAD_VERSION);
+   #else
+    return {};
+   #endif
+}
 S Updater::offer() const
 {
+    if (const auto w = waiting(); w.isNotEmpty()) return "Quit your DAW to get " + w;
     if (step == Step::looking) return "Looking"; if (step == Step::loading) return "Downloading " + S (juce::roundToInt (getProgress() * 100.0)) + " %"; if (step == Step::ready) return "Open the installer"; if (step == Step::failed) return problem + ", try again";
     if (news.hasTriad()) return "Get " + (news.name.isNotEmpty() ? news.name : "Triad " + news.version); if (news.hasPresets()) return "Get " + (news.packCount > 0 ? S (news.packCount) + " new presets" : S ("new presets")); return {};
 }

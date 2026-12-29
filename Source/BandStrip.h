@@ -58,6 +58,7 @@ private:
     juce::Colour colour;
     TriadProcessor::SlotInfo info;
     float shownMix = -1.0f;   // where an LFO has the knob now (follows info.liveMix smoothly)
+    float slid = 0.0f; double hoverFor = 0.0;   // (0.29.0) a name too long for its row: how far it has slid under the mouse, and for how long that has been there
     double sinceHeld = 1.0;   // seconds since the hand let go: it glides back to the LFO
     bool hover = false, first = true, lifted = false;
     // The knob is drawn by the row (Sound Stitch's knob has a soft light round it, wider than the knob): the row

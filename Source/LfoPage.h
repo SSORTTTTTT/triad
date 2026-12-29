@@ -69,9 +69,9 @@ public:
     int getNumPalettePages() const { return shapes.getNumPalettePages(); }
     // SAVE: keeps this LFO's shape in the USER folder (asks for a name through askName, when set).
     std::function<void (const juce::String& title, const juce::String& initial, std::function<void (const juce::String&)>)> askName;
+    bool isMenuOpen() const { return shapes.isMenuOpen(); }
     juce::File saveShapeToUser (const juce::String& name) { return shapes.saveShapeToUser (name); }
     juce::Button& getSaveButton() noexcept { return shapes.getSaveButton(); }
-    void showUserShapeMenu (const juce::File& file) { shapes.showUserShapeMenu (file); }
     void startLearn (int slot);   // LEARN: the next knob moved in one of the band's effect windows is linked to this LFO
                                   // (opens the window of this slot's effect if it is closed)
     void showRoutes();             // what the LFO moves and what starts it (0.27.0: LfoMenu)

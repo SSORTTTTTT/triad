@@ -72,6 +72,15 @@ public:
         entries.push_back ({ std::move (effect), std::move (window), now, due });
         if (! isTimerRunning()) startTimer (tickMs);
     }
+    // The window of an effect that is opened again before its old window was deleted (0.29.0): Triad's window was closed and opened within a second or two. The effect still
+    // has its editor then and makes no second one: Triad showed plain sliders instead (Thomas's Triad Time, 29 December).
+    std::unique_ptr<juce::DocumentWindow> takeBack (const juce::AudioProcessor& effect)
+    {
+        auto* editor = effect.getActiveEditor(); if (editor == nullptr) return {};
+        for (auto it = entries.begin(); it != entries.end(); ++it)
+            if (it->window != nullptr && it->window->getContentComponent() == editor) { auto window = std::move (it->window); entries.erase (it); return window; }
+        return {};
+    }
     // Effects are deleted at least `delayMs` after they were retired, a few copies of each plug-in per tick (the message
     // loop runs in between): when a project reloads, dozens of effects go at once, and ChowMatrix crashed when many
     // went in the same moment. Within a time budget per tick; a backlog of more than 64 (a long session of fast
@@ -185,8 +194,12 @@ public:
         setWantsKeyboardFocus (true);
     }
     void closeButtonPressed() override { triad::platform::release (*this); setVisible (false); }
+    void activeWindowStatusChanged() override { DocumentWindow::activeWindowStatusChanged(); if (isActiveWindow()) comeForward(); }
+    void comeForward() { static int last = 0; place = ++last; }
+    int place = 0;   // the higher, the later it was in front
     bool keyPressed (const juce::KeyPress& key) override
     {
+        if (key == juce::KeyPress::escapeKey) { closeButtonPressed(); return true; }   // 0.29.0 (Thomas): only this window, not all of Triad
         if (forwardKey != nullptr && forwardKey()) return true;
         return DocumentWindow::keyPressed (key);
     }
@@ -568,6 +581,7 @@ TriadProcessor::TriadProcessor()
 }
 TriadProcessor::~TriadProcessor()
 {
+    escapeWatch = nullptr;
     endParameterLearn();   // LEARN listens to the effects: stop before any of them moves or goes
     stopTimer(); cancelPendingUpdate();
     for (auto* parameter : getParameters()) parameter->removeListener (ownWatch.get());
@@ -2289,8 +2303,10 @@ void TriadProcessor::showEffect (int band, int slot)
     if (! s->window)
     {
         juce::WeakReference<TriadProcessor> weak (this);
-        s->window = std::make_unique<EffectWindow> (*s->effect, windowTitle (band, slot, s->description.name),
-                                                    [weak] { return weak != nullptr && weak->sendKeyToHost(); });
+        const auto title = windowTitle (band, slot, s->description.name);
+        s->window = EffectGraveyard::get()->takeBack (*s->effect);
+        if (s->window != nullptr) s->window->setName (title);
+        else s->window = std::make_unique<EffectWindow> (*s->effect, title, [weak] { return weak != nullptr && weak->sendKeyToHost(); });
         // Open over Triad, so Triad is visible behind it.
         if (triadWindow != nullptr && triadWindow->isShowing())
             s->window->centreAroundComponent (triadWindow, s->window->getWidth(), s->window->getHeight());
@@ -2300,7 +2316,30 @@ void TriadProcessor::showEffect (int band, int slot)
     s->window->setVisible (true);
     triad::platform::keepAbove (*s->window, triadWindow);
     s->window->toFront (true);
+    if (auto* w = dynamic_cast<EffectWindow*> (s->window.get())) w->comeForward();
+    if (escapeWatch == nullptr) escapeWatch = std::make_unique<triad::platform::EscapeWatch> ([this] (void* window, void* view) { return escapePressed (window, view); });
     EffectGraveyard::renew();   // after the window managers this window needed
+}
+// Escape (0.29.0, Thomas: "press escape to just close out of that window"): the effect's window it was pressed in, or, pressed in Triad's own window, the one in front of it; then the next. With none
+// open it is the DAW's again.
+bool TriadProcessor::escapePressed (void* window, void* view)
+{
+    if (window == nullptr) return false;
+    for (auto& band : bands)
+        for (auto& s : band->slots)
+            if (s->window != nullptr && s->window->isVisible() && triad::platform::nativeWindowOf (*s->window) == window)
+            {
+                if (auto* peer = s->window->getPeer(); peer != nullptr && peer->getNativeHandle() == view) return false;   // one of Triad's own: what is open in it closes first (its keyPressed)
+                s->window->closeButtonPressed(); return true;
+            }
+    auto* editor = dynamic_cast<TriadEditor*> (getActiveEditor());
+    return editor != nullptr && triad::platform::nativeWindowOf (*editor) == window && ! editor->isSomethingOpen() && closeFrontEffectWindow();
+}
+bool TriadProcessor::closeFrontEffectWindow()
+{
+    EffectWindow* front = nullptr;
+    for (auto& band : bands) for (auto& s : band->slots) if (auto* w = dynamic_cast<EffectWindow*> (s->window.get()); w != nullptr && w->isVisible() && (front == nullptr || w->place > front->place)) front = w;
+    if (front == nullptr) return false; front->closeButtonPressed(); return true;
 }
 bool TriadProcessor::isEffectWindowOpen (int band, int slot) const
 {
@@ -3419,6 +3458,16 @@ bool TriadProcessor::copyEffectState (int band, int slot)
     clipboard.valid = true;
     setStatus ("Copied " + s->description.name + " with all its settings: right-click another slot and paste it");
     return true;
+}
+// 0.29.0: the effect with its settings and its mix into another band too: in its first empty slot, else at its end. What was copied before stays copied.
+juce::String TriadProcessor::addEffectToBand (int band, int slot, int to)
+{
+    JUCE_ASSERT_MESSAGE_THREAD
+    if (! isValidBand (to)) return "That band does not exist.";
+    const auto kept = effectClipboard(); if (! copyEffectState (band, slot)) return "This effect is not ready yet."; const auto name = effectClipboard().description.name;
+    int at = getSlotCount (to); for (int s = 0; s < getSlotCount (to); ++s) if (! getSlotInfo (to, s).hasContent) { at = s; break; }
+    const auto error = pasteEffectState (to, at); effectClipboard() = kept;
+    setStatus (error.isNotEmpty() ? error : "Added " + name + " to " + (to == preBand ? juce::String ("Pre") : to == postBand ? juce::String ("Post") : "Band " + juce::String (to + 1))); return error;
 }
 juce::String TriadProcessor::pasteEffectState (int band, int slot)
 {

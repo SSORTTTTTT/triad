@@ -61,7 +61,7 @@ void SlotRow::update (const TriadProcessor::SlotInfo& next, int slotCount)
     first = false;
     count = slotCount;
     info = next;
-    stitch::setHint (namePart, info.liveBypassed ? "Off while Live is on" : info.loaded ? "Open its window" : info.pending ? "Still loading" : info.hasContent ? "Did not load" : "Choose an effect");
+    stitch::setHint (namePart, info.liveBypassed ? "Off while Live is on" : info.loaded ? (info.reportedLatency > 0 ? "Open its window, " + latencyText (info.reportedLatency) + " late" : juce::String ("Open its window")) : info.pending ? "Still loading" : info.hasContent ? "Did not load" : "Choose an effect");
     knob.setAlpha (info.loaded && info.enabled ? 1.0f : 0.55f);
     repaint();
 }
@@ -93,7 +93,9 @@ void SlotRow::paint (juce::Graphics& g)
     IconButton::drawIcon (g, IconButton::Icon::lfo, lfoArea().toFloat().withSizeKeepingCentre (14.0f, 9.0f),
                           info.modulated ? colour : quiet (hover ? 0.55f : 0.3f));
     float right = (float) lfoArea().getX() - 4.0f;
-    if (info.loaded && info.reportedLatency > 0)
+    // (0.29.0: the name comes first; how late the effect is stands there only when the whole name has room beside it. The hint says it too.)
+    const auto nameFont = stitch::body (14.0f); const float nameWide = juce::GlyphArrangement::getStringWidth (nameFont, info.name) + 8.0f;
+    if (info.loaded && info.reportedLatency > 0 && nameWide + juce::GlyphArrangement::getStringWidth (stitch::body (11.0f), info.liveBypassed ? juce::String ("Live off") : latencyText (info.reportedLatency)) + 10.0f <= right - 32.0f)
     {
         const auto text = info.liveBypassed ? juce::String ("Live off") : latencyText (info.reportedLatency);
         g.setFont (stitch::body (11.0f));
@@ -106,7 +108,12 @@ void SlotRow::paint (juce::Graphics& g)
     if (info.name.isNotEmpty())
     {
         auto ink = info.status.isNotEmpty() ? juce::Colour (0xffe8a15c) : quiet (hover ? 1.0f : 0.9f);
-        triad::stitch::drawLitName (g, triad::stitch::lightOf (namePart), nameArea.withTrimmedRight (6.0f), info.name + (info.pending ? juce::String (" ...") : juce::String()), stitch::body (14.0f), ink.withMultipliedAlpha (dim), colour);
+        const auto area = nameArea.withTrimmedRight (2.0f);
+        if (slid > 0.0f && nameWide > area.getWidth())   // too long, and the mouse is on it: it slides along (as the preset's name on top)
+        {
+            juce::Graphics::ScopedSaveState keep (g); g.reduceClipRegion (area.toNearestInt()); g.setColour (ink.withMultipliedAlpha (dim)); g.setFont (nameFont); g.drawText (info.name, juce::Rectangle<float> (area.getX() - slid, area.getY(), nameWide + 4.0f, area.getHeight()), juce::Justification::centredLeft, false);
+        }
+        else triad::stitch::drawLitName (g, triad::stitch::lightOf (namePart), area, info.name + (info.pending ? juce::String (" ...") : juce::String()), nameFont, ink.withMultipliedAlpha (dim), colour);
     }
     else
     {
@@ -133,6 +140,10 @@ void SlotRow::animate (double dt)
     info.modulated = modulated;
     info.liveMix = live;
     if (changed) repaint (knob.getX() - 40, 0, 40 + knob.getWidth() + 14, getHeight());   // its number, and the light round it
+    // A name too long for its row: under the mouse it waits half a second, slides to its end, holds, and comes back.
+    const float over = info.name.isEmpty() ? 0.0f : juce::jmax (0.0f, juce::GlyphArrangement::getStringWidth (stitch::body (14.0f), info.name) + 8.0f - ((float) lfoArea().getX() - 38.0f)); hoverFor = hover && over > 0.0f ? hoverFor + dt : 0.0;
+    float to = 0.0f; if (hoverFor > 0.5) { const double run = over / 40.0, u = std::fmod (hoverFor - 0.5, 2.0 * run + 2.4); to = (float) (u < run ? u * 40.0 : u < run + 1.2 ? over : u < 2.0 * run + 1.2 ? over - (u - run - 1.2) * 40.0 : 0.0); }
+    if (std::abs (to - slid) > 0.05f || (to <= 0.0f && slid > 0.0f)) { slid = to; repaint (30, 0, lfoArea().getX() - 30, getHeight()); }
 }
 void SlotRow::paintOverChildren (juce::Graphics& g)
 {
@@ -167,7 +178,7 @@ void SlotRow::showMenu()
     const auto copied = TriadProcessor::copiedEffectName();
     if (! info.hasContent && count <= 1 && copied.isEmpty()) { host.chooseEffect (band, slot, *this); return; }
     enum { menuOpen = 1, menuReplace, menuUp, menuDown, menuToggle, menuRemove, menuLfo, menuFavourite, menuCopyEffect, menuPasteEffect,
-           menuTypeBase = 100 };
+           menuTypeBase = 100, menuBandBase = 500 };
     using namespace triad::ink; using Part = triad::ink::Part; Sheet s; s.title = info.name.isNotEmpty() ? info.name : "Slot " + juce::String (slot + 1); s.effect = triad::ink::effectOf (info.format, info.name);
     const auto entry = [] (int id, const juce::String& word, const char* sign, bool can = true) { Entry e; e.id = id; e.word = word; e.sign = sign; e.can = can; return e; };
     const bool favourite = info.loaded && host.isFavourite (info.format, info.name);
@@ -177,6 +188,14 @@ void SlotRow::showMenu()
     // Copy: the effect with every knob as it is now, to paste into a slot of any band.
     effect.entries.push_back (entry (menuCopyEffect, "Copy", "copy", info.loaded && ! info.pending));
     { auto paste = entry (menuPasteEffect, "Paste", "paste", copied.isNotEmpty()); paste.note = copied; effect.entries.push_back (std::move (paste)); }
+    // 0.29.0 (Thomas: "a button that says add to band and you can choose which band to send it to"): the same effect with the same settings at the end of another band; this one stays.
+    if (info.loaded && ! info.pending)
+    {
+        auto bands = std::make_shared<Sheet>(); bands->title = "Add to band"; Part p;
+        const auto to = [&] (int b, const juce::String& word) { auto e = entry (menuBandBase + b, word, "right", b != band); e.colour = TriadProcessor::isExtraChain (b) ? juce::Colour() : bandColour (b); if (b == band) e.note = "is in here"; p.entries.push_back (std::move (e)); };
+        to (TriadProcessor::preBand, "Pre"); for (int b = 0; b < processor.getBandCount(); ++b) to (b, "Band " + juce::String (b + 1)); to (TriadProcessor::postBand, "Post"); bands->parts.push_back (std::move (p));
+        auto e = entry (-1, "Add to band", "right"); e.more = std::move (bands); effect.entries.push_back (std::move (e));
+    }
     chain.entries.push_back (entry (menuUp, "Move up", "up", slot > 0)); chain.entries.push_back (entry (menuDown, "Move down", "down", slot < count - 1));
     if (info.hasContent) chain.entries.push_back (entry (menuToggle, info.enabled ? "Bypass" : "Turn on", "power"));
     chain.entries.push_back (entry (menuRemove, info.hasContent && count <= 1 ? "Remove effect" : "Remove", "trash"));
@@ -208,6 +227,7 @@ void SlotRow::showMenu()
             case menuCopyEffect: self.processor.copyEffectState (self.band, self.slot); break;
             case menuPasteEffect: self.processor.pasteEffectState (self.band, self.slot); break;
             default:
+                if (choice >= menuBandBase) { self.processor.addEffectToBand (self.band, self.slot, choice - menuBandBase); break; }
                 if (choice >= menuTypeBase && choice < menuTypeBase + triad::effectTypes().size())
                     self.host.setFavouriteType (self.info.format, self.info.name, triad::effectTypes()[choice - menuTypeBase]);
                 break;

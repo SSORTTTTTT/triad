@@ -356,7 +356,7 @@ void Panel::paintOverChildren (juce::Graphics& g)
 void Panel::paintListBoxItem (int row, juce::Graphics& g, int width, int height, bool selected)
 {
     if (list == nullptr || row < 0 || row >= (int) lines.size()) return;
-    const auto r = juce::Rectangle<float> (0.0f, 0.0f, (float) width, (float) height); const auto& line = lines[(size_t) row];
+    const auto r = juce::Rectangle<float> (0.0f, 0.0f, (float) width, (float) height).withTrimmedLeft (10.0f); const auto& line = lines[(size_t) row];   // (10: room for the frame)
     if (line.result < 0) { g.setFont (::stitch::body (12.0f, true)); g.setColour (ink (0.40f)); g.drawText (line.heading, r.withTrimmedTop (6.0f), juce::Justification::centredLeft, true); return; }
     const int index = results[(size_t) line.result]; const auto& e = (*list)[(size_t) index]; const bool fav = isFavourite (index); const auto lit = tint.brighter (0.15f);
     // The heart, right: always there for a favourite; the row under the mouse shows where to click.
@@ -367,7 +367,8 @@ void Panel::paintListBoxItem (int row, juce::Graphics& g, int width, int height,
     if (formatOrder (e.format) > 0) for (const auto& o : *list) if (&o != &e && o.format != e.format && ! o.crashed && o.name.equalsIgnoreCase (e.name)) { note (e.format); break; }
     if (e.crashed) note ("Crashed when checked"); else if (! e.verified) note ("Not checked");
     // The name, what was typed brighter than the rest of it, and who made it.
-    const auto font = ::stitch::body (15.0f, true); const auto query = box.getText().trim(); const int at = query.isNotEmpty() ? e.name.indexOfIgnoreCase (query) : -1; const auto colour = e.crashed ? ink (0.3f) : selected ? lit : ink (0.88f); float x = 0.0f;
+    const auto font = ::stitch::body (15.0f, true); const auto query = box.getText().trim(); const int at = query.isNotEmpty() ? e.name.indexOfIgnoreCase (query) : -1; const auto colour = e.crashed ? ink (0.3f) : selected ? lit : ink (0.88f); float x = r.getX();
+    if (selected && ! e.crashed) triad::ink::drawFrame (g, juce::Rectangle<float> (r.getX() - 9.0f, r.getCentreY() - 12.0f, juce::jmin (juce::GlyphArrangement::getStringWidth (font, e.name) + 18.0f, end - r.getX()), 24.0f), lit, 6.0f, 1.8f);   // 0.29.0 (Thomas: "that block thing around it"): framed, as what is chosen everywhere
     const auto word = [&] (const juce::String& t, juce::Colour c) { if (t.isEmpty()) return; const float w = juce::GlyphArrangement::getStringWidth (font, t); g.setFont (font); g.setColour (c); g.drawText (t, juce::Rectangle<float> (x, 0.0f, juce::jmax (0.0f, juce::jmin (w + 4.0f, end - x)), r.getHeight()), juce::Justification::centredLeft, true); x += w; };
     if (at < 0) word (e.name, colour); else { word (e.name.substring (0, at), selected ? colour : ink (0.6f)); word (e.name.substring (at, at + query.length()), selected ? colour : juce::Colours::white); word (e.name.substring (at + query.length()), selected ? colour : ink (0.6f)); }
     if (e.manufacturer.isNotEmpty() && x + 40.0f < end && ! (settings->getSort() == TriadSettings::Sort::company && query.isEmpty())) { g.setFont (::stitch::body (12.5f, true)); g.setColour (ink (0.4f)); g.drawText (e.manufacturer, juce::Rectangle<float>::leftTopRightBottom (x + 14.0f, 1.0f, end, r.getHeight()), juce::Justification::centredLeft, true); }
@@ -377,7 +378,7 @@ void Panel::resized()
     const auto f = frame(); box.setBounds (f.getX() + 60, f.getY() + 22, f.getWidth() - 60 - 190, 44);
     side.size = 17.0f; side.setBounds (f.getX() + margin, f.getY() + listTop, sideWidth, f.getHeight() - listTop - 14);
     for (int k = 0; k < 8 && side.height() > (float) side.getHeight(); ++k) side.size -= 0.4f;
-    rows.setBounds (f.getX() + listLeft, f.getY() + listTop, f.getWidth() - listLeft - margin + 14, f.getHeight() - listTop - 48);
+    rows.setBounds (f.getX() + listLeft - 10, f.getY() + listTop, f.getWidth() - listLeft - margin + 24, f.getHeight() - listTop - 48);
     layoutWords();
 }
 }

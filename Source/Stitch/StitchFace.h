@@ -72,6 +72,7 @@ public:
     virtual bool loadFile (const juce::File&, juce::String& whyNot) { whyNot = "Not here"; return false; }
 };
 // One type of an effect as a small moving picture, with a sound that is made up for it (0.28.0: a click on the type's name shows them all). t: seconds.
-void drawTypePicture (juce::Graphics&, juce::Rectangle<float>, const juce::String& type, int mode, juce::Colour, double t);
+void drawTypePicture (juce::Graphics&, juce::Rectangle<float>, const juce::String& type, int mode, juce::Colour, double t, bool beside = false);
+bool drawsBeside (const juce::String& type);   // (0.29.0) its pictures cost so much that other threads draw them (beside = true: safe there)
 void drawFxIcon (juce::Graphics&, juce::Rectangle<float>, const juce::String& type, juce::Colour);
 }

@@ -14,6 +14,7 @@
 #include "StitchBridge.h"
 #include <deque>
 
+namespace ss::ui::fxartsmall { void drawLive (juce::Graphics&, juce::Rectangle<float> box, const juce::String& type, juce::Colour, const fxart::Live&); }   // the copy for other threads (CMakeLists.txt)
 namespace triad::live
 {
 namespace
@@ -234,7 +235,7 @@ void eqSlices (juce::Graphics& g, juce::Rectangle<float> b, int mode, juce::Colo
     }
 }
 }
-void drawTypePicture (juce::Graphics& g, juce::Rectangle<float> b, const juce::String& type, int mode, juce::Colour c, double t)
+void drawTypePicture (juce::Graphics& g, juce::Rectangle<float> b, const juce::String& type, int mode, juce::Colour c, double t, bool beside)
 {
     using namespace ss::ui; juce::Graphics::ScopedSaveState keep (g); { juce::Path round; round.addRoundedRectangle (b, 7.0f); g.reduceClipRegion (round); } g.setColour (juce::Colour (0xff050507)); g.fillRect (b);
     const double q = std::fmod (t, 0.6); fxart::Live l; l.mode = mode; l.T = 5.0 + t; for (int i = 0; i < 4; ++i) l.age[i] = q + i * 0.6; l.hits = 6 + (int) (t / 0.6); l.level = madeUp (t + 6.0);
@@ -259,7 +260,8 @@ void drawTypePicture (juce::Graphics& g, juce::Rectangle<float> b, const juce::S
             light.lineTo (b.getRight(), foot + 2.0f); light.closeSubPath(); g.setGradientFill (juce::ColourGradient (c.withAlpha (0.85f), 0.0f, b.getY() + b.getHeight() * 0.2f, c.withAlpha (0.25f), 0.0f, foot, false)); g.fillPath (light); g.setColour (juce::Colours::white.withAlpha (0.95f)); g.strokePath (line, juce::PathStrokeType (1.7f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); return;
         }
     }
-    fxart::drawLive (g, b, type, c, l);
+    if (beside) fxartsmall::drawLive (g, b, type, c, l); else fxart::drawLive (g, b, type, c, l);
 }
+bool drawsBeside (const juce::String& type) { return type == "Distortion"; }
 void drawFxIcon (juce::Graphics& g, juce::Rectangle<float> r, const juce::String& type, juce::Colour c) { ss::ui::fxart::drawIcon (g, r, type, c); }
 }

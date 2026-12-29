@@ -242,6 +242,7 @@ void SettingsPanel::layoutUpdates (float ax, float ay, float bx, float by)
         const bool on = settings->getLooksForUpdates(); name ("Updates", ax, ay); const float at = word ("updates:0", "Look by itself", ax, ay + 21.0f, on ? 2 : 1, [this] { settings->setLooksForUpdates (true); updater->windowOpened(); }, "Nothing is sent"); word ("updates:1", "By hand", at, ay + 21.0f, on ? 1 : 2, [this] { settings->setLooksForUpdates (false); }, "Only when you click");
     }
     name (forSplit ? "This Triad Split" : forTime ? "This Triad Time" : "This Triad", bx, by); const float at = word ({}, TRIAD_VERSION, bx, by + 21.0f, 3, nullptr, {}); if (! U::isOn()) return;
+    if (U::waiting().isNotEmpty()) { word ({}, updater->offer(), at, by + 21.0f, 2, nullptr, {}); return; }   // (installed already: this copy is only still in memory)
     const auto s = updater->getStep(); const bool plain = ! updater->getNews().any() && s != U::Step::looking && s != U::Step::loading && s != U::Step::ready;
     if (s == U::Step::newest) word ({}, "The newest", at, by + 21.0f, 0, nullptr, {});
     else if (s == U::Step::looking) word ({}, "Looking", at, by + 21.0f, 0, nullptr, {});
@@ -254,7 +255,7 @@ void SettingsPanel::useUpdater()
 }
 S SettingsPanel::updateHint() const
 {
-    using U = triad::Updater; const auto s = updater->getStep(); const auto& n = updater->getNews(); if (s == U::Step::loading) return "Click to stop"; if (s == U::Step::ready) return "Close your DAW, then install";
+    using U = triad::Updater; const auto s = updater->getStep(); const auto& n = updater->getNews(); if (U::waiting().isNotEmpty()) return "It is installed, a rescan is not enough"; if (s == U::Step::loading) return "Click to stop"; if (s == U::Step::ready) return "Close your DAW, then install";
     if (n.hasTriad()) return n.words.isNotEmpty() ? n.words : S ("Downloads and opens it"); return "No installer needed";
 }
 // ---- painting ------------------------------------------------------------------------------------------------------------------------------

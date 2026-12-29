@@ -147,6 +147,8 @@ private:
 void drawStepWord (juce::Graphics&, juce::Point<float> centre, const juce::String& word, float fontSize, int direction, float hover, double sinceHover, double sinceClick);
 // The preset bar: the words Prev and Next (step), the name (click: the list), the dots under it.
 std::unique_ptr<juce::Component> makePresetBar (std::function<void (int step)> onStep, std::function<void()> onName);
+juce::Rectangle<int> presetBarSliding (const juce::Component& bar);   // where a name too long for it slides (empty: it fits)
+float presetBarSlid (const juce::Component& bar);                     // how far it has slid (tests)
 void setPresetBar (juce::Component&, const juce::String& name, int index);   // (another preset: its name slides in, the dot glides over)
 
 // ---- The preset menu (575, 646, 647): search, sections, categories beside their presets, the effects inside (StitchPresets.cpp; only in Triad) ----
@@ -158,6 +160,7 @@ void setPresetMenuWish (juce::Component&, std::function<void (const PresetWish&)
 void refreshPresetMenu (juce::Component&, const std::vector<PresetFolder>&, const juce::String& show = {});   // it stays open where it is; show: a folder's path to go to
 juce::Rectangle<float> presetMenuFolder (const juce::Component&, const juce::String& path, bool arrow = false);   // where a folder of one's own stands, or its arrow (empty: not seen now)
 juce::Rectangle<float> presetMenuNewFolder (const juce::Component&);
+juce::Rectangle<float> presetMenuClose (const juce::Component&);   // (0.29.0) its Close, in the corner
 juce::String presetMenuChosen (const juce::Component&);     // the category chosen; one's own folder: "/" and its path
 void siftPresetMenuHearts (juce::Component&, bool only);    // as if Favorites had been clicked
 void heartPresetMenu (juce::Component&, int item);          // as if this one's heart had been

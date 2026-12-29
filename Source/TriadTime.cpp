@@ -1,6 +1,7 @@
 #include "InkMenu.h"
 #include "TriadTime.h"
 #include "Stitch/StitchWidgets.h"
+#include "Stitch/NameSheet.h"
 #include "Stitch/TurningNames.h"
 #include "ShapePanel.h"
 #include "Theme.h"
@@ -778,6 +779,15 @@ public:
         addAndMakeVisible (turning); shapes.onWalk = [this] { refreshSlots(); }; generator.onDrawn = [this] { shapes.forgetWalk(); };
         patternHeart.onClick = [this] { togglePatternFavourite (processor.getSlot (envelope)); };
         addAndMakeVisible (patternHeart);
+        // 0.29.0 (Thomas's drawing): Undo and Redo up here, right of Volume.
+        shapes.setUndoOutside(); addAndMakeVisible (shapes.getUndoButton()); addAndMakeVisible (shapes.getRedoButton());
+        // A shape's name: on the same page as in Triad, when it is saved and when it gets another one.
+        addChildComponent (nameSheet);
+        shapes.askName = [this] (const juce::String& title, const juce::String& initial, std::function<void (const juce::String&)> done)
+        {
+            triad::stitch::NameSheet::Ask a; a.title = title; a.empty = "Name this shape"; a.text = initial; a.go = title.startsWith ("Rename") ? "Rename" : "Save";
+            a.done = [done = std::move (done)] (const juce::String& name, int, bool) -> juce::String { if (name.isEmpty()) return "It needs a name"; done (name); return {}; }; nameSheet.show (std::move (a));
+        };
         shapes.onChange = [this] { refreshSlots(); };
         takeGrid();
         shapes.setLayout (ShapePanel::Layout::browser);   // 0.16.1: Thomas's layout (presets in a browser under the grid)
@@ -976,6 +986,7 @@ private:
         auto tabs = header.withSizeKeepingCentre (header.getWidth(), 36);
         namesArea = tabs.removeFromLeft (250).withTrimmedRight (12); layoutNames();
         turning.setBounds (juce::Rectangle<int> (504, 36).withCentre ({ 860, tabs.getCentreY() })); patternHeart.setBounds (juce::Rectangle<int> (30, 30).withCentre ({ 1149, tabs.getCentreY() }));
+        shapes.getUndoButton().setBounds (juce::Rectangle<int> (34, 26).withCentre ({ 527, tabs.getCentreY() })); shapes.getRedoButton().setBounds (juce::Rectangle<int> (34, 26).withCentre ({ 565, tabs.getCentreY() })); nameSheet.setBounds (getLocalBounds());
         r.removeFromBottom (bottomMargin);
         const auto presets = r.removeFromBottom (presetsHeight);
         shapes.getBrowser().setBounds (presets);
@@ -1080,6 +1091,7 @@ private:
     int settingsTicks = 0, songs = 0;
     triad::stitch::TurningNames turning { "Another wave" };
     PatternHeart patternHeart;
+    triad::stitch::NameSheet nameSheet;
     bool shownVolumeFirst = false, swappedThisDrag = false;
     ShapePanel shapes;
     GeneratorPanel generator;

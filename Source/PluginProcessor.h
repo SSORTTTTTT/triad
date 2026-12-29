@@ -1,5 +1,6 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
+#include "PlatformWindows.h"
 #include "AudioEngine.h"
 #include "CountIn.h"
 #include "Modulation.h"
@@ -182,6 +183,8 @@ public:
     bool isEffectWindowOpen (int band, int slot) const;
     // LEARN: opens the effect's window if it is closed; an open window is left exactly as it is (its page, its
     // settings, where it sits). True if it opened.
+    bool escapePressed (void* nativeWindow, void* view);      // (0.29.0) Escape, heard before the DAW: true when it closed an effect's window
+    bool closeFrontEffectWindow();
     bool showEffectIfClosed (int band, int slot);
     void closeWindows();
     juce::String getStatus() const;
@@ -338,6 +341,7 @@ public:
     // settings change when that slot holds the same effect) or, with slot == the band's slot count, a new slot.
     bool copyEffectState (int band, int slot);
     juce::String pasteEffectState (int band, int slot);              // error text; empty when pasted
+    juce::String addEffectToBand (int band, int slot, int toBand);   // (0.29.0) the same effect with the same settings there too; "" when it is done
     static bool hasCopiedEffect();
     static juce::String copiedEffectName();                          // e.g. "Infiltrator"
     static void clearCopiedEffect();
@@ -587,6 +591,7 @@ private:
     Slot* slotAt (int band, int slot) const;
     Lfo* lfoAt (int band, int lfo) const;
     Route* routeAt (int band, int route) const;
+    std::unique_ptr<triad::platform::EscapeWatch> escapeWatch;   // from the first effect window on
     juce::String finishInstall (int band, int slot, const juce::PluginDescription&, const juce::MemoryBlock& state,
                                 std::unique_ptr<juce::AudioPluginInstance>, const juce::String& error, bool openEditor);
     juce::String requestInstall (int band, int slot, const juce::PluginDescription&, const juce::MemoryBlock& state, bool openEditor, bool restoringSlot);

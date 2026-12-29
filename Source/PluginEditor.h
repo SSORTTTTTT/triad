@@ -111,6 +111,8 @@ public:
     void presetWish (const stitch::PresetWish&);             // what is asked for in the preset menu: a folder, another name, another place
     juce::String movePreset (const juce::File& what, const juce::File& folder);   // a preset or a folder; gives back what went wrong
     triad::stitch::NameSheet& getNameSheet() noexcept { return nameSheet; }
+    bool isSomethingOpen() const;                           // a menu, a page or a text box of Triad's own: Escape is for that
+    bool keyPressed (const juce::KeyPress&) override;
     bool loadPreset (const juce::File&);
     // The startup preset (settings): "" = Init, a preset name, or TriadSettings::currentSettings.
     void setStartupPreset (const juce::String& choice);
