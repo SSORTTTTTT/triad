@@ -193,6 +193,9 @@ public:
         setResizable (editor->isResizable(), false);
         setWantsKeyboardFocus (true);
     }
+    // The effect is told that its editor goes (0.29.0). JUCE leaves that to the host; without it the effect believes it still has one and never makes another: Triad Time came back as plain sliders
+    // whenever Triad had been closed and opened again (Thomas, 29 December).
+    ~EffectWindow() override { if (auto* editor = dynamic_cast<juce::AudioProcessorEditor*> (getContentComponent())) editor->processor.editorBeingDeleted (editor); clearContentComponent(); }
     void closeButtonPressed() override { triad::platform::release (*this); setVisible (false); }
     void activeWindowStatusChanged() override { DocumentWindow::activeWindowStatusChanged(); if (isActiveWindow()) comeForward(); }
     void comeForward() { static int last = 0; place = ++last; }

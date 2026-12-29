@@ -34,7 +34,7 @@ Triad's branch has the originals, Sound Stitch takes exact copies. They are chan
 ## Next testing version — 0.29.0 ("Triad v29", written 2026-12-29, not built yet)
 
 What Thomas found in v28 (29 December); tests with a real mouse in Tests/New29Tests.h. For test versions only the Apple Silicon installer is built; Windows and Intel when he says so.
-- **An effect's window** opened again right after Triad's window was closed is its own, not plain sliders (it was still waiting to be deleted). **Escape** closes the effect window in front, then the
+- **Triad Time's window** is its own again after Triad was closed and opened, not plain sliders: the effect was never told that its editor was deleted (~EffectWindow). **Escape** closes the effect window in front, then the
   next; only with none open does the DAW hear it (PlatformWindows, EscapeWatch).
 - **The preset menu** stays open when a preset is clicked, with Close in the corner; what one is on is framed, the plug-in under the mouse in the plug-in list too. **Add folder** in the list of folders
   while saving. A preset's name that is too long slides (Sound Stitch's MarqueeLabel), an effect's in its row too.
