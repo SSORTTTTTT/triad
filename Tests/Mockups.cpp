@@ -36,6 +36,7 @@
 #include "Mock67.h"
 #include "Mock68.h"
 #include "Mock69.h"
+#include "Mock70.h"
 #include "MockLogo.h"
 #include <iostream>
 
@@ -596,6 +597,7 @@ int main (int argc, char** argv)
     if (what.startsWith ("52")) { real27::menus (dir, what.fromFirstOccurrenceOf (":", false, false)); return 0; }
     if (what == "logo") { mocklogo::run (dir); return 0; }
     if (what.startsWith ("69")) { mock69::gifs (dir, what.fromFirstOccurrenceOf (":", false, false)); return 0; }
+    if (what.startsWith ("70")) { mock70::gifs (dir, what.fromFirstOccurrenceOf (":", false, false)); return 0; }
     if (what.startsWith ("68")) { mock68::gifs (dir, what.fromFirstOccurrenceOf (":", false, false)); return 0; }
     if (what.startsWith ("67")) { mock67::gifs (dir, what.fromFirstOccurrenceOf (":", false, false)); return 0; }
     if (what.startsWith ("66")) { mock66::gifs (dir, what.fromFirstOccurrenceOf (":", false, false)); return 0; }
