@@ -757,8 +757,7 @@ private:
     std::vector<std::pair<juce::String, juce::Slider*>> rows;
 };
 
-// Time or Volume on or off (0.30.0). way: how it looks (the drawings 944 to 948, until Thomas has chosen).
-int& onOffWay = TriadTime::onOffWay;
+// Time or Volume on or off (0.30.0, his pick 945): the word under the name.
 class OnOff final : public juce::Button
 {
 public:
@@ -766,11 +765,7 @@ public:
     juce::Colour colour;
     void paintButton (juce::Graphics& g, bool over, bool) override
     {
-        const bool on = getToggleState(); const auto r = getLocalBounds().toFloat(); const auto m = r.getCentre(); const auto rest = triad::stitch::quiet (over ? 0.75f : 0.42f), lit = on ? colour.withMultipliedBrightness (over ? 1.15f : 1.0f) : rest; g.setColour (lit);
-        if (onOffWay == 1) { g.setFont (stitch::body (11.5f, true)); g.drawText (on ? "On" : "Off", getLocalBounds(), juce::Justification::centredLeft, false); }
-        if (onOffWay == 2) { juce::Path p; p.addCentredArc (m.x, m.y + 0.8f, 5.4f, 5.4f, 0.0f, 0.62f, juce::MathConstants<float>::twoPi - 0.62f, true); p.startNewSubPath (m.x, m.y - 6.2f); p.lineTo (m.x, m.y - 0.6f); g.strokePath (p, juce::PathStrokeType (1.7f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); }
-        if (onOffWay == 3) { if (on) { g.setGradientFill (juce::ColourGradient (colour.withAlpha (0.55f), m, colour.withAlpha (0.0f), m.translated (7.5f, 0), true)); g.fillEllipse (juce::Rectangle<float> (15, 15).withCentre (m)); g.setColour (colour.interpolatedWith (juce::Colours::white, 0.45f)); g.fillEllipse (juce::Rectangle<float> (5.4f, 5.4f).withCentre (m)); } else g.drawEllipse (juce::Rectangle<float> (5.4f, 5.4f).withCentre (m), 1.2f); }
-        if (onOffWay == 4) { const auto b = juce::Rectangle<float> (21.0f, 11.0f).withCentre (m); g.setColour (on ? colour.withAlpha (0.34f) : triad::stitch::quiet (0.14f)); g.fillRoundedRectangle (b, 5.5f); g.setColour (lit); g.drawRoundedRectangle (b.reduced (0.5f), 5.0f, 1.0f); g.setColour (on ? colour.interpolatedWith (juce::Colours::white, 0.35f) : rest); g.fillEllipse (juce::Rectangle<float> (6.6f, 6.6f).withCentre ({ on ? b.getRight() - 5.5f : b.getX() + 5.5f, m.y })); }
+        const bool on = getToggleState(); g.setColour (on ? colour.withMultipliedBrightness (over ? 1.15f : 1.0f) : triad::stitch::quiet (over ? 0.75f : 0.42f)); g.setFont (stitch::body (11.5f, true)); g.drawText (on ? "On" : "Off", getLocalBounds(), juce::Justification::centredLeft, false);
     }
 };
 class TriadTimeEditor final : public juce::AudioProcessorEditor, private juce::Timer
@@ -1001,11 +996,9 @@ private:
     void layoutNames()
     {
         auto& first = processor.isVolumeFirst() ? volumeTab : timeTab; auto& second = processor.isVolumeFirst() ? timeTab : volumeTab;
-        const int before = onOffWay == 2 ? 18 : 0, up = onOffWay == 1 || onOffWay == 4 ? 5 : 0; int x = namesArea.getX() - (onOffWay == 2 ? 16 : 0);
-        for (auto* t : { &first, &second })
+        int x = namesArea.getX(); for (auto* t : { &first, &second })
         {
-            auto& s = switches[t == &timeTab ? (size_t) TriadTime::timeEnvelope : (size_t) TriadTime::volumeEnvelope]; s.setVisible (onOffWay > 0); t->getProperties().set ("hintDown", up > 0 || onOffWay == 3 ? 12 : 0); t->setBounds (namesArea.withX (x + before).withWidth (t->width()).translated (0, -up)); const int word = t->getX() + 36, foot = namesArea.getBottom();
-            s.setBounds (onOffWay == 1 ? juce::Rectangle<int> (word, foot - 12, 30, 15) : onOffWay == 2 ? juce::Rectangle<int> (x - 2, namesArea.getCentreY() - 11, 20, 22) : onOffWay == 3 ? juce::Rectangle<int> (t->getX() + 5, foot - 8, 18, 14) : juce::Rectangle<int> (word - 2, foot - 11, 27, 15)); x = t->getRight() + (onOffWay == 2 ? 14 : 20);
+            t->setBounds (namesArea.withX (x).withWidth (t->width()).translated (0, -5)); t->getProperties().set ("hintDown", 12); switches[t == &timeTab ? (size_t) TriadTime::timeEnvelope : (size_t) TriadTime::volumeEnvelope].setBounds (t->getX() + 36, namesArea.getBottom() - 12, 30, 15); x = t->getRight() + 20;
         }
         repaint (namesArea);
     }

@@ -37,6 +37,10 @@ Triad's branch has the originals, Sound Stitch takes exact copies. They are chan
 - **MUTATE**: the check and the X that teach it what he likes; not built yet.
 - **0.31.0**: activation with a code.
 
+- Done on branch v30 too (30 December, 04:00 to 04:35): **Triad Time's open window** shows what a mutation, undo or a preset puts into it at once, with the wave's folder and page (ShapePanel::goToShown); **Time and Volume on and off** by a right-click on the name or the word under it (945; two new parameters at the end, "Time on" and "Volume on"). Tests/New30Tests.h.
+- **0.30.0 waits** for Thomas's word that the new Sound Stitch build is checked.
+- **MUTATE for Sound Stitch** (later): simpler: the effects' modes and the amounts of their knobs, never the sound files; perhaps later also other sounds from a set that comes with it. Its menu needs a film of its own.
+
 ## The testing version — 0.29.0 ("Triad v29", 30 December 2026)
 
 What Thomas found in v28 (29 December); tests with a real mouse in Tests/New29Tests.h. For test versions only the Apple Silicon installer is built; Windows and Intel when he says so.

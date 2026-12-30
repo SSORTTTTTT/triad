@@ -88,7 +88,6 @@ public:
     juce::AudioParameterBool* volumeOn = nullptr;
     bool isOn (int envelope) const noexcept { const auto* p = envelope == timeEnvelope ? timeOn : volumeOn; return p == nullptr || p->get(); }
     void setOn (int envelope, bool);
-    static inline int onOffWay = 1;                    // how its switch looks: 0 none, 1 On / Off under the name, 2 a power sign, 3 a small light, 4 a small switch (944 to 948)
 
     // AudioProcessor
     const juce::String getName() const override { return "Triad Time"; }
