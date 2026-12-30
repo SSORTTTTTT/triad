@@ -33,7 +33,7 @@ Triad's branch has the originals, Sound Stitch takes exact copies. They are chan
 
 ## Planned: 0.30.0 and 0.31.0 (Thomas, 29 December 2026)
 
-- **0.30.0**: the presets he makes with v29; what changes in Sound Stitch now; more lights for MUTATE (917, 921 to 933 are his to pick from; one that comes out of the little knob). Later MUTATE in Sound Stitch too ("but let's figure it out in here").
+- **0.30.0**: the presets he makes with v29; Sound Stitch's reworked effects (Waveshaper, Chorus, Hyper / Dimension, Phaser, Delay, Compressor, Multiband: when he sends the list, not before). Done on branch v30: MUTATE's lights are the thirty-six he chose on 30 December (02:53), without 875, 882, 908 and 914; nothing has a thin line along the edge of a bar any more in the new ones. Later MUTATE in Sound Stitch too ("but let's figure it out in here").
 - **MUTATE**: the check and the X that teach it what he likes; not built yet.
 - **0.31.0**: activation with a code.
 
