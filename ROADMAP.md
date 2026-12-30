@@ -39,7 +39,7 @@ Triad's branch has the originals, Sound Stitch takes exact copies. They are chan
 
 ## In the making: 0.31.0 (branch v31)
 
-- **Color schemes as small pictures of the window** (his pick 958; Source/SchemeChooser.h, tests Tests/New31Tests.h): in the settings the scheme's three colors and its name open a panel, three beside each other, "Triad" and "My schemes", scrolled by the wheel or the rail; a click changes all of Triad at once, the panel stays; one's own have a pencil with Delete; what is mixed by hand and not saved stands there as "Custom". Each picture is the window itself, drawn once in those colors (triad::ui::TryLook).
+- **Color schemes as small pictures of the window** (his pick 958; Source/SchemeChooser.h, tests Tests/New31Tests.h): in the settings the scheme's three colors and its name open a panel, three beside each other, "Triad" and "My schemes", scrolled by the wheel or the rail; a click changes all of Triad at once, the panel stays; one's own have a pencil with Rename (30 December, 20:37; typed where the name stands) and Delete (to the Trash); what is mixed by hand and not saved stands there as "Custom". Each picture is the window itself, drawn once in those colors (triad::ui::TryLook).
 - **Lights when mutating** (959): larger, five beside each other, scrolled the same way.
 
 ## The testing version — 0.30.0 ("Triad v30", 30 December 2026)

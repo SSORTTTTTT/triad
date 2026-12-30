@@ -36,7 +36,16 @@ void SchemeChooser::open (std::vector<Part> all, const juce::String& now)
 {
     parts = std::move (all); parts.erase (std::remove_if (parts.begin(), parts.end(), [] (const Part& p) { return p.items.empty(); }), parts.end()); chosen = now; hot = {}; closing = dragging = onPencil = false; in = 0; last = seconds(); rolling = {}; rolling.size (tall(), seen()); reveal (now); rolling.at = rolling.to; setVisible (true); toFront (true); if (isShowing()) grabKeyboardFocus(); repaint();
 }
-void SchemeChooser::close() { closing = true; }
+void SchemeChooser::close() { typing.close(); naming = {}; closing = true; }
+// Its name, typed where it stands: Return takes it, Escape leaves it. It goes to its new place in the list, and the panel with it.
+void SchemeChooser::rename (const juce::String& name)
+{
+    auto* i = find (name); if (i == nullptr || ! i->own) return; reveal (name); rolling.at = rolling.to; naming = name; const R c = cellOf (name); const auto colour = (i->look.page[6].isTransparent() ? i->look.bands[2] : i->look.page[6]).brighter (.15f);
+    typing.open (*this, R (juce::jmin (200.0f, c.getWidth() - 20), 22).withCentre ({ c.getCentreX(), c.getBottom() - foot * .5f + 1 }).toNearestInt(), name, colour, juce::Justification::centred, [this, name] (const juce::String& t)
+    {
+        naming = {}; const auto now = onRename && t.trim().isNotEmpty() ? onRename (name, t.trim()) : name; if (auto* it = find (name); it != nullptr && now != name) { it->name = it->look.name = now; if (chosen == name) chosen = now; hot = {}; for (auto& p : parts) if (std::any_of (p.items.begin(), p.items.end(), [] (const Item& k) { return k.own; })) std::stable_sort (p.items.begin(), p.items.end(), [] (const Item& a, const Item& b) { return a.own != b.own ? ! a.own : a.name.compareNatural (b.name) < 0; }); reveal (now); } repaint();
+    }); repaint();
+}
 void SchemeChooser::reveal (const juce::String& name) { const R c = cellOf (name); if (c.isEmpty()) return; const float y = c.getY() - (box().getY() + head) + rolling.at; rolling.show (y - headings() - 4, y + c.getHeight() + 4, seen()); }
 void SchemeChooser::remove (const juce::String& name) { for (auto& p : parts) p.items.erase (std::remove_if (p.items.begin(), p.items.end(), [&] (const Item& i) { return i.name == name; }), p.items.end()); parts.erase (std::remove_if (parts.begin(), parts.end(), [] (const Part& p) { return p.items.empty(); }), parts.end()); hot = {}; rolling.size (tall(), seen()); repaint(); }
 void SchemeChooser::step()
@@ -52,15 +61,15 @@ void SchemeChooser::mouseMove (const juce::MouseEvent& e) { const auto was = hot
 void SchemeChooser::mouseExit (const juce::MouseEvent&) { hot = {}; onPencil = false; }
 void SchemeChooser::mouseDown (const juce::MouseEvent& e)
 {
-    if (rolling.rolls() && rail().expanded (8, 4).contains (e.position)) { dragging = true; mouseDrag (e); return; } mouseMove (e);
-    if (auto* i = find (hot); i != nullptr && i->own && (e.mods.isPopupMenu() || onPencil)) { juce::PopupMenu m; m.addItem (1, "Delete"); const auto name = i->name; juce::Component::SafePointer<SchemeChooser> safe (this); dragging = true; triad::ink::show (m, *this, [safe, name] (int k) { if (safe != nullptr && k == 1 && safe->onRemove) safe->onRemove (name); }, true); }
+    if (typing.box() != nullptr) { typing.close(); naming = {}; dragging = true; repaint(); return; } if (rolling.rolls() && rail().expanded (8, 4).contains (e.position)) { dragging = true; mouseDrag (e); return; } mouseMove (e);
+    if (auto* i = find (hot); i != nullptr && i->own && (e.mods.isPopupMenu() || onPencil)) { juce::PopupMenu m; m.addItem (2, "Rename"); m.addItem (1, "Delete"); const auto name = i->name; juce::Component::SafePointer<SchemeChooser> safe (this); dragging = true; triad::ink::show (m, *this, [safe, name] (int k) { if (safe == nullptr) return; if (k == 1 && safe->onRemove) safe->onRemove (name); if (k == 2) safe->rename (name); }, true); }
 }
 void SchemeChooser::mouseDrag (const juce::MouseEvent& e) { if (dragging && rolling.rolls() && rail().expanded (60, 40).contains (e.position)) { rolling.dragTo (e.position.y, rail()); repaint(); } }
 void SchemeChooser::mouseUp (const juce::MouseEvent& e)
 {
     if (std::exchange (dragging, false) || e.mods.isPopupMenu()) return; const auto name = at (e.position); if (auto* i = find (name)) { chosen = name; repaint(); if (onChoose) { const Item copy = *i; onChoose (copy); } } else if (! box().contains (e.position)) close();
 }
-void SchemeChooser::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) { rolling.wheel (w); mouseMove (e); repaint(); }
+void SchemeChooser::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) { if (typing.box() != nullptr) return; rolling.wheel (w); mouseMove (e); repaint(); }
 bool SchemeChooser::keyPressed (const juce::KeyPress& k) { if (k == juce::KeyPress::escapeKey || k == juce::KeyPress::returnKey) { close(); return true; } return false; }
 void SchemeChooser::paint (G& g)
 {
@@ -72,7 +81,7 @@ void SchemeChooser::paint (G& g)
             if (! c.intersects (v)) return; if (k < 0) { g.setFont (stitch::body (13.0f, true)); g.setColour (white (.50f)); g.drawText (parts[(size_t) p].title, c.translated (2, 0), juce::Justification::centredLeft, false); return; }
             const auto& i = parts[(size_t) p].items[(size_t) k]; const bool on = i.name == chosen; const float q = i.bright; const auto own = (i.look.page[6].isTransparent() ? i.look.bands[2] : i.look.page[6]).brighter (.15f); const R w = c.withTrimmedBottom (foot); g.setColour (white (.05f + .10f * q)); g.fillRoundedRectangle (w.expanded (1.5f), 9.5f);
             { G::ScopedSaveState y (g); juce::Path r; r.addRoundedRectangle (w, 8); g.reduceClipRegion (r); g.setColour (i.look.page[0]); g.fillRect (w); if (i.picture.isValid() && i.picture.getWidth() > 2) { g.setImageResamplingQuality (G::highResamplingQuality); g.setOpacity (.80f + .20f * q); g.drawImage (i.picture, w); g.setOpacity (1); } }
-            g.setFont (stitch::body (13.0f, true)); g.setColour (on ? own : white (.55f + .40f * q)); g.drawText (i.name, R (c.getX() + (i.own ? 28 : 0), w.getBottom() + 4, c.getWidth() - (i.own ? 56 : 0), 20), juce::Justification::centred, true); if (on) triad::ink::drawFrame (g, w.expanded (4), own, 12, 2.0f);
+            if (i.name == naming && typing.box() != nullptr) { if (on) triad::ink::drawFrame (g, w.expanded (4), own, 12, 2.0f); return; } g.setFont (stitch::body (13.0f, true)); g.setColour (on ? own : white (.55f + .40f * q)); g.drawText (i.name, R (c.getX() + (i.own ? 28 : 0), w.getBottom() + 4, c.getWidth() - (i.own ? 56 : 0), 20), juce::Justification::centred, true); if (on) triad::ink::drawFrame (g, w.expanded (4), own, 12, 2.0f);
             if (i.own && i.name == hot) { const P m = pencilOf (c).getCentre(); juce::Path t; t.startNewSubPath (m.x - 4.5f, m.y + 4.5f); t.lineTo (m.x - 3.6f, m.y + 1.2f); t.lineTo (m.x + 2.6f, m.y - 5.0f); t.lineTo (m.x + 5.0f, m.y - 2.6f); t.lineTo (m.x - 1.2f, m.y + 3.6f); t.closeSubPath(); g.setColour (white (onPencil ? .95f : .55f)); g.strokePath (t, juce::PathStrokeType (1.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); }
         });
     }

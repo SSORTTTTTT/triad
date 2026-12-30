@@ -175,7 +175,16 @@ bool saveLookPreset (const juce::String& raw, const LookColours& look)
     if (! TriadSettings::themeFolder().createDirectory()) return false;
     auto l = look; l.name = name; return presetFile (name).replaceWithText (l.toText() + "\n");
 }
-void removeLookPreset (const juce::String& name) { if (isOwnLookPreset (name)) presetFile (name).deleteFile(); }
+void removeLookPreset (const juce::String& name) { if (! isOwnLookPreset (name)) return; const auto f = presetFile (name); if (! f.moveToTrash()) f.deleteFile(); }
+juce::String renameLookPreset (const juce::String& from, const juce::String& raw)
+{
+    const auto wanted = juce::File::createLegalFileName (raw.trim()).trim(); if (! isOwnLookPreset (from) || wanted.isEmpty() || wanted == from) return from;
+    const auto file = presetFile (from); auto to = wanted; const auto taken = [&] (const juce::String& n) { if (n.equalsIgnoreCase (from)) return false; for (const auto& k : lookPresetNames()) if (k.equalsIgnoreCase (n)) return true; return stitch::soundPresetNames().contains (n, true) || presetFile (n).exists(); }; for (int i = 2; taken (to); ++i) to = wanted + " " + juce::String (i);
+    // (By way of a third name: "blue" and "Blue" are the same file on a Mac, and moving a file onto itself would take it away.)
+    const auto between = file.getSiblingFile ("." + juce::Uuid().toString() + ".renaming"); if (! file.moveFileTo (between)) return from; if (! between.moveFileTo (presetFile (to))) { between.moveFileTo (file); return from; }
+    for (const auto o : { LookOwner::triad, LookOwner::time, LookOwner::split }) { if (o != LookOwner::triad && ! hasOwnLook (o)) continue; const LookScope scope (o); auto l = currentLook(); if (l.name == from) { l.name = to; applyLook (l, true); } }
+    return to;
+}
 LookColours randomLook (const LookColours& from, bool bands, juce::Random& r)
 {
     auto l = from; l.name = "Custom";

@@ -38,7 +38,8 @@ juce::StringArray lookPresetNames();                          // Triad, Neon, Ic
 LookColours lookPreset (const juce::String& name);
 bool isOwnLookPreset (const juce::String& name);              // saved here: it can be taken away
 bool saveLookPreset (const juce::String& name, const LookColours&);
-void removeLookPreset (const juce::String& name);
+void removeLookPreset (const juce::String& name);            // to the Trash when there is one
+juce::String renameLookPreset (const juce::String& from, const juce::String& to);   // one saved here (0.31.0); the name it has now: "Blue 2" when there is a Blue already, the old one when it could not be done
 LookColours randomLook (const LookColours&, bool bands, juce::Random&);   // new colours for the bands, or for the page
 LookColours legibleLook (const LookColours&, bool bands);
 }

@@ -60,7 +60,7 @@ void SettingsPanel::apply (const TriadSettings& s)
 SettingsPanel::SettingsPanel (For what) : owner (what == For::time ? LookOwner::time : what == For::split ? LookOwner::split : LookOwner::triad), forTime (what != For::triad), forSplit (what == For::split)
 {
     setWantsKeyboardFocus (true); stitch::setSurface (*this, juce::Colours::black);
-    addChildComponent (schemes); schemes.takePicture = [this] (const LookColours& l, int w, int h) { return pictureIn (l, w, h); }; schemes.onChoose = [this] (const SchemeChooser::Item& i) { use (i.look, true); chooseColour (getChosen()); }; schemes.onRemove = [this] (const S& n) { removeLookPreset (n); schemes.remove (n); layout(); repaint(); };
+    addChildComponent (schemes); schemes.takePicture = [this] (const LookColours& l, int w, int h) { return pictureIn (l, w, h); }; schemes.onChoose = [this] (const SchemeChooser::Item& i) { use (i.look, true); chooseColour (getChosen()); }; schemes.onRename = [this] (const S& from, const S& to) { const auto now = renameLookPreset (from, to); if (window.changed) window.changed(); layout(); repaint(); return now; }; schemes.onRemove = [this] (const S& n) { removeLookPreset (n); schemes.remove (n); layout(); repaint(); };
     addChildComponent (mutateLights); mutateLights.onChoose = [this] (int light) { settings->setMutationLight (triad::mutate::lightName (light)); layout(); repaint(); };
     stitch::setHint (die, "New colors by chance"); die.onClick = [this] { press ("random"); }; addChildComponent (die); folderSign->onClick = [this] { if (window.addFolder) window.addFolder(); if (window.changed) window.changed(); layout(); repaint(); }; addChildComponent (*folderSign);
     // The metronome's sound (716): it turns like the types of an effect, and each is heard once.
@@ -368,8 +368,8 @@ bool SettingsPanel::keyPressed (const juce::KeyPress& k)
 // The panel with every color scheme (0.31.0): Triad's, then one's own; what is mixed by hand and not saved stands there too, so that one can go back to it.
 void SettingsPanel::openSchemes()
 {
-    const LookScope scope (owner); const auto now = currentLook(); SchemeChooser::Part triads { "Triad", {} }, mine { "My schemes", {} }; for (const auto& n : lookPresetNames()) (isOwnLookPreset (n) ? mine : triads).items.push_back ({ n, lookPreset (n), isOwnLookPreset (n) }); bool known = false; for (const auto* p : { &triads, &mine }) for (const auto& i : p->items) known = known || i.name == now.name;
-    if (! known) { auto l = now; l.name = "Custom"; mine.items.insert (mine.items.begin(), { "Custom", l, false }); } typing.close(); schemes.open ({ triads, mine }, known ? now.name : S ("Custom"));
+    const LookScope scope (owner); const auto now = currentLook(); SchemeChooser::Part triads { "Triad", {} }, mine { "My schemes", {} }; auto worn = now.name; for (const auto& n : lookPresetNames()) (isOwnLookPreset (n) ? mine : triads).items.push_back ({ n, lookPreset (n), isOwnLookPreset (n) }); bool known = false; for (const auto* p : { &triads, &mine }) for (const auto& i : p->items) known = known || i.name == now.name; if (! known) for (const auto* p : { &triads, &mine }) for (const auto& i : p->items) if (! known && i.look.sameColours (now)) { known = true; worn = i.name; }   // (renamed or saved under another name since: it is still this one)
+    if (! known) { auto l = now; l.name = "Custom"; mine.items.insert (mine.items.begin(), { "Custom", l, false }); } typing.close(); schemes.open ({ triads, mine }, known ? worn : S ("Custom"));
 }
 // The window behind the settings, in other colours: everything that stands under this panel is drawn once, small.
 juce::Image SettingsPanel::pictureIn (const LookColours& l, int width, int height)
