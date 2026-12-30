@@ -48,7 +48,7 @@ Triad's branch has the originals, Sound Stitch takes exact copies. They are chan
 - **Delay**: a new one stands at 1/4; **Echo** and **Sound** (and the Waveshaper's Curve, Color, Output) are large words with an icon and a frame.
 - **The list of effects** shows the icons of Triad's own.
 - **Don't rescan** (Settings, More settings; Source/ScanSkip.h): plug-ins that a scan never opens, by name.
-- Mock-ups for the band section: 960 to 969 (Tests/Mock78.h), 970 to 979 (Tests/Mock79.h).
+- Mock-ups for the band section: 960 to 969 (Tests/Mock78.h), 970 to 979 (Tests/Mock79.h), 980 to 988 (Tests/Mock80.h: the mixture; Pre and Post beside the bands; two lights for Mutate).
 
 ## The testing version — 0.30.0 ("Triad v30", 30 December 2026)
 
