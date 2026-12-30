@@ -492,20 +492,76 @@ public:
     }
 };
 
+// V18: six ways to hold a sound down, each of them with its own way of listening, its own speed and its own colour.
+//   Clean   hears how loud it is, not the waves, and hears it a moment before: nothing gets bent, not even an 808, and no hit sticks out
+//   Punchy  lets the hit through whole, then clamps down hard and lets go at once
+//   Glue    the same hand on everything: soft at first, and slow to let go
+//   Smooth  a lamp and an eye that sees it: it leans on the lows more than on the highs, and the longer it held, the slower it lets go
+//   Tube    the louder, the harder it holds; warm, round and unhurried
+//   Fast    catches the very first wave, and bites a little more the harder it works
 class Compressor final : public Effect
 {
 public:
+    enum { clean = 0, punchy, glue, smooth, tubes, fast };
     Compressor() : Effect ("Compressor")
     {
-        modes = { "Clean", "Punchy", "Glue" };
+        modes = { "Clean", "Punchy", "Glue", "Smooth", "Tube", "Fast" };
         addParam ("THRESH", -60, 0, -18, Unit::db);
         addParam ("RATIO", 1, 20, 4, Unit::ratio);
         addParam ("GAIN", 0, 24, 3, Unit::db);
     }
+    juce::ValueTree toTree() const override { auto t = Effect::toTree(); if (! asBefore) t.setProperty ("made", 18, nullptr); return t; }
+    void fromTree (const juce::ValueTree& t) override { Effect::fromTree (t); asBefore = (int) t.getProperty ("made", 0) < 18; }
+    void typeChosen (int m) override { asBefore = false; Effect::typeChosen (m); }
     void process (juce::AudioBuffer<float>& b, double sr) override
     {
-        const double atk[] { 2.0, 12.0, 25.0 }, rel[] { 80.0, 120.0, 300.0 };
-        const double a = std::exp (-1.0 / (atk[mode] * 0.001 * sr)), r = std::exp (-1.0 / (rel[mode] * 0.001 * sr));
+        if (asBefore) { before (b, sr); return; }
+        const int n = b.getNumSamples(), chans = juce::jmin (2, b.getNumChannels()); const double T = p (0), slope = 1 - 1 / juce::jmax (1.0f, p (1)), makeup = dbToGain (p (2));
+        auto speed = [&] (double ms) { return 1 - std::exp (-1 / (ms * .001 * sr)); }; auto dB = [] (double v) { return v > 1.0e-7 ? 20 * std::log10 (v) : -140.0; };
+        auto bend = [&] (double level, double knee) { const double o = level - T; return o <= -knee / 2 ? 0.0 : o >= knee / 2 ? slope * o : slope * juce::square (o + knee / 2) / (2 * knee); };
+        const double fall = std::exp (-1 / ((mode == punchy ? 10 : mode == glue ? 8 : mode == smooth ? 6 : mode == fast ? 5 : 13) * .001 * sr)), square = speed (4), squareDown = speed (30), low300 = speed (1000.0 / (twoPi * 300)), rest = speed (1000.0 / (twoPi * 9)); const int ahead = (int) (.012 * sr);
+        double top = 0, loud[2] {}, low[2] {}, lamp = 0, g = 0, g1 = 0, memory = 0, still[2] {}, sub[2] {};
+        struct Speeds { double up, down; } const at[] { { speed (3.5), speed (110) }, { speed (8), speed (45) }, { speed (6), speed (100) }, { speed (7), speed (70) }, { speed (9), speed (160) }, { speed (.35), speed (65) } }; const auto k = at[juce::jlimit (0, 5, mode)];
+        const double learn = speed (mode == smooth ? 1400 : mode == tubes ? 420 : 700), forget = speed (mode == smooth ? 1000 : mode == fast ? 320 : mode == glue ? 600 : 2600), deep = speed (1000.0 / (twoPi * 95));
+        for (int i = 0; i < n; ++i)
+        {
+            double x[2] {}, peak = 0; for (int c = 0; c < chans; ++c) { x[c] = b.getSample (c, i); peak = juce::jmax (peak, std::abs (x[c])); }
+            if (mode == clean) for (int c = 0; c < chans; ++c) { const double q = i + ahead < n ? b.getSample (c, i + ahead) : 0; loud[c] += (q * q - loud[c]) * (q * q > loud[c] ? square : squareDown); }
+            // what it hears, and how far it would hold that down
+            double want = 0;
+            if (mode == clean) { want = bend (dB (std::sqrt (1.35 * juce::jmax (loud[0], loud[1]))), 6); }
+            else if (mode == smooth) { double s = 0; for (int c = 0; c < chans; ++c) { low[c] += (x[c] - low[c]) * low300; s = juce::jmax (s, std::abs (.6 * x[c] + .4 * low[c])); } top = juce::jmax (s, top * fall); lamp += (top - lamp) * k.up; want = bend (dB (lamp), 10); }
+            else
+            {
+                top = juce::jmax (peak, top * fall); const double L = dB (top);
+                if (mode == punchy) want = 1.22 * bend (L, 1); else if (mode == glue) want = bend (L, 5); else if (mode == fast) want = 1.10 * bend (L, 3); else { const double o = juce::jmax (0.0, L - T + 3); want = slope * o * o / (o + 7); }
+            }
+            // how fast it follows
+            if (mode == punchy) { g1 += (want - g1) * (want > g1 ? k.up : k.down); g += (g1 - g) * (g1 > g ? k.up : k.down * 2); }
+            else if (mode == clean) g += (want - g) * (want > g ? k.up : k.down);
+            else
+            {
+                const double keep = mode == smooth ? .28 : mode == glue ? .30 : mode == fast ? .25 : .62; memory += (g - memory) * (g > memory ? learn : forget); g += (juce::jmax (want, juce::jmin (g, keep * memory)) - g) * (want > g ? k.up : k.down); if (mode == tubes && want > keep * memory) memory += (want - memory) * learn * .4;
+            }
+            const double held = std::pow (10.0, -g / 20);
+            // the colour of what holds it
+            for (int c = 0; c < chans; ++c)
+            {
+                double y = x[c] * held; if (mode == smooth || mode == tubes || mode == glue) { sub[c] += (y - sub[c]) * deep; const double q = sub[c]; y -= (mode == smooth ? 1.7 : mode == tubes ? 1.0 : .5) * q * q * q / (1 + 5 * q * q); }   // (the iron in them: the very lows get a little rounder)
+                if (mode == smooth) { const double e = .020 * y * y; still[c] += (e - still[c]) * rest; y += e - still[c] - .24 * y * y * y / (1 + 2 * y * y); }
+                else if (mode == glue) y -= .14 * y * y * y / (1 + 2 * y * y);
+                else if (mode == tubes) { const double e = (.12 + .011 * g) * y * y / (1 + std::abs (y)); still[c] += (e - still[c]) * rest; y = y + e - still[c]; y -= .30 * y * y * y / (1 + 1.6 * y * y); }
+                else if (mode == fast) { const double m = juce::jmin (1.0, g / 14); y -= (.12 + 1.1 * m) * y * y * y / (1 + 3.5 * y * y); }
+                b.setSample (c, i, (float) (y * makeup));
+            }
+        }
+    }
+private:
+    bool asBefore = false;
+    void before (juce::AudioBuffer<float>& b, double sr)   // as it was up to V17
+    {
+        const int way = juce::jlimit (0, 2, mode); const double atk[] { 2.0, 12.0, 25.0 }, rel[] { 80.0, 120.0, 300.0 };
+        const double a = std::exp (-1.0 / (atk[way] * 0.001 * sr)), r = std::exp (-1.0 / (rel[way] * 0.001 * sr));
         const float thr = p (0), ratio = p (1), makeup = dbToGain (p (2));
         double env = 0;
         for (int i = 0; i < b.getNumSamples(); ++i)
