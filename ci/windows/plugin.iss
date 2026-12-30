@@ -1,6 +1,6 @@
 ; Windows installer for Triad, Triad Time and Triad Split together (Inno Setup 6). One installer for all three since 0.26.0
 ; (Thomas, 2026-12-27: "just triad, one installer, and it installs triad time as well, and it installs triad split at the same time").
-; The CI passes: /DProduct="Triad v29" /DAppVersion=0.29.0 /DBuildDir=<the build folder> /DOutBase=<installer file name>
+; The CI passes: /DProduct="Triad v30" /DAppVersion=0.30.0 /DBuildDir=<the build folder> /DOutBase=<installer file name>
 ; The plug-ins go to the standard VST3 folder, C:\Program Files\Common Files\VST3.
 
 #define Vst3 "{commoncf64}\VST3"

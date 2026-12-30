@@ -9,7 +9,7 @@ on:
         default: "no"
 
 permissions:
-  contents: write   # lets the last step publish logs and the installer to the ci-results-windows-29 branch
+  contents: write   # lets the last step publish logs and the installer to the ci-results-windows-30 branch
 
 jobs:
   updater:
@@ -53,9 +53,9 @@ jobs:
       run:
         shell: bash
     env:
-      PRODUCT: "Triad v29"      # the installed Triad's name (the v number matches the version: vN = 0.N.0)
+      PRODUCT: "Triad v30"      # the installed Triad's name (the v number matches the version: vN = 0.N.0)
       VERSION: "0.30.0"
-      RESULTS: ci-results-windows-29   # one branch per version: the earlier installers stay on theirs
+      RESULTS: ci-results-windows-30   # one branch per version: the earlier installers stay on theirs
       VST3_DIR: "C:/Program Files/Common Files/VST3"
     steps:
       - uses: actions/checkout@v4
