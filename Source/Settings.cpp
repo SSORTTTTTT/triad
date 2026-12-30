@@ -102,6 +102,8 @@ juce::StringArray TriadSettings::getFolders() const
     list.removeEmptyStrings();
     return list;
 }
+juce::StringArray TriadSettings::getSkipped() const { reload(); juce::StringArray l; l.addLines (file->getValue ("skippedPlugins")); l.trim(); l.removeEmptyStrings(); return l; }
+void TriadSettings::setSkipped (const juce::StringArray& names) { reload(); file->setValue ("skippedPlugins", names.joinIntoString ("\n")); file->saveIfNeeded(); }
 void TriadSettings::setFolders (const juce::StringArray& folders)
 {
     reload();

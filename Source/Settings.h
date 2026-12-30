@@ -16,6 +16,7 @@ public:
     double getScale() const;                 // window size, 0.75 .. 1.5
     void setScale (double);
     juce::StringArray getFolders() const;    // extra VST3 folders to scan
+    juce::StringArray getSkipped() const; void setSkipped (const juce::StringArray&);   // (0.31.0) plug-ins that are never opened when Triad looks for plug-ins, by the name of their file
     void setFolders (const juce::StringArray&);
 
     // The LFO shape generator's sliders (0..1) and the preset palette's category.

@@ -256,7 +256,7 @@ TriadEditor::TriadEditor (TriadProcessor& p)
     settingsPanel.window.rescanPlugins = [this] { catalog->rescanAll(); };
     settingsPanel.window.addFolder = [this] { addPluginFolder(); };
     settingsPanel.window.configureList = [this] { catalog->configure (settings->getFolders(), settings->getAutoCheck()); };
-    settingsPanel.window.progress = [this] { return catalog->getProgress(); };
+    settingsPanel.window.progress = [this] { return catalog->getProgress(); }; settingsPanel.window.bundles = [this] { return catalog->getBundles(); }; settingsPanel.window.skip = [this] (const juce::StringArray& n) { catalog->setSkipped (n); };
     content.addChildComponent (settingsPanel);
     content.addChildComponent (pluginSearch);
     content.addChildComponent (*presetMenu);

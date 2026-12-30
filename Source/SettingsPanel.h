@@ -3,6 +3,7 @@
 #include "MovingIcons.h"
 #include "MutateLights.h"
 #include "SchemeChooser.h"
+#include "ScanSkip.h"
 #include "Settings.h"
 #include "Stitch/StitchWidgets.h"
 #include "Stitch/TurningNames.h"
@@ -24,6 +25,7 @@ public:
         std::function<void()> lookForPlugins, rescanPlugins, addFolder, configureList;   // the plug-in list (none: Triad Time, which has none)
         std::function<void (int)> hearClick;                     // the metronome's sound, once (none: no metronome)
         std::function<void()> takeColours;                      // what was set up once takes the colours in use now, at once (a picture in others: 0.31.0)
+        std::function<std::vector<PluginCatalog::Bundle>()> bundles; std::function<void (const juce::StringArray&)> skip;   // (0.31.0) the plug-in files that were found; those never to be opened
         std::function<juce::String()> progress;                  // how far the looking is
     } window;
     enum class For { triad, time, split };                       // (Triad Time and Triad Split: only what they have)
@@ -95,5 +97,6 @@ private:
     double progressAt = 0.0;
 public:
     triad::ui::SchemeChooser schemes;                            // (0.31.0, 958) over the page: the color schemes, as small pictures of the window
+    triad::ui::ScanSkip scanSkip;                                // (0.31.0) over the page: plug-ins that are never opened when Triad looks for plug-ins
     triad::mutate::LightChooser mutateLights;                    // (0.29.0, 893) over the page: which light a mutation has
 };

@@ -3476,6 +3476,34 @@ juce::String TriadProcessor::addEffectToBand (int band, int slot, int to)
     const auto error = pasteEffectState (to, at); effectClipboard() = kept;
     setStatus (error.isNotEmpty() ? error : "Added " + name + " to " + (to == preBand ? juce::String ("Pre") : to == postBand ? juce::String ("Post") : "Band " + juce::String (to + 1))); return error;
 }
+juce::String TriadProcessor::moveEffectToBand (int band, int slot, int to)
+{
+    JUCE_ASSERT_MESSAGE_THREAD
+    if (! isValidBand (to) || ! isValidBand (band)) return "That band does not exist.";
+    if (to == band) return {};
+    endParameterLearn(); juce::String name; std::unique_ptr<Slot> emptied; std::vector<std::unique_ptr<Lfo>> gone;
+    {
+        const juce::ScopedLock lock (gate); auto* s = slotAt (band, slot); if (s == nullptr || ! s->hasContent() || s->pendingRequest != 0) return "This effect is not ready yet.";
+        auto &a = *bands[(size_t) band], &b = *bands[(size_t) to]; name = s->description.name; const int was = s->id; auto moving = std::move (a.slots[(size_t) slot]); a.slots.erase (a.slots.begin() + slot);
+        // What moves it: its own LFO goes along, and one that moves nothing else; of one that also moves other things a copy goes along, so that it sounds as it did.
+        const int now = b.nextSlotId++; moving->id = now; std::map<int, int> ids; std::vector<std::unique_ptr<Route>> links; const auto toThis = [was] (const Route& r) { return (r.destination.kind == Destination::slotMix || r.destination.kind == Destination::effectParameter) && r.destination.slotId == was; };
+        for (auto& l : a.lfos)
+        {
+            const bool own = ! l->bandLfo && l->slotId == was, used = std::any_of (a.routes.begin(), a.routes.end(), [&] (auto& r) { return r->lfoId == l->id && toThis (*r); }); if (! own && ! used) continue; const int id = b.nextLfoId++; ids[l->id] = id;
+            const bool alone = own || (! l->bandLfo && l->slotId == 0 && std::all_of (a.routes.begin(), a.routes.end(), [&] (auto& r) { return r->lfoId != l->id || toThis (*r); }));
+            std::unique_ptr<Lfo> with; if (alone) with = std::move (l); else { with = std::make_unique<Lfo>(); with->shape = l->shape; with->table.render (with->shape); with->length.store (l->length.load()); with->touched = l->touched; }
+            with->id = id; with->slotId = own ? now : 0; with->bandLfo = false; b.lfos.push_back (std::move (with));
+        }
+        a.lfos.erase (std::remove (a.lfos.begin(), a.lfos.end(), nullptr), a.lfos.end());
+        for (auto& r : a.routes) if (toThis (*r) && ids.count (r->lfoId) > 0) { r->lfoId = ids[r->lfoId]; r->destination.slotId = now; links.push_back (std::move (r)); }
+        a.routes.erase (std::remove (a.routes.begin(), a.routes.end(), nullptr), a.routes.end()); for (auto& r : links) b.routes.push_back (std::move (r));
+        // The first empty place there, or a new one at the end.
+        size_t at = b.slots.size(); for (size_t i = 0; i < b.slots.size(); ++i) if (! b.slots[i]->hasContent() && b.slots[i]->pendingRequest == 0) { at = i; break; }
+        if (at < b.slots.size()) { emptied = std::move (b.slots[at]); for (auto& l : b.lfos) if (! l->bandLfo && l->slotId == emptied->id) gone.push_back (std::move (l)); b.lfos.erase (std::remove (b.lfos.begin(), b.lfos.end(), nullptr), b.lfos.end()); b.slots[at] = std::move (moving); } else b.slots.push_back (std::move (moving));
+        if (a.slots.empty()) prepareSlot (a.appendSlot()); for (auto* k : { &a, &b }) { k->ensureModulation(); for (auto& q : k->slots) q->dryDelay.reset(); k->relink(); } alignLatency();
+    }
+    ++structureVersion; refreshWindowTitles(); stateChanged(); setStatus ("Moved " + name + " to " + (to == preBand ? juce::String ("Pre") : to == postBand ? juce::String ("Post") : "Band " + juce::String (to + 1))); return {};
+}
 juce::String TriadProcessor::pasteEffectState (int band, int slot)
 {
     JUCE_ASSERT_MESSAGE_THREAD

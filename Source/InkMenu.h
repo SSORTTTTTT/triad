@@ -48,6 +48,7 @@ std::function<void (juce::Graphics&, juce::Rectangle<float>, const juce::String&
 juce::Component* open();                                        // the one that is open (nullptr: none)
 void close();
 bool choose (int id);                                           // as if it had been clicked (tests, films)
+juce::Rectangle<float> boundsOf (const juce::String& name);
 juce::Rectangle<float> boundsOf (int id);                       // where it stands, in the open one
 juce::Rectangle<float> sheetBounds();
 void settle();                                                  // all of it is there at once (films)

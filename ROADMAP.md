@@ -42,6 +42,14 @@ Triad's branch has the originals, Sound Stitch takes exact copies. They are chan
 - **Color schemes as small pictures of the window** (his pick 958; Source/SchemeChooser.h, tests Tests/New31Tests.h): in the settings the scheme's three colors and its name open a panel, three beside each other, "Triad" and "My schemes", scrolled by the wheel or the rail; a click changes all of Triad at once, the panel stays; one's own have a pencil with Rename (30 December, 20:37; typed where the name stands) and Delete (to the Trash); what is mixed by hand and not saved stands there as "Custom". Each picture is the window itself, drawn once in those colors (triad::ui::TryLook).
 - **Lights when mutating** (959): larger, five beside each other, scrolled the same way.
 
+- **Presets only with** shows presets with just the chosen effects and no other; where there is none it says how many "Presets with" has.
+- **Move to band**, under Remove in an effect's menu: the effect itself goes there (it stays loaded, its window open), with its mix and everything that moves it (TriadProcessor::moveEffectToBand).
+- **Chorus**: another type moves no knob. 60 I, 60 II and 60 I+II go at 0.513, 0.863 and 9.75 Hz times RATE / 0.8, the number under RATE says that speed. States without the mark "triad" 31 keep the speed on the knob until another type is chosen.
+- **Delay**: a new one stands at 1/4; **Echo** and **Sound** (and the Waveshaper's Curve, Color, Output) are large words with an icon and a frame.
+- **The list of effects** shows the icons of Triad's own.
+- **Don't rescan** (Settings, More settings; Source/ScanSkip.h): plug-ins that a scan never opens, by name.
+- Mock-ups for the band section: 960 to 969 (Tests/Mock78.h), 970 to 979 (Tests/Mock79.h).
+
 ## The testing version — 0.30.0 ("Triad v30", 30 December 2026)
 
 Only the Apple Silicon installer, on the updater's page. Tests: Tests/New30Tests.h, Tests/LiveFxTests.cpp (the live sound against Sound Stitch's own), Tests/OldSongs.cpp (states written by 0.29.0, played in both: 534 states, 1068 comparisons, furthest -148.5 dB).

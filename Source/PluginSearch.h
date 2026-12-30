@@ -92,7 +92,7 @@ private:
     std::vector<int> results;
     std::vector<Line> lines;
     std::vector<Word> words;
-    juce::String targetText, progressShown;
+    juce::String targetText, progressShown; bool icons = false;   // icons (0.31.0): some of Triad's own are in this folder
     int folder = 0, before = 0, lastResult = -1; bool filling = false;
     juce::TextEditor box;
     juce::ListBox rows { "Plug-ins", this };

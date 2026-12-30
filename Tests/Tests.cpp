@@ -1896,6 +1896,16 @@ int main (int argc, char** argv)
                 for (const auto& e : cached.getEffects()) if (e.name == "Triad Test Effect" && e.verified) ++again;
                 require (again == 2 && c.unchecked == 0 && c.crashed == 1, "Cached list matches");
             }
+            {
+                // (0.31.0) Left alone: not opened again, what was known of it stays, and it is still in the list. One never opened before: in the list as not checked.
+                auto leave = options; leave.skip = { "crashy effect", "Hidden Effect" }; PluginCatalog catalog (leave); require (catalog.waitUntilIdle (120000), "The saved list");
+                const auto names = catalog.getBundles(); require (names.size() == 5 && names[0].name == "Crashy Effect" && names[0].crashed && ! names[1].crashed, "The files that were found, by name");
+                auto broken = leave; broken.scanner = temp.getChildFile ("missing/Triad Scanner"); PluginCatalog none (broken); require (none.waitUntilIdle (60000), "..."); none.rescanAll(); require (none.waitUntilIdle (120000), "Everything again, with nothing to open them"); auto c = none.getCounts();
+                require (c.crashed == 1 && c.unchecked == 1, "Skipped: both as they were; the other one could not be opened"); bool there = false; for (const auto& e : none.getEffects()) there = there || (e.verified && ! e.loadByFile && e.name == "Triad Test Effect"); require (there, "The skipped effect is still in the list");
+                none.setSkipped ({}); none.rescanAll(); require (none.waitUntilIdle (120000), "..."); c = none.getCounts(); require (c.crashed == 0 && c.unchecked == 3, "Not skipped any more: looked at again");
+                leave.cacheFolder = temp.getChildFile ("cache-skip"); PluginCatalog fresh (leave); require (fresh.waitUntilIdle (120000), "..."); c = fresh.getCounts(); require (c.crashed == 0 && c.unchecked == 2 && c.fromScanner == 1, "Never opened: listed as not checked, and nothing crashed");
+                PluginCatalog again (options); again.rescanAll(); require (again.waitUntilIdle (120000) && again.getCounts().crashed == 1, "As before"); std::cout << "Plug-ins to leave alone are not opened by a scan, and stay in the list" << std::endl;
+            }
            #if ! JUCE_WINDOWS
             {
                 setenv ("TRIAD_FIXTURE_HANG", "1", 1);   // the fixture now hangs instead of crashing

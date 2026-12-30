@@ -38,6 +38,7 @@ public:
         juce::Array<juce::File> vst3Folders;
         juce::File cacheFolder;
         juce::File scanner;                 // the helper; empty = look inside Triad's own bundle
+        juce::StringArray skip;             // (0.31.0) plug-ins that are never opened to look at them, by the name of their file
         bool includeAudioUnits = true;
         bool autoCheck = true;              // false: use the saved list until Rescan is pressed
         int timeoutMs = 30000;              // per plug-in, for the helper
@@ -54,6 +55,9 @@ public:
     juce::String getProgress() const;
     void refresh();                        // pick up new, changed or removed plug-ins
     void configure (const juce::StringArray& extraFolders, bool autoCheck);   // from the settings
+    void setSkipped (const juce::StringArray& names);   // from the next look on
+    struct Bundle { juce::String name; bool crashed = false, slow = false; };   // a VST3 file that was found, and whether opening it went wrong
+    std::vector<Bundle> getBundles() const;
     void rescanAll();                      // forget the cache (including plug-ins that crashed)
     bool waitUntilIdle (int timeoutMs);    // tests: true once a scan pass has finished
 
@@ -75,7 +79,7 @@ private:
     void run() override;
     void scanPass (bool forget, bool cacheOnly);
     void listAudioUnits();
-    FileRecord classify (const juce::File& bundle);
+    FileRecord classify (const juce::File& bundle, bool mayOpen = true); bool skips (const juce::String& path) const;
     bool readModuleInfo (const juce::File& bundle, FileRecord&) const;
     void runScanner (const juce::File& bundle, FileRecord&);
     void collectBundles (const juce::File& folder, int depth, juce::Array<juce::File>&) const;
@@ -94,7 +98,7 @@ private:
     bool cacheLoaded = false;
     // Shared with other threads.
     mutable juce::CriticalSection lock;
-    std::vector<EffectEntry> effects;
+    std::vector<EffectEntry> effects; std::vector<Bundle> bundles;
     Counts counts;
     juce::String current;
     int processed = 0, queued = 0;

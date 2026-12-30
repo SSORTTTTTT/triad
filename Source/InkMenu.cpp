@@ -47,6 +47,7 @@ void drawSign (G& g, const S& id, P at, C ink, C lamp, float size)
     else if (id == "all") { const float dash[] { 3.0f, 2.6f }; juce::Path b, q; b.addRoundedRectangle (R (24, 18).withCentre (c), 3); Gl (1.4f).createDashedStroke (q, b, dash, 2); g.setColour (faint (0.5f)); g.fillPath (q); for (auto z : { P (-6, 3), P (0, -4), P (6, 2) }) dot (z, 5.4f, lamp); }
     else if (id == "open") { box (R (20, 16).withCentre (c), 3, ink, 1.8f); line (g, { { -10, -2.4f }, { 10, -2.4f } }, lamp, 1.6f); }
     else if (id == "swap") for (int s : { -1, 1 }) { const float f = (float) s, y = 4.6f * f; const C z = s > 0 ? lamp : ink; line (g, { { -9 * f, y }, { 9 * f, y } }, z, 1.8f); line (g, { { 5 * f, y - 3.8f }, { 9.2f * f, y }, { 5 * f, y + 3.8f } }, z, 1.8f); }
+    else if (id == "send") { line (g, { { -1, -8 }, { -9, -8 }, { -9, 8 }, { -1, 8 } }, ink, 1.8f); line (g, { { -4, 0 }, { 9, 0 } }, lamp, 1.8f); line (g, { { 5, -3.8f }, { 9.2f, 0 }, { 5, 3.8f } }, lamp, 1.8f); }   // out of here (0.31.0)
     else if (id == "up" || id == "down" || id == "left" || id == "right") { const bool side = id == "left" || id == "right"; const float f = id == "up" || id == "left" ? 1.0f : -1.0f; const auto q = [&] (float x, float y) { return side ? P (y, x) : P (x, y); }; line (g, { q (0, 8 * f), q (0, -8 * f) }, ink, 1.8f); line (g, { q (-5.6f, -2.6f * f), q (0, -8.4f * f), q (5.6f, -2.6f * f) }, lamp, 1.8f); }
     else if (id == "power") { juce::Path p; p.addCentredArc (0, 0.6f, 8.2f, 8.2f, 0, 0.62f, 5.66f, true); g.setColour (ink); g.strokePath (p, Gl (1.8f, Gl::curved, Gl::rounded)); line (g, { { 0, -9.4f }, { 0, -1.4f } }, lamp, 1.9f); }
     else if (id == "heart" || id == "hearted") { juce::Path p; p.startNewSubPath (0, 8.6f); p.cubicTo (-14, -1, -8, -11, 0, -4.4f); p.cubicTo (8, -11, 14, -1, 0, 8.6f); g.setColour (id == "hearted" ? C (0xffe0574f).withMultipliedAlpha (lamp.getFloatAlpha()) : lamp); if (id == "hearted") g.fillPath (p); else g.strokePath (p, Gl (1.8f, Gl::curved, Gl::rounded)); }
@@ -92,6 +93,7 @@ public:
     bool isClosing() const { return closing; }
     bool pick (int id) { for (size_t i = 0; i < cells.size(); ++i) if (cells[i].entry->id == id && cells[i].entry->can) { press ((int) i); return true; } for (const auto& c : cells) if (c.entry->more != nullptr && holds (*c.entry->more, id)) { finish (id); return true; } return false; }
     R where (int id) const { for (const auto& c : cells) if (c.entry->id == id) return c.area.translated (box.getX(), box.getY()); return {}; }
+    R where (const juce::String& name) const { for (const auto& c : cells) if (c.entry->word == name) return c.area.translated (box.getX(), box.getY()); return {}; }
     R sheetBox() const { return box; }
     void settleNow() { t = 9.0; if (sheet.body != nullptr) sheet.body->setAlpha (1.0f); for (size_t i = 0; i < glow.size(); ++i) glow[i] = 0.0f; repaint(); }
     void paint (G& g) override
@@ -248,6 +250,7 @@ void show (const juce::PopupMenu& m, juce::Component& from, std::function<void (
 juce::Component* open() { auto* o = current().getComponent(); return o != nullptr && ! o->isClosing() ? o : nullptr; }
 void close() { if (auto* o = current().getComponent()) o->finish (0); }
 bool choose (int id) { auto* o = current().getComponent(); return o != nullptr && ! o->isClosing() && o->pick (id); }
+juce::Rectangle<float> boundsOf (const juce::String& name) { auto* o = current().getComponent(); return o != nullptr ? o->where (name) : R(); }
 juce::Rectangle<float> boundsOf (int id) { auto* o = current().getComponent(); return o != nullptr ? o->where (id) : R(); }
 juce::Rectangle<float> sheetBounds() { auto* o = current().getComponent(); return o != nullptr ? o->sheetBox() : R(); }
 void settle() { if (auto* o = current().getComponent()) o->settleNow(); }

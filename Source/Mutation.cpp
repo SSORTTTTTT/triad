@@ -82,7 +82,7 @@ struct Fx { std::unique_ptr<Face> face; String type; std::vector<float> at; std:
 Fx readFx (const String& type, const Xml* state)
 {
     Fx f; f.type = type; f.face = Face::make (type); if (state != nullptr) if (auto* e = state->getChildByName ("Effect")) if (auto* tree = e->getFirstChildElement()) f.face->load (juce::ValueTree::fromXml (*tree));
-    for (int i = 0; i < f.face->numKnobs(); ++i) { f.at.push_back (f.face->get (i)); f.note.push_back (0); f.from.push_back (f.at.back()); }
+    for (int i = 0; i < f.face->numKnobs(); ++i) { f.at.push_back (f.face->get (i)); f.note.push_back (state == nullptr ? f.face->defaultNote (i) : 0); f.from.push_back (f.at.back()); }
     if (state != nullptr) { StitchFx ids (type); for (auto* x : state->getChildWithTagNameIterator ("Knob")) for (int i = 0; i < ids.numKnobs(); ++i) if (auto* p = dynamic_cast<juce::HostedAudioProcessorParameter*> (&ids.knob (i)); p != nullptr && p->getParameterID() == x->getStringAttribute ("id")) { f.at[(size_t) i] = (float) x->getDoubleAttribute ("value", f.at[(size_t) i]); f.note[(size_t) i] = x->getIntAttribute ("note"); f.from[(size_t) i] = (float) x->getDoubleAttribute ("from", f.at[(size_t) i]); } }
     return f;
 }

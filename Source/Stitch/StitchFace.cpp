@@ -113,14 +113,14 @@ public:
     int numKnobs() const override { return (int) ranges.size(); }
     juce::String knobName (int i) const override { return eq != nullptr ? at (i).name : nice (fx->knobName (i)); }
     juce::String fixedName (int i) const override { return eq != nullptr ? at (i).name : nice (at (i).name); }
-    juce::String knobText (int i, float n) const override { auto q = at (i); q.setNormalised (n); return eq != nullptr ? q.text() : fx->knobText (i, q); }
+    juce::String knobText (int i, float n) const override { auto q = at (i); q.setNormalised (n); if (i == 0 && fx->type == "Chorus" && fx->mode >= 2 && fx->mode <= 4) { const float hz = q.value * times(); return juce::String (hz, hz < 9.995f ? 2 : 1) + " Hz"; } return eq != nullptr ? q.text() : fx->knobText (i, q); }
     bool knobUsed (int i) const override { return eq != nullptr || (fx->knobUsed (i) && ! (shaper != nullptr && i == ss::WaveshaperEffect::clip)); }
     bool knobHidden (int i) const override { return eq != nullptr || at (i).hidden || (delay != nullptr && i >= ss::DelayEffect::place) || (shaper != nullptr && i == ss::WaveshaperEffect::colour); }
     bool knobToggle (int i) const override { return at (i).toggle; }
     bool knobTimed (int i) const override { return at (i).timed; }
     float notePlace (int i, int note) const override { auto q = at (i); q.note = note; return q.normalised(); }
     int noteAt (int i, float place, int like) const override { auto q = at (i); q.note = like; q.setNormalised (juce::jlimit (0.0f, 1.0f, place)); return q.note; }
-    bool typed (int i, const juce::String& text, int& note, float& place) const override { auto q = at (i); q.note = 0; if (! q.read (text)) return false; note = q.note; q.note = 0; place = q.normalised(); return true; }
+    bool typed (int i, const juce::String& text, int& note, float& place) const override { auto q = at (i); const float k = i == 0 ? times() : 1.0f; q.min *= k; q.max *= k; q.note = 0; if (! q.read (text)) return false; note = q.note; q.note = 0; place = q.normalised(); return true; }   // (the Chorus's 60s: the speed one hears is typed)
     int steps (int i) const override { return at (i).steps; }
     float defaultNormalised (int i) const override { auto q = at (i); q.value = q.def; return q.normalised(); }
     float plain (int i, float n, int note, double bpm) const override
@@ -146,7 +146,14 @@ public:
     }
     int mode() const override { return fx->mode; }
     int defaultMode() const override { return firstMode; }
-    void chooseMode (int m) override { asIn29 = false; fx->typeChosen (m); refreshPicture(); }
+    void chooseMode (int m) override
+    {
+        // The Chorus (0.31.0, his list of 31 December: "changing the type must not move any knob"): only the type changes. What the three 60s have of their own is their speed, see times().
+        const bool other = m != fx->mode; const auto stays = fx->params; asIn29 = false; fx->typeChosen (m); if (fx->type == "Chorus") { for (size_t i = 0; i < stays.size(); ++i) { fx->params[i].value = stays[i].value; fx->params[i].note = stays[i].note; } if (other) asIn30 = false; } refreshPicture();
+    }
+    // 60 I, 60 II and 60 I+II go at their own speed, 0.513, 0.863 and 9.75 times a second, where RATE stands at 0.8 (as it does to start with), and from there with it. What was made up to 0.30.0 has the speed itself on the knob ("asIn30") until another type is chosen.
+    float times() const override { static constexpr float own[] { 0.513f / 0.8f, 0.863f / 0.8f, 9.75f / 0.8f }; return fx->type == "Chorus" && ! asIn30 && fx->mode >= 2 && fx->mode <= 4 ? own[fx->mode - 2] : 1.0f; }
+    int defaultNote (int i) const override { static const int quarter = Face::noteNames().indexOf ("1/4") + 1; return delay != nullptr && i == ss::DelayEffect::time ? quarter : 0; }
     void set (int i, float n) override
     {
         auto q = at (i); q.setNormalised (n);
@@ -159,8 +166,8 @@ public:
         const auto& b = eq->bands[(size_t) (i / 3)]; return normalise (i, i % 3 == 0 ? b.freq : i % 3 == 1 ? b.gain : b.q);
     }
     // The Chorus's three 60s and the Waveshaper sounded a little different up to 0.29.0. What was made there keeps that ("asIn29") until a type or a shape is chosen.
-    juce::ValueTree save() const override { auto t = fx->toTree(); if (marked()) { if (asIn29) t.setProperty ("asIn29", true, nullptr); else t.setProperty ("triad", 30, nullptr); } return t; }
-    void load (const juce::ValueTree& t) override { fx->fromTree (t); asIn29 = marked() && (int) t.getProperty ("triad", 0) < 30; refreshPicture(); }
+    juce::ValueTree save() const override { auto t = fx->toTree(); if (marked()) { if (asIn29) t.setProperty ("asIn29", true, nullptr); else t.setProperty ("triad", asIn30 ? 30 : 31, nullptr); } return t; }
+    void load (const juce::ValueTree& t) override { fx->fromTree (t); const int made = (int) t.getProperty ("triad", 0); asIn29 = marked() && made < 30; asIn30 = fx->type == "Chorus" && made < 31 && fx->mode >= 2 && fx->mode <= 4; refreshPicture(); }
     bool marked() const { return shaper != nullptr || fx->type == "Chorus"; }
 
     void comesOut (const juce::AudioBuffer<float>& b, int n, double sr) noexcept override { tones.process (b, n, sr); }
@@ -183,7 +190,11 @@ public:
         if (eqView != nullptr) { eqView->show (eq, sound, rate); eqView->repaint(); }
         if (shaperView != nullptr) { shaperView->show (shaper, sound, rate); shaperView->repaint(); }
         if (colourView != nullptr) { colourView->show (shaper, sound, rate); colourView->repaint(); }
-        if (anim != nullptr) anim->show (fx.get(), colour);
+        if (anim != nullptr)
+        {
+            if (const float k = times(); ! juce::exactlyEqual (k, 1.0f)) { if (faster == nullptr) faster = ss::createEffect (fx->type); faster->mode = fx->mode; faster->params = fx->params; faster->params[0].value *= k; anim->show (faster.get(), colour); }
+            else anim->show (fx.get(), colour);
+        }
         if (lanesView != nullptr) lanesView->repaint();
     }
     void hear (const juce::AudioBuffer<float>& latest, double sr) override
@@ -250,7 +261,7 @@ private:
     std::unique_ptr<ss::Effect> fx;
     ss::EqEffect* eq = nullptr; ss::DelayEffect* delay = nullptr; ss::WaveshaperEffect* shaper = nullptr; std::unique_ptr<ss::ui::ColourView> colourView; ss::ConvolveEffect* conv = nullptr; LaneMultiband* multi = nullptr; std::unique_ptr<LanesView> lanesView;
     std::vector<Param> ranges;   // never changed after the constructor: the audio thread reads them
-    int firstMode = 0; bool asIn29 = false;
+    int firstMode = 0; bool asIn29 = false, asIn30 = false; std::unique_ptr<ss::Effect> faster;   // faster: the Chorus for its picture, at the speed one hears
     juce::Colour colour;
     std::unique_ptr<ss::ui::FxAnim> anim; std::unique_ptr<ss::ui::EqView> eqView; std::unique_ptr<ss::ui::ShaperView> shaperView;
     ss::Tones tones;

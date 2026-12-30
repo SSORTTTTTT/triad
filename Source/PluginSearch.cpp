@@ -212,6 +212,8 @@ void Panel::update (bool keepPlace)
 {
     using O = TriadSettings::Sort; const auto place = rows.getVerticalPosition(); const auto name = folderName(); const auto query = box.getText().trim(); lines.clear(); results.clear(); if (list == nullptr) return;
     const auto& all = *list; const auto order = settings->getSort();
+    const auto inside = [&] (int i) { return name == "Everything" || (name == "Not checked" ? ! all[(size_t) i].verified : name == "Favorites" ? isFavourite (i) : name == "Built in" ? formatOrder (all[(size_t) i].format) == 0 : types[(size_t) i] == name); };
+    icons = false; for (int i = 0; i < (int) all.size() && ! icons; ++i) icons = triad::ink::effectOf (all[(size_t) i].format, all[(size_t) i].name).isNotEmpty() && inside (i);
     if (name == "Not checked") { for (int i = 0; i < (int) all.size(); ++i) if (! all[(size_t) i].verified) results.push_back (i); std::stable_sort (results.begin(), results.end(), [&all] (int a, int b) { return before_ (all[(size_t) a], all[(size_t) b]); }); }
     else
     {
@@ -368,7 +370,9 @@ void Panel::paintListBoxItem (int row, juce::Graphics& g, int width, int height,
     if (e.crashed) note ("Crashed when checked"); else if (! e.verified) note ("Not checked");
     // The name, what was typed brighter than the rest of it, and who made it.
     const auto font = ::stitch::body (15.0f, true); const auto query = box.getText().trim(); const int at = query.isNotEmpty() ? e.name.indexOfIgnoreCase (query) : -1; const auto colour = e.crashed ? ink (0.3f) : selected ? lit : ink (0.88f); float x = r.getX();
-    if (selected && ! e.crashed && ::stitch::framesOn().load (std::memory_order_relaxed)) triad::ink::drawFrame (g, juce::Rectangle<float> (r.getX() - 9.0f, r.getCentreY() - 12.0f, juce::jmin (juce::GlyphArrangement::getStringWidth (font, e.name) + 18.0f, end - r.getX()), 24.0f), lit, 6.0f, 1.8f);   // 0.29.0 (Thomas: "that block thing around it"): framed, as what is chosen everywhere
+    // 0.31.0 (Thomas: "for the built-in section, I want the icons of each plugin"): Triad's own have their icon in front, as in the preset menu; where there are some, all names stand in one line.
+    if (icons) { if (const auto type = triad::ink::effectOf (e.format, e.name); type.isNotEmpty() && triad::ink::effectIcon()) triad::ink::effectIcon() (g, juce::Rectangle<float> (selected ? 21.0f : 19.0f, selected ? 21.0f : 19.0f).withCentre ({ x + 9.0f, r.getCentreY() }), type, selected ? lit : ink (0.72f)); x += 32.0f; } const float from = x;
+    if (selected && ! e.crashed && ::stitch::framesOn().load (std::memory_order_relaxed)) triad::ink::drawFrame (g, juce::Rectangle<float> (from - 9.0f, r.getCentreY() - 12.0f, juce::jmin (juce::GlyphArrangement::getStringWidth (font, e.name) + 18.0f, end - from), 24.0f), lit, 6.0f, 1.8f);   // 0.29.0 (Thomas: "that block thing around it"): framed, as what is chosen everywhere
     const auto word = [&] (const juce::String& t, juce::Colour c) { if (t.isEmpty()) return; const float w = juce::GlyphArrangement::getStringWidth (font, t); g.setFont (font); g.setColour (c); g.drawText (t, juce::Rectangle<float> (x, 0.0f, juce::jmax (0.0f, juce::jmin (w + 4.0f, end - x)), r.getHeight()), juce::Justification::centredLeft, true); x += w; };
     if (at < 0) word (e.name, colour); else { word (e.name.substring (0, at), selected ? colour : ink (0.6f)); word (e.name.substring (at, at + query.length()), selected ? colour : juce::Colours::white); word (e.name.substring (at + query.length()), selected ? colour : ink (0.6f)); }
     if (e.manufacturer.isNotEmpty() && x + 40.0f < end && ! (settings->getSort() == TriadSettings::Sort::company && query.isEmpty())) { g.setFont (::stitch::body (12.5f, true)); g.setColour (ink (0.4f)); g.drawText (e.manufacturer, juce::Rectangle<float>::leftTopRightBottom (x + 14.0f, 1.0f, end, r.getHeight()), juce::Justification::centredLeft, true); }

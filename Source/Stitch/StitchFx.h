@@ -82,7 +82,8 @@ private:
     std::unique_ptr<std::atomic<int>[]> notes;
     std::unique_ptr<std::atomic<float>[]> noteAt;              // where the knob stood when its note value was chosen (an LFO moves it from there)
     std::vector<float> facePlace;                              // what the face was last given, to see what its picture changed
-    std::atomic<int> mode { 0 };
+    std::atomic<int> mode { 0 }; std::atomic<float> times { 1.0f };   // times: what the first knob's value is multiplied by (the Chorus's 60s)
+    float speedOf (int i) const noexcept { return i == 0 ? times.load (std::memory_order_relaxed) : 1.0f; }
     std::atomic<double> bpm { 120.0 };
     double rate = 48000.0;
     juce::AudioBuffer<float> pair;                             // a mono track goes through as two equal sides

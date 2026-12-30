@@ -350,6 +350,7 @@ public:
     // settings change when that slot holds the same effect) or, with slot == the band's slot count, a new slot.
     bool copyEffectState (int band, int slot);
     juce::String pasteEffectState (int band, int slot);              // error text; empty when pasted
+    juce::String moveEffectToBand (int band, int slot, int toBand);   // (0.31.0) the effect itself goes there, with its mix, its LFO and the LFOs that move its knobs; it stays loaded, its window open
     juce::String addEffectToBand (int band, int slot, int toBand);   // (0.29.0) the same effect with the same settings there too; "" when it is done
     static bool hasCopiedEffect();
     static juce::String copiedEffectName();                          // e.g. "Infiltrator"

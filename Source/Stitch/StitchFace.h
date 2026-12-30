@@ -32,6 +32,8 @@ public:
     virtual float notePlace (int knob, int note) const = 0;
     virtual int noteAt (int knob, float place, int like) const = 0;
     virtual bool typed (int knob, const juce::String& text, int& note, float& place) const = 0;   // what was typed over its value, "250 ms", "1/8 dotted", "2.4k"; false: not understood
+    virtual float times() const { return 1.0f; }                       // (0.31.0) the Chorus's 60s: the speed one hears is so many times what its first knob, RATE, stands at. knobText and typed say and take that speed
+    virtual int defaultNote (int /*knob*/) const { return 0; }         // (0.31.0) the note value a new one opens with (the Delay's time: 1/4); 0: none
     virtual int steps (int knob) const = 0;                            // it only stands at so many even steps (a number of voices); 0: anywhere
     static constexpr int noteSteps = 6;
 

@@ -44,7 +44,7 @@ public:
     juce::Component* bar = nullptr;             // the top bar's name: a click there is its own business
     std::function<void (int)> onPick;           // an item's id; 1: Init, 2: show my folder, 3: reset everything
     std::function<void (int, bool)> onHeart;
-    bool any = false; std::function<void (bool)> onAny;   // the effects at the foot: false "Presets only with" (all of the chosen ones), true "Presets with" (at least one of them)
+    bool any = false; std::function<void (bool)> onAny;   // the effects at the foot: false "Presets only with" (all of the chosen ones and no other), true "Presets with" (at least one of them)
     std::function<void (const PresetWish&)> onWish;   // one's own folders and presets (719)
     void open (std::vector<PresetFolder> f, const juce::String& now)
     {
@@ -143,7 +143,12 @@ public:
                     put (it.name, x0 + 26.0f, y, room, name, now, al, 0.80f + 0.20f * h); if (it.file && pass) if (const float p_ = pencils (i); p_ > 0.01f) { const auto r = pencilAt (i); g.setOpacity (al * p_); triad::ink::drawSign (g, "pencil", r.getCentre(), over.item == i && over.pencil ? lit : W.withAlpha (0.75f), lit, 0.72f); g.setOpacity (1.0f); } if (tags) { const float w = wide (name, it.name) + 10.0f + 10.0f * now + (it.file ? 24.0f * (pass ? pencils (i) : 0.0f) : 0.0f); if (w + 30.0f < room) put (it.tag, x0 + 26.0f + w, y + 1.0f, room - w, small, 0.0f, al, 0.36f); }
                     float x = right; for (int e = n; --e >= 0; x -= iconStep) sign (g, { x, y }, it.effects[(size_t) e], (with.contains (it.effects[(size_t) e]) || now > 0.5f ? lit : W.withAlpha (0.50f + 0.42f * h)).withMultipliedAlpha (al), 18.0f);
                 }
-                if (items.empty() && pass) put (query.isEmpty() && with.isEmpty() ? (hearts ? "No favorites here yet" : "Nothing here yet") : "Nothing like that here", b.getX() + listLeft, b.getY() + listTop + rowH * 0.5f, 300.0f, name, 0.0f, q * in (7), 0.42f);
+                if (items.empty() && pass && ! any && ! with.isEmpty() && query.isEmpty())
+                {
+                    int more = 0; std::set<juce::String> seen_; for (const auto& f : all) for (const auto& x : f.items) { bool one = false; for (const auto& w : with) one = one || std::find (x.effects.begin(), x.effects.end(), w) != x.effects.end(); if (one && seen_.insert (juce::String (x.id)).second) ++more; }
+                    put ("Nothing with only " + with.joinIntoString (" and "), b.getX() + listLeft, b.getY() + listTop + rowH * 0.5f, 520.0f, name, 0.0f, q * in (7), 0.42f); if (more > 0) put (juce::String (more) + (more == 1 ? " preset has" : " presets have") + (with.size() > 1 ? " at least one of them" : " it with other effects") + ": Presets with", b.getX() + listLeft, b.getY() + listTop + rowH * 1.4f, 520.0f, body (13.0f), 0.0f, q * in (7), 0.42f);
+                }
+                else if (items.empty() && pass) put (query.isEmpty() && with.isEmpty() ? (hearts ? "No favorites here yet" : "Nothing here yet") : "Nothing like that here", b.getX() + listLeft, b.getY() + listTop + rowH * 0.5f, 300.0f, name, 0.0f, q * in (7), 0.42f);
             }
         }
         if (most() > 0) { const float track = rowH * (float) rowsShown - 16.0f, count = (float) list.size(), len = juce::jmax (26.0f, track * (float) rowsShown / count), y = (track - len) * (float) (scroll / most()); g.setColour (W.withAlpha (0.20f * op * soft (sw))); g.fillRoundedRectangle (b.getRight() - 14.0f, b.getY() + listTop + 8.0f + y, 3.0f, len, 1.5f); }
@@ -201,7 +206,7 @@ private:
     }
     bool fits (const PresetFolder& f, const PresetFolder::Item& x) const
     {
-        if (hearts && ! x.heart) return false; int there = 0; for (const auto& w : with) there += std::find (x.effects.begin(), x.effects.end(), w) != x.effects.end(); if (any ? there == 0 && ! with.isEmpty() : there < with.size()) return false; juce::StringArray q; q.addTokens (query, " ", ""); for (const auto& w : q) if (w.isNotEmpty() && ! x.name.containsIgnoreCase (w) && ! f.name.containsIgnoreCase (w)) return false; return true;
+        if (hearts && ! x.heart) return false; int there = 0; for (const auto& w : with) there += std::find (x.effects.begin(), x.effects.end(), w) != x.effects.end(); if (any ? there == 0 && ! with.isEmpty() : there < with.size()) return false; if (! any && ! with.isEmpty()) for (const auto& w : x.effects) if (! with.contains (w)) return false; /* (0.31.0: "only with" means it: all of them, and nothing else) */ juce::StringArray q; q.addTokens (query, " ", ""); for (const auto& w : q) if (w.isNotEmpty() && ! x.name.containsIgnoreCase (w) && ! f.name.containsIgnoreCase (w)) return false; return true;
     }
     int at() const { for (size_t i = 0; i < cats.size(); ++i) if (cats[i].key == chosen) return (int) i; return 0; }
     bool has (const juce::String& key) const { return std::any_of (cats.begin(), cats.end(), [&key] (const Cat& c) { return c.key == key; }); }

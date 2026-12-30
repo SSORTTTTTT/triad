@@ -138,7 +138,7 @@ PluginCatalog::Options PluginCatalog::defaultOptions()
    #endif
     const TriadSettings settings;
     for (const auto& folder : settings.getFolders()) o.vst3Folders.addIfNotAlreadyThere (juce::File (folder));
-    o.autoCheck = settings.getAutoCheck();
+    o.autoCheck = settings.getAutoCheck(); o.skip = settings.getSkipped();
     return o;
 }
 juce::File PluginCatalog::findScanner()
@@ -202,6 +202,9 @@ void PluginCatalog::configure (const juce::StringArray& extraFolders, bool autoC
     }
     refresh();
 }
+void PluginCatalog::setSkipped (const juce::StringArray& names) { const juce::ScopedLock sl (lock); options.skip = names; }
+std::vector<PluginCatalog::Bundle> PluginCatalog::getBundles() const { const juce::ScopedLock sl (lock); return bundles; }
+bool PluginCatalog::skips (const juce::String& path) const { return active.skip.contains (juce::File (path).getFileNameWithoutExtension(), true); }
 void PluginCatalog::refresh()
 {
     forcedPass = true;
@@ -227,7 +230,13 @@ bool PluginCatalog::waitUntilIdle (int timeoutMs)
 
 void PluginCatalog::scanPass (bool forget, bool cacheOnly)
 {
-    if (forget) { records.clear(); cacheFile().deleteFile(); cacheLoaded = true; }
+    if (forget)
+    {
+        // What is skipped is not looked at again: what was known of it stays.
+        if (! cacheLoaded && ! active.skip.isEmpty()) loadCache();
+        for (auto it = records.begin(); it != records.end();) it = skips (it->first) && it->second.status != Status::unavailable ? std::next (it) : records.erase (it);
+        cacheFile().deleteFile(); cacheLoaded = true;
+    }
     if (! cacheLoaded) { loadCache(); cacheLoaded = true; }
     if (cacheOnly)
     {
@@ -266,10 +275,11 @@ void PluginCatalog::scanPass (bool forget, bool cacheOnly)
         if (auto found = records.find (path); found != records.end() && found->second.modified == modified
                                                && found->second.status != Status::unavailable)
             continue;
-        auto record = classify (bundle);
+        const bool leave = skips (path); if (leave) if (auto found = records.find (path); found != records.end() && found->second.status != Status::unavailable) continue;   // (changed since, but not to be opened)
+        auto record = classify (bundle, ! leave);
         if (threadShouldExit()) break;
         record.modified = modified;
-        const bool helperUsed = record.source == Source::scanner;
+        const bool helperUsed = record.source == Source::scanner && ! leave;
         records[path] = std::move (record);
         if (helperUsed && ++sinceSave >= 5) { saveCache(); sinceSave = 0; }   // keep progress if Triad closes
         if (juce::Time::getMillisecondCounterHiRes() - lastPublish > 500.0)
@@ -333,7 +343,7 @@ void PluginCatalog::collectBundles (const juce::File& folder, int depth, juce::A
     }
 }
 
-PluginCatalog::FileRecord PluginCatalog::classify (const juce::File& bundle)
+PluginCatalog::FileRecord PluginCatalog::classify (const juce::File& bundle, bool mayOpen)
 {
     FileRecord record;
     if (readModuleInfo (bundle, record)) { record.source = Source::moduleInfo; return record; }
@@ -355,7 +365,7 @@ PluginCatalog::FileRecord PluginCatalog::classify (const juce::File& bundle)
         record.effects.push_back (std::move (e));
         return record;
     }
-    record.source = Source::scanner;
+    record.source = Source::scanner; if (! mayOpen) { record.name = base; record.status = Status::unavailable; return record; }
     runScanner (bundle, record);
     return record;
 }
@@ -437,11 +447,11 @@ void PluginCatalog::runScanner (const juce::File& bundle, FileRecord& record)
 
 void PluginCatalog::publish()
 {
-    std::vector<EffectEntry> next;
+    std::vector<EffectEntry> next; std::vector<Bundle> files;
     Counts c;
     for (const auto& [path, r] : records)
     {
-        ++c.bundles;
+        ++c.bundles; files.push_back ({ juce::File (path).getFileNameWithoutExtension(), r.status == Status::crashed, r.status == Status::timedOut });
         if (r.source == Source::moduleInfo) ++c.fromModuleInfo;
         else if (r.source == Source::audioUnit) ++c.fromAudioUnit;
         else if (r.status == Status::ok) ++c.fromScanner;
@@ -476,7 +486,7 @@ void PluginCatalog::publish()
     });
     {
         const juce::ScopedLock sl (lock);
-        effects = std::move (next);
+        effects = std::move (next); std::sort (files.begin(), files.end(), [] (const Bundle& a, const Bundle& b) { return a.name.compareIgnoreCase (b.name) < 0; }); files.erase (std::unique (files.begin(), files.end(), [] (const Bundle& a, const Bundle& b) { return a.name.equalsIgnoreCase (b.name); }), files.end()); bundles = std::move (files);
         counts = c;
     }
     sendChangeMessage();

@@ -60,6 +60,7 @@ void SettingsPanel::apply (const TriadSettings& s)
 SettingsPanel::SettingsPanel (For what) : owner (what == For::time ? LookOwner::time : what == For::split ? LookOwner::split : LookOwner::triad), forTime (what != For::triad), forSplit (what == For::split)
 {
     setWantsKeyboardFocus (true); stitch::setSurface (*this, juce::Colours::black);
+    addChildComponent (scanSkip); scanSkip.all = [this] { return window.bundles ? window.bundles() : std::vector<PluginCatalog::Bundle>(); }; scanSkip.onChange = [this] (const juce::StringArray& n) { settings->setSkipped (n); if (window.skip) window.skip (n); layout(); repaint(); };
     addChildComponent (schemes); schemes.takePicture = [this] (const LookColours& l, int w, int h) { return pictureIn (l, w, h); }; schemes.onChoose = [this] (const SchemeChooser::Item& i) { use (i.look, true); chooseColour (getChosen()); }; schemes.onRename = [this] (const S& from, const S& to) { const auto now = renameLookPreset (from, to); if (window.changed) window.changed(); layout(); repaint(); return now; }; schemes.onRemove = [this] (const S& n) { removeLookPreset (n); schemes.remove (n); layout(); repaint(); };
     addChildComponent (mutateLights); mutateLights.onChoose = [this] (int light) { settings->setMutationLight (triad::mutate::lightName (light)); layout(); repaint(); };
     stitch::setHint (die, "New colors by chance"); die.onClick = [this] { press ("random"); }; addChildComponent (die); folderSign->onClick = [this] { if (window.addFolder) window.addFolder(); if (window.changed) window.changed(); layout(); repaint(); }; addChildComponent (*folderSign);
@@ -67,7 +68,7 @@ SettingsPanel::SettingsPanel (For what) : owner (what == For::time ? LookOwner::
     clickNames.setSizes (15.0f, 14.0f, 11.0f, true); clickNames.onChoose = [this] (int i) { settings->setClickSound (i); if (window.hearClick) window.hearClick (i); layout(); repaint(); }; clickNames.onAll = [this] { if (window.hearClick) window.hearClick (settings->getClickSound()); }; addChildComponent (clickNames);
 }
 void SettingsPanel::open (Page p) { sure = false; keptAt = -10.0; asOpened = settings->allSettings(); if (forTime && ! forSplit && p == bands) p = colours; setVisible (true); toFront (false); setPage (p); if (isShowing()) grabKeyboardFocus(); startTimerHz (30); }
-void SettingsPanel::close() { typing.close(); mutateLights.setVisible (false); schemes.setVisible (false); stopTimer(); setVisible (false); if (window.changed) window.changed(); }
+void SettingsPanel::close() { typing.close(); mutateLights.setVisible (false); schemes.setVisible (false); scanSkip.setVisible (false); stopTimer(); setVisible (false); if (window.changed) window.changed(); }
 void SettingsPanel::setPage (Page p) { page = p; sure = false; typing.close(); chooseColour (page == colours ? role : band); }
 void SettingsPanel::chooseColour (int i)
 {
@@ -82,7 +83,7 @@ R SettingsPanel::frame() const { return R (boxWidth, juce::jmin (boxHeight, (flo
 // ---- where everything is, and what a click does -------------------------------------------------------------------------------------------
 void SettingsPanel::layout()
 {
-    mutateLights.setBounds (getLocalBounds()); schemes.setBounds (getLocalBounds()); const LookScope scope (owner);
+    mutateLights.setBounds (getLocalBounds()); schemes.setBounds (getLocalBounds()); scanSkip.setBounds (getLocalBounds()); const LookScope scope (owner);
     spots.clear(); words.clear(); arrows.clear(); bars.clear(); blocks.clear(); schemeDots = {}; if (getWidth() <= 0) return;
     const auto f = frame(); const float x = f.getCentreX() - inner * 0.5f, top = f.getY();
     words.push_back ({ "Settings", { x, top + 21.0f, 150.0f, 40.0f }, 27.0f, 4, -1, false });
@@ -222,6 +223,8 @@ void SettingsPanel::layoutMore (float x, float top)
     onOff ("hints", x, y + dy * 3.0f, "Hints", s.getHints(), [this] (bool on) { settings->setHints (on); apply (*settings); });
     onOff ("frames", x + 116.0f, y + dy * 3.0f, "Frame around selection", s.getSelectionFrame(), [this] (bool on) { settings->setSelectionFrame (on); apply (*settings); });   // (0.29.0, Thomas: "framing around selection, so you can turn it on and off")
     name ("Folders with plug-ins", c2, y); float at = y + 21.0f;
+    // (0.31.0) those that are left alone when it looks: how many, a small arrow; a click opens the panel to choose them.
+    if (window.bundles) { const int n = s.getSkipped().size(); const float sx = c2 + 152.0f; name ("Don't rescan", sx, y); const float after = word ("skipScan", n == 0 ? S ("None") : S (n) + (n == 1 ? " plug-in" : " plug-ins"), sx, at, 3, [this] { scanSkip.open (settings->getSkipped()); }, "Plug-ins Triad never opens to look at them"); arrows.push_back ({ R (26.0f, 28.0f).withCentre ({ after - 6.0f, at + .5f }), 0, (int) spots.size() - 1 }); }
     word ("folder:vst3", "VST3", c2, at, 3, [] { juce::File ("/Library/Audio/Plug-Ins/VST3").revealToUser(); }, "Show the folder"); word ("folder:au", "Audio Units", c2 + widthOf ("VST3", 14.0f) + 18.0f, at, 3, [] { juce::File ("/Library/Audio/Plug-Ins/Components").revealToUser(); }, "Show the folder"); at += 25.0f;
     const auto folders = s.getFolders(); for (int i = 0; i < juce::jmin (2, folders.size()); ++i) { const auto f = folders[i]; word ("folder:" + S (i), juce::File (f).getFileName(), c2, at, 3, [this, f] { auto l = settings->getFolders(); l.removeString (f); settings->setFolders (l); if (window.configureList) window.configureList(); }, "Click: not this one any more"); at += 25.0f; }
     word ("addFolder", "Add a folder", c2, at, 1, [this] { if (window.addFolder) window.addFolder(); }, "Plug-ins kept elsewhere"); folderSign->setBounds (juce::Rectangle<int> (38, 34).withCentre ({ juce::roundToInt (c2 + widthOf ("Add a folder", 14.0f) + 28.0f), juce::roundToInt (at - 2.0f) }));

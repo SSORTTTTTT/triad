@@ -179,7 +179,7 @@ void SlotRow::showMenu()
     const auto copied = TriadProcessor::copiedEffectName();
     if (! info.hasContent && count <= 1 && copied.isEmpty()) { host.chooseEffect (band, slot, *this); return; }
     enum { menuOpen = 1, menuReplace, menuUp, menuDown, menuToggle, menuRemove, menuLfo, menuFavourite, menuCopyEffect, menuPasteEffect,
-           menuTypeBase = 100, menuBandBase = 500 };
+           menuTypeBase = 100, menuBandBase = 500, menuMoveBase = 600 };
     using namespace triad::ink; using Part = triad::ink::Part; Sheet s; s.title = info.name.isNotEmpty() ? info.name : "Slot " + juce::String (slot + 1); s.effect = triad::ink::effectOf (info.format, info.name);
     const auto entry = [] (int id, const juce::String& word, const char* sign, bool can = true) { Entry e; e.id = id; e.word = word; e.sign = sign; e.can = can; return e; };
     const bool favourite = info.loaded && host.isFavourite (info.format, info.name);
@@ -190,16 +190,20 @@ void SlotRow::showMenu()
     effect.entries.push_back (entry (menuCopyEffect, "Copy", "copy", info.loaded && ! info.pending));
     { auto paste = entry (menuPasteEffect, "Paste", "paste", copied.isNotEmpty()); paste.note = copied; effect.entries.push_back (std::move (paste)); }
     // 0.29.0 (Thomas: "a button that says add to band and you can choose which band to send it to"): the same effect with the same settings at the end of another band; this one stays.
+    Entry moveTo; bool movable = false;
     if (info.loaded && ! info.pending)
     {
-        auto bands = std::make_shared<Sheet>(); bands->title = "Add to band"; Part p;
-        const auto to = [&] (int b, const juce::String& word) { auto e = entry (menuBandBase + b, word, "right", b != band); e.colour = TriadProcessor::isExtraChain (b) ? juce::Colour() : bandColour (b); if (b == band) e.note = "is in here"; p.entries.push_back (std::move (e)); };
+        const auto choose = [&] (const char* title, int base) {
+        auto bands = std::make_shared<Sheet>(); bands->title = title; Part p;
+        const auto to = [&] (int b, const juce::String& word) { auto e = entry (base + b, word, "right", b != band); e.colour = TriadProcessor::isExtraChain (b) ? juce::Colour() : bandColour (b); if (b == band) e.note = "is in here"; p.entries.push_back (std::move (e)); };
         to (TriadProcessor::preBand, "Pre"); for (int b = 0; b < processor.getBandCount(); ++b) to (b, "Band " + juce::String (b + 1)); to (TriadProcessor::postBand, "Post"); bands->parts.push_back (std::move (p));
-        auto e = entry (-1, "Add to band", "right"); e.more = std::move (bands); effect.entries.push_back (std::move (e));
+        return bands; };
+        { auto e = entry (-1, "Add to band", "right"); e.more = choose ("Add to band", menuBandBase); effect.entries.push_back (std::move (e)); }
+        moveTo = entry (-1, "Move to band", "send"); moveTo.more = choose ("Move to band", menuMoveBase); movable = true;   // (0.31.0) it leaves this band
     }
     chain.entries.push_back (entry (menuUp, "Move up", "up", slot > 0)); chain.entries.push_back (entry (menuDown, "Move down", "down", slot < count - 1));
     if (info.hasContent) chain.entries.push_back (entry (menuToggle, info.enabled ? "Bypass" : "Turn on", "power"));
-    chain.entries.push_back (entry (menuRemove, info.hasContent && count <= 1 ? "Remove effect" : "Remove", "trash"));
+    chain.entries.push_back (entry (menuRemove, info.hasContent && count <= 1 ? "Remove effect" : "Remove", "trash")); if (movable) chain.entries.push_back (std::move (moveTo));
     foot.entries.push_back (entry (menuLfo, "Edit LFO for its mix", "bend"));
     if (info.loaded) foot.entries.push_back (entry (menuFavourite, favourite ? "Remove from favorites" : "Add to favorites", favourite ? "hearted" : "heart"));
     // A favorite can be listed under another type in Favorites (the plug-in says Delay; you hear it as Rhythm).
@@ -228,6 +232,7 @@ void SlotRow::showMenu()
             case menuCopyEffect: self.processor.copyEffectState (self.band, self.slot); break;
             case menuPasteEffect: self.processor.pasteEffectState (self.band, self.slot); break;
             default:
+                if (choice >= menuMoveBase) { self.processor.moveEffectToBand (self.band, self.slot, choice - menuMoveBase); break; }
                 if (choice >= menuBandBase) { self.processor.addEffectToBand (self.band, self.slot, choice - menuBandBase); break; }
                 if (choice >= menuTypeBase && choice < menuTypeBase + triad::effectTypes().size())
                     self.host.setFavouriteType (self.info.format, self.info.name, triad::effectTypes()[choice - menuTypeBase]);
