@@ -24,6 +24,7 @@ SoundStitchProcessor::SoundStitchProcessor()
 
 SoundStitchProcessor::~SoundStitchProcessor()
 {
+    if (mutateWork.valid()) mutateWork.wait();
     tails.signalThreadShouldExit(); tails.wake.signal(); tails.stopThread (8000);
     signalThreadShouldExit();
     wake.signal();
@@ -42,7 +43,7 @@ bool SoundStitchProcessor::loadSound (int index, const juce::File& file, juce::S
 {
     ss::Sound s;
     if (! ss::loadSound (file, s, error)) return false;
-    checkpoint (true);
+    rememberOwn (file); checkpoint (true);
     {
         const juce::ScopedLock sl (modelLock);
         sounds[(size_t) juce::jlimit (0, 1, index)] = std::move (s);
@@ -69,6 +70,16 @@ void SoundStitchProcessor::clearSound (int index)
         ++soundVersion[(size_t) juce::jlimit (0, 1, index)];
     }
     settingsChanged();
+}
+bool SoundStitchProcessor::matchLoudness (int which)
+{
+    std::array<double, 2> loud { -100.0, -100.0 }; for (int i = 0; i < 2; ++i)   // as it goes into the stitch or the blend: with its own effects, from where it starts, the first three seconds
+    {
+        const auto& snd = sounds[(size_t) i]; if (! snd.loaded()) return false; const int from = juce::jlimit (0, juce::jmax (0, snd.audio.getNumSamples() - 1), snd.analysis.onset), n = juce::jmin (snd.audio.getNumSamples() - from, (int) (3.0 * snd.sampleRate)); juce::AudioBuffer<float> b (juce::jmax (1, snd.audio.getNumChannels()), n); for (int c = 0; c < b.getNumChannels(); ++c) b.copyFrom (c, 0, snd.audio, c, from, n);
+        (i == 0 ? settings.chainA : settings.chainB).process (b, snd.sampleRate); loud[(size_t) i] = ss::loudness (b, snd.sampleRate);
+    }
+    if (loud[0] < -90.0 || loud[1] < -90.0) return false; if (which < 0) which = loud[0] + settings.volDbA > loud[1] + settings.volDbB ? 0 : 1; const int other = 1 - which; const float to = juce::jlimit (-24.0f, 12.0f, std::round (10.0f * (float) ((other == 0 ? settings.volDbA : settings.volDbB) + loud[(size_t) other] - loud[(size_t) which])) / 10.0f);
+    checkpoint (true); edit ([which, to] (ss::Settings& s) { (which == 0 ? s.volDbA : s.volDbB) = to; }); return true;
 }
 void SoundStitchProcessor::swapSounds()
 {
@@ -165,7 +176,7 @@ SoundStitchProcessor::Snapshot SoundStitchProcessor::snapshot()
         }
         s.sounds[i] = soundCache[i];
     }
-    s.edits = combinedEdits;
+    s.edits = combinedEdits; s.preset = currentPreset; s.file = currentPresetFile; s.files = presetFiles;
     return s;
 }
 void SoundStitchProcessor::restore (const Snapshot& s)
@@ -183,6 +194,7 @@ void SoundStitchProcessor::restore (const Snapshot& s)
         }
         combinedEdits = s.edits;
     }
+    currentPreset = s.preset; currentPresetFile = s.file; presetFiles = s.files;
     settingsChanged();
 }
 void SoundStitchProcessor::checkpoint (bool force)
@@ -730,7 +742,7 @@ void SoundStitchProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
 }
 
 // ---- State ------------------------------------------------------------------------------------------------------------------
-juce::ValueTree SoundStitchProcessor::stateTree (bool withSounds) const
+juce::ValueTree SoundStitchProcessor::stateTree (bool withSounds, bool byName) const
 {
     juce::ValueTree t ("SOUNDSTITCH");
     t.setProperty ("version", SS_VERSION, nullptr);
@@ -743,8 +755,8 @@ juce::ValueTree SoundStitchProcessor::stateTree (bool withSounds) const
             for (const auto& e : combinedEdits[(size_t) m]) ed.appendChild (e.toTree(), nullptr);
             t.appendChild (ed, nullptr);
         }
-        auto a = sounds[0].toTree(); a.setProperty ("slot", 0, nullptr); t.appendChild (a, nullptr);
-        auto b = sounds[1].toTree(); b.setProperty ("slot", 1, nullptr); t.appendChild (b, nullptr);
+        auto a = sounds[0].toTree (byName); a.setProperty ("slot", 0, nullptr); t.appendChild (a, nullptr);
+        auto b = sounds[1].toTree (byName); b.setProperty ("slot", 1, nullptr); t.appendChild (b, nullptr);
         t.setProperty ("loop", loop.load(), nullptr);
         t.setProperty ("gate", gate.load(), nullptr);
         t.setProperty ("hq", hq.load(), nullptr);
@@ -828,10 +840,10 @@ bool SoundStitchProcessor::savePreset (const juce::String& name, const juce::Fil
     const auto dir = in == juce::File() ? presetFolder() : in; dir.createDirectory(); const auto file = dir.getChildFile (clean + ".sspreset");
     juce::ValueTree t ("SOUNDSTITCH"), only ("SETTINGS"); t.setProperty ("version", SS_VERSION, nullptr); t.setProperty ("effectsOnly", 1, nullptr);
     only.appendChild (settings.chainA.toTree ("CHAIN_A"), nullptr); only.appendChild (settings.chainB.toTree ("CHAIN_B"), nullptr); only.appendChild (settings.chainC.toTree ("CHAIN_C"), nullptr); t.appendChild (only, nullptr);
-    if (withFiles) { t = stateTree (true); t.setProperty ("withFiles", 1, nullptr); for (auto* n : { "loop", "gate", "hq", "exportName", "exportBits", "exportRate", "preset" }) t.removeProperty (n, nullptr); for (auto c : t) if (c.hasType ("SOUND")) c.removeProperty ("path", nullptr); }   // (what belongs to this window and not to the sound stays out)
+    if (withFiles) { t = stateTree (true, true); t.setProperty ("withFiles", 1, nullptr); for (auto* n : { "loop", "gate", "hq", "exportName", "exportBits", "exportRate", "preset" }) t.removeProperty (n, nullptr); for (auto c : t) if (c.hasType ("SOUND")) c.removeProperty ("path", nullptr); }   // (what belongs to this window and not to the sound stays out)
     auto xml = t.createXml();
     if (xml == nullptr || ! xml->writeTo (file)) return false;
-    currentPreset = clean; currentPresetFile = file;
+    currentPreset = clean; currentPresetFile = file; presetFiles = withFiles;
     sendChangeMessage();
     return true;
 }
@@ -848,22 +860,106 @@ bool SoundStitchProcessor::loadPreset (const juce::File& f)
             for (int m = 0; m < 2; ++m) { combinedEdits[(size_t) m].clear(); for (const auto& e : t.getChildWithName (m == 0 ? "EDITS" : "EDITS_BLEND")) combinedEdits[(size_t) m].push_back (ss::Edit::fromTree (e)); }
             for (size_t i = 0; i < 2; ++i) { sounds[i] = std::move (in[i]); ++soundVersion[i]; } for (auto* c : { &settings.chainA, &settings.chainB, &settings.chainC }) c->followTempo (getBpm()); settings.wholeSemis = whole;
         }
-        currentPreset = f.getFileNameWithoutExtension(); currentPresetFile = f; settingsChanged(); return true;
+        currentPreset = f.getFileNameWithoutExtension(); currentPresetFile = f; presetFiles = true; settingsChanged(); return true;
     }
     ss::Settings from; from.fromTree (t.getChildWithName ("SETTINGS")); checkpoint (true);   // (a preset from before V13 holds more: only its effects are taken)
     { const juce::ScopedLock sl (modelLock); settings.chainA = from.chainA; settings.chainB = from.chainB; settings.chainC = from.chainC; }
-    currentPreset = f.getFileNameWithoutExtension(); currentPresetFile = f; settingsChanged();
+    currentPreset = f.getFileNameWithoutExtension(); currentPresetFile = f; presetFiles = false; settingsChanged();
     return true;
 }
 bool SoundStitchProcessor::loadFactory (int i)
 {
     if (! juce::isPositiveAndBelow (i, (int) ss::presets::all().size())) return false; checkpoint (true);
     { const juce::ScopedLock sl (modelLock); ss::presets::load (i, settings); settings.chainA.followTempo (getBpm()); settings.chainB.followTempo (getBpm()); settings.chainC.followTempo (getBpm()); }
-    currentPreset = ss::presets::all()[(size_t) i].name; currentPresetFile = juce::File(); settingsChanged(); return true;
+    currentPreset = ss::presets::all()[(size_t) i].name; currentPresetFile = juce::File(); presetFiles = false; settingsChanged(); return true;
 }
 void SoundStitchProcessor::initPreset()
 {
-    checkpoint (true); { const juce::ScopedLock sl (modelLock); for (auto* c : { &settings.chainA, &settings.chainB, &settings.chainC }) c->effects.clear(); } currentPreset = {}; currentPresetFile = juce::File(); settingsChanged();
+    checkpoint (true); { const juce::ScopedLock sl (modelLock); for (auto* c : { &settings.chainA, &settings.chainB, &settings.chainC }) c->effects.clear(); } currentPreset = {}; currentPresetFile = juce::File(); presetFiles = false; settingsChanged();
+}
+// ---- V19: MUTATE ----
+juce::int64 SoundStitchProcessor::stamp (const Snapshot& s) const   // the effects and the two sounds: what a mutation changes. (Another key, another page, a cut that moves: it is still the same preset)
+{
+    juce::String t; for (auto* n : { "CHAIN_A", "CHAIN_B", "CHAIN_C" }) { auto c = s.settings.getChildWithName (n).createCopy(); std::function<void (juce::ValueTree)> bare = [&] (juce::ValueTree x) { x.removeProperty ("selected", nullptr); for (auto y : x) bare (y); }; bare (c); t << c.toXmlString(); }
+    for (const auto& q : s.sounds) if (q != nullptr && q->loaded()) { double sum = 0; for (int i = 0; i < q->audio.getNumSamples(); i += 61) sum += q->audio.getSample (0, i) * (1 + i % 977); t << q->name << q->audio.getNumSamples() << "/" << sum; } return t.hashCode64();
+}
+#if JUCE_MAC
+static const char* const ownListPlace = "Application Support/Sound Stitch/My sounds.txt";
+#else
+static const char* const ownListPlace = "Sound Stitch/My sounds.txt";
+#endif
+juce::File& SoundStitchProcessor::ownListForTests() { static juce::File f = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile (ownListPlace); return f; }
+void SoundStitchProcessor::rememberOwn (const juce::File& f) const
+{
+    const auto list = ownListForTests(); auto a = juce::StringArray::fromLines (list.loadFileAsString()); a.removeEmptyStrings(); const auto p = f.getFullPathName(); if (! a.isEmpty() && a[0] == p) return; a.removeString (p); a.insert (0, p); if (a.size() > 400) a.removeRange (400, a.size() - 400); list.getParentDirectory().createDirectory(); list.replaceWithText (a.joinIntoString ("\n"));
+}
+ss::Sound SoundStitchProcessor::anotherSound (ss::soundset::Kind kind, bool own, juce::Random& r, const juce::String& notThis, const juce::StringArray& heard)
+{
+    using namespace ss::soundset; const auto known = [&] (const juce::String& n) { return n == notThis || heard.contains (n); };
+    if (own && r.nextInt (3) > 0)   // the user's own: what was loaded here before, and what lies beside it
+    {
+        juce::StringArray all_; std::set<juce::String> dirs; for (const auto& l : juce::StringArray::fromLines (ownListForTests().loadFileAsString())) { const auto t = l.trim(); if (t.isEmpty()) continue; all_.addIfNotAlreadyThere (t); const auto d = juce::File (t).getParentDirectory(); if (dirs.size() < 8 && dirs.insert (d.getFullPathName()).second) { int n = 0; for (const auto& e : juce::RangedDirectoryIterator (d, false, "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg")) { if (++n > 1500) break; all_.add (e.getFile().getFullPathName()); } } } all_.removeDuplicates (false);
+        for (int i = all_.size(); --i > 0;) all_.getReference (i).swapWith (all_.getReference (r.nextInt (i + 1))); int tries = 0;
+        for (int sure = 1; sure >= 0; --sure) for (const auto& p : all_) { if (tries >= 10) break; const juce::File f (p); bool says = false; const auto k = kindOfName (f.getFileName(), says); if (says != (sure == 1) || (says && k != kind) || known (f.getFileName()) || ! f.existsAsFile() || f.getSize() > 12000000) continue; ++tries; ss::Sound s; juce::String e; if (ss::loadSound (f, s, e) && kindOf (s) == kind) return s; }
+    }
+    std::vector<int> fresh, any; for (int i = 0; i < (int) all().size(); ++i) if (all()[(size_t) i].kind == kind && all()[(size_t) i].name != notThis) { any.push_back (i); if (! known (all()[(size_t) i].name)) fresh.push_back (i); } const auto& v = fresh.empty() ? any : fresh; return v.empty() ? ss::Sound() : make (v[(size_t) r.nextInt ((int) v.size())]);
+}
+juce::String SoundStitchProcessor::mutationDay (juce::Time t) { return t.formatted ("%m-%d-%y") + " Mutations"; }
+juce::String SoundStitchProcessor::mutateOriginal()
+{
+    if (! from.has_value()) return {}; const int v = version.load(); if (fromNow.first != v) { const auto s = stamp (snapshot()); fromNow = { v, s != from->stamp && from->made.count (s) > 0 ? from->name : juce::String() }; } return fromNow.second;
+}
+SoundStitchProcessor::Mutated SoundStitchProcessor::mutate (const ss::mutation::Choice& c, juce::int64 seed) { auto j = beginMutation (c, seed); makeMutation (*j); return endMutation (*j); }
+// The same without holding up the window: made on a thread of its own, put in when it is ready. A click while one is being made counts after it
+void SoundStitchProcessor::mutateLater (const ss::mutation::Choice& c, std::function<void (const Mutated&)> done)
+{
+    if (mutating) { waiting = std::make_unique<std::pair<ss::mutation::Choice, std::function<void (const Mutated&)>>> (c, std::move (done)); return; } mutating = true; std::shared_ptr<Mutation> j = beginMutation (c, 0); juce::WeakReference<SoundStitchProcessor> me (this); if (mutateWork.valid()) mutateWork.wait();
+    mutateWork = std::async (std::launch::async, [j, me, done]
+    {
+        makeMutation (*j); juce::MessageManager::callAsync ([j, me, done]
+        {
+            if (me == nullptr) return; me->mutating = false; Mutated r; const bool still = me->stamp (me->snapshot()) == j->here; if (still) { r = me->endMutation (*j); if (done) done (r); }   // (something else was opened or changed meanwhile: then that counts)
+            if (me != nullptr && me->waiting != nullptr) { const auto next = std::move (me->waiting); me->mutateLater (next->first, next->second); }
+        });
+    });
+}
+std::unique_ptr<SoundStitchProcessor::Mutation> SoundStitchProcessor::beginMutation (const ss::mutation::Choice& c, juce::int64 seed)
+{
+    const auto now = snapshot(); auto j = std::make_unique<Mutation>(); j->c = c; j->here = stamp (now); j->s.fromTree (now.settings); auto& s = j->s;
+    if (! from.has_value() || (j->here != from->stamp && from->made.count (j->here) == 0)) { From f; f.chains = { s.chainA, s.chainB, s.chainC }; f.sounds = now.sounds; f.name = currentPreset.isNotEmpty() ? currentPreset : juce::String ("Init"); f.file = currentPresetFile; f.files = presetFiles; f.stamp = j->here; if (from.has_value()) f.heard = from->heard; from = std::move (f); }
+    j->chains = from->chains; j->sounds = from->sounds; j->heard = from->heard; j->now = j->next = now.sounds; j->bpm = getBpm(); j->seed = seed != 0 ? (juce::int64) ((juce::uint64) seed * 6364136223846793005ull + 1442695040888963407ull) : juce::Random::getSystemRandom().nextInt64(); return j;
+}
+void SoundStitchProcessor::makeMutation (Mutation& j)
+{
+    const auto& c = j.c; auto& s = j.s; auto& out = j.out; juce::Random r (j.seed); r.nextInt(); for (int i = 0; i < 2; ++i)
+    {
+        if (! c.brings (i)) continue; const auto& was = j.sounds[(size_t) i]; const bool full = was != nullptr && was->loaded(); j.next[(size_t) i] = was; if (full && was->set.isEmpty() && ! c.own) { out.own[(size_t) i] = true; continue; }   // (one's own files are never replaced unless the switch is on)
+        const auto kind = full ? ss::soundset::kindOf (*was) : (i == 0) != s.swapped ? ss::soundset::kick : ss::soundset::low; auto next = anotherSound (kind, c.own, r, j.now[(size_t) i] != nullptr ? j.now[(size_t) i]->name : juce::String(), j.heard); if (! next.loaded()) continue;   // (a one-shot: there are none in the set yet)
+        if (full && ! s.keyAuto && ! s.percussive && was->analysis.pitchHz > 0 && next.analysis.pitchHz > 0) { double st = 12.0 * std::log2 (was->analysis.pitchHz / next.analysis.pitchHz); st -= 12.0 * std::round (st / 12.0); if (std::abs (st) > 0.02) { next.audio = ss::resampleBuffer (next.audio, next.sampleRate * std::pow (2.0, st / 12.0), next.sampleRate); next.analysis = ss::analyse (next.audio, next.sampleRate); } }   // ("As loaded": nothing is tuned there, so it comes at the note of the one before)
+        j.heard.add (next.name); while (j.heard.size() > 24) j.heard.remove (0); j.next[(size_t) i] = std::make_shared<const ss::Sound> (std::move (next)); out.brought[(size_t) i] = true;
+    }
+    const bool some = c.knobs || c.modes; if (! some) return;
+    // What goes into the effects, to hear what a version does: the first half second of each sound
+    std::array<juce::AudioBuffer<float>, 3> probe; const double sr = 44100.0; const int len = 22050; for (int i = 0; i < 2; ++i) { const auto q = j.next[(size_t) i] != nullptr && j.next[(size_t) i]->loaded() ? *j.next[(size_t) i] : ss::soundset::make (i == 0 ? 0 : 20); const auto a = ss::resampleBuffer (q.audio, q.sampleRate, sr); const int at = juce::jlimit (0, juce::jmax (0, a.getNumSamples() - 1), (int) (q.analysis.onset * sr / q.sampleRate)), n = juce::jmin (len, a.getNumSamples() - at); auto& b = probe[(size_t) i]; b.setSize (2, len); b.clear(); for (int ch = 0; ch < 2; ++ch) b.copyFrom (ch, 0, a, juce::jmin (ch, a.getNumChannels() - 1), at, n); }
+    std::array<ss::Chain*, 3> list { &s.chainA, &s.chainB, &s.chainC }; std::array<ss::mutation::Result, 3> what; std::array<juce::int64, 3> seeds { r.nextInt64(), r.nextInt64(), r.nextInt64() }; const auto one = [&] (int i) { if (! c.on[(size_t) i]) return; *list[(size_t) i] = j.chains[(size_t) i]; list[(size_t) i]->followTempo (j.bpm); juce::Random q (seeds[(size_t) i]); what[(size_t) i] = ss::mutation::mutate (*list[(size_t) i], i, c, q, j.bpm, probe[(size_t) i], sr); };
+    { auto& m = probe[2]; m.setSize (2, len); m.clear(); for (int i = 0; i < 2; ++i) { auto b = probe[(size_t) i]; j.chains[(size_t) i].process (b, sr); for (int ch = 0; ch < 2; ++ch) m.addFrom (ch, 0, b, ch, 0, len, 0.6f); } }
+    { auto a = std::async (std::launch::async, [&] { one (0); }), b = std::async (std::launch::async, [&] { one (1); }); one (2); a.get(); b.get(); } for (const auto& w : what) out.touched.insert (out.touched.end(), w.touched.begin(), w.touched.end());
+}
+SoundStitchProcessor::Mutated SoundStitchProcessor::endMutation (Mutation& j)
+{
+    auto& out = j.out; const auto& c = j.c; const auto now = snapshot(); out.original = from->name; out.any = ! out.touched.empty() || out.brought[0] || out.brought[1]; if (! out.any) return out; from->heard = j.heard; checkpoint (true);
+    {
+        const juce::ScopedLock sl (modelLock); if (c.knobs || c.modes) { if (c.on[0]) settings.chainA = j.s.chainA; if (c.on[1]) settings.chainB = j.s.chainB; if (c.on[2]) settings.chainC = j.s.chainC; }
+        for (size_t i = 0; i < 2; ++i) if (j.next[i] != nullptr && j.next[i] != now.sounds[i]) { sounds[i] = *j.next[i]; ++soundVersion[i]; }
+    }
+    const auto base = from->name.contains (" [Mutated ") ? from->name.upToLastOccurrenceOf (" [Mutated ", false, false) : from->name; int number = 0; for (const auto& e : juce::RangedDirectoryIterator (mutationFolder(), true, "*.sspreset")) { const auto n = e.getFile().getFileNameWithoutExtension(); if (n.startsWith (juce::File::createLegalFileName (base) + " [Mutated ")) number = juce::jmax (number, n.fromLastOccurrenceOf (" [Mutated ", false, false).getIntValue()); }
+    const auto day = mutationDay (juce::Time::getCurrentTime()); const bool files = from->files || out.brought[0] || out.brought[1] || j.next[0] != from->sounds[0] || j.next[1] != from->sounds[1]; out.name = base + " [Mutated " + juce::String (number + 1) + "]"; out.where = day; out.saved = savePreset (out.name, mutationFolder().getChildFile (day), files); if (! out.saved) { currentPreset = out.name; currentPresetFile = juce::File(); presetFiles = files; }
+    from->made.insert (stamp (snapshot())); settingsChanged(); return out;
+}
+bool SoundStitchProcessor::mutateBack()
+{
+    if (mutateOriginal().isEmpty()) return false; checkpoint (true); { const juce::ScopedLock sl (modelLock); settings.chainA = from->chains[0]; settings.chainB = from->chains[1]; settings.chainC = from->chains[2]; for (auto* c : { &settings.chainA, &settings.chainB, &settings.chainC }) c->followTempo (getBpm()); for (size_t i = 0; i < 2; ++i) if (from->sounds[i] != nullptr) { sounds[i] = *from->sounds[i]; ++soundVersion[i]; } }
+    currentPreset = from->name == "Init" && from->file == juce::File() && ss::presets::find ("Init") < 0 ? juce::String() : from->name; currentPresetFile = from->file; presetFiles = from->files; settingsChanged(); return true;
 }
 void SoundStitchProcessor::resetAll()
 {
@@ -872,7 +968,7 @@ void SoundStitchProcessor::resetAll()
         const juce::ScopedLock sl (modelLock);
         settings = ss::Settings(); settings.wholeSemis = wholeSemitones();
     }
-    currentPreset = {}; currentPresetFile = juce::File();
+    currentPreset = {}; currentPresetFile = juce::File(); presetFiles = false;
     settingsChanged();
 }
 

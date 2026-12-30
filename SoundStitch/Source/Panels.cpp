@@ -1209,7 +1209,7 @@ SoundPanel::SoundPanel (Context& c, int r, bool bl)
     fadR.setTooltip ("How long the sound takes to fade out. Drag the R point on the waveform to end the sound earlier");
     width.setRange (0.0, 2.0, 0.01); width.defaultValue = 1.0; width.compact = true;
     width.setTooltip ("Stereo width of this sound: all the way down is mono, 100 % is as loaded, 200 % is twice as wide");
-    width.onValueChange = [this] { const float v = (float) width.getValue(); const int idx = soundIndex(); ctx.edit ([v, idx] (Settings& s) { (idx == 0 ? s.widthA : s.widthB) = v; }); };
+    width.onValueChange = [this] { const float v = (float) width.getValue(); const int idx = soundIndex(); ctx.edit ([v, idx] (Settings& s) { if (s.widthLinked) s.widthA = s.widthB = v; else (idx == 0 ? s.widthA : s.widthB) = v; }); };
     addChildComponent (width);
     wave.onMarkerReset = [this] (int m)
     {
@@ -1289,7 +1289,7 @@ SoundPanel::SoundPanel (Context& c, int r, bool bl)
     loadButton.icon = FlatButton::load; loadButton.bare = true; loadButton.setTooltip ("Replace this sound (or drop a file on the card)");
     setHint (zoomOut, "Zoom out"); setHint (zoomIn, "Zoom in"); setHint (loadButton, "Another sound"); setHint (polarity, "Flip upside down");
     polarity.onClick = [this] { const int idx = soundIndex(); ctx.edit ([idx] (Settings& s) { (idx == 0 ? s.invA : s.invB) = ! (idx == 0 ? s.invA : s.invB); }); };
-    addAndMakeVisible (polarity);
+    addAndMakeVisible (polarity); addAndMakeVisible (match); match.onClick = [this] { ctx.proc.matchLoudness (soundIndex()); }; setHint (match, "As loud as the other sound");
     loadButton.onClick = [this] { browse(); };
     zoomIn.onClick = [this] { wave.zoomIn(); };
     zoomOut.onClick = [this] { wave.zoomOut(); };
@@ -1850,11 +1850,11 @@ void SoundPanel::resizedNight()
     const bool loaded = snd.loaded();
     const int L = header.getX() + 1, R = header.getRight() - 1, cy = header.getCentreY();
     for (auto* c : std::initializer_list<juce::Component*> { &k1, &k2, &k3, &startKnob, &volume, &attack, &release, &sensitivity, &envA, &envD, &envS, &envR, &autoTag, &width, &fadA, &fadD, &fadS, &fadR }) c->setVisible (false);
-    volF.setVisible (loaded); for (auto* c : std::initializer_list<juce::Component*> { &polarity, &zoomOut, &zoomIn, &loadButton, &wave }) c->setVisible (loaded);
+    volF.setVisible (loaded); for (auto* c : std::initializer_list<juce::Component*> { &polarity, &zoomOut, &zoomIn, &loadButton, &wave }) c->setVisible (loaded); const bool pair = loaded && ctx.proc.getSound (1 - soundIndex()).loaded(); match.setVisible (pair); match.mine = soundColours()[soundIndex()]; match.theirs = soundColours()[1 - soundIndex()]; match.leftMine = role == 0;
     nameLabel.setVisible (loaded); light.colour = soundColours()[soundIndex()]; light.word = soundIndex() == 0 ? "Drop Sound A" : "Drop Sound B"; light.setBounds (getLocalBounds()); light.want (! loaded);
     // the icons, at their own size with room between them: polarity, zoom out, zoom in, the folder
     int ix = R - 130;
-    for (auto* c : std::initializer_list<juce::Component*> { &polarity, &zoomOut, &zoomIn, &loadButton }) { c->setBounds (juce::Rectangle<int> (36, c == &loadButton ? 44 : 32).withCentre ({ ix, c == &loadButton ? cy - 4 : cy })); ix += 40; }
+    for (auto* c : std::initializer_list<juce::Component*> { &polarity, &zoomOut, &zoomIn, &loadButton }) { c->setBounds (juce::Rectangle<int> (36, c == &loadButton ? 44 : 32).withCentre ({ ix, c == &loadButton ? cy - 4 : cy })); ix += 40; } match.setBounds (juce::Rectangle<int> (36, 32).withCentre ({ R - 170, cy }));
     nameLabel.font = body (16.0f, true);
     nameLabel.colour = soundColours()[soundIndex()];
     nameLabel.fitJustification = juce::Justification::centredLeft;
@@ -1863,7 +1863,7 @@ void SoundPanel::resizedNight()
     const float kw = juce::jmax (juce::GlyphArrangement::getStringWidth (body (10.0f, true), keyNote()), juce::GlyphArrangement::getStringWidth (body (10.5f), juce::String ("-24.0 dB   -24.0 st")));
     keyRect = loaded ? juce::Rectangle<int> (nameLabel.getRight() + 6, cy - 17, (int) std::ceil (kw), 34) : juce::Rectangle<int>();
     nightKey = keyRect;
-    const int fx = keyRect.getRight() + 14, fr = R - 140 - 24;
+    const int fx = keyRect.getRight() + 14, fr = R - (pair ? 180 : 140) - 24;
     volF.setBounds (fx, cy - 15, juce::jmax (60, fr - fx), 30);
     if (! loaded) { dropZone = getLocalBounds(); waveBox = {}; return; }
     knobRow = {}; groups.clear();
@@ -3399,6 +3399,7 @@ struct AdvancedStrip::Dot final : public juce::Button
 AdvancedStrip::~AdvancedStrip() = default;
 AdvancedStrip::AdvancedStrip (Context& c, SoundPanel& a, SoundPanel& b, CombinedPanel* stitch, BlendPanel* blended) : ctx (c), cards { &a, &b }, together (stitch), blend (blended)
 {
+    addChildComponent (link); setHint (link, "Both sounds together"); link.onClick = [this] { const int i = cards[juce::jlimit (0, 1, chosen)]->soundIndex(); ctx.edit ([i] (Settings& s) { s.widthLinked = ! s.widthLinked; if (s.widthLinked) (i == 0 ? s.widthB : s.widthA) = i == 0 ? s.widthA : s.widthB; }); if (ctx.refresh) ctx.refresh(); refresh(); };
     const bool bl = blend != nullptr; in.jump (1.0f); lights.area = [this] { return word (0).getUnion (word (2)); };
     auto mirror = [this] (int page, ArcKnob& k, const char* name)
     {
@@ -3452,7 +3453,7 @@ void AdvancedStrip::refresh()
     for (auto& m : sliders)
     {
         auto& f = *m.fader; f.colour = m.page < 2 ? C[cards[m.page]->soundIndex()] : C.c; f.setEnabled (m.page == 2 || ctx.proc.getSound (cards[m.page]->soundIndex()).loaded());
-        if (! f.isMouseButtonDown() && ! f.heldForTests) { const double was = f.drawnAt(); if (f.getNormalisableRange().end != m.knob->getNormalisableRange().end) { f.setNormalisableRange (m.knob->getNormalisableRange()); f.defaultValue = m.knob->defaultValue; } f.place (m.knob->getValue(), was); } f.repaint();
+        if (! f.isMouseButtonDown() && ! f.heldForTests) { const double was = f.drawnAt(); if (f.getNormalisableRange().end != m.knob->getNormalisableRange().end) { f.setNormalisableRange (m.knob->getNormalisableRange()); f.defaultValue = m.knob->defaultValue; } f.place (m.knob->getValue(), was); } if (m.page < 2 && m.knob == &cards[m.page]->width) { const bool two = s.widthLinked; f.from = two ? C.a : juce::Colour(); f.to = two ? C.b : juce::Colour(); f.setName (two ? "Width A + B" : "Width"); if (m.page == chosen) { const float ww = juce::GlyphArrangement::getStringWidth (body (f.textSize), f.getName()); link.on = s.widthLinked; link.colour = C.c; link.setBounds (juce::Rectangle<int> (30, 26).withCentre ({ f.getX() + (int) ww + 19, f.getY() + 8 })); link.toFront (false); link.repaint(); } } f.repaint();
     }
     auto share = [&] (Fader& f, int from, float part) { f.from = f.leftColour = C.a; f.to = f.rightColour = C.b; f.colour = C.c; f.place (from == 0 ? 0.0 : from == 1 ? 1.0 : (double) part); f.repaint(); }; if (blend == nullptr) { share (low, s.subFrom, s.subMix); share (mids, s.midFrom, s.midMix); }
     for (auto& d : dots) { d->colour = C.c; d->repaint(); } if (shape != nullptr) shape->repaint(); repaint();
@@ -3461,7 +3462,7 @@ void AdvancedStrip::resized()
 {
     const int y = 34, h = 44, top = y + 14 - 30; std::vector<Fader*> fs; for (auto& m : sliders) { m.fader->setVisible (m.page == chosen); if (m.page == chosen) fs.push_back (m.fader.get()); }
     auto place = [&] (juce::Component& c, float x, int yy, float w) { c.setVisible (true); c.setBounds (juce::roundToInt (x), yy, juce::roundToInt (w), h); }; const bool last = chosen == 2, bl = blend != nullptr; const float x0 = (float) wordsEnd + 32.0f, w0 = (float) getWidth() - 34.0f - x0; const int first = wordsEnd + 24;
-    for (juce::Component* c : { (juce::Component*) &low, (juce::Component*) &mids }) c->setVisible (last && ! bl); for (auto& d : dots) d->setVisible (last); if (shape != nullptr) shape->setVisible (last);
+    link.setVisible (! last); for (juce::Component* c : { (juce::Component*) &low, (juce::Component*) &mids }) c->setVisible (last && ! bl); for (auto& d : dots) d->setVisible (last); if (shape != nullptr) shape->setVisible (last);
     if (! last) { const int per = bl ? 3 : 4; const float gap = bl ? 50.0f : 40.0f, w = (w0 - gap * (float) (per - 1)) / (float) per; for (size_t i = 0; i < fs.size(); ++i) place (*fs[i], x0 + (w + gap) * (float) (i % (size_t) per), top + 56 * (int) (i / (size_t) per), w); }
     else if (bl) { shape->setBounds (first, 16, 326, 110); for (size_t i = 0; i < fs.size(); ++i) place (*fs[i], 590.0f + 236.0f * (float) (i % 3), top + 56 * (int) (i / 3), 200.0f); for (size_t i = 0; i < dots.size(); ++i) dots[i]->setBounds (1286, y - 4 + 36 * (int) i, dots[i]->ideal(), 28); }
     else { const float w = (w0 - 130.0f) / 3.0f; place (*fs[0], x0, top, w); place (low, x0 + w + 65.0f, top, w); place (mids, x0 + (w + 65.0f) * 2.0f, top, w); for (size_t i = 0; i < dots.size(); ++i) dots[i]->setBounds (first + 10 + 200 * (int) i, y + 52, dots[i]->ideal(), 28); }

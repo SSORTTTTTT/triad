@@ -1,4 +1,5 @@
 #pragma once
+#include "MutateLights.h"
 #include "Ui.h"
 #include "Modes.h"
 #include "FxEditor.h"
@@ -265,7 +266,7 @@ public:
     Fader& volumeFaderForTests() { return volF; }
     ArcKnob& widthKnobForTests() { return width; }
     Fader& releaseFaderForTests() { return fadR; }
-    PolarityButton& polarityForTests() { return polarity; }
+    PolarityButton& polarityForTests() { return polarity; } MatchButton& matchForTests() { return match; }
     bool instrument = false;   // the INSTRUMENT tab's card: this sound's envelope on its waveform, its ADSR under it
     ss::Adsr& envFor (Settings&) const;               // the envelope these knobs and points move (Stitch's or Blend's, by the mode)
     const ss::Adsr& envFor (const Settings&) const;
@@ -295,7 +296,7 @@ private:
     WaveView wave;
     OpeningLight light;
     FlatButton loadButton { "Replace..." }, zoomOut { "-" }, zoomIn { "+" }, autoTag { "AUTO-CUT" };
-    PolarityButton polarity;
+    PolarityButton polarity; MatchButton match;   // V19
     MarqueeLabel nameLabel;          // night: the file name, right by the icons (a long one slides when hovered)
     juce::Rectangle<int> nightKey;   // night: where the key sits (fixed: just past where "Set by hand" ends)
     ArcKnob k1, k2, k3, startKnob, volume, attack, release, sensitivity;
@@ -438,7 +439,7 @@ private:
     void fade();
     Context& ctx; SoundPanel* cards[2]; CombinedPanel* together; BlendPanel* blend;
     std::vector<Mirror> sliders; std::vector<std::unique_ptr<Dot>> dots; std::unique_ptr<EnvShape> shape;
-    Fader low { "Low end", [] (double v) { const int b = juce::roundToInt (v * 100.0); return juce::String (100 - b) + " / " + juce::String (b); } }, mids { "Mids", [] (double v) { const int b = juce::roundToInt (v * 100.0); return juce::String (100 - b) + " / " + juce::String (b); } };
+    LinkButton link; Fader low { "Low end", [] (double v) { const int b = juce::roundToInt (v * 100.0); return juce::String (100 - b) + " / " + juce::String (b); } }, mids { "Mids", [] (double v) { const int b = juce::roundToInt (v * 100.0); return juce::String (100 - b) + " / " + juce::String (b); } };
     float wordFrom[3] { wordLarge, wordSmall, wordSmall }; float swing() const; Ease grow { [this] { repaint(); }, 0.36f }; juce::Rectangle<float> boxFrom; int before = -1; juce::String nameOf (int) const; juce::Rectangle<float> boxOf (int) const;   // V17 (1527): the corner box slides to the chosen one
 public: juce::Rectangle<float> cornerBox() const; private:
     int chosen = 0, over = -1; Ease in { [this] { fade(); }, 0.2f }; WordLights lights { *this, 3 };
@@ -515,7 +516,7 @@ public:
     void select (int column, int effectIndex);   // tests
     int effectCount() const;
     EffectCard& cardForTests() { return card; }
-    ChainView& chainForTests (int c) { return *chains[(size_t) c]; }
+    ChainView& chainForTests (int c) { return *chains[(size_t) c]; } ChainView& chainAt (int c) { return *chains[(size_t) c]; } WordButton& nameAt (int c) { return names[(size_t) c]; }   // (V19: MUTATE's lights go there)
     void visibilityChanged() override;
     void mouseUp (const juce::MouseEvent&) override;   // a click where nothing is: back to every effect
     void openPage (bool);                              // V13: the chosen effect's page, or (closed) every effect
@@ -703,6 +704,8 @@ private:
     std::array<Motor, 3> motors; std::array<double, 3> goals {}; bool sentBefore = false; void sendBars(), drive();
     juce::VBlankAttachment driving { this, [this] (double) { drive(); } };
     SoundColours soundsBefore; NightColours nightBefore; juce::String presetBefore;
+    ss::mutate::LightChooser lightsPanel;   // V19: "Lights when mutating"
+public: ss::mutate::LightChooser& lightsPanelForTests() { return lightsPanel; } private:
     juce::TextEditor signature; std::unique_ptr<juce::TextEditor> hex; std::unique_ptr<juce::FileChooser> chooser;
     std::array<juce::Path, 3> shapes; juce::String shapesOf;
     struct Corner { juce::String id; juce::Rectangle<float> now, goal; }; std::vector<Corner> corners; double cornersAt = 0; juce::Rectangle<float> cornersIn;   // V17 (1529): the corner box round every chosen word; it slides to another one

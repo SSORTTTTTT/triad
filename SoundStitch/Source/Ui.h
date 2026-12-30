@@ -274,6 +274,24 @@ private:
     void timerCallback() override; double since = -1.0;
 };
 
+// V19 (30 Dec, 07:19; 1793): makes a sound as loud as the other one. Two bars, one lower than the other; under the mouse they come to the same height
+class MatchButton final : public juce::Button
+{
+public:
+    MatchButton() : juce::Button ("Match loudness") { setMouseCursor (juce::MouseCursor::PointingHandCursor); }
+    juce::Colour mine, theirs; bool leftMine = true;
+    Ease near { [this] { repaint(); }, 0.32f }, flash { [this] { repaint(); }, 0.55f };
+    void clicked() override { flash.jump (1.0f); flash.to (0.0f); } void buttonStateChanged() override { near.to (isOver() || isDown() ? 1.0f : 0.0f); } void paintButton (juce::Graphics&, bool, bool) override;
+};
+// V19 (30 Dec, 07:19; 1798): a chain. Closed and lit: both sounds' widths move together
+class LinkButton final : public juce::Button
+{
+public:
+    LinkButton() : juce::Button ("Link the widths") { setMouseCursor (juce::MouseCursor::PointingHandCursor); }
+    bool on = false; juce::Colour colour; Ease near { [this] { repaint(); }, 0.2f }, shut { [this] { repaint(); }, 0.3f };
+    void buttonStateChanged() override { near.to (isOver() || isDown() ? 1.0f : 0.0f); } void paintButton (juce::Graphics&, bool, bool) override;
+};
+
 // A row of choices (Auto | Manual, A | B, 2 bands | 3 bands).
 class Segmented final : public juce::Component, public juce::SettableTooltipClient
 {

@@ -1077,6 +1077,19 @@ float PolarityButton::swing() const
 {
     if (since < 0.0) return 1.0f; const double q = std::fmod ((juce::Time::getMillisecondCounterHiRes() - since) * 0.001, 1.6); auto s = [] (double x) { x = juce::jlimit (0.0, 1.0, x); return x * x * (3.0 - 2.0 * x); }; return (float) std::cos (juce::MathConstants<double>::pi * (s (q / 0.45) - s ((q - 0.85) / 0.45)));
 }
+void MatchButton::paintButton (juce::Graphics& g, bool, bool)
+{
+    const float q = near.shaped(), f = juce::jmax (q, flash.value), w = 5.0f, low = 7.0f, high = 17.0f, h1 = low + (high - low) * f; const auto W = paper(); const auto c = getLocalBounds().toFloat().getCentre(); const juce::Colour a = W.withAlpha (0.88f).interpolatedWith (mine.brighter (0.35f), f), b = W.withAlpha (0.88f).interpolatedWith (theirs.brighter (0.35f), f); const float foot = c.y + 9.0f;
+    auto bar = [&] (float x, float h, juce::Colour col) { g.setColour (col); g.fillRoundedRectangle (x - w * 0.5f, foot - h, w, h, 1.6f); }; bar (c.x - 5.6f, leftMine ? h1 : high, leftMine ? a : b); bar (c.x + 5.6f, leftMine ? high : h1, leftMine ? b : a);
+    g.setColour (W.withAlpha (0.30f + 0.60f * q)); for (float x = -11.0f; x < 11.0f; x += 5.6f) g.fillRoundedRectangle (c.x + x, foot - high - 3.4f, 3.2f, 1.4f, 0.7f);   // (as high as the other one)
+}
+void LinkButton::paintButton (juce::Graphics& g, bool, bool)
+{
+    shut.to (on ? 1.0f : 0.0f); const float q = near.shaped(), s = shut.shaped(); const auto c = getLocalBounds().toFloat().getCentre(); const auto ink = paper().withAlpha (0.45f + 0.5f * q).interpolatedWith (colour.brighter (0.3f), s); juce::Graphics::ScopedSaveState keep (g); g.addTransform (juce::AffineTransform::rotation (-0.62f, c.x, c.y));
+    // two links: open they stand apart, closed they run through each other
+    const float apart = 1.9f * (1.0f - s) - 0.6f * q * (1.0f - s), w = 10.4f, h = 6.2f, off = 4.0f + apart; const juce::PathStrokeType st (1.75f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded); for (int e = -1; e <= 1; e += 2) { juce::Path p; p.addRoundedRectangle (juce::Rectangle<float> (w, h).withCentre ({ c.x + (float) e * off, c.y }), h * 0.5f); g.setColour (ink); g.strokePath (p, st); }
+    if (s > 0.02f) { g.setColour (ink.withMultipliedAlpha (s)); g.drawLine (c.x - 3.2f, c.y, c.x + 3.2f, c.y, 1.75f); }
+}
 void PolarityButton::buttonStateChanged() { if (night() && isOver() && isEnabled() && since < 0.0) { since = juce::Time::getMillisecondCounterHiRes(); startTimerHz (60); } }
 void PolarityButton::timerCallback() { const double q = std::fmod ((juce::Time::getMillisecondCounterHiRes() - since) * 0.001, 1.6); if ((! isOver() && q > 1.3) || ! isShowing()) { since = -1.0; stopTimer(); } repaint(); }
 void PolarityButton::paintButton (juce::Graphics& g, bool over, bool down)

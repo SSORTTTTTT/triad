@@ -180,6 +180,7 @@ juce::StringArray layoutProblems (juce::Component& root)
             {
                 auto* b = v[j];
                 if (dynamic_cast<juce::Slider*> (b) == nullptr && dynamic_cast<juce::Button*> (b) == nullptr && dynamic_cast<Segmented*> (b) == nullptr && dynamic_cast<juce::ComboBox*> (b) == nullptr && dynamic_cast<WaveView*> (b) == nullptr) continue;
+                if (dynamic_cast<LinkButton*> (a) != nullptr || dynamic_cast<LinkButton*> (b) != nullptr) continue;   // (V19: the chain stands in the title line of the width, where nothing else is)
                 if (a->getBounds().getIntersection (b->getBounds()).getWidth() > 2 && a->getBounds().getIntersection (b->getBounds()).getHeight() > 2) out.add (name (a) + " over " + name (b) + " in " + name (&c));
             }
         }

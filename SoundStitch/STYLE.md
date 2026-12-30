@@ -216,3 +216,18 @@ Trap: what a picture keeps while it is drawn must be `thread_local`, and a file 
 
 Trap: never stretch a small finished picture. `fine()` (`FxKit.h`) works the values out between the points and paints on the screen's own points, with a little noise against bands in the dark.
 
+
+## V19 (30 December 2026)
+| What | His pick | Where it is |
+|---|---|---|
+| Matched loudness | 1793: two bars that come to the same height, in the row of icons under each sound: this one becomes as loud as the other, to the ear and with its effects. Its volume moves, nothing else; one step in Undo | `MatchButton`, `matchLoudness`, `ss::loudness` |
+| Linked widths | 1798: a chain at the width in Advanced; closed, both widths move together and the slider has both colours | `LinkButton`, `Settings::widthLinked` |
+| MUTATE | 955 and his text of 07:23: the helix left of Save makes a new version of the preset that is open, always from the original or from what was changed by hand since. The same effects, never the cuts, the key or the volumes. Made on a thread of its own, put in as one step in Undo, saved by itself | `mutateLater`, `Mutation.cpp`, `MutateMenu.cpp` |
+| How the knobs move | a rule for every knob: how far, where it has to stay, which way Soft to Harsh pulls it. A version that is much louder or quieter than the one before is thrown away and another made | `ruleFor`, `roomFor`, `hardness` |
+| New sounds | of the same kind as the one before. One's own files are never replaced or used unless "Use my own files in the set" is on; the line under the buttons says so. An empty side gets one of the set | `anotherSound`, `kindOf` |
+| The set | twenty kicks and twenty 808s, made from scratch by formulas: no audio files, nobody else's sounds. Never change one that is there, mutations keep only its name; new ones go to the end | `SoundSet.cpp` |
+| The lights | Triad's thirty-six, Glimmer at first, Settings: Lights when mutating. On the FX page the rows that changed, on the other pages the sound they belong to; what is locked never | `lightUp`, `MutateLights.cpp` |
+| Mutations | a tab of its own in the preset menu, once there is one, a folder for each day, the newest first; every tab says how many there are. Prev and Next leave them out unless one is open | `PresetBox::setWhose (3)`, `ownFolders` |
+
+Trap: `juce::Random` with seeds that lie close together starts with the same numbers: mix the seed first (`beginMutation`).
+Trap: `MutateArt.h`, `MutateStage.h` and `MutateLights` came from Triad (its Source, 0.30.0). A change to the lights belongs there first.

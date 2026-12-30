@@ -36,6 +36,7 @@ Analysis analyse (const juce::AudioBuffer<float>&, double sampleRate);
 Analysis detectHit (const juce::AudioBuffer<float>&, double sampleRate, const Detect&, const Analysis& base);
 float autoReleaseMs (const juce::AudioBuffer<float>&, double sampleRate, const Detect&);   // what RELEASE "auto" finds
 double detectPitch (const float* mono, int numSamples, double sampleRate, float* confidence = nullptr);
+double loudness (const juce::AudioBuffer<float>&, double sampleRate);   // V19: how loud it is to the ear (LUFS, its loudest 100 ms); -100: silence
 int nearestZeroCrossing (const float* mono, int numSamples, int index, int radius, int wantSlope = 0);   // slope +1 rising, -1 falling
 // A start set by hand (ms from the file's start; < 0 leaves the detected one): moves the analysis' onset there,
 // on the nearest zero crossing when `snap`, and keeps the end of the hit after it
@@ -49,10 +50,10 @@ struct Sound
 {
     juce::AudioBuffer<float> audio;   // stereo
     double sampleRate = 44100.0;
-    juce::String name, path;
+    juce::String name, path, set;     // set: V19: one of those that come with Sound Stitch (SoundSet.h), its name there
     Analysis analysis;
     bool loaded() const { return audio.getNumSamples() > 0; }
-    juce::ValueTree toTree() const;   // the audio is kept with the project (FLAC, base64)
+    juce::ValueTree toTree (bool byName = false) const;   // the audio is kept with the project (FLAC, base64). byName: one from the set, just as it came, is kept by its name alone
     void fromTree (const juce::ValueTree&);
 };
 
@@ -94,6 +95,7 @@ struct Settings
     float subMix = 0.5f, midMix = 0.5f;   // A + B: how much is B (0 .. 1)
     float volDbA = 0.0f, volDbB = 0.0f;   // each sound's VOLUME (on top of auto-match)
     bool invA = false, invB = false;      // each sound's polarity
+    bool widthLinked = false;             // V19: both widths move together
     float widthA = 1.0f, widthB = 1.0f;   // V11: each sound's stereo width: 0 mono, 1 as loaded, 2 twice as wide
     Detect detA, detB;                    // each sound's HIT DETECT
     // ---- BLEND (ring mod) ----
