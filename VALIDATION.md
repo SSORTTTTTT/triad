@@ -1,5 +1,20 @@
 # Validation — Triad
 
+## Triad v29 (0.29.0), Triad Time and Triad Split on macOS (Apple Silicon) — 2026-12-30
+
+Commit `be55fae`, run 52630152782 (macos-15 runner). New in 0.29.0: see ROADMAP.md (MUTATE; Sound Stitch V18's effects).
+
+| Check | Result |
+| --- | --- |
+| Installer `Triad-v29-0.29.0-macOS-AppleSilicon.pkg` (sha256 `dd1b3286...7410e6`): one for all three | Built and installed: six plug-ins (AU and VST3), signatures OK (ad-hoc) |
+| Apple's auval | AU VALIDATION SUCCEEDED for all three |
+| pluginval | SUCCESS for all six |
+| Integration tests | PASS: all integration tests |
+| Stress | PASS, no crashes, no NaN/Inf output |
+| Stress with other companies' effects, every LFO on | PASS, no crashes, no NaN/Inf output |
+
+On the updater's page since 30 December; what it offers was fetched back and is the same file. Not checked here: a real DAW and a real screen.
+
 ## Triad v28 (0.28.0), Triad Time and Triad Split on macOS (Apple Silicon) — 2026-12-29
 
 Commit `37810dc`, run 52414162950 (macos-15 runner). New in 0.28.0: see ROADMAP.md.
