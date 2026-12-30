@@ -7,17 +7,24 @@
 // windows are drawn again for the camera, sharp at any distance. tools: filmclock.so stops every clock while a picture is drawn. No sounds and no films in the repository.
 #include "../Source/PluginEditor.h"
 #include "../Source/PluginProcessor.h"
+#include "../Source/FactoryPresets.h"
 #include "../Source/TriadTime.h"
 #include "../Source/ShapePanel.h"
 #include "../Source/SettingsPanel.h"
 #include "../Source/PluginSearch.h"
 #include "../Source/LookColours.h"
 #include "../Source/Stitch/StitchFx.h"
+#include "../Source/Stitch/StitchBridge.h"
+#include "../Source/Stitch/NameSheet.h"
+#include "../Source/Stitch/TypePanel.h"
+#include "../Source/Stitch/TurningNames.h"
+#include "../Source/MutateMenu.h"
+#include "../Source/InkMenu.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <dlfcn.h>
 #include <iostream>
 #include <set>
-namespace mockpointer { bool available(); void moveTo (int x, int y); void button (bool down); }
+namespace mockpointer { bool available(); void moveTo (int x, int y); void button (bool down); void press (int which, bool down); }
 namespace
 {
 using P = juce::Point<float>; using S = juce::String;
@@ -59,6 +66,21 @@ bool place (const S& what, P& out)
     if (kind == "shape") { auto* s = firstOf<ShapePanel>(); auto* b = s != nullptr ? s->getMenuShape (arg.getIntValue()) : nullptr; return b != nullptr && inside (*b, b->getLocalBounds().toFloat()); }
     if (kind == "row") { auto* e = firstOf<TriadEditor>(); if (e == nullptr) return false; auto* strip = e->getStrip (arg.getIntValue()); const int s = arg.fromFirstOccurrenceOf (".", false, false).getIntValue(); if (strip == nullptr || s >= strip->getNumRows()) return false; auto& r = strip->getRow (s); return inside (r, r.getLocalBounds().toFloat()); }
     if (kind == "menu") { juce::Component* m = nullptr; for (auto* t : windows()) walk (*t, [&] (juce::Component& c) { if (c.getName() == "menu" && c.isShowing()) m = &c; }); if (m == nullptr) return false; std::vector<juce::Component*> items; walk (*m, [&] (juce::Component& c) { if (c.getNumChildComponents() == 0 && c.getHeight() > 12 && c.getHeight() < 60) items.push_back (&c); }); const int i = arg.getIntValue(); return i < (int) items.size() && inside (*items[(size_t) i], items[(size_t) i]->getLocalBounds().toFloat()); }
+    // (0.30.0) the newer windows. pm: the preset menu (tab:3, row:1, item:0, fx:14, heart:2, pencil:1, close, any, only); ink: an entry of the open menu by its number; mm: the Mutate menu's places and its sliders (slider:0); ns: naming (go, cancel, folder, add, row:1);
+    // tp: a small picture of a type's panel (4), or a word on top of it (g2); names: the line of types; mutate: its icon; lock:1: a band's lock
+    const auto number = [&] { return arg.fromLastOccurrenceOf (":", false, false).getIntValue(); };
+    if (kind == "pm") if (auto* e = firstOf<TriadEditor>())
+    {
+        auto& m = e->getPresetMenu(); P at; if (arg.startsWith ("tab:")) at = stitch::presetMenuSpot (m, -1, -1, number()); else if (arg.startsWith ("fx:")) at = stitch::presetMenuSpot (m, -1, -1, 100 + number()); else if (arg.startsWith ("row:")) at = stitch::presetMenuSpot (m, number(), -1); else if (arg.startsWith ("item:")) at = stitch::presetMenuSpot (m, -1, number()) + P (-45, 0); else if (arg.startsWith ("heart:")) at = stitch::presetMenuSpot (m, -1, number()) + P (-93, 0);
+        else if (arg.startsWith ("pencil:")) at = stitch::presetMenuPencil (m, number()).getCentre(); else if (arg == "close") at = stitch::presetMenuClose (m).getCentre(); else at = stitch::presetMenuWith (m, arg == "only").getCentre(); if (at.isOrigin()) return false; out = m.localPointToGlobal (at); return true;
+    }
+    if (kind == "ink") { auto* m = triad::ink::open(); if (m == nullptr || triad::ink::boundsOf (arg.getIntValue()).isEmpty()) return false; return inside (*m, triad::ink::boundsOf (arg.getIntValue())); }
+    if (kind == "mm") { auto* m = firstOf<triad::mutate::Menu>(); if (m == nullptr) return false; if (arg.startsWith ("slider:")) { auto& s = m->getSlider (number()); out = s.localPointToGlobal (P (s.getLookAndFeel().getSliderLayout (s).sliderBounds.toFloat().getX() + (float) s.getPositionOfValue (s.getValue()) - (float) s.getLookAndFeel().getSliderLayout (s).sliderBounds.getX(), (float) s.getHeight() * 0.5f)); return true; } return ! m->spot (arg).isEmpty() && inside (*m, m->spot (arg)); }
+    if (kind == "ns") { auto* s = firstOf<triad::stitch::NameSheet>(); if (s == nullptr) return false; const auto r = arg == "go" ? s->goArea() : arg == "cancel" ? s->cancelArea() : arg == "folder" ? s->folderArea() : arg == "add" ? s->addArea() : s->rowArea (number()); return ! r.isEmpty() && inside (*s, r); }
+    if (kind == "tp") { auto* p = firstOf<triad::stitch::TypePanel>(); if (p == nullptr) return false; return inside (*p, arg.startsWith ("g") ? p->groupWord (arg.substring (1).getIntValue()) : p->tile (arg.getIntValue())); }
+    if (kind == "names") { std::vector<juce::Component*> v = all ([] (juce::Component& k) { return dynamic_cast<triad::stitch::TurningNames*> (&k) != nullptr; }); if (arg.getIntValue() >= (int) v.size()) return false; return inside (*v[(size_t) arg.getIntValue()], v[(size_t) arg.getIntValue()]->getLocalBounds().toFloat()); }
+    if (kind == "mutate") { auto* e = firstOf<TriadEditor>(); return e != nullptr && inside (e->getMutateIcon(), e->getMutateIcon().getLocalBounds().toFloat()); }
+    if (kind == "lock") { auto* e = firstOf<TriadEditor>(); auto* strip = e != nullptr ? e->getStrip (arg.getIntValue()) : nullptr; return strip != nullptr && inside (strip->getLock(), strip->getLock().getLocalBounds().toFloat()); }
     const auto v = all ([&] (juce::Component& c) { return kind == "hint" ? stitch::hintOf (c).startsWithIgnoreCase (arg) : kind == "text" && textOf (c).equalsIgnoreCase (arg) && dynamic_cast<juce::Label*> (&c) == nullptr; });
     if (nth >= (int) v.size()) return false; return inside (*v[(size_t) nth], v[(size_t) nth]->getLocalBounds().toFloat());
 }
@@ -94,7 +116,7 @@ int main (int argc, char** argv)
     std::unique_ptr<juce::AudioProcessor> proc; if (isTime) proc = std::make_unique<TriadTime>(); else proc = std::make_unique<TriadProcessor>(); auto* triad_ = dynamic_cast<TriadProcessor*> (proc.get()); const triad::ui::LookScope whose (isTime ? triad::ui::LookOwner::time : triad::ui::LookOwner::triad);
     proc->setPlayHead (&head); proc->setRateAndBufferSizeDetails (48000.0, 512); proc->prepareToPlay (48000.0, 512); juce::AudioBuffer<float> heard (2, 0), block (juce::jmax (2, proc->getTotalNumOutputChannels(), proc->getTotalNumInputChannels()), 400); juce::MidiBuffer midi; std::vector<float> out[2];
     const auto play = [&] (bool keep) { for (int part = 0; part < 2; ++part) { block.clear(); for (int c = 0; c < 2; ++c) for (int i = 0; i < 400; ++i) if (! quiet) block.setSample (c, i, song.getSample (c, (int) ((played + i) % song.getNumSamples()))); proc->processBlock (block, midi); if (! quiet) played += 400; head.ppq += 400.0 / 48000.0 * head.bpm / 60.0; if (keep) for (int c = 0; c < 2; ++c) for (int i = 0; i < 400; ++i) out[c].push_back (block.getSample (c, i)); } };
-    if (triad_ != nullptr) for (auto& l : lines) if (l.words[0] == "load") { triad_->loadEffect (l.words[1].getIntValue(), l.words[2].getIntValue(), StitchFx::makeDescription (l.words[3]), false); if (l.words.size() > 4) triad_->setSlotMix (l.words[1].getIntValue(), l.words[2].getIntValue(), l.words[4].getFloatValue()); if (l.words.size() > 5 && l.words[5] == "off") triad_->setSlotEnabled (l.words[1].getIntValue(), l.words[2].getIntValue(), false); l.done = true; pump (30); }
+    if (triad_ != nullptr) for (auto& l : lines) if (l.words[0] == "load") { triad_->loadEffect (l.words[1].getIntValue(), l.words[2].getIntValue(), l.words[3] == "Triad Time" ? TriadTime::makeDescription() : StitchFx::makeDescription (l.words[3]), false); if (l.words.size() > 4) triad_->setSlotMix (l.words[1].getIntValue(), l.words[2].getIntValue(), l.words[4].getFloatValue()); if (l.words.size() > 5 && l.words[5] == "off") triad_->setSlotEnabled (l.words[1].getIntValue(), l.words[2].getIntValue(), false); l.done = true; pump (30); }
     std::unique_ptr<juce::AudioProcessorEditor> ed (proc->createEditorIfNeeded()); Shell shell; ed->setTopLeftPosition (0, 0); shell.setBounds (700, 500, ed->getWidth(), ed->getHeight()); shell.addAndMakeVisible (*ed); shell.addToDesktop (0); shell.setVisible (true); ed->setCachedComponentImage (new OnlyForTheFilm (*ed)); auto* te = dynamic_cast<TriadEditor*> (ed.get()); mockpointer::moveTo (690, 490);
     for (int i = 0; i < 90; ++i) { filmClock.stop (1); play (false); filmClock.stop (0); pump (16); } if (te != nullptr) te->refreshNow();
     { const double ppq = head.ppq; juce::ignoreUnused (ppq); const int beats = (int) std::ceil (head.ppq / 8.0) * 8; while (head.ppq < beats - 1.0e-6) { filmClock.stop (1); play (false); filmClock.stop (0); pump (8); } head.ppq = beats; quiet = false; }   // the film begins on a bar, and the song on its first beat (Thomas: "have the loop start from 1, the first beat"); silence before that
@@ -111,6 +133,12 @@ int main (int argc, char** argv)
             l.done = true; const auto& w = l.words; P to; const auto find = [&] (const S& what) { if (place (what, to)) return true; std::cout << "  " << S (t, 2) << " s: not found: " << what << std::endl; ++missed; return false; };
             if (w[0] == "go") { if (find (w[2])) { mA = mouse; mB = to; mAt = t; mFor = w[1].getDoubleValue(); bend = (none.nextFloat() - 0.5f) * 0.12f; } }
             else if (w[0] == "click") { mockpointer::moveTo (juce::roundToInt (mouse.x), juce::roundToInt (mouse.y)); mockpointer::button (true); filmClock.rate (0.05); filmClock.stop (0); pump (3); filmClock.stop (1); filmClock.rate (slow ? 0.12 : 0.5); mockpointer::button (false); }   // (short, by the real clock too: X says when it was pressed, and a long press is a drag)
+            else if (w[0] == "rclick") { mockpointer::moveTo (juce::roundToInt (mouse.x), juce::roundToInt (mouse.y)); mockpointer::press (3, true); filmClock.rate (0.05); filmClock.stop (0); pump (3); filmClock.stop (1); filmClock.rate (slow ? 0.12 : 0.5); mockpointer::press (3, false); }
+            else if (w[0] == "preset" && triad_ != nullptr) { const auto& own = triad::factoryPresets::list(); for (int i = 0; i < (int) own.size(); ++i) if (own[(size_t) i].name == w[1]) if (auto* e = dynamic_cast<TriadEditor*> (ed.get())) e->loadFactoryPreset (i); }
+            else if (w[0] == "save") { if (auto* e = dynamic_cast<TriadEditor*> (ed.get())) e->savePreset (w[1], w.size() > 2 ? w[2] : S()); }   // (a preset for a film: with what `load` put there)
+            else if (w[0] == "mode") { if (auto* q = dynamic_cast<StitchFx*> (triad_->getHostedEffect (w[1].getIntValue(), w[2].getIntValue()))) { const auto shapes = q->face().shapes(); if (! shapes.empty()) { int k = 0; for (const auto& g : shapes) for (const auto& n : g.second) { if (n == w[3]) q->chooseShape (k); ++k; } } else q->chooseMode (q->face().modes().indexOf (w[3])); } }
+            else if (w[0] == "set") { if (auto* q = dynamic_cast<StitchFx*> (triad_->getHostedEffect (w[1].getIntValue(), w[2].getIntValue()))) for (int i = 0; i < q->numKnobs(); ++i) if (q->face().fixedName (i) == w[3]) q->moveKnob (i, q->face().normalise (i, w[4].getFloatValue())); }
+            else if (w[0] == "key") { if (auto* p = shell.getPeer()) p->handleKeyPress (juce::KeyPress::createFromDescription (w[1])); }
             else if (w[0] == "down") mockpointer::button (true);
             else if (w[0] == "up") mockpointer::button (false);
             else if (w[0] == "cam") { P c = win.getCentre(); const float z = w[2].getFloatValue(); if (w.size() < 4 || find (w[3])) { if (w.size() >= 4) c = to; if (w.size() >= 5) { const auto q = juce::StringArray::fromTokens (w[4], ",", ""); c += { q[0].getFloatValue(), q[1].getFloatValue() }; } camA = cam; zoomA = zoom; camB = c; zoomB = z; camAt = t; camFor = w[1].getDoubleValue(); } }
@@ -130,7 +158,7 @@ int main (int argc, char** argv)
         const float mu = ease ((t - mAt) / juce::jmax (0.01, mFor)); { const auto d = mB - mA; mouse = mA + d * mu + P (-d.y, d.x) * (bend * 4.0f * mu * (1.0f - mu)); } mockpointer::moveTo (juce::roundToInt (mouse.x), juce::roundToInt (mouse.y));
         if (cap < 1.0f && triad_ != nullptr) for (int b = 0; b < 3; ++b) for (int r = 0; r < triad_->getRouteCount (b); ++r) if (const auto i = triad_->getRouteInfo (b, r); i.amount > cap && i.destinationName.containsIgnoreCase ("drive")) triad_->setRouteAmount (b, r, cap);
         const float cu = ease ((t - camAt) / juce::jmax (0.01, camFor)); cam = camA + (camB - camA) * cu; zoom = zoomA * std::pow (zoomB / zoomA, cu);
-        if (const bool click = std::any_of (lines.begin(), lines.end(), [t] (const Line& l) { return t >= l.at - 0.02 && t < l.at + 0.17 && (l.words[0] == "click" || l.words[0] == "down" || l.words[0] == "up"); }); click != slow) { slow = click; filmClock.rate (slow ? 0.12 : 0.5); }   // time enough for what a click sets off, however busy the computer is
+        if (const bool click = std::any_of (lines.begin(), lines.end(), [t] (const Line& l) { return t >= l.at - 0.02 && t < l.at + 0.17 && (l.words[0] == "click" || l.words[0] == "rclick" || l.words[0] == "down" || l.words[0] == "up"); }); click != slow) { slow = click; filmClock.rate (slow ? 0.12 : 0.5); }   // time enough for what a click sets off, however busy the computer is
         play (true); filmClock.stop (0); const auto until = start + (std::int64_t) ((f + 1) * 1.0e9 / 60.0); do pump (1); while (filmClock.now() < until); filmClock.stop (1);
         { std::set<juce::Component*> open; for (auto* c : windows()) if (c != &shell) { open.insert (c); if (seen.count (c) == 0) { opened.erase (std::remove (opened.begin(), opened.end(), c), opened.end()); opened.push_back (c); if (auto* w = dynamic_cast<juce::DocumentWindow*> (c); w != nullptr && w->getContentComponent() != nullptr) w->getContentComponent()->setCachedComponentImage (new OnlyForTheFilm (*w->getContentComponent())); } if (seen.count (c) == 0) c->setTopLeftPosition ((win.getPosition() + fxHome).roundToInt()); } seen = open; }
         if (t < from || f % every != 0) continue;
@@ -150,7 +178,7 @@ int main (int argc, char** argv)
             }
             juce::Graphics::ScopedSaveState keep (g); const auto at = mouse.transformedBy (view); g.addTransform (juce::AffineTransform::scale (fit * std::sqrt (zoom)).translated (at.x, at.y)); juce::Path a; a.startNewSubPath (0, 0); a.lineTo (0, 17.0f); a.lineTo (4.2f, 13.2f); a.lineTo (7.0f, 19.5f); a.lineTo (9.6f, 18.4f); a.lineTo (6.8f, 12.2f); a.lineTo (12.2f, 12.2f); a.closeSubPath();
             g.setColour (juce::Colours::black.withAlpha (0.35f)); g.fillPath (a, juce::AffineTransform::translation (0.8f, 1.2f)); g.setColour (juce::Colours::white); g.fillPath (a); g.setColour (juce::Colours::black); g.strokePath (a, juce::PathStrokeType (1.0f, juce::PathStrokeType::curved));
-            const double edge = juce::jmin (t / 0.5, (length - t) / 0.6); if (edge < 1.0) { g.resetToDefaultState(); g.setColour (juce::Colours::black.withAlpha ((float) (1.0 - juce::jmax (0.0, edge)))); g.fillAll(); }
+            const double edge = juce::jmin (t / 0.3, (length - t) / 0.3);   // (30 December: it ends on the bar, so nothing fades for long) if (edge < 1.0) { g.resetToDefaultState(); g.setColour (juce::Colours::black.withAlpha ((float) (1.0 - juce::jmax (0.0, edge)))); g.fillAll(); }
         }
         filmingNow = false; ++drawn;
         if (quick) { juce::File o (dir.getChildFile (S::formatted ("q%05d.jpg", f))); o.deleteFile(); juce::FileOutputStream q (o); juce::JPEGImageFormat j; j.setQuality (0.88f); j.writeImageToStream (im, q); continue; }

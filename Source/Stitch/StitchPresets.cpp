@@ -97,7 +97,7 @@ public:
     R heartsAt() const { const auto b = box(); const float w = wide (body (14.0f, true), "Favorites"); return { b.getRight() - inset + 6.0f - w - 24.0f, b.getY() + 114.0f - 13.0f, w + 24.0f, 28.0f }; }
     void setHearts (bool h) { hearts = h; sift (true); }
     // The pencil beside a preset of one's own (0.30.0): there while the mouse is on its row.
-    float pencils (int i) const { return juce::isPositiveAndBelow (i, (int) list.size()) && list[(size_t) i].file ? lightOf (i) : 0.0f; }
+    float pencils (int i) const { return over.item == i && juce::isPositiveAndBelow (i, (int) list.size()) && list[(size_t) i].file ? lightOf (i) : 0.0f; }
     R pencilAt (int i) const { if (! juce::isPositiveAndBelow (i, (int) list.size()) || ! list[(size_t) i].file) return {}; const auto& it = list[(size_t) i]; const auto b = box(); const float right = b.getRight() - inset - 3.0f, room = right - iconStep * (float) juce::jmin (mostIcons, (int) it.effects.size()) - (b.getX() + listLeft) - 26.0f; return R (22.0f, 24.0f).withCentre ({ b.getX() + listLeft + 26.0f + juce::jmin (room - 22.0f, wide (body (15.5f), it.name)) + (it.name == current ? 24.0f : 17.0f), itemAt (i).y }); }
     int startsIn = -1;   // where it opens while no preset is loaded (-1: Everything)
     void heart (int i) { if (! juce::isPositiveAndBelow (i, (int) list.size())) return; const int id = list[(size_t) i].id; bool now = false; for (auto& f : all) for (auto& x : f.items) if (x.id == id) now = x.heart = ! x.heart; for (auto* l : { &list, &old }) for (auto& x : *l) if (x.id == id) x.heart = now; if (onHeart) onHeart (id, now); if (hearts) { const double was_ = scroll; sift (true); scroll = scrollTo = juce::jlimit (0.0, most(), was_); } repaint(); }
