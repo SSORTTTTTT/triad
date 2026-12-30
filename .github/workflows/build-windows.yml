@@ -54,7 +54,7 @@ jobs:
         shell: bash
     env:
       PRODUCT: "Triad v29"      # the installed Triad's name (the v number matches the version: vN = 0.N.0)
-      VERSION: "0.29.0"
+      VERSION: "0.30.0"
       RESULTS: ci-results-windows-29   # one branch per version: the earlier installers stay on theirs
       VST3_DIR: "C:/Program Files/Common Files/VST3"
     steps:

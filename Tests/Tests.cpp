@@ -404,6 +404,7 @@ int main (int argc, char** argv)
         if (juce::SystemStats::getEnvironmentVariable ("TRIAD_TESTS_ONLY", {}) == "updater") { testStage = "the updater"; new27Tests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); return 0; }
         if (juce::SystemStats::getEnvironmentVariable ("TRIAD_TESTS_ONLY", {}) == "cost") { testStage = "the small pictures"; new29Tests::cost(); return 0; }
         if (juce::SystemStats::getEnvironmentVariable ("TRIAD_TESTS_ONLY", {}) == "mutate") { testStage = "Mutate"; mutateTests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); return 0; }
+        if (juce::SystemStats::getEnvironmentVariable ("TRIAD_TESTS_ONLY", {}) == "list30") { new30Tests::list(); return 0; }
         if (juce::SystemStats::getEnvironmentVariable ("TRIAD_TESTS_ONLY", {}) == "30") { testStage = "0.30.0"; new30Tests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); return 0; }
         if (juce::SystemStats::getEnvironmentVariable ("TRIAD_TESTS_ONLY", {}) == "29") { testStage = "0.29.0"; new29Tests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); return 0; }
         if (juce::SystemStats::getEnvironmentVariable ("TRIAD_TESTS_ONLY", {}) == "28") { testStage = "0.28.0"; new28Tests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); return 0; }

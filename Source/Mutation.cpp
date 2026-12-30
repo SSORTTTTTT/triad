@@ -19,12 +19,15 @@ Rule ruleFor (const String& type, const String& knob)
     if (k ("Mix")) return is ("Distortion") || is ("Saturation") || is ("Waveshaper") ? Rule { .6f, .8f, .15f, 1 } : is ("Filter") || is ("Utility") || is ("Bode") ? Rule { .3f, .6f, .35f, 1 } : Rule { .5f, .7f, .06f, .78f };
     if (is ("Distortion")) return k ("Drive") ? Rule { 1 } : k ("Tone") ? Rule { .2f, .7f, .25f, 1 } : Rule { .4f, .6f };
     if (is ("Saturation")) return k ("Drive") ? Rule { 1 } : k ("Fuzz") ? Rule { .8f, .8f } : k ("Stereo") ? Rule { 0, .5f, .3f, .8f } : Rule { .2f };
-    if (is ("Waveshaper")) return k ("Amount") ? Rule { 1, 1, .1f, 1 } : Rule { 0, .5f, .25f, .75f };
+    if (is ("Waveshaper")) return k ("Amount") ? Rule { 1, 1, .1f, 1 } : k ("Drive") ? Rule { .7f, .35f, .42f, .70f } : k ("Output") || k ("Clip") || k ("Color") ? Rule { 0, 0 } : k ("Lows") || k ("Highs") ? Rule { .1f, .35f, .28f, .72f } : k ("Frequency") ? Rule { 0, .4f, .25f, .85f } : Rule { 0, .5f, .25f, .75f };   // (0.30.0: its pages. Output and Clip stay: they are how loud it is)
     if (is ("Clipper")) return k ("Ceiling") ? Rule { -.6f, .3f, .60f, 1 } : k ("Knee") ? Rule { -.7f } : Rule { .7f, .30f, 0, .45f };
     if (is ("EQ")) return knob.endsWith ("gain") ? Rule { 0, .45f, .33f, .67f } : knob.endsWith ("freq") ? Rule { 0, .30f } : Rule { .2f, .5f, .1f, .8f };
     if (is ("Filter")) return k ("Cutoff") ? Rule { .2f, .45f, .12f, .95f } : k ("Res") ? Rule { .7f, .8f, 0, .80f } : k ("Drive") ? Rule { .9f, .8f } : Rule {};
     if (is ("Compressor")) return k ("Thresh") ? Rule { -.6f, .5f, .30f, 1 } : k ("Ratio") ? Rule { .7f, .6f } : Rule { 0, .12f, 0, .30f };
     if (is ("Multiband")) return knob.endsWith ("mode") ? Rule { 0, 0 } : k ("Depth") ? Rule { .8f, .7f } : k ("In") || k ("Out") ? Rule { 0, .10f, .40f, .56f } : knob.endsWith ("gain") ? Rule { 0, .20f, .38f, .60f } : knob.endsWith ("lift") || knob.endsWith ("hold") ? Rule { 0, .35f } : k ("Upward") || k ("Downward") ? Rule { .4f, .5f, .15f, .85f } : Rule { 0, .8f };
+    // 0.30.0, the types that sound old: never seasick, never more hiss than sound; the heads of the tape stay (all three off is silence), and what kind of drive it is.
+    if (k ("Wobble")) return { .2f, .6f, 0, .65f }; if (k ("Drift")) return { 0, .7f, 0, .80f }; if (k ("Warmth")) return { 0, .7f, .10f, .95f }; if (k ("Noise")) return { .4f, .4f, 0, .35f }; if (k ("Spring")) return { .1f, .6f, 0, .60f };
+    if (is ("Delay")) { if (knob.startsWith ("Head ") || k ("Place") || k ("Dirt")) return { 0, 0 }; if (k ("Drive")) return { .8f, .45f, 0, .45f }; if (k ("Sample rate") || k ("Bits")) return { -.6f, .4f, .45f, 1 }; if (k ("Width")) return { 0, .5f, .30f, 1 }; if (k ("Tone")) return { .2f, .6f, .25f, 1 }; }
     if (k ("Feedback")) return is ("Bode") ? Rule { .5f, .6f, 0, .70f } : Rule { .7f, .8f, .06f, .84f };
     if (is ("Hyper / Dimension")) return knob.endsWith ("mix") || k ("Detune") ? Rule { .5f, .9f, .05f, .95f } : Rule { .1f };
     if (is ("Bode")) return k ("Shift") ? Rule { 0, .22f, .2f, .8f } : k ("Delay") ? Rule { 0, .5f, 0, .8f } : Rule { .4f, .7f };
@@ -42,7 +45,7 @@ Room roomFor (const String& type, const String& mode, const String& knob)
     if (type == "Distortion") { if (mode == "Rectify") return knob == "Drive" ? Room { 0, .55f } : knob == "Mix" ? Room { 0, .72f } : Room {}; return knob == "Drive" ? Room { 0, mode == "Zero-Square" ? .75f : .90f } : Room {}; }
     if (type == "Saturation") return knob == "Drive" ? Room { 0, .85f } : Room {};
     if (type == "Clipper") return knob == "Gain" ? Room { 0, .12f } : Room {};
-    if (type == "Waveshaper") return knob == "Mix" ? Room { 0, .52f } : knob == "Amount" ? Room { 0, .88f } : Room {};
+    if (type == "Waveshaper") return knob == "Mix" ? Room { 0, mode == "Drawn" ? .75f : .52f } : knob == "Amount" ? Room { 0, .88f } : Room {};
     if (type == "Filter")
     {
         if (mode.contains ("shelf") || mode.startsWith ("Bell") || mode == "Add bass") return knob == "Res" ? Room { 0, .22f } : knob == "Cutoff" ? Room { .15f, .85f } : Room {};   // (there Res is how much louder)
@@ -97,6 +100,15 @@ bool changeMode (Work& w, Fx& f)
 {
     const float k = w.c.strength (modes), wild = w.c.own ? juce::jmax (.35f, k) : k;
     if (const auto spaces = f.face->spaces(); spaces.size() > 1) { const int now = f.face->space(); const int next = w.r.nextInt (spaces.size()); if (next == now) return false; f.face->chooseSpace (next); return true; }
+    // The Waveshaper (0.30.0): another of its ninety-six curves, of the same kind for the most part.
+    if (const auto kinds = f.face->shapes(); ! kinds.empty())
+    {
+        const int now = f.face->shape(); int home = -1, first = 0; std::vector<int> starts; for (int g = 0; g < (int) kinds.size(); ++g) { starts.push_back (first); if (now >= first && now < first + kinds[(size_t) g].second.size()) home = g; first += kinds[(size_t) g].second.size(); }
+        std::vector<float> weight; for (int g = 0; g < (int) kinds.size(); ++g) { const float off = (hardness (f.type, kinds[(size_t) g].first) - w.c.harsh) / (.25f + .35f * wild); weight.push_back ((std::exp (-off * off) + .04f * wild) * (home < 0 ? 1.0f : g == home ? 1.0f : .10f + .50f * wild * wild)); }
+        const int g = pick (w, weight); if (g < 0 || kinds[(size_t) g].second.isEmpty()) return false; const int next = starts[(size_t) g] + w.r.nextInt (kinds[(size_t) g].second.size()); if (next == now) return false; const auto before = f.at; f.face->chooseShape (next);
+        for (int i = 0; i < (int) f.at.size(); ++i) if (std::abs (f.face->get (i) - before[(size_t) i]) > 1.0e-4f && f.note[(size_t) i] == 0) f.at[(size_t) i] = f.face->get (i);
+        keepIn (f); return true;
+    }
     const auto names = f.face->modes(); if (names.size() < 2) return false; const int now = f.face->mode();
     if (f.type == "EQ" || f.type == "Utility") return false;   // (stereo, mid, side: another thing, not another sound of the same)
     int home = -1; const auto groups = f.face->modeGroups(); for (int g = 0; g < (int) groups.size(); ++g) for (int m : groups[(size_t) g].second) if (m == now) home = g;
@@ -150,7 +162,7 @@ String otherEffect (Work& w, const String& now, float wild, const std::set<Strin
 void putEffect (Work& w, Xml& slot, const String& type, float reach)
 {
     while (auto* old = slot.getChildByName ("PLUGIN")) slot.removeChildElement (old, true); slot.addChildElement (StitchFx::makeDescription (type).createXml().release());
-    auto f = readFx (type, nullptr); for (int i = 0; i < f.face->numKnobs(); ++i) if (const auto n = f.face->fixedName (i); ! f.face->knobTimed (i) && (n == "Drive" || (type == "Waveshaper" && n == "Amount"))) f.at[(size_t) i] = juce::jlimit (0.0f, 1.0f, .22f + .55f * w.c.harsh + .10f * w.both());
+    auto f = readFx (type, nullptr); for (int i = 0; i < f.face->numKnobs(); ++i) if (const auto n = f.face->fixedName (i); ! f.face->knobTimed (i) && ((n == "Drive" && type != "Delay" && type != "Waveshaper") || (type == "Waveshaper" && n == "Amount"))) f.at[(size_t) i] = juce::jlimit (0.0f, 1.0f, .22f + .55f * w.c.harsh + .10f * w.both());
     changeMode (w, f); keepIn (f); moveKnobs (w, f, juce::jmax (.18f, reach), true); writeFx (slot, f);
 }
 void moveTriadTime (Work& w, Xml& slot)
@@ -171,7 +183,9 @@ float Choice::reach() const { const float a = juce::jlimit (0.0f, 1.0f, amount),
 float hardness (const String& type, const String& mode)
 {
     static const std::map<String, float> of { { "Distortion/Soft Sat.", .05f }, { "Distortion/Tape Sat.", .15f }, { "Distortion/Tube", .25f }, { "Distortion/Soft Clip", .32f }, { "Distortion/Overdrive", .42f }, { "Distortion/Diode 1", .48f }, { "Distortion/Diode 2", .54f }, { "Distortion/Asym", .58f }, { "Distortion/Sine Shaper", .62f }, { "Distortion/Stomp Box", .68f }, { "Distortion/Hard Clip", .74f }, { "Distortion/Linear Fold", .80f }, { "Distortion/Sin Fold", .84f }, { "Distortion/Rectify", .90f }, { "Distortion/Downsample", .96f }, { "Distortion/Zero-Square", 1.0f },
-        { "Saturation/Tape", .15f }, { "Saturation/Transformer", .45f }, { "Saturation/Tube", .75f }, { "Waveshaper/Chebyshev", .25f }, { "Waveshaper/Asymmetric", .45f }, { "Waveshaper/Sine fold", .65f }, { "Waveshaper/Quantize", .95f }, { "Clipper/Soft", .15f }, { "Clipper/Analog", .45f }, { "Clipper/Hard", .85f }, { "Compressor/Clean", .15f }, { "Compressor/Glue", .45f }, { "Compressor/Punchy", .80f },
+        { "Saturation/Tape", .15f }, { "Saturation/Transformer", .45f }, { "Saturation/Tube", .75f }, { "Waveshaper/Chebyshev", .25f }, { "Waveshaper/Asymmetric", .45f }, { "Waveshaper/Sine fold", .65f }, { "Waveshaper/Quantize", .95f }, { "Clipper/Soft", .15f }, { "Clipper/Analog", .45f }, { "Clipper/Hard", .85f }, { "Compressor/Clean", .15f }, { "Compressor/Glue", .45f }, { "Compressor/Punchy", .80f }, { "Compressor/Smooth", .25f }, { "Compressor/Tube", .35f }, { "Compressor/Fast", .90f },
+        { "Waveshaper/Soft", .10f }, { "Waveshaper/Basic", .30f }, { "Waveshaper/Uneven", .42f }, { "Waveshaper/Fold", .62f }, { "Waveshaper/Hard", .72f }, { "Waveshaper/Steps", .95f }, { "Delay/Stereo", .15f }, { "Delay/Ping-pong", .22f }, { "Delay/Tape", .35f }, { "Delay/Cloud", .40f }, { "Delay/Analog", .50f }, { "Delay/Reverse", .65f },
+        { "Chorus/Classic", .20f }, { "Chorus/60 I", .25f }, { "Chorus/Wide", .30f }, { "Chorus/60 II", .35f }, { "Chorus/Vintage Classic", .35f }, { "Chorus/Vintage Wide", .45f }, { "Chorus/60 I+II", .50f }, { "Hyper / Dimension/Classic", .30f }, { "Hyper / Dimension/Vintage Classic", .38f }, { "Hyper / Dimension/Wide", .50f }, { "Hyper / Dimension/Vintage Wide", .58f },
         { "Multiband/Gentle", .05f }, { "Multiband/Clean", .30f }, { "Multiband/Glue", .45f }, { "Multiband/Punchy", .70f }, { "Multiband/OTT", .95f }, { "Reverb/Room", .20f }, { "Reverb/Hall", .40f }, { "Reverb/Plate", .60f }, { "Reverb/Space", .85f } };
     const auto it = of.find (type + "/" + mode); if (it != of.end()) return it->second; return type == "Filter" ? (mode.startsWith ("Comb") || mode.startsWith ("Flange") ? .85f : mode.startsWith ("Phaser") ? .65f : mode.contains ("24") || mode.startsWith ("Ladder") ? .55f : .35f) : .5f;
 }

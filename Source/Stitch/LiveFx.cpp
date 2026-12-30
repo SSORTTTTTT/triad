@@ -315,24 +315,25 @@ public:
     {
         startKnobs (sr); const auto put = [sr] (Biquad (&f)[2], bool high, double hz) { f[0] = f[1] = Biquad::make (high ? Biquad::hp : Biquad::lp, hz, 0.70710678, 0, sr); };
         put (lowUnder, false, 120); put (flatLow, false, 2500); put (flatHigh, true, 2500); put (over, true, 120); put (midUnder, false, 2500); put (highOver, true, 2500);
-        for (int k = 0; k < 3; ++k) { lanes[k].prepare (sr, k); most[k] = 0; } step = juce::jmax (1, juce::roundToInt (sr / 60.0)); left = step;
+        for (int k = 0; k < 3; ++k) { lanes[k].prepare (sr, k); most[k] = 0; } fresh = true; step = juce::jmax (1, juce::roundToInt (sr / 60.0)); left = step;
     }
     void process (juce::AudioBuffer<float>& buf) override
     {
         const int n = buf.getNumSamples(); if (buf.getNumChannels() < 2) return; float* const w[] { buf.getWritePointer (0), buf.getWritePointer (1) };
         for (int at = 0; at < n; at += hop)
         {
-            const int m = juce::jmin (hop, n - at); glide (m); const multilanes::Knobs k { now[M::depth], now[M::time], now[M::upward], now[M::downward] }; float gain[3];
-            for (int b = 0; b < 3; ++b) { lanes[b].set (M::asMode (target[(size_t) (M::mode0 + b)]), k); gain[b] = now[(size_t) (M::gain0 + b)]; } const float in = ss::dbToGain (now[M::in]), out = ss::dbToGain (now[M::out]);
+            const int m = juce::jmin (hop, n - at); glide (m); const multilanes::Knobs k { now[M::depth], now[M::time], now[M::upward], now[M::downward] }; float gain[3], from[3][2];
+            for (int b = 0; b < 3; ++b) { lanes[b].set (M::asMode (target[(size_t) (M::mode0 + b)]), k); gain[b] = now[(size_t) (M::gain0 + b)]; const float to[] { now[(size_t) (M::hold0 + b)], now[(size_t) (M::lift0 + b)] }; for (int q = 0; q < 2; ++q) { from[b][q] = fresh ? to[q] : at_[b][q]; at_[b][q] = to[q]; } } fresh = false; const float in = ss::dbToGain (now[M::in]), out = ss::dbToGain (now[M::out]);
             for (int i = at; i < at + m; ++i)
             {
+                const float way = (float) (i - at + 1) / (float) m;   // (the lines move from sample to sample: OTT's stand 11 dB lower, and a click on it goes there at once)
                 float x[3][2]; for (int ch = 0; ch < 2; ++ch)
                 {
                     const float v = w[ch][i] * in, low = through (lowUnder, v, ch), rest = through (over, v, ch); x[2][ch] = through (flatLow, low, ch) + through (flatHigh, low, ch); x[1][ch] = through (midUnder, rest, ch); x[0][ch] = through (highOver, rest, ch);
                 }
                 float y[2] { 0, 0 }; for (int b = 0; b < 3; ++b)
                 {
-                    const float loud = juce::jmax (std::abs (x[b][0]), std::abs (x[b][1])); most[b] = juce::jmax (most[b], loud); const float g = ss::dbToGain ((float) lanes[b].next (loud, now[(size_t) (M::hold0 + b)], now[(size_t) (M::lift0 + b)]) + gain[b]); y[0] += x[b][0] * g; y[1] += x[b][1] * g;
+                    const float loud = juce::jmax (std::abs (x[b][0]), std::abs (x[b][1])); most[b] = juce::jmax (most[b], loud); const float g = ss::dbToGain ((float) lanes[b].next (loud, from[b][0] + (at_[b][0] - from[b][0]) * way, from[b][1] + (at_[b][1] - from[b][1]) * way) + gain[b]); y[0] += x[b][0] * g; y[1] += x[b][1] * g;
                 }
                 w[0][i] = y[0] * out; w[1][i] = y[1] * out;
                 if (--left <= 0) { left = step; const auto c = written.load (std::memory_order_relaxed); for (int b = 0; b < 3; ++b) { ring[c % ringSize][b].store (most[b], std::memory_order_relaxed); most[b] = 0; } written.store (c + 1, std::memory_order_release); }
@@ -345,7 +346,7 @@ public:
     }
 private:
     static float through (Biquad (&f)[2], float x, int ch) { return f[1].run (f[0].run (x, ch), ch); }   // (each keeps left and right)
-    Biquad lowUnder[2], flatLow[2], flatHigh[2], over[2], midUnder[2], highOver[2]; multilanes::Lane lanes[3]; float most[3] {}; int step = 800, left = 800;
+    Biquad lowUnder[2], flatLow[2], flatHigh[2], over[2], midUnder[2], highOver[2]; multilanes::Lane lanes[3]; float most[3] {}, at_[3][2] {}; bool fresh = true; int step = 800, left = 800;
     static constexpr int ringSize = 64; std::atomic<float> ring[ringSize][3] {}; std::atomic<juce::uint32> written { 0 }; juce::uint32 seen = 0;   // (seen: the window's side)
 };
 // Chorus, Flanger, Hyper / Dimension: short delays that sway.

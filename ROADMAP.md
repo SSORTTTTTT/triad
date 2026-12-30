@@ -28,20 +28,24 @@ Triad's branch has the originals, Sound Stitch takes exact copies. They are chan
 - **His presets** (0.27.0's 230 are placeholders): Thomas makes his own in v27 and says "add my presets"; then a preset pack through the updater, and new installers. The sections, categories
   and rules are in docs/V27-PRESETS.md.
 - **0.30.0 or later: the activation**: a code works on three computers (it was planned for 0.28.0; Thomas wanted his picks first).
-- **Sound Stitch's folder** (`SoundStitch/`) when its V17 is finished on `sound-stitch`: take it over; its Multiband is the same as Triad's then (above).
 - **The last build** is called Triad (or Bands) only; its number stands in the settings. Until then every version has its number in its name.
 
-## Planned: 0.30.0 and 0.31.0 (Thomas, 29 December 2026)
+## Planned (Thomas, 29 and 30 December 2026)
 
-- **0.30.0**: the presets he makes with v29; Sound Stitch's reworked effects (Waveshaper, Chorus, Hyper / Dimension, Phaser, Delay, Compressor, Multiband: when he sends the list, not before). Done on branch v30: MUTATE's lights are the thirty-six he chose on 30 December (02:53), without 875, 882, 908 and 914; nothing has a thin line along the edge of a bar any more in the new ones. Later MUTATE in Sound Stitch too ("but let's figure it out in here").
 - **MUTATE**: the check and the X that teach it what he likes; not built yet.
+- **MUTATE for Sound Stitch**: drawing 955 chosen (30 December, 07:12), its rules and the text for the other chat are given; built there, not here. The menu and its film: Tests/StitchMutate.h (the idea `kicks`).
 - **0.31.0**: activation with a code.
 
-- Done on branch v30 too (30 December, 04:00 to 04:35): **Triad Time's open window** shows what a mutation, undo or a preset puts into it at once, with the wave's folder and page (ShapePanel::goToShown); **Time and Volume on and off** by a right-click on the name or the word under it (945; two new parameters at the end, "Time on" and "Volume on"). Tests/New30Tests.h.
-- **0.30.0 waits** for Thomas's word that the new Sound Stitch build is checked.
-- **MUTATE for Sound Stitch** (later): simpler: the effects' modes and the amounts of their knobs, never the sound files; perhaps later also other sounds from a set that comes with it. Its menu needs a film of its own.
+## The testing version — 0.30.0 ("Triad v30", 30 December 2026)
 
-## The testing version — 0.29.0 ("Triad v29", 30 December 2026)
+Only the Apple Silicon installer, on the updater's page. Tests: Tests/New30Tests.h, Tests/LiveFxTests.cpp (the live sound against Sound Stitch's own), Tests/OldSongs.cpp (states written by 0.29.0, played in both: 534 states, 1068 comparisons, furthest -148.5 dB).
+- **Sound Stitch V19's effects** (SoundStitch/ at a0cf7aa): Compressor (Clean, Punchy, Glue, Smooth, Tube, Fast; Clean looks 12 ms ahead and tells the host), Delay (Stereo, Ping-pong, Tape with three heads, Reverse, Cloud, Analog; pages Echo and Sound), Waveshaper (96 curves in six kinds; pages Curve, Color, Output; Clip), Chorus (seven types) and Hyper / Dimension (four), with Drift, Wobble and Warmth in the Vintage ones, the Phaser's new picture, the Multiband's lines for OTT. Songs from before keep their sound: a Chorus and a Waveshaper they hold carry the mark `asIn29` until another type or curve is chosen.
+  Live forms: Source/Stitch/LiveNew.h, LiveVintage.h, LiveSway.h. Their knobs move by LFOs and the Matrix inside the plug-in, not by the DAW's automation.
+- **The preset menu**: **Everything** comes first, "User" is now **My presets**, a **pencil** beside a preset of one's own (Rename, Move to, Show in its folder, **Delete**: it asks, then it goes to the Trash).
+- **MUTATE**: thirty-six lights (those he kept of 873 to 943); another curve of the Waveshaper; it never touches the tape's heads, the Clip, the Output and what kind of drive it is.
+- **Triad Time's open window** shows what a mutation, undo or a preset puts into it at once, with the wave's folder and page (ShapePanel::goToShown); **Time and Volume on and off** by a right-click on the name or the word under it (945; two parameters at the end, "Time on" and "Volume on").
+
+## 0.29.0 ("Triad v29", 30 December 2026)
 
 What Thomas found in v28 (29 December); tests with a real mouse in Tests/New29Tests.h. For test versions only the Apple Silicon installer is built; Windows and Intel when he says so.
 - **MUTATE** (moved here from 0.30.0 on 30 December: "all the options and stuff that I came up with for the settings with the mutate"). The icon 770 left of Save: a click makes a new version of the preset that is open; with the mouse on it a frame with an arrow that opens its
