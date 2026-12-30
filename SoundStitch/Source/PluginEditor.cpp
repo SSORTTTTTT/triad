@@ -616,11 +616,14 @@ std::vector<ss::ui::PresetNamer::Place> SoundStitchEditor::presetPlaces (const j
 }
 void SoundStitchEditor::askSave()
 {
-    const auto root = SoundStitchProcessor::presetFolder(); const bool mine = proc.currentPresetFile.getFileNameWithoutExtension() == proc.currentPreset && proc.currentPresetFile.existsAsFile(); ss::ui::PresetNamer::Job j; j.title = "Save this preset"; j.empty = "Name this preset"; j.go = "Save"; j.note = "There is one with this name in this folder."; j.text = mine ? proc.currentPreset : juce::String(); j.places = presetPlaces ({}); j.in = mine ? proc.currentPresetFile.getParentDirectory() : root.getChildFile (prefs().getValue ("presetSaveIn"));
+    const auto root = SoundStitchProcessor::presetFolder(); const bool mine = proc.currentPresetFile.getFileNameWithoutExtension() == proc.currentPreset && proc.currentPresetFile.existsAsFile(); ss::ui::PresetNamer::Job j; j.title = "Save this preset"; j.empty = "Name this preset"; j.go = "Save"; j.note = "There is one with this name in this folder. Replace it?"; j.text = mine ? proc.currentPreset : juce::String(); j.places = presetPlaces ({}); j.in = mine ? proc.currentPresetFile.getParentDirectory() : root.getChildFile (prefs().getValue ("presetSaveIn"));
     j.check = [] (const juce::String& n, const juce::File& in) { return in.getChildFile (n + ".sspreset").existsAsFile() ? juce::String ("Replace") : juce::String(); };
     auto save = [this, root] (const juce::String& n, const juce::File& in, bool withFiles) { if (! proc.savePreset (n, in, withFiles)) { ss::ui::say (*this, "Couldn't write " + in.getChildFile (n + ".sspreset").getFullPathName()); return; } prefs().setValue ("presetSaveIn", in == root ? juce::String() : in.getRelativePathFrom (root)); prefs().saveIfNeeded(); ownRead = -1.0e9; refreshAll(); if (content->presetBox.isOpen()) content->presetBox.refill (presetFolders()); }; const bool sounds = proc.getSound (0).loaded() || proc.getSound (1).loaded();
-    j.done = [save, sounds] (const juce::String& n, const juce::File& in) { save (n, in, sounds); };
-    if (sounds) { j.alike = true; j.go = "Save preset with files"; j.more = "Save preset without files"; j.takenGo = "Replace preset with files"; j.takenMore = "Replace preset without files"; j.doMore = [save] (const juce::String& n, const juce::File& in) { save (n, in, false); }; }   // V18 (30 Dec, 02:18 and 04:11): with its sounds everything stands as it stood; without them only the effects are kept
+    if (sounds)   // V18 (30 Dec, 02:18 and 03:43): with its sounds everything stands as it stood; which of the two it was last time is remembered
+    {
+        const bool two = proc.getSound (0).loaded() && proc.getSound (1).loaded(); j.eitherName = "Sound files"; j.either = { "Included", "Not included" }; j.eitherSays = { two ? "Both sounds are saved in the preset. It opens exactly as it is now." : "The sound is saved in the preset. It opens exactly as it is now.", "Only the effects are saved, to use them on other sounds." }; j.pick = prefs().getBoolValue ("presetSounds", true) ? 0 : 1; j.onPick = [] (int k) { prefs().setValue ("presetSounds", k == 0); prefs().saveIfNeeded(); };
+    }
+    j.done = [save, sounds] (const juce::String& n, const juce::File& in) { save (n, in, sounds && prefs().getBoolValue ("presetSounds", true)); };
     addsFolder (j); content->presetNamer.open (std::move (j));
 }
 void SoundStitchEditor::addsFolder (ss::ui::PresetNamer::Job& j)   // "Add folder" where one says into which folder it goes
