@@ -18,8 +18,9 @@ Three tabs at the top: **BANDS**, **LFO** and **MATRIX**.
 - **Draggable crossovers.** Drag any divider; double-click one to reset it; arrow keys adjust a focused divider. Click a strip's start/end frequency to type one (`250`, `2.5k`).
 - **Slope dot on every divider** (new in v4): drag it **up for a soft slope**, where the effect blends into the neighbouring bands, or **down for a hard cut** right at the crossover. Its readout shows the slope, from **6 dB/oct** (softest) to **96 dB/oct** (hardest), 24 by default. 54 to 96 dB/oct (new in 0.4.1) are near-brickwall cuts: at 96 dB/oct a band is already about 96 dB down one octave past its edge, so it barely touches the next band (steeper cuts ring a little more around the crossover, as any steep filter does). Click the readout to pick from a list (6–48, then the harder cuts), double-click the dot to reset, or use the up/down arrow keys. Each band is drawn as its own coloured curve, so you can see how far each band reaches into the next. With no effects loaded the bands still add back to your original sound at every slope. Slopes are DAW-automatable and saved with projects and presets.
 - **Copy band state / Paste band state** (new in 0.4.1): in a band's **...** menu, or right-click anywhere on the band (its strip, or its area on the display). Copy takes the band's whole chain — effects with their settings, slot mixes, LFOs and routes, Band Mix and Volume; Paste puts it on another band (replacing that band's chain), also in another Triad in the same project. The band's frequency range stays as it is.
-- **PRE** (new in 0.7.0): a chain of effects on the whole sound **before** it is split into bands, for effects that need the whole voice: pitch correction (Auto-Tune), a de-esser, a gate, a first EQ. Press **PRE** beside **+ BAND** to open its strip (left of the bands); it works like a band's chain (slots, mix knobs, LFOs, links to knobs, copy / paste plugin state, drag to reorder) without band mix or volume. Its latency comes first and adds to every band's. It stays shown while it has effects.
-- **POST** (new in 0.7.0): the same, **after** the bands come back together: a limiter, a bus compressor, a final EQ or reverb on the whole sound. Press **POST** beside **PRE**; its strip comes last, right of the bands. Total latency = PRE + the slowest band + POST.
+- **The bands' look** (new in 0.31.0): each band has a large number with its range beside it, then **Mute**, **Solo**, the lock and the three dots. Every effect is a line: the dot turns it on and off, its name with who made it, how much of it one hears, and a small fader. A light stretch on the line shows how far an LFO moves it. With the mouse on the line the LFO's button slides in. The corners round a band can be turned off: Settings, More settings, **Corners on bands**.
+- **PRE** (new in 0.7.0): a chain of effects on the whole sound **before** it is split into bands, for effects that need the whole voice: pitch correction (Auto-Tune), a de-esser, a gate, a first EQ. Its strip always stands left of the bands (since 0.31.0): press **Pre** to go there and press it again to come back, or pull the bar under the bands; it works like a band's chain (slots, mix knobs, LFOs, links to knobs, copy / paste plugin state, drag to reorder) without band mix or volume. Its latency comes first and adds to every band's. A small number beside the word says how many effects are in there.
+- **POST** (new in 0.7.0): the same, **after** the bands come back together: a limiter, a bus compressor, a final EQ or reverb on the whole sound. Its strip comes last, right of the bands: press **Post**, or pull the bar. Total latency = PRE + the slowest band + POST.
 - **PRE and POST in the LFO and MATRIX tabs** (new in 0.7.0): the LFO tab has a **PRE** chip before band 1 and a **POST** chip after the last band, with the same LFOs, shapes, lengths, **+ ROUTE TO...** (slot mixes and every knob inside their effects) and **LEARN** as any band; the MATRIX tab shows a PRE panel first and a POST panel last.
 - **All dividers at once** (new in 0.7.0): in any slope list (click a slope readout) or a band's right-click menu: **All dividers: hard wall (96 dB/oct)**, **default (24)** or **soft (6)**. Each slope in the list also shows how much later the sound right at that divider comes out (the crossover's phase): at 250 Hz about 11.6 ms at 96 dB/oct and 1.8 ms at 24; at 2.5 kHz 1.2 ms and 0.2 ms. For singing through Triad, keep dividers that sit in the voice's lower notes at 24 dB/oct or softer.
 - **MUTE on every band** (new in 0.8.0): the button at the bottom of each band strip silences that band, so you hear only the others (its effects keep running, so unmuting is instant). Automatable in your DAW ("Band N Mute"), saved with projects; a band keeps its mute when bands are added, removed or moved.
@@ -35,7 +36,7 @@ Three tabs at the top: **BANDS**, **LFO** and **MATRIX**.
     menu's **♥ FAVORITES** section and the slot menu's **♡ Add to FAVORITES**.
   - **Search plug-ins** (new in 0.14.0): the magnifying glass at the top of the add / replace effect menu (or just start typing while that menu is open) opens a search box over Triad's window. Type part of a plug-in's name (or its maker): the list narrows as you type, best matches first (names starting with what you typed, then a word in the name, then anywhere in it; spaces and dashes don't matter, so "proq3" finds Pro-Q 3), favourites first among equals, VST3 and AU tagged. **Up / Down** to choose, **Return** (or a double-click) loads it into the slot, **Esc** closes. No Cmd+F, so it never gets in the way of your DAW's own search.
   - **The effect's window opens as soon as it loads, in front of Triad.** Keys the effect does not use (the spacebar for play/stop) go back to your DAW.
-  - **Each slot's knob** is that effect's dry/wet mix (double-click: 100%). The small **~** opens its LFO; it lights up while an LFO is moving the knob, and a white dot rides round the knob.
+  - **Each effect's small fader** is its dry/wet mix (double-click: 100%, right-click: type it). The wave beside the number, there while the mouse is on the line, opens its LFO; it is lit while an LFO moves the fader.
   - **The green light** bypasses the slot. **The ▸ arrow (or right-click)**: open, replace, edit LFO, add to favourites, copy / paste plugin state, move, bypass, remove. Drag a slot up or down to move it.
 - **Band Mix** blends the dry band with its whole chain; **Volume** (−36 to +12 dB) sets the band's level, with a level meter. Both are DAW-automatable.
 
@@ -75,7 +76,7 @@ so they never drift away; "Back to Airy Keys" is in the note under the icon. The
 - **Mutate bands**: which of Pre, the bands and Post it may touch; the same as the **lock** beside Mute in each band. A locked band stays exactly as it sounds now.
 - **Mutate Triad Time as well**, **Mutate Triad Volume as well**: its two patterns.
 
-It never moves the crossovers or anything inside other companies' plug-ins (only their mix), and a band's volume by 3 dB at most. What changed lights up: which light, or none, is chosen under More settings > Lights when mutating. There are thirty-six of them (since 0.30.0).
+It never moves the crossovers or anything inside other companies' plug-ins (only their mix), and a band's volume by 3 dB at most. What changed lights up: which light, or none, is chosen under More settings > Lights when mutating. There are forty-one of them: the thirty-six of 0.30.0 in the bands' new look, and Sparkles, Dust, Comets, Light trails and Through the names (0.31.0).
 
 ### Triad Time (new in 0.8.0)
 
@@ -175,7 +176,7 @@ and also installed as a plug-in of its own (**Triad Time**, VST3 and AU) for any
 
 ### MATRIX
 
-- One matrix per band, side by side (scroll sideways), laid out like Serum's and Omnisphere's: **SOURCE** (which LFO), **AMOUNT**, **INV**, **DESTINATION** (an effect's mix, Band Mix, Band Volume, or a knob inside an effect), with an on/off light and **+ ADD ROUTE**.
+- One matrix per band, in the same columns and the same look as the bands, Pre and Post left and right of them. A line for each route: the dot turns it on and off, what it moves, which LFO, and a small fader for how much. The **+** adds one. The chosen route stands below with its amount, where it comes from and goes to, **Invert**, and two pictures: the LFO's line and what it does.
 
 ### Colour themes (new in 0.12.0)
 
@@ -258,13 +259,13 @@ If you would rather not install Apple's developer tools, push this folder to a G
 1. Load **Triad v14** on a stereo track or mixer insert. It starts with 3 bands.
 2. Drag the dividers to set the band edges, or click a strip's start/end frequency to type one. Need another band? Double-click the display where you want the split, or press **+ BAND**.
 3. Click **Slot 1** in a band and choose an effect. Its window opens straight away. Click **+ ADD SLOT** to add more effects; they run top to bottom. The arrow on a slot moves, bypasses or removes it.
-4. Use each slot's knob for that effect's dry/wet, the green light to bypass it, **Band Mix** and **Volume** for the whole band.
+4. Use each effect's small fader for its dry/wet, the dot before its name to bypass it, **Band Mix** and **Volume** for the whole band.
 5. To move a knob over time, click its **~** (or the **LFO** tab), pick a shape from the palette or draw one, and set the length (1 Bar, 1/4, ...). Press play in your DAW.
 6. Save your Ableton or FL Studio project to keep everything, or save a **PRESET**.
 
 The first time you open Triad, it sorts your plug-ins into effects and instruments in the background (the status line shows progress). It never loads a plug-in inside your DAW to do this: Audio Units and most modern VST3s are recognised from their files, and the rest are checked by **Triad Scanner**, a small helper inside Triad's bundle that opens each one in its own process, the way a DAW's plug-in scanner does. If a plug-in crashes or hangs there, only the helper is affected; the plug-in is marked and Triad and your DAW carry on. Plug-ins that could not be checked are listed separately under **Not checked**. Results are cached, so later sessions are instant. Use **Refresh plug-in list** after installing new plug-ins, or **Rescan all plug-ins** to start over.
 
-For a delay or reverb, setting the hosted plugin's own mix to fully wet usually makes Triad's slot knob the easiest way to control the blend.
+For a delay or reverb, setting the hosted plugin's own mix to fully wet usually makes Triad's small fader the easiest way to control the blend.
 
 Suggested first DAW check: an EQ and a compressor chained on the low band, distortion on the mids, a delay on the highs. Try slot mixes and band mixes at 0%, 50% and 100%; add a band and remove one; save, close and reopen; then compare playback and an offline export.
 
