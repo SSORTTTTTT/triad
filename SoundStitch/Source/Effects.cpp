@@ -523,14 +523,14 @@ public:
         double top = 0, loud[2] {}, low[2] {}, lamp = 0, g = 0, g1 = 0, memory = 0, still[2] {}, sub[2] {};
         struct Speeds { double up, down; } const at[] { { speed (3.5), speed (110) }, { speed (8), speed (45) }, { speed (6), speed (100) }, { speed (7), speed (70) }, { speed (9), speed (160) }, { speed (.35), speed (65) } }; const auto k = at[juce::jlimit (0, 5, mode)];
         const double learn = speed (mode == smooth ? 1400 : mode == tubes ? 420 : 700), forget = speed (mode == smooth ? 1000 : mode == fast ? 320 : mode == glue ? 600 : 2600), deep = speed (1000.0 / (twoPi * 95));
-        for (int i = 0; i < n; ++i)
+        for (int i = mode == clean ? -ahead : 0; i < n; ++i)   // (Clean: it is ready before the sound begins)
         {
-            double x[2] {}, peak = 0; for (int c = 0; c < chans; ++c) { x[c] = b.getSample (c, i); peak = juce::jmax (peak, std::abs (x[c])); }
+            double x[2] {}, peak = 0; if (i >= 0) for (int c = 0; c < chans; ++c) { x[c] = b.getSample (c, i); peak = juce::jmax (peak, std::abs (x[c])); }
             if (mode == clean) for (int c = 0; c < chans; ++c) { const double q = i + ahead < n ? b.getSample (c, i + ahead) : 0; loud[c] += (q * q - loud[c]) * (q * q > loud[c] ? square : squareDown); }
             // what it hears, and how far it would hold that down
             double want = 0;
             if (mode == clean) { want = bend (dB (std::sqrt (1.35 * juce::jmax (loud[0], loud[1]))), 6); }
-            else if (mode == smooth) { double s = 0; for (int c = 0; c < chans; ++c) { low[c] += (x[c] - low[c]) * low300; s = juce::jmax (s, std::abs (.6 * x[c] + .4 * low[c])); } top = juce::jmax (s, top * fall); lamp += (top - lamp) * k.up; want = bend (dB (lamp), 10); }
+            else if (mode == smooth) { double s = 0; for (int c = 0; c < chans; ++c) { low[c] += (x[c] - low[c]) * low300; s = juce::jmax (s, std::abs (.5 * x[c] + .5 * low[c])); } top = juce::jmax (s, top * fall); lamp += (top - lamp) * k.up; want = bend (dB (lamp), 10); }
             else
             {
                 top = juce::jmax (peak, top * fall); const double L = dB (top);
@@ -543,7 +543,7 @@ public:
             {
                 const double keep = mode == smooth ? .28 : mode == glue ? .30 : mode == fast ? .25 : .62; memory += (g - memory) * (g > memory ? learn : forget); g += (juce::jmax (want, juce::jmin (g, keep * memory)) - g) * (want > g ? k.up : k.down); if (mode == tubes && want > keep * memory) memory += (want - memory) * learn * .4;
             }
-            const double held = std::pow (10.0, -g / 20);
+            if (i < 0) continue; const double held = std::pow (10.0, -g / 20);
             // the colour of what holds it
             for (int c = 0; c < chans; ++c)
             {
