@@ -61,14 +61,15 @@ void NameWord::timerCallback()
     const double t = juce::Time::getMillisecondCounterHiRes(), dt = juce::jlimit (0.0, 0.05, (t - last) * 0.001); last = t; const auto towards = [dt] (float& v, float to, double seconds) { const float step = (float) (dt / seconds); v = v < to ? juce::jmin (to, v + step) : juce::jmax (to, v - step); return ! juce::exactlyEqual (v, to); };
     if (const float to = getToggleState() ? 1.0f : 0.0f; ! juce::exactlyEqual (grown, to)) { towards (grown, to, 0.22); if (onGrow) onGrow(); }
     bool busy = ! juce::exactlyEqual (grown, getToggleState() ? 1.0f : 0.0f);
-    if (sign) { busy = towards (lit, isOver() ? 1.0f : 0.0f, 0.12) || busy; const bool stays = getToggleState() && isShowing(); if (moved < 0.0 && stays) moved = 0.0;   // (0.28.0, 733 and 734: the icon of the page one is in always moves)
+    if (sign) { busy = towards (lit, isOver() ? 1.0f : 0.0f, 0.12) || busy; const bool stays = getToggleState() && isShowing() && ! off; if (moved < 0.0 && stays) moved = 0.0;   // (0.28.0, 733 and 734: the icon of the page one is in always moves)
         if (moved >= 0.0) { const double next = moved + dt; moved = ! isOver() && ! stays && std::floor (next / signPeriod) > std::floor (moved / signPeriod) ? -1.0 : next; } busy = busy || moved >= 0.0; }
     if (! busy) stopTimer(); repaint();
 }
 void NameWord::paintButton (juce::Graphics& g, bool, bool)
 {
-    auto r = getLocalBounds().toFloat(); if (sign) { sign (g, r.removeFromLeft (signSize.x).withSizeKeepingCentre (signSize.x, signSize.y), moved, colour, lit, 0.62f + 0.38f * juce::jmax (grown, lit)); r = getLocalBounds().toFloat().withTrimmedLeft (wordAt()); }
-    ButtonLight::of (*this).draw (g, 0, r, word(), font(), juce::Justification::centredLeft, quiet (0.55f).interpolatedWith (colour, grown), colour, 1);
+    const auto ink = off ? quiet (0.40f + 0.10f * grown) : colour;
+    auto r = getLocalBounds().toFloat(); if (sign) { sign (g, r.removeFromLeft (signSize.x).withSizeKeepingCentre (signSize.x, signSize.y), moved, off ? colour.withMultipliedSaturation (0.0f) : colour, off ? 0.0f : lit, off ? 0.34f + 0.12f * lit : 0.62f + 0.38f * juce::jmax (grown, lit)); r = getLocalBounds().toFloat().withTrimmedLeft (wordAt()); }
+    ButtonLight::of (*this).draw (g, 0, r, word(), font(), juce::Justification::centredLeft, quiet (off ? 0.32f : 0.55f).interpolatedWith (ink, grown), ink, 1);
 }
 void WordsLook::drawButtonText (juce::Graphics& g, juce::TextButton& b, bool, bool)
 {

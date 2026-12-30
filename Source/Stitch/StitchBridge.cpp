@@ -349,6 +349,7 @@ private:
             const auto under = box.withPosition (juce::jlimit (4, juce::jmax (4, getWidth() - box.getWidth() - 4), knob.getCentreX() - box.getWidth() / 2), knob.getBottom() + 2 + box.getHeight() < getHeight() ? knob.getBottom() - 24 : knob.getY() - box.getHeight() - 2);
             base = under.getPosition() - box.getPosition(); box = under;
         }
+        else if (const int more = (int) on->getProperties()["hintDown"]; more != 0) { base = { 0, more }; box += base; }   // (0.30.0) there is something under it
         shift = base; spot = box;
         const auto area = (box + getPosition()).expanded (side + 2, down + 2).getIntersection (window->getLocalBounds());
         const juce::ScopedValueSetter<bool> busy (measuring, true);

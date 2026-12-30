@@ -207,6 +207,12 @@ TriadTime::TriadTime()
         volumeFirst = p.get();
         addHostedParameter (std::move (p));
     }
+    for (int e = 0; e < 2; ++e)   // (the last ones, so the others keep their places)
+    {
+        auto p = std::make_unique<AudioParameterBool> (ParameterID { e == timeEnvelope ? "timeOn" : "volumeOn", 2 }, e == timeEnvelope ? "Time on" : "Volume on", true);
+        (e == timeEnvelope ? timeOn : volumeOn) = p.get();
+        addHostedParameter (std::move (p));
+    }
     for (int e = 0; e < 2; ++e)
         for (int s = 0; s < numSlots; ++s) shapes[(size_t) e][(size_t) s] = slotPreset (e, s);
     for (auto& p : playing) p.reserve (2048);
@@ -226,6 +232,11 @@ void TriadTime::setVolumeFirst (bool first)
     volumeFirst->endChangeGesture();
 }
 
+void TriadTime::setOn (int envelope, bool on)
+{
+    auto* p = envelope == timeEnvelope ? timeOn : volumeOn; if (p == nullptr || p->get() == on) return;
+    p->beginChangeGesture(); p->setValueNotifyingHost (on ? 1.0f : 0.0f); p->endChangeGesture();
+}
 bool TriadTime::isBusesLayoutSupported (const BusesLayout& layout) const
 {
     const auto in = layout.getMainInputChannelSet(), out = layout.getMainOutputChannelSet();
@@ -271,8 +282,8 @@ void TriadTime::prepareToPlay (double sampleRate, int)
     for (auto& c : cursors) c = {};
     timeMixSmooth.reset (rate, 0.02);
     volumeMixSmooth.reset (rate, 0.02);
-    timeMixSmooth.setCurrentAndTargetValue (timeMix->get() * 0.01f);
-    volumeMixSmooth.setCurrentAndTargetValue (volumeMix->get() * 0.01f);
+    timeMixSmooth.setCurrentAndTargetValue (isOn (timeEnvelope) ? timeMix->get() * 0.01f : 0.0f);
+    volumeMixSmooth.setCurrentAndTargetValue (isOn (volumeEnvelope) ? volumeMix->get() * 0.01f : 0.0f);
     pullShapes (true);
     prepared = true;
 }
@@ -390,8 +401,8 @@ void TriadTime::processBlock (juce::AudioBuffer<float>& audio, juce::MidiBuffer&
     const int smoothSamples = juce::roundToInt (smoothing->get() * 0.001f * rate);
     auto coefficient = [this] (float ms) { return ms <= 0.01f ? 0.0f : (float) std::exp (-1.0 / (ms * 0.001 * rate)); };
     const float rise = coefficient (attack->get()), fall = coefficient (release->get());
-    timeMixSmooth.setTargetValue (timeMix->get() * 0.01f);
-    volumeMixSmooth.setTargetValue (volumeMix->get() * 0.01f);
+    timeMixSmooth.setTargetValue (isOn (timeEnvelope) ? timeMix->get() * 0.01f : 0.0f);
+    volumeMixSmooth.setTargetValue (isOn (volumeEnvelope) ? volumeMix->get() * 0.01f : 0.0f);
     const auto& timeShape = playing[timeEnvelope];
     const auto& volumeShape = playing[volumeEnvelope];
     const auto limit = (double) (historySize - 8);
@@ -652,7 +663,7 @@ struct EnvelopeHost final : ShapeHost
     }
     float getPhase() const override { return processor.getPhase (envelope); }
     float getPhaseNow() const override { return processor.getPhaseNow (envelope); }
-    juce::Colour getColour() const override { return envelope == TriadTime::timeEnvelope ? timeColour : volumeColour; }
+    juce::Colour getColour() const override { const auto& c = envelope == TriadTime::timeEnvelope ? timeColour : volumeColour; return processor.isOn (envelope) ? c : c.withMultipliedSaturation (0.12f).withMultipliedBrightness (0.62f); }   // (off: gray)
     juce::String valueLabel (int percent) const override
     {
         if (envelope != TriadTime::timeEnvelope) return juce::String (percent) + "%";
@@ -746,6 +757,22 @@ private:
     std::vector<std::pair<juce::String, juce::Slider*>> rows;
 };
 
+// Time or Volume on or off (0.30.0). way: how it looks (the drawings 944 to 948, until Thomas has chosen).
+int& onOffWay = TriadTime::onOffWay;
+class OnOff final : public juce::Button
+{
+public:
+    OnOff() : juce::Button ("onOff") { setClickingTogglesState (false); setMouseCursor (juce::MouseCursor::PointingHandCursor); setWantsKeyboardFocus (false); }
+    juce::Colour colour;
+    void paintButton (juce::Graphics& g, bool over, bool) override
+    {
+        const bool on = getToggleState(); const auto r = getLocalBounds().toFloat(); const auto m = r.getCentre(); const auto rest = triad::stitch::quiet (over ? 0.75f : 0.42f), lit = on ? colour.withMultipliedBrightness (over ? 1.15f : 1.0f) : rest; g.setColour (lit);
+        if (onOffWay == 1) { g.setFont (stitch::body (11.5f, true)); g.drawText (on ? "On" : "Off", getLocalBounds(), juce::Justification::centredLeft, false); }
+        if (onOffWay == 2) { juce::Path p; p.addCentredArc (m.x, m.y + 0.8f, 5.4f, 5.4f, 0.0f, 0.62f, juce::MathConstants<float>::twoPi - 0.62f, true); p.startNewSubPath (m.x, m.y - 6.2f); p.lineTo (m.x, m.y - 0.6f); g.strokePath (p, juce::PathStrokeType (1.7f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); }
+        if (onOffWay == 3) { if (on) { g.setGradientFill (juce::ColourGradient (colour.withAlpha (0.55f), m, colour.withAlpha (0.0f), m.translated (7.5f, 0), true)); g.fillEllipse (juce::Rectangle<float> (15, 15).withCentre (m)); g.setColour (colour.interpolatedWith (juce::Colours::white, 0.45f)); g.fillEllipse (juce::Rectangle<float> (5.4f, 5.4f).withCentre (m)); } else g.drawEllipse (juce::Rectangle<float> (5.4f, 5.4f).withCentre (m), 1.2f); }
+        if (onOffWay == 4) { const auto b = juce::Rectangle<float> (21.0f, 11.0f).withCentre (m); g.setColour (on ? colour.withAlpha (0.34f) : triad::stitch::quiet (0.14f)); g.fillRoundedRectangle (b, 5.5f); g.setColour (lit); g.drawRoundedRectangle (b.reduced (0.5f), 5.0f, 1.0f); g.setColour (on ? colour.interpolatedWith (juce::Colours::white, 0.35f) : rest); g.fillEllipse (juce::Rectangle<float> (6.6f, 6.6f).withCentre ({ on ? b.getRight() - 5.5f : b.getX() + 5.5f, m.y })); }
+    }
+};
 class TriadTimeEditor final : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
@@ -767,10 +794,11 @@ public:
             tab->sign = [volume = tab == &volumeTab] (juce::Graphics& g, juce::Rectangle<float> r, double t, juce::Colour c, float lit, float alpha) { triad::moving::drawRings (g, r, t, c, volume, lit, alpha); };
             addAndMakeVisible (*tab);
         }
-        stitch::setHint (timeTab, "How far back it plays", "drag: which comes first");
-        stitch::setHint (volumeTab, "How loud it is", "drag: which comes first");
+        stitch::setHint (timeTab, "How far back it plays", "right-click: on, off");
+        stitch::setHint (volumeTab, "How loud it is", "right-click: on, off");
         timeTab.onClick = [this] { showEnvelope (TriadTime::timeEnvelope); };
         volumeTab.onClick = [this] { showEnvelope (TriadTime::volumeEnvelope); };
+        for (int e = 0; e < 2; ++e) { tabOf (e).onRight = [this, e] { toggle (e); }; switches[(size_t) e].onClick = [this, e] { toggle (e); }; addAndMakeVisible (switches[(size_t) e]); } showSwitches();
         // Drag one tab past the other to swap the order the sound goes through them (0.17.0): left first.
         for (auto* tab : { &timeTab, &volumeTab }) tab->addMouseListener (this, false);
         shownVolumeFirst = processor.isVolumeFirst();
@@ -973,9 +1001,19 @@ private:
     void layoutNames()
     {
         auto& first = processor.isVolumeFirst() ? volumeTab : timeTab; auto& second = processor.isVolumeFirst() ? timeTab : volumeTab;
-        first.setBounds (namesArea.withWidth (first.width())); second.setBounds (namesArea.withX (first.getRight() + 20).withWidth (second.width())); repaint (namesArea);
+        const int before = onOffWay == 2 ? 18 : 0, up = onOffWay == 1 || onOffWay == 4 ? 5 : 0; int x = namesArea.getX() - (onOffWay == 2 ? 16 : 0);
+        for (auto* t : { &first, &second })
+        {
+            auto& s = switches[t == &timeTab ? (size_t) TriadTime::timeEnvelope : (size_t) TriadTime::volumeEnvelope]; s.setVisible (onOffWay > 0); t->getProperties().set ("hintDown", up > 0 || onOffWay == 3 ? 12 : 0); t->setBounds (namesArea.withX (x + before).withWidth (t->width()).translated (0, -up)); const int word = t->getX() + 36, foot = namesArea.getBottom();
+            s.setBounds (onOffWay == 1 ? juce::Rectangle<int> (word, foot - 12, 30, 15) : onOffWay == 2 ? juce::Rectangle<int> (x - 2, namesArea.getCentreY() - 11, 20, 22) : onOffWay == 3 ? juce::Rectangle<int> (t->getX() + 5, foot - 8, 18, 14) : juce::Rectangle<int> (word - 2, foot - 11, 27, 15)); x = t->getRight() + (onOffWay == 2 ? 14 : 20);
+        }
+        repaint (namesArea);
     }
     juce::Rectangle<int> namesArea;
+    // On and off (0.30.0): a right-click on a name, or the small switch by it.
+    triad::stitch::NameWord& tabOf (int e) { return e == TriadTime::timeEnvelope ? timeTab : volumeTab; }
+    void toggle (int e) { processor.setOn (e, ! processor.isOn (e)); showSwitches(); }
+    void showSwitches() { for (int e = 0; e < 2; ++e) { const bool on = shownOn[(size_t) e] = processor.isOn (e); tabOf (e).setOff (! on); auto& s = switches[(size_t) e]; s.colour = e == TriadTime::timeEnvelope ? timeColour : volumeColour; s.setToggleState (on, juce::dontSendNotification); stitch::setHint (s, on ? "Turn it off" : "Turn it on"); s.repaint(); } shapes.getEditor().repaint(); layoutNames(); }
     void resized() override
     {
         auto r = getLocalBounds().reduced (16, 0);
@@ -1056,7 +1094,6 @@ private:
     {
         shapes.updateToolbar();
         syncGrid();
-        if (const int n = processor.songsLoaded.load(); n != songs) { songs = n; shapes.forgetWalks(); }   // another song: other waves
         if (++settingsTicks >= 8)
         {
             settingsTicks = 0;
@@ -1072,6 +1109,9 @@ private:
     void frame (double time)
     {
         if (! pacer->due (lastFrame, time)) return;
+        if (processor.isOn (0) != shownOn[0] || processor.isOn (1) != shownOn[1]) showSwitches();   // (the DAW, a preset, undo)
+        // Other waves came in while it is open: a mutation, undo, a preset, another song (0.30.0: until then only its top line knew, the grid stayed as it was).
+        if (const int n = processor.songsLoaded.load(); n != songs) { songs = n; shapes.setHost (&hostFor (envelope)); shapes.forgetWalks(); shapes.goToShown(); refreshSlots(); }
         if (processor.getSlot (0) != shown[0] || processor.getSlot (1) != shown[1])
         {
             shapes.setHost (&hostFor (envelope));   // (first: the top line names the wave that is on the grid)
@@ -1084,7 +1124,7 @@ private:
     triad::ui::TriadLook look;
     GenerateDrawer drawer, mixDrawer;
     int envelope = TriadTime::timeEnvelope;
-    int shown[2] { -1, -1 };
+    int shown[2] { -1, -1 }; std::array<bool, 2> shownOn { true, true }; std::array<OnOff, 2> switches;
     EnvelopeHost timeHost { processor, TriadTime::timeEnvelope }, volumeHost { processor, TriadTime::volumeEnvelope };
     triad::stitch::NameWord timeTab { "TIME" }, volumeTab { "VOLUME" };
     std::unique_ptr<juce::Button> gearOwner { stitch::makeSignButton (stitch::SignButton::gear, "Settings") }; juce::Button& gearButton { *gearOwner }; UpdateDot updateDot;

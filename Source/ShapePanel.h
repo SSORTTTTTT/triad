@@ -315,6 +315,7 @@ public:
     static constexpr int menuWidth = 620, menuHeight = 340;
     juce::Button& getSaveButton() noexcept { return saveButton; }
     void goTo (int category, int index);                     // (0.29.0) that folder, on the page with its shape `index`
+    bool goToShown();                                        // (0.30.0) the wave on the grid came from outside (a mutation, undo): its folder and its page; false: it is in none
     std::function<void()> onChange;           // the shape or the length changed
     // 0.28.0 (714): the presets of the section one is in, one after the other, for a line that walks through them (Triad Time's top).
     // at: the one on the grid, also when it was changed by hand since; -1: none of these.

@@ -29,6 +29,7 @@ void require (bool b, const char* message) { if (! b) throw std::runtime_error (
 #include "New27Tests.h"
 #include "New29Tests.h"
 #include "MutateTests.h"
+#include "New30Tests.h"
 #include "SplitTests.h"
 #include "FrameTests.h"
 #include "ThemeTests.h"
@@ -403,6 +404,7 @@ int main (int argc, char** argv)
         if (juce::SystemStats::getEnvironmentVariable ("TRIAD_TESTS_ONLY", {}) == "updater") { testStage = "the updater"; new27Tests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); return 0; }
         if (juce::SystemStats::getEnvironmentVariable ("TRIAD_TESTS_ONLY", {}) == "cost") { testStage = "the small pictures"; new29Tests::cost(); return 0; }
         if (juce::SystemStats::getEnvironmentVariable ("TRIAD_TESTS_ONLY", {}) == "mutate") { testStage = "Mutate"; mutateTests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); return 0; }
+        if (juce::SystemStats::getEnvironmentVariable ("TRIAD_TESTS_ONLY", {}) == "30") { testStage = "0.30.0"; new30Tests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); return 0; }
         if (juce::SystemStats::getEnvironmentVariable ("TRIAD_TESTS_ONLY", {}) == "29") { testStage = "0.29.0"; new29Tests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); return 0; }
         if (juce::SystemStats::getEnvironmentVariable ("TRIAD_TESTS_ONLY", {}) == "28") { testStage = "0.28.0"; new28Tests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); return 0; }
         if (juce::SystemStats::getEnvironmentVariable ("TRIAD_TESTS_ONLY", {}) == "menus") { testStage = "the menus"; new27Tests::menusOnly (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); return 0; }
@@ -438,6 +440,7 @@ int main (int argc, char** argv)
         suite ([&] { new28Tests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); });
         suite ([&] { new29Tests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); });
         suite ([&] { testStage = "Mutate"; mutateTests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); });
+        suite ([&] { testStage = "0.30.0"; new30Tests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); });
         testStage = "Triad Split";
         suite ([&] { splitTests::run (screenshotFile != juce::File() ? screenshotFile.getParentDirectory() : juce::File()); });
         suite ([&] { if (splitVst3.exists()) splitTests::runHosted (splitVst3); });

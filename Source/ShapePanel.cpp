@@ -1844,6 +1844,14 @@ void ShapePanel::goTo (int category, int index)
 {
     setPaletteCategory (category); setPalettePage (juce::jmax (0, index) / pageSize()); refreshCurrent();
 }
+bool ShapePanel::goToShown()
+{
+    if (search.isNotEmpty()) return false; if (const auto w = getWalk(); w.at >= 0 && walkKeys[(size_t) w.at] == gridKey()) { setPalettePage (w.at / pageSize()); refreshCurrent(); return true; }
+    // Where each of Triad's own shapes stands, worked out once.
+    static std::map<juce::String, std::pair<int, int>> all[2]; const bool time = timeHost(); auto& places = all[time ? 1 : 0];
+    if (places.empty()) for (int f = 0; f < (time ? triad::timePresets::numFolders : numTypes); ++f) { const int category = time ? timeFolder + f : f; int i = 0; for (const auto& e : shapesOf (category, 0, 1 << 30)) places.insert ({ triad::favouriteShapes::keyOf (e.shape), { category, i++ } }); }
+    const auto it = places.find (gridKey()); if (it == places.end()) return false; goTo (it->second.first, it->second.second); if (onWalk) onWalk(); return true;
+}
 void ShapePanel::renameShape (const PaletteShape& e, const juce::String& wanted)
 {
     const auto name = wanted.trim(); if (name.isEmpty()) return;

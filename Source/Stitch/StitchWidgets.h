@@ -176,6 +176,10 @@ public:
     float size = 17.0f;                                         // the letters while it is not chosen
     juce::Colour colour;
     std::function<void()> onGrow;                               // its width is another now
+    std::function<void()> onRight;                              // (0.30.0) a right-click, which is no click
+    void setOff (bool o) { if (off == o) return; off = o; begin(); repaint(); }   // (0.30.0) what it stands for is off: gray, and its icon rests
+    void mouseDown (const juce::MouseEvent& e) override { if (onRight && e.mods.isPopupMenu()) { onRight(); return; } juce::TextButton::mouseDown (e); }
+    void mouseUp (const juce::MouseEvent& e) override { if (onRight && e.mods.isPopupMenu()) return; juce::TextButton::mouseUp (e); }
     std::function<void (juce::Graphics&, juce::Rectangle<float>, double t, juce::Colour, float lit, float alpha)> sign;   // an icon before it, which moves while the mouse is over it (t: seconds, below 0 at rest) and stops at a multiple of its period
     juce::Point<float> signSize; double signPeriod = 1.0;
     int width() const;
@@ -190,7 +194,7 @@ public:
 private:
     void timerCallback() override;
     float wordAt() const { return sign ? signSize.x + 8.0f : 0.0f; }
-    juce::Font font() const; juce::String word() const; float grown = 0.0f, lit = 0.0f; double last = 0.0, moved = -1.0;
+    juce::Font font() const; juce::String word() const; float grown = 0.0f, lit = 0.0f; bool off = false; double last = 0.0, moved = -1.0;
 };
 int sideOf (const juce::Component&, float x);                   // -1: in the left half of its window, 1: in the right half (which way a lit word slides)
 
