@@ -27,6 +27,7 @@ public:
     // The Multiband: how loud its lanes were before anything was done to them, sixty times a second (High, Mid, Low): those since the last call, at most `most`.
     virtual int laneLevels (float*, int) { return 0; }
     void setOffline (bool o) noexcept { offline = o; }        // a bounce: there is time to wait for such work
+    virtual void setSong (bool /*plays*/, double /*beat*/, double /*bpm*/) noexcept {}   // audio thread, before process(): where the song stands (the Delay's Reverse cuts on its beats)
     const std::vector<Knob>& knobs() const noexcept { return list; }
     const juce::StringArray& modes() const noexcept { return modeNames; }
     void setKnob (int i, float v) noexcept { if (i >= 0 && i < (int) list.size()) target[(size_t) i] = juce::jlimit (list[(size_t) i].min, list[(size_t) i].max, v); }

@@ -120,7 +120,8 @@ void StitchFx::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&
     juce::ScopedNoDenormals quiet;
     const int n = buffer.getNumSamples(), channels = juce::jmin (2, getMainBusNumInputChannels(), buffer.getNumChannels());
     if (n == 0 || channels == 0) return;
-    if (auto* head = getPlayHead()) if (const auto p = head->getPosition()) if (const auto b = p->getBpm(); b && *b > 1.0) bpm.store (*b, std::memory_order_relaxed);
+    bool plays = false; double beat = 0.0;
+    if (auto* head = getPlayHead()) if (const auto p = head->getPosition()) { if (const auto b = p->getBpm(); b && *b > 1.0) bpm.store (*b, std::memory_order_relaxed); if (const auto at = p->getPpqPosition()) { beat = *at; plays = p->getIsPlaying(); } }
     if (listening.load (std::memory_order_relaxed))
     {
         const auto at = ringAt.load (std::memory_order_relaxed);
@@ -136,7 +137,7 @@ void StitchFx::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&
         loudness.store (juce::jmax (buffer.getMagnitude (0, n), loudness.load (std::memory_order_relaxed) * (float) std::exp (-12.0 * n / rate)), std::memory_order_relaxed);   // (as Sound Stitch measures it)
     }
     const double tempo = bpm.load (std::memory_order_relaxed);
-    live->setMode (mode.load (std::memory_order_relaxed)); live->setOffline (isNonRealtime());
+    live->setMode (mode.load (std::memory_order_relaxed)); live->setOffline (isNonRealtime()); live->setSong (plays, beat, tempo);
     for (int i = 0; i < numKnobs(); ++i) live->setKnob (i, plainNow (i, tempo));
     if (channels == 2)
     {
@@ -196,16 +197,16 @@ void StitchFx::keep()
     const juce::ScopedLock hold (stateLock);
     kept = std::move (t);
 }
-void StitchFx::chooseMode (int m) { if (kind == "Chorus" && m >= 2 && m != shown->mode() && note (0) > 0) notes[0] = 0; /* (a 60 sets its own speed) */ shown->chooseMode (m); push(); live->setTree (shown->save()); serve(); }
+void StitchFx::chooseMode (int m) { if (kind == "Chorus" && m >= 2 && m != shown->mode() && note (0) > 0) notes[0] = 0; /* (a 60 sets its own speed) */ shown->chooseMode (m); push(); live->setTree (shown->save()); tellLatency(); serve(); }
 void StitchFx::chooseLane (int k, int m) { shown->chooseLane (k, m); push(); }
-void StitchFx::chooseShape (int k) { shown->chooseShape (k); push(); live->setTree (shown->save()); serve(); }
+void StitchFx::chooseShape (int k) { shown->chooseShape (k); push(); live->setTree (shown->save()); tellLatency(); serve(); }
 void StitchFx::setWord (int i, float plain) { auto& k = knob (i); k.beginChangeGesture(); moveKnob (i, shown->normalise (i, plain)); k.endChangeGesture(); shown->refreshPicture(); keep(); }
 void StitchFx::chooseSpace (int k) { shown->chooseSpace (k); push(); live->setTree (shown->save()); serve(); }
 bool StitchFx::loadSpace (const juce::File& f, juce::String& why) { if (! shown->loadFile (f, why)) return false; push(); live->setTree (shown->save()); serve(); return true; }
 void StitchFx::chooseExtra (int k) { shown->extraChosen (k); pictureEdited(); }
 void StitchFx::pictureEdited() { push(); live->setTree (shown->save()); }
 // Through-zero is late, Classic is not: the latency goes with the mode.
-void StitchFx::tellLatency() { if (kind == "Flanger") if (const int l = live->latencyIn (mode.load()); l != getLatencySamples()) setLatencySamples (l); }
+void StitchFx::tellLatency() { if (kind == "Flanger" || kind == "Compressor" || kind == "Waveshaper" || kind == "Chorus" || kind == "Hyper / Dimension") if (const int l = live->latencyIn (mode.load()); l != getLatencySamples()) setLatencySamples (l); }
 void StitchFx::serve()
 {
     std::vector<float> v; const double tempo = bpm.load();
@@ -272,10 +273,11 @@ void StitchFx::setStateInformation (const void* data, int size)
         const auto again = [&] (float v) { return read->normalise (0, 0.05f * std::pow (5.0f / 0.05f, juce::jlimit (0.0f, 1.0f, v))); }; if (xml->getChildByName ("Knob") != nullptr) { values[0] = again (values[0]); noteAt[0] = again (noteAt[0].load()); }
     }
     for (int i = 0; i < numKnobs(); ++i) knobs[(size_t) i]->setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, values[(size_t) i]));
-    mode = read->mode(); tellLatency();
+    mode = read->mode();
     options (*read);
-    { const juce::ScopedLock hold (stateLock); kept = tree.isValid() ? tree.createCopy() : read->save(); arriving = kept.createCopy(); }
-    live->setTree (tree.isValid() ? tree.createCopy() : read->save()); serve();
+    const auto own = tree.isValid() && kind != "Chorus" && kind != "Waveshaper" ? tree : read->save();   // (those two: with the mark of what is from before 0.30.0)
+    { const juce::ScopedLock hold (stateLock); kept = own.createCopy(); arriving = kept.createCopy(); }
+    live->setTree (own.createCopy()); tellLatency(); serve();
     if (juce::MessageManager::existsAndIsCurrentThread()) handleAsyncUpdate(); else triggerAsyncUpdate();
 }
 void StitchFx::handleAsyncUpdate()

@@ -146,7 +146,7 @@ public:
     }
     int mode() const override { return fx->mode; }
     int defaultMode() const override { return firstMode; }
-    void chooseMode (int m) override { fx->typeChosen (m); refreshPicture(); }
+    void chooseMode (int m) override { asIn29 = false; fx->typeChosen (m); refreshPicture(); }
     void set (int i, float n) override
     {
         auto q = at (i); q.setNormalised (n);
@@ -158,8 +158,10 @@ public:
         if (eq == nullptr) return fx->params[(size_t) i].normalised();
         const auto& b = eq->bands[(size_t) (i / 3)]; return normalise (i, i % 3 == 0 ? b.freq : i % 3 == 1 ? b.gain : b.q);
     }
-    juce::ValueTree save() const override { return fx->toTree(); }
-    void load (const juce::ValueTree& t) override { fx->fromTree (t); refreshPicture(); }
+    // The Chorus's three 60s and the Waveshaper sounded a little different up to 0.29.0. What was made there keeps that ("asIn29") until a type or a shape is chosen.
+    juce::ValueTree save() const override { auto t = fx->toTree(); if (marked()) { if (asIn29) t.setProperty ("asIn29", true, nullptr); else t.setProperty ("triad", 30, nullptr); } return t; }
+    void load (const juce::ValueTree& t) override { fx->fromTree (t); asIn29 = marked() && (int) t.getProperty ("triad", 0) < 30; refreshPicture(); }
+    bool marked() const { return shaper != nullptr || fx->type == "Chorus"; }
 
     void comesOut (const juce::AudioBuffer<float>& b, int n, double sr) noexcept override { tones.process (b, n, sr); }
     float tone (int i) const noexcept override { return tones.get (i); }
@@ -203,7 +205,7 @@ public:
     void extraChosen (int k) override
     {
         if (eq != nullptr) { auto& b = eq->bands[(size_t) eq->selected]; b.type = k; b.on = true; }
-        if (shaper != nullptr) shaper->setCurve (k * ss::shapes::perGroup);
+        if (shaper != nullptr) { asIn29 = false; shaper->setCurve (k * ss::shapes::perGroup); }
         refreshPicture(); if (onEdit) onEdit();
     }
     juce::Colour extraColour (juce::Colour otherwise) const override { return eq != nullptr ? ss::ui::EqView::bandColourFor (eq->selected) : otherwise; }
@@ -234,7 +236,7 @@ public:
         std::vector<std::pair<juce::String, juce::StringArray>> v; if (shaper == nullptr) return v; for (int k = 0; k < ss::shapes::numGroups; ++k) { juce::StringArray n; for (int i = 0; i < ss::shapes::perGroup; ++i) n.add (ss::WaveshaperEffect::shapeName (k * ss::shapes::perGroup + i)); v.push_back ({ ss::shapes::groupName (k), n }); } return v;
     }
     int shape() const override { return shaper != nullptr && shaper->named() ? shaper->kind : -1; }
-    void chooseShape (int k) override { if (shaper != nullptr) { shaper->setCurve (k); refreshPicture(); } }
+    void chooseShape (int k) override { if (shaper != nullptr) { asIn29 = false; shaper->setCurve (k); refreshPicture(); } }
     juce::String shapeWord() const override { return shaper != nullptr ? shaper->typeWord() : juce::String(); }
     int lanes() const override { return multi != nullptr ? 3 : 0; }
     int laneMode (int k) const override { return multi != nullptr ? multi->lane (k) : 0; }
@@ -248,7 +250,7 @@ private:
     std::unique_ptr<ss::Effect> fx;
     ss::EqEffect* eq = nullptr; ss::DelayEffect* delay = nullptr; ss::WaveshaperEffect* shaper = nullptr; std::unique_ptr<ss::ui::ColourView> colourView; ss::ConvolveEffect* conv = nullptr; LaneMultiband* multi = nullptr; std::unique_ptr<LanesView> lanesView;
     std::vector<Param> ranges;   // never changed after the constructor: the audio thread reads them
-    int firstMode = 0;
+    int firstMode = 0; bool asIn29 = false;
     juce::Colour colour;
     std::unique_ptr<ss::ui::FxAnim> anim; std::unique_ptr<ss::ui::EqView> eqView; std::unique_ptr<ss::ui::ShaperView> shaperView;
     ss::Tones tones;

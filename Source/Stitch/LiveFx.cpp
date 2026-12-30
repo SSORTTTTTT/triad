@@ -227,47 +227,6 @@ private:
     std::atomic<bool> changed { false };
 };
 
-// ---- Delay: Stereo and Ping-pong. TIME moved while it plays glides, as a tape's would --------------------------------------
-class Delay final : public FromStitch
-{
-public:
-    Delay() : FromStitch ("Delay") {}
-    void prepare (double sr) override { startKnobs (sr); size = (int) (sr * 1.1) + 8; line.setSize (2, size); line.clear(); w = 0; time = wanted(); }
-    void process (juce::AudioBuffer<float>& buf) override
-    {
-        const int n = buf.getNumSamples();
-        if (buf.getNumChannels() < 2) return;
-        for (int at = 0; at < n; at += hop)
-        {
-            const int m = juce::jmin (hop, n - at);
-            glide (m);
-            const double to = wanted(), step = (to - time) / m;
-            for (int i = 0; i < m; ++i)
-            {
-                const double t = i == m - 1 ? to : time + step * (i + 1);
-                const int whole = (int) t; const float part = (float) (t - whole);
-                float x[2] { buf.getSample (0, at + i), buf.getSample (1, at + i) }, wet[2];
-                for (int ch = 0; ch < 2; ++ch)
-                {
-                    const float a = line.getSample (ch, (w - whole + size) % size);
-                    wet[ch] = part > 0.0f ? a + (line.getSample (ch, (w - whole - 1 + size) % size) - a) * part : a;
-                }
-                for (int ch = 0; ch < 2; ++ch)
-                {
-                    line.setSample (ch, w, x[ch] * (mode == 1 && ch == 1 ? 0.0f : 1.0f) + wet[mode == 1 ? 1 - ch : ch] * now[1]);
-                    buf.setSample (ch, at + i, x[ch] + wet[ch] * now[2]);
-                }
-                w = (w + 1) % size;
-            }
-            time = to;
-        }
-    }
-private:
-    double wanted() const { const double t = juce::jmax (1.0, now[0] * 0.001 * rate); return now[0] == target[0] ? std::floor (t) : t; }
-    juce::AudioBuffer<float> line;
-    int size = 0, w = 0;
-    double time = 1.0;
-};
 // As loud as it came in, followed over the last third of a second or so (Sound Stitch measures the whole sound).
 struct Level
 {
@@ -325,26 +284,7 @@ private:
     }
     float ceil = 1, knee = 0, gain = 1, start = 1, norm = 1;
 };
-class Waveshaper final : public PerSample
-{
-public:
-    Waveshaper() : PerSample ("Waveshaper") { mode = ss::WaveshaperEffect::drawn; }
-    void setTree (const juce::ValueTree& t) override
-    {
-        ss::WaveshaperEffect n; n.fromTree (t);
-        { const juce::SpinLock::ScopedLockType hold (lock); std::swap (curve.nodes, n.nodes); std::swap (curve.from, n.from); std::swap (curve.curve, n.curve); }   // (held for a moment only; what was there is freed here)
-    }
-    void process (juce::AudioBuffer<float>& b) override { const juce::SpinLock::ScopedLockType hold (lock); PerSample::process (b); }
-private:
-    void clear() override { level.prepare (rate); }
-    void set() override { curve.mode = mode; curve.params[0].value = now[0]; push = (now[1] - 0.5f) * 1.2f * 0.3f; }
-    void tick (const float* x, float* y) override
-    {
-        const float a = curve.transfer (x[0] + push), b = curve.transfer (x[1] + push), g = level.next (x[0], x[1], a, b, 0.8f);
-        y[0] = blend (x[0], a * g, now[2]); y[1] = blend (x[1], b * g, now[2]);
-    }
-    ss::WaveshaperEffect curve; Level level; float push = 0; juce::SpinLock lock;
-};
+// (up to 0.29.0; the new ones: LiveNew.h)
 class Compressor final : public PerSample
 {
 public:
@@ -910,6 +850,7 @@ private:
     juce::SharedResourcePointer<SpaceMaker> maker; std::shared_ptr<SpaceDesk> desk = std::make_shared<SpaceDesk>();
     juce::dsp::Convolution conv; juce::AudioBuffer<float> wet; float level = 0, follow = 1; bool ready = false, first = true; double soft[2] {}, loudest[2] {}; Biquad hear[2];
 };
+#include "LiveNew.h"
 }
 juce::StringArray names() { return { "Distortion", "Saturation", "Waveshaper", "Clipper", "EQ", "Filter", "Compressor", "Multiband", "Hyper / Dimension", "Chorus", "Flanger", "Phaser", "Bode", "Delay", "Reverb", "Convolve", "Utility" }; }
 std::unique_ptr<Effect> create (const juce::String& n)
@@ -917,10 +858,10 @@ std::unique_ptr<Effect> create (const juce::String& n)
     if (n == "Filter") return std::make_unique<Filter>();
     if (n == "Distortion") return std::make_unique<Distortion>();
     if (n == "EQ") return std::make_unique<Eq>();
-    if (n == "Delay") return std::make_unique<Delay>();
-    if (n == "Waveshaper") return std::make_unique<Waveshaper>();
+    if (n == "Delay") return std::make_unique<SixDelays>();
+    if (n == "Waveshaper") return std::make_unique<Shaper96>();
     if (n == "Clipper") return std::make_unique<Clipper>();
-    if (n == "Compressor") return std::make_unique<Compressor>();
+    if (n == "Compressor") return std::make_unique<SixCompressors>();
     if (n == "Multiband") return std::make_unique<Multiband>();
     if (n == "Hyper / Dimension") return std::make_unique<HyperDimension>();
     if (n == "Chorus") return std::make_unique<SixtyChorus>();

@@ -167,6 +167,7 @@ juce::StringArray presetMenuEffects();   // those at the foot, in their order
 void setPresetMenuAny (juce::Component&, bool any, std::function<void (bool)> changed);   // (0.29.0, 1598) which of the two words is chosen, and who remembers it
 juce::Rectangle<float> presetMenuWith (const juce::Component&, bool only);   // (0.29.0) at the foot: "Presets only with", "Presets with"
 juce::Rectangle<float> presetMenuMutate (const juce::Component&);  // (0.29.0) "Mutate preset", beside it (item id 4)
+juce::Rectangle<float> presetMenuPencil (const juce::Component&, int item);   // (0.30.0) beside a preset of one's own, while the mouse is on it
 juce::Rectangle<float> presetMenuClose (const juce::Component&);   // (0.29.0) its Close, in the corner
 juce::String presetMenuChosen (const juce::Component&);     // the category chosen; one's own folder: "/" and its path
 void siftPresetMenuHearts (juce::Component&, bool only);    // as if Favorites had been clicked
@@ -177,7 +178,7 @@ void closePresetMenu (juce::Component&);
 bool isPresetMenuOpen (const juce::Component&);
 void setPresetMenuCurrent (juce::Component&, const juce::String& name);
 juce::Rectangle<float> presetMenuBox (const juce::Component&);
-juce::Point<float> presetMenuSpot (const juce::Component&, int folder, int item, int section = -1);   // (tests, films) the middle of a category's row (All stands before them), of an item's (folder -1), of a section, or of an effect at the foot (section 100 + which)
+juce::Point<float> presetMenuSpot (const juce::Component&, int folder, int item, int section = -1);   // (tests, films) the middle of a category's row (All stands before them), of an item's (folder -1), of a section (0: Mix ...; 99: Everything), or of an effect at the foot (section 100 + which)
 void siftPresetMenu (juce::Component&, const juce::StringArray& effects, const juce::String& typed);   // as if those were clicked on and that was typed
 juce::StringArray presetMenuNames (const juce::Component&);                                             // the presets it shows
 

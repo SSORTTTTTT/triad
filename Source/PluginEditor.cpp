@@ -773,7 +773,7 @@ void TriadEditor::presetWish (const stitch::PresetWish& w)
         a.done = [safe, places, root] (const juce::String& typed, int in, bool) -> juce::String { if (safe == nullptr) return {}; juce::String made; root.createDirectory(); const auto e = presetTree::makeFolder (root, places[juce::jmax (0, in)], typed, made); if (e.isEmpty()) { safe->savedIn = made; stitch::refreshPresetMenu (*safe->presetMenu, safe->presetFolders(), made); } return e; }; nameSheet.show (std::move (a)); return;
     }
     if (w.kind == W::movePreset) { if (file != juce::File()) if (const auto e = movePreset (file, folderOf (w.path)); e.isNotEmpty()) processor.setStatus (e); return; }
-    // A right-click: rename it, put it somewhere else, see it on the disk. (Deleting is not here: that is done in the folder itself, on purpose.)
+    // A right-click, or the pencil: rename it, put it somewhere else, see it on the disk, delete it (0.30.0: a preset only, after a question, and into the Trash).
     using namespace triad::ink; const bool folder = w.kind == W::folderMenu; const auto what = folder ? folderOf (w.path) : file; if (what == juce::File() || ! what.exists() || (folder && w.path.isEmpty())) return; Sheet s; s.small = s.edge = true; s.title = folder ? what.getFileName() : what.getFileNameWithoutExtension(); if (s.title.length() > 30) s.title = s.title.substring (0, 29).trim() + juce::String::fromUTF8 ("\xe2\x80\xa6");
     const auto entry = [] (int id, const juce::String& word, const char* sign) { Entry e; e.id = id; e.word = word; e.sign = sign; return e; }; Part p { Part::list, {}, {}, 0 }; if (folder) p.entries.push_back (entry (1, "New folder in it", "newfolder")); p.entries.push_back (entry (2, "Rename", "pencil"));
     juce::StringArray places { juce::String() }; places.addArray (presetTree::ownFoldersIn (root)); const auto now = presetTree::placeOf (root, what.getParentDirectory()); { auto move = entry (-1, "Move to", "right"); move.more = std::make_shared<Sheet>(); move.more->small = move.more->edge = true; move.more->title = "Move to"; Part q { Part::list, {}, {}, 0 }; for (int i = 0; i < places.size(); ++i) { if (folder && (places[i] == w.path || places[i].startsWith (w.path + "/"))) continue; auto e = entry (100 + i, presetTree::spoken (places[i]), "folder"); e.can = places[i] != now; q.entries.push_back (std::move (e)); } move.can = q.entries.size() > 1; move.more->parts.push_back (std::move (q)); p.entries.push_back (std::move (move)); }
@@ -782,11 +782,29 @@ void TriadEditor::presetWish (const stitch::PresetWish& w)
    #else
     p.entries.push_back (entry (3, "Show in its folder", "folder"));
    #endif
+    if (! folder) p.entries.push_back (entry (4, "Delete", "trash"));
     s.parts.push_back (std::move (p)); triad::ink::show (std::move (s), *presetMenu, [safe, what, folder, places, w, folderOf] (int choice)
     {
-        if (safe == nullptr || choice <= 0) return; if (choice == 1) { stitch::PresetWish n; n.path = w.path; safe->presetWish (n); return; } if (choice == 3) { what.revealToUser(); return; } if (choice >= 100) { const auto e = safe->movePreset (what, folderOf (places[choice - 100])); if (e.isNotEmpty()) safe->processor.setStatus (e); return; }
+        if (safe == nullptr || choice <= 0) return; if (choice == 1) { stitch::PresetWish n; n.path = w.path; safe->presetWish (n); return; } if (choice == 3) { what.revealToUser(); return; } if (choice == 4) { safe->askDelete (what); return; } if (choice >= 100) { const auto e = safe->movePreset (what, folderOf (places[choice - 100])); if (e.isNotEmpty()) safe->processor.setStatus (e); return; }
         triad::stitch::NameSheet::Ask a; a.title = folder ? "Rename this folder" : "Rename this preset"; a.empty = folder ? "Name this folder" : "Name this preset"; a.text = folder ? what.getFileName() : what.getFileNameWithoutExtension(); a.go = "Rename"; a.done = [safe, what] (const juce::String& typed, int, bool) -> juce::String { if (safe == nullptr) return {}; juce::File to; const auto e = presetTree::rename (what, typed, to); if (e.isEmpty()) safe->presetMoved (what, to); return e; }; safe->nameSheet.show (std::move (a));
     }, false, juce::Rectangle<int> (1, 1).withPosition (w.at));
+}
+// One of one's own presets, or a mutation, goes to the Trash, after a question. What is loaded stays loaded.
+void TriadEditor::askDelete (const juce::File& what)
+{
+    juce::Component::SafePointer<TriadEditor> safe (this); triad::stitch::NameSheet::Ask a; a.question = true; a.title = "Delete this preset?"; a.text = what.getFileNameWithoutExtension(); a.go = "Delete";
+   #if JUCE_WINDOWS
+    a.note = "It goes to the Recycle Bin. You can get it back from there.";
+   #else
+    a.note = "It goes to the Trash. You can get it back from there.";
+   #endif
+    a.done = [safe, what] (const juce::String&, int, bool) -> juce::String { return safe == nullptr ? juce::String() : safe->deletePreset (what); }; nameSheet.show (std::move (a));
+}
+juce::String TriadEditor::deletePreset (const juce::File& what)
+{
+    const auto root = TriadSettings::presetFolder(); if (! what.hasFileExtension ("triadpreset") || ! what.isAChildOf (root)) return "Only your own presets can be deleted"; if (! what.existsAsFile()) return "It is not there any more";
+    const auto key = "User/" + triad::presetTree::placeOf (root, what).upToLastOccurrenceOf (".", false, false); if (! (trashForTests ? trashForTests (what) : what.moveToTrash())) return "It could not be moved to the Trash";
+    settings->setFavouritePreset (key, false); if (lastPreset == what) lastPreset = juce::File(); if (settings->getStartupPreset() == what.getFileNameWithoutExtension() && what.getParentDirectory() == root) settings->setStartupPreset ({}); stitch::refreshPresetMenu (*presetMenu, presetFolders()); timerCallback(); return {};
 }
 juce::String TriadEditor::movePreset (const juce::File& what, const juce::File& folder) { juce::File to; const auto e = triad::presetTree::moveInto (what, folder, to); if (e.isEmpty() && to != what) presetMoved (what, to); return e; }
 // It stands somewhere else now: its heart, the preset that is open, and the one new Triads open with go with it.

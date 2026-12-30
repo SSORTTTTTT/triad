@@ -395,6 +395,7 @@ int main (int argc, char** argv)
         return 0;
     }
     if (what.startsWith ("76:") || what == "76") { mock76::films (juce::File (argv[1]), what.fromFirstOccurrenceOf (":", false, false)); return 0; }
+    if (what == "76m") { mock76::menuStills (juce::File (argv[1])); return 0; }
     if (what == "76s") { mock76::stills (juce::File (argv[1])); return 0; }
     if (what.startsWith ("75:") || what == "75") { stitchMutate::films (juce::File (argv[1]), what.fromFirstOccurrenceOf (":", false, false)); return 0; }
     if (what.startsWith ("74:") || what == "74") { mock74::gifs (juce::File (argv[1]), what.fromFirstOccurrenceOf (":", false, false)); return 0; }

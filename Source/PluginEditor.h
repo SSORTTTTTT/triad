@@ -116,6 +116,8 @@ public:
     bool savePreset (const juce::String& name, const juce::String& place = {});   // place: a folder of one's own, "Drums/808s"
     void askWhereToSave (const juce::String& name);          // (721)
     void presetWish (const stitch::PresetWish&);             // what is asked for in the preset menu: a folder, another name, another place
+    void askDelete (const juce::File& preset); juce::String deletePreset (const juce::File&);   // (0.30.0) into the Trash; gives back what went wrong
+    std::function<bool (const juce::File&)> trashForTests;
     juce::String movePreset (const juce::File& what, const juce::File& folder);   // a preset or a folder; gives back what went wrong
     triad::stitch::NameSheet& getNameSheet() noexcept { return nameSheet; }
     bool isSomethingOpen() const;                           // a menu, a page or a text box of Triad's own: Escape is for that

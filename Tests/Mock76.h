@@ -81,4 +81,18 @@ inline void stills (const juce::File& dir)
         }
     }
 }
+// The preset menu with Everything and My presets, the pencil, and the question before a preset goes to the Trash.
+inline void menuStills (const juce::File& dir)
+{
+    const auto root = TriadSettings::presetFolder(), away = root.getSiblingFile ("Presets put away"); away.deleteRecursively(); if (root.exists()) root.moveFileTo (away); root.createDirectory();
+    {
+        TriadProcessor p; p.prepareToPlay (48000.0, 512); std::unique_ptr<TriadEditor> e (dynamic_cast<TriadEditor*> (p.createEditorIfNeeded())); e->setTopLeftPosition (0, 0); e->addToDesktop (0); e->setVisible (true); mock57::pump (300);
+        for (const char* n : { "Glass Keys", "Night Drive", "Low Tide" }) e->savePreset (n); root.getChildFile ("Drums/808s").createDirectory(); for (const char* n : { "Round 808", "Knock" }) e->savePreset (n, "Drums/808s"); e->savePreset ("Room Snare", "Drums");
+        const auto shot = [&] (const char* name) { mock57::pump (700); juce::Image im (juce::Image::RGB, e->getWidth(), e->getHeight(), true, juce::SoftwareImageType()); { G g (im); e->paintEntireComponent (g, false); } mock57::Film::savePng (im, dir.getChildFile (S (name) + ".png")); };
+        auto& menu = e->getPresetMenu(); P last; const auto tell = [&] (P q, juce::ModifierKeys m) { last = q; mockpointer::moveTo ((int) q.x, (int) q.y); auto* peer = e->getPeer(); peer->handleMouseEvent (juce::MouseInputSource::InputSourceType::mouse, peer->globalToLocal (q), m, 0.0f, 0.0f, juce::Time::currentTimeMillis()); }; const auto to = [&] (P at) { tell (menu.localPointToGlobal (at), {}); mock57::pump (250); }; const auto press = [&] { tell (last, juce::ModifierKeys::leftButtonModifier); mock57::pump (40); tell (last, {}); }; stitch::openPresetMenu (menu, e->presetFolders(), {}); to ({ 5, 5 }); shot ("menu-everything"); const auto click = [&] (P at) { to (at); press(); mock57::pump (500); };
+        click (stitch::presetMenuSpot (menu, -1, 0, 3)); to (stitch::presetMenuSpot (menu, -1, 1)); shot ("menu-mine"); click (stitch::presetMenuPencil (menu, 1).getCentre()); shot ("menu-pencil"); if (triad::ink::open() != nullptr) { const auto q = triad::ink::open()->localPointToGlobal (triad::ink::boundsOf (4).getCentre()); if (auto* open_ = triad::ink::open()) if (auto* peer = open_->getPeer()) { for (auto mods : { juce::ModifierKeys(), juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier), juce::ModifierKeys() }) { if (triad::ink::open() == nullptr) break; peer->handleMouseEvent (juce::MouseInputSource::InputSourceType::mouse, peer->globalToLocal (q), mods, 0.0f, 0.0f, juce::Time::currentTimeMillis()); mock57::pump (60); } } } shot ("menu-delete");
+        p.editorBeingDeleted (e.get());
+    }
+    root.deleteRecursively(); if (away.exists()) away.moveFileTo (root);
+}
 }
