@@ -49,6 +49,7 @@ public:
     // The picture (nullptr: only knobs). onEdit: it was worked with the mouse (knobs, options or the tree changed).
     virtual juce::Component* picture (juce::Colour) = 0;
     virtual void refreshPicture() = 0;
+    virtual void stepPicture (double /*seconds*/) {}                   // (films: from the first call on, its time passes only here)
     virtual void hear (const juce::AudioBuffer<float>& latest, double sampleRate) = 0;   // the last moment of sound, for pictures that show it
     std::function<int()> notesHeard;                                   // how many so far: the pictures with hits in them flash with each
     virtual void comesOut (const juce::AudioBuffer<float>&, int n, double rate) noexcept = 0;   // the audio thread (0.26.0): how loud its lows ... highs are (ss::Tones): the light under the Filter's line
@@ -76,6 +77,17 @@ public:
     virtual juce::Rectangle<int> laneArea (int) const { return {}; }   // in the picture
     std::function<int (float*, int)> laneLevels;                       // how loud the lanes were (live::Effect::laneLevels)
     virtual bool loadFile (const juce::File&, juce::String& whyNot) { whyNot = "Not here"; return false; }
+    // 0.30.0 (Sound Stitch V18): the Delay and the Waveshaper have more knobs than fit beside a picture: they stand on pages ("Echo", "Sound"), and some of what can be chosen is a word, not a knob.
+    virtual juce::StringArray pages() const { return {}; }
+    virtual bool onPage (int /*knob*/, int /*page*/) const { return true; }
+    struct Words { juce::String title, tail; juce::StringArray names, hints; std::vector<int> knobs; };   // one knob, several names: they are its values 0, 1, 2; otherwise each word turns a knob of its own on and off (a single one: "On", "Off")
+    virtual std::vector<Words> wordsOn (int /*page*/) const { return {}; }                                // as they are for the type chosen
+    virtual juce::Component* pagePicture (int /*page*/, juce::Colour c) { return picture (c); }
+    // The Waveshaper: its curves, sixteen of a kind; they stand where the others have their types. shape(): -1: one's own, or a kind from before.
+    virtual std::vector<std::pair<juce::String, juce::StringArray>> shapes() const { return {}; }
+    virtual int shape() const { return -1; }
+    virtual void chooseShape (int) {}
+    virtual juce::String shapeWord() const { return {}; }
 };
 // One type of an effect as a small moving picture, with a sound that is made up for it (0.28.0: a click on the type's name shows them all). t: seconds.
 void drawTypePicture (juce::Graphics&, juce::Rectangle<float>, const juce::String& type, int mode, juce::Colour, double t, bool beside = false);

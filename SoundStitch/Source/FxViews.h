@@ -114,18 +114,30 @@ public:
     bool snap = true, alike = false, first = false;  // first: the shape at 0 % is being drawn, not the one at 100 %
     void flip(); void reset();
 private:
-    int find (juce::Point<float>, bool& bend) const;
+    int find (juce::Point<float>, bool& bend) const; float push() const;
     void put (std::vector<WaveshaperEffect::Node>);
     WaveshaperEffect* fx = nullptr; std::shared_ptr<const juce::AudioBuffer<float>> buf; double sr = 44100.0, level = 0; int hot = -1, held = -1; bool hotBend = false, heldBend = false; float bendFrom = 0, yFrom = 0;
 };
-// "Start from": the seven little shapes
+// V18: the Waveshaper's Color: how much more or less of the sound goes into the curve, from low to high. Two points to drag: the lows (up and down), and one that goes anywhere (the wheel: how wide)
+class ColourView final : public LiveView
+{
+public:
+    void show (WaveshaperEffect*, std::shared_ptr<const juce::AudioBuffer<float>>, double sampleRate);
+    void paint (juce::Graphics&) override; void tick (double) override;
+    void mouseMove (const juce::MouseEvent&) override; void mouseExit (const juce::MouseEvent&) override; void mouseDown (const juce::MouseEvent&) override; void mouseDrag (const juce::MouseEvent&) override; void mouseUp (const juce::MouseEvent&) override; void mouseDoubleClick (const juce::MouseEvent&) override; void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    juce::Point<float> node (int which) const;               // 0: the lows, 1: the one that goes anywhere
+private:
+    float xOf (double hz) const; double hzAt (float x) const; float yOf (double db) const; int find (juce::Point<float>) const;
+    WaveshaperEffect* fx = nullptr; SpectrumFeed feed; int hot = -1, held = -1;
+};
+// The little curves, sixteen of a kind (V18: `group`, Shapes.h)
 class ShapePicker final : public juce::Component
 {
 public:
-    std::function<void (int)> onPick; juce::Colour colour; WaveshaperEffect* fx = nullptr;
+    std::function<void (int)> onPick; juce::Colour colour; WaveshaperEffect* fx = nullptr; int group = 0; static int count() { return shapes::perGroup; } juce::Rectangle<float> cell (int) const; int at (juce::Point<float>) const;   // (onPick gives the number of the shape, over all kinds)
     void paint (juce::Graphics&) override; void mouseMove (const juce::MouseEvent&) override; void mouseExit (const juce::MouseEvent&) override { over = -1; repaint(); } void mouseUp (const juce::MouseEvent&) override;
 private:
-    juce::Rectangle<float> cell (int) const; int over = -1;
+    int over = -1;
 };
 
 // The time menu: Milliseconds, or Notes: straight, dotted, triplet. Gives the note (0: milliseconds)

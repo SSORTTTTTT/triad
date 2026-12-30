@@ -2,7 +2,7 @@
 #include "Ui.h"
 #include <functional>
 // V17 (1522, 719 to 721): the presets: a search on top, the folders on the left (one's own with folders inside folders), what is in the chosen one beside them with a heart and the signs of its effects, and every
-// effect at the foot, to see only the presets that have it. One's own presets are real files in real folders: they can be named and moved here, nothing is ever deleted
+// effect at the foot, to see only the presets that have it. One's own presets are real files in real folders: they can be named and moved here, and thrown away after a question (into the Trash)
 namespace ss::ui
 {
 void drawHeart (juce::Graphics&, juce::Point<float> centre, float size, bool on, juce::Colour ink);
@@ -12,7 +12,7 @@ void drawPencil (juce::Graphics&, juce::Point<float> centre, float size, juce::C
 class PresetBox final : public juce::Component, private juce::Timer
 {
 public:
-    struct Item { juce::String name; std::vector<juce::String> effects; int id = 0; juce::File file; juce::String key; bool heart = false; };   // file: one of one's own. key: what a heart is kept under
+    struct Item { juce::String name; std::vector<juce::String> effects; int id = 0; juce::File file; juce::String key; bool heart = false, files = false; };   // files: its sounds are in it (V18). file: one of one's own. key: what a heart is kept under
     struct Folder { juce::String name; std::vector<Item> items; int deep = 0; bool own = false, folded = false; juce::File dir; };              // in the order they stand; one inside another comes after it, one deeper
     PresetBox();
     ~PresetBox() override;
@@ -38,6 +38,8 @@ public:
     juce::Point<float> folderAt (int) const, foldAt (int) const, itemAt (int) const, heartAt (int) const, pencilAt (int item) const, effectAt (int) const;   // folder -1: All
     juce::Rectangle<float> favoritesAt() const, newFolderAt() const, clearAt() const, wordAt (int) const, footWordAt (int) const;
     bool any = false; void setAny (bool); std::function<void (bool)> onAny;   // the icons at the foot: false "Presets only with" (all of the chosen ones), true "Presets with" (at least one of them)
+    // V18 (30 Dec, 03:43): whose presets: 0 everything, 1 the ones that come with it, 2 one's own; and of one's own: 0 all, 1 with files, 2 without
+    int whose = 0, kind = 0; void setWhose (int), setKind (int); std::function<void (int)> onWhose; juce::Rectangle<float> whoseAt (int) const, kindAt (int) const;
     int shownFolder() const { return chosen; }                      // -1: All
     juce::Point<float> wordForTests (int i) const { return wordAt (i).getCentre(); }   // Init, Reset everything, Close
     juce::StringArray names() const; const Item& itemForTests (int i) const { return at (list[(size_t) i]); } int numItems() const { return (int) list.size(); } int numFolders() const { return (int) folders.size(); } const Folder& folder (int i) const { return folders[(size_t) i]; }
@@ -50,11 +52,11 @@ private:
     struct Beside final : juce::MouseListener { PresetBox& b; explicit Beside (PresetBox& x) : b (x) {} void mouseDown (const juce::MouseEvent& e) override { b.pressed (e); } } beside { *this };
     Spot spotAt (juce::Point<float>) const; void timerCallback() override; void run(); void sift (bool softly); void pick (int id);
     bool fits (const Folder&, const Item&) const, inside (int folder, int of) const, hasFolders (int) const; int count (int folder) const, parentOf (int) const; juce::String pathOf (int folder, int from) const;
-    float standing (int folder) const, rowY (int folder) const, leftHigh() const, listBottom() const; double most() const, mostLeft() const; const Item& at (const Row& r) const { return folders[(size_t) r.folder].items[(size_t) r.item]; } bool mine() const { return chosen >= 0 && folders[(size_t) chosen].own; }
+    float standing (int folder) const, rowY (int folder) const, leftHigh() const, listBottom() const; double most() const, mostLeft() const; const Item& at (const Row& r) const { return folders[(size_t) r.folder].items[(size_t) r.item]; } bool mine() const { return whose == 2 || (chosen >= 0 && folders[(size_t) chosen].own); } std::vector<Folder> everything; std::vector<Folder> theirs() const; void settle (const juce::String& now);
     juce::TextEditor typed; std::vector<Folder> folders; std::vector<Row> list, old; juce::StringArray with; juce::String current, query; Spot over; juce::Point<float> was; juce::Rectangle<float> frame;
     int chosen = -1, waiting = -2, oldChosen = -1; double t = 0, sw = 1, gone = 0, held = 0, last = 0, scroll = 0, scrollTo = 0, oldScroll = 0, left = 0, leftTo = 0; bool closing = false, hearts = false; juce::File carried; juce::String carriedName; bool carrying = false, carriesFolder = false; juce::Point<float> hand; int goal = -1; double goalSince = 0; int dropAt (juce::Point<float>) const;   // what is being dragged, and the folder under it
     struct Picked { double row = -1; float width = 0; int count = 0, folder = -2; } picked; float roomFor (int) const, nameWidth (int) const; double clock = 0, overSince = 0; int overWas = -1, folderWas = -9;   // V17.0.1
-    std::vector<float> glow, openness, signs, litItems, foot { 0, 0, 0, 0, 0, 0, 0, 0 };
+    std::vector<float> glow, openness, signs, litItems, foot = std::vector<float> (14, 0.0f);
 };
 
 // V17 (720, 721): the name of a preset or of a folder, written as "Name this sound" is, and under it the folder it goes into
@@ -63,16 +65,17 @@ class PresetNamer final : public juce::Component, private juce::Timer
 public:
     struct Place { juce::String name; juce::File dir; int deep = 0; };
     struct Job { juce::String title, empty, text, go, note; std::vector<Place> places; juce::File in; std::function<juce::File (const juce::String& name, const juce::File& in)> newFolder; std::function<std::vector<Place>()> again;   // V17.0.1 (Triad's 752): "Add folder" under the folders: it makes one and says where it is ({}: it could not); again: the folders after that
-       std::function<juce::String (const juce::String& name, const juce::File& in)> check; std::function<void (const juce::String& name, const juce::File& in)> done; };   // check: what the word says instead of `go` ("Replace": then `note` stands over it); "!" in front: it can't be done, and why
+       std::function<juce::String (const juce::String& name, const juce::File& in)> check; std::function<void (const juce::String& name, const juce::File& in)> done; juce::String more; std::function<void (const juce::String& name, const juce::File& in)> doMore;   // V18 (30 Dec, 03:43): `more` is only for "Delete". What a preset holds is a question of its own, with two answers and a line that says what the chosen one means: one word that saves, never two
+       juce::String eitherName; juce::StringArray either, eitherSays; int pick = 0; std::function<void (int)> onPick; bool ask = false; };   // ask: a plain question: the name stands there, nothing is typed and no folder is chosen   // more: a third word beside `go`, and what it does (V18: "Save preset with files included"). check: what the word says instead of `go` ("Replace": then `note` stands over it); "!" in front: it can't be done, and why
     PresetNamer();
     ~PresetNamer() override { stopTimer(); }
     void open (Job); void close(); bool isOpen() const { return isVisible() && ! closing; }
     void paint (juce::Graphics&) override; void resized() override; void mouseMove (const juce::MouseEvent&) override; void mouseExit (const juce::MouseEvent&) override; void mouseUp (const juce::MouseEvent&) override; void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override; bool keyPressed (const juce::KeyPress&) override;
-    juce::Rectangle<float> spot (int what) const;                    // 0 Cancel, 1 the word that does it, 2 the folder, 3 Add folder, 10 and on: the folders to choose from
+    juce::Rectangle<float> spot (int what) const;                    // 0 Cancel, 1 the word that does it, 2 the folder, 3 Add folder, 4 the third word, 5 and 6 the two answers, 10 and on: the folders to choose from
     juce::Rectangle<float> panel() const; bool adds() const { return job.newFolder != nullptr; }
-    juce::TextEditor& textForTests() { return typed; } juce::File placeForTests() const { return job.in; } bool listForTests() const { return listing; } void settleForTests(); juce::String wordForTests() const { return word; }
+    juce::TextEditor& textForTests() { return typed; } juce::File placeForTests() const { return job.in; } bool listForTests() const { return listing; } void settleForTests(); juce::String wordForTests() const { return word; } int pickForTests() const { return job.either.isEmpty() ? -1 : job.pick; } juce::String titleForTests() const { return job.title; }
 private:
-    void timerCallback() override; int under (juce::Point<float>) const; void look(); void go(); juce::String placeName() const; static constexpr float rowH = 28.0f; int shown() const { return juce::jmin (11, (int) job.places.size()); } void addFolder(); void back (const juce::File& chosen); void turnTo (Job, bool fresh);
+    void timerCallback() override; int under (juce::Point<float>) const; void look(); void go (bool more = false); float below() const { return job.either.isEmpty() ? 0.0f : 76.0f; } juce::String placeName() const; static constexpr float rowH = 28.0f; int shown() const { return juce::jmin (11, (int) job.places.size()); } void addFolder(); void back (const juce::File& chosen); void turnTo (Job, bool fresh);
     std::unique_ptr<Job> waiting;                                    // the page that asked for a new folder: it comes back afterwards
     Job job; juce::TextEditor typed; juce::String word; bool can = false, listing = false, closing = false; int over = -1, first = 0; double t = 0, gone = 0, last = 0, listed = 0; float rolled = 0;
 };

@@ -45,7 +45,7 @@ class SixtyChorus final : public Across
 public:
     SixtyChorus() { like ("Chorus"); }
 private:
-    int wanted() const override { return mode; }   // 0, 1: Classic and Wide, 2, 3, 4: the 60s
+    int wanted() const override { return juce::jmin (mode, 4); }   // 0, 1: Classic and Wide, 2, 3, 4: the 60s
     void readyAll() override { for (int k = 0; k < 2; ++k) { hand (k); classic[k].prepare (rate); } for (auto& s : sixty) s.prepare (rate); }
     void clear (int k) override { if (k < 2) { hand (k); classic[k].prepare (rate); } else sixty[k - 2].clear(); }   // (the same sizes again: nothing is allocated)
     void hand (int k) { classic[k].setMode (k); for (int i = 0; i < 3; ++i) classic[k].setKnob (i, target[(size_t) i]); }

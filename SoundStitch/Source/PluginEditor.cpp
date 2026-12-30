@@ -123,7 +123,7 @@ struct SoundStitchEditor::Content final : public juce::Component
         for (auto* b : { &presetButton, &savePreset, &hq, &settings, &undoButton, &redoButton, &advanced }) { b->textSize = 12.0f; addAndMakeVisible (*b); }
         settings.setTooltip ("Colours & settings");
         settings.icon = FlatButton::gear;   settings.bare = true; addChildComponent (newDot); newDot.setVisible (newDot.getVersions().hasNews());
-        savePreset.icon = FlatButton::floppy; savePreset.bare = true; savePreset.setTooltip ("Save preset (the sounds, settings and effects)");
+        savePreset.icon = FlatButton::floppy; savePreset.bare = true; savePreset.setTooltip ("Save preset");
         undoButton.icon = FlatButton::undo; undoButton.bare = true; undoButton.setTooltip ("Undo (" SS_CMD "+Z)");
         redoButton.icon = FlatButton::redo; redoButton.bare = true; redoButton.setTooltip ("Redo (" SS_CMD "+Shift+Z)");
         advanced.setTooltip ("Advanced: every control (the window grows). Off: the Simple view, just the main ones");
@@ -427,7 +427,7 @@ SoundStitchEditor::SoundStitchEditor (SoundStitchProcessor& p)
     content->presetBar.onName = [this] { showPresetMenu(); }; content->presetBox.bar = &content->presetBar;
     content->presetBox.onPick = [this] (int id) { presetPicked (id, ownPresets (false)); }; content->presetBox.above = &content->presetNamer;
     // V17: hearts, folded folders, a new folder, another name or another folder for a preset
-    content->presetBox.any = prefs().getBoolValue ("presetsWithAny", false); content->presetBox.onAny = [] (bool a) { prefs().setValue ("presetsWithAny", a); prefs().saveIfNeeded(); };
+    content->presetBox.whose = juce::jlimit (0, 2, prefs().getIntValue ("presetsWhose", 0)); content->presetBox.onWhose = [] (int k) { prefs().setValue ("presetsWhose", k); prefs().saveIfNeeded(); }; content->presetBox.any = prefs().getBoolValue ("presetsWithAny", false); content->presetBox.onAny = [] (bool a) { prefs().setValue ("presetsWithAny", a); prefs().saveIfNeeded(); };
     content->presetBox.onHeart = [] (const juce::String& key, bool on) { auto k = juce::StringArray::fromLines (prefs().getValue ("presetHearts")); k.removeEmptyStrings(); k.removeString (key); if (on) k.add (key); prefs().setValue ("presetHearts", k.joinIntoString ("\n")); prefs().saveIfNeeded(); };
     content->presetBox.onFold = [this] (const juce::File& dir, bool folded) { const bool usual = dir != SoundStitchProcessor::presetFolder(); auto k = juce::StringArray::fromLines (prefs().getValue ("presetFolds")); k.removeEmptyStrings(); k.removeString (presetKey (dir)); if (folded != usual) k.add (presetKey (dir)); prefs().setValue ("presetFolds", k.joinIntoString ("\n")); prefs().saveIfNeeded(); };
     content->presetBox.onNewFolder = [this] (const juce::File& in) { askNewFolder (in); }; content->presetBox.onName = [this] (const juce::File& f) { askName (f); }; content->presetBox.onDrop = [this] (const juce::File& what, const juce::File& into) { dropPreset (what, into); };
@@ -588,18 +588,23 @@ const std::vector<SoundStitchEditor::OwnFolder>& SoundStitchEditor::ownFolders (
 }
 juce::Array<juce::File> SoundStitchEditor::ownPresets (bool fresh) { juce::Array<juce::File> a; for (auto& f : ownFolders (fresh)) a.addArray (f.files); return a; }
 juce::String SoundStitchEditor::presetKey (const juce::File& f) const { const auto root = SoundStitchProcessor::presetFolder(); return "m:" + (f == root ? juce::String() : f.getRelativePathFrom (root).replaceCharacter ('\\', '/')); }
+// A preset with its files is as large as its sounds; for the list only what stands before them is read
+static std::unique_ptr<juce::XmlElement> presetWithoutSounds (const juce::File& f)
+{
+    juce::FileInputStream in (f); if (! in.openedOk()) return {}; juce::MemoryBlock all; constexpr int step = 65536; juce::HeapBlock<char> part (step); static const char mark[] = "<SOUND "; for (size_t from = 0;;) { const int n = in.read (part, step); if (n <= 0) break; all.append (part, (size_t) n); const char* d = static_cast<const char*> (all.getData()); const auto* at = std::search (d + from, d + all.getSize(), mark, mark + 7); if (at != d + all.getSize()) { all.setSize ((size_t) (at - d)); return juce::parseXML (all.toString() + "</SOUNDSTITCH>"); } from = all.getSize() > 8 ? all.getSize() - 8 : 0; } return juce::parseXML (all.toString());
+}
 std::vector<ss::ui::PresetBox::Folder> SoundStitchEditor::presetFolders()
 {
     const auto hearts = juce::StringArray::fromLines (prefs().getValue ("presetHearts")), folds = juce::StringArray::fromLines (prefs().getValue ("presetFolds")); std::vector<ss::ui::PresetBox::Folder> v; const auto& all = ss::presets::all();
     for (const auto& f : ss::presets::folders()) { ss::ui::PresetBox::Folder o; o.name = f; for (int i = 0; i < (int) all.size(); ++i) if (all[(size_t) i].folder == f) { ss::ui::PresetBox::Item it; it.name = all[(size_t) i].name; it.effects = ss::presets::effectsOf (i); it.id = 1000 + i; it.key = "f:" + it.name; it.heart = hearts.contains (it.key); o.items.push_back (std::move (it)); } v.push_back (std::move (o)); }
-    static std::map<juce::String, std::pair<juce::int64, std::vector<juce::String>>> known; int n = 0;   // (which effects are in a file: read once, and again when it has changed)
+    static std::map<juce::String, std::pair<juce::int64, std::vector<juce::String>>> known; static std::map<juce::String, bool> withFiles; int n = 0;   // (which effects are in a file: read once, and again when it has changed)
     for (const auto& f : ownFolders (true))
     {
         ss::ui::PresetBox::Folder o; o.own = true; o.dir = f.dir; o.deep = f.deep; o.name = f.deep == 0 ? juce::String ("My presets") : f.dir.getFileName(); o.folded = folds.contains (presetKey (f.dir)) != (f.deep > 0);
         for (const auto& file : f.files)
         {
-            ss::ui::PresetBox::Item it; it.name = file.getFileNameWithoutExtension(); it.id = 100000 + n++; it.file = file; it.key = presetKey (file); it.heart = hearts.contains (it.key); auto& k = known[file.getFullPathName()];
-            if (const auto when = file.getLastModificationTime().toMilliseconds(); k.first != when) { k.first = when; k.second.clear(); if (auto xml = juce::parseXML (file)) { ss::Settings s; s.fromTree (juce::ValueTree::fromXml (*xml).getChildWithName ("SETTINGS")); for (auto* c : { &s.chainA, &s.chainB, &s.chainC }) for (auto& e : c->effects) { k.second.push_back (e->type); if (e->isSplitter()) { std::vector<juce::String> in; for (const auto& band : static_cast<ss::SplitterEffect&> (*e).bandChains) for (const auto& q : band.effects) if (std::find (in.begin(), in.end(), q->type) == in.end()) in.push_back (q->type); k.second.insert (k.second.end(), in.begin(), in.end()); } } }   /* (a splitter: then what is in its bands, each once) */ } it.effects = k.second; o.items.push_back (std::move (it));
+            ss::ui::PresetBox::Item it; it.name = file.getFileNameWithoutExtension(); it.id = 100000 + n++; it.file = file; it.key = presetKey (file); it.heart = hearts.contains (it.key); auto& k = known[file.getFullPathName()]; auto& filed = withFiles[file.getFullPathName()];
+            if (const auto when = file.getLastModificationTime().toMilliseconds(); k.first != when) { k.first = when; k.second.clear(); if (auto xml = presetWithoutSounds (file)) { filed = xml->hasAttribute ("withFiles"); ss::Settings s; s.fromTree (juce::ValueTree::fromXml (*xml).getChildWithName ("SETTINGS")); for (auto* c : { &s.chainA, &s.chainB, &s.chainC }) for (auto& e : c->effects) { k.second.push_back (e->type); if (e->isSplitter()) { std::vector<juce::String> in; for (const auto& band : static_cast<ss::SplitterEffect&> (*e).bandChains) for (const auto& q : band.effects) if (std::find (in.begin(), in.end(), q->type) == in.end()) in.push_back (q->type); k.second.insert (k.second.end(), in.begin(), in.end()); } } }   /* (a splitter: then what is in its bands, each once) */ } it.effects = k.second; it.files = filed; o.items.push_back (std::move (it));
         }
         v.push_back (std::move (o));
     }
@@ -613,7 +618,13 @@ void SoundStitchEditor::askSave()
 {
     const auto root = SoundStitchProcessor::presetFolder(); const bool mine = proc.currentPresetFile.getFileNameWithoutExtension() == proc.currentPreset && proc.currentPresetFile.existsAsFile(); ss::ui::PresetNamer::Job j; j.title = "Save this preset"; j.empty = "Name this preset"; j.go = "Save"; j.note = "There is one with this name in this folder. Replace it?"; j.text = mine ? proc.currentPreset : juce::String(); j.places = presetPlaces ({}); j.in = mine ? proc.currentPresetFile.getParentDirectory() : root.getChildFile (prefs().getValue ("presetSaveIn"));
     j.check = [] (const juce::String& n, const juce::File& in) { return in.getChildFile (n + ".sspreset").existsAsFile() ? juce::String ("Replace") : juce::String(); };
-    j.done = [this, root] (const juce::String& n, const juce::File& in) { if (! proc.savePreset (n, in)) { ss::ui::say (*this, "Couldn't write " + in.getChildFile (n + ".sspreset").getFullPathName()); return; } prefs().setValue ("presetSaveIn", in == root ? juce::String() : in.getRelativePathFrom (root)); prefs().saveIfNeeded(); ownRead = -1.0e9; refreshAll(); if (content->presetBox.isOpen()) content->presetBox.refill (presetFolders()); }; addsFolder (j); content->presetNamer.open (std::move (j));
+    auto save = [this, root] (const juce::String& n, const juce::File& in, bool withFiles) { if (! proc.savePreset (n, in, withFiles)) { ss::ui::say (*this, "Couldn't write " + in.getChildFile (n + ".sspreset").getFullPathName()); return; } prefs().setValue ("presetSaveIn", in == root ? juce::String() : in.getRelativePathFrom (root)); prefs().saveIfNeeded(); ownRead = -1.0e9; refreshAll(); if (content->presetBox.isOpen()) content->presetBox.refill (presetFolders()); }; const bool sounds = proc.getSound (0).loaded() || proc.getSound (1).loaded();
+    if (sounds)   // V18 (30 Dec, 02:18 and 03:43): with its sounds everything stands as it stood; which of the two it was last time is remembered
+    {
+        const bool two = proc.getSound (0).loaded() && proc.getSound (1).loaded(); j.eitherName = "Sound files"; j.either = { "Included", "Not included" }; j.eitherSays = { two ? "Both sounds are saved in the preset. It opens exactly as it is now." : "The sound is saved in the preset. It opens exactly as it is now.", "Only the effects are saved, to use them on other sounds." }; j.pick = prefs().getBoolValue ("presetSounds", true) ? 0 : 1; j.onPick = [] (int k) { prefs().setValue ("presetSounds", k == 0); prefs().saveIfNeeded(); };
+    }
+    j.done = [save, sounds] (const juce::String& n, const juce::File& in) { save (n, in, sounds && prefs().getBoolValue ("presetSounds", true)); };
+    addsFolder (j); content->presetNamer.open (std::move (j));
 }
 void SoundStitchEditor::addsFolder (ss::ui::PresetNamer::Job& j)   // "Add folder" where one says into which folder it goes
 {
@@ -632,7 +643,18 @@ void SoundStitchEditor::askName (const juce::File& what, const juce::File& into)
     {
         movePreset (what, d.getChildFile (n + end));
     };
-    if (! folder) addsFolder (j); content->presetNamer.open (std::move (j));
+    if (! folder) { addsFolder (j); j.more = "Delete"; j.doMore = [this, what] (const juce::String&, const juce::File&) { askDelete (what); }; } content->presetNamer.open (std::move (j));
+}
+// V18 (30 Dec, 03:43): one of one's own presets goes to the Trash, after a question
+void SoundStitchEditor::askDelete (const juce::File& what)
+{
+    ss::ui::PresetNamer::Job j; j.title = "Delete this preset?"; j.text = what.getFileNameWithoutExtension(); j.note = "It goes to the Trash. You can get it back from there."; j.go = "Delete"; j.ask = true;
+    j.done = [this, what] (const juce::String&, const juce::File&) { deletePreset (what); }; content->presetNamer.open (std::move (j));
+}
+bool SoundStitchEditor::deletePreset (const juce::File& what)
+{
+    if (! what.existsAsFile() || ! what.hasFileExtension ("sspreset") || ! what.isAChildOf (SoundStitchProcessor::presetFolder())) return false; if (! (trashForTests ? trashForTests (what) : what.moveToTrash())) { ss::ui::say (*this, "Couldn't move it to the Trash: " + what.getFullPathName()); return false; }
+    { auto k = juce::StringArray::fromLines (prefs().getValue ("presetHearts")); k.removeEmptyStrings(); k.removeString (presetKey (what)); prefs().setValue ("presetHearts", k.joinIntoString ("\n")); prefs().saveIfNeeded(); } if (proc.currentPresetFile == what) proc.currentPresetFile = juce::File(); ownRead = -1.0e9; refreshAll(); if (content->presetBox.isOpen()) content->presetBox.refill (presetFolders()); return true;   // (what is loaded stays loaded)
 }
 void SoundStitchEditor::dropPreset (const juce::File& what, const juce::File& into) { const auto to = into.getChildFile (what.getFileName()); if (to.exists()) askName (what, into); else movePreset (what, to); }   // (one with this name is there already: another name, nothing is replaced)
 bool SoundStitchEditor::movePreset (const juce::File& what, const juce::File& to)

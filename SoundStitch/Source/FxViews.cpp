@@ -1,4 +1,5 @@
 #include "FxViews.h"
+#include "Modes.h"
 #include "FxArt.h"
 #include "Hints.h"
 #include "MultiLanesArt.h"
@@ -265,6 +266,7 @@ void EqView::mouseDoubleClick (const juce::MouseEvent& e)
 void EqView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) { if (fx == nullptr) return; const int h = find (e.position), b = h >= 0 ? h : fx->selected; change ([this, b, w] { auto& q = fx->bands[(size_t) b].q; q = juce::jlimit (0.1f, 18.0f, q * (float) std::exp (juce::jlimit (-0.3, 0.3, (double) w.deltaY * 0.9))); }); }
 // ---- ShaperView -------------------------------------------------------------------------------------------------------------
 using Node = WaveshaperEffect::Node;
+float ShaperView::push() const { return fx == nullptr || first || fx->mode != WaveshaperEffect::drawn ? 1.0f : fx->driven(); }   // (V18: DRIVE squeezes the curve together: what stands here is what happens to the sound)
 P ShaperView::toScreen (float x, float y) const { const auto f = getLocalBounds().toFloat().reduced (20.0f); return { f.getX() + (x + 1) * 0.5f * f.getWidth(), f.getBottom() - (y + 1) * 0.5f * f.getHeight() }; }
 P ShaperView::toCurve (P p) const { const auto f = getLocalBounds().toFloat().reduced (20.0f); return { cl ((p.x - f.getX()) / f.getWidth() * 2 - 1, -1, 1), cl ((f.getBottom() - p.y) / f.getHeight() * 2 - 1, -1, 1) }; }
 void ShaperView::show (WaveshaperEffect* w, std::shared_ptr<const juce::AudioBuffer<float>> b, double rate) { fx = w; buf = b; sr = rate; repaint(); }
@@ -276,10 +278,10 @@ void ShaperView::tick (double dt)
 void ShaperView::paint (juce::Graphics& g)
 {
     if (fx == nullptr) return;
-    juce::Graphics::ScopedSaveState keep (g); box (g, getLocalBounds().toFloat()); const auto f = getLocalBounds().toFloat().reduced (20.0f); const auto v = fx->shapeAt (first); const bool mine = first || fx->mode == WaveshaperEffect::drawn; auto X = [&] (float x) { return toScreen (x, 0).x; }; auto Y = [&] (float y) { return toScreen (0, y).y; }; auto at = [&] (float x) { return mine ? WaveshaperEffect::along (v, x) : juce::jlimit (-1.0f, 1.0f, fx->transfer (x)); };
+    juce::Graphics::ScopedSaveState keep (g); box (g, getLocalBounds().toFloat()); const auto f = getLocalBounds().toFloat().reduced (20.0f); const auto v = fx->shapeAt (first); const bool mine = first || fx->mode == WaveshaperEffect::drawn; auto X = [&] (float x) { return toScreen (x, 0).x; }; auto Y = [&] (float y) { return toScreen (0, y).y; }; const float dr = push(); const bool named = ! first && fx->kind >= 0 && fx->mode == WaveshaperEffect::drawn; auto at = [&] (float x) { return named ? juce::jlimit (-1.0f, 1.0f, fx->curveAt (fx->kind, x * dr)) : mine ? WaveshaperEffect::along (v, juce::jlimit (-1.0f, 1.0f, x * dr)) : juce::jlimit (-1.0f, 1.0f, fx->transfer (x)); };
     for (int i = 0; i <= 8; ++i) { g.setColour (W (i == 4 ? 0.16f : 0.055f)); g.fillRect (f.getX() + f.getWidth() * (float) i / 8 - 0.5f, f.getY(), 1.0f, f.getHeight()); g.fillRect (f.getX(), f.getY() + f.getHeight() * (float) i / 8 - 0.5f, f.getWidth(), 1.0f); }
     { juce::Path q, dq; q.startNewSubPath (X (-1), Y (-1)); q.lineTo (X (1), Y (1)); const float da[] { 5, 5 }; juce::PathStrokeType (1.2f).createDashedStroke (dq, q, da, 2); g.setColour (W (0.28f)); g.fillPath (dq); }
-    juce::Path q, u; u.startNewSubPath (X (-1), Y (0)); for (int i = 0; i <= 400; ++i) { const float x = -1 + (float) i / 200.0f; const P z (X (x), Y (at (x))); if (i) q.lineTo (z); else q.startNewSubPath (z); u.lineTo (z); } u.lineTo (X (1), Y (0)); u.closeSubPath();
+    juce::Path q, u; u.startNewSubPath (X (-1), Y (0)); for (int i = 0; i <= 1200; ++i) { const float x = -1 + (float) i / 600.0f; const P z (X (x), Y (at (x))); if (i) q.lineTo (z); else q.startNewSubPath (z); u.lineTo (z); } u.lineTo (X (1), Y (0)); u.closeSubPath();
     g.setColour (shineOn (colour, 0.26f)); g.fillPath (u); if (level > 0.004) { juce::Graphics::ScopedSaveState s (g); const float l = cl ((float) level); g.reduceClipRegion (R (X (-l), f.getY() - 4, X (l) - X (-l), f.getHeight() + 8).toNearestInt()); g.setColour (colour.withAlpha (0.30f)); g.fillPath (u); }   // (how much of the curve the sound uses right now)
     if (first || ! fx->from.empty())   // the other shape, quietly, and what AMOUNT makes of the two right now
     {
@@ -287,17 +289,18 @@ void ShaperView::paint (juce::Graphics& g)
         const float da[] { 3, 5 }; juce::PathStrokeType (1.6f).createDashedStroke (od, oq, da, 2); g.setColour (colour.withAlpha (0.65f)); g.fillPath (od); g.setColour (W (0.85f)); stroke (g, now, 1.4f);
     }
     g.setColour (shineOn (colour, 0.24f)); stroke (g, q, 7.0f); g.setColour (shineOn (colour.brighter (0.2f), 1.12f)); stroke (g, q, 2.6f);
+    const bool many = v.size() > 20; const float dot = many ? 7.0f : 10.0f;   // (a shape with many points: smaller ones)
     for (size_t i = 0; i < v.size(); ++i)
     {
-        if (i + 1 < v.size() && v[i + 1].x - v[i].x > 0.03f) { const float m = (v[i].x + v[i + 1].x) * 0.5f; const bool h = (int) i == (held >= 0 ? (heldBend ? held : -1) : (hotBend ? hot : -1)); const R b = R (h ? 10.0f : 7.0f, h ? 10.0f : 7.0f).withCentre ({ X (m), Y (at (m)) }); g.setColour (juce::Colour (0xff0b0b0e)); g.fillEllipse (b); g.setColour (colour.brighter (0.4f)); g.drawEllipse (b, 1.4f); }
-        const P z (X (v[i].x), Y (v[i].y)); const bool h = (int) i == (held >= 0 ? (heldBend ? -1 : held) : (hotBend ? -1 : hot)); g.setColour (W()); g.fillEllipse (R (h ? 14.0f : 10.0f, h ? 14.0f : 10.0f).withCentre (z)); g.setColour (colour); g.fillEllipse (R (5, 5).withCentre (z));
+        if (i + 1 < v.size() && (v[i + 1].x - v[i].x) / dr > (many ? 0.06f : 0.03f) && std::abs ((v[i].x + v[i + 1].x) * 0.5f / dr) < 1.0f) { const float m = (v[i].x + v[i + 1].x) * 0.5f / dr; const bool h = (int) i == (held >= 0 ? (heldBend ? held : -1) : (hotBend ? hot : -1)); const R b = R (h ? 10.0f : 7.0f, h ? 10.0f : 7.0f).withCentre ({ X (m), Y (at (m)) }); g.setColour (juce::Colour (0xff0b0b0e)); g.fillEllipse (b); g.setColour (colour.brighter (0.4f)); g.drawEllipse (b, 1.4f); }
+        if ((dr > 6 && named && v.size() > 9 && (i + 1) % 2 == 0) || std::abs (v[i].x / dr) > 1.001f) continue; const P z (X (v[i].x / dr), Y (v[i].y)); const bool h = (int) i == (held >= 0 ? (heldBend ? -1 : held) : (hotBend ? -1 : hot)); g.setColour (W()); g.fillEllipse (R (h ? 14.0f : dot, h ? 14.0f : dot).withCentre (z)); g.setColour (colour); g.fillEllipse (R (dot * 0.5f, dot * 0.5f).withCentre (z));
     }
     word (g, "in", R (30, 14).withCentre ({ f.getRight() - 12, Y (0) + 11 }), body (11.0f), W (0.45f), juce::Justification::centred); word (g, "out", R (30, 14).withCentre ({ X (0) + 17, f.getY() + 8 }), body (11.0f), W (0.45f), juce::Justification::centred);
 }
 int ShaperView::find (P p, bool& bend) const
 {
-    bend = false; if (fx == nullptr) return -1; const auto v = fx->shapeAt (first); int best = -1; float d = 14.0f; for (size_t i = 0; i < v.size(); ++i) { const float e = toScreen (v[i].x, v[i].y).getDistanceFrom (p); if (e < d) { d = e; best = (int) i; } } if (best >= 0) return best;
-    const bool mine = first || fx->mode == WaveshaperEffect::drawn; d = 11.0f; for (size_t i = 0; i + 1 < v.size(); ++i) { if (v[i + 1].x - v[i].x <= 0.03f) continue; const float m = (v[i].x + v[i + 1].x) * 0.5f, e = toScreen (m, mine ? WaveshaperEffect::along (v, m) : fx->transfer (m)).getDistanceFrom (p); if (e < d) { d = e; best = (int) i; bend = true; } } return best;
+    bend = false; if (fx == nullptr) return -1; const auto v = fx->shapeAt (first); int best = -1; float d = 14.0f; for (size_t i = 0; i < v.size(); ++i) { const float e = toScreen (v[i].x / push(), v[i].y).getDistanceFrom (p); if (e < d) { d = e; best = (int) i; } } if (best >= 0) return best;
+    const bool mine = first || fx->mode == WaveshaperEffect::drawn; d = 11.0f; for (size_t i = 0; i + 1 < v.size(); ++i) { if ((v[i + 1].x - v[i].x) / push() <= 0.03f) continue; const float m = (v[i].x + v[i + 1].x) * 0.5f, e = toScreen (m / push(), mine ? WaveshaperEffect::along (v, m) : fx->transfer (m)).getDistanceFrom (p); if (e < d) { d = e; best = (int) i; bend = true; } } return best;
 }
 void ShaperView::put (std::vector<Node> v)
 {
@@ -312,7 +315,7 @@ void ShaperView::mouseDrag (const juce::MouseEvent& e)
 {
     if (held < 0 || fx == nullptr) return; auto v = fx->shapeAt (first); if (held >= (int) v.size()) return; const auto h = (size_t) held;
     if (heldBend) { const float way = v[h + 1].y >= v[h].y ? 1.0f : -1.0f; v[h].bend = cl (bendFrom + way * (e.position.y - yFrom) / 110.0f, -1, 1); put (v); return; }
-    auto p = toCurve (e.position); if (snap && ! e.mods.isShiftDown()) { auto s = [] (float q) { const float k = std::round (q * 8) / 8; return std::abs (q - k) < 0.035f ? k : q; }; p = { s (p.x), s (p.y) }; }
+    auto p = toCurve (e.position); p.x = cl (p.x * push(), -1, 1); if (snap && ! e.mods.isShiftDown()) { auto s = [] (float q) { const float k = std::round (q * 8) / 8; return std::abs (q - k) < 0.035f ? k : q; }; p = { s (p.x), s (p.y) }; }
     const bool end = h == 0 || h + 1 == v.size(); v[h].x = end ? v[h].x : juce::jlimit (v[h - 1].x + 0.004f, v[h + 1].x - 0.004f, p.x); v[h].y = p.y; put (v);
 }
 void ShaperView::mouseUp (const juce::MouseEvent&) { held = -1; repaint(); }
@@ -320,23 +323,62 @@ void ShaperView::mouseDoubleClick (const juce::MouseEvent& e)
 {
     if (fx == nullptr) return; bool b; const int h = find (e.position, b); auto v = fx->shapeAt (first);
     if (h >= 0 && b) { v[(size_t) h].bend = 0; put (v); return; } if (h >= 0) { if (h > 0 && h + 1 < (int) v.size()) { v.erase (v.begin() + h); put (v); } return; }
-    const auto p = toCurve (e.position); v.push_back ({ p.x, p.y, 0 }); std::stable_sort (v.begin(), v.end(), [] (auto& q, auto& w) { return q.x < w.x; }); put (v);
+    const auto p = toCurve (e.position); v.push_back ({ cl (p.x * push(), -1, 1), p.y, 0 }); std::stable_sort (v.begin(), v.end(), [] (auto& q, auto& w) { return q.x < w.x; }); put (v);
 }
 void ShaperView::flip() { if (fx == nullptr) return; auto v = fx->shapeAt (first); for (auto& n : v) n.y = -n.y; change ([this, v] { fx->setShape (first, v); }); }
 void ShaperView::reset() { if (fx != nullptr) change ([this] { if (first) fx->from.clear(); else fx->setNodes (WaveshaperEffect::startShape (6)); }); }
-// ---- ShapePicker
-R ShapePicker::cell (int i) const { return { (float) i * ((float) getWidth() + 6.0f) / 7.0f, 0.0f, ((float) getWidth() + 6.0f) / 7.0f - 6.0f, (float) getHeight() }; }
-void ShapePicker::paint (juce::Graphics& g)
+// ---- ColourView -------------------------------------------------------------------------------------------------------------
+using WS = WaveshaperEffect;
+float ColourView::xOf (double hz) const { return (float) (std::log (hz / 20.0) / std::log (1000.0)) * (float) getWidth(); }
+double ColourView::hzAt (float x) const { return 20.0 * std::pow (1000.0, (double) x / juce::jmax (1, getWidth())); }
+float ColourView::yOf (double db) const { return (float) getHeight() * 0.5f - (float) (db / WS::mostColour) * ((float) getHeight() * 0.5f - 13.0f); }
+P ColourView::node (int k) const { if (fx == nullptr) return {}; const double hz = k == 0 ? 62.0 : (double) fx->p (WS::hertz); return { xOf (hz), yOf (juce::jlimit (-WS::mostColour, WS::mostColour, fx->colourDb (hz))) }; }
+void ColourView::show (WS* w, std::shared_ptr<const juce::AudioBuffer<float>> b, double rate) { fx = w; feed.sound (b, rate); repaint(); }
+void ColourView::tick (double dt) { if (feed.step (playing ? playing() : -1.0, dt)) repaint(); }
+void ColourView::paint (juce::Graphics& g)
 {
-    const auto names = WaveshaperEffect::startNames();
-    for (int i = 0; i < 7; ++i)
+    if (fx == nullptr) return; const auto r = getLocalBounds().toFloat(); const bool on = fx->p (WS::colour) > 0.5f; const float dim = on ? 1.0f : 0.4f;
     {
-        const auto b = cell (i); const bool on = i == over; g.setColour (slab (on ? 0.5f : 0.0f)); g.fillRoundedRectangle (b, 8.0f); const auto v = WaveshaperEffect::startShape (i); juce::Path q; for (int k = 0; k <= 60; ++k) { const float x = -1 + (float) k / 30.0f; const P z (b.getCentreX() + x * 34.0f, b.getCentreY() - 7.0f - WaveshaperEffect::along (v, x) * 17.0f); if (k) q.lineTo (z); else q.startNewSubPath (z); }
-        g.setColour (on ? colour.brighter (0.25f) : W (0.62f)); stroke (g, q, 1.6f); word (g, names[i], b.withTop (b.getBottom() - 18.0f), body (11.0f, on), on ? colour.brighter (0.25f) : W (0.6f), juce::Justification::centred);
+        juce::Graphics::ScopedSaveState keep (g); box (g, r); for (double f : { 100.0, 1000.0, 10000.0 }) { g.setColour (W (0.06f)); g.fillRect (xOf (f), 0.0f, 1.0f, r.getHeight()); word (g, f >= 1000 ? juce::String (juce::roundToInt (f / 1000)) + "k" : juce::String (juce::roundToInt (f)), R (40, 14).withCentre ({ xOf (f) + 14, r.getBottom() - 9 }), body (10.5f), W (0.38f), juce::Justification::centred); } g.setColour (W (0.14f)); g.fillRect (0.0f, yOf (0), r.getWidth(), 1.0f);
+        const int m = SpectrumFeed::points; juce::Path in, got; in.startNewSubPath (0, r.getBottom()); got.startNewSubPath (0, r.getBottom()); for (int i = 0; i < m; ++i) { const float u = (float) i / (float) (m - 1), s = feed.now[(size_t) i], up = on ? (float) fx->colourDb (20.0 * std::pow (1000.0, (double) u)) / 66.0f * cl (s * 12.0f) : 0.0f; in.lineTo (u * r.getWidth(), r.getBottom() - s * r.getHeight() * 0.86f); got.lineTo (u * r.getWidth(), r.getBottom() - cl (s + up) * r.getHeight() * 0.86f); }
+        for (auto* p : { &in, &got }) { p->lineTo (r.getRight(), r.getBottom()); p->closeSubPath(); } g.setColour (W (0.10f)); g.fillPath (in); g.setColour (shineOn (colour, 0.30f * dim)); g.fillPath (got);   // (grey: the sound; colour: what the curve gets)
+        juce::Path q; for (int k = 0; k <= 400; ++k) { const double u = k / 400.0; const P z ((float) u * r.getWidth(), yOf (juce::jlimit (-WS::mostColour * 1.1, WS::mostColour * 1.1, fx->colourDb (20.0 * std::pow (1000.0, u))))); if (k) q.lineTo (z); else q.startNewSubPath (z); }
+        { juce::Path f = q; f.lineTo (r.getRight(), yOf (0)); f.lineTo (0, yOf (0)); f.closeSubPath(); g.setColour (shineOn (colour, 0.20f * dim)); g.fillPath (f); } g.setColour (shineOn (colour.brighter (0.2f), 1.1f * dim)); stroke (g, q, 2.4f);
+    }
+    for (int k = 0; k < 2; ++k)
+    {
+        const P z = node (k); const bool h = k == (held >= 0 ? held : hot); g.setColour (W (dim)); g.fillEllipse (R (h ? 15.0f : 11.0f, h ? 15.0f : 11.0f).withCentre (z)); g.setColour (colour); g.fillEllipse (R (5, 5).withCentre (z));
+        const auto& a = fx->params[(size_t) (k ? WS::highs : WS::lows)]; const auto t = (k ? formatHz (fx->p (WS::hertz)) + "   " : "Lows   ") + (a.value > 0.004f ? "+" : "") + a.text(); const float w = juce::GlyphArrangement::getStringWidth (body (11.5f, true), t) + 8.0f; const bool left = z.x > r.getRight() - w - 24.0f; word (g, t, R (w, 16).withCentre ({ left ? z.x - 14 - w * 0.5f : z.x + 14 + w * 0.5f, juce::jlimit (12.0f, r.getBottom() - 12.0f, z.y + (z.y < 24.0f ? 12.0f : -12.0f)) }), body (11.5f, true), W (h ? 0.95f : 0.6f * dim), left ? juce::Justification::centredRight : juce::Justification::centredLeft);
     }
 }
-void ShapePicker::mouseMove (const juce::MouseEvent& e) { int o = -1; for (int i = 0; i < 7; ++i) if (cell (i).contains (e.position)) o = i; if (o != over) { over = o; repaint(); } setMouseCursor (o >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor); }
-void ShapePicker::mouseUp (const juce::MouseEvent& e) { for (int i = 0; i < 7; ++i) if (cell (i).contains (e.position) && onPick) onPick (i); }
+int ColourView::find (P p) const { int best = -1; float d = 18.0f; for (int k = 0; k < 2; ++k) if (const float e = node (k).getDistanceFrom (p); e < d) { d = e; best = k; } return best; }
+void ColourView::mouseMove (const juce::MouseEvent& e) { const int h = find (e.position); if (h != hot) { hot = h; repaint(); } setMouseCursor (h == 0 ? juce::MouseCursor::UpDownResizeCursor : h == 1 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor); }
+void ColourView::mouseExit (const juce::MouseEvent&) { hot = -1; repaint(); }
+void ColourView::mouseDown (const juce::MouseEvent& e) { held = find (e.position); repaint(); }
+void ColourView::mouseUp (const juce::MouseEvent&) { held = -1; repaint(); }
+void ColourView::mouseDrag (const juce::MouseEvent& e)
+{
+    if (held < 0 || fx == nullptr || e.getDistanceFromDragStart() < 2) return; const int k = held; const float v = cl (((float) getHeight() * 0.5f - e.position.y) / ((float) getHeight() * 0.5f - 13.0f), -1, 1), amount = std::abs (v) < 0.03f ? 0.0f : v; const double hz = hzAt (e.position.x);
+    change ([this, k, amount, hz] { fx->params[WS::colour].value = 1.0f; if (k == 0) fx->params[WS::lows].value = amount; else { auto& f = fx->params[WS::hertz]; f.value = juce::jlimit (f.min, f.max, (float) hz); fx->params[WS::highs].value = juce::jlimit (-1.0f, 1.0f, amount); } });
+}
+void ColourView::mouseDoubleClick (const juce::MouseEvent& e) { if (const int k = find (e.position); k >= 0 && fx != nullptr) change ([this, k] { fx->params[(size_t) (k ? WS::highs : WS::lows)].value = 0.0f; }); }
+void ColourView::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w) { if (fx != nullptr) change ([this, w] { auto& v = fx->params[WS::width].value; v = cl (v + w.deltaY * 0.4f); }); }
+// ---- ShapePicker
+R ShapePicker::cell (int i) const { const float w = ((float) getWidth() + 6.0f) / 8.0f, h = ((float) getHeight() + 6.0f) / 2.0f; return { (float) (i % 8) * w, (float) (i / 8) * h, w - 6.0f, h - 6.0f }; }
+int ShapePicker::at (P p) const { for (int i = 0; i < count(); ++i) if (cell (i).contains (p)) return i; return -1; }
+void ShapePicker::paint (juce::Graphics& g)
+{
+    static const WS plain; const int now = fx != nullptr && fx->named() ? fx->kind : -1;
+    for (int i = 0; i < count(); ++i)
+    {
+        const int which = group * count() + i; const auto b = cell (i); const bool on = i == over, chosen = which == now; g.setColour (slab (on ? 0.5f : 0.0f)); g.fillRoundedRectangle (b, 8.0f); juce::Path q; const float far = WS::wideOf (which);
+        for (int k = 0; k <= 240; ++k) { const float x = -1 + (float) k / 120.0f; const P z (b.getCentreX() + x * 27.0f, b.getCentreY() - 7.0f - plain.curveAt (which, x * far) * 11.5f); if (k) q.lineTo (z); else q.startNewSubPath (z); }
+        const auto ink = chosen ? menuLit (colour) : on ? colour.brighter (0.25f) : W (0.62f); g.setColour (ink); stroke (g, q, 1.6f); word (g, WS::shapeName (which), b.withTop (b.getBottom() - 17.0f), body (10.4f, on || chosen), ink, juce::Justification::centred);
+        if (chosen && framesOn()) drawCorners (g, b.reduced (1.0f), ink, 7.0f, 2.0f);
+    }
+}
+void ShapePicker::mouseMove (const juce::MouseEvent& e) { const int o = at (e.position); if (o != over) { over = o; repaint(); } setMouseCursor (o >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor); }
+void ShapePicker::mouseUp (const juce::MouseEvent& e) { if (const int i = at (e.position); i >= 0 && onPick) onPick (group * count() + i); }
 // ---- the time menu ----------------------------------------------------------------------------------------------------------
 namespace
 {

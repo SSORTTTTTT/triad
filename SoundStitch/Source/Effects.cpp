@@ -492,20 +492,76 @@ public:
     }
 };
 
+// V18: six ways to hold a sound down, each of them with its own way of listening, its own speed and its own colour.
+//   Clean   hears how loud it is, not the waves, and hears it a moment before: nothing gets bent, not even an 808, and no hit sticks out
+//   Punchy  lets the hit through whole, then clamps down hard and lets go at once
+//   Glue    the same hand on everything: soft at first, and slow to let go
+//   Smooth  a lamp and an eye that sees it: it leans on the lows more than on the highs, and the longer it held, the slower it lets go
+//   Tube    the louder, the harder it holds; warm, round and unhurried
+//   Fast    catches the very first wave, and bites a little more the harder it works
 class Compressor final : public Effect
 {
 public:
+    enum { clean = 0, punchy, glue, smooth, tubes, fast };
     Compressor() : Effect ("Compressor")
     {
-        modes = { "Clean", "Punchy", "Glue" };
+        modes = { "Clean", "Punchy", "Glue", "Smooth", "Tube", "Fast" };
         addParam ("THRESH", -60, 0, -18, Unit::db);
         addParam ("RATIO", 1, 20, 4, Unit::ratio);
         addParam ("GAIN", 0, 24, 3, Unit::db);
     }
+    juce::ValueTree toTree() const override { auto t = Effect::toTree(); if (! asBefore) t.setProperty ("made", 18, nullptr); return t; }
+    void fromTree (const juce::ValueTree& t) override { Effect::fromTree (t); asBefore = (int) t.getProperty ("made", 0) < 18; }
+    void typeChosen (int m) override { asBefore = false; Effect::typeChosen (m); }
     void process (juce::AudioBuffer<float>& b, double sr) override
     {
-        const double atk[] { 2.0, 12.0, 25.0 }, rel[] { 80.0, 120.0, 300.0 };
-        const double a = std::exp (-1.0 / (atk[mode] * 0.001 * sr)), r = std::exp (-1.0 / (rel[mode] * 0.001 * sr));
+        if (asBefore) { before (b, sr); return; }
+        const int n = b.getNumSamples(), chans = juce::jmin (2, b.getNumChannels()); const double T = p (0), slope = 1 - 1 / juce::jmax (1.0f, p (1)), makeup = dbToGain (p (2));
+        auto speed = [&] (double ms) { return 1 - std::exp (-1 / (ms * .001 * sr)); }; auto dB = [] (double v) { return v > 1.0e-7 ? 20 * std::log10 (v) : -140.0; };
+        auto bend = [&] (double level, double knee) { const double o = level - T; return o <= -knee / 2 ? 0.0 : o >= knee / 2 ? slope * o : slope * juce::square (o + knee / 2) / (2 * knee); };
+        const double fall = std::exp (-1 / ((mode == punchy ? 10 : mode == glue ? 8 : mode == smooth ? 6 : mode == fast ? 5 : 13) * .001 * sr)), square = speed (4), squareDown = speed (30), low300 = speed (1000.0 / (twoPi * 300)), rest = speed (1000.0 / (twoPi * 9)); const int ahead = (int) (.012 * sr);
+        double top = 0, loud[2] {}, low[2] {}, lamp = 0, g = 0, g1 = 0, memory = 0, still[2] {}, sub[2] {};
+        struct Speeds { double up, down; } const at[] { { speed (3.5), speed (110) }, { speed (8), speed (45) }, { speed (6), speed (100) }, { speed (7), speed (70) }, { speed (9), speed (160) }, { speed (.8), speed (65) } }; const auto k = at[juce::jlimit (0, 5, mode)];
+        const double learn = speed (mode == smooth ? 1400 : mode == tubes ? 420 : 700), forget = speed (mode == smooth ? 1000 : mode == fast ? 320 : mode == glue ? 600 : 2600), deep = speed (1000.0 / (twoPi * 95));
+        for (int i = mode == clean ? -ahead : 0; i < n; ++i)   // (Clean: it is ready before the sound begins)
+        {
+            double x[2] {}, peak = 0; if (i >= 0) for (int c = 0; c < chans; ++c) { x[c] = b.getSample (c, i); peak = juce::jmax (peak, std::abs (x[c])); }
+            if (mode == clean) for (int c = 0; c < chans; ++c) { const double q = i + ahead < n ? b.getSample (c, i + ahead) : 0; loud[c] += (q * q - loud[c]) * (q * q > loud[c] ? square : squareDown); }
+            // what it hears, and how far it would hold that down
+            double want = 0;
+            if (mode == clean) { want = bend (dB (std::sqrt (1.35 * juce::jmax (loud[0], loud[1]))), 6); }
+            else if (mode == smooth) { double s = 0; for (int c = 0; c < chans; ++c) { low[c] += (x[c] - low[c]) * low300; s = juce::jmax (s, std::abs (.5 * x[c] + .5 * low[c])); } top = juce::jmax (s, top * fall); lamp += (top - lamp) * k.up; want = bend (dB (lamp), 10); }
+            else
+            {
+                top = juce::jmax (peak, top * fall); const double L = dB (top);
+                if (mode == punchy) want = 1.22 * bend (L, 1); else if (mode == glue) want = bend (L, 5); else if (mode == fast) want = 1.10 * bend (L, 3); else { const double o = juce::jmax (0.0, L - T + 3); want = slope * o * o / (o + 7); }
+            }
+            // how fast it follows
+            if (mode == punchy) { g1 += (want - g1) * (want > g1 ? k.up : k.down); g += (g1 - g) * (g1 > g ? k.up : k.down * 2); }
+            else if (mode == clean) g += (want - g) * (want > g ? k.up : k.down);
+            else
+            {
+                const double keep = mode == smooth ? .28 : mode == glue ? .30 : mode == fast ? .25 : .62; memory += (g - memory) * (g > memory ? learn : forget); g += (juce::jmax (want, juce::jmin (g, keep * memory)) - g) * (want > g ? k.up : k.down); if (mode == tubes && want > keep * memory) memory += (want - memory) * learn * .4;
+            }
+            if (i < 0) continue; const double held = std::pow (10.0, -g / 20);
+            // the colour of what holds it
+            for (int c = 0; c < chans; ++c)
+            {
+                double y = x[c] * held; if (mode == smooth || mode == tubes || mode == glue) { sub[c] += (y - sub[c]) * deep; const double q = sub[c]; y -= (mode == smooth ? 1.7 : mode == tubes ? 1.0 : .5) * q * q * q / (1 + 5 * q * q); }   // (the iron in them: the very lows get a little rounder)
+                if (mode == smooth) { const double e = .020 * y * y; still[c] += (e - still[c]) * rest; y += e - still[c] - .24 * y * y * y / (1 + 2 * y * y); }
+                else if (mode == glue) y -= .14 * y * y * y / (1 + 2 * y * y);
+                else if (mode == tubes) { const double e = (.12 + .011 * g) * y * y / (1 + std::abs (y)); still[c] += (e - still[c]) * rest; y = y + e - still[c]; y -= .30 * y * y * y / (1 + 1.6 * y * y); }
+                else if (mode == fast) { const double m = juce::jmin (1.0, g / 14); y -= (.12 + 1.1 * m) * y * y * y / (1 + 3.5 * y * y); }
+                b.setSample (c, i, (float) (y * makeup));
+            }
+        }
+    }
+private:
+    bool asBefore = false;
+    void before (juce::AudioBuffer<float>& b, double sr)   // as it was up to V17
+    {
+        const int way = juce::jlimit (0, 2, mode); const double atk[] { 2.0, 12.0, 25.0 }, rel[] { 80.0, 120.0, 300.0 };
+        const double a = std::exp (-1.0 / (atk[way] * 0.001 * sr)), r = std::exp (-1.0 / (rel[way] * 0.001 * sr));
         const float thr = p (0), ratio = p (1), makeup = dbToGain (p (2));
         double env = 0;
         for (int i = 0; i < b.getNumSamples(); ++i)
@@ -543,7 +599,8 @@ public:
         for (auto n : { "HIGH MODE", "MID MODE", "LOW MODE" }) { addParam (n, 0, (float) multilanes::numModes - 1.0f, (float) multilanes::clean, Unit::plain); params.back().hidden = true; }
         mainKnob = 0;
     }
-    void typeChosen (int m) override { Effect::typeChosen (m); for (int b = 0; b < 3; ++b) params[(size_t) (mode0 + b)].value = (float) mode; }   // all three at once, always
+    void typeChosen (int m) override { for (int b = 0; b < 3; ++b) multiband::standLines (*this, b, juce::jlimit (0, multilanes::numModes - 1, m)); allAre (m); }   // all three at once, always
+    void allAre (int m) { Effect::typeChosen (m); for (int b = 0; b < 3; ++b) params[(size_t) (mode0 + b)].value = (float) mode; }
     bool knobQuiet (int i) const override { if (i != upward) return false; for (int b = 0; b < 3; ++b) if (multilanes::lifts (multiband::laneMode (*this, b))) return false; return true; }
     void fromTree (const juce::ValueTree& t) override
     {
@@ -553,7 +610,7 @@ public:
             const Multiband fresh; params = fresh.params;
             params[depth].value = juce::jlimit (0.0f, 1.0f, ((float) t.getProperty ("p0", 0.3f) + (float) t.getProperty ("p1", 0.45f) + (float) t.getProperty ("p2", 0.2f)) / 3.0f);
         }
-        if (! t.hasProperty ("p" + juce::String ((int) mode0))) typeChosen (multilanes::fromBefore ((int) t.getProperty ("mode", 0)));   // saved before V17: OTT or Gentle, all of it
+        if (! t.hasProperty ("p" + juce::String ((int) mode0))) allAre (multilanes::fromBefore ((int) t.getProperty ("mode", 0)));   // saved before V17: OTT or Gentle, all of it
     }
     void process (juce::AudioBuffer<float>& b, double sr) override
     {
@@ -624,35 +681,106 @@ struct Reading
         if (i >= 0 && i + points <= n) { for (int k = 0; k < points; ++k) s += d[i + k] * (a[k] + (b[k] - a[k]) * u); return s; } for (int k = 0; k < points; ++k) if (const int j = i + k; j >= 0 && j < n) s += d[j] * (a[k] + (b[k] - a[k]) * u); return s;
     }
 };
+// ---- Vintage (V18, his idea of 29 Dec, 15:45): what an old machine does to a sound. DRIFT: the pitch wanders slowly; WOBBLE: a tape that does not run quite round, with a little flutter; WARMTH: fuller below, softer on top, a little
+// saturated. wide: left and right wander each on their own. As loud as it came in ----
+double wander (double t, unsigned seed)                                                // a smooth walk between -1 and 1, one step a unit
+{
+    auto h = [seed] (long i) { unsigned x = (unsigned) i * 374761393u + seed * 668265263u; x = (x ^ (x >> 13)) * 1274126177u; return ((x ^ (x >> 16)) & 0xffffff) / (double) 0x7fffff - 1.0; }; const double f = std::floor (t), u = t - f, e = u * u * u * (u * (u * 6 - 15) + 10); return h ((long) f) * (1 - e) + h ((long) f + 1) * e;
+}
+void aged (juce::AudioBuffer<float>& b, double sr, double drift, double wobble, double warmth, bool wide)
+{
+    const float was = rms (b); if (was < 1.0e-7f) return; const int n = b.getNumSamples(); static const Reading read; const bool moves = drift > 0.003 || wobble > 0.003;
+    for (int ch = 0; ch < b.getNumChannels(); ++ch)
+    {
+        auto* d = b.getWritePointer (ch); const unsigned own = 17u + (wide ? 31u * (unsigned) ch : 0u);
+        if (moves)
+        {
+            const std::vector<float> in (d, d + n); double late = 0, step = 0; constexpr int hop = 16; for (int i = 0; i < n; ++i)
+            {
+                if (i % hop == 0)   // how far off the pitch is, in cents
+                {
+                    const double t = i / sr, turn = t * 1.05 + 0.10 * wander (t * 0.35, 77), slow = 34 * drift * (0.75 * wander (t * 0.42 + 3, own) + 0.45 * wander (t * 1.05 + 9, own + 5)), wow = wobble * (26 * std::sin (twoPi * turn) * (0.8 + 0.35 * wander (t * 0.6, 41)) + 7 * std::sin (twoPi * 2 * turn + 1.1)), flutter = wobble * 4.5 * std::sin (twoPi * 6.7 * t + 1.5 * wander (t * 2, 91));
+                    step = std::pow (2.0, (1 - std::exp (-t / 0.09)) * (slow + wow + flutter) / 1200) - 1;
+                }
+                late -= step; d[i] = read (in.data(), n, i - late);
+            }
+        }
+        if (warmth > 0.003)
+        {
+            const float peak = juce::jmax (1.0e-6f, b.getMagnitude (ch, 0, n)); const double k = (0.35 + 1.5 * warmth) / peak, off = 0.16 * warmth, zero = std::tanh (off); juce::AudioBuffer<float> one (&d, 1, n); runFilter (Biquad::make (Biquad::lowShelf, 210, 0.70710678, 2.6 * warmth, sr), one);
+            satur::upFour (one, [k, off, zero] (int, float* x, int m) { for (int i = 0; i < m; ++i) x[i] = (float) ((std::tanh (x[i] * k + off) - zero) / k); });
+            runFilter (Biquad::make (Biquad::highShelf, juce::jmin (4200.0, sr * 0.45), 0.70710678, -5.0 * warmth, sr), one); runFilter (Biquad::make (Biquad::lp, juce::jmin (juce::jmap (std::pow (warmth, 0.7), 19000.0, 6800.0), sr * 0.45), 0.62, 0, sr), one); runFilter (Biquad::make (Biquad::hp, 6, 0.70710678, 0, sr), one);
+        }
+    }
+    if (const float now = rms (b); now > 1.0e-7f) b.applyGain (was / now);
+}
+// ---- Vintage Chorus: the way the string machines of the seventies did it, and not the ordinary chorus with an old sound on top (his 29 Dec, 23:15: they must work differently): three lines, a third of a turn apart, each of them moved by a slow
+// and by a quick wave at once; so there is always one that goes up, one that comes down, one that turns round, and the whole sound shimmers instead of sweeping. Darker than what goes in. What is under 110 Hz stays as it is: an 808 keeps its body.
+// wide: every side hears other lines ----
+void strings (juce::AudioBuffer<float>& b, double sr, double rate, double depth, double mix, bool wide)
+{
+    ensureStereo (b); const float was = rms (b); if (was < 1.0e-7f || mix < 0.0005) return; const int n = b.getNumSamples(); static const Reading read; const double k = 1.0 - std::exp (-twoPi * 110.0 / sr), slow = 0.75 * rate, quick = 6.0 * std::pow (juce::jmax (0.02, rate) / 0.8, 0.4), far = 2.0 * depth * juce::jmin (1.6, std::pow (0.8 / juce::jmax (0.05, rate), 0.6)), shake = 0.17 * 2.0 * depth;
+    for (int ch = 0; ch < 2; ++ch)
+    {
+        auto* d = b.getWritePointer (ch); std::vector<float> low ((size_t) n), in ((size_t) n), out ((size_t) n, 0.0f); { double a = 0, c = 0; for (int i = 0; i < n; ++i) { a += (d[i] - a) * k; c += (a - c) * k; low[(size_t) i] = (float) c; in[(size_t) i] = d[i] - (float) c; } }
+        std::vector<float> line = in; { juce::AudioBuffer<float> one (1, n); one.copyFrom (0, 0, line.data(), n); runFilter (Biquad::make (Biquad::lp, juce::jmin (8500.0, sr * 0.45), 0.62, 0, sr), one); for (int i = 0; i < n; ++i) { const double x = one.getSample (0, i); line[(size_t) i] = (float) (x - 0.06 * x * x * x / (1.0 + 0.4 * x * x)); } }
+        static constexpr double near_[2][3] { { 1.0, 0.75, 0.55 }, { 0.55, 0.75, 1.0 } }, apart[2][3] { { 1.0, 0.62, 0.0 }, { 0.0, 0.62, 1.0 } }; double all = 0; for (int v = 0; v < 3; ++v) all += juce::square (wide ? apart[ch][v] : near_[ch][v]);
+        for (int v = 0; v < 3; ++v)
+        {
+            const double gain = (wide ? apart[ch][v] : near_[ch][v]) / std::sqrt (all); if (gain < 1.0e-6) continue; const double turn = v / 3.0 + (wide && ch == 1 ? 0.21 : 0.0);
+            auto lateAt = [&] (int i) { const double t = i / sr; return (5.6 + 0.9 * v + 1.7 * far * std::sin (twoPi * (slow * t + turn)) + shake * std::sin (twoPi * (quick * t + 2 * turn))) * 0.001 * sr; }; constexpr int hop = 8; double from = lateAt (0); for (int i = 0; i < n; i += hop) { const double to = lateAt (i + hop), step = (to - from) / hop; for (int q = 0; q < juce::jmin (hop, n - i); ++q) out[(size_t) (i + q)] += (float) (gain * read (line.data(), n, i + q - juce::jmax (0.5, from + step * q))); from = to; }
+        }
+        const double dry = std::cos (mix * juce::MathConstants<double>::halfPi), wet = std::sin (mix * juce::MathConstants<double>::halfPi); for (int i = 0; i < n; ++i) d[i] = low[(size_t) i] + (float) (dry * in[(size_t) i] + wet * out[(size_t) i]);
+    }
+    if (const float now = rms (b); now > 1.0e-7f) b.applyGain (was / now);
+}
+// A copy that is a little out of tune all the time (Vintage Hyper), as the racks of the eighties made it: it reads a little faster or slower than the sound goes; when it has run too far it jumps back, to the place where the wave looks most like
+// the one it leaves, and fades over. cents (t): how far it is off. late: where it begins (ms)
+std::vector<float> offTune (const std::vector<float>& in, double sr, double late, const std::function<double (double)>& cents)
+{
+    static const Reading read; const int n = (int) in.size(), fade = juce::roundToInt (0.030 * sr); const double least = 0.0012 * sr, most = 0.0165 * sr; std::vector<float> out ((size_t) n); double at = late * 0.001 * sr, old = 0, step = 0; int left = 0;
+    auto alike = [&] (int i, double a, double c) { double x = 0, aa = 1.0e-9, cc = 1.0e-9; const int len = juce::roundToInt (0.012 * sr); for (int q = 0; q < len; q += 3) { const int p1 = (int) (i + q - a), p2 = (int) (i + q - c); if (p1 < 0 || p2 < 0 || p1 >= n || p2 >= n) continue; const double u = in[(size_t) p1], w = in[(size_t) p2]; x += u * w; aa += u * u; cc += w * w; } return x / std::sqrt (aa * cc); };
+    for (int i = 0; i < n; ++i)
+    {
+        if (i % 16 == 0) step = std::pow (2.0, cents (i / sr) / 1200) - 1; at -= step; old -= step;
+        if (left == 0 && ((step > 0 && at < least) || (step < 0 && at > most))) { const double way = step > 0 ? 1 : -1; double best = -2, jump = 0.010 * sr; for (double j = 0.0062 * sr; j < 0.0145 * sr; j += sr / 24000.0) if (const double q = alike (i, at, at + way * j); q > best) { best = q; jump = j; } old = at; at += way * jump; left = fade; }
+        float y = read (in.data(), n, i - at); if (left > 0) { const float w = (float) left / (float) fade; y = y * (1.0f - w) + w * read (in.data(), n, i - old); --left; } out[(size_t) i] = y;
+    }
+    return out;
+}
 // ---- Chorus. 60 I, 60 II and 60 I+II (29 Dec 05:58, his favourite chorus): as the one in an analog synth of 1982 measures (written for this one, from what has been published about it): one triangle, two delay lines
-// that go against each other, 1.66 to 5.35 ms, 0.513 times a second (I) or 0.863 (II); both buttons: 9.75 times a second, only 3.3 to 3.7 ms, both sides together. A little darker than what goes in, half of it and half
-// of the sound. Choosing one of them sets the three knobs to exactly that; from there they can be turned. DEPTH 50 %: as far as the original goes ----
+// that go against each other, 1.66 to 5.35 ms, 0.513 times a second (I) or 0.863 (II); both buttons: 9.75 times a second, only 3.3 to 3.7 ms, both sides together. The copies are darker than what goes in (3 dB less at
+// 4 kHz, 12 at 8.5) and at the middle of MIX 2 dB louder than the sound itself: his recordings of 29 Dec, 23:42, measured. Choosing one of them sets the three knobs to exactly that; from there they can be turned. DEPTH 50 %: as far as the original goes ----
 class Chorus final : public Effect
 {
 public:
     Chorus() : Effect ("Chorus")
     {
-        modes = { "Classic", "Wide", "60 I", "60 II", "60 I+II" };
+        modes = { "Classic", "Wide", "60 I", "60 II", "60 I+II", "Vintage Classic", "Vintage Wide" }; modeOrder = { 0, 1, 5, 6, 2, 3, 4 };
         addParam ("RATE", 0.05f, 10, 0.8f, Unit::hz, true); params.back().timed = true;
         addParam ("DEPTH", 0, 1, 0.35f, Unit::percent);
         addParam ("MIX", 0, 1, 0.25f, Unit::percent);
+        addParam ("DRIFT", 0, 1, 0.45f, Unit::percent); addParam ("WOBBLE", 0, 1, 0.35f, Unit::percent); addParam ("WARMTH", 0, 1, 0.5f, Unit::percent);   // (Vintage only)
         mainKnob = 1;
     }
+    static bool sixty (int m) { return m >= 2 && m <= 4; } bool knobUsed (int i) const override { return i < 3 || mode > 4; }
     void typeChosen (int m) override
     {
         const int was = mode; Effect::typeChosen (m); if (was == mode) return; if (was < 2) for (size_t i = 0; i < 3; ++i) { before[i] = params[i].value; notes[i] = params[i].note; }
-        static const float speeds[] { 0.513f, 0.863f, 9.75f }; if (mode >= 2) { params[0].note = 0; params[0].value = speeds[mode - 2]; params[1].value = params[2].value = 0.5f; } else if (was >= 2) for (size_t i = 0; i < 3; ++i) { params[i].value = before[i]; params[i].note = notes[i]; }   // (back to Classic or Wide: the knobs as they were there)
+        static const float speeds[] { 0.513f, 0.863f, 9.75f }; auto set = [this] (float r, float d, float m1) { params[0].note = 0; params[0].value = r; params[1].value = d; params[2].value = m1; };
+        if (sixty (mode)) set (speeds[mode - 2], 0.5f, 0.5f); else if (mode > 4) { if (was < 5) set (0.8f, 0.5f, 0.6f); } else if (was >= 2) for (size_t i = 0; i < 3; ++i) { params[i].value = before[i]; params[i].note = notes[i]; }   // (back to Classic or Wide: the knobs as they were there)
     }
     void process (juce::AudioBuffer<float>& b, double sr) override
     {
-        if (mode < 2) { modDelay (b, sr, 7.0, 1.0 + p (1) * 8.0, p (0), 0.0, p (2), mode == 1 ? 3 : 2, mode == 1 ? 1.6 : 0.8); return; }
-        ensureStereo (b); static const Reading read; const int n = b.getNumSamples(); const bool both = mode == 4; const double m = p (2), k = 1.0 - 0.32 * (1.0 - std::abs (2.0 * m - 1.0)), dry = k * juce::jmin (1.0, 2.0 - 2.0 * m), wet = k * juce::jmin (1.0, 2.0 * m), way = (both ? 0.2 : 1.845) * p (1) * 2.0, middle = juce::jmax (3.505, way + 0.35);
+        if (mode > 4) { strings (b, sr, p (0), p (1), p (2), mode == 6); aged (b, sr, p (3), p (4), p (5), mode == 6); return; } if (mode < 2) { modDelay (b, sr, 7.0, 1.0 + p (1) * 8.0, p (0), 0.0, p (2), mode == 1 ? 3 : 2, mode == 1 ? 1.6 : 0.8); return; }
+        ensureStereo (b); static const Reading read; const int n = b.getNumSamples(); const bool both = mode == 4; const double m = p (2), half = 1.0 - std::abs (2.0 * m - 1.0), k = 1.0 - 0.38 * half, dry = k * juce::jmin (1.0, 2.0 - 2.0 * m), wet = k * juce::jmin (1.0, 2.0 * m) * (1.0 + 0.265 * half), way = (both ? 0.2 : 1.845) * p (1) * 2.0, middle = juce::jmax (3.505, way + 0.35);
         for (int ch = 0; ch < 2; ++ch)
         {
             // into the line and out of it again: two gentle filters, and a line that gives way a little when it is loud
-            std::vector<float> in ((size_t) n); auto* d = b.getWritePointer (ch); auto low = Biquad::make (Biquad::lp, juce::jmin (9500.0, sr * 0.45), 0.62, 0, sr), after = Biquad::make (Biquad::lp, juce::jmin (11000.0, sr * 0.45), 0.66, 0, sr); double a1 = 0, a2 = 0, b1 = 0, b2 = 0;
+            std::vector<float> in ((size_t) n); auto* d = b.getWritePointer (ch); auto low = Biquad::make (Biquad::lp, juce::jmin (4600.0, sr * 0.45), 0.60, 0, sr), after = Biquad::make (Biquad::lp, juce::jmin (11500.0, sr * 0.45), 0.80, 0, sr); double a1 = 0, a2 = 0, b1 = 0, b2 = 0;
             auto run = [] (const Biquad& q, double x, double& z1, double& z2) { const double y = q.b0 * x + z1; z1 = q.b1 * x - q.a1 * y + z2; z2 = q.b2 * x - q.a2 * y; return y; };
-            for (int i = 0; i < n; ++i) { const double x = run (low, d[i], a1, a2); in[(size_t) i] = (float) (x - 0.045 * x * x * x / (1.0 + 0.3 * x * x)); }
+            double under = 0; const double deep = 1.0 - std::exp (-twoPi * 31.0 / sr);   // (the line does not let the very lowest through: under 31 Hz it fades)
+            for (int i = 0; i < n; ++i) { under += (d[i] - under) * deep; const double x = run (low, d[i] - under, a1, a2); in[(size_t) i] = (float) (x - 0.045 * x * x * x / (1.0 + 0.3 * x * x)); }
             const double turn = ch == 0 || both ? 0.0 : 0.5; auto lateAt = [&] (int i) { const double s = std::sin (twoPi * (turn + p (0) * i / sr)); return (middle + way * (both ? s : std::asin (0.985 * s) / 1.3974)) * 0.001 * sr; };
             constexpr int hop = 16; double from = lateAt (0); for (int i = 0; i < n; i += hop) { const double to = lateAt (i + hop), step = (to - from) / hop; for (int q = 0; q < juce::jmin (hop, n - i); ++q) d[i + q] = (float) (dry * d[i + q] + wet * run (after, read (in.data(), n, i + q - from - step * q), b1, b2)); from = to; }
         }
@@ -685,22 +813,22 @@ public:
 class Hyper final : public Effect
 {
 public:
-    enum { detune, size, mixH, rate, unison, mixD };                             // (the first three are where V17 and before had DETUNE, SIZE and MIX)
+    enum { detune, size, mixH, rate, unison, mixD, drift, wobble, warmth };                             // (the first three are where V17 and before had DETUNE, SIZE and MIX)
     bool asBefore = false;                                                       // a song from V17 or before: it keeps its sound and its three knobs until a type is chosen
     Hyper() : Effect ("Hyper / Dimension")
     {
-        modes = { "Wide", "Classic" };                                           // how far the copies stand apart
+        modes = { "Wide", "Classic", "Vintage Classic", "Vintage Wide" }; modeOrder = { 1, 0, 2, 3 };   // how far the copies stand apart; Vintage: the same out of an old machine (`aged`)
         addParam ("DETUNE", 0, 1, 0.30f, Unit::percent);
         addParam ("SIZE", 0, 1, 0.50f, Unit::percent);
         addParam ("HYPER MIX", 0, 1, 0.50f, Unit::percent);
         addParam ("RATE", 0.05f, 8, 0.6f, Unit::hz, true); params.back().timed = true;
         addParam ("UNISON", 0, 7, 4, Unit::count); params.back().steps = 7;
-        addParam ("DIMENSION MIX", 0, 1, 0.30f, Unit::percent);
+        addParam ("DIMENSION MIX", 0, 1, 0.30f, Unit::percent); addParam ("DRIFT", 0, 1, 0.45f, Unit::percent); addParam ("WOBBLE", 0, 1, 0.35f, Unit::percent); addParam ("WARMTH", 0, 1, 0.5f, Unit::percent);
         order();
     }
-    void order() { if (asBefore) knobOrder = { detune, size, mixH, rate, unison, mixD }; else knobOrder = { rate, detune, unison, mixH, size, mixD }; }
+    void order() { if (asBefore) knobOrder = { detune, size, mixH, rate, unison, mixD, drift, wobble, warmth }; else knobOrder = { rate, detune, unison, mixH, size, mixD, drift, wobble, warmth }; } bool wide() const { return mode == 0 || mode == 3; }
     juce::String knobName (int i) const override { return asBefore && i == mixH ? juce::String ("MIX") : Effect::knobName (i); }
-    bool knobUsed (int i) const override { return ! asBefore || i <= mixH; }
+    bool knobUsed (int i) const override { return asBefore ? i <= mixH : i < drift || mode > 1; }
     void typeChosen (int m) override { if (asBefore) { asBefore = false; for (int i : { (int) rate, (int) unison, (int) mixD }) params[(size_t) i].value = params[(size_t) i].def; order(); } Effect::typeChosen (m); }
     juce::ValueTree toTree() const override { auto t = Effect::toTree(); if (! asBefore) t.setProperty ("made", 18, nullptr); return t; }
     void fromTree (const juce::ValueTree& t) override { Effect::fromTree (t); asBefore = (int) t.getProperty ("made", 0) < 18; order(); }
@@ -713,14 +841,19 @@ public:
         if (const double m = p (mixH); voices > 0 && m > 0.0005)
         {
             static const double speeds[] { 1.0, 0.83, 1.19, 0.71, 1.37, 0.91, 1.09 }, lates[] { 0.7, 2.9, 1.6, 4.3, 3.6, 5.2, 2.2 };
-            const double r = juce::jmax (0.02, (double) p (rate)), amount = std::pow ((double) p (detune), 1.4), way = juce::jmin (16.0, 26.0 * amount * std::pow (0.6 / r, 0.6)), spread = mode == 0 ? 1.0 : 0.5, dry = std::cos (m * juce::MathConstants<double>::halfPi), wet = std::sin (m * juce::MathConstants<double>::halfPi) / std::sqrt ((double) voices), deep = (1 - dry) / voices, k2 = 1.0 - std::exp (-twoPi * 260.0 / sr);   // (up high the copies add up as noise does, down low, where a wave is much longer than they are late, as one sound: the level stays the same)
+            const double r = juce::jmax (0.02, (double) p (rate)), amount = std::pow ((double) p (detune), 1.4), way = juce::jmin (16.0, 26.0 * amount * std::pow (0.6 / r, 0.6)), spread = wide() ? 1.0 : 0.5, dry = std::cos (m * juce::MathConstants<double>::halfPi), wet = std::sin (m * juce::MathConstants<double>::halfPi) / std::sqrt ((double) voices), deep = (1 - dry) / voices, k2 = 1.0 - std::exp (-twoPi * 260.0 / sr);   // (up high the copies add up as noise does, down low, where a wave is much longer than they are late, as one sound: the level stays the same)
             std::vector<float> out[2]; for (auto& o : out) o.assign ((size_t) n, 0.0f);
             for (int v = 0; v < voices; ++v)
             {
                 const int pair = v / 2, pairs = (voices + 1) / 2; const bool middle = v == voices - 1 && voices % 2 == 1; const double pos = middle ? 0.0 : (v % 2 ? 1 : -1) * spread * (1.0 - (double) pair / pairs), begin = 0.17 + v * 0.381966;
+                if (mode > 1)   // Vintage: it does not sweep; it is out of tune all the time, half of them too high, half too low, and wanders a little round that place, RATE says how quickly
+                {
+                    static const double off[] { 1.0, -1.0, 0.62, -0.68, 0.35, -0.31, 0.12 }; const double much = 2.0 + 34.0 * std::pow ((double) p (detune), 1.25), own = off[v] * much; std::vector<float> mid ((size_t) n); for (int i = 0; i < n; ++i) mid[(size_t) i] = 0.5f * (high[0][(size_t) i] + high[1][(size_t) i]);
+                    const auto copy = offTune (mid, sr, 2.0 + 13.0 * std::fmod (begin, 1.0), [&] (double t) { return own * (1.0 + 0.30 * wander (t * 1.6 * r + 5 * v, 300u + (unsigned) v)); }); for (int ch = 0; ch < 2; ++ch) { const float gain = (float) (std::sqrt (2.0) * (ch == 0 ? std::cos ((pos + 1) * juce::MathConstants<double>::pi / 4) : std::sin ((pos + 1) * juce::MathConstants<double>::pi / 4))); for (int i = 0; i < n; ++i) out[ch][(size_t) i] += gain * copy[(size_t) i]; }
+                }
                 for (int ch = 0; ch < 2; ++ch)
                 {
-                    const double gain = std::sqrt (2.0) * (ch == 0 ? std::cos ((pos + 1) * juce::MathConstants<double>::pi / 4) : std::sin ((pos + 1) * juce::MathConstants<double>::pi / 4)); if (gain < 1e-6) continue; const double turn = begin + (middle && ch == 1 ? 0.5 : 0.0); const auto* d = high[ch].data(); auto* o = out[ch].data();
+                    if (mode > 1) break; const double gain = std::sqrt (2.0) * (ch == 0 ? std::cos ((pos + 1) * juce::MathConstants<double>::pi / 4) : std::sin ((pos + 1) * juce::MathConstants<double>::pi / 4)); if (gain < 1e-6) continue; const double turn = begin + (middle && ch == 1 ? 0.5 : 0.0); const auto* d = high[ch].data(); auto* o = out[ch].data();
                     // (out and back at an even speed, softly round at both ends: a copy is a little too high for a while, then a little too low)
                     auto lateAt = [&] (int i) { return (lates[v] * (0.35 + 0.65 * spread) + way * (0.5 + 0.5 * std::asin (0.94 * std::sin (twoPi * (turn + r * speeds[v] * i / sr))) / 1.2226)) * 0.001 * sr; }; constexpr int hop = 16; double from = lateAt (0); for (int i = 0; i < n; i += hop) { const double to = lateAt (i + hop), step = (to - from) / hop; for (int q = 0; q < juce::jmin (hop, n - i); ++q) o[i + q] += (float) gain * read (d, n, i + q - from - step * q); from = to; }
                 }
@@ -731,10 +864,15 @@ public:
         {
             static const double parts[] { 0.31, 0.52, 0.77, 1.0 }, signs[] { 1, -1, -1, 1 }, swells[] { 0.43, 0.61, 0.53, 0.37 }; const double latest = 2.5 + 40.0 * std::pow ((double) p (size), 1.3), keep = 1.0 / std::sqrt (1.0 + 0.5 * m * m); std::vector<float> mid ((size_t) n), side ((size_t) n, 0.0f);
             for (int i = 0; i < n; ++i) mid[(size_t) i] = 0.5f * (high[0][(size_t) i] + high[1][(size_t) i]);
-            for (int q = 0; q < 4; ++q) { const double late = parts[q] * latest * 0.001 * sr; for (int i = 0; i < n; ++i) side[(size_t) i] += (float) (0.65 * signs[q] * (0.72 + 0.28 * std::sin (twoPi * (swells[q] * i / sr + q * 0.27)))) * read (mid.data(), n, i - late); }
+            if (mode > 1)   // Vintage: two lines that move against each other, slowly and evenly, as in the old racks; again only between the sides, so nothing is lost in mono
+            {
+                auto tri = [] (double x) { x -= std::floor (x); return 4 * std::abs (x - 0.5) - 1; }; for (int e = 0; e < 2; ++e) { constexpr int hop = 16; auto lateAt = [&] (int i) { return juce::jmax (0.4, (e ? 0.86 : 0.38) * latest + (e ? -1 : 1) * juce::jmin (1.3, 0.3 * latest) * tri (0.5 * i / sr)) * 0.001 * sr; }; double from = lateAt (0); for (int i = 0; i < n; i += hop) { const double to = lateAt (i + hop), step = (to - from) / hop; for (int q = 0; q < juce::jmin (hop, n - i); ++q) side[(size_t) (i + q)] += (e ? -0.95f : 0.95f) * read (mid.data(), n, i + q - from - step * q); from = to; } }
+            }
+            else for (int q = 0; q < 4; ++q) { const double late = parts[q] * latest * 0.001 * sr; for (int i = 0; i < n; ++i) side[(size_t) i] += (float) (0.65 * signs[q] * (0.72 + 0.28 * std::sin (twoPi * (swells[q] * i / sr + q * 0.27)))) * read (mid.data(), n, i - late); }
             for (int i = 0; i < n; ++i) { const float s = (float) m * side[(size_t) i]; high[0][(size_t) i] = (float) keep * (high[0][(size_t) i] + s); high[1][(size_t) i] = (float) keep * (high[1][(size_t) i] - s); }
         }
         for (int ch = 0; ch < 2; ++ch) { auto* d = b.getWritePointer (ch); for (int i = 0; i < n; ++i) d[i] = low[ch][(size_t) i] + high[ch][(size_t) i]; }
+        if (mode > 1) aged (b, sr, p (drift), p (wobble), p (warmth), wide());
     }
 };
 
@@ -1003,49 +1141,110 @@ public:
     }
 };
 
-class Delay final : public Effect
+// ---- Delay ----
+double cubicAt (const std::vector<double>& d, double p) { const int n = (int) d.size(), i = (int) std::floor (p); const double f = p - i; auto at = [&] (int k) { return k < 0 || k >= n ? 0.0 : d[(size_t) k]; }; const double a = at (i - 1), b = at (i), c = at (i + 1), e = at (i + 2), c1 = .5 * (c - a), c2 = a - 2.5 * b + 2 * c - .5 * e, c3 = .5 * (e - a) + 1.5 * (b - c); return ((c3 * f + c2) * f + c1) * f + b; }
+struct OnePole { double z = 0, k = 1; void set (double hz, double sr) { k = 1 - std::exp (-twoPi * hz / sr); } double low (double x) { z += (x - z) * k; return z; } double high (double x) { return x - low (x); } };
+struct ShortMirror { std::vector<double> d; size_t w = 0; double g; ShortMirror (double ms, double gain, double sr) : d ((size_t) (ms * .001 * sr) + 1, 0.0), g (gain) {} double run (double x) { double& s = d[w]; const double y = s - g * x; s = x + g * y; w = (w + 1) % d.size(); return y; } };
+double tapeRound (double x, double much) { const double k = 1 + 7 * much * much + 1.5 * much; return std::tanh (k * x) / std::pow (k, .78); }
+// DRIVE: Warm rounds it off, a little more on one side; Grit bites and folds a little; Hard cuts it off. round: how much is left of the echo after one round, when it stands inside it (then it never grows there); 0: outside, about as loud as before
+double dirty (double x, double much, int kind, double round)
 {
-public:
-    Delay() : Effect ("Delay")
+    if (much < 1.0e-4) return x; const double k = std::pow (10.0, much * (kind == 0 ? 24.0 : 30.0) / 20.0), v = k * x; double y; if (kind == 0) { const double b = .18 * much; y = std::tanh (v + b) - std::tanh (b); } else if (kind == 1) { const double c = v / (1 + std::abs (v)); y = 1.65 * (1.35 * c - .35 * std::sin (juce::MathConstants<double>::pi * c) * (.4 + .6 * (v > 0))); } else y = juce::jlimit (-1.0, 1.0, v);
+    const double fine = juce::jmin (1.0, much * 12); return x + fine * (y / k * (round > 0 ? juce::jmin (std::pow (k, .30), 1 / std::sqrt (round)) / (kind == 1 ? 1.5 : 1.0) : std::pow (k, .42)) - x);
+}
+// SAMPLE RATE and BITS: taken less often, and with fewer steps
+struct Coarse { double held = 0, ct = 1, per = 1, step = 0; bool on = false; void set (double hz, double bits, double sr) { on = hz < 43900 || bits < 15.9; per = juce::jmin (1.0, hz / sr); step = bits < 15.9 ? std::pow (2.0, 1 - bits) : 0; } double run (double x) { if (! on) return x; ct += per; if (ct >= 1) { ct -= 1; held = step > 0 ? (x < 0 ? -1 : 1) * std::floor (std::abs (x) / step + .35) * step : x; } return held; } };
+}   // (of the namespace without a name)
+DelayEffect::DelayEffect() : Effect ("Delay")
+{
+    modes = { "Stereo", "Ping-pong", "Tape", "Reverse", "Cloud", "Analog" }; modeOrder = { 0, 1, 2, 3, 4, 5 };
+    addParam ("TIME", 10, 1000, 180, Unit::ms, true); params.back().timed = true;
+    addParam ("FEEDBACK", 0, 0.95f, 0.45f, Unit::percent);
+    addParam ("MIX", 0, 1, 0.35f, Unit::percent);   // (V12: 15 % could hardly be heard)
+    addParam ("TONE", 0, 1, 1, Unit::percent); addParam ("DRIVE", 0, 1, 0, Unit::percent); addParam ("SAMPLE RATE", 1000, 44100, 44100, Unit::hz, true); addParam ("BITS", 2, 16, 16, Unit::plain); addParam ("WIDTH", 0, 1, 1, Unit::percent);
+    addParam ("SPRING", 0, 1, 0.25f, Unit::percent); addParam ("WOBBLE", 0, 1, 0.35f, Unit::percent); addParam ("NOISE", 0, 1, 0.15f, Unit::percent); addParam ("DIFFUSION", 0, 1, 0.7f, Unit::percent);
+    addParam ("PLACE", 0, 1, 1, Unit::plain); addParam ("DIRT", 0, 2, 0, Unit::plain); for (auto* h : { "HEAD 1", "HEAD 2", "HEAD 3" }) addParam (h, 0, 1, 1, Unit::plain);
+    mainKnob = 1;
+}
+juce::String DelayEffect::knobText (int i, const Param& at) const
+{
+    if (i == bits) return at.value > 15.9f ? juce::String ("Off") : juce::String (at.value, at.value < 9.95f ? 1 : 0); if (i == rate && at.value > 43900) return "Off"; if (i == tone && at.value > 0.999f) return "Open"; return at.text();
+}
+double DelayEffect::coarse() const { const double a = 1 - std::log (juce::jlimit (3000.0, 44100.0, (double) p (rate)) / 3000.0) / std::log (44100.0 / 3000.0), b = (16 - juce::jlimit (3.5, 16.0, (double) p (bits))) / 12.5; return p (rate) > 43900 && p (bits) > 15.9f ? 0.0 : juce::jlimit (0.0, 1.0, juce::jmax (a, b * .8, .6 * a + .6 * b)); }
+double DelayEffect::round() const
+{
+    const double fb = juce::jlimit (0.0, .95, (double) p (feedback)) / .95; if (fb <= 0) return 0; if (mode == tape) { const int h = heads(), n = (h & 1) + ((h >> 1) & 1) + ((h >> 2) & 1); return n == 0 ? 0.0 : .97 * std::pow (fb, n == 1 ? .71 : n == 2 ? .54 : .32); } if (mode == analog) return .97 * std::pow (fb, .64); if (mode == cloud) return .96 * std::pow (fb, .86); return p (feedback);
+}
+void DelayEffect::processDry (juce::AudioBuffer<float>& b, double) { ensureStereo (b); }
+double DelayEffect::tailSeconds() const
+{
+    const double fb = juce::jmax (0.05, round()), repeats = juce::jlimit (1.0, 40.0, std::log (0.001) / std::log (fb)), T = p (time) * 0.001; const int h = heads(); const double far = mode == tape ? (h & 4 ? 3.0 : h & 2 ? 2.0 : 1.0) : 1.0;
+    return juce::jmin (9.0, T * (repeats * (mode == tape ? .5 + .5 * far : 1.0) + (mode == tape ? far - 1 : mode == reverse ? 2 : 0)) + (mode == cloud ? .35 * p (diffusion) * repeats * .5 : 0.0) + (mode == tape && p (spring) > .01f ? 2.2 : 0.0));
+}
+void DelayEffect::process (juce::AudioBuffer<float>& b, double sr)
+{
+    ensureStereo (b); const int n = b.getNumSamples(); const bool plain = mode <= pingPong && p (tone) > .999f && p (drive) < 1.0e-4f && p (rate) > 43900 && p (bits) > 15.9f && p (width) > .999f; juce::AudioBuffer<float> dry (b), wet (2, n); wet.clear(); const int delay = juce::jmax (1, (int) (p (time) * 0.001 * sr));
+    if (plain)   // to the last bit as in every version before
     {
-        modes = { "Stereo", "Ping-pong" };
-        addParam ("TIME", 10, 1000, 180, Unit::ms, true); params.back().timed = true;
-        addParam ("FEEDBACK", 0, 0.95f, 0.45f, Unit::percent);
-        addParam ("MIX", 0, 1, 0.35f, Unit::percent);   // (V12: 15 % could hardly be heard)
-        mainKnob = 1;
+        for (int i = 0; i < n; ++i) for (int ch = 0; ch < 2; ++ch) { if (i < delay) continue; const int src = mode == 1 ? 1 - ch : ch; const float v = dry.getSample (ch, i - delay) * (mode == 1 && ch == 1 ? 0.0f : 1.0f) + wet.getSample (src, i - delay) * p (1); wet.setSample (ch, i, v); }
+        for (int ch = 0; ch < 2; ++ch) b.addFrom (ch, 0, wet, ch, 0, n, p (2)); return;
     }
-    bool ringsOn() const override { return p (2) > 0.001f; }
-    void processDry (juce::AudioBuffer<float>& b, double) override { ensureStereo (b); }
-    double tailSeconds() const override
+    const double T = juce::jmax (1.0, p (time) * 0.001 * sr), open = std::pow (30.0, (double) p (tone) - 1), push = p (drive), g = round(), move = p (wobble); const bool after = p (place) > .5f, clear = p (tone) > .999f; const int kind = juce::jlimit (0, 2, juce::roundToInt (p (dirt))); juce::Random rnd (3);
+    std::vector<double> in[2], line[2] { std::vector<double> ((size_t) n), std::vector<double> ((size_t) n) }, out[2] { std::vector<double> ((size_t) n), std::vector<double> ((size_t) n) }; for (int c = 0; c < 2; ++c) { in[c].resize ((size_t) n); const auto* d = dry.getReadPointer (c); for (int i = 0; i < n; ++i) in[c][(size_t) i] = after ? d[i] : dirty (d[i], push, kind, 0); }
+    // what happens to an echo on every round: TONE, SAMPLE RATE and BITS, and DRIVE when it stands after the echo
+    OnePole lo[2], lo2[2], hi[2], bump[2], hiss[2]; Coarse fewer[2]; const double top = sr * .45, base = mode == tape ? 5200 : mode == analog ? 2300 : mode == reverse ? 9000 : mode == cloud ? 7700 : 18000; for (int c = 0; c < 2; ++c) { lo[c].set (juce::jlimit (60.0, top, base * open), sr); lo2[c].set (juce::jlimit (60.0, top, (mode == analog ? 3300 : 7800) * open), sr); hi[c].set (mode == tape ? 85 : mode == analog ? 60 : 90, sr); bump[c].set (130, sr); hiss[c].set (900, sr); fewer[c].set (p (rate), p (bits), sr); }
+    OnePole still[2]; for (auto& q : still) q.set (14, sr); const bool rest = after && push > 1.0e-4; auto colour = [&] (int c, double x) { const double y = dirty (fewer[c].run (x), after ? push : 0.0, kind, juce::jmax (.02, g)); return rest ? still[c].high (y) : y; };
+    if (mode <= pingPong)
     {
-        const double fb = juce::jmax (0.05, (double) p (1));
-        const double repeats = juce::jlimit (1.0, 40.0, std::log (0.001) / std::log (fb));
-        return juce::jmin (9.0, p (0) * 0.001 * repeats);
+        const int D = (int) T; for (int i = D; i < n; ++i) { double v[2]; for (int c = 0; c < 2; ++c) { const int src = mode == 1 ? 1 - c : c; v[c] = (mode == 1 && c == 1 ? 0.0 : in[c][(size_t) (i - D)]) + out[src][(size_t) (i - D)] * g; } for (int c = 0; c < 2; ++c) out[c][(size_t) i] = colour (c, clear ? v[c] : lo[c].low (v[c])); }
     }
-    void process (juce::AudioBuffer<float>& b, double sr) override
+    else if (mode == tape)
     {
-        ensureStereo (b);
-        juce::AudioBuffer<float> dry (b);
-        const int delay = juce::jmax (1, (int) (p (0) * 0.001 * sr));
-        const int n = b.getNumSamples();
-        juce::AudioBuffer<float> wet (2, n);
-        wet.clear();
-        for (int i = 0; i < n; ++i)
-            for (int ch = 0; ch < 2; ++ch)
-            {
-                if (i < delay) continue;
-                const int src = mode == 1 ? 1 - ch : ch;
-                const float v = dry.getSample (ch, i - delay) * (mode == 1 && ch == 1 ? 0.0f : 1.0f)
-                              + wet.getSample (src, i - delay) * p (1);
-                wet.setSample (ch, i, v);
-            }
-        for (int ch = 0; ch < 2; ++ch)
+        // three heads on one tape, the second twice as far as the first, the third three times. What they read goes back onto the tape: every round a little darker and rounder. The hiss is there while something is on the tape
+        const int h = heads(); double drift = 0, slow = 0, sum = 0; int many = 0; for (int e = 0; e < 3; ++e) if (h & (1 << e)) { sum += headGain (e); ++many; } const double fair = 1 / std::sqrt ((double) juce::jmax (1, many)), back_ = many ? g / juce::jmax (.3, sum * fair) / std::pow (2.72, .22) : 0; double heard = 0; const double fall = std::exp (-1 / (.35 * sr));
+        constexpr int hop = 16; double wow = 0, next = 0, step = 0; auto run = [&] (int i)   // how far off the tape's speed is, worked out every 16 samples
         {
-            b.copyFrom (ch, 0, dry, ch, 0, n);
-            b.addFrom (ch, 0, wet, ch, 0, n, p (2));
+            const double t = i / sr; slow += (rnd.nextDouble() * 2 - 1 - slow) * .96 * 4 / sr; drift += (slow * 65 - drift) * 19.2 * hop / sr; return move * (.0016 * std::sin (twoPi * .55 * t) + .0007 * std::sin (twoPi * 1.3 * t + 1) + .00022 * std::sin (twoPi * 6.7 * t) + .00012 * std::sin (twoPi * 11.3 * t + 2) + .0010 * drift);
+        };
+        next = run (0); for (int i = 0; i < n; ++i)
+        {
+            if (i % hop == 0) { wow = next; next = run (i + hop); step = (next - wow) / hop; } else wow += step;
+            for (int c = 0; c < 2; ++c)
+            {
+                double back = 0; for (int e = 0; e < 3; ++e) if (h & (1 << e)) { const double late = juce::jmax (2.0, T * (e + 1) * (1 + wow * (1 + .35 * e)) + (c ? 1 : -1) * (e - 1) * .00054 * sr); back += headGain (e) * cubicAt (line[c], i - late); }
+                back = hi[c].high (lo2[c].low (lo[c].low (back * fair))); back += .28 * bump[c].low (back); back = colour (c, back); heard = juce::jmax (std::abs (back), heard * fall); const double air = p (noise) * .0075 * juce::jmin (1.0, heard * 60) * hiss[c].high (rnd.nextDouble() * 2 - 1);
+                out[c][(size_t) i] = back + air; line[c][(size_t) i] = tapeRound (in[c][(size_t) i] + back_ * back, .40);
+            }
         }
     }
-};
+    else if (mode == reverse)
+    {
+        // cut into pieces as long as TIME, each of them played backwards; the repeats are the same again, later
+        const int P = juce::jmax (64, (int) T), F = juce::jmin (P / 3, (int) (.012 * sr)); std::vector<double> rev[2]; for (int c = 0; c < 2; ++c) { rev[c].assign ((size_t) n, 0.0); for (int i = P; i < n; ++i) { const int k = i / P, ph = i - k * P, src = k * P - 1 - ph; rev[c][(size_t) i] = juce::jmin (1.0, juce::jmin (ph / (double) F, (P - ph) / (.004 * sr))) * in[c][(size_t) src]; } }
+        for (int i = 0; i < n; ++i) for (int c = 0; c < 2; ++c) { const int late = (int) (c ? P * 1.018 : P); const double r = i >= late ? g * out[c][(size_t) (i - late)] : 0; out[c][(size_t) i] = colour (c, (clear ? rev[c][(size_t) i] : lo2[c].low (rev[c][(size_t) i])) + lo[c].low (r)); }
+    }
+    else if (mode == cloud)
+    {
+        // every round goes through a row of short mirrors: the first echo is still clear, the next ones melt, the end is a room
+        std::vector<ShortMirror> row[2]; for (int c = 0; c < 2; ++c) for (double ms : { 7.3, 11.9, 19.7, 31.1, 43.7, 59.3 }) row[c].push_back (ShortMirror (ms * (c ? 1.07 : 1), .885 * p (diffusion), sr));
+        for (int i = 0; i < n; ++i) { double y[2]; for (int c = 0; c < 2; ++c) { const double late = juce::jmax (2.0, T * (1 + .00042 * std::sin (twoPi * (.31 + .07 * c) * i / sr + c))); double v = colour (c, cubicAt (line[c], i - late)); out[c][(size_t) i] = v; if (! clear) out[c][(size_t) i] = lo2[c].low (v); for (auto& m : row[c]) v = m.run (v); y[c] = hi[c].high (lo[c].low (v)); } for (int c = 0; c < 2; ++c) line[c][(size_t) i] = in[c][(size_t) i] + g * (.86 * y[c] + .14 * y[1 - c]); }
+    }
+    else
+    {
+        // the warm pedal: soft and dark, every echo darker than the last; its time breathes a little
+        const double back_ = g / 1.1 / std::pow (1.83, .22); for (int i = 0; i < n; ++i) for (int c = 0; c < 2; ++c) { const double late = juce::jmax (2.0, T * (1 + .0022 * move * std::sin (twoPi * .8 * i / sr + (c ? 1.9 : 0)))); const double y = colour (c, 1.1 * hi[c].high (lo2[c].low (lo[c].low (cubicAt (line[c], i - late))))); out[c][(size_t) i] = y; line[c][(size_t) i] = tapeRound (in[c][(size_t) i] + back_ * y, .25); }
+    }
+    double lift = 1; if (after && push > 1.0e-4) { const double k = std::pow (10.0, push * (kind == 0 ? 24.0 : 30.0) / 20.0); lift = 1 + juce::jmin (1.0, push * 12) * (std::pow (k, .42) / juce::jmin (std::pow (k, .30), 1 / std::sqrt (juce::jmax (.02, g))) * (kind == 1 ? 1.5 : 1.0) - 1); }   // DRIVE inside the echo is held back there; here it gets that loudness back
+    for (int c = 0; c < 2; ++c) { auto* w = wet.getWritePointer (c); for (int i = 0; i < n; ++i) w[i] = (float) (lift * out[c][(size_t) i]); }
+    if (mode == tape && p (spring) > .001f)   // the spring in the same box: it hears the echoes and a little of the sound itself
+    {
+        juce::AudioBuffer<float> s (2, n); for (int c = 0; c < 2; ++c) { s.copyFrom (c, 0, wet, c, 0, n); s.addFrom (c, 0, dry, c, 0, n, heads() ? .35f : 1.0f); } const float was = rms (s); static thread_local std::unique_ptr<Effect> box; if (box == nullptr) { box = createEffect ("Convolve"); box->typeChosen (0); for (auto& q : box->params) if (q.name == "MIX") q.value = 1; } box->process (s, sr); if (const float now = rms (s); was > 1.0e-7f && now > 1.0e-7f) for (int c = 0; c < 2; ++c) wet.addFrom (c, 0, s, c, 0, n, 1.25f * p (spring) * was / now);
+    }
+    if (p (width) < .999f) { auto* l = wet.getWritePointer (0); auto* r = wet.getWritePointer (1); const float w = p (width); for (int i = 0; i < n; ++i) { const float m = .5f * (l[i] + r[i]), s = .5f * (l[i] - r[i]) * w; l[i] = m + s; r[i] = m - s; } }
+    for (int ch = 0; ch < 2; ++ch) b.addFrom (ch, 0, wet, ch, 0, n, p (mix));
+}
+namespace
+{
 
 class Reverb final : public Effect
 {
@@ -1592,7 +1791,13 @@ WaveshaperEffect::WaveshaperEffect() : Effect ("Waveshaper")
     addParam ("AMOUNT", 0, 1, 1.0f, Unit::percent);
     addParam ("SYMMETRY", 0, 1, 0.5f, Unit::percent);
     addParam ("MIX", 0, 1, 0.7f, Unit::percent);
-    mode = drawn;   // a new one starts as a soft curve, ready to be drawn over
+    addParam ("DRIVE", -36, 36, 0, Unit::db);                                     // V18, all from here on. Below 0: for a sound that is loud already
+    addParam ("THRESHOLD", -50, 0, -14, Unit::db);                                // Bass Shaper: where it begins to bend
+    addParam ("CURVE", 0, 1, 0.35f, Unit::percent); addParam ("DEPTH", 0, 1, 0.30f, Unit::percent); addParam ("LINEAR", 0, 1, 0.50f, Unit::percent); addParam ("DAMP", 0, 1, 0, Unit::percent); addParam ("PERIOD", 0, 1, 0.40f, Unit::percent);   // Waveshaper
+    addParam ("COLOR", 0, 1, 1, Unit::percent); params.back().toggle = true; addParam ("LOWS", -1, 1, 0, Unit::percent); addParam ("HIGHS", -1, 1, 0, Unit::percent); addParam ("FREQUENCY", 30, 18500, 2500, Unit::hz, true); addParam ("WIDTH", 0, 1, 0.5f, Unit::percent);
+    addParam ("CLIP", 0, 2, 0, Unit::count); params.back().hidden = true; params.back().steps = 2; addParam ("OUTPUT", -36, 0, 0, Unit::db);
+    knobOrder = { drive, threshold, amount, symmetry, bend3, ripple, linear, damp, period, colour, lows, highs, hertz, width, clip, output, mixKnob };
+    mode = drawn; kind = firstStart;   // a new one starts as a soft curve, ready to be drawn over
     for (int i = 0; i < points; ++i) curve[(size_t) i] = std::tanh (3.0f * (float) i / (float) (points - 1)) / std::tanh (3.0f);
     nodes = startShape (0);
 }
@@ -1618,8 +1823,65 @@ std::vector<WaveshaperEffect::Node> WaveshaperEffect::startShape (int w)
     if (w == 5) return { { -1, -0.35f, 0 }, { 0, 0, -0.62f }, { 1, 1, 0 } };
     return { { -1, -1, 0 }, { 0, 0, 0 }, { 1, 1, 0 } };
 }
+bool WaveshaperEffect::knobUsed (int i) const { return i == threshold ? kind == bassShaper : i == symmetry ? kind != waveshaper : i < bend3 || i > period || kind == waveshaper; }
+juce::String WaveshaperEffect::shapeName (int k) { return k < 0 ? juce::String ("Drawn") : k < numCurves ? curveNames()[k] : k < lift ? startNames()[k - firstStart] : k == lift ? juce::String ("Lift") : juce::String (shapes::name (k)); }
+juce::String WaveshaperEffect::typeWord() const { return mode == drawn ? shapeName (kind) : Effect::typeWord(); }
+float WaveshaperEffect::wideOf (int k) { return k == sinoidFold ? 3.2f : k < waveshaper ? 2.0f : k < shapes::perGroup ? 1.0f : shapes::wide (k); }
+namespace
+{
+Biquad colourLows (const WaveshaperEffect& w, double way, double sr) { return Biquad::make (Biquad::lowShelf, WaveshaperEffect::lowsAt, 0.6, way * WaveshaperEffect::mostColour * w.p (WaveshaperEffect::lows), sr); }
+Biquad colourHighs (const WaveshaperEffect& w, double way, double sr) { return Biquad::make (Biquad::peak, w.p (WaveshaperEffect::hertz), 6.0 * std::pow (0.05, (double) w.p (WaveshaperEffect::width)), way * WaveshaperEffect::mostColour * w.p (WaveshaperEffect::highs), sr); }
+// Points and bends on any shape: where it turns round and where it jumps, then more of them wherever the bends alone don't follow it
+std::vector<WaveshaperEffect::Node> laidOn (const std::function<float (float)>& at)
+{
+    using Node = WaveshaperEffect::Node; constexpr int n = 1000; std::vector<float> y; for (int i = -n; i <= n; ++i) y.push_back (juce::jlimit (-1.0f, 1.0f, at ((float) i / (float) n))); const int last = 2 * n; std::vector<int> on { 0, n, last };
+    for (int i = 1; i < last; ++i) { const float a = y[(size_t) i] - y[(size_t) i - 1], b = y[(size_t) i + 1] - y[(size_t) i]; if (std::abs (a) > 0.05f) { on.push_back (i - 1); on.push_back (i); } else if (a * b < 0 || (a == 0.0f) != (b == 0.0f)) on.push_back (i); }
+    std::sort (on.begin(), on.end()); on.erase (std::unique (on.begin(), on.end()), on.end());
+    auto bent = [&] (int a, int b) { const float whole = y[(size_t) b] - y[(size_t) a]; if (std::abs (whole) < 0.01f) return 0.0f; const float r = juce::jlimit (0.03f, 0.97f, (y[(size_t) ((a + b) / 2)] - y[(size_t) a]) / whole); return juce::jlimit (-1.0f, 1.0f, 2.0f * std::log (1.0f / r - 1.0f) / 7.0f); };
+    auto worst = [&] (int a, int b, int& where) { const std::vector<Node> two { { 0, y[(size_t) a], bent (a, b) }, { 1, y[(size_t) b], 0 } }; float off = 0; for (int i = a + 1; i < b; ++i) if (const float e = std::abs (WaveshaperEffect::along (two, (float) (i - a) / (float) (b - a)) - y[(size_t) i]); e > off) { off = e; where = i; } return off; };
+    for (int more = 0; more < 24; ++more) { float most = 0.03f; int put = -1; for (size_t i = 0; i + 1 < on.size(); ++i) { int w = 0; if (const float e = worst (on[i], on[i + 1], w); e > most) { most = e; put = juce::jlimit (on[i] + 1, on[i + 1] - 1, w); } } if (put < 0) break; on.insert (std::lower_bound (on.begin(), on.end(), put), put); if (put != n) { const int other = last - put; if (! std::binary_search (on.begin(), on.end(), other)) on.insert (std::lower_bound (on.begin(), on.end(), other), other); } }   // (always one on each side, so an even shape stays even)
+    std::vector<Node> v; for (size_t i = 0; i < on.size(); ++i) v.push_back ({ (float) (on[i] - n) / (float) n, y[(size_t) on[i]], i + 1 < on.size() ? bent (on[i], on[i + 1]) : 0.0f }); return v;
+}
+}
+double WaveshaperEffect::colourDb (double hz) const { return colourLows (*this, 1, 48000).magnitudeDb (hz, 48000) + colourHighs (*this, 1, 48000).magnitudeDb (hz, 48000); }
+float WaveshaperEffect::driven() const { return dbToGain (p (drive)); }
+float WaveshaperEffect::curveAt (int which, float x) const
+{
+    const float a = std::abs (x), s = x < 0 ? -1.0f : 1.0f; constexpr float half = juce::MathConstants<float>::halfPi, round = juce::MathConstants<float>::twoPi;
+    switch (which)
+    {
+        case analogClip:  { constexpr float t = 0.737f; return a <= t ? x : s * (1 - (1 - t) * std::exp ((t - a) / (1 - t))); }   // straight up to three quarters, then softly into the ceiling (measured, his recordings of 30 Dec: also the next two)
+        case softSine:    return a >= 1 ? s : std::sin (half * x);                                          // a quarter of a sine up to the ceiling: the roundest
+        case bassShaper:  { const float t = dbToGain (p (threshold)); return a <= t ? x : t > 0.999f ? s : s * (t + (1 - t) * (1 - std::exp ((t - a) / (1 - t)))); }   // straight up to THRESHOLD, from there on it nears the ceiling and never bends sharply
+        case mediumCurve: return a <= 1.0f / 3.0f ? 2 * x : a >= 2.0f / 3.0f ? s : s * (1 - juce::square (2 - 3 * a) / 3.0f);   // twice as steep, and at two thirds it is full
+        case hardCurve:   return std::atan (10.0f * x) / half;                                                   // steeper still, and it nears the ceiling without ever touching it
+        case sinoidFold:  return std::sin (half * x);                                                        // over the ceiling it folds back, again and again
+        case digitalClip: return juce::jlimit (-1.0f, 1.0f, x);                                              // straight, then cut off
+        case waveshaper:                                                                                     // CURVE bends it (third harmonic), DEPTH lays a sine over it, PERIOD is how close its waves are, LINEAR how steep the straight part is, DAMP holds down what is quiet
+        {
+            const float q = juce::jlimit (-1.0f, 1.0f, x), hold = p (damp) * 0.45f; float y = q * 2.0f * p (linear) + p (bend3) * 2.6f * (q - q * q * q) + p (ripple) * 0.6f * std::sin (round * (1.0f + 9.0f * p (period)) * q); if (hold > 0.001f) y *= 1 - std::exp (-(q * q) / (hold * hold)); return curveAt (analogClip, y);
+        }
+        case lift: { const float r = std::sqrt (a); return r <= 0.264f ? x * 3.455f : s * juce::square (juce::jmin (1.0f, 0.4907f + 0.692f * (r - 0.264f))); }   // everything quiet comes up by 10.8 dB, from about -23 dB on it bends towards the ceiling (his screenshot, 29 Dec)
+        default: break;
+    }
+    if (which >= firstStart && which < lift) { static const auto starts = [] { std::vector<std::vector<Node>> v; for (int i = firstStart; i < lift; ++i) v.push_back (startShape (i - firstStart)); return v; }(); return along (starts[(size_t) (which - firstStart)], juce::jlimit (-1.0f, 1.0f, x)); }
+    return which >= shapes::perGroup && which < numShapes ? shapes::at (which, x) : x;
+}
+std::vector<WaveshaperEffect::Node> WaveshaperEffect::pointsOn (int which) const
+{
+    if (which >= firstStart && which < lift) return startShape (which - firstStart);
+    if (which >= lift) { static const auto laid = [] { std::vector<std::vector<Node>> v; const WaveshaperEffect any; for (int k = lift; k < numShapes; ++k) v.push_back (laidOn ([&any, k] (float x) { return any.curveAt (k, x); })); return v; }(); return which < numShapes ? laid[(size_t) (which - lift)] : startShape (6); }
+    const int n = which == waveshaper ? 12 : which == digitalClip ? 1 : which == bassShaper ? 4 : 2; std::vector<Node> v; auto at = [&] (float x) { return juce::jlimit (-1.0f, 1.0f, curveAt (which, x)); };
+    for (int i = -n; i <= n; ++i) { const float x = (float) i / (float) n, z = (float) (i + 1) / (float) n; Node q { x, at (x), 0 }; if (i < n) { const float whole = at (z) - q.y; if (std::abs (whole) > 0.01f) { const float r = juce::jlimit (0.03f, 0.97f, (at ((x + z) * 0.5f) - q.y) / whole); q.bend = juce::jlimit (-1.0f, 1.0f, 2.0f * std::log (1.0f / r - 1.0f) / 7.0f); } } v.push_back (q); }   // (bent so that the middle of every piece lies on the curve)
+    return v;
+}
+void WaveshaperEffect::setCurve (int which)
+{
+    if (which < 0 || which >= numShapes) return; mode = drawn; kind = which; nodes = pointsOn (which); if (std::abs (p (drive)) < 0.05f && (which == analogClip || which == bassShaper || which == digitalClip)) params[drive].value = 9.0f;   // (without any DRIVE these three do nothing yet)
+}
 std::vector<WaveshaperEffect::Node> WaveshaperEffect::nodesNow() const
 {
+    if (named()) return pointsOn (kind);
     if (mode == drawn && ! nodes.empty()) return nodes;
     std::vector<Node> v; constexpr int n = 8; for (int i = -n; i <= n; ++i) { const float x = (float) i / (float) n; v.push_back ({ x, juce::jlimit (-1.0f, 1.0f, transfer (x)), 0 }); } return v;
 }
@@ -1634,11 +1896,15 @@ void WaveshaperEffect::setShape (bool first, std::vector<Node> v)
     for (auto& q : v) { q.x = juce::jlimit (-1.0f, 1.0f, q.x); q.y = juce::jlimit (-1.0f, 1.0f, q.y); q.bend = juce::jlimit (-1.0f, 1.0f, q.bend); }
     if (mode != drawn) { nodes = nodesNow(); mode = drawn; params[0].value = 1.0f; }
     if (first && nodes.empty()) nodes = nodesNow();
+    if (! first) kind = own; else if (kind >= 0) nodes = pointsOn (kind);
     (first ? from : nodes) = std::move (v);
 }
 float WaveshaperEffect::transfer (float v) const
 {
-    const float a = p (0);
+    const float a = p (0); if (mode == drawn && (kind >= 0 || std::abs (p (drive)) > 0.001f) && (kind >= 0 || ! nodes.empty()))   // V18
+    {
+        const float x = v * driven(), y0 = from.empty() ? v : along (from, juce::jlimit (-1.0f, 1.0f, v)) - along (from, 0.0f), y = kind >= 0 ? curveAt (kind, x) : along (nodes, juce::jlimit (-1.0f, 1.0f, x)) - along (nodes, 0.0f); return y0 + (y - y0) * a;
+    }
     switch (mode)
     {
         case 0: return std::sin (v * (1.0f + a * 9.0f));
@@ -1667,6 +1933,7 @@ std::vector<float> WaveshaperEffect::shownCurve() const
 }
 void WaveshaperEffect::draw (float x0, float y0, float x1, float y1)
 {
+    if (kind >= 0) { nodes = pointsOn (kind); kind = own; }
     if (mode != drawn)   // from here on it is the user's own, starting from the shape on show
     {
         std::vector<float> now;
@@ -1682,10 +1949,26 @@ void WaveshaperEffect::draw (float x0, float y0, float x1, float y1)
     for (int i = a; i <= b; ++i)
         curve[(size_t) i] = juce::jlimit (0.0f, 1.0f, b == a ? y1 : y0 + (y1 - y0) * (float) (i - a) / (float) (b - a));
 }
-void WaveshaperEffect::process (juce::AudioBuffer<float>& b, double)
+void WaveshaperEffect::process (juce::AudioBuffer<float>& b, double sr)
 {
-    const float sym = (p (1) - 0.5f) * 1.2f;
-    shape (b, p (2), 0.8f, [this, sym] (float x, int) { return transfer (x + sym * 0.3f); });
+    const float sym = named() && kind == waveshaper ? 0.0f : (p (1) - 0.5f) * 1.2f; const bool col = coloured();
+    if (named() || std::abs (p (drive)) > 0.001f || col)   // V18: four times as finely, so no wrong tones come in; as loud as it came in, whatever DRIVE does
+    {
+        const juce::AudioBuffer<float> dry (b); const float was = rms (b); if (was > 1.0e-7f)
+        {
+            const float lean = sym * 0.3f, off = transfer (lean); float uneven = 0; for (int i = 1; i <= 16; ++i) uneven = juce::jmax (uneven, std::abs (transfer (lean + (float) i / 16.0f) + transfer (lean - (float) i / 16.0f) - 2 * off));
+            if (col) { runFilter (colourLows (*this, 1, sr), b); runFilter (colourHighs (*this, 1, sr), b); }
+            std::array<float, 2> before { 0, 0 }; const bool steep = named() && kind == hardCurve;   // (so steep that even four times as finely is not enough: what lies between two points counts as well)
+            satur::upFour (b, [this, lean, off, steep, &before] (int ch, float* x, int n) { if (! steep) { for (int i = 0; i < n; ++i) x[i] = transfer (x[i] + lean) - off; return; } float a = before[(size_t) (ch & 1)]; for (int i = 0; i < n; ++i) { const float z = x[i], h = 0.25f * (z - a); x[i] = (transfer (a + lean) + 4 * transfer (a + h + lean) + 2 * transfer (a + 2 * h + lean) + 4 * transfer (a + 3 * h + lean) + transfer (z + lean)) / 12.0f - off; a = z; } before[(size_t) (ch & 1)] = a; });
+            if (col) { runFilter (colourHighs (*this, -1, sr), b); runFilter (colourLows (*this, -1, sr), b); }
+            if (uneven > 0.02f) runFilter (Biquad::make (Biquad::hp, 10, 0.70710678, 0, sr), b);   // (not the same on both sides: that would push the whole sound off its middle line)
+            if (const float now = rms (b); now > 1.0e-6f) b.applyGain (1.0f + (was / now - 1.0f) * 0.8f); mixDryWet (b, dry, p (2));
+        }
+    }
+    else shape (b, p (2), 0.8f, [this, sym] (float x, int) { return transfer (x + sym * 0.3f); });
+    // the very end: Clip keeps it under the ceiling, OUTPUT turns that down
+    if (const int c = juce::roundToInt (p (clip)); c > 0) { satur::upFour (b, [this, c] (int, float* x, int n) { for (int i = 0; i < n; ++i) x[i] = c == 1 ? curveAt (analogClip, x[i]) : juce::jlimit (-1.0f, 1.0f, x[i]); }); for (int ch = 0; ch < b.getNumChannels(); ++ch) juce::FloatVectorOperations::clip (b.getWritePointer (ch), b.getReadPointer (ch), -1.0f, 1.0f, b.getNumSamples()); }
+    if (p (output) < -0.01f) b.applyGain (dbToGain (p (output)));
 }
 juce::ValueTree WaveshaperEffect::toTree() const
 {
@@ -1695,6 +1978,7 @@ juce::ValueTree WaveshaperEffect::toTree() const
     t.setProperty ("curve", c.joinIntoString (" "), nullptr);
     juce::StringArray q; for (auto& v : nodes) q.add (juce::String (v.x, 4) + "," + juce::String (v.y, 4) + "," + juce::String (v.bend, 4));
     t.setProperty ("nodes", q.joinIntoString (" "), nullptr);
+    if (kind >= 0) t.setProperty ("curveKind", kind, nullptr);
     q.clear(); for (auto& v : from) q.add (juce::String (v.x, 4) + "," + juce::String (v.y, 4) + "," + juce::String (v.bend, 4)); if (! q.isEmpty()) t.setProperty ("from", q.joinIntoString (" "), nullptr);
     return t;
 }
@@ -1702,6 +1986,7 @@ void WaveshaperEffect::fromTree (const juce::ValueTree& t)
 {
     Effect::fromTree (t);
     nodes.clear(); from.clear();   // (saved before V12: only the curve)
+    kind = juce::jlimit (-1, (int) numShapes - 1, (int) t.getProperty ("curveKind", -1));
     for (int k = 0; k < 2; ++k) for (const auto& n : juce::StringArray::fromTokens (t.getProperty (k ? "from" : "nodes").toString(), " ", "")) { const auto v = juce::StringArray::fromTokens (n, ",", ""); if (v.size() == 3) (k ? from : nodes).push_back ({ v[0].getFloatValue(), v[1].getFloatValue(), v[2].getFloatValue() }); }
     if (nodes.size() == 1) nodes.clear();
     if (from.size() == 1) from.clear();
@@ -1890,7 +2175,7 @@ std::unique_ptr<Effect> createEffect (const juce::String& type)
     if (type == "Flanger") return std::make_unique<Flanger>();
     if (type == "Phaser") return std::make_unique<Phaser>();
     if (type == "Bode") return std::make_unique<Bode>();
-    if (type == "Delay") return std::make_unique<Delay>();
+    if (type == "Delay") return std::make_unique<DelayEffect>();
     if (type == "Reverb") return std::make_unique<Reverb>();
     if (type == "Convolve") return std::make_unique<ConvolveEffect>();
     if (type == "Utility") return std::make_unique<Utility>();

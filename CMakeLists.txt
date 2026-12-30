@@ -58,7 +58,7 @@ target_link_libraries(Triad PRIVATE juce::juce_audio_processors juce::juce_crypt
 set(TRIAD_SS "${CMAKE_CURRENT_SOURCE_DIR}/SoundStitch")
 set(TRIAD_STITCH_SOURCES "${TRIAD_SS}/Source/Ui.cpp" "${TRIAD_SS}/Source/Caps.cpp" "${TRIAD_SS}/Source/NightIcons.cpp"
     "${TRIAD_SS}/Source/Signs.cpp" "${TRIAD_SS}/Source/Hints.cpp"   # (0.25.0) undo and redo, Prev and Next; the hints and typing in values
-    "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/LiveFx.cpp" "${TRIAD_SS}/Source/Impulse.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/LiveVerb.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/LiveFilter.cpp" "${TRIAD_SS}/Source/Engine.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/LiveFx.cpp" "${TRIAD_SS}/Source/Shapes.cpp" "${TRIAD_SS}/Source/Impulse.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/LiveVerb.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/LiveFilter.cpp" "${TRIAD_SS}/Source/Engine.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/StitchBridge.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/ChoiceSigns.cpp")
 set_source_files_properties(${TRIAD_STITCH_SOURCES} PROPERTIES INCLUDE_DIRECTORIES "${TRIAD_SS}/Source;${TRIAD_SS}/Source/Triad")
 juce_add_binary_data(TriadStitchFonts SOURCES
@@ -97,7 +97,7 @@ endif()
 # When Sound Stitch's own file has none any more, there is nothing left to take out here.
 string(REPLACE "beat.past->size() > 10) { const d w = 112" "beat.past->size() > 1000000) { const d w = 112" TRIAD_FX_HALF "${TRIAD_FX_HALF}")
 file(CONFIGURE OUTPUT "${TRIAD_FX_LIVE}" CONTENT "@TRIAD_FX_HALF@" @ONLY)
-set(TRIAD_FX_FACES "${TRIAD_SS}/Source/FxArt.cpp" "${TRIAD_FX_LIVE}" "${TRIAD_SS}/Source/FxEditor.cpp" "${TRIAD_SS}/Source/FxViews.cpp"
+set(TRIAD_FX_FACES "${TRIAD_SS}/Source/FxArt.cpp" "${TRIAD_FX_LIVE}" "${TRIAD_SS}/Source/FxEditor.cpp" "${TRIAD_SS}/Source/HandPaint.cpp" "${TRIAD_SS}/Source/FxViews.cpp"
     "${TRIAD_SS}/Source/FxSpaces.cpp" "${TRIAD_SS}/Source/Modes.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/StitchFace.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/StitchPresets.cpp")   # the preset menu (0.27.0: Triad's own, with sections)
 set_source_files_properties(${TRIAD_FX_FACES} PROPERTIES INCLUDE_DIRECTORIES "${TRIAD_SS}/Source;${TRIAD_SS}/Source/Triad")

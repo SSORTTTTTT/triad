@@ -645,10 +645,10 @@ static void interfaceTests (const juce::String& snapshotFolder)
             {
                 check (ss::noteToMidi ("C1") == 24.0 && ss::noteToMidi ("f#2") == 42.0 && ss::noteToMidi ("Db1") == 25.0 && ss::noteToMidi ("x9") < -100.0, "note names read (C1, f#2, Db1)");
                 auto& panelA = e->soundPanelForTests (0);
-                const bool ok = panelA.setKeyTargetForTests ("C1");
+                proc.edit ([] (ss::Settings& q) { q.wholeSemis = true; }); const bool ok = panelA.setKeyTargetForTests ("C1");
                 const double own = ss::hzToMidi (proc.getSound (0).analysis.pitchHz);
                 const auto& st = proc.getSettings();
-                check (ok && ! st.keyAuto && std::abs (own + st.semisA - 24.0) < 0.06, "typed C1: AS LOADED, Sound A shifted to C1 (" + juce::String (st.semisA, 2) + " st)");
+                check (ok && ! st.keyAuto && st.wholeSemis && std::abs (st.semisA - std::round (24.0 - own)) < 0.001, "typed C1: AS LOADED, Sound A shifted to C1 in whole semitones (" + juce::String (st.semisA, 2) + " st)");
                 check (! panelA.setKeyTargetForTests ("hello"), "a typo changes nothing");
                 check (panelA.setKeyTargetForTests ("-3") && std::abs (proc.getSettings().semisA + 3.0f) < 0.001f, "typed -3: Sound A down 3 semitones");
                 check (panelA.setKeyTargetForTests ("+2 st") && std::abs (proc.getSettings().semisA - 2.0f) < 0.001f, "typed +2 st: up 2");

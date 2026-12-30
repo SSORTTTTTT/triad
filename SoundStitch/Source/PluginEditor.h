@@ -39,7 +39,7 @@ public:
     bool isSimpleForTests() const { return ctx.simple; } void setSimpleForTests (bool s) { if (s != ctx.simple) setSimple (s); }
     void openSettingsForTests();
     void openPresetMenuForTests() { showPresetMenu(); }
-    ss::ui::PresetBox& presetBoxForTests(); ss::ui::PresetNamer& presetNamerForTests(); ss::ui::Hints& hintsForTests(); juce::TooltipWindow& tooltipsForTests() { return tooltips; }
+    ss::ui::PresetBox& presetBoxForTests(); ss::ui::PresetNamer& presetNamerForTests(); ss::ui::Hints& hintsForTests(); juce::TooltipWindow& tooltipsForTests() { return tooltips; } std::function<bool (const juce::File&)> trashForTests;
     juce::PopupMenu presetMenuForTests() { juce::Array<juce::File> f; return presetMenu (f); }
     void pickPresetForTests (int r) { juce::Array<juce::File> f; presetMenu (f); presetPicked (r, f); }
     void openSaveForTests();
@@ -60,7 +60,7 @@ private:
     void openOverlay (std::unique_ptr<ss::ui::Overlay>);
     void closeOverlay();
     void openThemeEditor();
-    void showPresetMenu(); std::vector<ss::ui::PresetBox::Folder> presetFolders(); struct OwnFolder { juce::File dir; int deep = 0; juce::Array<juce::File> files; }; std::vector<OwnFolder> own; double ownRead = -1.0e9; const std::vector<OwnFolder>& ownFolders (bool fresh); juce::Array<juce::File> ownPresets (bool fresh); std::vector<ss::ui::PresetNamer::Place> presetPlaces (const juce::File& without); void addsFolder (ss::ui::PresetNamer::Job&), askSave(), askNewFolder (const juce::File& in), askName (const juce::File&, const juce::File& into = {}), dropPreset (const juce::File& what, const juce::File& into); bool movePreset (const juce::File& what, const juce::File& to); void presetMoved (const juce::File& from, const juce::File& to); juce::String presetKey (const juce::File&) const; juce::PopupMenu presetMenu (juce::Array<juce::File>& files); void presetPicked (int result, const juce::Array<juce::File>& files); int presetPlace (const juce::Array<juce::File>& files) const;
+    void showPresetMenu(); std::vector<ss::ui::PresetBox::Folder> presetFolders(); struct OwnFolder { juce::File dir; int deep = 0; juce::Array<juce::File> files; }; std::vector<OwnFolder> own; double ownRead = -1.0e9; const std::vector<OwnFolder>& ownFolders (bool fresh); juce::Array<juce::File> ownPresets (bool fresh); std::vector<ss::ui::PresetNamer::Place> presetPlaces (const juce::File& without); void addsFolder (ss::ui::PresetNamer::Job&), askSave(), askNewFolder (const juce::File& in), askName (const juce::File&, const juce::File& into = {}), dropPreset (const juce::File& what, const juce::File& into), askDelete (const juce::File&); bool deletePreset (const juce::File&); bool movePreset (const juce::File& what, const juce::File& to); void presetMoved (const juce::File& from, const juce::File& to); juce::String presetKey (const juce::File&) const; juce::PopupMenu presetMenu (juce::Array<juce::File>& files); void presetPicked (int result, const juce::Array<juce::File>& files); int presetPlace (const juce::Array<juce::File>& files) const;
 
     SoundStitchProcessor& proc;
     ss::ui::StitchLook look;

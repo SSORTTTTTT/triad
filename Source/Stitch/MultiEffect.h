@@ -24,8 +24,9 @@ public:
     int lane (int k) const { return asMode (p (mode0 + k)); }
     bool same() const { return lane (0) == lane (1) && lane (1) == lane (2); }
     bool lifts() const { return multilanes::lifts (lane (0)) || multilanes::lifts (lane (1)) || multilanes::lifts (lane (2)); }
-    void typeChosen (int m) override { Effect::typeChosen (m); for (int k = 0; k < 3; ++k) params[(size_t) (mode0 + k)].value = (float) mode; }
-    void laneChosen (int k, int m) { params[(size_t) (mode0 + k)].value = (float) juce::jlimit (0, multilanes::numModes - 1, m); if (same()) mode = lane (0); }
+    // OTT's lines stand lower (0.30.0, Sound Stitch V18: measured on the one everybody knows); lines that were moved by hand stay, and a song keeps its own.
+    void typeChosen (int m) override { m = juce::jlimit (0, multilanes::numModes - 1, m); for (int k = 0; k < 3; ++k) ss::multiband::standLines (*this, k, m); Effect::typeChosen (m); for (int k = 0; k < 3; ++k) params[(size_t) (mode0 + k)].value = (float) mode; }
+    void laneChosen (int k, int m) { m = juce::jlimit (0, multilanes::numModes - 1, m); ss::multiband::standLines (*this, k, m); params[(size_t) (mode0 + k)].value = (float) juce::jlimit (0, multilanes::numModes - 1, m); if (same()) mode = lane (0); }
     juce::String knobName (int i) const override { return i >= gain0 && i < gain0 + 3 ? "GAIN" : Effect::knobName (i); }
     juce::String knobText (int i, const ss::Param& at) const override { return i >= mode0 ? juce::String (multilanes::names[asMode (at.value)]) : Effect::knobText (i, at); }
     multilanes::Knobs knobs() const { return { p (depth), p (time), p (upward), p (downward) }; }

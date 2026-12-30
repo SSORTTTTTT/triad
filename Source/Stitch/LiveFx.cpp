@@ -354,7 +354,7 @@ private:
     void set() override
     {
         const double atk[] { 2.0, 12.0, 25.0 }, rel[] { 80.0, 120.0, 300.0 };
-        a = std::exp (-1.0 / (atk[mode] * 0.001 * rate)); r = std::exp (-1.0 / (rel[mode] * 0.001 * rate)); makeup = ss::dbToGain (now[2]);
+        const int way = juce::jlimit (0, 2, mode); a = std::exp (-1.0 / (atk[way] * 0.001 * rate)); r = std::exp (-1.0 / (rel[way] * 0.001 * rate)); makeup = ss::dbToGain (now[2]);
     }
     void tick (const float* x, float* y) override
     {

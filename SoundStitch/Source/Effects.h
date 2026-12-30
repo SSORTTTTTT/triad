@@ -1,4 +1,5 @@
 #pragma once
+#include "Shapes.h"
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_dsp/juce_dsp.h>
 #include <juce_data_structures/juce_data_structures.h>
@@ -72,6 +73,7 @@ public:
     float p (int i) const { return params[(size_t) i].value; }
     // V11: a knob can change what it is with the type (the filter's fourth: STAGES, BLEND, DAMP ...), or not be there at all
     virtual juce::String knobName (int i) const { return params[(size_t) i].name; }
+    virtual juce::String typeWord() const { return juce::isPositiveAndBelow (mode, modes.size()) ? modes[mode] : juce::String(); }   // what a chain writes beside its name
     virtual bool knobUsed (int) const { return true; }
     virtual juce::String knobText (int, const Param& at) const { return at.text(); }   // what the knob says when it stands there
     virtual bool knobQuiet (int) const { return false; }   // V17: does nothing in this mode: it stays where it is, only quieter
@@ -186,6 +188,27 @@ public:
 };
 
 // ---- Waveshaper: the wave goes through a curve. "Drawn": the one the user draws (0..1 in, 0..1 out, the same for the lower half) ----
+// The Delay (V18, his 30 Dec, 00:07 to 02:18: "the best delay that there is"). Stereo and Ping-pong as they always were; Tape: three heads on one tape that never runs quite evenly, with a spring; Reverse: every echo backwards; Cloud: every round
+// melts more, until it is a room; Analog: the warm, dark pedal. For all of them: TONE, DRIVE before or after the echo, SAMPLE RATE and BITS, WIDTH. As it stands when it is new, nothing of that does anything: songs from before sound as they did
+class DelayEffect final : public Effect
+{
+public:
+    enum { time, feedback, mix, tone, drive, rate, bits, width, spring, wobble, noise, diffusion, place, dirt, head1, head2, head3 };
+    enum { stereo, pingPong, tape, reverse, cloud, analog };
+    DelayEffect();
+    bool knobUsed (int i) const override { return i <= width || (mode == tape && i <= noise) || (mode == analog && i == wobble) || (mode == cloud && i == diffusion); }   // (place, dirt and the heads are words, not knobs)
+    static int pageOf (int i) { return i >= tone && i <= bits ? 1 : 0; }   // Echo, Sound
+    int heads() const { return (p (head1) > .5f ? 1 : 0) | (p (head2) > .5f ? 2 : 0) | (p (head3) > .5f ? 4 : 0); }
+    double coarse() const;                                  // 0: as clean as it goes in; 1: SAMPLE RATE and BITS all the way down (the picture gets coarser with it)
+    static double headGain (int h) { return h == 0 ? 1.0 : h == 1 ? 0.86 : 0.74; }
+    double round() const;                                   // how much of the sound is left after one round
+    juce::String knobText (int i, const Param& at) const override;
+    bool ringsOn() const override { return p (mix) > 0.001f; }
+    void processDry (juce::AudioBuffer<float>&, double) override;
+    double tailSeconds() const override;
+    void process (juce::AudioBuffer<float>&, double) override;
+};
+
 class WaveshaperEffect final : public Effect
 {
 public:
@@ -201,6 +224,20 @@ public:
     static float along (const std::vector<Node>&, float x);
     static std::vector<Node> startShape (int which);        // 0 soft, 1 hard, 2 fold, 3 sine, 4 steps, 5 one side, 6 a straight line
     static juce::StringArray startNames() { return { "Soft", "Hard", "Fold", "Sine", "Steps", "One side", "Line" }; }
+    // V18 (his list, 29 Dec 16:16): the saturation curves people know by name, written for this one. A curve like that is worked out exactly and goes on past the edge; the points on show are only laid over it, and as soon as one of them
+    // is dragged it is a drawn one. DRIVE pushes the sound into the curve
+    // `kind` is the number of the shape (Shapes.h): 0 to 7 these curves, 8 to 14 startShape, 15 Lift, from 16 on the ones of Shapes.cpp; own: drawn
+    enum Curve { own = -1, analogClip, softSine, bassShaper, mediumCurve, hardCurve, sinoidFold, digitalClip, waveshaper, numCurves, firstStart = numCurves, oneSide = firstStart + 5, lift = shapes::perGroup - 1, numShapes = shapes::count };
+    enum { amount, symmetry, mixKnob, drive, threshold, bend3, ripple, linear, damp, period, colour, lows, highs, hertz, width, clip, output };
+    static int pageOf (int param) { return param == mixKnob ? -1 : param >= clip ? 2 : param >= colour ? 1 : 0; }   // on which page of the card its knob stands: Curve, Color, Output. -1: on the first and the last
+    static juce::String shapeName (int which); static float wideOf (int which);   // wideOf: how far a small picture shows it
+    // COLOR: an EQ before the curve, the same one turned round after it: what it lifts gets more of the curve, what it lowers less. LOWS a shelf, HIGHS a bell wherever FREQUENCY puts it
+    static constexpr double mostColour = 18.0, lowsAt = 180.0; bool coloured() const { return p (colour) > 0.5f && (std::abs (p (lows)) > 0.004f || std::abs (p (highs)) > 0.004f); } double colourDb (double hz) const;
+    static juce::StringArray curveNames() { return { "Analog Clip", "Soft Sine", "Bass Shaper", "Medium Curve", "Hard Curve", "Sinoid Fold", "Digital Clip", "Waveshaper" }; }
+    int kind = own; bool named() const { return mode == drawn && kind >= 0; } void setCurve (int which); float curveAt (int which, float x) const; float driven() const;   // driven: DRIVE as a factor
+    std::vector<Node> pointsOn (int which) const;           // points and bends laid over such a curve
+    juce::String typeWord() const override; juce::String knobText (int i, const Param& at) const override { return (i == lows || i == highs) && at.value > 0.004f ? "+" + at.text() : at.text(); }
+    bool knobUsed (int i) const override;
     std::vector<Node> nodesNow() const;                     // the points on show: the drawn ones, or what stands for the curve of this mode
     void setNodes (std::vector<Node>);                      // from here on it is the user's own
     float transfer (float x) const;                         // what comes out for x (-1..1), before the mix
@@ -252,6 +289,9 @@ enum { gain0 = 6, lift0 = 9, hold0 = 12, mode0 = 15 };
 inline int laneMode (const Effect& e, int lane) { return juce::jlimit (0, multilanes::numModes - 1, juce::roundToInt (e.p (mode0 + lane))); }
 inline bool differ (const Effect& e) { return laneMode (e, 0) != laneMode (e, 1) || laneMode (e, 1) != laneMode (e, 2); }
 inline multilanes::Knobs knobs (const Effect& e) { return { (double) e.p (0), (double) e.p (1), (double) e.p (2), (double) e.p (5) }; }
-inline void setLane (Effect& e, int lane, int mode) { e.params[(size_t) (mode0 + lane)].value = (float) mode; if (! differ (e)) e.mode = mode; }   // (all three the same again: that is the one on top)
+// V18: where a lane's two lines stand when its type is chosen. OTT's stand lower (measured on his own OTT, 30 Dec): it holds and lifts nearly everything. The others': where they always were. Lines that were moved by hand stay where they are
+inline float holdFor (int lane, int mode) { return mode != multilanes::ott ? -19.0f : lane == 0 ? -26.0f : lane == 1 ? -28.0f : -30.0f; }  inline float liftFor (int mode) { return mode != multilanes::ott ? -32.0f : -41.0f; }
+inline void standLines (Effect& e, int lane, int mode) { auto& hold = e.params[(size_t) (hold0 + lane)].value; auto& lift = e.params[(size_t) (lift0 + lane)].value; const int was = laneMode (e, lane); if (std::abs (hold - holdFor (lane, was)) < 0.01f && std::abs (lift - liftFor (was)) < 0.01f) { hold = holdFor (lane, mode); lift = liftFor (mode); } }
+inline void setLane (Effect& e, int lane, int mode) { standLines (e, lane, mode); e.params[(size_t) (mode0 + lane)].value = (float) mode; if (! differ (e)) e.mode = mode; }   // (all three the same again: that is the one on top)
 }
 }

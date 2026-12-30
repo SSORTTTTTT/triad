@@ -64,7 +64,7 @@ public:
         if (held < 0) return; const int k = held / 2; const auto r = lane (k).toFloat(); const double db = 54.0 * juce::jlimit (0.0, 1.0, (double) std::abs (e.position.y - r.getCentreY()) / (r.getHeight() * 0.5 * 0.93)) - 54.0; auto& hi = fx.params[(size_t) (LaneMultiband::hold0 + k)]; auto& lo = fx.params[(size_t) (LaneMultiband::lift0 + k)];
         if (held % 2) lo.value = juce::jlimit (lo.min, juce::jmin (lo.max, hi.value - 1.0f), (float) db); else { hi.value = juce::jlimit (hi.min, hi.max, (float) db); lo.value = juce::jmax (lo.min, juce::jmin (lo.value, hi.value - 1.0f)); } if (onEdit) onEdit(); repaint();
     }
-    void mouseDoubleClick (const juce::MouseEvent& e) override { const int h = find (e.position); if (h < 0) return; auto& q = fx.params[(size_t) ((h % 2 ? LaneMultiband::lift0 : LaneMultiband::hold0) + h / 2)]; q.value = q.def; if (onEdit) onEdit(); repaint(); }
+    void mouseDoubleClick (const juce::MouseEvent& e) override { const int h = find (e.position); if (h < 0) return; auto& q = fx.params[(size_t) ((h % 2 ? LaneMultiband::lift0 : LaneMultiband::hold0) + h / 2)]; const int k = h / 2, m = fx.lane (k); q.value = h % 2 ? ss::multiband::liftFor (m) : ss::multiband::holdFor (k, m); if (onEdit) onEdit(); repaint(); }   // (OTT's stand lower)
     // How far from the middle of its lane a level is.
     float lineAt (int k, double db) const { return (float) lane (k).getHeight() * 0.5f * 0.93f * (float) multilanes::heightOf (db); }
     void advance (double dt)
@@ -100,7 +100,7 @@ public:
     explicit StitchFace (const juce::String& type) : fx (type == "Multiband" ? std::unique_ptr<ss::Effect> (std::make_unique<LaneMultiband>()) : ss::createEffect (type))
     {
         multi = dynamic_cast<LaneMultiband*> (fx.get());
-        eq = dynamic_cast<ss::EqEffect*> (fx.get()); shaper = dynamic_cast<ss::WaveshaperEffect*> (fx.get()); conv = dynamic_cast<ss::ConvolveEffect*> (fx.get());
+        eq = dynamic_cast<ss::EqEffect*> (fx.get()); delay = dynamic_cast<ss::DelayEffect*> (fx.get()); shaper = dynamic_cast<ss::WaveshaperEffect*> (fx.get()); conv = dynamic_cast<ss::ConvolveEffect*> (fx.get());
         if (eq != nullptr)
             for (int i = 0; i < 8; ++i)
             {
@@ -114,8 +114,8 @@ public:
     juce::String knobName (int i) const override { return eq != nullptr ? at (i).name : nice (fx->knobName (i)); }
     juce::String fixedName (int i) const override { return eq != nullptr ? at (i).name : nice (at (i).name); }
     juce::String knobText (int i, float n) const override { auto q = at (i); q.setNormalised (n); return eq != nullptr ? q.text() : fx->knobText (i, q); }
-    bool knobUsed (int i) const override { return eq != nullptr || fx->knobUsed (i); }
-    bool knobHidden (int i) const override { return eq != nullptr || at (i).hidden; }
+    bool knobUsed (int i) const override { return eq != nullptr || (fx->knobUsed (i) && ! (shaper != nullptr && i == ss::WaveshaperEffect::clip)); }
+    bool knobHidden (int i) const override { return eq != nullptr || at (i).hidden || (delay != nullptr && i >= ss::DelayEffect::place) || (shaper != nullptr && i == ss::WaveshaperEffect::colour); }
     bool knobToggle (int i) const override { return at (i).toggle; }
     bool knobTimed (int i) const override { return at (i).timed; }
     float notePlace (int i, int note) const override { auto q = at (i); q.note = note; return q.normalised(); }
@@ -175,10 +175,12 @@ public:
         refreshPicture();
         return anim.get();
     }
+    void stepPicture (double dt) override { if (anim != nullptr) { anim->steppedForTests = true; anim->advance (dt); anim->repaint(); } }
     void refreshPicture() override
     {
         if (eqView != nullptr) { eqView->show (eq, sound, rate); eqView->repaint(); }
         if (shaperView != nullptr) { shaperView->show (shaper, sound, rate); shaperView->repaint(); }
+        if (colourView != nullptr) { colourView->show (shaper, sound, rate); colourView->repaint(); }
         if (anim != nullptr) anim->show (fx.get(), colour);
         if (lanesView != nullptr) lanesView->repaint();
     }
@@ -193,15 +195,15 @@ public:
     {
         juce::StringArray w;
         if (eq != nullptr) for (int t = 0; t < ss::EqBand::numTypes; ++t) w.add (ss::EqBand::typeName (t));
-        if (shaper != nullptr) w = ss::WaveshaperEffect::startNames();
+        if (shaper != nullptr) for (int k = 0; k < ss::shapes::numGroups; ++k) w.add (ss::shapes::groupName (k));
         return w;
     }
-    int extraLit() const override { return eq != nullptr ? eq->bands[(size_t) eq->selected].type : -1; }
-    juce::String extraTitle() const override { return eq != nullptr ? "Band " + juce::String (eq->selected + 1) : shaper != nullptr ? juce::String ("Start from") : juce::String(); }
+    int extraLit() const override { return eq != nullptr ? eq->bands[(size_t) eq->selected].type : shape() >= 0 ? shape() / ss::shapes::perGroup : -1; }
+    juce::String extraTitle() const override { return eq != nullptr ? "Band " + juce::String (eq->selected + 1) : juce::String(); }
     void extraChosen (int k) override
     {
         if (eq != nullptr) { auto& b = eq->bands[(size_t) eq->selected]; b.type = k; b.on = true; }
-        if (shaper != nullptr) shaper->setShape (false, ss::WaveshaperEffect::startShape (k));
+        if (shaper != nullptr) shaper->setCurve (k * ss::shapes::perGroup);
         refreshPicture(); if (onEdit) onEdit();
     }
     juce::Colour extraColour (juce::Colour otherwise) const override { return eq != nullptr ? ss::ui::EqView::bandColourFor (eq->selected) : otherwise; }
@@ -211,6 +213,29 @@ public:
     juce::String spaceName() const override { return conv != nullptr ? conv->soundName() : juce::String(); }
     void chooseSpace (int k) override { if (conv != nullptr) { conv->choose (k); refreshPicture(); if (onEdit) onEdit(); } }
     bool loadFile (const juce::File& f, juce::String& why) override { if (conv == nullptr || ! conv->load (f, why)) return false; refreshPicture(); if (onEdit) onEdit(); return true; }
+    juce::StringArray pages() const override { return delay != nullptr ? juce::StringArray { "Echo", "Sound" } : shaper != nullptr ? juce::StringArray { "Curve", "Color", "Output" } : juce::StringArray(); }
+    bool onPage (int i, int page) const override { if (delay != nullptr) return ss::DelayEffect::pageOf (i) == page; if (shaper == nullptr) return true; const int on = ss::WaveshaperEffect::pageOf (i); return on < 0 ? page != 1 : on == page; }
+    std::vector<Words> wordsOn (int page) const override
+    {
+        using D = ss::DelayEffect; using W = ss::WaveshaperEffect; std::vector<Words> v;
+        if (delay != nullptr && page == 0 && delay->mode == D::tape) v.push_back ({ "Heads", {}, { "1", "2", "3" }, { "The first head: one time away", "The second head: twice as late", "The third head: three times as late" }, { D::head1, D::head2, D::head3 } });
+        if (delay != nullptr && page == 1) { v.push_back ({ "Drive", {}, { "Warm", "Grit", "Hard" }, { "Rounds it off", "Bites and folds a little", "Cuts it off" }, { D::dirt } }); v.push_back ({ {}, "the echo", { "Before", "After" }, { "Driven once, going in", "Driven again with every echo" }, { D::place } }); }
+        if (shaper != nullptr && page == 1) v.push_back ({ "Color", {}, { "On" }, { "Color on or off" }, { W::colour } });
+        if (shaper != nullptr && page == 2) v.push_back ({ "Clip", {}, { "Off", "Soft", "Hard" }, { "Nothing holds it", "Rounds off what is louder than Output", "Cuts off what is louder than Output" }, { W::clip } });
+        return v;
+    }
+    juce::Component* pagePicture (int page, juce::Colour c) override
+    {
+        auto* first = picture (c); if (shaper == nullptr || page != 1) return first;
+        if (colourView == nullptr) { colourView = std::make_unique<ss::ui::ColourView>(); colourView->colour = c; colourView->onChange = [this] { if (onEdit) onEdit(); }; colourView->playing = [this] { return heardAt; }; colourView->loudness = [this] { return loudness ? loudness() : 0.0f; }; } refreshPicture(); return colourView.get();
+    }
+    std::vector<std::pair<juce::String, juce::StringArray>> shapes() const override
+    {
+        std::vector<std::pair<juce::String, juce::StringArray>> v; if (shaper == nullptr) return v; for (int k = 0; k < ss::shapes::numGroups; ++k) { juce::StringArray n; for (int i = 0; i < ss::shapes::perGroup; ++i) n.add (ss::WaveshaperEffect::shapeName (k * ss::shapes::perGroup + i)); v.push_back ({ ss::shapes::groupName (k), n }); } return v;
+    }
+    int shape() const override { return shaper != nullptr && shaper->named() ? shaper->kind : -1; }
+    void chooseShape (int k) override { if (shaper != nullptr) { shaper->setCurve (k); refreshPicture(); } }
+    juce::String shapeWord() const override { return shaper != nullptr ? shaper->typeWord() : juce::String(); }
     int lanes() const override { return multi != nullptr ? 3 : 0; }
     int laneMode (int k) const override { return multi != nullptr ? multi->lane (k) : 0; }
     void chooseLane (int k, int m) override { if (multi != nullptr) multi->laneChosen (k, m); refreshPicture(); }
@@ -221,7 +246,7 @@ private:
     static juce::String nice (const juce::String& n) { return n.isEmpty() ? n : n.substring (0, 1) + n.substring (1).toLowerCase(); }   // "FEEDBACK": "Feedback"
     void add (const juce::String& n, float lo, float hi, float def, Unit u, bool log) { Param q; q.name = n; q.min = lo; q.max = hi; q.def = q.value = def; q.unit = u; q.logScale = log; ranges.push_back (q); }
     std::unique_ptr<ss::Effect> fx;
-    ss::EqEffect* eq = nullptr; ss::WaveshaperEffect* shaper = nullptr; ss::ConvolveEffect* conv = nullptr; LaneMultiband* multi = nullptr; std::unique_ptr<LanesView> lanesView;
+    ss::EqEffect* eq = nullptr; ss::DelayEffect* delay = nullptr; ss::WaveshaperEffect* shaper = nullptr; std::unique_ptr<ss::ui::ColourView> colourView; ss::ConvolveEffect* conv = nullptr; LaneMultiband* multi = nullptr; std::unique_ptr<LanesView> lanesView;
     std::vector<Param> ranges;   // never changed after the constructor: the audio thread reads them
     int firstMode = 0;
     juce::Colour colour;
@@ -263,7 +288,8 @@ void drawTypePicture (juce::Graphics& g, juce::Rectangle<float> b, const juce::S
         }
         return;
     }
-    const auto e = ss::createEffect (type); e->mode = mode; l.v = fxart::liveValues (*e); l.way = fxart::distortionWay (mode); for (int i = 129; i >= 0; --i) l.past.push_back ((float) madeUp (t + 6.0 - i / 60.0));
+    if (type == "Waveshaper") { drawModePicture (g, b, type, mode, c, t); return; }   // (the shape, and DRIVE turned up and down: 1692)
+    const auto e = ss::createEffect (type); e->typeChosen (mode); if (type == "Compressor" && mode > 2) e->params[0].value = -31.0f;   /* (small: so that one sees what holds it) */ l.v = fxart::liveValues (*e); l.way = fxart::distortionWay (mode); for (int i = 129; i >= 0; --i) l.past.push_back ((float) madeUp (t + 6.0 - i / 60.0));
     if (type == "Filter")
     {
         using F = ss::FilterEffect; static thread_local std::map<int, std::vector<float>> kept; auto& k = kept[mode]; if (k.empty()) k = ss::filters::isDiffuser (mode) ? ss::filters::diffuserHill (e->p (0), e->p (1), e->p (F::shape), e->p (F::wet), 301) : ss::filters::response (mode, e->p (0), e->p (1), e->p (F::shape), e->p (F::wet), 301);

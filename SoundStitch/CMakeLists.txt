@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 # Every new build for Thomas is the next generation: Sound Stitch V2, V3, ... Each is its own plug-in (own name and codes),
 # so a DAW always shows the new one next to the old ones and never mixes them up. Raise SS_GEN for the next version.
-set(SS_GEN 18)
+set(SS_GEN 19)
 # A repair or a small step of the same V: it takes the place of the one that is there (V17.0.1). Back to 0 when SS_GEN goes up.
 set(SS_FIX 0)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")   # Windows: nothing else to install (no Visual C++ Redistributable)
@@ -55,9 +55,9 @@ juce_add_binary_data(SoundStitchFonts SOURCES
     Resources/Fonts/Inter-Light.otf Resources/Fonts/Inter-Regular.otf Resources/Fonts/Inter-Medium.otf Resources/Fonts/Inter-SemiBold.otf)
 set_target_properties(SoundStitchFonts PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-set(SS_ENGINE_SOURCES Source/Effects.cpp Source/Impulse.cpp Source/Verb.cpp Source/Filters.cpp Source/Engine.cpp Source/Presets.cpp)
+set(SS_ENGINE_SOURCES Source/Effects.cpp Source/Shapes.cpp Source/Impulse.cpp Source/Verb.cpp Source/Filters.cpp Source/Engine.cpp Source/Presets.cpp)
 set(SS_UI_SOURCES Source/Triad/Look.cpp Source/Triad/Theme.cpp Source/Triad/Settings.cpp
-    Source/Ui.cpp Source/NightIcons.cpp Source/Signs.cpp Source/FxArt.cpp Source/FxEditor.cpp Source/FxLive.cpp Source/FxSpaces.cpp Source/FxViews.cpp Source/Panels.cpp Source/SpaceBox.cpp Source/FxShelf.cpp Source/OpeningLight.cpp Source/PresetBox.cpp Source/Modes.cpp Source/Hints.cpp Source/Settings.cpp Source/NewVersion.cpp Source/Caps.cpp Source/PluginEditor.cpp Source/PluginProcessor.cpp Source/MacKeysOther.cpp)
+    Source/Ui.cpp Source/NightIcons.cpp Source/Signs.cpp Source/FxArt.cpp Source/FxEditor.cpp Source/HandPaint.cpp Source/FxLive.cpp Source/FxSpaces.cpp Source/FxViews.cpp Source/Panels.cpp Source/SpaceBox.cpp Source/FxShelf.cpp Source/OpeningLight.cpp Source/PresetBox.cpp Source/Modes.cpp Source/Hints.cpp Source/Settings.cpp Source/NewVersion.cpp Source/Caps.cpp Source/PluginEditor.cpp Source/PluginProcessor.cpp Source/MacKeysOther.cpp)
 if(APPLE)
     list(APPEND SS_UI_SOURCES Source/MacKeys.mm)
     set_source_files_properties(Source/MacKeys.mm PROPERTIES LANGUAGE CXX COMPILE_OPTIONS "-xobjective-c++")

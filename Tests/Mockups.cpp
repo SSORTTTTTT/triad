@@ -42,6 +42,7 @@
 #include "Mock73.h"
 #include "Mock74.h"
 #include "StitchMutate.h"
+#include "Mock76.h"
 #include "MockLogo.h"
 #include <iostream>
 
@@ -393,6 +394,8 @@ int main (int argc, char** argv)
         for (const auto& group : StitchFx::groups()) for (const auto& n : group.second) { auto f = triad::live::Face::make (n); std::cout << n << ": "; for (int i = 0; i < f->numKnobs(); ++i) std::cout << f->fixedName (i) << (f->knobUsed (i) ? "" : "-") << (f->knobToggle (i) ? "!" : "") << (f->knobTimed (i) ? "~" : "") << "=" << juce::String (f->defaultNormalised (i), 2) << " "; std::cout << "| main " << f->mainKnob() << " | modes " << f->modes().joinIntoString (", ") << " | spaces " << f->spaces().size() << " lanes " << f->lanes() << std::endl; }
         return 0;
     }
+    if (what.startsWith ("76:") || what == "76") { mock76::films (juce::File (argv[1]), what.fromFirstOccurrenceOf (":", false, false)); return 0; }
+    if (what == "76s") { mock76::stills (juce::File (argv[1])); return 0; }
     if (what.startsWith ("75:") || what == "75") { stitchMutate::films (juce::File (argv[1]), what.fromFirstOccurrenceOf (":", false, false)); return 0; }
     if (what.startsWith ("74:") || what == "74") { mock74::gifs (juce::File (argv[1]), what.fromFirstOccurrenceOf (":", false, false)); return 0; }
     if (what.startsWith ("73:") || what == "73") { mock73::gifs (juce::File (argv[1]), what.fromFirstOccurrenceOf (":", false, false)); return 0; }

@@ -34,6 +34,8 @@ public:
     void chooseMode (int);
     void chooseLane (int lane, int mode);                      // the Multiband: one lane's type
     void chooseSpace (int);
+    void chooseShape (int);                                    // the Waveshaper: one of its curves
+    void setWord (int knob, float plain);                      // a word that was clicked: the value it stands for
     bool loadSpace (const juce::File&, juce::String& whyNot);
     void chooseExtra (int);
     void pictureEdited();                                      // its picture was worked with the mouse
