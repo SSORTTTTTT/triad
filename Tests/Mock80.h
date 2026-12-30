@@ -7,7 +7,8 @@ namespace mock80
 {
 using namespace mock78;
 struct Slot { S name, maker; bool own = false; float mix = 1; bool lfo = false; float now = 1; bool on = true; float hover = 0, waveHover = 0, flash = 0; R row, line, wave; P lead; };
-struct Col { S title, from, to; std::vector<Slot> fx; float vol = .72f, mix = 1; C c; int number = 0; float level = 0, hold = 0, held = 0, flash = 0, hover = 0; };   // number 0: Pre or Post
+struct Col { S title, from, to; std::vector<Slot> fx; float vol = .72f, mix = 1; C c; int number = 0; float level = 0, hold = 0, held = 0, flash = 0, hover = 0; bool locked = false; R lockAt; };
+inline bool lockLast = false;   // (from 989 on: Mute, Solo, the lock, the menu)   // number 0: Pre or Post
 enum Lead { dots, inPlace, numbers }; enum Edge { none, corners, cornersUnderMouse, frame, frameLine };
 struct Style { Lead lead = inPlace; Edge edge = none; bool signs = false; };
 struct Look { std::vector<Col> b; double t = 0; float in = 0, out = 0; P mouse { -99, -99 }; float scroll = 0; int lit = -1; bool wave = false; };
@@ -17,14 +18,14 @@ inline void pill (G& g, R r, P m, const S& word, int sign, const Col& c, int i)
 {
     const bool over = r.contains (m); g.setColour (st::paper().withAlpha (over ? .15f : .065f)); g.fillRoundedRectangle (r, r.getHeight() * .32f); const C k = w_ (over ? 1.0f : .78f); const P o = r.getCentre();
     if (sign == 0) { say (g, word, o.x, o.y - .5f, st::body (15.0f, true), k, J::centred, r.getWidth()); return; }
-    if (sign == 1) { triad::signs::drawSign (g, triad::signs::Sign::lock, { o.x, o.y - 1 }, .56f, k, c.c, i, false, -1.0); return; }
+    if (sign == 1) { triad::signs::drawSign (g, triad::signs::Sign::lock, { o.x, o.y - 1 }, .56f, c.locked ? c.c.brighter (.2f) : k, c.c, i, c.locked, -1.0); return; }
     if (sign == 2) { g.setColour (k); for (int q = -1; q < 2; ++q) g.fillEllipse (R (4, 4).withCentre ({ o.x + 7.5f * (float) q, o.y })); return; }
     if (sign == 3) { Path p; p.startNewSubPath (o.x - 9, o.y - 3); p.lineTo (o.x - 5, o.y - 3); p.lineTo (o.x, o.y - 7); p.lineTo (o.x, o.y + 7); p.lineTo (o.x - 5, o.y + 3); p.lineTo (o.x - 9, o.y + 3); p.closeSubPath(); g.setColour (k); g.fillPath (p); Path x; x.startNewSubPath (o.x + 4, o.y - 3.5f); x.lineTo (o.x + 11, o.y + 3.5f); x.startNewSubPath (o.x + 11, o.y - 3.5f); x.lineTo (o.x + 4, o.y + 3.5f); g.strokePath (x, St (1.8f, St::curved, St::rounded)); return; }   // Mute
     { Path p; p.addCentredArc (o.x, o.y + 1, 8, 8, 0, -1.65f, 1.65f, true); g.setColour (k); g.strokePath (p, St (1.9f, St::curved, St::rounded)); for (float s : { -1.0f, 1.0f }) g.fillRoundedRectangle (R (4.4f, 8.5f).withCentre ({ o.x + 8 * s, o.y + 4 }), 1.8f); }   // Solo: headphones
 }
-inline void buttons (G& g, const Col& c, int i, float right, float y, P m, bool signs, float h = 27, bool tight = false)
+inline void buttons (G& g, Col& c, int i, float right, float y, P m, bool signs, float h = 27, bool tight = false)
 {
-    const float gap = tight ? 3.0f : 5.0f, small = tight ? 28.0f : 31.0f; float x = right; const auto put = [&] (float w, const S& t, int sign) { x -= w; pill (g, R (x, y - h / 2, w, h), m, t, sign, c, i); x -= gap; }; put (small, {}, 2); if (signs) { put (small + 3, {}, 4); put (small + 3, {}, 3); } else { put (50, "Solo", 0); put (52, "Mute", 0); } put (small, {}, 1);
+    const float gap = tight ? 3.0f : 5.0f, small = tight ? 28.0f : 31.0f; float x = right; const auto put = [&] (float w, const S& t, int sign) { x -= w; pill (g, R (x, y - h / 2, w, h), m, t, sign, c, i); x -= gap; }; put (small, {}, 2); if (lockLast) { put (small, {}, 1); c.lockAt = R (x + gap, y - h / 2, small, h); } if (signs) { put (small + 3, {}, 4); put (small + 3, {}, 3); } else { put (50, "Solo", 0); put (52, "Mute", 0); } if (! lockLast) put (small, {}, 1);
 }
 inline void lead (G& g, Slot& s, const Style& z, C c, C band, float x, float y, int k, float& nx)
 {
@@ -36,7 +37,7 @@ inline void lead (G& g, Slot& s, const Style& z, C c, C band, float x, float y, 
 inline void row (G& g, Look& n, Col& b, Slot& s, const Style& z, float x, float y, float w, int k)
 {
     const C c = s.on ? b.c : w_ (.30f); s.row = R (x - 6, y - 18, w + 12, 39); s.line = R (x + 7, y + 17, w - 14, 1.8f); float nx = x; const float q = s.hover, yy = y - 1; if (q > .01f) { g.setColour (st::paper().withAlpha (.035f * q)); g.fillRoundedRectangle (s.row.reduced (0, 1), 8); }
-    if (s.flash > .01f) st::drawGlow (g, { x + 11, yy }, 22, b.c, .8f * s.flash); lead (g, s, z, c.interpolatedWith (juce::Colours::white, .6f * s.flash), b.c, x, yy, k, nx);
+    if (s.flash > .01f) st::drawGlow (g, { z.lead == dots ? s.own ? x + 26 : x + 4 : x + 11, yy }, 22, b.c, .8f * s.flash); lead (g, s, z, c.interpolatedWith (juce::Colours::white, .6f * s.flash), b.c, x, yy, k, nx);
     // The name, who made it; under the mouse the LFO's button and the grip come in from the right.
     const float right = x + w, moved = 58 * ease (q), room = right - 48 - moved - nx; say (g, s.name, nx, y - 7, st::light (18.0f), w_ (s.on ? 1.0f : .42f), J::centredLeft, room); say (g, s.maker, nx + 1, y + 7.5f, st::body (11.0f, true), w_ (s.on ? .46f : .26f), J::centredLeft, room);
     say (g, pc (s.now), right - moved, y - 6, st::light (16.5f), s.on ? c.brighter (.2f) : c, J::centredRight, 60);
