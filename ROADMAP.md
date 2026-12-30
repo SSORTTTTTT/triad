@@ -34,7 +34,13 @@ Triad's branch has the originals, Sound Stitch takes exact copies. They are chan
 
 - **MUTATE**: the check and the X that teach it what he likes; not built yet.
 - **MUTATE for Sound Stitch**: drawing 955 chosen (30 December, 07:12), its rules and the text for the other chat are given; built there, not here. The menu and its film: Tests/StitchMutate.h (the idea `kicks`).
-- **0.31.0**: activation with a code.
+- **Color schemes** (30 December, 16:52 and 17:05): signature ones for people, a part of their own ("Signature") in the panel; he sends the themes.
+- Activation with a code: after 0.31.0 (it was planned for it).
+
+## In the making: 0.31.0 (branch v31)
+
+- **Color schemes as small pictures of the window** (his pick 958; Source/SchemeChooser.h, tests Tests/New31Tests.h): in the settings the scheme's three colors and its name open a panel, three beside each other, "Triad" and "My schemes", scrolled by the wheel or the rail; a click changes all of Triad at once, the panel stays; one's own have a pencil with Delete; what is mixed by hand and not saved stands there as "Custom". Each picture is the window itself, drawn once in those colors (triad::ui::TryLook).
+- **Lights when mutating** (959): larger, five beside each other, scrolled the same way.
 
 ## The testing version — 0.30.0 ("Triad v30", 30 December 2026)
 

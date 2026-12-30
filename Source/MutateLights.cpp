@@ -313,31 +313,41 @@ juce::Image lettersOf (juce::Component& window, juce::Rectangle<int> row)
     for (int y = 0; y < im.getHeight(); ++y) for (int x = 0; x < im.getWidth(); ++x) { const auto c = px.getPixelColour (x, y); px.setPixelColour (x, y, juce::Colours::white.withAlpha (juce::jlimit (0.0f, 1.0f, (c.getBrightness() - .30f) * 1.9f))); } return im;
 }
 // ---- Which one, in the settings ------------------------------------------------------------------------------------------------------
-namespace { constexpr float cw = 125, ch = 97, gap = 8, edge = 18, head = 44; }
+namespace { constexpr float cw = 150, ch = 112, gap = 10, edge = 22, head = 50; constexpr int rows = (LightChooser::count + LightChooser::columns - 1) / LightChooser::columns; constexpr float tall = (float) rows * ch + (float) (rows - 1) * gap; }
 LightChooser::LightChooser() { setWantsKeyboardFocus (true); setVisible (false); }
-R LightChooser::box() const { constexpr int rows = (count + columns - 1) / columns; return getLocalBounds().toFloat().withSizeKeepingCentre (2 * edge + columns * cw + (columns - 1) * gap, head + (float) rows * ch + (float) (rows - 1) * gap + edge); }
-R LightChooser::cell (int i) const { const R b = box(); return { b.getX() + edge + (float) (i % columns) * (cw + gap), b.getY() + head + (float) (i / columns) * (ch + gap), cw, ch }; }
-int LightChooser::at (P p) const { for (int i = 0; i < count; ++i) if (cell (i).expanded (gap * .5f).contains (p)) return i; return -1; }
-void LightChooser::open (int light) { chosen = juce::jlimit (0, count - 1, light + 1); hot = -1; closing = false; in = 0; now = last = seconds(); bright.fill (0); setVisible (true); toFront (true); if (isShowing()) grabKeyboardFocus(); repaint(); }
+float LightChooser::seen() const { return juce::jmin (tall, 420.0f, juce::jmax (ch, (float) getHeight() - head - edge - 40)); }
+R LightChooser::box() const { return getLocalBounds().toFloat().withSizeKeepingCentre (2 * edge + columns * cw + (columns - 1) * gap, head + seen() + edge); }
+R LightChooser::view() const { const R b = box(); return { b.getX() + 6, b.getY() + head, b.getWidth() - 12, seen() + edge - 1 }; }
+R LightChooser::rail() const { const R b = box(); return { b.getRight() - 11, b.getY() + head, 3, seen() }; }
+R LightChooser::cell (int i) const { const R b = box(); return { b.getX() + edge + (float) (i % columns) * (cw + gap), b.getY() + head - rolling.at + (float) (i / columns) * (ch + gap), cw, ch }; }
+int LightChooser::at (P p) const { if (view().contains (p)) for (int i = 0; i < count; ++i) if (cell (i).expanded (gap * .5f).contains (p)) return i; return -1; }
+void LightChooser::resized() { rolling.size (tall, seen()); }
+void LightChooser::reveal (int i) { const float y = (float) (i / columns) * (ch + gap); rolling.show (y - 4, y + ch + 4, seen()); }
+void LightChooser::open (int light) { chosen = juce::jlimit (0, count - 1, light + 1); hot = -1; closing = dragging = false; in = 0; now = last = seconds(); bright.fill (0); rolling = {}; rolling.size (tall, seen()); reveal (chosen); rolling.at = rolling.to; setVisible (true); toFront (true); if (isShowing()) grabKeyboardFocus(); repaint(); }
 void LightChooser::close() { closing = true; }
 void LightChooser::step (double)
 {
-    if (! isVisible()) return; const double t = seconds(), dt = juce::jlimit (0.0, .1, t - last); if (! closing && in >= 1 && dt < 1.0 / 45) return;   // (thirty pictures a second are enough for so many at once)
-    last = now = t; in = juce::jlimit (0.0f, 1.0f, in + (float) dt * (closing ? -6.0f : 5.0f)); if (closing && in <= 0) { setVisible (false); if (auto* p = getParentComponent(); p != nullptr && p->isShowing()) p->grabKeyboardFocus(); return; } for (int i = 0; i < count; ++i) go (bright[(size_t) i], i == hot || i == chosen ? 1.0f : 0.0f, .25f, dt); repaint();
+    if (! isVisible()) return; const double t = seconds(), dt = juce::jlimit (0.0, .1, t - last); if (! closing && in >= 1 && rolling.at == rolling.to && dt < 1.0 / 45) return;   // (thirty pictures a second are enough for so many at once)
+    last = now = t; in = juce::jlimit (0.0f, 1.0f, in + (float) dt * (closing ? -6.0f : 5.0f)); if (closing && in <= 0) { setVisible (false); if (auto* p = getParentComponent(); p != nullptr && p->isShowing()) p->grabKeyboardFocus(); return; } for (int i = 0; i < count; ++i) go (bright[(size_t) i], i == hot || i == chosen ? 1.0f : 0.0f, .25f, dt); rolling.step (dt); repaint();
 }
 void LightChooser::mouseMove (const juce::MouseEvent& e) { hot = at (e.position); setMouseCursor (hot >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor); }
 void LightChooser::mouseExit (const juce::MouseEvent&) { hot = -1; }
-void LightChooser::mouseUp (const juce::MouseEvent& e) { const int i = at (e.position); if (i >= 0) { chosen = i; if (onChoose) onChoose (i - 1); } else if (! box().contains (e.position)) close(); }
+void LightChooser::mouseDown (const juce::MouseEvent& e) { if (rolling.rolls() && rail().expanded (8, 4).contains (e.position)) { dragging = true; mouseDrag (e); } }
+void LightChooser::mouseDrag (const juce::MouseEvent& e) { if (dragging) rolling.dragTo (e.position.y, rail()); }
+void LightChooser::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) { rolling.wheel (w); mouseMove (e); }
+void LightChooser::mouseUp (const juce::MouseEvent& e) { if (std::exchange (dragging, false)) return; const int i = at (e.position); if (i >= 0) { chosen = i; if (onChoose) onChoose (i - 1); } else if (! box().contains (e.position)) close(); }
 bool LightChooser::keyPressed (const juce::KeyPress& k) { if (k == juce::KeyPress::escapeKey || k == juce::KeyPress::returnKey) { close(); return true; } return false; }
 void LightChooser::paint (G& g)
 {
     const float a = in * in * (3 - 2 * in); if (a < .01f) return; const C lamp = lampNow(); g.setColour (juce::Colours::black.withAlpha (.55f * a)); g.fillAll(); G::ScopedSaveState o (g); g.addTransform (juce::AffineTransform::translation (0, 8 * (1 - a))); if (a < .99f) g.beginTransparencyLayer (a); const R b = box();
-    g.setColour (juce::Colours::black); g.fillRoundedRectangle (b, 14); g.setColour (W (.13f)); g.drawRoundedRectangle (b.reduced (.5f), 14, 1); g.setFont (stitch::light (19.0f)); g.setColour (W (.95f)); g.drawText ("Lights when mutating", R (b.getX() + edge + 4, b.getY() + 10, 300, 28), juce::Justification::centredLeft, false);
+    g.setColour (juce::Colours::black); g.fillRoundedRectangle (b, 14); g.setColour (W (.13f)); g.drawRoundedRectangle (b.reduced (.5f), 14, 1); g.setFont (stitch::light (19.0f)); g.setColour (W (.95f)); g.drawText ("Lights when mutating", R (b.getX() + edge + 2, b.getY() + 12, 300, 28), juce::Justification::centredLeft, false);
+    { G::ScopedSaveState z (g); const R v = view(); constexpr float k = cw / 125; g.reduceClipRegion (v.toNearestInt());
     for (int i = 0; i < count; ++i)
     {
-        const R c = cell (i); const float q = bright[(size_t) i]; g.setColour (C (0xff0c0c0f).interpolatedWith (C (0xff18181e), q)); g.fillRoundedRectangle (c, 9); miniature (g, c.withTrimmedBottom (22), i - 1, std::fmod (now + .37 * i, 3.4) - .15, lamp);
-        const auto name = lightName (i - 1).replace ("Flying lights with underglow", "Flying + underglow").replace ("Glimmer with underglow", "Glimmer + underglow"); g.setFont (stitch::body (juce::GlyphArrangement::getStringWidth (stitch::body (12.0f, true), name) > cw - 6 ? 11.0f : 12.0f, true)); g.setColour (i == chosen ? lamp : W (.55f + .40f * q)); g.drawText (name, R (c.getX(), c.getBottom() - 21, c.getWidth(), 18), juce::Justification::centred, false); if (i == chosen) ink::drawFrame (g, c.reduced (1), lamp, 10, 2.0f);
-    }
+        const R c = cell (i); if (! c.intersects (v)) continue; const float q = bright[(size_t) i]; g.setColour (C (0xff0c0c0f).interpolatedWith (C (0xff18181e), q)); g.fillRoundedRectangle (c, 9); { G::ScopedSaveState y (g); g.addTransform (juce::AffineTransform::scale (k).translated (c.getX(), c.getY())); miniature (g, { 0, 0, 125, (ch - 24) / k }, i - 1, std::fmod (now + .37 * i, 3.4) - .15, lamp); }
+        const auto name = lightName (i - 1).replace ("Flying lights with underglow", "Flying + underglow").replace ("Glimmer with underglow", "Glimmer + underglow"); g.setFont (stitch::body (12.5f, true)); g.setColour (i == chosen ? lamp : W (.55f + .40f * q)); g.drawText (name, R (c.getX(), c.getBottom() - 22, c.getWidth(), 18), juce::Justification::centred, false); if (i == chosen) ink::drawFrame (g, c.reduced (1), lamp, 10, 2.0f);
+    } }
+    rolling.draw (g, view(), rail(), lamp);
     if (a < .99f) g.endTransparencyLayer();
 }
 }

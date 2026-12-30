@@ -379,7 +379,7 @@ private:
     ss::ui::Hints words; juce::Component::SafePointer<juce::Component> forced; juce::String word; juce::Colour behind; bool fresh = true;
 };
 }
-std::unique_ptr<Hints> makeHints (juce::Component& window) { init(); return std::make_unique<HintLayer> (window); }
+std::unique_ptr<Hints> makeHints (juce::Component& window) { init(); auto h = std::make_unique<HintLayer> (window); h->getProperties().set ("notInPictures", true); return h; }
 
 // ---- Typing ----
 void typeLook (juce::TextEditor& t, juce::Colour colour, juce::Justification j, juce::Colour behind) { init(); ss::ui::typeLook (t, colour, j, behind.isTransparent() ? surfaceOf (&t) : behind); }

@@ -855,7 +855,7 @@ public:
         addAndMakeVisible (mark);
         SettingsPanel::apply (*settings);
         startGrid = settings->getTimeStart();
-        settingsPanel.window.changed = [this] { settingsChanged(); };
+        settingsPanel.window.changed = [this] { settingsChanged(); }; settingsPanel.window.takeColours = [this] { themeChanged(); };
         addChildComponent (settingsPanel);
         applyLabelMode (settings->getPitchLabels());
         applyBackdrop();

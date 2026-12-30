@@ -30,6 +30,8 @@ bool hasOwnLook (LookOwner);
 void shareLook (LookOwner);                                   // Triad's again
 LookOwner lookWornBy (LookOwner);                             // itself, or Triad when it has none of its own
 LookOwner whoseLook();                                        // whose colours are in use now
+// Other colours for as long as it lives, for a picture of the window in them (0.31.0): nothing is kept, no window is told.
+struct TryLook { explicit TryLook (const LookColours&); ~TryLook(); TryLook (const TryLook&) = delete; TryLook& operator= (const TryLook&) = delete; private: struct Before; std::unique_ptr<Before> before; };
 void syncLook (bool evenSo = false);   // evenSo: all settings were put back at once; the file's time is in whole seconds and may not tell                                              // follows what another plug-in changed
 void applyDrawing (const TriadSettings&);             // the settings read while drawing: the sound's line (tall or short, how fast it falls), hints, pictures a second
 juce::StringArray lookPresetNames();                          // Triad, Neon, Ice, Ember, Sound Stitch's saved ones, then Triad's own

@@ -2,6 +2,7 @@
 #include "LookColours.h"
 #include "MovingIcons.h"
 #include "MutateLights.h"
+#include "SchemeChooser.h"
 #include "Settings.h"
 #include "Stitch/StitchWidgets.h"
 #include "Stitch/TurningNames.h"
@@ -22,6 +23,7 @@ public:
         std::function<void()> keepAsStart;                       // "My settings": what is open now
         std::function<void()> lookForPlugins, rescanPlugins, addFolder, configureList;   // the plug-in list (none: Triad Time, which has none)
         std::function<void (int)> hearClick;                     // the metronome's sound, once (none: no metronome)
+        std::function<void()> takeColours;                      // what was set up once takes the colours in use now, at once (a picture in others: 0.31.0)
         std::function<juce::String()> progress;                  // how far the looking is
     } window;
     enum class For { triad, time, split };                       // (Triad Time and Triad Split: only what they have)
@@ -66,7 +68,7 @@ private:
     juce::Colour chosenColour() const;
     void setColour (juce::Colour, bool finished);
     void use (const triad::ui::LookColours&, bool finished);
-    void typeHex(), typeName();
+    void typeHex(), typeName(), openSchemes(); juce::Image pictureIn (const triad::ui::LookColours&, int width, int height);
     void paintBands (juce::Graphics&, double t) const;           // mountains, their light adding up where they cross (his pick 103)
     void paintRole (juce::Graphics&, juce::Rectangle<float>, int, bool on, float over, double t) const;
     juce::SharedResourcePointer<TriadSettings> settings;
@@ -77,6 +79,7 @@ private:
     int band = 0, role = 6, hot = -1, held = -1;
     float hue = 0.0f, strength = 0.0f, bright = 0.0f;            // of the chosen colour (kept, so a grey keeps its hue while it is dragged)
     std::vector<Spot> spots; std::vector<Word> words; std::vector<Arrow> arrows; std::vector<Bar> bars; std::vector<std::pair<juce::Rectangle<float>, int>> blocks;
+    juce::Rectangle<float> schemeDots;
     juce::Rectangle<float> hexArea; float ruleY = 0.0f; bool sure = false;
     // Save settings, Revert and Initialize on the top line (0.28.0, 716). asOpened: what Revert goes back to as long as nothing was saved.
     void layoutKeep (float right, float y), putBack (const juce::String& all); juce::String asOpened; double keptAt = -10.0; bool shownKept = false;
@@ -91,5 +94,6 @@ private:
     struct Die final : triad::moving::DiceButton { Die() : DiceButton ("Randomize") {} void paintButton (juce::Graphics& g, bool, bool) override { const auto r = getLocalBounds().toFloat(); paintDice (g, r.withSizeKeepingCentre (23.0f, 23.0f)); } } die;   // (as large as the words beside it)
     double progressAt = 0.0;
 public:
+    triad::ui::SchemeChooser schemes;                            // (0.31.0, 958) over the page: the color schemes, as small pictures of the window
     triad::mutate::LightChooser mutateLights;                    // (0.29.0, 893) over the page: which light a mutation has
 };

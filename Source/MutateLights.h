@@ -1,5 +1,6 @@
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
+#include "SchemeChooser.h"
 #include <array>
 #include <functional>
 #include <vector>
@@ -30,10 +31,12 @@ public:
     void open (int chosen); void close();
     bool isOpen() const noexcept { return isVisible() && ! closing; }
     juce::Rectangle<float> cell (int i) const; juce::Rectangle<float> box() const;   // 0: Off, then the lights
-    static constexpr int count = numLights + 1, columns = 7;
+    static constexpr int count = numLights + 1, columns = 5;
+    void reveal (int i); juce::Rectangle<float> view() const; const triad::ui::Rolling& getRolling() const noexcept { return rolling; } void resized() override; void mouseDown (const juce::MouseEvent&) override; void mouseDrag (const juce::MouseEvent&) override; void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;   // (0.31.0, 959: larger, and the wheel scrolls it)
     void paint (juce::Graphics&) override; void mouseMove (const juce::MouseEvent&) override; void mouseExit (const juce::MouseEvent&) override; void mouseUp (const juce::MouseEvent&) override; bool keyPressed (const juce::KeyPress&) override;
 private:
     void step (double); int at (juce::Point<float>) const;
-    int chosen = 0, hot = -1; float in = 0; bool closing = false; double now = 0, last = 0; std::array<float, (size_t) count> bright {}; juce::VBlankAttachment frames { this, [this] (double t) { step (t); } };
+    float seen() const; juce::Rectangle<float> rail() const; triad::ui::Rolling rolling;
+    int chosen = 0, hot = -1; float in = 0; bool closing = false, dragging = false; double now = 0, last = 0; std::array<float, (size_t) count> bright {}; juce::VBlankAttachment frames { this, [this] (double t) { step (t); } };
 };
 }

@@ -121,6 +121,9 @@ void wearLook (juce::Component& window, LookOwner o)
     };
     window.getProperties().set ("lookOwner", (int) o); if (o != homeOwner) window.setCachedComponentImage (new Drawing (window, o));
 }
+struct TryLook::Before { Clothes clothes; };
+TryLook::TryLook (const LookColours& l) : before (new Before { takeOff() }) { dress (l); }
+TryLook::~TryLook() { putOn (before->clothes); if (triad::stitch::enabled()) triad::stitch::applyPalette(); }
 LookOwner lookWornBy (LookOwner o) { return o != LookOwner::triad && state().of (o).own ? o : LookOwner::triad; }
 LookOwner whoseLook() { return state().worn; }
 bool hasOwnLook (LookOwner o) { if (! state().loaded) syncLook(); return o == LookOwner::triad || state().of (o).own; }

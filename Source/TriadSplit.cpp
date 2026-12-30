@@ -675,7 +675,7 @@ public:
         gearButton.onClick = [this] { settingsPanel.open(); };
         addAndMakeVisible (gearButton); updateDot.over (gearButton);
         addAndMakeVisible (mark);
-        SettingsPanel::apply (*settings); settingsPanel.window.changed = [this] { themeChanged(); }; addChildComponent (settingsPanel);
+        SettingsPanel::apply (*settings); settingsPanel.window.changed = settingsPanel.window.takeColours = [this] { themeChanged(); }; addChildComponent (settingsPanel);
         for (int play = TriadSplit::playAll; play <= TriadSplit::playNone; ++play)
         {
             auto b = std::make_unique<PlayButton> (play);
