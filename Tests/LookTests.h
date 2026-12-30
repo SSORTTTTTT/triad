@@ -204,14 +204,13 @@ inline void triadWindow()
             {
                 auto& s = *e.getStrip (b); std::vector<juce::Label*> words; for (auto* c : s.getChildren()) if (auto* l = dynamic_cast<juce::Label*> (c)) words.push_back (l);
                 check (words.size() == 2 && words[0]->getRight() <= words[1]->getX(), "The range of band " + juce::String (b + 1));
-                if (s.wideHeader()) check (words[1]->getRight() <= s.getMuteButton().getX() && std::abs (words[1]->getBounds().getCentreY() - s.getMuteButton().getBounds().getCentreY()) <= 2 && words[0]->getX() > 60, "...stands beside its name, before Mute");
-                else check (words[0]->getY() >= s.getMuteButton().getBottom() - 2, "...stands under its name where the band is narrow");
+                check (words[0]->getX() >= 40 && words[1]->getRight() <= s.getWidth() && words[1]->getBottom() <= s.getMuteButton().getY() + 4 && s.getMuteButton().getX() >= 40, "...stands beside its number, over the buttons (0.31.0)");
                 check (s.getMixKnob().getBottom() <= s.getHeight() + 2 && s.getVolumeSlider().getBottom() <= s.getHeight(), "...its volume and mix inside");
             }
         };
-        check (e.getStrip (0)->wideHeader(), "Three bands: one line"); lines (3);
+        check (e.getStrip (0)->wideHeader(), "Three bands: whole words on the buttons"); lines (3);
         e.setCrossoverFrequency (0, 1234.0f); e.refreshNow(); lines (3);
-        while (p.getBandCount() < 5) p.addBand (-1.0f); e.refreshNow(); pump (60); e.refreshNow(); lines (5); check (! e.getStrip (0)->wideHeader(), "Five bands: two lines");
+        while (p.getBandCount() < 5) p.addBand (-1.0f); e.refreshNow(); pump (60); e.refreshNow(); lines (5); check (! e.getStrip (0)->wideHeader(), "Five bands: M and S");
         // ---- A divider an LFO moves: it is on the line over the picture (0.28.0, 740), and nothing takes room under it ----
         check (p.linkEdgesToLfo (0, 1) >= 0, "An LFO on a band's edge"); e.refreshNow(); pump (60); e.refreshNow();
         check (d.laneHeight() < 1.0f && d.laneRanges().size() == 1 && std::abs (d.laneRanges().front().y - d.lineY()) < 4.0f, "An LFO moves a divider: its range on the line over the picture");

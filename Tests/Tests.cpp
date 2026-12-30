@@ -1736,7 +1736,7 @@ int main (int argc, char** argv)
                     std::unique_ptr<TriadEditor> postEditor (dynamic_cast<TriadEditor*> (post.createEditor()));
                     postEditor->setVisible (true);
                     postEditor->refreshNow();
-                    require (postEditor->isPreShown() && postEditor->isPostShown()
+                    require (postEditor->getStrip (TriadProcessor::preBand)->getX() < postEditor->getStrip (0)->getX()
                              && postEditor->getStrip (TriadProcessor::postBand)->getX() > postEditor->getStrip (2)->getX(), "The POST strip comes last, right of the bands");
                     require (postEditor->getMatrixPage().getPanel (TriadProcessor::preBand) != nullptr && postEditor->getMatrixPage().getPanel (TriadProcessor::postBand) != nullptr,
                              "The MATRIX tab has PRE and POST matrices");
@@ -1772,19 +1772,21 @@ int main (int argc, char** argv)
                 std::unique_ptr<TriadEditor> editor (dynamic_cast<TriadEditor*> (pre.createEditor()));
                 editor->setVisible (true);
                 editor->refreshNow();
-                require (editor->isPreShown() && editor->getStrip (TriadProcessor::preBand)->getNumRows() == 1
+                require (editor->getStrip (TriadProcessor::preBand)->getNumRows() == 1
                          && editor->getStrip (TriadProcessor::preBand)->getX() < editor->getStrip (0)->getX(), "The PRE strip is shown first, left of the bands");
                 editor->showLfo (TriadProcessor::preBand, 0);
                 editor->getLfoPage().refresh();
                 editor->setTab (TriadEditor::Tab::bands);
                 for (int s = pre.getSlotCount (TriadProcessor::preBand); --s >= 0;) pre.removeSlot (TriadProcessor::preBand, s);
                 editor->refreshNow();
-                require (! pre.hasPreEffects() && ! editor->isPreShown(), "Without effects PRE hides again");
+                // 0.31.0: Pre and Post stand beside the bands, always; their buttons go there and back.
+                require (! pre.hasPreEffects() && ! editor->isPreShown(), "Without effects PRE stays beside the bands, out of sight");
                 editor->togglePre();
-                editor->refreshNow();
-                require (editor->isPreShown(), "The PRE button opens an empty PRE");
+                editor->finishGlide(); editor->refreshNow();
+                require (editor->isPreShown(), "The PRE button goes to PRE");
                 editor->togglePre();
-                require (! editor->isPreShown(), "And closes it");
+                editor->finishGlide(); editor->refreshNow();
+                require (! editor->isPreShown(), "And back to the bands");
                 editor.reset();
             }
             // (g) Hard wall for every divider in one click, and back; how much later the sound at a divider comes out.
@@ -2048,11 +2050,11 @@ int main (int argc, char** argv)
                 std::cout << "Screenshot: " << writeImage (screenshotFile, editor->createComponentSnapshot (editor->getLocalBounds(), true, 1.5f)) << std::endl;
                 // PRE, with an effect: its strip comes first, left of the bands.
                 require (preview.loadFile (TriadProcessor::preBand, 0, effect).isEmpty(), "Load an effect into PRE for the preview");
-                editor->refreshNow();
+                editor->refreshNow(); editor->togglePre(); editor->finishGlide(); editor->refreshNow();
                 require (editor->isPreShown(), "PRE's strip shows its effect");
                 std::cout << "Screenshot: " << writeImage (screenshotFile.getSiblingFile ("Triad-preview-pre.png"),
                                                            editor->createComponentSnapshot (editor->getLocalBounds(), true, 1.5f)) << std::endl;
-                preview.removeSlot (TriadProcessor::preBand, 0);
+                editor->togglePre(); editor->finishGlide(); preview.removeSlot (TriadProcessor::preBand, 0);
                 editor->refreshNow();
                 preview.addBand (1000.0f);
                 preview.addBand (6000.0f);
