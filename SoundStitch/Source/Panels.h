@@ -538,7 +538,7 @@ public: RowMenu& rowMenu() { if (menuRow == nullptr) menuRow = std::make_unique<
     int active = 0;
     std::array<juce::String, 3> signatures;
     juce::Rectangle<int> stripBox, cardBox;
-    std::array<juce::Rectangle<int>, 3> columns;
+    std::array<juce::Rectangle<int>, 3> columns; int seat (int i) const { return i < 2 && ctx.proc.getSettings().turned() ? 1 - i : i; } bool turnedWas = false;   // V18 (30 Dec, 04:04): after Swap the sounds change places here too, names, colours, effects and all, as on the other pages: the hit is always on the left
     std::shared_ptr<const SoundStitchProcessor::Rendered> shown;
 };
 

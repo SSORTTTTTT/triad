@@ -60,10 +60,10 @@ void saturation (const std::vector<d>& v, d T, int mode)
 }
 // ---- Compressor (565, a press comes down): the sound runs through it. With every note two plates come in from above and below, as far as THRESHOLD lets them, and what stands over them is pushed back: RATIO how hard.
 // GAIN makes what comes out larger. V16: Punchy and Glue have pictures of their own ----
-void punchy (const std::vector<d>&, d), glue (const std::vector<d>&, d);
+void punchy (const std::vector<d>&, d), glue (const std::vector<d>&, d), cushions (const std::vector<d>&, d), roundTubes (const std::vector<d>&, d), sparks (const std::vector<d>&, d);
 void compressor (const std::vector<d>& v, d T, int mode)
 {
-    if (mode == 1) { punchy (v, T); return; } if (mode == 2) { glue (v, T); return; }
+    if (mode == 1) { punchy (v, T); return; } if (mode == 2) { glue (v, T); return; } if (mode == 3) { cushions (v, T); return; } if (mode == 4) { roundTubes (v, T); return; } if (mode == 5) { sparks (v, T); return; }
     const d Th = mix (9, 61, v[0]), rt = 1 + 19 * v[1] * v[1], g = 1 + 1.1 * v[2], secs = 1.9, press = cl (1.1 * struck (.018, .26)), plate = mix (66, Th + 1, press); const int n = 104;
     for (int i = 0; i <= n; ++i)
     {
@@ -102,6 +102,51 @@ void glue (const std::vector<d>& v, d T)
         if (o > plate - 7) for (int q = -1; q <= 1; q += 2) ln (x, q * (o - 3), x, q * o, 1, 1.9, 1);
     }
     plates (plate);
+}
+// V18: Smooth, Tube and Fast share one waveform (his 30 Dec, 03:43, from Fast's 1783): fine needles, white at the tip where they are held down. What holds them is each type's own
+struct Needles
+{
+    static constexpr int many = 150; static constexpr d secs = 1.9; d T, Th, rt, g; Needles (const std::vector<d>& v, d t) : T (t), Th (mix (9, 61, v[0])), rt (1 + 19 * v[1] * v[1]), g (1 + 1.1 * v[2]) {}
+    struct One { d x, ago, no, e; }; One at (int i) const { const d ago = secs * (1 - (i + .5) / many), no = floor ((T - ago) * many / secs + 4000); return { -124 + 248 * (i + .5) / many, ago, no, 70 * pow (loudBefore (ago), .84) * (.62 + .42 * hs (std::fmod (no, 9973) * 1.37)) }; }
+    d high (d ago) const { return 70 * pow (loudBefore (mx (0, ago)), .84); }
+    void draw (const One& q, d o, bool cut) const { if (o < .7) { ln (q.x, -.6, q.x, .6, .4, 1); return; } juce::ColourGradient f (C (cut ? 1 : .8, 0), pt (0, -o), C (cut ? 1 : .8, 0), pt (0, o), false); f.addColour (.5, C (.30, 0)); G->setGradientFill (f); G->fillRect (R (1.0f, (float) (2 * o)).withCentre (pt (q.x, 0))); if (cut) for (int s = -1; s <= 1; s += 2) ln (q.x, s * (o - 2.6), q.x, s * o, 1, 1.25, 1); }
+};
+// how loud it was, followed at a speed of its own (seconds up, seconds down): one value for each that is kept, and read like loudBefore
+std::vector<d> followed (d up, d down, d from = 0) { std::vector<d> v; if (beat.past == nullptr) return v; d e = 0; for (float q : *beat.past) { const d w = cl ((q - from) / (1 - from)); e += (w - e) * (1 - exp (-1 / (60 * (w > e ? up : down)))); v.push_back (e); } return v; }
+d readBefore (const std::vector<d>& q, d ago) { if (q.size() < 2) return 0; const d x = (d) q.size() - 1 - (ago * 60 - beat.pastAt) - 1; if (x < 0) return q.front(); const size_t i = (size_t) mn (x, (d) q.size() - 2); return mix (q[i], q[i + 1], cl (x - (d) i)); }
+// Fast (1783): cut off at once; what is cut off flies away as sparks
+void sparks (const std::vector<d>& v, d T)
+{
+    const Needles w (v, T); const d top = mn (66, w.Th * w.g); for (int i = 0; i < Needles::many; ++i)
+    {
+        const auto q = w.at (i); const bool cut = q.e > w.Th; w.draw (q, mn (66, (cut ? w.Th + (q.e - w.Th) / (w.rt * w.rt) : q.e) * w.g), cut); if (! cut) continue;
+        if (const d fly = q.ago / .34; fly < 1 && hs (std::fmod (q.no, 9973) * 2.9) > .35) for (int s = -1; s <= 1; s += 2) { const d y = top + 3 + 38 * (1 - pow (1 - fly, 2)) * (.45 + .55 * hs (std::fmod (q.no, 9973) * 5.3 + s)); if (y < 68) ln (q.x, s * y, q.x, s * (y + (q.e - w.Th) * .20 * (1 - fly) + 1), .95 * (1 - fly), 1.1, 1 - fly); }
+    }
+    for (int s = -1; s <= 1; s += 2) ln (-124, s * top, 124, s * top, .55 + .45 * loudBefore (0), 1.0);
+}
+// Smooth (1786): between two cushions that lie on the sound and give way where it is loud
+void cushions (const std::vector<d>& v, d T)
+{
+    const Needles w (v, T); constexpr int n = 124; const d much = .10 + .55 / w.rt; const auto env = followed (.06, .55, .22); const d hold = readBefore (env, 0); auto lim = [&] (d e) { return mn (64, (e < w.Th ? e : w.Th + (e - w.Th) * much) * w.g); };
+    std::vector<d> y ((size_t) n + 1), c ((size_t) n + 1); for (int i = 0; i <= n; ++i) { d s = 0, m = 0; for (int k = -7; k <= 7; ++k) { const d q = gau (k, 3.5); s += q * loudBefore (cl (w.secs * (1 - i / (d) n) + k * .010, 0, 2.1)); m += q; } y[(size_t) i] = lim (73 * pow (s / m, .84)); }
+    const d edge0 = mn (62, w.Th * w.g); for (int i = 0; i <= n; ++i) { d s = 0, m = 0; for (int k = -16; k <= 16; ++k) { const d q = gau (k, 9); s += q * y[(size_t) juce::jlimit (0, n, i + k)]; m += q; } c[(size_t) i] = mx (y[(size_t) i] + 3.5, mix (mx (58, edge0 + 4), mx (s / m + 6, edge0 + 2), .35 + .65 * hold)); }
+    auto edge = [&] (int side, bool out) { juce::Path q; for (int i = 0; i <= n; ++i) { const auto z = pt (-124 + 248.0 * i / n, side * c[(size_t) i]); i ? q.lineTo (z) : q.startNewSubPath (z); } if (out) { q.lineTo (pt (124, side * 74)); q.lineTo (pt (-124, side * 74)); q.closeSubPath(); } return q; };
+    for (int s = -1; s <= 1; s += 2) { G->setGradientFill (juce::ColourGradient (C (.42 + .16 * hold, 0), pt (0, s * 28), C (.06, 0), pt (0, s * 74), false)); G->fillPath (edge (s, true)); G->setColour (C (.95, .10 + .5 * hold)); G->strokePath (edge (s, false), juce::PathStrokeType (1.5f, juce::PathStrokeType::curved)); }
+    for (int i = 0; i < Needles::many; ++i) { const auto q = w.at (i); const d u = (i + .5) / Needles::many * n; const size_t j = (size_t) mn (floor (u), n - 1); w.draw (q, mn (lim (q.e), mix (c[j], c[j + 1], u - (d) j) - 2.2), q.e > w.Th); }
+}
+// Tube (1790): the waveform runs through a row of round tubes. They glow where it is loud, and get shorter and hold it down when it stays loud; they are in no hurry to let go
+void roundTubes (const std::vector<d>& v, d T)
+{
+    const Needles w (v, T); constexpr int n = 21, inside = 5; constexpr d step = 11.9, wide = 9.4; const auto env = followed (.05, 1.1, .20), slow = followed (.012, .16); const d hold = readBefore (env, 0), low = mn (60, w.Th * w.g + 2), top = mix (66, juce::jlimit (12.0, 60.0, mix (66, low, .35 + .65 * (1 - 1 / w.rt))), sm (cl (hold * 1.15)));
+    for (int i = 0; i < n; ++i)
+    {
+        const d x = (i - (n - 1) / 2.0) * step, ago = w.secs * (1 - (i + .5) / n), l = cl (readBefore (slow, ago)); const auto b = R ((float) wide, (float) (2 * top)).withCentre (pt (x, 0)); G->setColour (C (.10 + .22 * l, 0)); G->fillRoundedRectangle (b, (float) (wide / 2));
+        for (int k = 0; k < inside; ++k)   // (they end where the round end of the tube begins: the ones at the sides a little earlier)
+        {
+            const d off = (k - 2) * 1.75, a = ago - (k - 2) * w.secs / n / inside, no = floor ((T - a) * Needles::many / w.secs + 4000), e = w.high (a) * (.62 + .42 * hs (std::fmod (no, 9973) * 1.37)) * w.g, r = wide / 2 - 1.2, end = top - wide / 2 + sqrt (mx (0, r * r - off * off)) - 1.0; w.draw ({ x + off, a, no, e }, mn (e, end), e > end);
+        }
+        G->setColour (C (.42 + .5 * l, 0)); G->drawRoundedRectangle (b, (float) (wide / 2), .9f);
+    }
 }
 // ---- Hyper / Dimension: DETUNE adds lines, SIZE makes the room larger, MIX opens the lines out ----
 // V18 (1669, 1679): thin lying lines with dark slits between them, as on an old screen. row (v, at): the light along one of them: glow (the colour) and core (white), 0..1, at stops + 1 places. Every point of the screen is worked out

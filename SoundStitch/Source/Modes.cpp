@@ -99,7 +99,7 @@ void drawModePicture (G& g, R b, const S& type, int mode, C c, d t)
         }
         return;
     }
-    auto e = createEffect (type); if (e == nullptr || ! juce::isPositiveAndBelow (mode, e->modes.size())) return; e->typeChosen (mode); fxart::Live l; l.v = fxart::liveValues (*e); l.mode = mode; l.T = 5.0 + t; const d q = std::fmod (t, .6); for (int i = 0; i < 4; ++i) l.age[i] = q + i * .6; l.hits = 6 + (int) (t / .6); l.level = loudAt (t); l.way = fxart::distortionWay (mode);
+    auto e = createEffect (type); if (e == nullptr || ! juce::isPositiveAndBelow (mode, e->modes.size())) return; e->typeChosen (mode); if (type == "Compressor" && mode > 2) e->params[0].value = -31; /* (small: so that one sees what holds it) */ fxart::Live l; l.v = fxart::liveValues (*e); l.mode = mode; l.T = 5.0 + t; const d q = std::fmod (t, .6); for (int i = 0; i < 4; ++i) l.age[i] = q + i * .6; l.hits = 6 + (int) (t / .6); l.level = loudAt (t); l.way = fxart::distortionWay (mode);
     if (type == "Compressor" || type == "Clipper" || type == "Filter") for (int i = 129; i >= 0; --i) l.past.push_back ((float) loudAt (t + 6.0 - i / 60.0));
     if (type == "Filter")
     {

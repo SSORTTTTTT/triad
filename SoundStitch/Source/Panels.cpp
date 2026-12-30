@@ -2087,7 +2087,7 @@ bool SoundPanel::applyKeyTarget (const juce::String& typed)
     const auto& snd = ctx.proc.getSound (soundIndex());
     const double target = ss::noteToMidi (typed), own = ss::hzToMidi (snd.analysis.pitchHz);
     if (target < -100.0 || snd.analysis.pitchHz <= 0) return false;
-    const float semis = (float) juce::jlimit (-24.0, 24.0, target - own);   // exact, to the cent
+    const double by = target - own; const float semis = (float) juce::jlimit (-24.0, 24.0, ctx.proc.getSettings().wholeSemis ? std::round (by) : by);   // (V18: whole semitones here too, when that is how sounds are tuned)
     const int idx = soundIndex();
     ctx.edit ([idx, semis] (Settings& s) { s.keyAuto = false; (idx == 0 ? s.semisA : s.semisB) = semis; });
     return true;
@@ -3101,7 +3101,7 @@ void EffectsPage::mouseUp (const juce::MouseEvent& e)
 {
     if (night() && e.mods.isPopupMenu() && wasClick (e))   // V15: anywhere under the sound: what can be done with this list, or on a page with its effect
     {
-        if (e.eventComponent == this) { if (e.y > stripBox.getBottom()) for (int i = 2; i >= 0; --i) if (e.x >= columns[(size_t) i].getX() - 9 || i == 0) { chains[(size_t) i]->showListMenu(); break; } }
+        if (e.eventComponent == this) { if (e.y > stripBox.getBottom()) for (int k = 2; k >= 0; --k) if (const int i = seat (k); e.x >= columns[(size_t) i].getX() - 9 || k == 0) { chains[(size_t) i]->showListMenu(); break; } }
         else if (auto& v = *chains[(size_t) active]; open && (e.eventComponent == &card || e.eventComponent == &cardHolder || dynamic_cast<FxAnim*> (e.eventComponent) != nullptr) && v.rowBounds (v.selected) != juce::Rectangle<int>()) v.showMenuFor (v.selected);
         return;
     }
@@ -3175,7 +3175,7 @@ void EffectsPage::refresh()
         if (signatures[(size_t) i] != sig) { signatures[(size_t) i] = sig; chains[(size_t) i]->rebuild(); changed = true; }
         else for (auto* cmp : chains[(size_t) i]->getChildren()) cmp->repaint();
     }
-    placeHeads(); if (changed) showCard();
+    if (s.turned() != turnedWas) { turnedWas = s.turned(); resized(); } placeHeads(); if (changed) showCard();
     else
     {
         if (shown != nullptr) { card.soundIn = shown->info.beforeFx[(size_t) active]; card.soundRate = shown->sampleRate; } else card.soundIn = nullptr;
@@ -3280,7 +3280,7 @@ void EffectsPage::resized()
         auto r = getLocalBounds(); const bool room = open && card.wantsRoom(); const int H = r.getHeight(), top = room ? 118 : (H - 12) / 3; int most = 0; for (auto& c : chains) if (auto* q = c->chain()) most = juce::jmax (most, (int) q->effects.size());
         const int rest = H - top - (room ? 6 : 8), mid = room ? 338 : open ? top : juce::jlimit (190, juce::jmax (190, rest - 222), 40 + (most + 1) * 39 + 36);
         stripBox = r.removeFromTop (top); auto sb = stripBox.reduced (16, 0); auto left = sb.removeFromLeft (162); playButton.setBounds (left.removeFromBottom (room ? 40 : 58).removeFromTop (34).withWidth (110).translated (-6, 0)); strip.setBounds (sb.withTrimmedTop (2).withTrimmedBottom (2)); r.removeFromTop (room ? 6 : 8);
-        auto cols = r.removeFromTop (mid); const int w = (cols.getWidth() - 32 - 36) / 3; for (int i = 0; i < 3; ++i) { columns[(size_t) i] = { cols.getX() + 16 + i * (w + 18), cols.getY(), w, cols.getHeight() }; chains[(size_t) i]->setBounds (columns[(size_t) i].withTrimmedTop (38).withTrimmedBottom (2)); } placeHeads();
+        auto cols = r.removeFromTop (mid); const int w = (cols.getWidth() - 32 - 36) / 3; for (int i = 0; i < 3; ++i) { columns[(size_t) i] = { cols.getX() + 16 + seat (i) * (w + 18), cols.getY(), w, cols.getHeight() }; chains[(size_t) i]->setBounds (columns[(size_t) i].withTrimmedTop (38).withTrimmedBottom (2)); } placeHeads();
         shelf.setBounds (getLocalBounds()); if (! open) { shelf.place ((float) r.getY(), (float) r.getHeight()); if (cardView.isVisible() && ! cardBox.isEmpty()) return; }   // (a page on its way out stays where it was)
         r.removeFromTop (4); cardBox = r; cardView.setBounds (cardBox.reduced (16, 0).withTrimmedBottom (8)); cardView.setScrollBarsShown (false, false); card.setBounds (0, 0, cardView.getWidth(), cardView.getHeight()); cardHolder.setSize (cardView.getWidth(), cardView.getHeight());
         return;

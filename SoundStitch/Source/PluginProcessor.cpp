@@ -17,6 +17,7 @@ SoundStitchProcessor::SoundStitchProcessor()
         juce::PropertiesFile pf (o);
         settings.level = juce::jlimit (0, 2, pf.getIntValue ("defaultLevel", 2));
     }
+    settings.wholeSemis = wholeSemitones();
     startThread (juce::Thread::Priority::normal);
     tails.startThread (juce::Thread::Priority::high);
 }
@@ -27,6 +28,13 @@ SoundStitchProcessor::~SoundStitchProcessor()
     signalThreadShouldExit();
     wake.signal();
     stopThread (4000);
+}
+
+// V18 (30 Dec, 03:43): how sounds are tuned is a setting of the user's: whole semitones, unless changed. A new Sound Stitch starts with it, and no preset changes it. (A song keeps what it was saved with)
+bool SoundStitchProcessor::wholeSemitones()
+{
+    juce::PropertiesFile::Options o; o.applicationName = "SoundStitch"; o.folderName = "Sound Stitch"; o.filenameSuffix = "settings"; o.osxLibrarySubFolder = "Application Support"; o.storageFormat = juce::PropertiesFile::storeAsXML;
+    return juce::PropertiesFile (o).getBoolValue ("wholeSemis", true);
 }
 
 // ---- Model ------------------------------------------------------------------------------------------------------------
@@ -834,11 +842,11 @@ bool SoundStitchProcessor::loadPreset (const juce::File& f)
     const auto t = juce::ValueTree::fromXml (*xml); if (! t.hasType ("SOUNDSTITCH")) return false;
     if (t.hasProperty ("withFiles"))   // V18: with its sounds: everything is as it was when it was saved, and Undo brings back what was there before
     {
-        checkpoint (true); std::array<ss::Sound, 2> in; for (const auto& c : t) if (c.hasType ("SOUND")) in[(size_t) juce::jlimit (0, 1, (int) c.getProperty ("slot", 0))].fromTree (c);
+        checkpoint (true); const bool whole = wholeSemitones(); std::array<ss::Sound, 2> in; for (const auto& c : t) if (c.hasType ("SOUND")) in[(size_t) juce::jlimit (0, 1, (int) c.getProperty ("slot", 0))].fromTree (c);
         {
             const juce::ScopedLock sl (modelLock); settings.fromTree (t.getChildWithName ("SETTINGS")); settings.swapped = settings.blendSwapped = settings.turned(); pushInstrument();
             for (int m = 0; m < 2; ++m) { combinedEdits[(size_t) m].clear(); for (const auto& e : t.getChildWithName (m == 0 ? "EDITS" : "EDITS_BLEND")) combinedEdits[(size_t) m].push_back (ss::Edit::fromTree (e)); }
-            for (size_t i = 0; i < 2; ++i) { sounds[i] = std::move (in[i]); ++soundVersion[i]; } for (auto* c : { &settings.chainA, &settings.chainB, &settings.chainC }) c->followTempo (getBpm());
+            for (size_t i = 0; i < 2; ++i) { sounds[i] = std::move (in[i]); ++soundVersion[i]; } for (auto* c : { &settings.chainA, &settings.chainB, &settings.chainC }) c->followTempo (getBpm()); settings.wholeSemis = whole;
         }
         currentPreset = f.getFileNameWithoutExtension(); currentPresetFile = f; settingsChanged(); return true;
     }
@@ -862,7 +870,7 @@ void SoundStitchProcessor::resetAll()
     checkpoint (true);
     {
         const juce::ScopedLock sl (modelLock);
-        settings = ss::Settings();
+        settings = ss::Settings(); settings.wholeSemis = wholeSemitones();
     }
     currentPreset = {}; currentPresetFile = juce::File();
     settingsChanged();
