@@ -289,6 +289,9 @@ enum { gain0 = 6, lift0 = 9, hold0 = 12, mode0 = 15 };
 inline int laneMode (const Effect& e, int lane) { return juce::jlimit (0, multilanes::numModes - 1, juce::roundToInt (e.p (mode0 + lane))); }
 inline bool differ (const Effect& e) { return laneMode (e, 0) != laneMode (e, 1) || laneMode (e, 1) != laneMode (e, 2); }
 inline multilanes::Knobs knobs (const Effect& e) { return { (double) e.p (0), (double) e.p (1), (double) e.p (2), (double) e.p (5) }; }
-inline void setLane (Effect& e, int lane, int mode) { e.params[(size_t) (mode0 + lane)].value = (float) mode; if (! differ (e)) e.mode = mode; }   // (all three the same again: that is the one on top)
+// V18: where a lane's two lines stand when its type is chosen. OTT's stand lower (measured on his own OTT, 30 Dec): it holds and lifts nearly everything. The others': where they always were. Lines that were moved by hand stay where they are
+inline float holdFor (int lane, int mode) { return mode != multilanes::ott ? -19.0f : lane == 0 ? -26.0f : lane == 1 ? -28.0f : -30.0f; }  inline float liftFor (int mode) { return mode != multilanes::ott ? -32.0f : -41.0f; }
+inline void standLines (Effect& e, int lane, int mode) { auto& hold = e.params[(size_t) (hold0 + lane)].value; auto& lift = e.params[(size_t) (lift0 + lane)].value; const int was = laneMode (e, lane); if (std::abs (hold - holdFor (lane, was)) < 0.01f && std::abs (lift - liftFor (was)) < 0.01f) { hold = holdFor (lane, mode); lift = liftFor (mode); } }
+inline void setLane (Effect& e, int lane, int mode) { standLines (e, lane, mode); e.params[(size_t) (mode0 + lane)].value = (float) mode; if (! differ (e)) e.mode = mode; }   // (all three the same again: that is the one on top)
 }
 }

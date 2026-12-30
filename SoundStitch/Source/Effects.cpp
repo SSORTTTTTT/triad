@@ -521,7 +521,7 @@ public:
         auto bend = [&] (double level, double knee) { const double o = level - T; return o <= -knee / 2 ? 0.0 : o >= knee / 2 ? slope * o : slope * juce::square (o + knee / 2) / (2 * knee); };
         const double fall = std::exp (-1 / ((mode == punchy ? 10 : mode == glue ? 8 : mode == smooth ? 6 : mode == fast ? 5 : 13) * .001 * sr)), square = speed (4), squareDown = speed (30), low300 = speed (1000.0 / (twoPi * 300)), rest = speed (1000.0 / (twoPi * 9)); const int ahead = (int) (.012 * sr);
         double top = 0, loud[2] {}, low[2] {}, lamp = 0, g = 0, g1 = 0, memory = 0, still[2] {}, sub[2] {};
-        struct Speeds { double up, down; } const at[] { { speed (3.5), speed (110) }, { speed (8), speed (45) }, { speed (6), speed (100) }, { speed (7), speed (70) }, { speed (9), speed (160) }, { speed (.35), speed (65) } }; const auto k = at[juce::jlimit (0, 5, mode)];
+        struct Speeds { double up, down; } const at[] { { speed (3.5), speed (110) }, { speed (8), speed (45) }, { speed (6), speed (100) }, { speed (7), speed (70) }, { speed (9), speed (160) }, { speed (.8), speed (65) } }; const auto k = at[juce::jlimit (0, 5, mode)];
         const double learn = speed (mode == smooth ? 1400 : mode == tubes ? 420 : 700), forget = speed (mode == smooth ? 1000 : mode == fast ? 320 : mode == glue ? 600 : 2600), deep = speed (1000.0 / (twoPi * 95));
         for (int i = mode == clean ? -ahead : 0; i < n; ++i)   // (Clean: it is ready before the sound begins)
         {
@@ -599,7 +599,8 @@ public:
         for (auto n : { "HIGH MODE", "MID MODE", "LOW MODE" }) { addParam (n, 0, (float) multilanes::numModes - 1.0f, (float) multilanes::clean, Unit::plain); params.back().hidden = true; }
         mainKnob = 0;
     }
-    void typeChosen (int m) override { Effect::typeChosen (m); for (int b = 0; b < 3; ++b) params[(size_t) (mode0 + b)].value = (float) mode; }   // all three at once, always
+    void typeChosen (int m) override { for (int b = 0; b < 3; ++b) multiband::standLines (*this, b, juce::jlimit (0, multilanes::numModes - 1, m)); allAre (m); }   // all three at once, always
+    void allAre (int m) { Effect::typeChosen (m); for (int b = 0; b < 3; ++b) params[(size_t) (mode0 + b)].value = (float) mode; }
     bool knobQuiet (int i) const override { if (i != upward) return false; for (int b = 0; b < 3; ++b) if (multilanes::lifts (multiband::laneMode (*this, b))) return false; return true; }
     void fromTree (const juce::ValueTree& t) override
     {
@@ -609,7 +610,7 @@ public:
             const Multiband fresh; params = fresh.params;
             params[depth].value = juce::jlimit (0.0f, 1.0f, ((float) t.getProperty ("p0", 0.3f) + (float) t.getProperty ("p1", 0.45f) + (float) t.getProperty ("p2", 0.2f)) / 3.0f);
         }
-        if (! t.hasProperty ("p" + juce::String ((int) mode0))) typeChosen (multilanes::fromBefore ((int) t.getProperty ("mode", 0)));   // saved before V17: OTT or Gentle, all of it
+        if (! t.hasProperty ("p" + juce::String ((int) mode0))) allAre (multilanes::fromBefore ((int) t.getProperty ("mode", 0)));   // saved before V17: OTT or Gentle, all of it
     }
     void process (juce::AudioBuffer<float>& b, double sr) override
     {
