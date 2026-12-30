@@ -101,10 +101,12 @@ public:
         if (band == TriadProcessor::postBand) return postStrip.get();
         return band >= 0 && band < (int) strips.size() ? strips[(size_t) band].get() : nullptr;
     }
-    // The PRE chain's strip, left of the bands, and POST's, right of them: shown while they have effects, or after
-    // the PRE / POST button opened them.
-    bool isPreShown() const noexcept { return preStrip != nullptr && preStrip->isVisible(); }
-    bool isPostShown() const noexcept { return postStrip != nullptr && postStrip->isVisible(); }
+    // The PRE chain's strip stands left of the bands, and POST's right of them (0.31.0, his 986: "left and right of the bands"): always there, one scrolls to it, or presses Pre / Post (again: back to the bands).
+    bool isPreShown() const { return isSeen (preStrip.get()); }     // most of it is in sight
+    bool isPostShown() const { return isSeen (postStrip.get()); }
+    bool isSeen (const BandStrip*) const;
+    void showColumn (int column, bool glide = true);                // 0: Pre, 1: the first band ...: at the left edge
+    void finishGlide() { if (glideTo >= 0.0) { viewport.setViewPosition (juce::roundToInt (glideTo), 0); glideTo = -1.0; } }   // (tests)
     void togglePre() { toggleChain (TriadProcessor::preBand); }
     void togglePost() { toggleChain (TriadProcessor::postBand); }
     void toggleChain (int band);
@@ -221,7 +223,8 @@ private:
     juce::Viewport viewport;
     std::vector<std::unique_ptr<BandStrip>> strips;
     std::unique_ptr<BandStrip> preStrip, postStrip;
-    bool preOpened = false, postOpened = false;
+    std::map<std::pair<int, int>, double> mixesBefore;   // where the faders stood when Mutate was pressed
+    double glideTo = -1.0, glideAt = 0.0; int glideSet = -1, placedAt = 0; bool placed = false;   // the row of bands on its way to Pre, Post or the bands; placedAt: a column's width and gap when it was last laid out
     int stripOrigin() const;   // where the band strips start (after the PRE strip, when it is shown)
     void updateChains();
     LfoPage lfoPage;

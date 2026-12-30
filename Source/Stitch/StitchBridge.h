@@ -197,6 +197,7 @@ public:
     virtual float strength() const = 0;
 };
 std::unique_ptr<Hints> makeHints (juce::Component& window);
+inline std::atomic<bool>& bandCornersOn() { static std::atomic<bool> on { true }; return on; }   // (Settings > Corners on bands, 0.31.0: "corners or no frame ... possible in the settings that you could turn it on or off")
 inline std::atomic<bool>& framesOn() { static std::atomic<bool> on { true }; return on; }   // (Settings > Frame around selection, 0.29.0) the four corners round what is chosen in the preset menu, the plug-ins' and the shapes' menus; without them it is only lit
 inline std::atomic<bool>& hintsOn() { static std::atomic<bool> on { true }; return on; }   // (Settings > Hints)
 

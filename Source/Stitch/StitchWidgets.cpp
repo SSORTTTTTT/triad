@@ -76,11 +76,25 @@ void WordsLook::drawButtonText (juce::Graphics& g, juce::TextButton& b, bool, bo
     const bool on = b.getToggleState();
     const auto lit = b.findColour (juce::TextButton::buttonOnColourId);
     if (triad::signs::paintSign (g, b, lit.getSaturation() > 0.2f ? lit.withAlpha (1.0f) : accent())) return;
-    if (! b.isEnabled()) { g.setColour (quiet (0.25f)); g.setFont (body (fontSize, on)); g.drawText (b.getButtonText(), b.getLocalBounds(), juce::Justification::centred, false); return; }
-    ButtonLight::of (b).draw (g, 0, b.getLocalBounds().toFloat(), b.getButtonText(), body (fontSize, on), juce::Justification::centred, on ? lit : quiet (0.55f), on ? lit : accent(), sideOf (b, (float) b.getWidth() * 0.5f));
+    if (! b.isEnabled()) { g.setColour (quiet (0.25f)); g.setFont (thin ? light (fontSize) : body (fontSize, on)); g.drawText (b.getButtonText(), b.getLocalBounds(), juce::Justification::centred, false); return; }
+    ButtonLight::of (b).draw (g, 0, b.getLocalBounds().toFloat(), b.getButtonText(), thin ? light (fontSize) : body (fontSize, on), b.getProperties().getWithDefault ("triadAlign", {}).toString() == "left" ? juce::Justification::centredLeft : juce::Justification::centred, on ? lit : quiet (thin ? 0.72f : 0.55f), on ? lit : accent(), sideOf (b, (float) b.getWidth() * 0.5f));
 }
 WordsLook& words() { static WordsLook l; return l; }
 WordsLook& smallWords() { static WordsLook l; l.fontSize = 11.5f; return l; }
+WordsLook& largeWords() { static WordsLook l; l.fontSize = 17.0f; l.thin = true; return l; }
+void PillLook::pill (juce::Graphics& g, juce::Rectangle<float> r, bool over, juce::Colour on)
+{
+    g.setColour (on.isTransparent() ? paper().withAlpha (over ? 0.15f : 0.065f) : on.withMultipliedAlpha (over ? 1.0f : 0.90f)); g.fillRoundedRectangle (r, r.getHeight() * 0.32f);
+}
+void PillLook::drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour&, bool over, bool) { pill (g, b.getLocalBounds().toFloat(), over, b.getToggleState() ? b.findColour (juce::TextButton::buttonOnColourId) : juce::Colour()); }
+void PillLook::drawButtonText (juce::Graphics& g, juce::TextButton& b, bool over, bool)
+{
+    const auto r = b.getLocalBounds().toFloat(); const auto ink = b.getToggleState() ? b.findColour (juce::TextButton::textColourOnId) : quiet (over ? 1.0f : 0.78f); g.setColour (ink);
+    if (b.getButtonText() == "...") { for (int i = -1; i < 2; ++i) g.fillEllipse (juce::Rectangle<float> (4.0f, 4.0f).withCentre (r.getCentre().translated (7.5f * (float) i, 0.0f))); return; }
+    g.setFont (body (14.5f, true)); g.drawText (b.getButtonText(), r, juce::Justification::centred, false);
+}
+PillLook& pills() { static PillLook l; return l; }
+LineLook& lineLook() { static LineLook l; return l; }
 
 void KnobLook::drawRotarySlider (juce::Graphics& g, int x, int y, int w, int h, float pos, float, float, juce::Slider& s)
 {
@@ -130,10 +144,10 @@ bool typedNumber (const juce::String& text, double& number)
     return true;
 }
 double Motor::seconds (double way) { const double least = fastest * (start + brake) * 0.5; return start + brake + juce::jmax (0.0, way - least) / fastest; }
-double Motor::at() const
+double Motor::at() const { return begun < 0.0 ? b : place (a, b, clock() - begun); }
+double Motor::place (double a, double b, double t)
 {
-    if (begun < 0.0) return b;
-    const double t = clock() - begun, way = std::abs (b - a), whole = seconds (way), over = juce::jmin (0.012, way * 0.05); if (way <= 0.0 || t >= whole + settle) return b;
+    if (t <= 0.0) return a; const double way = std::abs (b - a), whole = seconds (way), over = juce::jmin (0.012, way * 0.05); if (way <= 0.0 || t >= whole + settle) return b;
     const double sign = b > a ? 1.0 : -1.0; const auto ease = [] (double x) { x = juce::jlimit (0.0, 1.0, x); return x * x * (3.0 - 2.0 * x); };
     if (t >= whole) return juce::jlimit (0.0, 1.0, b + sign * over * (1.0 - ease ((t - whole) / settle)));
     // Faster and faster, at full speed, slower and slower: the area under its speed is the way.

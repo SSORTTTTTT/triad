@@ -4,7 +4,8 @@
 namespace triad::mutate
 {
 using namespace art;
-namespace { const char* const names[] { "Flying lights", "Sparks", "Fireworks", "Branches", "Stardust", "Pixels", "Cells", "Underglow", "Flying lights with underglow", "Branches of light", "Dividing lights", "Embers", "Orbit", "Constellation", "Glimmer", "Underline", "Reading line", "Line around", "Two lines", "Opening line", "Bars that glow", "Breathing bars", "Light from the left", "Backlit bars", "Wave of light", "A glow under each", "Silk", "Glimmer with underglow", "Corners", "Dust behind the bars", "Eclipse", "Rays behind the bars", "Twinkles", "Aurora", "Echoes", "Rays with dust" }; }
+namespace { const char* const names[] { "Flying lights", "Sparks", "Fireworks", "Branches", "Stardust", "Pixels", "Cells", "Underglow", "Flying lights with underglow", "Branches of light", "Dividing lights", "Embers", "Orbit", "Constellation", "Glimmer", "Underline", "Reading line", "Line around", "Two lines", "Opening line", "Bars that glow", "Breathing bars", "Light from the left", "Backlit bars", "Wave of light", "A glow under each", "Silk", "Glimmer with underglow", "Corners", "Dust behind the bars", "Eclipse", "Rays behind the bars", "Twinkles", "Aurora", "Echoes", "Rays with dust", "Sparkles", "Dust from the numbers", "Comets", "Light trails", "Through the names" }; }
+bool standsBehindTheBox (int l) { return l == roundOnce || l == barGlow || l == breathing || l == halo || l == cornersLit || l == barDust || l == eclipse || l == rays || l == twinkles || l == aurora || l == echoes || l == raysAndDust; }
 juce::String lightName (int i) { return i >= 0 && i < numLights ? S (names[i]) : S ("Off"); }
 int lightNamed (const juce::String& n) { if (n == "Off") return noLight; for (int i = 0; i < numLights; ++i) if (n == names[i]) return i; return stockLight; }
 double first (const Scene& s) { double t = 1.0e6; for (const auto& q : s.goals) t = juce::jmin (t, q.when); return t; }
@@ -151,7 +152,7 @@ void sprinkled (G& g, P z, C k, double a, int seed, int many, float speed, float
 void laterLights (G& g, const Scene& s, int kind, double t)
 {
     if (kind < underglow) { flyingLights (g, s, kind, t); return; } if (t < 0 || t > 6 || s.goals.empty()) return; const float K = s.k; const P me = s.me; const C white_ = juce::Colours::white, lamp = s.lamp; G::ScopedSaveState keep (g); g.reduceClipRegion (s.room.toNearestInt());
-    const auto column = [&] (const Area& b) { return ! b.floor.isEmpty() ? b.floor : R (b.r.getX() - 4 * K, b.r.getY() - 34 * K, b.r.getWidth() + 8 * K, 146 * K); }; const auto row = [&] (const Goal& q) { return q.r.reduced (2 * K, 3 * K); };
+    const auto column = [&] (const Area& b) { return ! b.box.isEmpty() ? b.box.reduced (2 * K, 1.5f * K) : ! b.floor.isEmpty() ? b.floor : R (b.r.getX() - 4 * K, b.r.getY() - 34 * K, b.r.getWidth() + 8 * K, 146 * K); }; const auto row = [&] (const Goal& q) { return q.r.reduced (2 * K, 3 * K); };
     std::map<int, std::vector<const Goal*>> per; for (const auto& q : s.goals) per[q.band].push_back (&q);
     // ---- under the bands
     for (const auto& b : s.bands) if (b.when < 1.0e5) { const double a = t - b.when; if (a < 0) continue; const C k = triad::ui::bandColour (b.band);
@@ -294,17 +295,121 @@ void fineLights (G& g, const Scene& s, int kind, double t)
         }
     }
 }
+// ---- 0.31.0: the whole box of a band, its number, and the five new ones ----
+R boxOf (const Area& b, float K) { return ! b.box.isEmpty() ? b.box : ! b.floor.isEmpty() ? b.floor : b.r.expanded (4 * K); }
+void boxLights (G& g, const Scene& s, int kind, double t)
+{
+    if (t < 0 || t > 6) return; const float K = s.k; G::ScopedSaveState keep (g); g.reduceClipRegion (s.room.toNearestInt()); int n = 0;
+    for (const auto& b : s.bands)
+    {
+        ++n; const double a = t - b.when; if (a < 0 || b.when > 1.0e5) continue; const R r = boxOf (b, K); const float c = 12 * K, w = r.getWidth(), h = r.getHeight(), e = slow (a, .70, .60, 1.35); const C k = triad::ui::bandColour (b.band), white_ = juce::Colours::white; const float fine_ = K < .6f ? 1.0f : .5f;
+        const auto dust = [&] (int many, float up, float al_) { for (int i = 0; i < many; ++i) { const double born = 1.3 * rnd (n, i, 1), life = 1.1 + .8 * rnd (n, i, 2), q = (a - born) / life; if (q <= 0 || q >= 1) continue; const float x = r.getX() + w * (.03f + .94f * rnd (n, i, 4)) + 4 * K * std::sin ((float) t * 1.7f + (float) i), y = r.getY() + h * (.12f + .88f * rnd (n, i, 6)) - up * K * (float) q; dot (g, { x, y }, (.65f + .75f * rnd (n, i, 5)) * K, i % 3 ? whiter (k, .45f) : white_, al_ * std::sin (pi * (float) q)); } };
+        // The rays come from under the box, fan out through it and stand out over its edges; they turn very slowly.
+        const auto beams = [&] (float strength) { const float m = 24 * K; const float turn = (float) t * .22f + 1.7f * (float) n; light (g, r.expanded (m), k, .70f, [=] (float x, float y) { const float X = x - m, Y = y - m, dx = X - w * .5f, dy = h * 1.35f - Y, u = dx / juce::jmax (1.0f, dy), away = std::hypot (juce::jmax (0.0f, -X, X - w), juce::jmax (0.0f, -Y, Y - h)) / K;
+            const float p = .5f + .5f * std::sin (u * 21 + turn), p2 = .5f + .5f * std::sin (u * 37 - turn * 1.6f + 1), ray = p * p * p * .72f + p2 * p2 * p2 * p2 * .42f, side = bell (u / .78f); if (away > 0) return e * strength * (ray * 1.15f * std::exp (-away / 10) + .16f * std::exp (-away / 2.6f)) * side; const float high = juce::jlimit (0.0f, 1.0f, 1 - Y / h); return e * strength * (ray * (.30f + .24f * high) + .035f) * side; }, fine_); };
+        const auto outline = [&] (float al, float th) { if (al < .01f) return; g.setColour (whiter (k, .25f).withAlpha (juce::jmin (1.0f, al))); g.drawRoundedRectangle (r.reduced (1.5f * K), c, th * K); };
+        switch (kind)
+        {
+            case rays: beams (.95f); break;
+            case raysAndDust: beams (.72f); dust (54, 46, .95f); break;
+            case barGlow: { const float q = inOut (a, .55, .45, 1.1); behindBar (g, r, k, .38f * q, K); outline (.30f * q, 1.0f); break; }
+            case breathing: { const float q = a < 2.4 ? (float) (.5 - .5 * std::cos (tau * a / 1.2)) : 0.0f; g.setColour (k.withAlpha ((a < 1.2 ? .17f : .10f) * q)); g.fillRoundedRectangle (r.reduced (1.5f * K), c); outline (.45f * q, 1.2f); break; }
+            case halo: { const float q = inOut (a, .50, .45, 1.2); for (int i = 0; i < 13; ++i) { g.setColour (k.withAlpha (.26f * q * std::exp (-(float) i * .30f))); g.drawRoundedRectangle (r.reduced (1.5f * K).expanded ((float) i * 1.1f * K), c + (float) i * K, 1.6f * K); } outline (.70f * q, 1.1f); behindBar (g, r, k, .10f * q, K); break; }
+            case roundOnce: { const R z = r.reduced (1.5f * K); const float head = smooth (unit (a / 1.35)) * 1.02f, al = 1 - eased (a, 1.22, 1.65); for (int i = 0; i < 60; ++i) { const float u1 = head - .26f * (float) i / 60, u0 = head - .26f * (float) (i + 1) / 60; if (u1 <= 0) break; const float f = 1 - (float) i / 60; const juce::Line<float> l { ring (z, c, juce::jmax (0.0f, u0)), ring (z, c, u1) }; g.setColour (k.withAlpha (.22f * f * al)); g.drawLine (l, 6 * K); g.setColour (k.interpolatedWith (white_, f * f * .75f).withAlpha (f * f * al)); g.drawLine (l, (.9f + 1.2f * f) * K); } if (al > .01f && a < 1.4) softLight (g, ring (z, c, juce::jmin (1.0f, head)), 22 * K, k, .8f * al); outline (.40f * eased (a, .9, 1.3) * (1 - eased (a, 1.6, 2.6)), 1.0f); break; }
+            case cornersLit: { const float q = inOut (a, .30, .80, 1.1); const R z = r.reduced (1.5f * K); for (int i = 3; i > 0; --i) ink::drawFrame (g, z, k.withAlpha (.12f * q), 24 * K, (2.0f + 3.4f * (float) i) * K); ink::drawFrame (g, z, whiter (k, .45f).withAlpha (q), 24 * K, 2.2f * K); const P at_[] { z.getTopLeft(), z.getTopRight(), z.getBottomRight(), z.getBottomLeft() }; for (int i = 0; i < 4; ++i) if (const double v = (a - .06 - .13 * i) / .60; v > 0 && v < 1) { softLight (g, at_[i], 46 * K, k, .45f * std::sin (pi * (float) v)); star (g, at_[i] + (z.getCentre() - at_[i]) * .012f, 12 * K * std::sin (pi * (float) v), k, std::sin (pi * (float) v)); } break; }
+            case barDust: { const float q = inOut (a, .5, .6, 1.2); behindBar (g, r, k, .15f * q, K); dust (76, 34, .95f); break; }
+            case eclipse:   // the light is behind the box: one sees it only round its edge
+            {
+                const float q = slow (a, .85, .30, 1.35), m = 26 * K; const R wide_ = r.expanded (m); G::ScopedSaveState o (g); Path p; p.addRectangle (wide_.expanded (2)); p.addRoundedRectangle (r.reduced (1.5f * K), c); p.setUsingNonZeroWinding (false); g.reduceClipRegion (p); const float drift = .36f + .22f * unit (a / 2.6), step = 1 / fine_; const auto edge_ = [&] (float length, float sg) { std::vector<float> v ((size_t) juce::roundToInt ((length + 2 * m) * fine_) + 2); for (size_t i = 0; i < v.size(); ++i) { const float x = ((float) i + .5f) * step - m; v[i] = edgeOf (x, sg) * (1 - edgeOf (x - length, sg)); } return v; };
+                const auto x1 = edge_ (w, 1.9f * K), y1 = edge_ (h, 1.9f * K), x2 = edge_ (w, 8 * K), y2 = edge_ (h, 8 * K); light (g, wide_, k, .80f, [&] (float x, float y) { const auto i = (size_t) (x * fine_), j = (size_t) (y * fine_); const float side = .42f + .58f * bell (((x - m) / w - drift) / .42f); return q * side * (.95f * x1[i] * y1[j] + .55f * x2[i] * y2[j]); }, fine_); break;
+            }
+            case twinkles: for (int i = 0; i < 52; ++i) { const double born = 1.7 * rnd (n, i, 1), life = .55 + .5 * rnd (n, i, 2), q = (a - born) / life; if (q <= 0 || q >= 1) continue; const float v = std::sin (pi * (float) q); star (g, { r.getX() + w * (.02f + .96f * rnd (n, i, 4)), r.getY() + h * (.03f + .94f * rnd (n, i, 5)) - 3 * K * (float) q }, (2.2f + 3.6f * rnd (n, i, 6)) * K * v, k, .9f * v); } break;
+            case aurora:   // a curtain of light hangs through the box and sways
+            {
+                const float z = (float) t, f = 2.3f * (float) n; light (g, r, k, .50f, [=] (float x, float y) { const float X = x / K * .55f, u = x / w - .5f, down_ = y / h; const float fold = .5f + .28f * std::sin (X * .046f + z * .9f + f) + .22f * std::sin (X * .097f - z * 1.3f + f), thread_ = .70f + .18f * std::sin (X * .47f + 3 * std::sin (X * .05f + z * .7f)) + .12f * std::sin (X * .83f - 2.4f * z); return e * .46f * std::pow (juce::jmax (0.0f, fold), 1.4f) * thread_ * bell (u / .52f) * juce::jmin (1.0f, down_ * 9) * std::exp (-down_ * (1.3f + 1.6f * (1 - fold))); }, fine_); break;
+            }
+            case echoes: for (int j = 0; j < 3; ++j) { const double q = (a - .34 * j) / 1.45; if (q <= 0 || q >= 1) continue; const float d_ = 16 * K * easeOut (q), v = std::pow (1 - (float) q, 1.7f); g.setColour (whiter (k, .45f).withAlpha (.80f * v)); g.drawRoundedRectangle (r.reduced (1.5f * K).expanded (d_), c + d_ * .8f, (.5f + 1.0f * v) * K); } break;
+            default: break;
+        }
+    }
+    // What changed in it: its letters light up, as they did.
+    for (const auto& q : s.goals) { const double a = t - q.when; if (a > 0) letters (g, q, whiter (triad::ui::bandColour (q.band), .55f), .75f * slow (a, .35, .55, 1.3)); }
+}
+// The large number of every band that changed ("I love ... where it lights up all the numbers").
+void numbersLit (G& g, const Scene& s, int kind, double t)
+{
+    const float K = s.k; for (const auto& b : s.bands) { const double a = t - b.when; if (a < 0 || b.when > 1.0e5 || b.number == nullptr || b.number->r.isEmpty()) continue; const float l = eased (a, 0, .09) * (float) std::exp (-1.55 * juce::jmax (0.0, a - .09)); if (l < .01f) continue; const C k = triad::ui::bandColour (b.band); const P z = b.number->r.getCentre(); softLight (g, z, (kind == flying ? 48.0f : 62.0f) * K, k, .60f * l); letters (g, *b.number, whiter (k, .70f), l); }
+}
+P faderAt (const Goal& q, double a) { const double v = triad::stitch::Motor::place (q.from, q.to, a); return { q.line.getX() + q.line.getWidth() * (float) juce::jlimit (0.0, 1.0, v), q.line.getCentreY() }; }
+void newLights (G& g, const Scene& s, int kind, double t)
+{
+    if (t < 0 || t > 6) return; const float K = s.k; G::ScopedSaveState keep (g); g.reduceClipRegion (s.room.toNearestInt());
+    for (const auto& b : s.bands)
+    {
+        const double a = t - b.when; if (a < 0 || b.when > 1.0e5 || b.number == nullptr) continue; const C k = triad::ui::bandColour (b.band); const R o = b.number->r;
+        if (kind == sparkles) for (int i = 0; i < 34; ++i) { const float w = rnd (b.band, i, 1) * tau, sp = 45 + 150 * rnd (b.band, i, 2), life = .55f + .6f * rnd (b.band, i, 3), u = (float) a - .10f * rnd (b.band, i, 5); if (u < 0 || u > life) continue; const float away = sp * (1 - std::exp (-2.6f * u)) / 1.3f * K, al = 1 - u / life; star (g, o.getCentre() + P (std::cos (w) * away, std::sin (w) * away + 40 * K * u * u), (1.6f + 3.6f * rnd (b.band, i, 4)) * K, k, al * (.55f + .45f * std::sin (u * 34 + (float) i))); }
+        if (kind == dustOut && b.number->text.isValid())
+        {
+            const juce::Image::BitmapData px (b.number->text, juce::Image::BitmapData::readOnly); int got = 0; for (int i = 0; i < 2600 && got < 190; ++i)   // grains that start in the number itself
+            { const float x = rnd (b.band, i, 11), y = rnd (b.band, i, 12); if (px.getPixelColour (juce::jmin (px.width - 1, (int) (x * (float) px.width)), juce::jmin (px.height - 1, (int) (y * (float) px.height))).getAlpha() < 110) continue; ++got; const float life = 1.0f + 1.1f * rnd (b.band, i, 14), u = (float) a - .16f * rnd (b.band, i, 13); if (u < 0 || u > life) continue; const float h = easeOut (u / life), wob = rnd (b.band, i, 17) * tau; dot (g, { o.getX() + x * o.getWidth() + ((-14 + 80 * rnd (b.band, i, 16)) * h + 7 * std::sin (wob + u * 3.4f) * h) * K, o.getY() + y * o.getHeight() - (26 + 60 * rnd (b.band, i, 15)) * h * K }, (.7f + 1.1f * rnd (b.band, i, 18)) * (1 - .4f * u / life) * K, whiter (k, .40f), .95f * (1 - u / life)); }
+        }
+    }
+    int n = 0; for (const auto& q : s.goals)
+    {
+        ++n; const double a = t - q.when; const C k = triad::ui::bandColour (q.band); const bool ran = std::abs (q.to - q.from) > .004f; const float fade = a < 0 ? 0.0f : eased (a, 0, .12) * (float) std::exp (-1.6 * a); const P cap = faderAt (q, juce::jmax (0.0, a));
+        if (kind != throughNames && a > 0) { letters (g, q, whiter (k, .55f), .85f * fade); softLight (g, q.dot, 20 * K, k, .75f * fade); }
+        if (kind == sparkles && a > 0) for (int i = 0; i < 24; ++i) { const float born = ran ? .42f * (float) i / 24 : .05f * rnd (n, i, 6), life = .40f + .5f * rnd (n, i, 1), w = -pi * .5f + 1.9f * (rnd (n, i, 2) - .5f), sp = (30 + 85 * rnd (n, i, 3)) * K, u = (float) a - born; if (u < 0 || u > life) continue; const P z = ran ? faderAt (q, born) : q.dot; star (g, { z.x + sp * std::cos (w) * u, z.y + sp * std::sin (w) * u + 95 * K * u * u }, (1.3f + 2.4f * rnd (n, i, 4)) * K, k, (1 - u / life) * (.6f + .4f * std::sin (u * 40 + (float) i))); }
+        if (kind == dustOut && a > 0) for (int i = 0; i < 46; ++i) { const float born = .45f * rnd (n, i, 1), life = .8f + .9f * rnd (n, i, 2), u = (float) a - born, spread = 6 * (rnd (n, i, 6) - .5f) * K, wob = rnd (n, i, 7) * tau; if (u < 0 || u > life) continue; const P z = ran ? faderAt (q, born) : q.dot; const float h = easeOut (u / life); dot (g, { z.x + spread + ((-8 + 34 * rnd (n, i, 4)) * h + 4 * std::sin (wob + u * 4) * h) * K, z.y + spread * .5f - (14 + 34 * rnd (n, i, 3)) * h * K }, (.6f + rnd (n, i, 5)) * K, whiter (k, .35f), .85f * (1 - u / life)); }
+        if (kind == comets)
+        {
+            const float go = (float) ((a + .42) / .42); const P m ((s.me.x + q.dot.x) * .5f + 90 * K * (float) (n % 3 - 1), juce::jmin (s.me.y + 90 * K, q.dot.y - 160 * K)); if (go > 0 && go < 1.35f) for (int i = 0; i < 26; ++i) { const float u = smooth (go) - .018f * (float) i, w = 1 - (float) i / 26; if (u < 0 || (go > 1 && u > .999f)) continue; const P z = bent (s.me, m, q.dot, u); if (i == 0) softLight (g, z, 18 * K, k, .9f); dot (g, z, (.7f + 2.5f * w) * K, whiter (k, .2f + .6f * w), .9f * w * w); }
+            if (a > 0) for (int i = 0; i < 16; ++i) { const float w = rnd (n, i, 1) * tau, sp = (40 + 80 * rnd (n, i, 2)) * K, life = .3f + .4f * rnd (n, i, 3); if (a < life) star (g, q.dot + P (std::cos (w), std::sin (w)) * (sp * (float) a), (1.2f + 2.2f * rnd (n, i, 4)) * K, k, 1 - (float) a / life); }
+        }
+        if (kind == trails && a > 0 && a < 1.7)
+        {
+            const float al = 1 - (float) (a / 1.7); const P f (q.line.getX() + q.line.getWidth() * q.from, cap.y); softLight (g, cap, 22 * K, k, .8f * al); if (! ran) continue; const bool right = q.to > q.from; const R path = R::leftTopRightBottom (juce::jmin (f.x, cap.x), cap.y - 4 * K, juce::jmax (f.x, cap.x), cap.y + 4 * K); if (path.getWidth() < 1) continue;
+            g.setGradientFill (juce::ColourGradient (k.withAlpha (right ? 0.0f : .42f * al), path.getX(), 0, k.withAlpha (right ? .42f * al : 0.0f), path.getRight(), 0, false)); g.fillRoundedRectangle (path.expanded (0, 5 * K), 9 * K); g.setGradientFill (juce::ColourGradient (whiter (k, right ? .1f : .7f).withAlpha ((right ? .10f : .95f) * al), path.getX(), 0, whiter (k, right ? .7f : .1f).withAlpha ((right ? .95f : .10f) * al), path.getRight(), 0, false)); g.fillRoundedRectangle (path.reduced (0, 1.6f * K), 2.4f * K);
+        }
+        if (kind == throughNames && a > 0 && a < 2.2)
+        {
+            softLight (g, q.dot, 20 * K, k, .75f * fade); const float e = (float) (a / .80); if (e < 1.3f) { lettersSwept (g, q, k, .06f + .80f * e, .20f, 1.0f); softLight (g, { q.r.getX() + q.r.getWidth() * (.04f + .76f * e), q.r.getY() + q.r.getHeight() * .30f }, 26 * K, k, .45f * std::sin (pi * juce::jlimit (0.0f, 1.0f, e / 1.3f))); }
+            if (e < 1) { const float al = std::sin (pi * e), x = q.line.getX() + q.line.getWidth() * e; star (g, { x, q.line.getCentreY() }, 7 * K, k, al); for (int i = 1; i < 22; ++i) if (const float z = x - 4 * K * (float) i; z > q.line.getX()) dot (g, { z, q.line.getCentreY() }, 2.3f * (1 - (float) i / 22) * K, whiter (k, .5f), al * (1 - (float) i / 22)); }
+            letters (g, q, whiter (k, .4f), .55f * eased (a, .3, .9) * (1 - eased (a, 1.2, 2.2)));
+        }
+    }
+}
+void planNew (Scene& s, int kind)
+{
+    std::map<int, int> order, slot; for (const auto& q : s.goals) if (! order.count (q.band)) { const int m = (int) order.size(); order[q.band] = m; } int n = 0;
+    for (auto& q : s.goals) { const int b = order[q.band], i = slot[q.band]++; q.when = kind == comets ? .46 + .085 * n : kind == trails ? .10 + .10 * b + .06 * i : kind == throughNames ? .10 + .12 * b + .15 * i : .10 + .15 * b + .09 * i; ++n; }
+    for (auto& b : s.bands) { b.when = 1.0e6; for (const auto& q : s.goals) if (q.band == b.band) b.when = juce::jmin (b.when, q.when); }
+}
 }
 void plan (Scene& s, int light)
 {
-    if (light < eclipse) { planQuiet (s, light); return; } planQuiet (s, barGlow); for (auto& q : s.goals) q.when = .12 + (q.when - .12) * .85; for (auto& b : s.bands) if (b.when < 1.0e5) b.when = .12 + (b.when - .12) * .85;
+    if (light >= sparkles) { planNew (s, light); return; } if (light < eclipse) { planQuiet (s, light); return; } planQuiet (s, barGlow); for (auto& q : s.goals) q.when = .12 + (q.when - .12) * .85; for (auto& b : s.bands) if (b.when < 1.0e5) b.when = .12 + (b.when - .12) * .85;
 }
-void draw (G& g, const Scene& s, int light, double t) { if (light < eclipse) quietLights (g, s, light, t); else fineLights (g, s, light, t); }
+void draw (G& g, const Scene& s, int light, double t)
+{
+    if (light < 0) return; if (standsBehindTheBox (light)) boxLights (g, s, light, t); else if (light >= sparkles) newLights (g, s, light, t); else if (light < eclipse) quietLights (g, s, light, t); else fineLights (g, s, light, t); numbersLit (g, s, light, t);
+}
+namespace
+{
+const juce::Image& numeral (int n, float high) { static std::map<std::pair<int, int>, juce::Image> all; auto& im = all[{ n, juce::roundToInt (high) }]; if (! im.isValid()) { const int h = juce::roundToInt (high); im = juce::Image (juce::Image::ARGB, h * 2, h * 2, true, juce::SoftwareImageType()); G g (im); g.addTransform (juce::AffineTransform::scale (2.0f)); g.setColour (juce::Colours::white); g.setFont (stitch::light (high)); g.drawText (S (n), R (0, 0, high, high), juce::Justification::centredLeft, false); } return im; }
+}
+// The bands as they look, small: two of them, each with its number, one plug-in in the first and two in the second.
 void miniature (G& g, R c, int kind, double t, C lamp)
 {
-    g.setColour (C (0xff0d0d11)); g.fillRoundedRectangle (c, 7); Scene s; s.k = .34f; s.lamp = lamp; s.me = { c.getRight() - 11, c.getY() + 9 }; s.room = c; const float w = std::floor ((c.getWidth() - 20) / 2); const bool floor_ = kind == underglow || kind == glowLights || kind == embers || kind == glimmerGlow;
-    for (int j = 0; j < 2; ++j) { const float x = std::floor (c.getX() + 7 + (float) j * (w + 6)); for (int m = 0; m <= j; ++m) { const int len = 17 + 6 * ((j + m) % 2); const R row (x, std::floor (c.getBottom()) - (floor_ ? 34 : 29) + 12 * (float) m, w, 11); g.setColour (W (.05f)); g.fillRoundedRectangle (row.reduced (1), 3); g.setColour (triad::ui::bandColour (j).withAlpha (.9f)); g.fillEllipse (R (3.4f, 3.4f).withCentre ({ x + 6, row.getCentreY() })); g.setColour (W (.45f)); g.fillRoundedRectangle (x + 12, row.getCentreY() - 1, (float) len, 2, 1); s.goals.push_back ({ row, j, 0, pill ((int) w, 11, len) }); } s.bands.push_back ({ { x - 2, c.getBottom() - (floor_ ? 42.0f : 31.0f), w + 4, 29 }, j, 0 }); }
-    dot (g, s.me, 2.0f, W (1), .85f); if (kind < 0) return; plan (s, kind); draw (g, s, kind, t);
+    g.setColour (C (0xff0a0a0d)); g.fillRoundedRectangle (c, 7); Scene s; s.k = .34f; s.lamp = lamp; s.me = { c.getRight() - 11, c.getY() + 8 }; s.room = c; const float w = std::floor ((c.getWidth() - 20) / 2), top = c.getY() + 13, foot_ = c.getBottom() - 5; const bool corners_ = stitch::bandCornersOn().load (std::memory_order_relaxed);
+    static constexpr float was[] { .82f, .30f, .74f }, goes[] { .38f, .80f, .28f }; int all = 0; for (int j = 0; j < 2; ++j)
+    {
+        const float x = std::floor (c.getX() + 7 + (float) j * (w + 6)); Area b; b.band = j; b.box = b.floor = { x, top, w, foot_ - top }; b.r = { x + 1, top + 18, w - 2, foot_ - top - 19 }; b.number = std::make_shared<Goal>(); b.number->band = j; b.number->r = { x + 4, top + 1, 18, 18 }; b.number->text = numeral (j + 1, 18);
+        for (int m = 0; m <= j; ++m, ++all) { const int len = 17 + 6 * ((j + m) % 2); Goal q; q.band = j; q.r = { x + 2, std::floor (top + 20 + 14 * (float) m), w - 4, 13 }; q.text = pill ((int) w - 4, 13, len); q.dot = { x + 7, q.r.getY() + 5.5f }; q.line = { x + 5, q.r.getBottom() - 2, w - 10, 1 }; q.from = was[all]; q.to = goes[all]; s.goals.push_back (std::move (q)); } s.bands.push_back (std::move (b));
+    }
+    if (kind >= 0) plan (s, kind);
+    for (const auto& b : s.bands) { const C k = triad::ui::bandColour (b.band); if (corners_) ink::drawFrame (g, b.box.reduced (.5f), k.withAlpha (.70f), 6, .9f); g.setFont (stitch::light (18.0f)); g.setColour (k); g.drawText (S (b.band + 1), b.number->r, juce::Justification::centredLeft, false); }
+    for (const auto& q : s.goals) { const C k = triad::ui::bandColour (q.band); g.setColour (k); g.fillEllipse (R (3.0f, 3.0f).withCentre (q.dot)); g.setColour (W (.55f)); g.fillRoundedRectangle (q.r.getX() + 12, q.dot.y - 1, (float) (17 + 6 * ((int) (q.r.getY()) % 2)), 2, 1); const float x = faderAt (q, kind < 0 ? 9.0 : juce::jmax (0.0, t - q.when)).x; g.setColour (W (.12f)); g.fillRect (q.line); g.setColour (k); g.fillRect (q.line.withRight (x)); g.setColour (W (.80f)); g.fillRect (R (2.4f, 3.4f).withCentre ({ x, q.line.getCentreY() })); }
+    dot (g, s.me, 2.0f, W (1), .85f); if (kind < 0) return; draw (g, s, kind, t);
 }
 double lasts (const Scene& s, int light) { return light == noLight ? 0.0 : last (s) + (light == glowWave ? 2.4 : 3.6); }
 juce::Image lettersOf (juce::Component& window, juce::Rectangle<int> row)

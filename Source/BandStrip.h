@@ -21,8 +21,8 @@ public:
     virtual void setFavouriteType (const juce::String& format, const juce::String& name, const juce::String& type) { juce::ignoreUnused (format, name, type); }
 };
 
-// One effect slot, laid out like an FL Studio mixer slot:
-//   [>] Slot 3 / plug-in name ....... (~ LFO) (mix knob with %) (green on/off light)
+// One effect slot (0.31.0, his picks 970 to 980): a dot that turns it on and off, its name in large light letters, who made it under it (Triad's own with their icon), how much of it one hears on the right,
+// and under all of it a line with a small fader: the mix. Where an LFO moves the mix, a shadow shows how far it goes. The LFO's button and the grip come in from the right while the mouse is on the row.
 // Click the name: open the loaded effect's window, or choose an effect for an empty slot.
 // Click the arrow (or right-click): replace, copy / paste plugin state, move, bypass, LFO, favourite or remove.
 // Press and drag a row up or down to move the effect to another slot of its band.
@@ -44,25 +44,29 @@ public:
     void setLifted (bool on) { lifted = on; setAlpha (on ? 0.92f : 1.0f); repaint(); }   // drawn as picked up while dragged
     double latencyMs (int samples) const;
     void animate (double dt = 1.0 / 60.0);   // every frame: an LFO turns the knob (it glides between audio blocks)
-    double shownValue() const;               // what the knob and its number show: where the LFO has it; in the hand, what is being set
+    float hovered() const noexcept { return in; }                          // 0..1: how far the LFO's button and the grip have come in
+    void driveLater (double fromPercent, double seconds) { if (! info.modulated && std::abs (fromPercent - knob.getValue()) > 0.05) { motor.send (fromPercent * 0.01, knob.getValue() * 0.01, seconds); shownMix = (float) fromPercent; repaint(); } }   // a mutation: its fader waits for the light
+    bool isModulated() const noexcept { return info.modulated; } juce::Point<float> dotAt() const { return own() ? juce::Point<float> { 29.0f, 13.0f } : juce::Point<float> { 6.0f, 13.0f }; }
+    std::pair<float, float> getSweep() const noexcept { return sweep; }     // how far something moves its mix, 0..1
+    double shownValue() const;               // what the fader and its number show: where the LFO has it; in the hand, what is being set
     juce::String latencyText (int samples) const;
     triad::stitch::ValueSlider knob;
-    // Sound Stitch's look: the on / off dot on the left, the grip (menu) on the right, the LFO wave before the mix value.
-    juce::Rectangle<int> ledArea() const { return { 2, 0, 28, getHeight() }; }
-    juce::Rectangle<int> arrowArea() const { return { getWidth() - 22, 0, 22, getHeight() }; }
-    juce::Rectangle<int> lfoArea() const { return { knob.getX() - 38 - 22, 0, 22, getHeight() }; }
+    static constexpr int high = 38, lineAt = 31;   // its height, and where the line runs
+    juce::Rectangle<int> ledArea() const { return { 0, 0, 22, 27 }; }
+    juce::Rectangle<int> arrowArea() const { return { getWidth() - 20, 0, 20, 23 }; }
+    juce::Rectangle<int> lfoArea() const { return { getWidth() - 56, 0, 34, 23 }; }
 private:
     TriadProcessor& processor;
     StripHost& host;
     int band, slot, count = 1;
     juce::Colour colour;
     TriadProcessor::SlotInfo info;
-    float shownMix = -1.0f;   // where an LFO has the knob now (follows info.liveMix smoothly)
+    float shownMix = -1.0f;   // where an LFO has the fader now (follows info.liveMix smoothly), or its motor
+    float in = 0.0f; std::pair<float, float> sweep; triad::stitch::Motor motor; bool own() const; int nameLeft() const; float grown() const { return in * in * (3.0f - 2.0f * in); }
     float slid = 0.0f; double hoverFor = 0.0;   // (0.29.0) a name too long for its row: how far it has slid under the mouse, and for how long that has been there
     double sinceHeld = 1.0;   // seconds since the hand let go: it glides back to the LFO
     bool hover = false, first = true, lifted = false;
-    // The knob is drawn by the row (Sound Stitch's knob has a soft light round it, wider than the knob): the row
-    // redraws when the mouse comes onto the knob, leaves it or turns it.
+    // The fader is drawn by the row (its shadow and its cap reach over it): the row redraws when the mouse comes onto it, leaves it or moves it.
     struct KnobWatch final : public juce::MouseListener
     {
         explicit KnobWatch (SlotRow& r) : row (r) {}
@@ -107,6 +111,11 @@ private:
 class BandStrip final : public juce::Component
 {
 public:
+    static constexpr int gap = 10, widest = 480;
+    // How wide a column is, for so many bands: they fill the width up to four; with one, Pre and Post stand beside it in sight. (The Matrix has the same columns.)
+    static int inSight (int bands) { return bands <= 1 ? 3 : juce::jmin (4, bands); }
+    static int columnWidth (int available, int bands) { const int n = inSight (bands); return juce::jlimit (60, widest, (available - gap * (n - 1)) / n); }
+    static void paintNumber (juce::Graphics&, int band, int x, juce::Colour);   // its large number; Pre and Post by their names
     BandStrip (TriadProcessor&, StripHost&, int band);
     void update (const std::vector<float>& crossovers, int bandCount, float nyquist);   // a few times a second
     void updateEdges (const std::vector<float>& crossovers, int bandCount, float nyquist);   // every frame
@@ -145,12 +154,14 @@ public:
     bool isPost() const noexcept { return band == TriadProcessor::postBand; }   // the POST chain's strip
     bool isExtra() const noexcept { return isPre() || isPost(); }
     static constexpr int preferredHeight = 352;   // header, six slot rows before scrolling, volume and band mix
+    static int inset() { return stitch::bandCornersOn().load (std::memory_order_relaxed) ? 14 : 4; }   // from its edge to what stands in it
+    juce::Button& getMenuButton() noexcept { return menuButton; }
+    juce::Rectangle<int> numberArea() const { return { inset() + 1, 0, isExtra() ? 78 : 38, 58 }; }   // (the lights of a mutation)
     static inline bool streamlined = true;         // 0.23.0 (25 Dec): the range compact under the name, no x (remove: the ... menu)
     static inline int stitchVariant = 1;           // the footer: 1 = B, compact (chosen 25 Dec); 0 = A, the band mix a large knob
-    // 0.25.0 (Thomas: "put the hertz ... near where it says band ... save some of that vertical space"): one line where the
-    // strip is wide enough for the name, the range, Mute, Solo and the menu; two in a narrow one (four bands and more).
-    bool wideHeader() const noexcept { return getWidth() >= 305; }
-    int headerHeight() const noexcept { return wideHeader() ? 38 : 58; }
+    // 0.31.0: its number, large; beside it the range, and under that Mute, Solo, the lock and the menu, on the right. Narrow (four bands and more): M and S.
+    bool wideHeader() const noexcept { return getWidth() >= 290; }
+    int headerHeight() const noexcept { return 59; }
 private:
     juce::String title() const;
     juce::Point<int> rangeAt() const;   // where the range's words start
@@ -162,7 +173,7 @@ private:
     StripHost& host;
     int band;
     juce::Colour colour;
-    juce::TextButton removeButton, menuButton { "..." };
+    juce::TextButton removeButton, menuButton;
     juce::Label startLabel, endLabel;
     juce::Viewport slotView;
     juce::Component slotHolder;

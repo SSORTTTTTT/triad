@@ -1887,6 +1887,13 @@ float TriadProcessor::getSlotLiveMix (int band, int slot, bool& modulated) const
     modulated = std::any_of (s->modulators.begin(), s->modulators.end(), [] (Route* r) { return ! r->muted.load(); });
     return modulated && s->isActive() ? s->liveMix.load() : s->mixPercent.load();
 }
+std::pair<float, float> TriadProcessor::getSlotMixSweep (int band, int slot) const
+{
+    // Message thread: over the LFOs' whole cycles, all at the same point (as crossoverSweep).
+    auto* s = slotAt (band, slot); if (s == nullptr) return {}; const float set = s->mixPercent.load() * 0.01f; float low = 1.0f, high = 0.0f; bool any = false;
+    for (int i = 0; i <= 64; ++i) { float at = set; for (auto* r : s->modulators) if (! r->muted.load() && r->lfo != nullptr) { any = true; float v = triad::mod::evaluate (r->lfo->shape, (float) i / 64.0f); if (r->invert.load()) v = 1.0f - v; at += r->amount.load() * (v - at); } low = juce::jmin (low, at); high = juce::jmax (high, at); }
+    return any ? std::pair<float, float> { juce::jlimit (0.0f, 1.0f, low), juce::jlimit (0.0f, 1.0f, high) } : std::pair<float, float> { set, set };
+}
 TriadProcessor::BandLive TriadProcessor::getBandLive (int band) const
 {
     BandLive l;

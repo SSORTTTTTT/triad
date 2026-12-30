@@ -207,8 +207,8 @@ void CrossoverDisplay::applyStitchLook()
     stitch::setSurface (meterTip, stitch::page());
     addButton.setButtonText ("+ Band");
     liveButton.setButtonText ("Live");
-    preButton.setColour (juce::TextButton::buttonOnColourId, bandColour (10));
-    postButton.setColour (juce::TextButton::buttonOnColourId, bandColour (11));
+    preButton.setColour (juce::TextButton::buttonOnColourId, triad::stitch::accent().brighter (0.2f));   // (0.31.0: lit while one is there)
+    postButton.setColour (juce::TextButton::buttonOnColourId, triad::stitch::accent().brighter (0.2f));
     liveButton.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffe8705c));
     setPreState (preButton.getToggleState(), 0);
     setPostState (postButton.getToggleState(), 0);
@@ -219,7 +219,7 @@ void CrossoverDisplay::setChainState (juce::TextButton& button, const juce::Stri
 {
     const auto name = triad::stitch::enabled() ? upper.substring (0, 1) + upper.substring (1).toLowerCase() : upper;   // Pre, Post
     const auto text = effects > 0 ? name + " " + juce::String (effects) : name;
-    if (button.getButtonText() != text) button.setButtonText (text);
+    if (button.getButtonText() != text) { button.setButtonText (text); if (auto* p = button.getParentComponent()) p->resized(); }
     button.setToggleState (shown, juce::dontSendNotification);
 }
 // Each slope readout sits beside its dot: to the right, else to the left, else a compact one ("24") on
@@ -818,6 +818,7 @@ void CrossoverDisplay::paintStitchMeters (juce::Graphics& g)
 juce::Rectangle<float> CrossoverDisplay::wideMeterRow() const
 {
     // Under the picture on the right (Thomas: "put it somewhere underneath on the right ... visually a little bit larger").
+    if (host.hasChains()) return { (float) getWidth() - 336.0f, (float) getHeight() - 29.0f, 336.0f, 24.0f };
     return { (float) getWidth() - 20.0f - 380.0f, (float) getHeight() - 29.0f, 380.0f, 24.0f };
 }
 void CrossoverDisplay::paintWideMeters (juce::Graphics& g)
@@ -833,7 +834,17 @@ void CrossoverDisplay::paintWideMeters (juce::Graphics& g)
         { "Lat", latencySamples == 0 ? juce::String ("0 ms") : triad::ui::formatMs (ms), latencySamples == 0 ? triad::stitch::quiet (0.85f) : ms > 10.0 ? red : amber },
         { "CPU", juce::String (juce::roundToInt (cpuShown * 100.0f)) + "%", cpuShown < 0.5f ? triad::stitch::quiet (0.85f) : cpuShown < 0.8f ? amber : red } };
     auto row = wideMeterRow();
-    const auto nameFont = stitch::body (12.5f), valueFont = stitch::body (13.5f, true);
+    const bool large = host.hasChains(); const auto nameFont = stitch::body (large ? 12.0f : 12.5f, large), valueFont = large ? stitch::light (17.0f) : stitch::body (13.5f, true);
+    if (large)   // each as wide as its number, from the right; a number has room for "-24.8", so that nothing jumps
+    {
+        const float wide[] { 38.0f, 38.0f, 54.0f, 36.0f }; float x = row.getRight();
+        for (int i = 4; --i >= 0;)
+        {
+            const float w = juce::jmax (wide[i], juce::GlyphArrangement::getStringWidth (valueFont, items[i].value) + 2.0f), name = juce::GlyphArrangement::getStringWidth (nameFont, items[i].name) + 2.0f; g.setColour (items[i].colour); g.setFont (valueFont); g.drawText (items[i].value, juce::Rectangle<float> (x - w, row.getY(), w, row.getHeight()), juce::Justification::centredRight, false); x -= w + 6.0f;
+            g.setColour (triad::stitch::quiet (0.45f)); g.setFont (nameFont); g.drawText (items[i].name, juce::Rectangle<float> (x - name, row.getY() + 1.0f, name, row.getHeight()), juce::Justification::centredRight, false); x -= name + 20.0f;
+        }
+        return;
+    }
     for (const auto& item : items)
     {
         auto cell = row.removeFromLeft (row.getWidth() / (float) (&items[3] - &item + 1));
@@ -992,10 +1003,17 @@ void CrossoverDisplay::resized()
         // The picture the whole width; the words inside it, top right under the bands' names; the meters in a row under it.
         // (Thomas, 25 Dec: Pre / Post / + Band / Live under the picture on the left; In, Out, Lat and CPU as numbers on the right.)
         const int y = getHeight() - 30;
+        if (host.hasChains())   // Triad's window (0.31.0, his 968 to 980): in large light words
+        {
+            int x = -2; for (auto* b : { &preButton, &postButton, &addButton, &liveButton }) { b->setLookAndFeel (&triad::stitch::largeWords()); const int wide = juce::roundToInt (juce::GlyphArrangement::getStringWidth (stitch::light (17.0f), b->getButtonText())) + 20; b->setBounds (x, y, wide, 26); x += wide + 14; }
+        }
+        else
+        {
         preButton.setBounds (14, y, 44, 26);
         postButton.setBounds (preButton.getRight() + 6, y, 50, 26);
         addButton.setBounds (postButton.getRight() + 8, y, 64, 26);
         liveButton.setBounds (addButton.getRight() + 10, y, 44, 26);
+        }
         meterTip.setBounds (wideMeterRow().toNearestInt());
     }
     cuts = host.effectiveCrossovers();
@@ -1286,6 +1304,8 @@ void CrossoverDisplay::paintFrequencies (juce::Graphics& g)
 void CrossoverDisplay::paint (juce::Graphics& g)
 {
     const FramePacer::Timed timed (*pacer);
+    // Bands that went or came since the last frame (undo, a preset, the DAW): the dividers as they are now, before anything is drawn from them.
+    if ((int) cuts.size() != juce::jmax (0, host.getBandCount() - 1)) { cuts = host.effectiveCrossovers(); sweeps.clear(); for (int j = 0; j < (int) cuts.size(); ++j) sweeps.push_back (host.crossoverSweep (j)); }
     const auto plot = plotBounds();
     const float scale = juce::jmax (1.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
     std::vector<float> key { (float) getWidth(), (float) getHeight(), scale, (float) host.getBandCount(), (float) activeSlope,

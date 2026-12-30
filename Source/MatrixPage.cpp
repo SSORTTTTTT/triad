@@ -1,5 +1,6 @@
 #include "MatrixPage.h"
 #include "TriadSigns.h"
+#include "InkMenu.h"
 #include "Stitch/WasClick.h"
 
 using namespace triad::ui;
@@ -7,53 +8,69 @@ using triad::stitch::quiet;
 
 namespace
 {
-constexpr int panelGap = 16, rowHeight = 32, listHeight = 262, titleHeight = 38;
-juce::String sentence (const juce::String& s) { return s.isEmpty() ? s : s.substring (0, 1) + s.substring (1).toLowerCase(); }
+constexpr int panelGap = BandStrip::gap, rowHeight = RouteItem::high, listHeight = 268, titleHeight = 59;
+juce::String sentence (const juce::String& s)   // "Band mix", "1 \xc2\xb7 Compressor mix"
+{
+    if (s.isEmpty()) return s; auto t = s.substring (0, 1) + s.substring (1).toLowerCase(); const auto dot = u8 (" \xc2\xb7 ");
+    if (const int i = t.indexOf (dot); i >= 0 && i + 3 < t.length()) t = t.substring (0, i + 3) + t.substring (i + 3, i + 4).toUpperCase() + t.substring (i + 4); return t;
+}
 }
 
 // ---- A route in the list ---------------------------------------------------------------------------------------
 RouteItem::RouteItem (MatrixPage& m, TriadProcessor& p, int b, int r, juce::Colour c) : page (m), processor (p), band (b), route (r), colour (c)
 {
     setMouseCursor (juce::MouseCursor::PointingHandCursor);
-    stitch::setHint (*this, "Choose, double-click to draw");
+    fader.setSliderStyle (juce::Slider::LinearHorizontal); fader.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0); fader.setRange (0.0, 100.0, 0.1); fader.setDoubleClickReturnValue (true, 100.0); fader.setLookAndFeel (&triad::stitch::lineLook()); fader.setPopupDisplayEnabled (false, false, nullptr); fader.setMouseCursor (juce::MouseCursor::PointingHandCursor);
+    fader.setTitle ("Route " + juce::String (route + 1) + " amount"); stitch::setHint (fader, "How far it moves");
+    fader.pressed = [this] (const juce::MouseEvent& e) { const float x = 8.0f + ((float) fader.getWidth() - 16.0f) * (float) (shownAmount() * 0.01); fader.setSliderSnapsToMousePosition (std::abs (e.position.x - x) > 9.0f); motor.stop(); page.select (band, route); };
+    fader.typeSide = juce::Justification::centredRight; fader.typeArea = [this] { return juce::Rectangle<int> (getWidth() - 62, 0, 60, 23); };
+    fader.onValueChange = [this] { processor.setRouteAmount (band, route, (float) fader.getValue() * 0.01f); if (page.getSelectedBand() == band && page.getSelectedRoute() == route) page.getCard().update(); repaint(); };
+    addAndMakeVisible (fader); fader.addMouseListener (this, false);   // over its fader is over the row, too
     update();
 }
+void RouteItem::resized() { fader.setBounds (0, lineAt - 7, getWidth(), 14); fader.setMouseDragSensitivity (juce::jmax (40, getWidth() - 16)); }
+double RouteItem::shownAmount() const { return motor.isDriving() ? motor.at() * 100.0 : fader.getValue(); }
 void RouteItem::update()
 {
     const auto next = processor.getRouteInfo (band, route);
-    const bool changed = ! shown || ! juce::exactlyEqual (next.amount, info.amount) || next.muted != info.muted || next.invert != info.invert
+    const bool changed = ! shown || ! juce::exactlyEqual (next.amount, info.amount) || next.muted != info.muted || next.invert != info.invert || next.locked != info.locked
                          || next.sourceName != info.sourceName || next.destinationName != info.destinationName;
+    if (! fader.isMouseButtonDown() && std::abs (fader.getValue() - next.amount * 100.0) > 0.05) { if (shown && isShowing() && ! page.getCard().getAmountKnob().isMouseButtonDown()) motor.send (shownAmount() * 0.01, next.amount); fader.setValue (next.amount * 100.0, juce::dontSendNotification); }
     info = next;
     shown = true;
     if (changed) repaint();
 }
+void RouteItem::animate (double dt)
+{
+    const float to = juce::jlimit (0.0f, 1.0f, in + (float) dt * (hover ? 7.0f : -6.0f)); if (! juce::exactlyEqual (to, in) || motor.isDriving()) { in = to; repaint(); }
+}
 void RouteItem::paint (juce::Graphics& g)
 {
-    // Sound Stitch's effect list: the on / off dot, the LFO's wave and name, where it goes and how much (quiet), the grip.
-    const float h = (float) getHeight(), y = h * 0.5f, w = (float) getWidth();
-    const bool on = ! info.muted, chosen = page.getSelectedBand() == band && page.getSelectedRoute() == route, over = isMouseOver (true);
-    const float dim = on ? 1.0f : 0.45f;
-    triad::ui::drawOnLight (g, { 17.0f, y }, colour, on);
-    const auto ink = (chosen ? colour.brighter (0.35f) : quiet (over ? 1.0f : 0.9f)).withMultipliedAlpha (dim);
-    IconButton::drawIcon (g, IconButton::Icon::lfo, { 32.0f, y - 4.5f, 16.0f, 9.0f }, ink);
-    triad::stitch::drawLitName (g, triad::stitch::lightOf (*this), { 56.0f, 0.0f, 70.0f, h }, info.sourceName, stitch::body (14.0f), ink, colour);
-    g.setColour (quiet (0.45f).withMultipliedAlpha (dim));
-    g.setFont (stitch::body (11.5f));
-    const auto amountText = juce::String (juce::roundToInt (info.amount * 100.0f)) + "%" + (info.invert ? juce::String (" inv") : juce::String());
-    g.drawText (amountText, juce::Rectangle<float> (w - 82.0f, 0.0f, 56.0f, h), juce::Justification::centredRight, false);
-    g.drawFittedText (sentence (info.destinationName), juce::Rectangle<float> (124.0f, 0.0f, w - 82.0f - 130.0f, h).toNearestInt(), juce::Justification::centredRight, 1, 0.85f);
-    triad::stitch::drawGrip (g, { w - 12.0f, y }, quiet (over ? 0.8f : 0.4f));
+    // As a plug-in's row in a band: the dot, what it moves in large light letters, the LFO that moves it under that, how much on the right, and the line with its small fader.
+    const float w = (float) getWidth(), q = in * in * (3.0f - 2.0f * in), right = w - 2.0f, moved = 38.0f * q, left = 20.0f; const bool on = ! info.muted, chosen = page.getSelectedBand() == band && page.getSelectedRoute() == route; const float dim = on ? 1.0f : 0.45f; const auto lit = on ? colour : quiet (0.32f);
+    if (chosen || in > 0.01f) { g.setColour (chosen ? colour.withAlpha (0.10f) : stitch::paper().withAlpha (0.035f * q)); g.fillRoundedRectangle (getLocalBounds().toFloat().withTrimmedBottom (1.0f), 8.0f); }
+    const auto dot = juce::Point<float> (6.0f, 13.0f); if (on) { g.setColour (colour); g.fillEllipse (juce::Rectangle<float> (7.6f, 7.6f).withCentre (dot)); } else { g.setColour (quiet (0.40f)); g.drawEllipse (juce::Rectangle<float> (6.8f, 6.8f).withCentre (dot), 1.2f); }
+    g.setFont (stitch::light (16.5f)); g.setColour (on ? colour.brighter (0.2f) : quiet (0.36f)); g.drawText (juce::String (juce::roundToInt (shownAmount())) + "%", juce::Rectangle<float> (right - moved - 60.0f, -2.0f, 60.0f, 22.0f), juce::Justification::centredRight, false);
+    triad::stitch::drawLitName (g, triad::stitch::lightOf (*this), { left, -3.0f, juce::jmax (10.0f, right - moved - 48.0f - left), 24.0f }, sentence (info.destinationName), stitch::light (18.0f), quiet (1.0f).withMultipliedAlpha (dim), colour);
+    g.setFont (stitch::body (11.0f, true)); g.setColour ((chosen ? colour.brighter (0.2f) : quiet (0.46f)).withMultipliedAlpha (dim)); g.drawText (info.sourceName + (info.invert ? ", upside down" : "") + (info.locked ? ", locked" : ""), juce::Rectangle<float> (left + 1.0f, 14.5f, right - moved - 48.0f - left, 13.0f), juce::Justification::centredLeft, true);
+    if (q > 0.02f)   // under the mouse: draw its LFO
+    {
+        const auto r = lfoArea().toFloat().reduced (1.0f, 0.0f).translated (18.0f * (1.0f - q), 0.0f); const bool over = lfoArea().toFloat().contains (at); g.setColour (colour.withAlpha ((over ? 0.30f : 0.12f) * q)); g.fillRoundedRectangle (r, 7.5f);
+        IconButton::drawIcon (g, IconButton::Icon::lfo, juce::Rectangle<float> (17.5f, 11.0f).withCentre (r.getCentre()), colour.brighter (over ? 0.4f : 0.1f).withMultipliedAlpha (q));
+    }
+    const auto line = juce::Rectangle<float> (8.0f, (float) lineAt - 0.9f, w - 16.0f, 1.8f); const float v = (float) juce::jlimit (0.0, 1.0, shownAmount() * 0.01); g.setColour (stitch::paper().withAlpha (0.11f)); g.fillRoundedRectangle (line, 0.9f); g.setColour (lit); g.fillRoundedRectangle (line.withWidth (line.getWidth() * v), 0.9f);
+    { juce::Graphics::ScopedSaveState keep (g); if (! on) g.setOpacity (0.55f); stitch::drawFaderCap (g, { line.getX() + line.getWidth() * v, line.getCentreY() }, 0.52f, fader.isMouseOverOrDragging() ? stitch::capGrow : 0.0f); }
 }
-void RouteItem::mouseMove (const juce::MouseEvent& e) { stitch::setHint (*this, e.position.x < 30.0f ? "On or off" : "Choose, double-click to draw"); }
+void RouteItem::mouseMove (const juce::MouseEvent& e) { hover = true; if (e.eventComponent != this) return; at = e.position; stitch::setHint (*this, dotArea().toFloat().contains (e.position) ? "On or off" : lfoArea().toFloat().contains (e.position) ? "Draw this LFO" : ""); repaint(); }
 void RouteItem::mouseUp (const juce::MouseEvent& e)
 {
-    if (! ::triad::wasClick (e)) return;
-    if (e.position.x < 30.0f) { processor.setRouteMuted (band, route, ! info.muted); update(); return; }
-    page.select (band, route);
+    if (e.eventComponent != this || ! ::triad::wasClick (e)) return;
+    if (dotArea().contains (e.getPosition())) { processor.setRouteMuted (band, route, ! info.muted); update(); return; }
+    page.select (band, route); if (lfoArea().contains (e.getPosition()) && page.onEditLfo) page.onEditLfo (band, info.lfo);
 }
-void RouteItem::mouseDoubleClick (const juce::MouseEvent&)
+void RouteItem::mouseDoubleClick (const juce::MouseEvent& e)
 {
-    if (page.onEditLfo) page.onEditLfo (band, info.lfo);
+    if (e.eventComponent == this && page.onEditLfo && ! dotArea().contains (e.getPosition())) page.onEditLfo (band, info.lfo);
 }
 
 // ---- One band's list -------------------------------------------------------------------------------------------
@@ -111,22 +128,17 @@ void BandMatrix::refresh()
 }
 void BandMatrix::resized()
 {
-    view.setBounds (getLocalBounds().withTrimmedTop (titleHeight));
-    const int width = view.getWidth() - 6;
+    const int inset = BandStrip::inset(); view.setBounds (inset, titleHeight, getWidth() - 2 * inset, getHeight() - titleHeight - (inset > 4 ? 8 : 2));
+    const int all = (int) rows.size() * rowHeight + 24, width = view.getWidth() - (all > view.getHeight() ? 8 : 0);
     int y = 0;
     for (auto& row : rows) { row->setBounds (0, y, width, rowHeight); y += rowHeight; }
-    addButton.setBounds (width / 2 - 16, y + 4, 32, 28);
-    holder.setSize (width, y + 36);
+    addButton.setBounds (-5, y, 24, 24);   // under the dots
+    holder.setSize (width, y + 24);
 }
 void BandMatrix::paint (juce::Graphics& g)
 {
-    // Sound Stitch's look: the band's name in its colour, its range and how many routes as quiet words. No panel.
-    const bool extra = TriadProcessor::isExtraChain (band);
-    const auto name = extra ? sentence (TriadProcessor::chainName (band)) : "Band " + juce::String (band + 1);
-    g.setColour (colour);
-    g.setFont (stitch::light (18.0f));
-    g.drawText (name, 8, 4, 120, 26, juce::Justification::centredLeft, false);
-    const float nameWidth = juce::GlyphArrangement::getStringWidth (stitch::light (18.0f), name);
+    // As the band itself: its corners, its large number, the range beside it, how many routes on the right.
+    const bool extra = TriadProcessor::isExtraChain (band); const int x = BandStrip::inset() + 1, right = getWidth() - BandStrip::inset() - 2; if (x > 5) triad::ink::drawFrame (g, getLocalBounds().toFloat().reduced (1.5f), colour.withAlpha (0.80f), 20.0f, 2.0f); BandStrip::paintNumber (g, band, x, colour);
     juce::String range;
     if (extra) range = band == TriadProcessor::preBand ? "Before the bands" : "After the bands";
     else
@@ -134,13 +146,10 @@ void BandMatrix::paint (juce::Graphics& g)
         const auto cuts = processor.effectiveCrossovers();
         const float lo = band == 0 ? 0.0f : cuts[(size_t) band - 1];
         const float hi = band < (int) cuts.size() ? cuts[(size_t) band] : processor.nyquistFrequency();
-        range = formatHz (lo) + u8 ("  \xe2\x86\x92  ") + formatHz (hi);
+        range = formatHz (lo) + u8 (" \xe2\x80\x93 ") + formatHz (hi);
     }
-    g.setColour (quiet (0.42f));
-    g.setFont (stitch::body (11.5f));
-    g.drawText (range, juce::Rectangle<float> (8.0f + nameWidth + 12.0f, 6.0f, 150.0f, 24.0f), juce::Justification::centredLeft, false);
-    const int n = (int) rows.size();
-    g.drawText (juce::String (n) + (n == 1 ? " route" : " routes"), getWidth() - 90, 6, 82, 24, juce::Justification::centredRight, false);
+    g.setColour (quiet (0.84f)); g.setFont (stitch::light (extra && getWidth() < 290 ? 14.0f : 16.0f)); g.drawText (range, extra ? juce::Rectangle<int> (80, 4, right - 80, 22) : juce::Rectangle<int> (x + 47, 4, right - x - 47, 22), extra ? juce::Justification::centredRight : juce::Justification::centredLeft, false);
+    const int n = (int) rows.size(); g.setColour (quiet (0.46f)); g.setFont (stitch::body (12.0f, true)); g.drawText (juce::String (n) + (n == 1 ? " route" : " routes"), extra ? juce::Rectangle<int> (80, 26, right - 80, 20) : juce::Rectangle<int> (x + 47, 26, right - x - 47, 20), extra ? juce::Justification::centredRight : juce::Justification::centredLeft, false);
 }
 
 // ---- The chosen route ------------------------------------------------------------------------------------------
@@ -153,7 +162,7 @@ RouteCard::RouteCard (MatrixPage& m, TriadProcessor& p)
     stitch::setHint (amount, "How far it moves");
     amount.onValueChange = [this] { if (band >= -1 && route >= 0) processor.setRouteAmount (band, route, (float) amount.getValue() * 0.01f); repaint(); };
     addAndMakeVisible (amount);
-    for (auto* b : { &source, &destination }) { b->getProperties().set ("triadAlign", "left"); addAndMakeVisible (*b); }
+    for (auto* b : { &source, &destination }) { b->getProperties().set ("triadAlign", "left"); b->setLookAndFeel (&triad::stitch::largeWords()); addAndMakeVisible (*b); }
     stitch::setHint (source, "Which LFO");
     stitch::setHint (destination, "Which knob");
     source.onClick = [this] { if (route >= 0) showRouteSourceMenu (processor, band, route, source, [this] (int b, int l) { if (page.onEditLfo) page.onEditLfo (b, l); }); };
@@ -211,9 +220,9 @@ void RouteCard::resized()
 {
     amount.setBounds (10, 60, 150, 190);
     int y = 82;
-    for (auto* b : { &source, &destination }) { b->setBounds (230, y, 92, 28); y += 36; }
-    invert.setBounds (170, y + 4, 46, triad::signs::signHeight);
-    lock.setBounds (222, y + 4, 46, triad::signs::signHeight);
+    for (auto* b : { &source, &destination }) { b->setBounds (204, y, 128, 28); y += 36; }
+    invert.setBounds (156, y + 4, 46, triad::signs::signHeight);
+    lock.setBounds (208, y + 4, 46, triad::signs::signHeight);
     remove.setBounds (getWidth() - 70, 6, 58, triad::signs::signHeight);
     edit.setBounds (remove.getX() - 74, 6, 62, triad::signs::signHeight);
 }
@@ -290,18 +299,18 @@ void RouteCard::paint (juce::Graphics& g)
     // The LFO's wave, its name in the band's colour, where it is quiet beside it.
     IconButton::drawIcon (g, IconButton::Icon::lfo, { 6.0f, 15.0f, 26.0f, 15.0f }, colour);
     g.setColour (colour);
-    g.setFont (stitch::light (24.0f));
-    g.drawText (info.sourceName, 42, 6, 160, 34, juce::Justification::centredLeft, false);
-    const float w = juce::GlyphArrangement::getStringWidth (stitch::light (24.0f), info.sourceName);
-    g.setColour (quiet (0.45f));
-    g.setFont (stitch::body (12.5f));
+    g.setFont (stitch::light (30.0f));
+    g.drawText (info.sourceName, 42, 4, 190, 38, juce::Justification::centredLeft, false);
+    const float w = juce::GlyphArrangement::getStringWidth (stitch::light (30.0f), info.sourceName);
+    g.setColour (quiet (0.72f));
+    g.setFont (stitch::light (16.0f));
     const auto where = TriadProcessor::isExtraChain (band) ? sentence (TriadProcessor::chainName (band)) : "Band " + juce::String (band + 1);
-    g.drawText ("on " + where, juce::Rectangle<float> (42.0f + w + 12.0f, 12.0f, 200.0f, 24.0f), juce::Justification::centredLeft, false);
+    g.drawText ("in " + where, juce::Rectangle<float> (42.0f + w + 12.0f, 13.0f, 200.0f, 24.0f), juce::Justification::centredLeft, false);
     // The words before the two choosers.
     g.setColour (quiet (0.42f));
     g.setFont (stitch::body (12.0f));
-    g.drawText ("From", source.getBounds().withX (176).withWidth (50), juce::Justification::centredLeft, false);
-    g.drawText ("To", destination.getBounds().withX (176).withWidth (50), juce::Justification::centredLeft, false);
+    g.drawText ("From", source.getBounds().withX (162).withWidth (40), juce::Justification::centredLeft, false);
+    g.drawText ("To", destination.getBounds().withX (162).withWidth (40), juce::Justification::centredLeft, false);
     paintLine (g, pictureArea (0), false);
     paintLine (g, pictureArea (1), true);
 }
@@ -312,8 +321,9 @@ MatrixPage::MatrixPage (TriadProcessor& p) : processor (p), card (*this, p)
     setTitle ("Matrix");
     view.setViewedComponent (&holder, false);
     view.setScrollBarsShown (false, true);
-    view.setScrollBarThickness (5);
-    view.getHorizontalScrollBar().setColour (juce::ScrollBar::thumbColourId, triad::stitch::quiet (0.10f));   // quiet: PRE and POST are there
+    view.setScrollBarThickness (8);
+    view.getHorizontalScrollBar().setLookAndFeel (&bandScroll);   // (the bands' own)
+    bandScroll.columns = [this] { std::vector<BandScroll::Column> all; const float whole = (float) juce::jmax (1, holder.getWidth()), half = 0.5f * (float) panelGap; for (auto& p : panels) all.push_back ({ juce::jmax (0.0f, ((float) p->getX() - half) / whole), juce::jmin (1.0f, ((float) p->getRight() + half) / whole), TriadProcessor::isExtraChain (p->getBand()) ? quiet (0.75f) : bandColour (p->getBand()) }); return all; };
     addAndMakeVisible (view);
     addAndMakeVisible (card);
     refresh();
@@ -357,12 +367,11 @@ void MatrixPage::refresh()
 }
 void MatrixPage::resized()
 {
-    view.setBounds (getLocalBounds().withHeight (listHeight));
-    const int panelWidth = juce::jmax (280, (getWidth() - 2 * panelGap) / 3);   // three whole lists in view
-    const int height = listHeight - 8;
-    for (int i = 0; i < (int) panels.size(); ++i) panels[(size_t) i]->setBounds (i * (panelWidth + panelGap), 0, panelWidth, height);
-    holder.setSize (juce::jmax (getWidth(), (int) panels.size() * (panelWidth + panelGap) - panelGap), height);
-    // Start with the bands in view (PRE is one step to the left), once the page has its width.
-    if (! startedAtBands && getWidth() > 0 && panels.size() > 3) { startedAtBands = true; view.setViewPosition (panelWidth + panelGap, 0); }
-    card.setBounds (getLocalBounds().withTrimmedTop (listHeight + 12));
+    // The same columns as the bands have, Pre and Post left and right of them.
+    view.setBounds (getLocalBounds().withHeight (listHeight)); const int bands = juce::jmax (1, builtCount), width = BandStrip::columnWidth (getWidth(), bands), step_ = width + panelGap, sight = BandStrip::inSight (bands), height = listHeight - 10;
+    const double column = startedAtBands && holder.getWidth() > getWidth() && ! panels.empty() && panels.front()->getWidth() > 0 ? (double) view.getViewPositionX() / (double) (panels.front()->getWidth() + panelGap) : 1.0;
+    for (int i = 0; i < (int) panels.size(); ++i) panels[(size_t) i]->setBounds (i * step_, 0, width, height);
+    holder.setSize (bands == 1 ? getWidth() : (int) panels.size() * step_ - panelGap + juce::jmax (0, getWidth() - (sight * step_ - panelGap)), height);
+    if (getWidth() > 60 && panels.size() > 2) { startedAtBands = true; view.setViewPosition (juce::roundToInt (column * step_), 0); }
+    card.setBounds (getLocalBounds().withTrimmedTop (listHeight + 10));
 }

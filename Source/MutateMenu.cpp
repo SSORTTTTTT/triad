@@ -133,13 +133,16 @@ void Note::paint (G& g)
 void Lights::start (Scene s, int l, std::function<juce::Image (R)> read_)
 {
     scene = std::move (s); light = scene.goals.empty() ? (int) noLight : l; repaint(); if (light == noLight) return; plan (scene, light); letters = std::move (read_); read = false; began = seconds(); now = 0; ends = juce::jmin (6.0, lasts (scene, light));
-    R r; for (const auto& b : scene.bands) r = r.isEmpty() ? b.r.getUnion (b.floor) : r.getUnion (b.r).getUnion (b.floor); for (const auto& q : scene.goals) r = r.isEmpty() ? q.r : r.getUnion (q.r); strips = r.expanded (30, 24).getSmallestIntegerContainer().getIntersection (getLocalBounds()); way = r.getUnion (R (90, 60).withCentre (scene.me)).expanded (70, 20).getSmallestIntegerContainer().getIntersection (getLocalBounds());
+    R r; for (const auto& b : scene.bands) { r = r.isEmpty() ? b.r.getUnion (b.floor) : r.getUnion (b.r).getUnion (b.floor); if (! b.box.isEmpty()) r = r.getUnion (b.box); } for (const auto& q : scene.goals) r = r.isEmpty() ? q.r : r.getUnion (q.r); strips = r.expanded (34, 28).getSmallestIntegerContainer().getIntersection (getLocalBounds()); way = r.getUnion (R (90, 60).withCentre (scene.me)).expanded (70, 20).getSmallestIntegerContainer().getIntersection (getLocalBounds());
 }
 void Lights::step (double)
 {
     if (light == noLight) return; if (const double t = seconds() - began; now > 0 && t - now < 1.0 / 75) return; else now = t;   // (sixty pictures a second, also on a faster screen)
     if (now > ends) { light = noLight; repaint(); return; }
-    if (! read && now > .22) { read = true; if (letters) for (auto& q : scene.goals) q.text = letters (q.r); }   // (by now the rows say what is in them)
+    if (! read && now > .22) { read = true; if (letters) {
+        // Only its name and who made it: the number and the small fader move, as they were when this was read they would stand beside themselves.
+        for (auto& q : scene.goals) { q.text = letters (q.r); if (! q.text.isValid() || q.line.isEmpty()) continue; const float k = (float) q.text.getWidth() / juce::jmax (1.0f, q.r.getWidth()); const int x = juce::roundToInt ((q.r.getWidth() - 64) * k), y = juce::roundToInt ((q.line.getY() - 6 - q.r.getY()) * k); q.text.clear ({ juce::jmax (0, x), 0, q.text.getWidth(), q.text.getHeight() }); q.text.clear ({ 0, juce::jmax (0, y), q.text.getWidth(), q.text.getHeight() }); }
+        for (auto& b : scene.bands) if (b.number != nullptr) b.number->text = letters (b.number->r); } }   // (by now the rows say what is in them)
     repaint (now < last (scene) + .8 ? way : strips);
 }
 void Lights::paint (G& g) { if (light != noLight) draw (g, scene, light, now); }

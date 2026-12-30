@@ -102,7 +102,7 @@ void put (const LookColours& l) { state().of (state().worn).now = l; bandPalette
 }
 void applyDrawing (const TriadSettings& s)
 {
-    shortSound().store (! s.getTallSound()); soundFall().store (9.0f * std::pow (4.0f, (s.getSoundFall() - 0.5f) * 2.0f)); stitch::hintsOn().store (s.getHints()); stitch::framesOn().store (s.getSelectionFrame()); FramePacer::allowFast.store (s.getFastPictures());
+    shortSound().store (! s.getTallSound()); soundFall().store (9.0f * std::pow (4.0f, (s.getSoundFall() - 0.5f) * 2.0f)); stitch::hintsOn().store (s.getHints()); stitch::framesOn().store (s.getSelectionFrame()); stitch::bandCornersOn().store (s.getBandCorners()); FramePacer::allowFast.store (s.getFastPictures());
 }
 LookScope::LookScope (LookOwner o) : before (state().asked) { wear (o); }
 LookScope::LookScope (const juce::Component& c) : before (state().asked) { for (const auto* p = &c; p != nullptr; p = p->getParentComponent()) if (const auto* v = p->getProperties().getVarPointer ("lookOwner")) { wear ((LookOwner) juce::jlimit (0, 2, (int) *v)); return; } }

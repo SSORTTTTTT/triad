@@ -27,12 +27,31 @@ void applyPalette();
 class WordsLook final : public juce::LookAndFeel_V4
 {
 public:
-    float fontSize = 13.0f;
+    float fontSize = 13.0f; bool thin = false;   // thin: large light letters (0.31.0, the row over the bands)
     void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour&, bool, bool) override {}
     void drawButtonText (juce::Graphics&, juce::TextButton&, bool over, bool down) override;
 };
 WordsLook& words();          // body 13
 WordsLook& smallWords();     // body 11.5
+WordsLook& largeWords();     // light 17
+// Buttons one can hit (0.31.0, Thomas: "just more clickable"): the word on a soft pill, filled in its colour when on. A button called "..." is drawn as three dots.
+class PillLook final : public juce::LookAndFeel_V4
+{
+public:
+    void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour&, bool over, bool down) override;
+    void drawButtonText (juce::Graphics&, juce::TextButton&, bool over, bool down) override;
+    static void pill (juce::Graphics&, juce::Rectangle<float>, bool over, juce::Colour on = {});
+};
+PillLook& pills();
+// A slider along a line that its owner draws (0.31.0): only where the line runs, `inset` from both ends.
+class LineLook final : public juce::LookAndFeel_V4
+{
+public:
+    static constexpr int inset = 8;
+    void drawLinearSlider (juce::Graphics&, int, int, int, int, float, float, float, juce::Slider::SliderStyle, juce::Slider&) override {}
+    juce::Slider::SliderLayout getSliderLayout (juce::Slider& s) override { return { s.getLocalBounds().reduced (inset, 0), {} }; }
+};
+LineLook& lineLook();
 
 // A rotary slider drawn as Sound Stitch's knob alone (no name or value: its owner writes them where they fit).
 class KnobLook final : public juce::LookAndFeel_V4
@@ -99,10 +118,10 @@ class ValueSlider final : public juce::Slider
 {
 public:
     std::function<juce::Rectangle<int>()> typeArea;
-    juce::Justification typeSide { juce::Justification::centredRight };
+    juce::Justification typeSide { juce::Justification::centredRight }; std::function<void (const juce::MouseEvent&)> pressed;   // pressed: before the slider takes it
     void startTyping();
     juce::TextEditor* typingBox() const { return box.box(); }
-    void mouseDown (const juce::MouseEvent& e) override { typing = e.mods.isPopupMenu(); if (typing) startTyping(); else juce::Slider::mouseDown (e); }
+    void mouseDown (const juce::MouseEvent& e) override { typing = e.mods.isPopupMenu(); if (typing) startTyping(); else { if (pressed) pressed (e); juce::Slider::mouseDown (e); } }
     void mouseDrag (const juce::MouseEvent& e) override { if (! typing) juce::Slider::mouseDrag (e); }
     void mouseUp (const juce::MouseEvent& e) override { if (! typing) juce::Slider::mouseUp (e); }
 private:
@@ -115,10 +134,12 @@ class Motor
 {
 public:
     void send (double from, double to) { a = from; b = juce::jlimit (0.0, 1.0, to); begun = clock(); }
+    void send (double from, double to, double later) { send (from, to); begun += later; }   // later: seconds until it starts
     void stop() { begun = -1.0; }
     bool isDriving() const { return begun >= 0.0 && clock() - begun < seconds (std::abs (b - a)) + settle; }
     bool wasSent() const { return begun >= 0.0; }
     double at() const;
+    static double place (double from, double to, double t);      // where one is, t seconds after it was sent
     static double seconds (double way);                          // until it is there: a sixth of a second for a short way, just under half a second for all of it
     static constexpr double settle = 0.10;
     static inline std::function<double()> clockForFilms;

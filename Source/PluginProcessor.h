@@ -155,6 +155,7 @@ public:
     // ... and a band's own mix (percent) and volume (dB); moved: false when no LFO is on it.
     struct BandLive { bool mixMoved = false, volumeMoved = false; float mix = 100.0f, volumeDb = 0.0f; };
     BandLive getBandLive (int band) const;
+    std::pair<float, float> getSlotMixSweep (int band, int slot) const;   // (0.31.0) between where and where its LFOs take a slot's mix, 0 to 1; both the same: nothing moves it
     int addSlot (int band);                     // appends an empty slot; returns its index
     void removeSlot (int band, int slot);       // removes the effect and its row (a band keeps one slot)
     // Loads synchronously when the format allows it, otherwise asynchronously (AUv3).

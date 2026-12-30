@@ -11,7 +11,7 @@ using namespace triad::ui;
 
 namespace
 {
-constexpr int margin = 24, headerHeight = 52, stripGap = 10, maxStripWidth = 420;
+constexpr int margin = 24, headerHeight = 52, stripGap = BandStrip::gap;
 // 0.18.0 (Thomas): the frequency panel 1.5 times as tall (was 210); the band footers take half the room they did.
 constexpr int displayHeight = 315;
 juce::Array<juce::File> filesIn (const juce::File& folder, const juce::String& pattern)
@@ -233,7 +233,7 @@ TriadEditor::TriadEditor (TriadProcessor& p)
     bandScroll.columns = [this]
     {
         std::vector<BandScroll::Column> all; const float whole = (float) juce::jmax (1, stripHolder.getWidth()), half = 0.5f * (float) stripGap; const auto add = [&] (const BandStrip& s, juce::Colour c) { all.push_back ({ ((float) s.getX() - half) / whole, ((float) s.getRight() + half) / whole, c }); };
-        if (isPreShown()) add (*preStrip, triad::stitch::quiet (0.75f)); for (const auto& s : strips) add (*s, triad::ui::bandColour (s->getBand())); if (isPostShown()) add (*postStrip, triad::stitch::quiet (0.75f));
+        if (preStrip != nullptr) add (*preStrip, triad::stitch::quiet (0.75f)); for (const auto& s : strips) add (*s, triad::ui::bandColour (s->getBand())); if (postStrip != nullptr) add (*postStrip, triad::stitch::quiet (0.75f));
         for (auto& c : all) { c.from = juce::jmax (0.0f, c.from); c.to = juce::jmin (1.0f, c.to); } return all;
     };
     bandsPage.addAndMakeVisible (viewport);
@@ -321,14 +321,14 @@ void TriadEditor::layoutContent()
     redoButton.setBounds (presetBar->getX() - 46, 14, 34, 26);
     undoButton.setBounds (redoButton.getX() - 38, 14, 34, 26);
     const auto page = juce::Rectangle<int> (margin, headerHeight + 8, logicalWidth - 2 * margin, logicalHeight - headerHeight - 8 - 30);
-    bandsPage.setBounds (page);
+    bandsPage.setBounds (page.withBottom (logicalHeight - 1));   // (0.31.0: down to the edge; what happened is told in the row over the bands)
     lfoPage.setBounds (page);
     matrixPage.setBounds (page);
     // 0.25.0 (Thomas): the picture further down, the bands' effects lower and their volume and mix a little smaller.
     const int pictureHeight = CrossoverDisplay::splitterStyle ? 392 : displayHeight;
     frequencyDisplay.setBounds (0, CrossoverDisplay::splitterStyle ? -6 : 0, page.getWidth(), pictureHeight);
-    viewport.setBounds (0, frequencyDisplay.getBottom() + 8, page.getWidth(), page.getHeight() - frequencyDisplay.getBottom() - 8);
-    status.setBounds (margin, logicalHeight - 28, logicalWidth - 2 * margin, 24);
+    viewport.setBounds (0, frequencyDisplay.getBottom(), page.getWidth(), bandsPage.getHeight() - frequencyDisplay.getBottom());
+    status.setBounds (tab == Tab::bands ? juce::Rectangle<int> (margin + 262, page.getY() + frequencyDisplay.getBottom() - 29, 352, 24) : juce::Rectangle<int> (margin, logicalHeight - 28, logicalWidth - 2 * margin, 24)); status.setJustificationType (tab == Tab::bands ? juce::Justification::centred : juce::Justification::centredLeft);
     prompt.setBounds (0, 0, logicalWidth, logicalHeight); nameSheet.setBounds (0, 0, logicalWidth, logicalHeight);
     settingsPanel.setBounds (0, 0, logicalWidth, logicalHeight); if (settingsPanel.isVisible()) settingsPanel.toFront (false);
     pluginSearch.setBounds (0, 0, logicalWidth, logicalHeight);
@@ -345,6 +345,7 @@ void TriadEditor::setTab (Tab t)
     matrixPage.setVisible (t == Tab::matrix);
     if (t == Tab::lfo) lfoPage.refresh();
     if (t == Tab::matrix) matrixPage.refresh();
+    if (getWidth() > 0) layoutContent();
 }
 void TriadEditor::rebuildStrips()
 {
@@ -358,9 +359,9 @@ void TriadEditor::rebuildStrips()
     if (preStrip == nullptr)
     {
         preStrip = std::make_unique<BandStrip> (processor, *this, TriadProcessor::preBand);
-        stripHolder.addChildComponent (*preStrip);
+        stripHolder.addAndMakeVisible (*preStrip);
         postStrip = std::make_unique<BandStrip> (processor, *this, TriadProcessor::postBand);
-        stripHolder.addChildComponent (*postStrip);
+        stripHolder.addAndMakeVisible (*postStrip);
     }
     updateChains();
     layoutStrips();
@@ -368,48 +369,38 @@ void TriadEditor::rebuildStrips()
 }
 void TriadEditor::toggleChain (int band)
 {
-    const bool pre = band == TriadProcessor::preBand;
-    if ((pre ? isPreShown() : isPostShown()) && processor.hasChainEffects (band))
-    {
-        processor.setStatus (TriadProcessor::chainName (band) + " has effects, so it stays shown (remove them, or use its ... menu, to hide it)");
-        return;
-    }
-    (pre ? preOpened : postOpened) = ! (pre ? isPreShown() : isPostShown());
-    updateChains();
-    layoutStrips();
+    // Pre, Post: there; pressed again while one is there: back to the bands.
+    const bool pre = band == TriadProcessor::preBand; if (tab != Tab::bands) setTab (Tab::bands); finishGlide();
+    showColumn ((pre ? isPreShown() : isPostShown()) ? 1 : pre ? 0 : (int) strips.size() + 1); updateChains();
+}
+bool TriadEditor::isSeen (const BandStrip* s) const { if (s == nullptr || s->getWidth() <= 0) return false; const auto x = juce::Range<int> (viewport.getViewPositionX(), viewport.getViewPositionX() + viewport.getViewWidth()).getIntersectionWith ({ s->getX(), s->getRight() }); return x.getLength() * 5 > s->getWidth() * 3; }
+void TriadEditor::showColumn (int column, bool glide)
+{
+    const int most = juce::jmax (0, stripHolder.getWidth() - viewport.getViewWidth()), to = juce::jlimit (0, most, column * placedAt);
+    if (glide && isShowing()) { glideAt = viewport.getViewPositionX(); glideTo = to; glideSet = viewport.getViewPositionX(); } else { glideTo = -1.0; viewport.setViewPosition (to, 0); }
 }
 void TriadEditor::updateChains()
 {
-    bool changed = false;
     for (int band : { TriadProcessor::preBand, TriadProcessor::postBand })
     {
-        int effects = 0;
-        for (int s = 0; s < processor.getSlotCount (band); ++s) effects += processor.getSlotInfo (band, s).hasContent ? 1 : 0;
-        const bool pre = band == TriadProcessor::preBand;
-        const bool show = (pre ? preOpened : postOpened) || effects > 0;
-        if (pre) frequencyDisplay.setPreState (show, effects);
-        else frequencyDisplay.setPostState (show, effects);
-        auto* strip = pre ? preStrip.get() : postStrip.get();
-        if (strip != nullptr && strip->isVisible() != show) { strip->setVisible (show); changed = true; }
+        int effects = 0; for (int s = 0; s < processor.getSlotCount (band); ++s) effects += processor.getSlotInfo (band, s).hasContent ? 1 : 0;
+        // Lit while it is the one that was gone to (with one band all three are in sight, and none of them is).
+        const bool pre = band == TriadProcessor::preBand, lit = strips.size() > 1 && (pre ? isPreShown() : isPostShown()); if (pre) frequencyDisplay.setPreState (lit, effects); else frequencyDisplay.setPostState (lit, effects);
     }
-    if (changed) layoutStrips();
 }
-int TriadEditor::stripOrigin() const
-{
-    return isPreShown() ? preStrip->getWidth() + stripGap : 0;
-}
+int TriadEditor::stripOrigin() const { return placedAt; }
 void TriadEditor::layoutStrips()
 {
-    const int available = viewport.getWidth();
-    const bool pre = isPreShown(), post = isPostShown();
-    const int n = juce::jmax (1, (int) strips.size() + (pre ? 1 : 0) + (post ? 1 : 0));
+    // Pre, the bands, Post. As wide as the bands need it (Pre and Post stand outside, left and right); one band: all three of them are in sight.
     // 0.29.0 (Thomas: "can't see what plugins are ... keep the band area size the same when adding a band"): never narrower than with four of them; with more the row is scrolled sideways.
-    const int narrowest = (available - stripGap * 3) / 4, width = juce::jlimit (narrowest, maxStripWidth, (available - stripGap * (n - 1)) / n);
-    const int total = n * width + stripGap * (n - 1);
-    const int height = juce::jmax (100, viewport.getHeight() - 8);
-    stripHolder.setSize (juce::jmax (total, available), height);
-    if (pre) preStrip->setBounds (0, 0, width, height);   // PRE first: it runs before the bands
-    const int origin = pre ? width + stripGap : 0;
+    const int available = viewport.getWidth(), n = juce::jmax (1, (int) strips.size()), seen = BandStrip::inSight (n);
+    const int width = BandStrip::columnWidth (available, n), step = width + stripGap, total = n == 1 ? available : (n + 2) * step - stripGap + juce::jmax (0, available - (seen * step - stripGap));   // (at the right end Post stands where the last band stood)
+    const double column = placed && placedAt > 0 && stripHolder.getWidth() > available ? (double) viewport.getViewPositionX() / (double) placedAt : 1.0;
+    const int height = juce::jmax (100, viewport.getHeight() - 10);
+    stripHolder.setSize (total, height); placedAt = step;
+    if (preStrip != nullptr) preStrip->setBounds (0, 0, width, height);   // PRE first: it runs before the bands
+    if (available > 60) { if (glideTo < 0.0) viewport.setViewPosition (juce::roundToInt (column * step), 0); placed = true; }
+    const int origin = step;
     // While a band is dragged, the others make room where it would land.
     int position = 0;
     for (int i = 0; i < (int) strips.size(); ++i)
@@ -421,7 +412,7 @@ void TriadEditor::layoutStrips()
     }
     if (drag.active && drag.band >= 0 && drag.band < (int) strips.size())
         strips[(size_t) drag.band]->setSize (width, height);
-    if (post) postStrip->setBounds (origin + (int) strips.size() * (width + stripGap), 0, width, height);   // POST last: it runs after them
+    if (postStrip != nullptr) postStrip->setBounds (origin + (int) strips.size() * (width + stripGap), 0, width, height);   // POST last: it runs after them
 }
 void TriadEditor::timerCallback()
 {
@@ -450,8 +441,8 @@ void TriadEditor::timerCallback()
         const auto cuts = processor.effectiveCrossovers();
         for (auto& strip : strips) strip->update (cuts, builtCount, processor.nyquistFrequency());
         updateChains();
-        if (isPreShown()) preStrip->update (cuts, builtCount, processor.nyquistFrequency());
-        if (isPostShown()) postStrip->update (cuts, builtCount, processor.nyquistFrequency());
+        preStrip->update (cuts, builtCount, processor.nyquistFrequency());
+        postStrip->update (cuts, builtCount, processor.nyquistFrequency());
         frequencyDisplay.refreshIfChanged();
     }
     else if (tab == Tab::lfo) lfoPage.refresh();
@@ -501,6 +492,7 @@ void TriadEditor::animate (double frameTime)
     }
     pacer->setAudioLoad (meters.cpu);
     frequencyDisplay.setMeters (meters.input, meters.output, meters.cpu, dt);
+    if (tab == Tab::matrix) matrixPage.animate (dt);
     if (tab == Tab::bands)
     {
         bandScroll.follow (viewport.getHorizontalScrollBar(), dt);
@@ -511,8 +503,13 @@ void TriadEditor::animate (double frameTime)
             for (auto& strip : strips) strip->updateEdges (cuts, builtCount, processor.nyquistFrequency());
         }
         for (auto& strip : strips) strip->animate (meters.bands[(size_t) strip->getBand()], dt);
-        if (isPreShown()) preStrip->animate (0.0f, dt);
-        if (isPostShown()) postStrip->animate (0.0f, dt);
+        preStrip->animate (0.0f, dt); postStrip->animate (0.0f, dt);
+        if (glideTo >= 0.0)
+        {
+            if (viewport.getViewPositionX() != glideSet) glideTo = -1.0;   // scrolled by hand meanwhile
+            else { glideAt += (glideTo - glideAt) * (1.0 - std::exp (-dt * 13.0)); const bool there = std::abs (glideTo - glideAt) < 0.6; if (there) glideAt = glideTo; viewport.setViewPosition (juce::roundToInt (glideAt), 0); glideSet = viewport.getViewPositionX(); if (there) glideTo = -1.0; }
+            updateChains();
+        }
     }
 }
 void TriadEditor::changeListenerCallback (juce::ChangeBroadcaster*) { timerCallback(); }
@@ -699,6 +696,7 @@ void TriadEditor::mutate()
 {
     namespace tree = triad::presetTree; const auto root = TriadSettings::presetFolder(); const auto place = tree::dayFolder(); const auto folder = root.getChildFile (place); const auto where = "Saved in " + tree::daySpoken (place); const auto menu = mutateMenu.lock();
     if (processor.getOriginalName().isEmpty()) { originalFile = lastPreset; originalFactory = lastFactory; }
+    mixesBefore.clear(); for (int c = 0; c < (int) strips.size() + 2; ++c) { const int b = c < (int) strips.size() ? c : c == (int) strips.size() ? TriadProcessor::preBand : TriadProcessor::postBand; if (auto* s = getStrip (b)) for (int k = 0; k < s->getNumRows(); ++k) mixesBefore[{ b, k }] = s->getRow (k).shownValue(); }
     // Its name: the original's, with the next number that is free in the day's folder.
     auto made = processor.mutate (triad::mutation::Choice::fromText (settings->getMutation()), mutationChance, [&] (const juce::String& name)
     {
@@ -730,15 +728,21 @@ void TriadEditor::openMutateMenu()
 void TriadEditor::lightUp (const std::vector<std::pair<int, int>>& touched)
 {
     const int light = triad::mutate::lightNamed (settings->getMutationLight()); if (tab != Tab::bands || light == triad::mutate::noLight) { mutateLights.stop(); return; } triad::mutate::Scene scene; scene.me = mutateIcon.getPosition().toFloat() + mutateIcon.centre(); scene.room = content.getLocalBounds().toFloat(); scene.lamp = triad::stitch::menuLit (triad::stitch::accent()); const auto seen = content.getLocalArea (&viewport, viewport.getLocalBounds());
-    std::vector<int> chains; if (isPreShown()) chains.push_back (TriadProcessor::preBand); for (int b = 0; b < (int) strips.size(); ++b) chains.push_back (b); if (isPostShown()) chains.push_back (TriadProcessor::postBand);
+    std::vector<int> chains; chains.push_back (TriadProcessor::preBand); for (int b = 0; b < (int) strips.size(); ++b) chains.push_back (b); chains.push_back (TriadProcessor::postBand);
     for (int chain : chains)
     {
         auto* strip = getStrip (chain); if (strip == nullptr) continue; std::vector<int> slots; for (const auto& [c, s] : touched) if (c == chain && s >= 0 && s < strip->getNumRows() && std::find (slots.begin(), slots.end(), s) == slots.end()) slots.push_back (s); std::sort (slots.begin(), slots.end());
         const auto whole = content.getLocalArea (strip, strip->getUpperPart()).getIntersection (seen), rows = content.getLocalArea (strip, strip->getRowsArea()).getIntersection (seen); bool any = false; int foot = rows.getY();
-        for (int s : slots) { auto& row = strip->getRow (s); const auto r = content.getLocalArea (&row, row.getLocalBounds()); if (r.getCentreY() < rows.getY() || r.getCentreY() > rows.getBottom() || ! rows.withHeight (r.getHeight()).withY (r.getY()).contains (r.reduced (r.getWidth() / 4, 0))) continue; scene.goals.push_back ({ r.toFloat(), chain, 0.0, {} }); any = true; }
+        for (int s : slots) { auto& row = strip->getRow (s); const auto r = content.getLocalArea (&row, row.getLocalBounds()); if (r.getCentreY() < rows.getY() || r.getCentreY() > rows.getBottom() || ! rows.withHeight (r.getHeight()).withY (r.getY()).contains (r.reduced (r.getWidth() / 4, 0))) continue; triad::mutate::Goal q; q.r = r.toFloat(); q.band = chain; q.dot = r.getPosition().toFloat() + row.dotAt(); q.line = juce::Rectangle<float> (8.0f, (float) SlotRow::lineAt - 1.0f, (float) row.getWidth() - 16.0f, 2.0f) + r.getPosition().toFloat(); const double now = row.isModulated() ? row.shownValue() : processor.getSlotMix (chain, s); const auto before = mixesBefore.find ({ chain, s }); q.from = (float) (row.isModulated() || before == mixesBefore.end() ? now : before->second) * 0.01f; q.to = (float) now * 0.01f; scene.goals.push_back (std::move (q)); any = true; }
         for (int s = 0; s < strip->getNumRows(); ++s) { auto& row = strip->getRow (s); foot = juce::jmax (foot, juce::jmin (rows.getBottom(), content.getLocalArea (&row, row.getLocalBounds()).getBottom() + 4)); }
-        if (any) scene.bands.push_back ({ whole.withTop (whole.getY() + 34).withBottom (juce::jmax (whole.getY() + 60, foot)).reduced (4, 0).toFloat(), chain, 0.0, whole.toFloat() });
+        if (any)
+        {
+            triad::mutate::Area b; b.r = whole.withTop (whole.getY() + 56).withBottom (juce::jmax (whole.getY() + 82, foot)).reduced (4, 0).toFloat(); b.band = chain; b.floor = whole.toFloat(); b.box = content.getLocalArea (strip, strip->getLocalBounds()).getIntersection (seen).toFloat();
+            const auto number = content.getLocalArea (strip, strip->numberArea()); if (seen.contains (number)) { b.number = std::make_shared<triad::mutate::Goal>(); b.number->r = number.toFloat(); b.number->band = chain; } scene.bands.push_back (std::move (b));
+        }
     }
+    // The small faders run when the light gets to them.
+    { auto when = scene; triad::mutate::plan (when, light); for (const auto& q : when.goals) if (auto* strip = getStrip (q.band)) for (int s = 0; s < strip->getNumRows(); ++s) { auto& row = strip->getRow (s); if (content.getLocalArea (&row, row.getLocalBounds()).toFloat() == q.r) row.driveLater (q.from * 100.0, q.when); } }
     mutateLights.start (std::move (scene), light, [this] (juce::Rectangle<float> r) { return triad::mutate::lettersOf (bandsPage, bandsPage.getLocalArea (&content, r.toNearestInt())); });
 }
 // ---- One's own folders and presets (0.28.0, 719 to 721). Nothing is ever deleted here, and nothing replaced without a question. ----------------
@@ -958,14 +962,13 @@ void TriadEditor::stepPreset (int step)
 }
 void TriadEditor::showChainMenu (int band, juce::Component& target, bool atMouse)
 {
-    enum { pastePluginId = 1, lfoId, clearId, hideId };
+    enum { pastePluginId = 1, lfoId, clearId };
     const auto upper = TriadProcessor::chainName (band), name = upper.substring (0, 1) + upper.substring (1).toLowerCase();
     using namespace triad::ink; Sheet s; s.title = name; s.tint = bandColour (band); s.side = band == TriadProcessor::preBand ? "All the sound, before the bands" : "All the sound, after the bands"; Part p;
     const auto add = [&p] (int id, const juce::String& word, const char* sign, bool can, const juce::String& note = {}) { Entry e; e.id = id; e.word = word; e.sign = sign; e.can = can; e.note = note; p.entries.push_back (std::move (e)); };
     add (pastePluginId, "Paste effect", "paste", TriadProcessor::hasCopiedEffect(), TriadProcessor::copiedEffectName());
     add (lfoId, "Open its LFO", "lfo", processor.getLfoCount (band) > 0);
     add (clearId, "Remove all effects", "trash", processor.hasChainEffects (band));
-    add (hideId, "Hide " + name, "power", ! processor.hasChainEffects (band));
     s.parts.push_back (std::move (p));
     juce::Component::SafePointer<TriadEditor> safe (this);
     triad::ink::show (std::move (s), target, [safe, band] (int choice)
@@ -976,7 +979,6 @@ void TriadEditor::showChainMenu (int band, juce::Component& target, bool atMouse
         else if (choice == lfoId) self.showLfo (band, 0);
         else if (choice == clearId)
             for (int s = self.processor.getSlotCount (band); --s >= 0;) self.processor.removeSlot (band, s);
-        else if (choice == hideId) { (band == TriadProcessor::preBand ? self.preOpened : self.postOpened) = false; self.updateChains(); }
         self.timerCallback();
     }, atMouse);
 }
@@ -1053,5 +1055,6 @@ void TriadEditor::settingsChanged()
     // Whatever was chosen shows at once: the grid new LFOs get, the pictures.
     const auto start = settings->getLfoStart(); auto& grid = lfoPage.getEditor();
     if (start.grid != startGrid.grid || start.triplet != startGrid.triplet) { grid.gridDivision = start.grid; grid.triplet = start.triplet; lfoPage.refresh(); }
-    startGrid = start; repaint();
+    startGrid = start; for (auto* s : { preStrip.get(), postStrip.get() }) if (s != nullptr) { s->resized(); s->repaint(); } matrixPage.colourScroll(); for (auto& s : strips) { s->resized(); s->repaint(); }   // (corners round the bands or none)
+    repaint();
 }

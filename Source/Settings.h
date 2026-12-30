@@ -65,6 +65,8 @@ public:
     void setSoundFall (float v)      { setNumber ("soundFall", v); }
     bool getSelectionFrame() const   { return flag ("selectionFrame", true); }   // (0.29.0)
     void setSelectionFrame (bool on) { setFlag ("selectionFrame", on); }
+    bool getBandCorners() const   { return flag ("bandCorners", true); }   // (0.31.0) four corners round every band ("the stock one should be like the little corners around it")
+    void setBandCorners (bool on) { setFlag ("bandCorners", on); }
     bool getHints() const            { return flag ("hints", true); }
     void setHints (bool on)          { setFlag ("hints", on); }
     bool getFastPictures() const     { return flag ("fastPictures", true); }
