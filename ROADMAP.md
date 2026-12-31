@@ -37,7 +37,7 @@ Triad's branch has the originals, Sound Stitch takes exact copies. They are chan
 - **Color schemes** (30 December, 16:52 and 17:05): signature ones for people, a part of their own ("Signature") in the panel; he sends the themes.
 - Activation with a code: after 0.31.0 (it was planned for it).
 
-## In the making: 0.31.0 (branch v31)
+## The testing version — 0.31.0 ("Triad v31", 31 December 2026)
 
 - **Color schemes as small pictures of the window** (his pick 958; Source/SchemeChooser.h, tests Tests/New31Tests.h): in the settings the scheme's three colors and its name open a panel, three beside each other, "Triad" and "My schemes", scrolled by the wheel or the rail; a click changes all of Triad at once, the panel stays; one's own have a pencil with Rename (30 December, 20:37; typed where the name stands) and Delete (to the Trash); what is mixed by hand and not saved stands there as "Custom". Each picture is the window itself, drawn once in those colors (triad::ui::TryLook).
 - **Lights when mutating** (959): larger, five beside each other, scrolled the same way.
@@ -53,7 +53,7 @@ Triad's branch has the originals, Sound Stitch takes exact copies. They are chan
 - **Forty-one lights for Mutate**: his thirty-six for the new look, those that lit the bars now light the band's whole box (Rays behind the bars is his favorite), and Sparkles, Dust, Comets, Light trails, Through the names. The faders start when the light reaches them. Left out: 994 to 998, 988, 1000.
 - Fixed: a rare crash when bands went away between two pictures of the frequency display (CrossoverDisplay::paint; in 0.30.0 too), and the same in the Matrix tab (BandMatrix::paint), found by the test Mac; the test `drawnInBetween` draws every tab right after a band came or went.
 
-## The testing version — 0.30.0 ("Triad v30", 30 December 2026)
+## 0.30.0 ("Triad v30", 30 December 2026)
 
 Only the Apple Silicon installer, on the updater's page. Tests: Tests/New30Tests.h, Tests/LiveFxTests.cpp (the live sound against Sound Stitch's own), Tests/OldSongs.cpp (states written by 0.29.0, played in both: 534 states, 1068 comparisons, furthest -148.5 dB).
 - **Sound Stitch V19's effects** (SoundStitch/ at a0cf7aa): Compressor (Clean, Punchy, Glue, Smooth, Tube, Fast; Clean looks 12 ms ahead and tells the host), Delay (Stereo, Ping-pong, Tape with three heads, Reverse, Cloud, Analog; pages Echo and Sound), Waveshaper (96 curves in six kinds; pages Curve, Color, Output; Clip), Chorus (seven types) and Hyper / Dimension (four), with Drift, Wobble and Warmth in the Vintage ones, the Phaser's new picture, the Multiband's lines for OTT. Songs from before keep their sound: a Chorus and a Waveshaper they hold carry the mark `asIn29` until another type or curve is chosen.
