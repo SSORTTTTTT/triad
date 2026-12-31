@@ -83,6 +83,8 @@ std::vector<double> centsOf (const juce::AudioBuffer<float>& b, int ch, double h
 }
 double most (const std::vector<double>& v) { double m = 0; for (double x : v) m = juce::jmax (m, std::abs (x)); return m; }
 // 0.32.0: the Delay's PITCH as it plays. The echoes only; each with the pitch it began with, on time, without clicks; off, nothing is different.
+// Since V20 Sound Stitch keeps on the 60s' RATE how far the knob is turned and works out their speed itself; the live Chorus is told the speed (StitchFx::speedOf).
+float told (const ss::Effect& e, int i) { static constexpr float own[] { 0.513f / 0.8f, 0.863f / 0.8f, 9.75f / 0.8f }; const float v = e.params[(size_t) i].value; return e.type == "Chorus" && i == 0 && e.mode >= 2 && e.mode <= 4 ? juce::jlimit (0.02f, 20.0f, v * own[e.mode - 2]) : v; }
 double pitchOf (const juce::AudioBuffer<float>& b, int from, int n)   // of one tone, from its own likeness later on
 {
     const float* d = b.getReadPointer (0, from); std::vector<double> w ((size_t) n); for (int i = 0; i < n; ++i) w[(size_t) i] = d[i] * (0.5 - 0.5 * std::cos (juce::MathConstants<double>::twoPi * i / n)); double best = -1, at = 0; const auto power = [&] (double hz) { double a = 0, c = 0; const double k = juce::MathConstants<double>::twoPi * hz / sr; for (int i = 0; i < n; ++i) { a += w[(size_t) i] * std::cos (k * i); c += w[(size_t) i] * std::sin (k * i); } return a * a + c * c; };
@@ -160,7 +162,7 @@ void newOnes (const juce::AudioBuffer<float>& in)
         { const auto [x, y] = both (0, 0, 1, true, in); const double w = tone (x, y, 48000); std::cout << "    Warmth: " << S (w, 2) << " dB in tone" << std::endl; check (w < 1.5, "Warmth"); }
     }
     {   // A 60 from 0.29.0 keeps its sound, a new one is the new one
-        for (int mode : { 2, 3, 4 }) { auto ref = ss::createEffect ("Chorus"); ref->typeChosen (mode); const auto run = [&] (bool old) { auto live = triad::live::create ("Chorus"); for (size_t i = 0; i < ref->params.size(); ++i) live->setKnob ((int) i, ref->params[i].value); live->setMode (mode); auto t = ref->toTree(); if (old) t.setProperty ("asIn29", true, nullptr); live->setTree (t); live->prepare (sr); auto b = in; play (*live, b, false); return b; }; auto a = in; ref->process (a, sr); const double fresh = apart (a, run (false), 0, 0, false), old = apart (a, run (true), 0, 0, false); std::cout << "  " << ref->modes[mode] << ": " << S (fresh, 1) << " dB apart, as in 0.29.0 " << S (old, 1) << std::endl; check (fresh < -85 && old > -30, "the two ways of a 60"); }
+        for (int mode : { 2, 3, 4 }) { auto ref = ss::createEffect ("Chorus"); ref->typeChosen (mode); const auto run = [&] (bool old) { auto live = triad::live::create ("Chorus"); for (size_t i = 0; i < ref->params.size(); ++i) live->setKnob ((int) i, told (*ref, (int) i)); live->setMode (mode); auto t = ref->toTree(); if (old) t.setProperty ("asIn29", true, nullptr); live->setTree (t); live->prepare (sr); auto b = in; play (*live, b, false); return b; }; auto a = in; ref->process (a, sr); const double fresh = apart (a, run (false), 0, 0, false), old = apart (a, run (true), 0, 0, false); std::cout << "  " << ref->modes[mode] << ": " << S (fresh, 1) << " dB apart, as in 0.29.0 " << S (old, 1) << std::endl; check (fresh < -85 && old > -30, "the two ways of a 60"); }
     }
 }
 int main (int argc, char** argv)
@@ -189,10 +191,11 @@ int main (int argc, char** argv)
                 if (auto* eq = dynamic_cast<ss::EqEffect*> (ref.get()))
                     for (int i = 0; i < 4; ++i) { auto& b = eq->bands[(size_t) i]; if (setting) { b.gain = r.nextFloat() * 24 - 12; b.q = 0.5f + r.nextFloat() * 3; b.type = r.nextInt (6); live->setOption (i, 1 + 2 * b.type); } live->setKnob (i * 3, b.freq); live->setKnob (i * 3 + 1, b.gain); live->setKnob (i * 3 + 2, b.q); }
                 else
-                    for (size_t i = 0; i < ref->params.size(); ++i) { auto& p = ref->params[i]; if (setting) p.setNormalised (0.1f + 0.8f * r.nextFloat()); if (p.toggle) p.value = p.value > 0.5f ? 1.0f : 0.0f; live->setKnob ((int) i, p.value); }
+                    for (size_t i = 0; i < ref->params.size(); ++i) { auto& p = ref->params[i]; if (setting) p.setNormalised (0.1f + 0.8f * r.nextFloat()); if (p.toggle) p.value = p.value > 0.5f ? 1.0f : 0.0f; live->setKnob ((int) i, told (*ref, (int) i)); }
                 if (name == "Convolve") live->setTree (ref->toTree());
                 // (0.30.0) What can only be compared by itself: where SAMPLE RATE's steps begin (Stereo, Ping-pong), and the Tape's spring (newOnes); the Waveshaper's types from before 0.30.0 as a song from then has them
-                using D = ss::DelayEffect; if (name == "Delay") for (int i : { (int) D::rate, (int) D::bits, (int) D::spring }) if (i == D::spring ? mode == D::tape : mode <= D::pingPong) { ref->params[(size_t) i].value = i == D::spring ? 0.0f : ref->params[(size_t) i].max; live->setKnob (i, ref->params[(size_t) i].value); }
+                using D = ss::DelayEffect; if (name == "Delay") { ref->params[(size_t) D::pitchOn].value = 0; live->setKnob (D::pitchOn, 0); }   // (Pitch: pitched())
+                if (name == "Delay") for (int i : { (int) D::rate, (int) D::bits, (int) D::spring }) if (i == D::spring ? mode == D::tape : mode <= D::pingPong) { ref->params[(size_t) i].value = i == D::spring ? 0.0f : ref->params[(size_t) i].max; live->setKnob (i, ref->params[(size_t) i].value); }
                 if (name == "Waveshaper" && mode < 4) { ref->params[3].value = 0; for (int i : { 11, 12, 15 }) ref->params[(size_t) i].value = 0; for (int i : { 3, 11, 12, 15 }) live->setKnob (i, 0.0f); auto t = ref->toTree(); t.setProperty ("asIn29", true, nullptr); live->setTree (t); } else if (name == "Waveshaper") live->setTree (ref->toTree());
                 const bool vintage = (name == "Chorus" && mode > 4) || (name == "Hyper / Dimension" && mode > 1);
                 juce::AudioBuffer<float> whole (in), blocks (in);

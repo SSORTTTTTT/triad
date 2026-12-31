@@ -56,7 +56,16 @@ target_link_libraries(Triad PRIVATE juce::juce_audio_processors juce::juce_crypt
 # Sound Stitch's look (Source/Stitch/StitchBridge.h): its own knobs, faders, menus, colours and type, compiled from
 # SoundStitch/Source as they are, not copied. Its copy of Triad's Look / Theme / Settings is Triad's own files here.
 set(TRIAD_SS "${CMAKE_CURRENT_SOURCE_DIR}/SoundStitch")
-set(TRIAD_STITCH_SOURCES "${TRIAD_SS}/Source/Ui.cpp" "${TRIAD_SS}/Source/Caps.cpp" "${TRIAD_SS}/Source/NightIcons.cpp"
+# "Prev" and "Next" beside the preset's name: Sound Stitch V20 has them larger, on the line of its tabs; in Triad they stay as they were (the same way as FxLive.cpp below: a copy with that one line changed).
+set(TRIAD_UI "${CMAKE_CURRENT_BINARY_DIR}/triad_fx/Ui.cpp")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${TRIAD_SS}/Source/Ui.cpp")
+file(READ "${TRIAD_SS}/Source/Ui.cpp" TRIAD_UI_TEXT)
+string(REPLACE "const auto wf = body (18.0f, true); const float off = bar.getWidth() * 0.5f - 31.0f, line = bar.getCentreY() + 5.4f - 18.0f * 0.36f - c.y;" "const auto wf = body (13.5f, true); const float off = bar.getWidth() * 0.5f - 31.0f, line = -2.6f;" TRIAD_UI_OWN "${TRIAD_UI_TEXT}")
+if("${TRIAD_UI_OWN}" STREQUAL "${TRIAD_UI_TEXT}")
+    message(FATAL_ERROR "Prev and Next are no longer where they were in Ui.cpp")
+endif()
+file(CONFIGURE OUTPUT "${TRIAD_UI}" CONTENT "@TRIAD_UI_OWN@" @ONLY)
+set(TRIAD_STITCH_SOURCES "${TRIAD_UI}" "${TRIAD_SS}/Source/Caps.cpp" "${TRIAD_SS}/Source/NightIcons.cpp"
     "${TRIAD_SS}/Source/Signs.cpp" "${TRIAD_SS}/Source/Hints.cpp"   # (0.25.0) undo and redo, Prev and Next; the hints and typing in values
     "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/LiveFx.cpp" "${TRIAD_SS}/Source/Shapes.cpp" "${TRIAD_SS}/Source/Impulse.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/LiveVerb.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/LiveFilter.cpp" "${TRIAD_SS}/Source/Engine.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/StitchBridge.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/Source/Stitch/ChoiceSigns.cpp")
