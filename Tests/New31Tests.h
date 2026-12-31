@@ -175,6 +175,17 @@ inline void bandSection (const juce::File& pictures)
     while (p.getBandCount() < 5) p.addBand(); pump (500); check (seen (0) && seen (3) && ! seen (4), "Five bands: four in sight"); for (int k = 0; k < 4; ++k) { auto* s = e->getStrip (k); check (s->getMuteButton().getX() > 44 && s->getWidth() > 215, "Room for the buttons in a narrow one"); } shot ("Band-five.png"); while (p.getBandCount() > 1) p.removeBand (p.getBandCount() - 1); pump (500); check (seen (0) && seen (TriadProcessor::preBand) && seen (TriadProcessor::postBand), "One band: Pre and Post beside it"); shot ("Band-one.png");
     p.addBand(); pump (500); check (seen (0) && seen (1) && ! e->isPreShown(), "Two"); shot ("Band-two.png"); p.editorBeingDeleted (e.get()); e = nullptr; settings->setAllSettings (kept); SettingsPanel::apply (*settings); std::cout << "PASS: the band section" << std::endl;
 }
+// macOS draws whenever it likes: a band may be gone (or new) while the window still has the columns of before.
+inline void drawnInBetween()
+{
+    TriadProcessor p; p.prepareToPlay (48000.0, 512); p.initialize(); std::unique_ptr<TriadEditor> e (dynamic_cast<TriadEditor*> (p.createEditorIfNeeded())); e->setTopLeftPosition (0, 0); e->addToDesktop (0); e->setVisible (true);
+    for (const auto tab : { TriadEditor::Tab::bands, TriadEditor::Tab::lfo, TriadEditor::Tab::matrix })
+    {
+        while (p.getBandCount() < 6) p.addBand(); e->setTab (tab); if (tab == TriadEditor::Tab::lfo) e->getLfoPage().select (5, 0); pump (200);
+        while (p.getBandCount() > 1) { p.removeBand (p.getBandCount() - 1); check (picture (*e).isValid(), "Drawn with a band gone"); } pump (100); while (p.getBandCount() < 6) { p.addBand(); check (picture (*e).isValid(), "Drawn with a new band"); } pump (100); p.removeBand (0); check (picture (*e).isValid(), "Drawn without the first");
+    }
+    p.editorBeingDeleted (e.get()); e = nullptr; std::cout << "PASS: drawn while bands come and go" << std::endl;
+}
 inline void matrixTab (const juce::File& pictures)
 {
     juce::SharedResourcePointer<TriadSettings> settings; const auto kept = settings->allSettings(); settings->setBandCorners (true); stitch::bandCornersOn() = true; TriadProcessor p; p.prepareToPlay (48000.0, 512); p.initialize(); while (p.getBandCount() < 3) p.addBand(); using D = TriadProcessor::Destination;
@@ -193,5 +204,5 @@ inline void matrixTab (const juce::File& pictures)
     settings->setBandCorners (false); SettingsPanel::apply (*settings); if (e->getSettingsPanel().window.changed) e->getSettingsPanel().window.changed(); pump (300); shot ("Matrix-no-corners.png"); while (p.getBandCount() < 5) p.addBand(); pump (400); shot ("Matrix-five.png"); while (p.getBandCount() > 1) p.removeBand (p.getBandCount() - 1); pump (400); check (seen (0) && seen (TriadProcessor::preBand) && seen (TriadProcessor::postBand), "One band: all three in sight"); shot ("Matrix-one.png");
     p.editorBeingDeleted (e.get()); e = nullptr; settings->setAllSettings (kept); SettingsPanel::apply (*settings); std::cout << "PASS: the matrix tab" << std::endl;
 }
-inline void run (const juce::File& pictures) { if (juce::SystemStats::getEnvironmentVariable ("ONLY31", {}) == "matrix") { matrixTab (pictures); return; } bandSection (pictures); matrixTab (pictures); chorusKnobs (pictures); newDelay (pictures); moving (pictures); onlyWith (pictures); lists (pictures); schemes (pictures); }
+inline void run (const juce::File& pictures) { if (juce::SystemStats::getEnvironmentVariable ("ONLY31", {}) == "matrix") { drawnInBetween(); matrixTab (pictures); return; } drawnInBetween(); bandSection (pictures); matrixTab (pictures); chorusKnobs (pictures); newDelay (pictures); moving (pictures); onlyWith (pictures); lists (pictures); schemes (pictures); }
 }

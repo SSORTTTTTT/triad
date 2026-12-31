@@ -120,7 +120,7 @@ void BandMatrix::refresh()
     juce::String range;
     if (! TriadProcessor::isExtraChain (band))
     {
-        const auto cuts = processor.effectiveCrossovers();
+        const auto cuts = processor.effectiveCrossovers(); if (band > (int) cuts.size()) return;   // (its band is gone, the page follows in a moment)
         range << (band == 0 ? 0.0f : cuts[(size_t) juce::jmin (band, (int) cuts.size()) - 1]) << "/"
               << (band < (int) cuts.size() ? cuts[(size_t) band] : processor.nyquistFrequency());
     }
@@ -143,7 +143,7 @@ void BandMatrix::paint (juce::Graphics& g)
     if (extra) range = band == TriadProcessor::preBand ? "Before the bands" : "After the bands";
     else
     {
-        const auto cuts = processor.effectiveCrossovers();
+        const auto cuts = processor.effectiveCrossovers(); if (band > (int) cuts.size()) return;   // drawn between the band's going and the next refresh
         const float lo = band == 0 ? 0.0f : cuts[(size_t) band - 1];
         const float hi = band < (int) cuts.size() ? cuts[(size_t) band] : processor.nyquistFrequency();
         range = formatHz (lo) + u8 (" \xe2\x80\x93 ") + formatHz (hi);

@@ -51,7 +51,7 @@ Triad's branch has the originals, Sound Stitch takes exact copies. They are chan
 - **The band section** (his picks 980, 986 and 987 of the mock-ups 960 to 1000, Tests/Mock78.h to Mock81.h; tests `bandSection` in Tests/New31Tests.h): a large number, the range beside it, Mute / Solo / the lock / three dots, every effect a line with its maker, a small fader, the ghost of how far an LFO goes (TriadProcessor::getSlotMixSweep) and the LFO's button under the mouse. Pre and Post always stand left and right of the bands; their words go there and back (TriadEditor::showColumn). **Corners on bands** in More settings, on by default.
 - **The Matrix tab in the same look** (Source/MatrixPage.cpp; test `matrixTab`): the bands' columns, numbers, corners, bar and small faders.
 - **Forty-one lights for Mutate**: his thirty-six for the new look, those that lit the bars now light the band's whole box (Rays behind the bars is his favorite), and Sparkles, Dust, Comets, Light trails, Through the names. The faders start when the light reaches them. Left out: 994 to 998, 988, 1000.
-- Fixed: a rare crash when bands went away between two pictures of the frequency display (CrossoverDisplay::paint; in 0.30.0 too).
+- Fixed: a rare crash when bands went away between two pictures of the frequency display (CrossoverDisplay::paint; in 0.30.0 too), and the same in the Matrix tab (BandMatrix::paint), found by the test Mac; the test `drawnInBetween` draws every tab right after a band came or went.
 
 ## The testing version — 0.30.0 ("Triad v30", 30 December 2026)
 
