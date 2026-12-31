@@ -75,6 +75,7 @@ public:
     virtual juce::String knobName (int i) const { return params[(size_t) i].name; }
     virtual juce::String typeWord() const { return juce::isPositiveAndBelow (mode, modes.size()) ? modes[mode] : juce::String(); }   // what a chain writes beside its name
     virtual bool knobUsed (int) const { return true; }
+    virtual bool readKnob (int, Param& q, const juce::String& typed) const { return q.read (typed); }   // V20: what was typed over it
     virtual juce::String knobText (int, const Param& at) const { return at.text(); }   // what the knob says when it stands there
     virtual bool knobQuiet (int) const { return false; }   // V17: does nothing in this mode: it stays where it is, only quieter
     virtual void typeChosen (int newMode) { mode = juce::jlimit (0, juce::jmax (0, modes.size() - 1), newMode); }   // from the menu
@@ -193,11 +194,12 @@ public:
 class DelayEffect final : public Effect
 {
 public:
-    enum { time, feedback, mix, tone, drive, rate, bits, width, spring, wobble, noise, diffusion, place, dirt, head1, head2, head3 };
+    enum { time, feedback, mix, tone, drive, rate, bits, width, spring, wobble, noise, diffusion, place, dirt, head1, head2, head3, pitch, pitchOn };
     enum { stereo, pingPong, tape, reverse, cloud, analog };
     DelayEffect();
-    bool knobUsed (int i) const override { return i <= width || (mode == tape && i <= noise) || (mode == analog && i == wobble) || (mode == cloud && i == diffusion); }   // (place, dirt and the heads are words, not knobs)
-    static int pageOf (int i) { return i >= tone && i <= bits ? 1 : 0; }   // Echo, Sound
+    bool knobUsed (int i) const override { return i <= width || i == pitch || (mode == tape && i <= noise) || (mode == analog && i == wobble) || (mode == cloud && i == diffusion); }   // (place, dirt and the heads are words, not knobs)
+    bool knobQuiet (int i) const override { return i == pitch && p (pitchOn) < .5f; }   // V20 (31 Dec, 02:24): its sign switches it on
+    static int pageOf (int i) { return (i >= tone && i <= bits) || i == pitch ? 1 : 0; }   // Echo, Sound
     int heads() const { return (p (head1) > .5f ? 1 : 0) | (p (head2) > .5f ? 2 : 0) | (p (head3) > .5f ? 4 : 0); }
     double coarse() const;                                  // 0: as clean as it goes in; 1: SAMPLE RATE and BITS all the way down (the picture gets coarser with it)
     static double headGain (int h) { return h == 0 ? 1.0 : h == 1 ? 0.86 : 0.74; }
@@ -282,6 +284,7 @@ void crossoverAllpass (juce::AudioBuffer<float>&, double hz, double sampleRate);
 struct EffectInfo { juce::String name, description; };
 const std::vector<EffectInfo>& effectList();
 std::unique_ptr<Effect> createEffect (const juce::String& type);
+std::unique_ptr<Effect> freshEffect (const juce::String& type);   // V20: as one adds it by hand: the Delay opens at 1/4. (createEffect: as songs keep it)
 // V17: the Multiband's lanes: 0 High, 1 Mid, 2 Low, as they stand on the page
 namespace multiband
 {

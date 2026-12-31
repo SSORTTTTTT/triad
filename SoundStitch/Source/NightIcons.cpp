@@ -168,14 +168,16 @@ void swapIcon (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, doub
 {
     auto arrowLine = [&] (float x0, float x1, float y, float h, float w)
     {
-        g.setColour (c); g.drawLine (x0, y, x1, y, w);
+        g.setColour (c.withAlpha (1.0f)); g.drawLine (x0, y, x1, y, w);
         const float d = x1 > x0 ? 1.0f : -1.0f; juce::Path ch; ch.startNewSubPath (x1 - d * h, y - h); ch.lineTo (x1, y); ch.lineTo (x1 - d * h, y + h); g.strokePath (ch, strk (w));
     };
     const float hv = (float) ease (t / 0.3), o = r.getWidth() * 0.1f * hv * (0.6f + 0.4f * (float) std::sin (juce::jmax (0.0, t - 0.3) * PI2 / 1.6));
     const auto b = r.reduced (r.getWidth() * 0.14f);
     const float w = juce::jmax (1.5f, r.getWidth() * 0.05f);
+    g.beginTransparencyLayer (c.getFloatAlpha());   // (V20, 30 Dec, 23:33: one solid arrow, its line does not show through its head)
     arrowLine (b.getX() + o * 0.3f, b.getRight() + o, b.getY() + b.getHeight() * 0.32f, b.getHeight() * 0.16f, w);
     arrowLine (b.getRight() - o * 0.3f, b.getX() - o, b.getY() + b.getHeight() * 0.68f, b.getHeight() * 0.16f, w);
+    g.endTransparencyLayer();
 }
 
 // ---- Undo / redo: a thin bowed line with a chevron head; clicked, it nudges ----

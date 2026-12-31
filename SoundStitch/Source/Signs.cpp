@@ -93,6 +93,7 @@ void drawEditSign (juce::Graphics& g, int which, juce::Point<float> c, float siz
         case 9: { wave (p, -7, 7, 0, 4.66f, 0, even (5.0f)); const float w = 5 + 6 * e, h = 4 + 6 * e; for (float x : { -1.0f, 1.0f }) for (float y : { -1.0f, 1.0f }) { q.startNewSubPath (at ((w - 4) * x, h * y)); q.lineTo (at (w * x, h * y)); q.lineTo (at (w * x, (h - 4) * y)); } break; }   // four corners open round it
         case 10: { const float h = 4 + 5 * e, w = 3 + 4 * e; wave (p, -w, w, 0, w, 0, even (h * 0.8f)); ln (q, -w - 2.6f, -9, -w - 2.6f, 9); ln (q, w + 2.6f, -9, w + 2.6f, 9); break; }                                                       // it grows between its two edges
         case 11: { const float w = 6 - 1.6f * e, x = 7 + 3 * e; wave (p, -w, w, 0, w * 0.5f, 0, [] (float v) { return 6.4f * std::exp (-1.8f * v); }); ln (q, -x + 2.8f, -3, -x, 0); q.lineTo (at (-x + 2.8f, 3)); ln (q, x - 2.8f, -3, x, 0); q.lineTo (at (x - 2.8f, 3)); break; }   // it steps back, all of it is there
+        case 13: wave (q, -10, 10, 0, 5.0f, 0, [e] (float v) { return 5.6f * (1.0f - 0.72f * e) * std::exp (-1.2f * v); }); { const float w = 3.2f + 1.6f * e; ln (p, -w, -w, w, w); ln (p, -w, w, w, -w); } break;   // V20: Delete sound
         case 12: { const float x = 3.4f * (1.0f - e); wave (q, -10 - x, -1.6f - x, 0, 2.8f, 0, [] (float v) { return 3.0f + 3.6f * v; }); wave (q, 1.6f + x, 10 + x, 0, 8.4f, 0, even (5.6f)); ln (p, 0, -9, 0, 9); break; }                            // two sounds meet at a line
         default: { const float m = which == 6 ? 1.0f : -1.0f; wave (q, -10 * m, 10 * m, 0, 5.0f * m, 0, [e] (float v) { return 7.6f * (1.0f + (std::pow (v, 1.15f) - 1.0f) * e); }); ln (p, -10 * m, -10 + 8 * e, 10 * m, -10); break; }                 // it leans down on one side
     }
@@ -183,9 +184,9 @@ void drawChoiceSign (juce::Graphics& g, ChoiceSign w, juce::Point<float> centre,
 {
     const Pen p { g, centre, scale, ink, warm, t }; const int k = (int) w; if (k <= 2) voiceSign (p, k); else if (w == ChoiceSign::fork) forkSign (p); else if (w == ChoiceSign::asLoaded) loadedSign (p); else if (k <= (int) ChoiceSign::asIs) levelSign (p, k - (int) ChoiceSign::softClip); else if (w == ChoiceSign::glide) glideSign (p); else if (w == ChoiceSign::mpe || w == ChoiceSign::bend) bendSign (p, w == ChoiceSign::mpe); else if (k >= (int) ChoiceSign::tailCut) tailSign (p, k - (int) ChoiceSign::tailCut); else ringSign (p, k - (int) ChoiceSign::ring);
 }
-void drawSignWord (juce::Graphics& g, ChoiceSign w, juce::Rectangle<float> cell, const juce::String& word, float size, juce::Colour rest, juce::Colour lit, int side, const WordLight& l)
+void drawSignWord (juce::Graphics& g, ChoiceSign w, juce::Rectangle<float> cell, const juce::String& word, float size, juce::Colour rest, juce::Colour lit, int side, const WordLight& l, float larger)
 {
     const float o = l.on * l.on * (3.0f - 2.0f * l.on); const auto ink = rest.interpolatedWith (rest.getSaturation() > 0.15f ? rest.brighter (0.25f) : paper().withAlpha (0.95f), o);
-    drawChoiceSign (g, w, { cell.getCentreX(), cell.getY() + 14.0f }, 0.9f * size / 18.0f * (1.0f + 0.07f * o), ink, lit, l.over ? sinceOver (l) : -1.0); drawLitWord (g, cell.withTop (cell.getBottom() - size * 1.55f), word, body (size, true), juce::Justification::centred, rest, lit, side, l);
+    drawChoiceSign (g, w, { cell.getCentreX(), cell.getY() + signAt }, 0.98f * size / 18.0f * larger * (1.0f + 0.07f * o), ink, lit, l.over ? sinceOver (l) : -1.0); const auto f = body (size, true); drawLitWord (g, onLine (cell, f, cell.getBottom() - signFoot), word, f, juce::Justification::centred, rest, lit, side, l);   // V20: all of them on one line
 }
 }

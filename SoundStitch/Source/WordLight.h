@@ -26,7 +26,7 @@ void drawEditSign (juce::Graphics&, int which, juce::Point<float> centre, float 
 enum class ChoiceSign { poly, mono, legato, fork, asLoaded, softClip, normalize, asIs, glide, mpe, bend, ring, am, ringAbs, tailCut, tailRing };   // the last two: a note is let go, its echoes stop or ring on
 void drawFolderSign (juce::Graphics&, juce::Point<float> centre, float scale, juce::Colour ink, double t);   // (956) under the mouse it opens, an arrow bounces into it and the light with it. 30 x 20, the light reaches 24 up
 void drawChoiceSign (juce::Graphics&, ChoiceSign, juce::Point<float> centre, float scale, juce::Colour ink, juce::Colour warm, double t);
-void drawSignWord (juce::Graphics&, ChoiceSign, juce::Rectangle<float> cell, const juce::String& word, float size, juce::Colour rest, juce::Colour lit, int side, const WordLight&);   // the sign on top, the word at the bottom
+void drawSignWord (juce::Graphics&, ChoiceSign, juce::Rectangle<float> cell, const juce::String& word, float size, juce::Colour rest, juce::Colour lit, int side, const WordLight&, float larger = 1.0f);   // the sign on top, the word at the bottom
 // the lights of one component's words, and the clock that moves them. The words may reach a little over its edges
 class WordLights final : private juce::Timer
 {

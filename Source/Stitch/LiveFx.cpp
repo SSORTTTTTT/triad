@@ -851,6 +851,7 @@ private:
     juce::SharedResourcePointer<SpaceMaker> maker; std::shared_ptr<SpaceDesk> desk = std::make_shared<SpaceDesk>();
     juce::dsp::Convolution conv; juce::AudioBuffer<float> wet; float level = 0, follow = 1; bool ready = false, first = true; double soft[2] {}, loudest[2] {}; Biquad hear[2];
 };
+#include "LivePitch.h"
 #include "LiveNew.h"
 }
 juce::StringArray names() { return { "Distortion", "Saturation", "Waveshaper", "Clipper", "EQ", "Filter", "Compressor", "Multiband", "Hyper / Dimension", "Chorus", "Flanger", "Phaser", "Bode", "Delay", "Reverb", "Convolve", "Utility" }; }

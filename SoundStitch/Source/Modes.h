@@ -99,7 +99,7 @@ void drawRings (juce::Graphics&, juce::Point<float> centre, bool mono, float apa
 class RowMenu final : public juce::Component, private juce::Timer
 {
 public:
-    struct Item { int id = 0, sign = 0; juce::String word, full; bool on = true; juce::Colour colour; std::vector<Item> more; };
+    struct Item { int id = 0, sign = 0; juce::String word, full; bool on = true; juce::Colour colour; std::vector<Item> more; juce::String of; int side = 0, line = 0, place = 0, bands = 0; };   // V20, Copy to: of: the splitter it is a band of ("": a sound), side: whose; line and place: where it stands
     RowMenu() { setWantsKeyboardFocus (true); }
     ~RowMenu() override { stopTimer(); }
     static std::vector<Item> from (const juce::PopupMenu&);

@@ -1,6 +1,7 @@
 #pragma once
 #include "Panels.h"
 #include "PresetBox.h"
+#include "MutateMenu.h"
 #include "Hints.h"
 
 // Sound Stitch's window: the top bar (MAIN | EFFECTS, undo, presets), the MAIN page (Sound A and Sound B on top, the
@@ -47,6 +48,7 @@ public:
     void refreshAllForTests() { refreshAll(); }
     ss::ui::SoundPanel& soundPanelForTests (int index);
     juce::Rectangle<int> presetButtonBoundsForTests() const;
+    struct MutateParts { ss::mutate::Icon& icon; ss::mutate::Note& note; ss::mutate::Menu& menu; ss::mutate::Lights& lights; }; MutateParts mutateForTests(); void mutateNow (juce::int64 seed = 0); void openMutateMenu(); void mutateBack();   // V19
     juce::StringPairArray frameTimesForTests();   // ms: a waveform redraw (first and cached) and one marker drag step
 
     void* keyMonitor = nullptr;
@@ -60,7 +62,8 @@ private:
     void openOverlay (std::unique_ptr<ss::ui::Overlay>);
     void closeOverlay();
     void openThemeEditor();
-    void showPresetMenu(); std::vector<ss::ui::PresetBox::Folder> presetFolders(); struct OwnFolder { juce::File dir; int deep = 0; juce::Array<juce::File> files; }; std::vector<OwnFolder> own; double ownRead = -1.0e9; const std::vector<OwnFolder>& ownFolders (bool fresh); juce::Array<juce::File> ownPresets (bool fresh); std::vector<ss::ui::PresetNamer::Place> presetPlaces (const juce::File& without); void addsFolder (ss::ui::PresetNamer::Job&), askSave(), askNewFolder (const juce::File& in), askName (const juce::File&, const juce::File& into = {}), dropPreset (const juce::File& what, const juce::File& into), askDelete (const juce::File&); bool deletePreset (const juce::File&); bool movePreset (const juce::File& what, const juce::File& to); void presetMoved (const juce::File& from, const juce::File& to); juce::String presetKey (const juce::File&) const; juce::PopupMenu presetMenu (juce::Array<juce::File>& files); void presetPicked (int result, const juce::Array<juce::File>& files); int presetPlace (const juce::Array<juce::File>& files) const;
+    ss::mutation::Choice mutateChoice; void lightUp (const SoundStitchProcessor::Mutated&), mutatedNow (const SoundStitchProcessor::Mutated&);   // V19
+    void showPresetMenu(); std::vector<ss::ui::PresetBox::Folder> presetFolders(); struct OwnFolder { juce::File dir; int deep = 0; juce::Array<juce::File> files; bool mutated = false; }; std::vector<OwnFolder> own; double ownRead = -1.0e9; const std::vector<OwnFolder>& ownFolders (bool fresh); juce::Array<juce::File> ownPresets (bool fresh); juce::Array<juce::File> stepFiles (bool fresh); std::vector<ss::ui::PresetNamer::Place> presetPlaces (const juce::File& without); void addsFolder (ss::ui::PresetNamer::Job&), askSave(), askNewFolder (const juce::File& in), askName (const juce::File&, const juce::File& into = {}), dropPreset (const juce::File& what, const juce::File& into), askDelete (const juce::File&); bool deletePreset (const juce::File&); bool movePreset (const juce::File& what, const juce::File& to); void presetMoved (const juce::File& from, const juce::File& to); juce::String presetKey (const juce::File&) const; juce::PopupMenu presetMenu (juce::Array<juce::File>& files); void presetPicked (int result, const juce::Array<juce::File>& files); int presetPlace (const juce::Array<juce::File>& files) const;
 
     SoundStitchProcessor& proc;
     ss::ui::StitchLook look;

@@ -6,9 +6,10 @@ namespace ss::ui
 {
 namespace
 {
-const char* const shelfNames[] { "Distortion", "Saturation", "Waveshaper", "Clipper", "EQ", "Filter", "Compressor", "Multiband", "Hyper / Dimension", "Chorus", "Flanger", "Phaser", "Bode", "Delay", "Reverb", "Convolve", "Utility", "Splitter L/H", "Splitter L/M/H" };
-constexpr int shelfCount = (int) std::size (shelfNames), perRow = 5, rowsOfThem = (shelfCount + perRow - 1) / perRow;
+const char* const shelfNames[] { "Distortion", "Saturation", "Waveshaper", "Clipper", "EQ", "Filter", "Compressor", "Multiband", "Hyper / Dimension", "Chorus", "Flanger", "Phaser", "Bode", "Delay", "Reverb", "Convolve", "Utility", "Splitter L/H", "Splitter L/M/H" };   // V20 (30 Dec, 23:33): 7 across, 3 down, with room for two more
+constexpr int shelfCount = (int) std::size (shelfNames), perRow = 7, rowsOfThem = (shelfCount + perRow - 1) / perRow;
 juce::String shortName (int i) { return juce::String (shelfNames[i]) == "Hyper / Dimension" ? juce::String ("Hyper / Dim.") : juce::String (shelfNames[i]); }
+constexpr float shelfIcon = 48.0f; float shelfWord() { return most (17.0f); }   // V20 (30 Dec, 16:05): the pictures large, the word beside them
 float soft (float u) { u = juce::jlimit (0.0f, 1.0f, u); return u * u * (3.0f - 2.0f * u); }
 float easeOut (float u) { u = 1.0f - juce::jlimit (0.0f, 1.0f, u); return 1.0f - u * u * u; }
 float glide (double dt, double rate) { return (float) (1.0 - std::exp (-dt * rate)); }
@@ -19,7 +20,7 @@ struct FxShelf::Carried final : public juce::Component
     Carried() { setInterceptsMouseClicks (false, false); setAlwaysOnTop (true); setSize (64, 64); }
     void paint (juce::Graphics& g) override { fxart::drawIcon (g, juce::Rectangle<float> (size, size).withCentre ({ 32.0f, 32.0f }), name, ink); }
     void put (juce::Point<float> centre, float s, juce::Colour c) { setTopLeftPosition ((centre - juce::Point<float> (32.0f, 32.0f)).roundToInt()); if (std::abs (s - size) > 0.05f || c != ink) { size = s; ink = c; repaint(); } }
-    juce::String name; float size = 30.0f; juce::Colour ink { juce::Colours::white };
+    juce::String name; float size = 48.0f; juce::Colour ink { juce::Colours::white };
 };
 FxShelf::FxShelf() { glow.fill (0.0f); setRepaintsOnMouseActivity (false); }
 FxShelf::~FxShelf() = default;
@@ -28,7 +29,7 @@ juce::String FxShelf::nameOf (int i) { return shelfNames[juce::jlimit (0, shelfC
 void FxShelf::begin() { age = 0.0; hover = -1; glow.fill (0.0f); shownTop = wantTop; shownPitch = wantPitch; run(); }
 void FxShelf::place (float top, float height)
 {
-    const float pitch = juce::jlimit (46.0f, 84.0f, (height - 62.0f) / (float) (rowsOfThem - 1)); if (std::abs (top - wantTop) < 0.5f && std::abs (pitch - wantPitch) < 0.5f) return;
+    const float pitch = juce::jlimit (70.0f, 92.0f, (height - 104.0f) / (float) (rowsOfThem - 1)); if (std::abs (top - wantTop) < 0.5f && std::abs (pitch - wantPitch) < 0.5f) return;
     wantTop = top; wantPitch = pitch; if (shownTop < 0.0f) { shownTop = top; shownPitch = pitch; } run(); repaint();
 }
 void FxShelf::setAway (bool a, bool now)
@@ -38,11 +39,11 @@ void FxShelf::setAway (bool a, bool now)
 }
 juce::Point<float> FxShelf::iconAt (int i) const
 {
-    const float w = (float) getWidth(); return { w * 96.0f / 1440.0f + (float) (i % perRow) * w * 262.0f / 1440.0f, shownTop + 20.0f + (float) (i / perRow) * shownPitch };
+    const float w = (float) getWidth(); return { w * (0.5f + ((float) (i % perRow) - 3.0f) * 180.0f / 1440.0f) - 62.0f * w / 1440.0f, shownTop + 40.0f + juce::jmax (0.0f, (shownPitch - 80.0f) * 1.5f) + (float) (i / perRow) * shownPitch };
 }
 int FxShelf::itemAt (juce::Point<float> p) const
 {
-    for (int i = 0; i < shelfCount; ++i) { const auto c = iconAt (i); const float w = juce::GlyphArrangement::getStringWidth (heading (18.0f), shortName (i)); if (juce::Rectangle<float> (c.x - 24.0f, c.y - 23.0f, 68.0f + w, 46.0f).contains (p)) return i; }
+    for (int i = 0; i < shelfCount; ++i) { const auto c = iconAt (i); const float w = juce::GlyphArrangement::getStringWidth (heading (shelfWord()), shortName (i)); if (juce::Rectangle<float> (c.x - 28.0f, c.y - 28.0f, 71.0f + w, 56.0f).contains (p)) return i; }
     return -1;
 }
 bool FxShelf::hitTest (int x, int y) { return held >= 0 || (! away && gone < 0.5f && itemAt ({ (float) x, (float) y }) >= 0); }
@@ -70,12 +71,12 @@ void FxShelf::paint (juce::Graphics& g)
         const float in = (float) (age - 0.05 - 0.035 * i), q = soft (in / 0.5f) * show; if (q < 0.01f) continue; const bool mine = i == held; auto c = iconAt (i); c.y += 12.0f * (1.0f - easeOut (in / 0.5f));
         const float a = mine ? 0.82f - 0.58f * lift : 0.82f - 0.36f * lift; const auto& word = words[(size_t) i]; const float tint = word.click < 0.0 ? 0.0f : std::exp ((float) (word.click - juce::Time::getMillisecondCounterHiRes() * 0.001) / 0.38f);
         const auto rest = W.withAlpha (a).withMultipliedAlpha (q), ink = W.withAlpha (a + (1.0f - a) * soft (glow[(size_t) i])).interpolatedWith (lit, juce::jlimit (0.0f, 1.0f, tint)).withMultipliedAlpha (q);
-        if (! g.clipRegionIntersects (juce::Rectangle<float> (c.x - 20.0f, c.y - 20.0f, 230.0f, 40.0f).toNearestInt())) continue;
-        fxart::drawIcon (g, juce::Rectangle<float> (30.0f, 30.0f).withCentre (c), shelfNames[i], ink); 
-        const int side = wordSide (*this, c.x + 60.0f); const auto area = juce::Rectangle<float> (c.x + 32.0f, c.y - 15.0f, 190.0f, 30.0f); drawLitWord (g, area, shortName (i), heading (18.0f), juce::Justification::centredLeft, rest, lit.withMultipliedAlpha (q), side, word);   // V15: like Prev and Next
+        if (! g.clipRegionIntersects (juce::Rectangle<float> (c.x - 30.0f, c.y - 32.0f, 226.0f, 64.0f).toNearestInt())) continue;
+        fxart::drawIcon (g, juce::Rectangle<float> (shelfIcon, shelfIcon).withCentre (c), shelfNames[i], ink); 
+        const int side = wordSide (*this, c.x + 60.0f); const auto area = juce::Rectangle<float> (c.x + 35.0f, c.y - 17.0f, 180.0f, 34.0f); drawLitWord (g, area, shortName (i), heading (shelfWord()), juce::Justification::centredLeft, rest, lit.withMultipliedAlpha (q), side, word);   // V15: like Prev and Next
         {   // V17.0.1 (from Triad): the four corners come round the name while it grows and leans over (as much as drawLitWordAt lets it)
-            const float h = word.on * word.on * (3.0f - 2.0f * word.on), w = juce::GlyphArrangement::getStringWidth (heading (18.0f), shortName (i)), z = 1.0f + juce::jmin (0.13f, 9.0f / juce::jmax (20.0f, w)) * h;
-            drawWordFrame (g, juce::Rectangle<float> (w * z, 18.0f).withCentre ({ area.getX() + w * 0.5f + (float) side * 18.0f * 0.33f * h, c.y }), 18.0f * z, lit.withMultipliedAlpha (q), h * (1.0f - lift));
+            const float h = word.on * word.on * (3.0f - 2.0f * word.on), w = juce::GlyphArrangement::getStringWidth (heading (shelfWord()), shortName (i)), z = 1.0f + juce::jmin (0.13f, 9.0f / juce::jmax (20.0f, w)) * h;
+            drawWordFrame (g, juce::Rectangle<float> (w * z, shelfWord()).withCentre ({ area.getX() + w * 0.5f + (float) side * 18.0f * 0.33f * h, c.y }), shelfWord() * z, lit.withMultipliedAlpha (q), h * (1.0f - lift));
         }
     }
 }
@@ -107,7 +108,7 @@ void FxShelf::mouseUp (const juce::MouseEvent& e)
     if (carried == nullptr) { if (pressed >= 0 && wasClick (e)) for (auto* v : chains) if (v != nullptr) v->beckon(); pressed = -1; return; }   // (only a click: the three plus signs show where it can go)
     if (flying) return; hand = e.position; carry (0.0); pressed = -1; flying = true; flown = 0.0; from = getLocalPoint (carried->getParentComponent(), carried->getBounds().toFloat().getCentre()); fromSize = carried->size; const int slot = target != nullptr ? target->offered() : -1;
     for (auto* v : chains) if (v != nullptr) v->offer (false, -1);
-    if (target != nullptr) { landed = juce::jlimit (0, target->chain() != nullptr ? (int) target->chain()->effects.size() : 0, slot); target->putAt (landed, createEffect (shelfNames[held])); target->arriving (0.0f); }
+    if (target != nullptr) { landed = juce::jlimit (0, target->chain() != nullptr ? (int) target->chain()->effects.size() : 0, slot); target->putAt (landed, freshEffect (shelfNames[held])); target->arriving (0.0f); }
     run();
 }
 void FxShelf::fly (double dt)

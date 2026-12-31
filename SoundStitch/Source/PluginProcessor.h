@@ -2,6 +2,12 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "Engine.h"
 #include "Tones.h"
+#include "Mutation.h"
+#include "SoundSet.h"
+#include <set>
+#include <optional>
+#include <future>
+#include <functional>
 
 // Sound Stitch as an instrument: the stitched sound is rendered in the background whenever something changes, and
 // plays on MIDI notes (C3 / note 60 = the sound as rendered) and on the PLAY button.
@@ -85,9 +91,19 @@ public:
     static juce::File presetFolder(); static juce::File& presetFolderForTests();   // (somewhere else than the real one)
     static juce::File exportFolder();
     bool savePreset (const juce::String& name, const juce::File& in = {}, bool withFiles = false);   // V18 withFiles: the two sounds are kept in it, and everything as it stands on the pages (his "Save preset with files included"); otherwise the effects only. in: one of the folders in presetFolder() (none: that one itself)
+    bool matchLoudness();                     // V20: the quieter sound comes up to the louder one (its volume slider; one step in Undo)
     static bool wholeSemitones();             // the user's own "Tuning"
     bool loadPreset (const juce::File&);
     void initPreset();                        // V13: no effects
+    // ---- V19: MUTATE (30 Dec, 07:23): a new version of the preset that is open, put in, one step in Undo, and saved by itself ----
+    struct Mutated { bool any = false, saved = false; juce::String name, where, original; std::vector<std::pair<int, int>> touched; std::array<bool, 2> brought { false, false }, own { false, false }; };   // touched: whose effects and which; brought: a new Sound A, B; own: it stayed, because it is one of the user's files
+    Mutated mutate (const ss::mutation::Choice&, juce::int64 seed = 0);   // always from the original, or from what was changed by hand since. What is locked stays as it is now
+    void mutateLater (const ss::mutation::Choice&, std::function<void (const Mutated&)> done);   // the same, without holding up the window: what a click does
+    bool mutateLeaves (int side, const ss::mutation::Choice& c) { if (c.own) return false; const auto& s = mutateOriginal().isNotEmpty() && from->sounds[(size_t) side] != nullptr ? *from->sounds[(size_t) side] : sounds[(size_t) side]; return s.loaded() && s.set.isEmpty(); }   // one's own file: it is never replaced unless the switch is on
+    bool mutateBack();                        // the original again
+    juce::String mutateOriginal();            // what a mutation that is open now came from ("": none is)
+    static juce::File mutationFolder() { return presetFolder().getChildFile ("Mutations"); } static juce::String mutationDay (juce::Time);   // "12-30-26 Mutations"
+    static juce::File& ownListForTests();     // where the user's own sounds are remembered (only their places: for "Use my own files in the set")
     // V13: presets hold effects only: the three lists. The ones that come with it, then one's own files; -1: none of them (Init)
     bool loadFactory (int index);
     void resetAll();                          // every setting as it comes
@@ -133,7 +149,7 @@ public:
     ss::Tones tones;                       // V15: and how loud its lows, mids and highs are
     void setBpmForTests (double b) { hostBpm = b; tempoMoved = true; }
 private:
-    juce::ValueTree stateTree (bool withSounds) const;
+    juce::ValueTree stateTree (bool withSounds, bool byName = false) const;
     void applyStateTree (const juce::ValueTree&, bool withSounds);
 
     struct Snapshot
@@ -141,6 +157,7 @@ private:
         juce::ValueTree settings;
         std::array<std::shared_ptr<const ss::Sound>, 2> sounds;
         std::array<std::vector<ss::Edit>, 2> edits;
+        juce::String preset; juce::File file; bool files = false;   // V19: and which preset it was
     };
     Snapshot snapshot();
     void restore (const Snapshot&);
@@ -149,6 +166,10 @@ private:
     std::array<int, 2> soundVersion { 0, 0 }, cachedVersion { -1, -1 };
     double lastCheckpoint = 0;
     bool toggledBack = false;
+    struct From { std::array<ss::Chain, 3> chains; std::array<std::shared_ptr<const ss::Sound>, 2> sounds; juce::String name; juce::File file; bool files = false; juce::int64 stamp = 0; std::set<juce::int64> made; juce::StringArray heard; };   // V19: what the mutations are made from; made: the ones that came of it; heard: the last new sounds, so they do not come again at once
+    std::optional<From> from; std::pair<int, juce::String> fromNow { -1, {} }; bool presetFiles = false; juce::int64 stamp (const Snapshot&) const; static ss::Sound anotherSound (ss::soundset::Kind, bool own, juce::Random&, const juce::String& notThis, const juce::StringArray& heard);
+    struct Mutation { ss::mutation::Choice c; ss::Settings s; std::array<ss::Chain, 3> chains; std::array<std::shared_ptr<const ss::Sound>, 2> sounds, now, next; juce::StringArray heard; double bpm = 120; juce::int64 seed = 0, here = 0; Mutated out; };   // chains, sounds: the original's; now: the two that are there; next: the ones after it
+    std::unique_ptr<Mutation> beginMutation (const ss::mutation::Choice&, juce::int64 seed); static void makeMutation (Mutation&); Mutated endMutation (Mutation&); std::future<void> mutateWork; bool mutating = false; std::unique_ptr<std::pair<ss::mutation::Choice, std::function<void (const Mutated&)>>> waiting; void rememberOwn (const juce::File&) const;
     std::array<std::vector<ss::Edit>, 2> combinedEdits;   // per mode: STITCH, BLEND
     std::shared_ptr<const juce::AudioBuffer<float>> clipboard;
     double clipboardRate = 44100.0;
@@ -235,5 +256,6 @@ private:
     std::atomic<bool> previewOn { false }, previewRequest { false }, previewStop { false };
     std::atomic<double> playPos { -1.0 }, hostRate { 44100.0 };
 
+    JUCE_DECLARE_WEAK_REFERENCEABLE (SoundStitchProcessor)
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SoundStitchProcessor)
 };

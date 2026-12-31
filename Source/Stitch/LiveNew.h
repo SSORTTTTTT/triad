@@ -70,9 +70,12 @@ public:
     void setTree (const juce::ValueTree& t) override { if ((int) t.getProperty ("mode", 0) == D::tape) needBox(); }
     void prepare (double sr) override
     {
-        startKnobs (sr); size = (int) (sr * 3.3) + 64; for (auto* l : { &line, &echo }) { l->setSize (2, size); l->clear(); } wet.setSize (2, chunk); send.setSize (2, chunk); prepared = true; playing = mode; heardFall = std::exp (-1 / (.35 * sr)); for (int c = 0; c < 2; ++c) { mirrors[c].clear(); for (double ms : { 7.3, 11.9, 19.7, 31.1, 43.7, 59.3 }) { mirrors[c].push_back ({}); mirrors[c].back().d.assign ((size_t) (ms * (c ? 1.07 : 1) * .001 * sr) + 1, 0.0); } } { const juce::ScopedLock hold (making); if (own != nullptr) readyBox(); } if (mode == D::tape) needBox();
+        startKnobs (sr); higher.prepare (sr); for (auto& r : roundAgain) r.assign ((size_t) higher.lateness() + 2, 0.0); for (auto& r : backwards) r.assign ((size_t) higher.lateness() + 2, 0.0); size = (int) (sr * 3.3) + 64; for (auto* l : { &line, &echo }) { l->setSize (2, size); l->clear(); } wet.setSize (2, chunk); send.setSize (2, chunk); prepared = true; playing = mode; heardFall = std::exp (-1 / (.35 * sr)); for (int c = 0; c < 2; ++c) { mirrors[c].clear(); for (double ms : { 7.3, 11.9, 19.7, 31.1, 43.7, 59.3 }) { mirrors[c].push_back ({}); mirrors[c].back().d.assign ((size_t) (ms * (c ? 1.07 : 1) * .001 * sr) + 1, 0.0); } } { const juce::ScopedLock hold (making); if (own != nullptr) readyBox(); } if (mode == D::tape) needBox();
         time = wantedTime(); duck = toDuck = 1; entry = 1; restart();
     }
+    // PITCH (0.32.0): what goes into the echoes, higher or lower (LivePitch.h). It comes `late` samples after the sound; the line is written that much further back then, where it would have stood anyway, and what comes round again waits as long, so every
+    // echo is on time (a TIME under 80 ms: the first one comes that late, the others follow in TIME). Off, not one sample is different from before; on or off while it plays, no echo is lost and nothing clicks.
+    int pitchState() const { return pitching; }
     void process (juce::AudioBuffer<float>& buf) override
     {
         const int n = buf.getNumSamples(); if (buf.getNumChannels() < 2) return;
@@ -119,7 +122,7 @@ private:
     {
         age = 0; ticks = 0; for (int c = 0; c < 2; ++c) { lo[c].z = lo2[c].z = hi[c].z = bump[c].z = hiss[c].z = still[c].z = 0; fewer[c].held = 0; fewer[c].ct = 1; }
         for (auto& r : mirrors) for (auto& q : r) { std::fill (q.d.begin(), q.d.end(), 0.0); q.w = 0; }
-        rnd = juce::Random (3); drift = slow = heard = wow = wowStep = 0; wowNext = runs (0); ph = 0; length = 0; quiet = 1 << 30; fresh = true; time = wantedTime(); across = playing == D::pingPong ? 1.0 : 0.0;
+        rnd = juce::Random (3); drift = slow = heard = wow = wowStep = 0; pitching = off; wantsOff = 0; backLate = 0; wowNext = runs (0); ph = 0; length = 0; quiet = 1 << 30; fresh = true; time = wantedTime(); across = playing == D::pingPong ? 1.0 : 0.0;
     }
     double runs (double i)   // how far off the tape's speed is
     {
@@ -129,6 +132,7 @@ private:
     {
         for (size_t i = 0; i < now.size(); ++i) model.params[i].value = now[i]; for (int k = 0; k < 3; ++k) model.params[(size_t) (D::head1 + k)].value = target[(size_t) (D::head1 + k)]; model.mode = playing;
         const double open = std::pow (30.0, (double) now[D::tone] - 1), push = now[D::drive], toG = model.round(); const bool after = target[D::place] > .5f, clear = now[D::tone] > .999f, on = push > 1.0e-4; const int kind = juce::jlimit (0, 2, juce::roundToInt (target[D::dirt]));
+        const bool wantsPitch = target[D::pitchOn] > .5f && (pitching == on_ || std::abs (target[D::pitch]) > 0.5f); steps = juce::jlimit (-24, 24, juce::roundToInt (target[D::pitch])); pitchWanted = wantsPitch;
         const double top = rate * .45, base = playing == D::tape ? 5200 : playing == D::analog ? 2300 : playing == D::reverse ? 9000 : playing == D::cloud ? 7700 : 18000;
         for (int c = 0; c < 2; ++c) { lo[c].set (juce::jlimit (60.0, top, base * open), rate); lo2[c].set (juce::jlimit (60.0, top, (playing == D::analog ? 3300 : 7800) * open), rate); hi[c].set (playing == D::tape ? 85 : playing == D::analog ? 60 : 90, rate); bump[c].set (130, rate); hiss[c].set (900, rate); still[c].set (14, rate); fewer[c].set (now[D::rate], now[D::bits], rate); }
         into.set (after ? 0.0 : push, kind, 0); inside.set (after ? push : 0.0, kind, juce::jmax (.02, toG)); const bool rest = after && on;
@@ -137,14 +141,14 @@ private:
         if (fresh) { fresh = false; g = toG; lift = toLift; fair = toFair; backGain = toBack; for (int e = 0; e < 3; ++e) headOn[e] = h & (1 << e) ? 1.0 : 0.0; }
         const double T1 = wantedTime(), stepT = (T1 - time) / m, stepG = (toG - g) / m, stepL = (toLift - lift) / m, near_ = 1.0 - std::exp (-1.0 / (0.004 * rate));
         const auto colour = [&] (int c, double v) { const double q = inside.run (fewer[c].run (v)), z = still[c].low (q); return rest ? q - z : q; }; const auto softer = [&] (int c, double v) { const double z = lo[c].low (v); return clear ? v : z; };
-        static const Round tape_ (.40), pedal_ (.25);
+        static const Round tape_ (.40), pedal_ (.25); const double glideBack = 1.0 / (0.012 * rate);
         for (int i = 0; i < m; ++i, ++ticks)
         {
-            time = i == m - 1 ? T1 : time + stepT; g += stepG; lift += stepL; if (entry < 1) entry = juce::jmin (1.0, entry + 1.0 / (0.006 * rate)); const double soft = entry < 1 ? entry * entry * (3 - 2 * entry) : 1.0; double in[2] { soft * into.run (x[0][i]), soft * into.run (x[1][i]) }, out[2] {}, put[2] {}; const double t = (double) ticks / rate;
+            time = i == m - 1 ? T1 : time + stepT; g += stepG; lift += stepL; if (entry < 1) entry = juce::jmin (1.0, entry + 1.0 / (0.006 * rate)); const double soft = entry < 1 ? entry * entry * (3 - 2 * entry) : 1.0; double in[2] { soft * into.run (x[0][i]), soft * into.run (x[1][i]) }, out[2] {}, put[2] {}, comes[2] {}; const double t = (double) ticks / rate;
             if (playing <= D::pingPong)
             {
                 const double way = playing == D::pingPong ? 1.0 : 0.0; if (across != way) across = std::abs (way - across) < 0.005 ? way : across + (way > across ? 0.004 : -0.004); const int whole = (int) time; const float part = (float) (time - whole); double v[2]; for (int c = 0; c < 2; ++c) { const float a = back (line, c, whole); v[c] = part > 0.0f ? a + (back (line, c, whole + 1) - a) * part : a; } for (int c = 0; c < 2; ++c) out[c] = colour (c, softer (c, v[c]));
-                for (int c = 0; c < 2; ++c) put[c] = (c == 1 ? in[c] * (1 - across) : in[c]) + (out[c] * (1 - across) + out[1 - c] * across) * g;
+                for (int c = 0; c < 2; ++c) { comes[c] = (out[c] * (1 - across) + out[1 - c] * across) * g; put[c] = (c == 1 ? in[c] * (1 - across) : in[c]) + comes[c]; }
             }
             else if (playing == D::tape)
             {
@@ -152,7 +156,7 @@ private:
                 for (int c = 0; c < 2; ++c)
                 {
                     double v = 0; for (int e = 0; e < 3; ++e) if (headOn[e] > 0) { const double late = juce::jmax (4.0, time * (e + 1) * (1 + wow * (1 + .35 * e)) + (c ? 1 : -1) * (e - 1) * .00054 * rate); v += headOn[e] * D::headGain (e) * smooth (line, c, late); }
-                    v = hi[c].high (lo2[c].low (lo[c].low (v * fair))); v += .28 * bump[c].low (v); v = colour (c, v); heard = juce::jmax (std::abs (v), heard * heardFall); const double air = now[D::noise] * .0075 * juce::jmin (1.0, heard * 60) * hiss[c].high (rnd.nextDouble() * 2 - 1); out[c] = v + air; put[c] = tape_.run (in[c] + backGain * v);
+                    v = hi[c].high (lo2[c].low (lo[c].low (v * fair))); v += .28 * bump[c].low (v); v = colour (c, v); heard = juce::jmax (std::abs (v), heard * heardFall); const double air = now[D::noise] * .0075 * juce::jmin (1.0, heard * 60) * hiss[c].high (rnd.nextDouble() * 2 - 1); out[c] = v + air; comes[c] = backGain * v; put[c] = tape_.run (in[c] + comes[c]);
                 }
             }
             else if (playing == D::reverse)
@@ -160,17 +164,39 @@ private:
                 // Pieces as long as TIME, each played backwards while the next one is recorded. They begin with the sound, or, when the song plays, on its beats: so a bounce is what was heard.
                 const bool sounds = std::abs (x[0][i]) > 1.0e-4f || std::abs (x[1][i]) > 1.0e-4f; if (sounds) { if (quiet > (int) time && quiet > (int) (.35 * rate) && ! songPlays()) { ph = 0; length = piece (i); } quiet = 0; } else if (quiet < (1 << 30)) ++quiet; if (length <= 0 || ph >= length) { ph = 0; length = piece (i); }
                 const int F = juce::jmin (length / 3, (int) (.012 * rate)); const double edge = juce::jlimit (0.0, 1.0, juce::jmin (ph / (double) F, (length - ph) / (.004 * rate)));
-                for (int c = 0; c < 2; ++c) { const double r = edge * back (line, c, 2 * ph + 1), late = c ? (time == std::floor (time) ? std::floor (time * 1.018) : time * 1.018) : time, e = g * (late == std::floor (late) ? (double) back (echo, c, (int) late) : smooth (echo, c, late)), z = lo2[c].low (r); out[c] = colour (c, (clear ? r : z) + lo[c].low (e)); put[c] = in[c]; echo.setSample (c, w0, (float) out[c]); } ++ph;
+                for (int c = 0; c < 2; ++c) { double r = edge * back (line, c, 2 * ph + 1); { auto& ring = backwards[c]; const int L = lateNow(); ring[(size_t) ringAt] = edge * back (line, c, 2 * ph + 1 + L); if (backLate > 0) r += (ring[(size_t) ((ringAt - L + (int) ring.size()) % (int) ring.size())] - r) * backLate; } const double late = c ? (time == std::floor (time) ? std::floor (time * 1.018) : time * 1.018) : time, e = g * (late == std::floor (late) ? (double) back (echo, c, (int) late) : smooth (echo, c, late)), z = lo2[c].low (r); out[c] = colour (c, (clear ? r : z) + lo[c].low (e)); put[c] = in[c]; echo.setSample (c, w0, (float) out[c]); } ++ph;
             }
             else if (playing == D::cloud)
             {
-                double v[2]; const double melt = .885 * now[D::diffusion]; for (int c = 0; c < 2; ++c) { const double late = juce::jmax (4.0, time * (1 + .00042 * std::sin (ss::twoPi * (.31 + .07 * c) * t + c))); double q = colour (c, smooth (line, c, late)); const double z = lo2[c].low (q); out[c] = clear ? q : z; for (auto& mirror : mirrors[c]) q = mirror.run (q, melt); v[c] = hi[c].high (lo[c].low (q)); } for (int c = 0; c < 2; ++c) put[c] = in[c] + g * (.86 * v[c] + .14 * v[1 - c]);
+                double v[2]; const double melt = .885 * now[D::diffusion]; for (int c = 0; c < 2; ++c) { const double late = juce::jmax (4.0, time * (1 + .00042 * std::sin (ss::twoPi * (.31 + .07 * c) * t + c))); double q = colour (c, smooth (line, c, late)); const double z = lo2[c].low (q); out[c] = clear ? q : z; for (auto& mirror : mirrors[c]) q = mirror.run (q, melt); v[c] = hi[c].high (lo[c].low (q)); } for (int c = 0; c < 2; ++c) { comes[c] = g * (.86 * v[c] + .14 * v[1 - c]); put[c] = in[c] + comes[c]; }
             }
-            else for (int c = 0; c < 2; ++c) { const double late = juce::jmax (4.0, time * (1 + .0022 * now[D::wobble] * std::sin (ss::twoPi * .8 * t + (c ? 1.9 : 0)))), v = colour (c, 1.1 * hi[c].high (lo2[c].low (lo[c].low (smooth (line, c, late))))); out[c] = v; put[c] = pedal_.run (in[c] + g / 1.1 / pedalPow() * v); }
-            for (int c = 0; c < 2; ++c) { line.setSample (c, w0, (float) put[c]); y[c][i] = (float) (lift * out[c]); } w0 = (w0 + 1) % size; age = juce::jmin (age + 1, size);
+            else for (int c = 0; c < 2; ++c) { const double late = juce::jmax (4.0, time * (1 + .0022 * now[D::wobble] * std::sin (ss::twoPi * .8 * t + (c ? 1.9 : 0)))), v = colour (c, 1.1 * hi[c].high (lo2[c].low (lo[c].low (smooth (line, c, late))))); out[c] = v; comes[c] = g / 1.1 / pedalPow() * v; put[c] = pedal_.run (in[c] + comes[c]); }
+            if (pitching != off || wantsPitch) { late (x[0][i], x[1][i], put, comes, soft); for (int c = 0; c < 2; ++c) y[c][i] = (float) (lift * out[c]); } else for (int c = 0; c < 2; ++c) { line.setSample (c, w0, (float) put[c]); y[c][i] = (float) (lift * out[c]); } ringAt = (ringAt + 1) % (int) roundAgain[0].size(); backLate = juce::jlimit (0.0, 1.0, backLate + (pitching != off ? glideBack : -glideBack)); w0 = (w0 + 1) % size; age = juce::jmin (age + 1, size);
         }
         g = toG; lift = toLift; songBeat += m * songBpm / (60.0 * rate);
     }
+    // The line with PITCH on: off, on_, or going (switched off, and what was still on its way is written).
+    enum { off, on_, going };
+    int lateNow() const { return juce::jlimit (0, higher.lateness(), (int) (time * 0.985) - 64); }
+    int over() const { return (int) (0.004 * rate); }
+    double shaped (double v) const { static const Round tape_ (.40), pedal_ (.25); return playing == D::tape ? tape_.run (v) : playing == D::analog ? pedal_.run (v) : v; }
+    void late (float l, float r, const double* put, const double* comes, double soft)
+    {
+        const int L = lateNow(), many = (int) roundAgain[0].size(); if (pitching == off) { pitching = on_; higher.reset(); lateOut = 0; for (auto& q : roundAgain) std::fill (q.begin(), q.end(), 0.0); } else if (pitching == on_ && ! pitchWanted) { pitching = going; wantsOff = L + over(); }
+        double a = 0, b = 0; higher.run (l, r, pitching == going || lateOut == 0 ? 0 : steps, a, b);   // (it begins, and ends, with the sound as it is, and goes over from there)
+        for (int c = 0; c < 2; ++c) roundAgain[c][(size_t) ringAt] = comes[c];
+        if (lateOut >= L)   // (what is further back stands in the line already, as it was)
+        {
+            // Where it begins and ends, over 4 ms from and to the sound as it is. (A TIME shorter than it takes: what is pitched begins later than that, softly.)
+            const auto rise = [this] (int k) { const double w = juce::jlimit (0.0, 1.0, (k + 1.0) / over()); return w * w * (3 - 2 * w); }; const double w = pitching == going ? 1 - rise (over() - (wantsOff - 1) - 1) : rise (lateOut - L); if (L < higher.lateness()) { const double v = rise (lateOut - higher.lateness()); a *= v; b *= v; } if (w < 1) { a = w * a + (1 - w) * higher.before (0, L); b = w * b + (1 - w) * higher.before (1, L); }
+            const double in[2] { soft * into.run (a), soft * into.run (b) }; const int back_ = (ringAt - L + many) % many;
+            for (int c = 0; c < 2; ++c) { const double from = playing == D::pingPong && c == 1 ? in[c] * (1 - across) : in[c], v = playing == D::reverse ? from : shaped (from + roundAgain[c][(size_t) back_]); line.setSample (c, (w0 - L + size) % size, (float) v); if (L < lastLate) for (int k = L + 1; k < lastLate; ++k) line.setSample (c, (w0 - k + size) % size, (float) v); }   // (TIME gets shorter than that: no hole)
+        }
+        lateOut = juce::jmin (lateOut + 1, 1 << 28);
+        lastLate = L + 1;
+        if (pitching == going) { if (wantsOff <= L) for (int c = 0; c < 2; ++c) line.setSample (c, w0, (float) put[c]); if (--wantsOff <= 0) pitching = off; }
+    }
+    PitchIn higher; std::vector<double> roundAgain[2], backwards[2]; int pitching = off, wantsOff = 0, ringAt = 0, lateOut = 0, lastLate = 0, steps = 0; double backLate = 0; bool pitchWanted = false;
     static double pedalPow() { static const double p = std::pow (1.83, .22); return p; }
     bool songPlays() const { return songOn; }
     int piece (int offset) const   // how long the next one is: to the next line of the song's own grid

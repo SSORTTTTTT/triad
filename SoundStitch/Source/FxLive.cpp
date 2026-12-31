@@ -1186,7 +1186,7 @@ std::vector<double> liveValues (const Effect& e)
 double liveSpeed (const Effect& e)
 {
     const auto& t = e.type;
-    if (t == "Chorus") { static const double as[] { 0.513, 0.863, 9.75 }; return e.mode < 2 || e.mode > 4 ? (double) juce::jmin (1.6f, e.p (0)) : juce::jlimit (0.15, 2.5, std::sqrt (e.p (0) / as[juce::jmin (2, e.mode - 2)])); }   // (the 60s: 1 where the original stands; 60 I+II goes 9.75 times a second, its picture never does)
+    if (t == "Chorus") { return e.mode < 2 || e.mode > 4 ? (double) juce::jmin (1.6f, e.p (0)) : juce::jlimit (0.15, 2.5, std::sqrt ((double) e.p (0) / 0.8)); }   // (the 60s: 1 where the original stands; 60 I+II goes 9.75 times a second, its picture never does)
     if (t == "Flanger") return e.mode == 1 ? 0.208 * std::pow (juce::jmax (0.01, (double) e.p (0)) / 0.4, 0.6) : 0.08 + 0.8 * e.p (0);   // (Through-zero: as in the film he chose at the first setting of RATE; never more than two white moments a second)
     if (t == "Phaser") return 0.9 * e.p (0);
     if (t == "Hyper / Dimension" && e.params.size() > 5 && e.knobUsed (5)) return 0.45 + 1.1 * nrm (e, 3);
@@ -1214,7 +1214,7 @@ void drawLive (juce::Graphics& g, juce::Rectangle<float> box, const juce::String
     juce::Path clip; clip.addRoundedRectangle (box, 14.0f); g.reduceClipRegion (clip);
     if (l.alpha < 0.99) g.beginTransparencyLayer ((float) l.alpha);
     // a box wider than the stage: some pictures stretch, the reverbs' rooms and the Bode's stream really get wider, the rest are cut off above and below
-    const float sx = box.getWidth() / 246.0f, sy = box.getHeight() / 138.0f; const bool wider = sx / sy > 1.12f, widens = wider && (type == "Reverb" || type == "Bode" || type == "Convolve" || (type == "Filter" && ! l.resp.empty())), stretches = wider && (type == "Distortion" || type == "Compressor" || type == "Chorus" || type == "Flanger" || type == "Hyper / Dimension" || type == "Clipper");
+    const float sx = box.getWidth() / 246.0f, sy = box.getHeight() / 138.0f; const bool tapeOn = type == "Delay" && l.v.size() > 3 && (int) l.v[3] == DelayEffect::tape && sx < sy, wider = sx / sy > 1.12f, widens = wider && (type == "Reverb" || type == "Bode" || type == "Convolve" || (type == "Filter" && ! l.resp.empty())), stretches = tapeOn || (wider && (type == "Distortion" || type == "Compressor" || type == "Chorus" || type == "Flanger" || type == "Hyper / Dimension" || type == "Clipper"));   // (the Tape beside its heads: all of its three ways is seen)
     const float wide = widens ? sx / sy : 1.0f; wideX = wide; const float k0 = widens ? sy : juce::jmax (sx, sy);
     g.addTransform (juce::AffineTransform::scale (stretches ? sx : k0, stretches ? sy : k0).translated (box.getCentreX(), box.getCentreY()));
     { const float real = g.getInternalContext().getPhysicalPixelScaleFactor(); const float here = real / std::sqrt ((stretches ? sx : k0) * (stretches ? sy : k0)); realX = here * (stretches ? sx : k0); realY = here * (stretches ? sy : k0); }   // (asked after the scaling above: that is in it)

@@ -1,4 +1,5 @@
 #include "Engine.h"
+#include "SoundSet.h"
 
 namespace ss
 {
@@ -85,6 +86,23 @@ double noteToMidi (const juce::String& name)
     return 12.0 * (oct + 1) + pc;
 }
 
+// ITU-R BS.1770's weighting (a shelf that lifts what the ear hears best, a cut under 38 Hz), and the loudest 100 ms: short enough that a kick counts for what it is
+double keyTarget (double note, const Settings& s, bool inC) { if (s.octave != 0) return 12.0 * (s.octave + 1) + s.keyNote; const double at = s.keyNote + 12.0 * std::round ((note - s.keyNote) / 12.0); return inC && at < 23.5 ? at + 12.0 : at; }
+double loudest (const juce::AudioBuffer<float>& b, double sampleRate)
+{
+    const int n = b.getNumSamples(), size = juce::jmax (1, juce::jmin (n, (int) (0.04 * sampleRate))), hop = juce::jmax (1, size / 4); double top = 0; if (n < 1 || b.getNumChannels() < 1) return -100.0;
+    for (int at = 0; at + size <= n; at += hop) { double sum = 0; for (int c = 0; c < b.getNumChannels(); ++c) { const double r = b.getRMSLevel (c, at, size); sum += r * r; } top = juce::jmax (top, sum / b.getNumChannels()); } return top > 1.0e-10 ? 10.0 * std::log10 (top) : -100.0;
+}
+double loudness (const juce::AudioBuffer<float>& b, double sr)
+{
+    const int n = b.getNumSamples(), chans = juce::jmin (2, b.getNumChannels()), win = juce::jmax (1, (int) (0.1 * sr)); if (n < 8 || chans < 1) return -100.0;
+    struct Two { double b0, b1, b2, a1, a2; }; const double pi = juce::MathConstants<double>::pi;
+    const Two shelf = [&] { const double K = std::tan (pi * 1681.974450955533 / sr), Q = 0.7071752369554196, V = std::pow (10.0, 3.999843853973347 / 20.0), Vb = std::pow (V, 0.4996667741545416), a0 = 1 + K / Q + K * K; return Two { (V + Vb * K / Q + K * K) / a0, 2 * (K * K - V) / a0, (V - Vb * K / Q + K * K) / a0, 2 * (K * K - 1) / a0, (1 - K / Q + K * K) / a0 }; }();
+    const Two cut = [&] { const double K = std::tan (pi * 38.13547087602444 / sr), Q = 0.5003270373238773, a0 = 1 + K / Q + K * K; return Two { 1, -2, 1, 2 * (K * K - 1) / a0, (1 - K / Q + K * K) / a0 }; }();
+    std::vector<double> sum ((size_t) n + 1, 0.0); std::vector<double> power ((size_t) n, 0.0); for (int c = 0; c < chans; ++c) { const auto* x = b.getReadPointer (c); double p[4] {}; for (int i = 0; i < n; ++i) { const double u = shelf.b0 * x[i] + p[0]; p[0] = shelf.b1 * x[i] - shelf.a1 * u + p[1]; p[1] = shelf.b2 * x[i] - shelf.a2 * u; const double y = cut.b0 * u + p[2]; p[2] = cut.b1 * u - cut.a1 * y + p[3]; p[3] = cut.b2 * u - cut.a2 * y; power[(size_t) i] += y * y; } }
+    for (int i = 0; i < n; ++i) sum[(size_t) i + 1] = sum[(size_t) i] + power[(size_t) i]; double most = 0; for (int i = 0; i < n; i += juce::jmax (1, win / 20)) most = juce::jmax (most, sum[(size_t) juce::jmin (n, i + win)] - sum[(size_t) i]); most /= win * (chans == 1 ? 0.5 : 1.0);
+    return most < 1.0e-10 ? -100.0 : -0.691 + 10.0 * std::log10 (most);
+}
 int nearestZeroCrossing (const float* x, int n, int index, int radius, int wantSlope)
 {
     if (n < 2) return 0;
@@ -308,12 +326,12 @@ float Adsr::at (double ms, double lengthMs) const
 }
 
 // ---- Sound / Settings state ----------------------------------------------------------------------------------------
-juce::ValueTree Sound::toTree() const
+juce::ValueTree Sound::toTree (bool byName) const
 {
     juce::ValueTree t ("SOUND");
     t.setProperty ("name", name, nullptr);
     t.setProperty ("path", path, nullptr);
-    if (! loaded()) return t;
+    if (! loaded()) return t; if (set.isNotEmpty()) { t.setProperty ("set", set, nullptr); if (inC) t.setProperty ("in", "C", nullptr); if (byName && soundset::untouched (*this)) return t; }
     {
         juce::FlacAudioFormat flac;
         juce::MemoryBlock block;
@@ -332,7 +350,7 @@ juce::ValueTree Sound::toTree() const
 void Sound::fromTree (const juce::ValueTree& t)
 {
     name = t.getProperty ("name").toString();
-    path = t.getProperty ("path").toString();
+    path = t.getProperty ("path").toString(); set = t.getProperty ("set").toString(); inC = t.getProperty ("in").toString() == "C"; if (set.isNotEmpty() && ! t.hasProperty ("flac")) { const int i = soundset::find (set); if (i >= 0) { *this = soundset::make (i, t.getProperty ("in").toString() == "C"); return; } }
     audio.setSize (2, 0);
     juce::MemoryBlock block;
     if (! block.fromBase64Encoding (t.getProperty ("flac").toString()) || block.getSize() == 0) return;
@@ -404,7 +422,7 @@ juce::ValueTree Settings::toTree() const
     t.setProperty ("midMix", midMix, nullptr);
     t.setProperty ("volDbA", volDbA, nullptr);
     t.setProperty ("volDbB", volDbB, nullptr);
-    t.setProperty ("widthA", widthA, nullptr); t.setProperty ("widthB", widthB, nullptr);
+    if (widthLinked) t.setProperty ("widthLinked", true, nullptr); t.setProperty ("widthA", widthA, nullptr); t.setProperty ("widthB", widthB, nullptr);
     t.setProperty ("invA", invA, nullptr);
     t.setProperty ("invB", invB, nullptr);
     for (int i = 0; i < 2; ++i)
@@ -480,7 +498,7 @@ void Settings::fromTree (const juce::ValueTree& t)
     midMix = t.getProperty ("midMix", d.midMix);
     volDbA = t.getProperty ("volDbA", d.volDbA);
     volDbB = t.getProperty ("volDbB", d.volDbB);
-    widthA = juce::jlimit (0.0f, 2.0f, (float) t.getProperty ("widthA", d.widthA)); widthB = juce::jlimit (0.0f, 2.0f, (float) t.getProperty ("widthB", d.widthB));
+    widthLinked = t.getProperty ("widthLinked", false); widthA = juce::jlimit (0.0f, 2.0f, (float) t.getProperty ("widthA", d.widthA)); widthB = juce::jlimit (0.0f, 2.0f, (float) t.getProperty ("widthB", d.widthB));
     invA = t.getProperty ("invA", d.invA);
     invB = t.getProperty ("invB", d.invB);
     for (int i = 0; i < 2; ++i)
@@ -538,7 +556,7 @@ juce::AudioBuffer<float> renderBlend (const Sound& a, const Sound& b, const Sett
         const double ref = s.blendSwapped ? (b.analysis.pitchHz > 0 ? mb : ma) : (a.analysis.pitchHz > 0 ? ma : mb);
         if (ref > 0)
         {
-            const double target = s.octave == 0 ? s.keyNote + 12.0 * std::round ((ref - s.keyNote) / 12.0) : 12.0 * (s.octave + 1) + s.keyNote;
+            const double target = keyTarget (ref, s, (s.blendSwapped ? b.analysis.pitchHz > 0 : a.analysis.pitchHz <= 0) ? b.inC : a.inC);
             if (a.analysis.pitchHz > 0) shA = (float) (target - ma);
             if (b.analysis.pitchHz > 0)
             {
@@ -730,7 +748,7 @@ juce::AudioBuffer<float> render (const Sound& a, const Sound& b, const Settings&
         w.sampleRate = src.sampleRate; w.name = src.name; w.path = src.path;
         w.audio.makeCopyOf (src.audio);
         if (i == 0 ? s.invA : s.invB) w.audio.applyGain (-1.0f);
-        w.analysis = detectHit (w.audio, w.sampleRate, i == 0 ? s.detA : s.detB, src.analysis);
+        w.inC = src.inC; w.analysis = detectHit (w.audio, w.sampleRate, i == 0 ? s.detA : s.detB, src.analysis);
     }
     if (s.mode == 0)   // the hit's start, set by hand (dragged or typed)
     {
@@ -758,7 +776,7 @@ juce::AudioBuffer<float> render (const Sound& a, const Sound& b, const Settings&
         if (ref > 0)
         {
             // the C (or the chosen key) nearest the body, or in the chosen octave: the same note for both sounds
-            const double target = s.octave == 0 ? s.keyNote + 12.0 * std::round ((ref - s.keyNote) / 12.0) : 12.0 * (s.octave + 1) + s.keyNote;
+            const double target = keyTarget (ref, s, body.analysis.pitchHz > 0 ? body.inC : hit.inC);
             if (body.analysis.pitchHz > 0) bodyShift = (float) (target - mb);
             if (hit.analysis.pitchHz > 0)
             {

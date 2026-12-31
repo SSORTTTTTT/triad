@@ -22,7 +22,7 @@ int newSounds() { return prefs().getBoolValue ("tuneNew", true) ? 0 : 1; }
 
 SettingsOverlay::SettingsOverlay (Context& c, std::function<void (float)> s) : ctx (c), setScale (std::move (s))
 {
-    onMenu (*this);
+    onMenu (*this); addChildComponent (lightsPanel); lightsPanel.onChoose = [this] (int k) { pref ("mutateLight", mutate::lightName (k)); layout(); repaint(); };
     done.setVisible (false); soundsBefore = soundColours(); nightBefore = nightColours(); presetBefore = currentColourPreset();
     signature.setFont (body (15.0f, true)); signature.setText (prefs().getValue ("signature"), false); signature.setTextToShowWhenEmpty ("Type it", paper().withAlpha (0.35f)); signature.setIndents (0, 3); signature.setBorder ({});
     for (auto id : { juce::TextEditor::backgroundColourId, juce::TextEditor::outlineColourId, juce::TextEditor::focusedOutlineColourId, juce::TextEditor::shadowColourId }) signature.setColour (id, juce::Colours::transparentBlack);
@@ -106,7 +106,7 @@ void SettingsOverlay::layout()
         if (shown < all.size()) { juce::StringArray rest; for (int i = shown; i < all.size(); ++i) rest.add (all[i]); const R r (X - 7, py - 14, width ("More", 14.5f) + 14, 28); say_ ("More", X, py, 14.5f, rest.contains (now) ? 2 : 1, spot ("presets", r, [this, rest, now, r, use] { menu (rest, rest.indexOf (now), r, [rest, use] (int i) { use (rest[i]); }); })); }
     }
     // ---- the options ----
-    auto& pr = ctx.proc; const auto& st = pr.getSettings(); auto row = [&] (int i, float off = 0) { return top + 500.0f + 61.5f * (float) i + off; }; const float c1 = x, c2 = x + col, c3 = x + col * 2.0f, dy = 21.0f;
+    auto& pr = ctx.proc; const auto& st = pr.getSettings(); auto row = [&] (int i, float off = 0) { return top + 497.0f + 54.0f * (float) i + off; }; const float c1 = x, c2 = x + col, c3 = x + col * 2.0f, dy = 21.0f;
     name ("New sounds", c1, row (0)); choice ("new", c1, row (0, dy), { "Auto tuning", "As loaded" }, newSounds(), [] (int i) { pref ("tuneNew", i == 0); }, { "Every sound you load is tuned to the key", "Sounds load as they are" });
     if (NewVersion::isOn()) { name ("Updates", c1, row (1)); choice ("updates", c1, row (1, dy), { "Look by itself", "By hand" }, NewVersion::looksByItself() ? 0 : 1, [this] (int k) { NewVersion::setLooksByItself (k == 0); if (k == 0) versions->windowOpened(); }, { "At most twice a day", "Only when you click" }); }
     name ("Key", c1, row (2)); stepper ("key", c1 - 8, row (2, dy), 110, keys, st.keyNote, [this] (int k) { ctx.edit ([k] (Settings& q) { q.keyNote = k; }); }, "The key sounds are tuned to");
@@ -129,6 +129,11 @@ void SettingsOverlay::layout()
     name ("Tools of a selection", c1, row (5)); choice ("tools", c1, row (5, dy), { "Left", "Right" }, prefs().getBoolValue ("toolsRight", false) ? 1 : 0, [this] (int k) { pref ("toolsRight", k == 1); if (ctx.refresh) ctx.refresh(); }, { "Fade, reverse, cut and the rest stand left of what you selected", "They stand right of it" });
     if (NewVersion::isOn()) { name ("Test versions", c2, row (5)); choice ("tests", c2, row (5, dy), { "On", "Off" }, NewVersion::testVersions() ? 0 : 1, [this] (int k) { if (NewVersion::testVersions() == (k == 0)) return; NewVersion::setTestVersions (k == 0); versions->startOver(); }, { "Versions still being tested", "Only finished versions" }); }
     name ("Frame around selection", c3, row (5)); choice ("frames", c3, row (5, dy), { "On", "Off" }, framesOn() ? 0 : 1, [this] (int k) { setFrames (k == 0); if (auto* top = getTopLevelComponent()) top->repaint(); }, { "What is chosen has a corner frame", "What is chosen only has its colour" });   // (V17.0.1)
+    {   // V20 (31 Dec, 00:23): from the Instrument page
+        static const int steps[] { 0, 1, 2, 3, 4, 5, 7, 12, 24, 36, 48 }, reach[] { 0, 12, 24, 48, 96 }; juce::StringArray far, each; int at = 0, on = 0; const S pm = juce::String::fromUTF8 ("\xc2\xb1"); for (int i = 0; i < 11; ++i) { far.add (i == 0 ? S ("Off") : pm + S (steps[i]) + " st"); if (std::abs ((float) steps[i] - st.bendRange) < std::abs ((float) steps[at] - st.bendRange)) at = i; } for (int i = 0; i < 5; ++i) { each.add (i == 0 ? S ("Off") : pm + S (reach[i]) + " st"); if (i > 0 && st.mpe && (on == 0 || std::abs ((float) reach[i] - st.mpeRange) < std::abs ((float) reach[on] - st.mpeRange))) on = i; }
+        name ("Pitch bend", c2, row (6)); stepper ("bend", c2 - 8, row (6, dy), 110, far, at, [this] (int k) { ctx.edit ([k] (Settings& q) { q.bendRange = (float) steps[k]; }); }, "How far the pitch wheel, or your DAW's pitch, moves the notes"); name ("MPE", c3, row (6)); stepper ("mpe", c3 - 8, row (6, dy), 110, each, on, [this] (int k) { ctx.edit ([k] (Settings& q) { q.mpe = k > 0; if (k > 0) q.mpeRange = (float) reach[k]; }); }, "Every note bends on its own. In Ableton Live: right-click the plug-in's title, Enable MPE Mode, and take 48 here");
+    }
+    { const int now = mutate::lightNamed (prefs().getValue ("mutateLight")); const S t = mutate::lightName (now); name ("Lights when mutating", c1, row (6)); const float ww = width (t, 15.0f), wc = width ("Choose", 14.0f); const auto open_ = [this, now] { lightsPanel.setBounds (getLocalBounds()); lightsPanel.open (now); }; say_ (t, c1, row (6, dy), 15.0f, 3, spot ("light", R (c1 - 7.0f, row (6, dy) - 14, ww + 14, 28), open_, "What lights up when you click Mutate")); say_ ("Choose", c1 + ww + 24.0f, row (6, dy), 14.0f, 1, spot ("lights", R (c1 + ww + 17.0f, row (6, dy) - 14, wc + 14, 28), open_, "All of them, moving")); }   // (V19)
     if (hot >= (int) spots.size()) hot = -1; sendBars();
     // V17 (1529): the corner box round every chosen word
     const bool still = cornersIn == b && isShowing(); cornersIn = b; std::vector<Corner> fresh;
@@ -159,7 +164,7 @@ void SettingsOverlay::newsMoved() { if (held >= 0) return; layout(); repaint (R 
 void SettingsOverlay::changeListenerCallback (juce::ChangeBroadcaster*) { newsMoved(); }
 juce::StringArray SettingsOverlay::wordsForTests() const { juce::StringArray a; for (auto& w : words) a.add (w.text); return a; }
 void SettingsOverlay::clickForTests (const S& id) { for (auto& s : spots) if (s.id == id) { const auto f = s.click; if (f) f(); return; } }
-void SettingsOverlay::resized() { lights.area = [this] { juce::Rectangle<int> r; for (size_t i = 0; i < spots.size(); ++i) if (! lights[(int) i].quiet()) r = r.getUnion (spots[i].r.getSmallestIntegerContainer()); return r; }; hex.reset(); layout(); }
+void SettingsOverlay::resized() { lightsPanel.setBounds (getLocalBounds()); lights.area = [this] { juce::Rectangle<int> r; for (size_t i = 0; i < spots.size(); ++i) if (! lights[(int) i].quiet()) r = r.getUnion (spots[i].r.getSmallestIntegerContainer()); return r; }; hex.reset(); layout(); }
 
 // ---- the pictures ----
 void SettingsOverlay::paintBlock (juce::Graphics& g, int i, R b, bool chosen, bool over)

@@ -82,10 +82,10 @@ struct ChainView::Row final : public juce::Component
         if (e.on) drawGlow (g, { 17.0f, y }, 10.0f, c, 0.4f * alpha);
         g.setColour ((e.on ? c : W.withAlpha (0.22f)).withMultipliedAlpha (alpha)); g.fillEllipse (12.0f, y - 5.0f, 10.0f, 10.0f);
         const auto ink = (sel || up ? c.brighter (0.35f) : W.withAlpha (over ? 1.0f : 0.9f)).withMultipliedAlpha (dimmed);
-        if (arrive >= 1.0f) fxart::drawIcon (g, juce::Rectangle<float> (23.0f, 23.0f).withCentre ({ 47.0f, y }), e.type, ink.withMultipliedAlpha (sel || over || up ? 1.0f : 0.88f));
-        { static const WordLight still; drawLitWord (g, juce::Rectangle<float> (68.0f, y - 12.0f, w - 68.0f - 150.0f, 24.0f), e.type, heading (17.0f), juce::Justification::centredLeft, (sel || up ? c.brighter (0.35f) : W.withAlpha (0.9f)).withMultipliedAlpha (dimmed * (whole > 0.0f ? named : 1.0f)), menuLit (c), side, light != nullptr ? *light : still); }
-        g.setColour (W.withAlpha (0.45f * dimmed)); g.setFont (body (11.5f));
-        g.drawText (e.isSplitter() ? juce::String (static_cast<const SplitterEffect&> (e).numBands()) + " bands" : e.typeWord(), juce::Rectangle<float> (w - 190.0f, y - 10.0f, 160.0f, 20.0f), juce::Justification::centredRight);
+        if (arrive >= 1.0f) fxart::drawIcon (g, juce::Rectangle<float> (31.0f, 31.0f).withCentre ({ 49.0f, y }), e.type, ink.withMultipliedAlpha (sel || over || up ? 1.0f : 0.88f));
+        { static const WordLight still; drawLitWord (g, onLine (juce::Rectangle<float> (76.0f, 0, w - 76.0f - 150.0f, 10), heading (most (17.0f)), y + 7.0f), e.type, heading (most (17.0f)), juce::Justification::centredLeft, (sel || up ? c.brighter (0.35f) : W.withAlpha (0.9f)).withMultipliedAlpha (dimmed * (whole > 0.0f ? named : 1.0f)), menuLit (c), side, light != nullptr ? *light : still); }
+        g.setColour (W.withAlpha (0.50f * dimmed)); g.setFont (body (most (13.0f)));
+        g.drawText (e.isSplitter() ? juce::String (static_cast<const SplitterEffect&> (e).numBands()) + " bands" : e.typeWord(), onLine (juce::Rectangle<float> (w - 190.0f, 0, 160.0f, 10), body (most (13.0f)), y + 7.0f), juce::Justification::centredRight);
         g.setColour (W.withAlpha ((up ? 0.95f : over ? 0.8f : 0.45f) * alpha)); for (int q = 0; q < 6; ++q) g.fillEllipse (w - 17.0f + (float) (q % 2) * 6.0f, y - 6.0f + (float) (q / 2) * 5.0f, 1.8f, 1.8f);
     }
     void paint (juce::Graphics& g) override
@@ -308,7 +308,12 @@ void ChainView::menuForTests (int row) { rows[(size_t) row]->showMenu(); }
 juce::PopupMenu ChainView::menuFor (int row)
 {
     juce::PopupMenu m; m.addSubMenu ("Replace", effectsMenu (100)); m.addItem (1, "Duplicate"); m.addItem (5, "Copy"); { auto f = copiedEffect().isValid() ? createEffect (copiedEffect().getProperty ("type").toString()) : nullptr; m.addItem (6, f != nullptr ? "Paste " + f->type : juce::String ("Paste"), f != nullptr && takes (*f)); }
-    { juce::PopupMenu to; int k = 0; for (auto& q : siblings) { if (q.second != this) to.addItem (50 + k, q.first); ++k; } if (k > 0) m.addSubMenu ("Copy to", to); }
+    {   // V20 (30 Dec, 14:00): to the other sounds, and to every band of every splitter there is
+        juce::PopupMenu to; int k = 0; const auto* me = chain(); const bool split = me != nullptr && juce::isPositiveAndBelow (row, (int) me->effects.size()) && me->effects[(size_t) row]->isSplitter(); auto& s = ctx.proc.editSettings(); Chain* all[] { &s.chainA, &s.chainB, &s.chainC }; const char* const words[] { "Sound A", "Sound B", "Combined Sound" };
+        for (int i = 0; i < 3; ++i) if (all[i] != me) { to.addItem (50 + i, words[i]); ++k; }
+        if (! split) for (int i = 0; i < 3; ++i) for (int e = 0; e < juce::jmin (99, (int) all[i]->effects.size()); ++e) if (auto* sp = dynamic_cast<SplitterEffect*> (all[i]->effects[(size_t) e].get())) for (int b = 0; b < sp->numBands(); ++b) { const char* n3[] { "Low", "Mid", "High" }; const char* n2[] { "Low", "High" }; to.addItem (bandId (i, e, b), sp->type + "|" + (sp->numBands() == 3 ? n3[b] : n2[b]), &sp->bandChains[(size_t) b] != me); ++k; }
+        if (k > 0) m.addSubMenu ("Copy to", to);
+    }
     m.addItem (2, "Move up", row > 0); m.addItem (3, "Move down", row < (int) rows.size() - 1); m.addSeparator(); m.addItem (4, "Remove this effect"); m.addItem (7, "Reset effects"); return m;
 }
 void ChainView::menuPicked (int row, int r)
@@ -317,12 +322,19 @@ void ChainView::menuPicked (int row, int r)
     if (r == 7) { clearEffects(); return; }
     auto* c = chain(); if (c == nullptr || ! juce::isPositiveAndBelow (row, (int) c->effects.size())) return;
     if (r == 5) { copiedEffect() = c->effects[(size_t) row]->toTree(); return; } if (r >= 50 && r < 50 + (int) siblings.size()) { if (auto* v = siblings[(size_t) r - 50].second) v->putAt (1000, c->effects[(size_t) row]->clone()); return; }
+    if ((r >= 50 && r < 53) || r >= 500)   // a list that is not on the page: a splitter's band, or a sound's from inside one
+    {
+        const int side = r < 53 ? r - 50 : (r - 500) / 400, at = r < 53 ? 0 : ((r - 500) % 400) / 4, band = r < 53 ? 0 : (r - 500) % 4; if (side > 2) return; std::shared_ptr<Effect> copy (c->effects[(size_t) row]->clone());
+        ctx.edit ([&] (Settings& s) { Chain& to = side == 0 ? s.chainA : side == 1 ? s.chainB : s.chainC; if (r < 53) { to.effects.push_back (copy->clone()); return; } if (at < (int) to.effects.size()) if (auto* sp = dynamic_cast<SplitterEffect*> (to.effects[(size_t) at].get())) if (band < sp->numBands() && ! copy->isSplitter()) sp->bandChains[(size_t) band].effects.push_back (copy->clone()); });
+        if (ctx.chainsChanged) ctx.chainsChanged(); return;
+    }
+
     if (r == 2) { moveEffect (row, row - 1); return; } if (r == 3) { moveEffect (row, row + 1); return; }
     if (r == 1) { ctx.edit ([c, row] (Settings&) { c->effects.insert (c->effects.begin() + row + 1, c->effects[(size_t) row]->clone()); }); selected = freshRow = row + 1; }
     else if (r == 4) { ctx.edit ([c, row] (Settings&) { c->effects.erase (c->effects.begin() + row); }); selected = juce::jmax (0, row - 1); }
     else if (r >= 100 && r - 100 < (int) effectList().size())
     {
-        const auto type = effectList()[(size_t) r - 100].name; ctx.edit ([c, row, type] (Settings&) { auto e = createEffect (type); e->on = c->effects[(size_t) row]->on; c->effects[(size_t) row] = std::move (e); }); selected = freshRow = row;
+        const auto type = effectList()[(size_t) r - 100].name; ctx.edit ([c, row, type] (Settings&) { auto e = freshEffect (type); e->on = c->effects[(size_t) row]->on; c->effects[(size_t) row] = std::move (e); }); selected = freshRow = row;
     }
     else return;
     if (r != 4) { fresh = 1.0f; if (mover == nullptr) mover = std::make_unique<Mover> (*this); mover->startTimerHz (60); }
@@ -421,7 +433,7 @@ void ChainView::showAddMenu()
         {
             auto* c = safe->chain();
             if (c == nullptr) return;
-            c->effects.push_back (createEffect (type));
+            c->effects.push_back (freshEffect (type));
             newIndex = (int) c->effects.size() - 1;
         });
         safe->selected = newIndex;
@@ -513,7 +525,7 @@ bool EffectCard::isDelay() const { auto* e = effect(); return e != nullptr && e-
 bool EffectCard::paged() const { auto* e = effect(); return e != nullptr && (e->type == "Waveshaper" || e->type == "Delay") && onPage && night(); }
 void EffectCard::showDelayWords()
 {
-    auto* d = dynamic_cast<DelayEffect*> (effect()); const bool here = d != nullptr && paged(); dirtWords.setVisible (here && knobPage == 1); placeWords.setVisible (here && knobPage == 1); for (int k = 0; k < 3; ++k) { auto& h = *headWords[(size_t) k]; h.setVisible (here && knobPage == 0 && d->mode == DelayEffect::tape); if (d == nullptr) continue; h.litColour = colour; if (const bool on = d->p (DelayEffect::head1 + k) > .5f; h.lit != on) { h.lit = on; h.repaint(); } }
+    auto* d = dynamic_cast<DelayEffect*> (effect()); const bool here = d != nullptr && paged(); dirtWords.setVisible (here && knobPage == 1); placeWords.setVisible (here && knobPage == 1); pitchSwitch.setVisible (here && knobPage == 1); for (int k = 0; k < 3; ++k) { auto& h = *headWords[(size_t) k]; h.setVisible (here && d->mode == DelayEffect::tape && (! popped || knobPage == 0)); if (d == nullptr) continue; h.litColour = colour; if (const bool on = d->p (DelayEffect::head1 + k) > .5f; h.lit != on) { h.lit = on; h.repaint(); } }
     if (d != nullptr) { dirtWords.colour = placeWords.colour = colour; dirtWords.setSelected (juce::roundToInt (d->p (DelayEffect::dirt))); placeWords.setSelected (d->p (DelayEffect::place) > .5f ? 1 : 0); }
 }
 void EffectCard::turnTo (int page) { knobPage = juce::jlimit (0, isDelay() ? 1 : 2, page); showDelayWords(); pageWords.setSelected (knobPage); followKnobs(); const bool ws = effect() != nullptr && effect()->type == "Waveshaper" && onPage && night(); colourView.setVisible (ws && knobPage == 1); colourWord.setVisible (ws && knobPage == 1); clipWords.setVisible (ws && knobPage == 2); if (ws && ! popped) wave.setVisible (knobPage != 1); if (ws && popped) shaper.setVisible (knobPage != 1); refreshPictures(); resized(); repaint(); }
@@ -601,6 +613,7 @@ EffectCard::EffectCard (Context& c, juce::Colour col) : colour (col), space (c),
     };
     modeLine.onChoose = [this] (int w) { auto* e = effect(); if (e != nullptr && e->type == "Waveshaper") pickShape (w); else if (e != nullptr) chooseMode (e->isSplitter() ? w : modeFor (w)); };
     shapeAB.shown = { "Shape A", "Shape B" }; shapeAB.nightFont = 14.0f; shapeAB.tight = 18.0f; shapeAB.setSelected (1); shapeAB.setTooltip ("SHAPE A: the curve with Amount at 0 %.  SHAPE B: the curve at 100 %.  In between, one slides into the other"); shapeAB.onChange = [this] (int k) { shaper.first = k == 0; refreshPictures(); repaint(); };
+    anim.onStep = [this] { if (! isDelay() || popped) return; if (const int f = (int) std::fmod (signTime() * 12.0, 1.0e6); f != signStep) { signStep = f; pageWords.repaint(); if (pitchSwitch.isVisible()) pitchSwitch.repaint(); if (head1.isVisible()) for (auto* h : headWords) h->repaint(); } };   // (twelve pictures a second)
     anim.notesPlayed = [this] { return ctx.proc.notesPlayed.load(); }; anim.loudness = [this] { return ctx.proc.loudness.load(); }; anim.tone = [this] (int i) { return ctx.proc.tones.get (i); };
     for (auto* v : std::initializer_list<LiveView*> { &bands, &splitView, &shaper, &eqView, &colourView })
     {
@@ -614,6 +627,8 @@ EffectCard::EffectCard (Context& c, juce::Colour col) : colour (col), space (c),
     pageWords.shown = pageWords.options; pageWords.nightFont = 14.0f; pageWords.tight = 22.0f; pageWords.onChange = [this] (int k) { turnTo (k); }; setHint (pageWords, "Which knobs are shown");
     clipWords.shown = clipWords.options; clipWords.nightFont = 14.0f; clipWords.tight = 22.0f; setHint (clipWords, "Never louder than Output"); clipWords.onChange = [this] (int k) { ctx.edit ([this, k] (Settings&) { if (auto* q = dynamic_cast<WaveshaperEffect*> (effect())) q->params[WaveshaperEffect::clip].value = (float) k; }); refreshPictures(); };
     for (auto* w : { &dirtWords, &placeWords }) { w->shown = w->options; w->nightFont = 14.0f; w->tight = 20.0f; } setHint (dirtWords, "What kind of drive"); setHint (placeWords, "Before the echo, or on every echo"); auto word = [this] (int which, float v) { ctx.edit ([this, which, v] (Settings&) { if (auto* q = dynamic_cast<DelayEffect*> (effect())) q->params[(size_t) which].value = v; }); refreshPictures(); };
+    addChildComponent (pitchSwitch); setHint (pitchSwitch, "Switches the pitch of the echoes on and off"); pitchSwitch.onClick = [this, word] { if (auto* q = dynamic_cast<DelayEffect*> (effect())) word (DelayEffect::pitchOn, q->p (DelayEffect::pitchOn) > .5f ? 0.0f : 1.0f); followKnobs(); };
+    pitchSwitch.drawOwn = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool isOver) { auto* q = dynamic_cast<DelayEffect*> (effect()); const bool on = q != nullptr && q->p (DelayEffect::pitchOn) > .5f; pitchFlip.to (on ? 1.0f : 0.0f); drawPitchSign (g, r, pitchFlip.value, q != nullptr ? q->p (DelayEffect::pitch) / 24.0f : 0.0f, paper().withAlpha (isOver ? 1.0f : 0.72f), colour.brighter (isOver ? 0.65f : 0.4f), signTime()); };
     dirtWords.onChange = [word] (int k) { word (DelayEffect::dirt, (float) k); }; placeWords.onChange = [word] (int k) { word (DelayEffect::place, (float) k); };
     for (int k = 0; k < 3; ++k) { auto& h = *headWords[(size_t) k]; h.leftAlign = false; h.textSize = 15.0f; setHint (h, k == 0 ? "The first head: one time away" : k == 1 ? "The second head: twice as late" : "The third head: three times as late"); h.onClick = [this, word, k] { if (auto* q = dynamic_cast<DelayEffect*> (effect())) word (DelayEffect::head1 + k, q->p (DelayEffect::head1 + k) > .5f ? 0.0f : 1.0f); }; }
     colourWord.leftAlign = false; colourWord.textSize = 13.5f; setHint (colourWord, "Color on or off"); colourWord.onClick = [this] { ctx.edit ([this] (Settings&) { if (auto* q = dynamic_cast<WaveshaperEffect*> (effect())) { auto& v = q->params[WaveshaperEffect::colour].value; v = v > 0.5f ? 0.0f : 1.0f; } }); refreshPictures(); };
@@ -815,12 +830,13 @@ void EffectCard::build()
             k->onValueChange = [this, i, kk = k.get()]
             {
                 const double v = kk->getValue();
-                ctx.edit ([this, i, v] (Settings&) { if (auto* fx = effect()) if (i < (int) fx->params.size()) { auto& q = fx->params[(size_t) i]; q.setNormalised ((float) v); q.followTempo (ctx.proc.getBpm()); } });
+                ctx.edit ([this, i, v] (Settings&) { if (auto* fx = effect()) if (i < (int) fx->params.size()) { auto& q = fx->params[(size_t) i]; q.setNormalised ((float) v); q.followTempo (ctx.proc.getBpm()); if (fx->type == "Delay" && i == DelayEffect::pitch) fx->params[DelayEffect::pitchOn].value = 1; } });   // (turning PITCH switches it on)
+                if (isDelay() && i == DelayEffect::pitch) { kk->setAlpha (1.0f); pitchSwitch.repaint(); }
                 refreshPictures();
             };
             if (prm.timed && night()) k->onCaret = [this, i] { timePicked (i); };
             k->stops = [this, i] { const auto* fx = effect(); return fx != nullptr && i < (int) fx->params.size() ? fx->params[(size_t) i].stops() : 0; };
-            k->onTyped = [this, i, kk = k.get()] (const juce::String& s) { auto* fx = effect(); if (fx == nullptr || i >= (int) fx->params.size()) return false; auto q = fx->params[(size_t) i]; if (! q.read (s)) return false; ctx.edit ([this, i, q] (Settings&) { if (auto* f = effect()) if (i < (int) f->params.size()) { auto& to = f->params[(size_t) i]; to.value = q.value; to.note = q.note; to.followTempo (ctx.proc.getBpm()); } }); if (auto* f = effect()) setKnob (*kk, f->params[(size_t) i].normalised()); kk->repaint(); refreshPictures(); return true; };
+            k->onTyped = [this, i, kk = k.get()] (const juce::String& s) { auto* fx = effect(); if (fx == nullptr || i >= (int) fx->params.size()) return false; auto q = fx->params[(size_t) i]; if (! fx->readKnob (i, q, s)) return false; ctx.edit ([this, i, q] (Settings&) { if (auto* f = effect()) if (i < (int) f->params.size()) { auto& to = f->params[(size_t) i]; to.value = q.value; to.note = q.note; to.followTempo (ctx.proc.getBpm()); } }); if (auto* f = effect()) setKnob (*kk, f->params[(size_t) i].normalised()); kk->repaint(); refreshPictures(); return true; };
             k->leading = ! e->isSplitter() && i == e->mainKnob;
             addChildComponent (*k);
             k->setVisible (knobShown (i));
@@ -882,7 +898,7 @@ void EffectCard::refreshPictures()
     }
     for (int i = 0; i < 2; ++i) if (rings[(size_t) i] != nullptr) { auto& b = static_cast<RingSwitch&> (*rings[(size_t) i]); b.on = e->mode == i; b.colour = colour; b.repaint(); }
     if (modeLine.isVisible() && ! e->isSplitter() && ! ws) { modeWords.setSelected (wordFor (e->mode)); modeLine.colour = colour; modeLine.set (modeLine.all(), wordFor (e->mode)); }
-    if (e->type == "Multiband") { modeLine.setInstead (multiband::differ (*e) ? multilanes::mixed : ""); for (size_t i = 0; i < knobs.size() && i < knobParam.size(); ++i) knobs[i]->setAlpha (e->knobQuiet (knobParam[i]) ? 0.34f : 1.0f); } else if (! ws) modeLine.setInstead ({});
+    if (e->type == "Multiband") { modeLine.setInstead (multiband::differ (*e) ? multilanes::mixed : ""); for (size_t i = 0; i < knobs.size() && i < knobParam.size(); ++i) knobs[i]->setAlpha (e->knobQuiet (knobParam[i]) ? 0.34f : 1.0f); } else if (! ws) modeLine.setInstead ({}); if (e->type == "Delay") for (size_t i = 0; i < knobs.size() && i < knobParam.size(); ++i) knobs[i]->setAlpha (e->knobQuiet (knobParam[i]) ? 0.40f : 1.0f);
     if (presetLine.isVisible()) { space.show (dynamic_cast<ConvolveEffect*> (e), colour); followSpaces(); }
     for (auto& f : flips) if (const bool on = e->p (f.first) > 0.5f; f.second->on != on) { f.second->on = on; f.second->repaint(); }
     if (pop != nullptr) { pop->soundIn = soundIn; pop->soundRate = soundRate; pop->refreshPictures(); }
@@ -971,7 +987,7 @@ void EffectCard::paintNight (juce::Graphics& g)
     g.drawText (e->type, top.withTrimmedLeft (50.0f), juce::Justification::centredLeft);
     const float nw = juce::GlyphArrangement::getStringWidth (heading (27.0f), e->type);
     g.setColour (W.withAlpha (0.45f)); g.setFont (body (13.0f));
-    g.drawText ("on " + soundName, top.withTrimmedLeft (50.0f + nw + 14.0f).translated (0.0f, 3.0f), juce::Justification::centredLeft);
+    if (e->type != "Delay") g.drawText ("on " + soundName, top.withTrimmedLeft (50.0f + nw + 14.0f).translated (0.0f, 3.0f), juce::Justification::centredLeft);   // (the Delay: Echo and Sound stand there)
     if (presetLine.isVisible()) { g.setColour (W.withAlpha (0.42f)); g.setFont (body (11.5f, true)); for (const auto* l : { &modeLine, &presetLine }) g.drawText (l == &modeLine ? "Mode" : "Preset", juce::Rectangle<int> (l->getX() - 74, l->getY(), 62, l->getHeight()), juce::Justification::centredRight, false); }
     if (clipWords.isVisible()) { g.setColour (W.withAlpha (0.62f)); g.setFont (body (13.0f, true)); g.drawText ("Clip", clipWords.getBounds().translated (0, -34), juce::Justification::centred, false); }
     if (e->type == "Multiband") { g.setColour (W.withAlpha (0.42f)); g.setFont (body (11.5f, true)); g.drawText ("All three", modeLine.getBounds().withX (modeLine.getRight() + 14).withWidth (90), juce::Justification::centredLeft, false); }
@@ -979,23 +995,95 @@ void EffectCard::paintNight (juce::Graphics& g)
 }
 namespace
 {
-void placeKnob (ArcKnob& k, float cx, float cy, float ring, float wide = 124.0f) { k.ring = ring; const float h = (ring + 34.0f) * 2.0f; k.setBounds (juce::Rectangle<float> (wide, h).withCentre ({ cx, cy }).toNearestInt()); }
+void placeKnob (ArcKnob& k, float cx, float cy, float ring, float wide = 124.0f) { k.ring = ring; const float h = (ring + 36.0f) * 2.0f; k.setBounds (juce::Rectangle<float> (wide, h).withCentre ({ cx, cy }).toNearestInt()); }
 }
 void EffectCard::resizedNight()
 {
     auto* e = effect();
     auto r = getLocalBounds();
-    if (popped) { resizedPopped(); return; }
+    pageWords.nightFont = 14.0f; pageWords.tight = 22.0f; pageWords.beforeW = 0.0f; if (popped) { resizedPopped(); return; }
     auto top = r.removeFromTop (40);
     onButton.setBounds (top.removeFromRight (44).withSizeKeepingCentre (44, 30)); top.removeFromRight (18);
     if (! toggles.empty()) { top.removeFromRight (26); for (size_t i = toggles.size(); i-- > 0;) { const int tw = (int) std::ceil (juce::GlyphArrangement::getStringWidth (body (14.0f, true), toggles[i].second->getButtonText())) + 10; toggles[i].second->setBounds (top.removeFromRight (tw).withSizeKeepingCentre (tw, 28)); } }     // Freeze
     r.removeFromTop (4);
     if (e == nullptr) return;
     layoutNight (r);
-    if (modeLine.isVisible() && e->type != "Waveshaper") { const bool own = anim.isVisible() && ! anim.getBounds().isEmpty() && fxart::isLive (*e); const auto over = e->type == "Multiband" ? bands.getBounds() : own ? anim.getBounds() : getLocalBounds(); modeLine.setBounds (juce::Rectangle<int> (own && e->type != "Multiband" ? over.getWidth() : 440, 34).withCentre ({ over.getCentreX(), 17 })); if (presetLine.isVisible()) { const auto two = juce::Rectangle<int> (juce::jmin (470, over.getWidth()), 21).withCentre ({ over.getCentreX(), 9 }); modeLine.setBounds (two); presetLine.setBounds (two.translated (0, 21)); } }
+    if (modeLine.isVisible() && e->type != "Waveshaper") { const bool own = anim.isVisible() && ! anim.getBounds().isEmpty() && fxart::isLive (*e); const auto over = e->type == "Multiband" ? bands.getBounds() : own ? anim.getBounds().withTrimmedLeft (head1.isVisible() && ! popped ? -88 : 0) : getLocalBounds(); modeLine.setBounds (juce::Rectangle<int> (own && e->type != "Multiband" ? over.getWidth() : 440, 34).withCentre ({ over.getCentreX(), 17 })); if (presetLine.isVisible()) { const auto two = juce::Rectangle<int> (juce::jmin (470, over.getWidth()), 21).withCentre ({ over.getCentreX(), 9 }); modeLine.setBounds (two); presetLine.setBounds (two.translated (0, 21)); } }
 }
-void EffectCard::delayLabels (juce::Graphics& g, juce::Colour W) const { g.setColour (W.withAlpha (0.45f)); g.setFont (body (12.5f, true)); if (head1.isVisible()) g.drawText ("Heads", juce::Rectangle<int> (head1.getX() - 66, head1.getY(), 58, head1.getHeight()), juce::Justification::centredRight, false); if (dirtWords.isVisible() && ! popped) g.drawText ("Drive", juce::Rectangle<int> (dirtWords.getX() - 52, dirtWords.getY(), 40, dirtWords.getHeight()), juce::Justification::centredRight, false); }
-void EffectCard::placeHeads (juce::Rectangle<int> line) { int x = line.getRight() - 8; for (int k = 3; --k >= 0;) { x -= 26; headWords[(size_t) k]->setBounds (x, line.getY(), 26, 24); x -= 6; } }   // "Heads" stands before them
+// V20 (30 Dec, 23:33: "more noticeable"; 31 Dec, 02:10): Echo and Sound large in the title's row, each with its sign out of squares, twelve pictures a second, as on an old screen. Both go on by themselves. t: seconds; under 0: at rest
+void drawPageSign (juce::Graphics& g, juce::Rectangle<float> r, int i, juce::Colour ink, double t)
+{
+    const float cy = r.getCentreY(), x = r.getX() + 2.0f; const auto rnd = [] (int n) { const double q = std::sin (n * 12.9898 + 4.1) * 43758.5453; return (float) (q - std::floor (q)); };
+    if (i == 0)   // Echo (1872): one after the other the bars bloop up, to the right, and blink away to the right
+    {
+        const float u = 2.9f, a[] { 1.0f, .76f, .56f, .40f }; static const int cols[] { 2, 2, 1, 1 }, high[] { 8, 6, 4, 2 }, from[] { 0, 3, 6, 8 }; const int f = t < 0 ? -1 : (int) (std::fmod (t, 2.75) * 12.0);
+        for (int k = 0; k < 4; ++k)
+        {
+            const int on = f < 0 ? 9 : f - 2 * k; if (on < 0) continue; const int rows = on == 0 ? 2 : on == 1 ? juce::jmax (2, high[k] - 2) : high[k], late = f < 0 ? -1 : on - 20; if (late > 5) continue; float al = juce::jmin (1.0f, a[k] + (f >= 0 && on == 2 ? 0.25f : 0.0f)), dx = 0.3f; if (late >= 0) { dx += (float) (late / 2) * u; al *= late % 2 ? 0.22f : 1.0f - 0.16f * (float) late; }
+            g.setColour (ink.withMultipliedAlpha (al)); for (int c = 0; c < cols[k]; ++c) for (int q = 0; q < rows; ++q) g.fillRect (x + dx + (float) (from[k] + c) * u, cy + ((float) q - 0.5f * (float) rows) * u + 0.3f, 2.35f, 2.35f);
+        }
+        return;
+    }
+    const float T = t < 0 ? 0.0f : (float) std::fmod (t, 3600.0); const double tau = juce::MathConstants<double>::twoPi;
+    // Sound (1867): a worn wave loads, block by block, and turns into a field of squares that two waves run through; and back
+    const float u = 2.0f; const int f = t < 0 ? 0 : (int) (T * 12.0f); const float Q = (float) f / 12.0f, c = std::fmod (Q, 5.0f); const float e = t < 0 ? 0.0f : c < 1.4f ? 0.0f : c < 2.4f ? c - 1.4f : c < 4.0f ? 1.0f : 5.0f - c;
+    std::vector<juce::Point<float>> w; { int before = 0; for (int i = 0; i < 11; ++i) { const int j = juce::roundToInt (-4.4f * std::sin ((float) tau * (float) i / 10.0f)); for (int k = juce::jmin (j, i ? before : j); k <= juce::jmax (j, i ? before : j); ++k) w.push_back ({ x + 2.2f + (float) i * u, cy + (float) k * u }); before = j; } }
+    const float tear = t < 0 ? 2.0f : std::fmod (Q * 9.0f, 13.0f) - 6.0f; const auto sq = [&] (float X, float Y, float d, float al) { if (al < 0.02f || d < 0.2f) return; g.setColour (ink.withMultipliedAlpha (juce::jmin (1.0f, al))); g.fillRect (X - d * 0.5f, Y - d * 0.5f, d, d); };
+    const auto worn = [&] (juce::Point<float> q, float much, float al) { const float dx = std::abs ((q.y - cy) / u - tear) < 1.2f ? 1.6f * u * much : 0.0f; sq (q.x - 1.4f * u + dx, q.y, u, 0.24f * al * much); sq (q.x + 1.4f * u + dx, q.y, u, 0.38f * al * much); sq (q.x + dx, q.y, u, al); };
+    const auto field = [&] (int i, int j, float& X, float& Y, float& d, float& al) { const float q = juce::jlimit (0.0f, 1.0f, 0.5f + 0.34f * std::sin (1.15f * (float) i - 4.2f * Q) + 0.34f * std::sin (1.25f * (float) j + 0.55f * (float) i + 3.0f * Q)); X = x + 1.8f + 4.1f * (float) i; Y = cy - 10.2f + 4.1f * (float) j; d = 0.8f + 3.0f * q; al = 0.25f + 0.75f * q; };
+    const auto shows = [&] (float X, float Y) { const int i = juce::jlimit (0, 6, (int) ((X - x) / 4.1f)), j = juce::jlimit (0, 5, (int) ((Y - cy + 12.2f) / 4.1f)); return rnd (i * 13 + j * 29 + 5) < e; };
+    for (auto& q : w) if (! shows (q.x, q.y)) worn (q, 1.0f, 1.0f); for (int i = 0; i < 7; ++i) for (int j = 0; j < 6; ++j) { float X, Y, d, al; field (i, j, X, Y, d, al); if (shows (X, Y)) { const float fresh = juce::jlimit (0.0f, 1.0f, (e - rnd (i * 13 + j * 29 + 5)) * 6.0f); sq (X, Y, e < 1.0f && fresh < 1.0f ? 3.9f : d, e < 1.0f && fresh < 1.0f ? 1.0f : al); } }
+}
+// The switch of PITCH (1875; 31 Dec, 02:36). Off: the squares of the Delay's own sign, straight across, a light runs along them and they blink away. on: lit; the further the knob, the steeper they climb, or fall under 0. far: -1 .. 1
+void drawPitchSign (juce::Graphics& g, juce::Rectangle<float> r, float on, float far, juce::Colour rest, juce::Colour lit, double t)
+{
+    const auto c = r.getCentre(); constexpr int many = 7; const float s = 5.5f, dx = 7.4f, q = juce::jlimit (0.0f, 1.0f, on), slope = -5.6f * q * (far < 0 ? -1.0f : 1.0f) * std::pow (juce::jmin (1.0f, std::abs (far)), 0.72f); const int at = t < 0 ? -1 : (int) std::fmod (t * 10.0, 16.0);
+    for (int i = 0; i < many; ++i)
+    {
+        const float k = (float) i - 3.0f, base = 1.0f - 0.115f * (float) i; const int gone = at - i; float al = base * (t < 0 ? 1.0f : 0.70f), white = 0.0f; if (t >= 0) { if (gone == 0) { al = 1.0f; white = 0.6f; } else if (gone == 1) { al = juce::jmax (al, 0.85f); white = 0.2f; } else if (gone >= 5 && gone <= 8) al *= gone % 2 ? 0.18f : 0.55f; }   // (it lights up, then it blinks away)
+        g.setColour (rest.interpolatedWith (lit, q).interpolatedWith (juce::Colours::white, white * q).withMultipliedAlpha (al)); g.fillRect (c.x + k * dx - s * 0.5f, c.y + std::round (k * slope * 2.0f) * 0.5f - s * 0.5f, s, s);
+    }
+}
+// Warm, Grit, Hard (1862), on a grid of squares: a line, a line that crumbles, blocks
+void drawDirtSign (juce::Graphics& g, juce::Rectangle<float> r, int k, juce::Colour ink, double)
+{
+    const auto c = r.getCentre(); const float tau = juce::MathConstants<float>::twoPi; const auto rnd = [] (int n) { const double q = std::sin (n * 12.9898 + 4.1) * 43758.5453; return (float) (q - std::floor (q)); };
+    const float u = 2.5f; const int n = 14; int before = 0; const auto px = [&] (int i, int j, float al) { g.setColour (ink.withMultipliedAlpha (al)); g.fillRect (c.x + ((float) i - 7.0f) * u, c.y + ((float) j - 0.5f) * u, u * 0.94f, u * 0.94f); };
+    for (int i = 0; i < n; ++i) { const float s = std::sin (tau * ((float) i + 0.5f) / (float) n); int j = juce::roundToInt (-4.0f * s); if (k == 2) j = s > 0 ? -4 : 4; if (k == 1) j += juce::roundToInt (2.6f * (rnd (i * 3 + 1) - 0.5f)); if (k == 2) { for (int q = 0; q <= 4; ++q) px (i, s > 0 ? -q : q, q == 4 ? 1.0f : 0.34f); } else { for (int q = juce::jmin (j, i && k == 0 ? before : j); q <= juce::jmax (j, i && k == 0 ? before : j); ++q) px (i, q, 1.0f); if (k == 1) { px (i, j + (rnd (i + 60) > 0.5f ? 1 : -1), 0.75f); if (rnd (i * 5) > 0.45f) px (i, j + (rnd (i + 90) > 0.5f ? 3 : -3), 0.45f); } } before = j; }
+}
+// where the drive is: grains before clean echoes; echoes with the grains on every one of them
+void drawPlaceSign (juce::Graphics& g, juce::Rectangle<float> r, int k, juce::Colour ink, double)
+{
+    const auto c = r.getCentre(); const float h[] { 20, 14, 9 }; const auto grains = [&] (float x, float y, float z) { static const float d[][3] { { -3.4f, -3.2f, 2.8f }, { 2.6f, -3.8f, 2.1f }, { -0.4f, 1.0f, 3.2f }, { 4.0f, 2.4f, 2.0f }, { -4.2f, 3.9f, 2.0f } }; for (auto& q : d) g.fillRect (x + q[0] * z - q[2] * 0.5f, y + q[1] * z - q[2] * 0.5f, q[2], q[2]); };
+    if (k == 0) { g.setColour (ink); grains (c.x - 15.0f, c.y, 1.15f); for (int i = 0; i < 3; ++i) { g.setColour (ink.withMultipliedAlpha (1.0f - 0.26f * (float) i)); g.fillRoundedRectangle (c.x - 2.0f + 8.0f * (float) i, c.y - h[i] * 0.5f, 4.0f, h[i], 2.0f); } return; }
+    for (int i = 0; i < 3; ++i) { const float x = c.x - 17.0f + 15.0f * (float) i; g.setColour (ink.withMultipliedAlpha (1.0f - 0.24f * (float) i)); g.fillRoundedRectangle (x, c.y - h[i] * 0.5f, 4.0f, h[i], 2.0f); static const float d[][2] { { 7.2f, -5.0f }, { 8.6f, 1.0f }, { 6.8f, 5.6f }, { 10.2f, -2.2f } }; for (int q = 0; q < 4; ++q) g.fillRect (x + d[q][0] - 1.1f, c.y + d[q][1] * h[i] / 16.0f - 1.1f, 2.2f, 2.2f); }
+}
+// 1, 2, 3 as an old screen writes them
+static void pixelNumber (juce::Graphics& g, int k, juce::Point<float> centre, float u) { static const char* const d[] { "010110010010111", "111001111100111", "111001011001111" }; for (int i = 0; i < 15; ++i) if (d[juce::jlimit (0, 2, k)][i] == '1') g.fillRect (centre.x + ((float) (i % 3) - 1.5f) * u, centre.y + ((float) (i / 3) - 2.5f) * u, u * 0.96f, u * 0.96f); }
+// The Tape's three heads, each at the beginning of its own line: a click switches it on or off; when its echo comes, it lights up and sends it off again
+static void drawTapeHead (juce::Graphics& g, juce::Rectangle<float> r, int k, bool on, bool over, juce::Colour colour, float hit, double T)
+{
+    // 1868: a reel as an old game draws it, out of squares; it turns in steps while it is on; its number before it
+    const auto lit = colour.brighter (0.4f), W = paper(); const float cy = r.getCentreY(), R = r.getRight(), tau = juce::MathConstants<float>::twoPi, cx = R - 32.0f, u = 3.5f, a = on ? (float) std::floor (std::fmod (T * 0.75, 1.0) * 24.0) / 24.0f * tau : 0.35f; constexpr int size = 6; const float out = (float) size + 0.35f; juce::Point<int> holes[3]; for (int q = 0; q < 3; ++q) { const float b = a + tau * (float) q / 3.0f; holes[q] = { juce::roundToInt (3.5f * std::cos (b)), juce::roundToInt (3.5f * std::sin (b)) }; }
+    for (int i = -size; i <= size; ++i) for (int j = -size; j <= size; ++j)
+    {
+        const float q = std::sqrt ((float) (i * i + j * j)); if (q > out || (i == 0 && j == 0)) continue; bool open = false; for (auto& h : holes) open = open || (std::abs (i - h.x) <= 1 && std::abs (j - h.y) <= 1); if (open) continue; const bool rim = q > out - 1.15f;
+        g.setColour (on ? (rim ? lit : colour.interpolatedWith (lit, 0.25f)).interpolatedWith (juce::Colours::white, (rim ? 0.85f : 0.45f) * hit).withMultipliedAlpha (rim ? 1.0f : 0.66f + 0.34f * hit) : W.withAlpha ((rim ? 0.36f : 0.12f) + (over ? 0.20f : 0.0f))); g.fillRect (cx + ((float) i - 0.5f) * u, cy + ((float) j - 0.5f) * u, u * 0.93f, u * 0.93f);
+    }
+    g.setColour (on ? juce::Colours::white.withAlpha (0.80f + 0.20f * hit) : W.withAlpha (over ? 0.62f : 0.36f)); pixelNumber (g, k, { R - 71.0f, cy }, 5.0f);
+}
+// how brightly head k is lit right now: every note comes past it again and again, each time softer
+static float headHit (const fxart::Live& l, int k)
+{
+    if (l.v.size() < 10) return 0.0f; const double T = juce::jmax (0.05, l.v[0]) * (k + 1), keep = juce::jlimit (0.0, 0.97, l.v[9]); double best = 0; for (double a : l.age) if (a > T && a < 60.0) { const int n = (int) std::floor (a / T); best = juce::jmax (best, std::pow (keep, n - 1) * std::exp (-(a - n * T) / 0.16)); } return (float) best;
+}
+void EffectCard::delayLabels (juce::Graphics& g, juce::Colour W) const
+{
+    if (popped) { delayLabelsSmall (g, W); return; }
+    if (dirtWords.isVisible()) { g.setFont (body (18.0f, true)); g.setColour (W.withAlpha (0.72f)); g.drawText ("Drive modes", juce::Rectangle<int> (dirtWords.getX(), dirtWords.getY() - 32, 160, 26), juce::Justification::centredLeft, false); g.drawText ("Drive position", juce::Rectangle<int> (placeWords.getX(), dirtWords.getY() - 32, 190, 26), juce::Justification::centredLeft, false); }
+}
+void EffectCard::delayLabelsSmall (juce::Graphics& g, juce::Colour W) const { g.setColour (W.withAlpha (0.45f)); g.setFont (body (12.5f, true)); if (head1.isVisible()) g.drawText ("Heads", juce::Rectangle<int> (head1.getX() - 66, head1.getY(), 58, head1.getHeight()), juce::Justification::centredRight, false); if (dirtWords.isVisible() && ! popped) g.drawText ("Drive", juce::Rectangle<int> (dirtWords.getX() - 52, dirtWords.getY(), 40, dirtWords.getHeight()), juce::Justification::centredRight, false); }
+void EffectCard::placeHeads (juce::Rectangle<int> line) { for (int k = 0; k < 3; ++k) { auto& h = *headWords[(size_t) k]; if (popped) h.drawOwn = nullptr; else h.drawOwn = [this, k] (juce::Graphics& g, juce::Rectangle<float> r, bool o) { const bool on = headWords[(size_t) k]->lit; drawTapeHead (g, r, k, on, o, colour, on ? headHit (anim.liveNow(), k) : 0.0f, anim.liveNow().T); }; } if (! popped) { const float cell = (float) line.getHeight() / 138.0f * 10.6f; for (int k = 0; k < 3; ++k) headWords[(size_t) k]->setBounds (juce::Rectangle<float> ((float) line.getX(), (float) line.getCentreY() + cell * 4.0f * (float) (k - 1) - 29.0f, (float) line.getWidth(), 58.0f).toNearestInt()); return; }   /* (31 Dec, 00:23: one under the other, each at the end of its own line) */ int x = line.getRight() - 8; for (int k = 3; --k >= 0;) { x -= 26; headWords[(size_t) k]->setBounds (x, line.getY(), 26, 24); x -= 6; } }   // "Heads" stands before them
 void EffectCard::layoutNight (juce::Rectangle<int> r)
 {
     auto* e = effect();
@@ -1043,10 +1131,12 @@ void EffectCard::layoutNight (juce::Rectangle<int> r)
     }
     if (e->type == "Delay")   // V18: two pages. Echo: up to seven knobs, and the Tape's heads; Sound: four, and under them what kind of drive and where
     {
-        anim.setBounds (r.getX() + third + gap, r.getY(), third, r.getHeight()); wave.setBounds (r.getX() + 2 * (third + gap), r.getY(), third, r.getHeight()); const float foot = 30.0f, h = H - foot; const juce::Rectangle<int> line (r.getX(), r.getBottom() - 26, third, 24); pageWords.setBounds (line.getX() + 8, line.getY(), (int) std::ceil (pageWords.idealNightWidth()) + 4, 24); placeHeads (line);
-        if (knobPage == 1) { const float w = (float) third / (float) juce::jmax (1, n); for (int i = 0; i < n; ++i) placeKnob (*used[(size_t) i], X + w * ((float) i + 0.5f), Y + h * 0.34f, 22.0f, w); const int a = (int) std::ceil (dirtWords.idealNightWidth()) + 4, b = (int) std::ceil (placeWords.idealNightWidth()) + 4, y = juce::roundToInt (Y + h * 0.86f) - 12; const int x = r.getX() + juce::jmax (54, (third - a - b - 34 + 46) / 2); dirtWords.setBounds (x, y, a, 24); placeWords.setBounds (x + a + 34, y, b, 24); return; }
+        const bool heads3 = head1.isVisible(); const int hw = heads3 ? 88 : 0; anim.setBounds (r.getX() + third + gap + hw, r.getY(), third - hw, r.getHeight()); if (heads3) placeHeads ({ anim.getX() - hw, r.getY(), hw, r.getHeight() }); wave.setBounds (r.getX() + 2 * (third + gap), r.getY(), third, r.getHeight()); const float h = H - 6.0f;
+        pageWords.nightFont = 23.0f; pageWords.tight = 34.0f; pageWords.beforeW = 36.0f; pageWords.before = [this] (juce::Graphics& g, juce::Rectangle<float> q, int k, juce::Colour ink, double) { drawPageSign (g, q, k, ink, signTime()); }; { const int w = (int) std::ceil (pageWords.idealNightWidth()) + 4; pageWords.setBounds (r.getX() + third - w, 2, w, 38); }
+        dirtWords.nightFont = placeWords.nightFont = 19.0f; dirtWords.tight = placeWords.tight = 18.0f;
+        if (knobPage == 1) { const float w = (float) third / (float) juce::jmax (1, n); for (int i = 0; i < n; ++i) placeKnob (*used[(size_t) i], X + w * ((float) i + 0.5f), Y + h * 0.24f, 21.0f, w); if (n > 0) { const float px = X + w * ((float) n - 0.5f), py = Y + h * 0.24f + 76.0f; pitchSwitch.setBounds (juce::Rectangle<float> (64.0f, 42.0f).withCentre ({ px, py }).toNearestInt()); pitchSwitch.toFront (false); } dirtWords.aboveH = 34.0f; dirtWords.tight = 26.0f; dirtWords.before = [] (juce::Graphics& g, juce::Rectangle<float> q, int k, juce::Colour ink, double t) { drawDirtSign (g, q, k, ink, t); }; placeWords.aboveH = 34.0f; placeWords.tight = 22.0f; placeWords.before = [] (juce::Graphics& g, juce::Rectangle<float> q, int k, juce::Colour ink, double t) { drawPlaceSign (g, q, k, ink, t); }; placeWords.shown = { "Before echo", "After echo" }; const int a = (int) std::ceil (dirtWords.idealNightWidth()) + 4, b = (int) std::ceil (placeWords.idealNightWidth()) + 4, y = r.getBottom() - 66; dirtWords.setBounds (r.getX() + 8, y, a, 60); placeWords.setBounds (r.getX() + third - b - 4, y, b, 60); return; }   // (31 Dec, 01:32: "Drive modes", its three small signs under it)
         if (n <= 4) { const float w = (float) third / (float) n; for (int i = 0; i < n; ++i) placeKnob (*used[(size_t) i], X + w * ((float) i + 0.5f), Y + h * 0.5f, used[(size_t) i]->leading ? 27.0f : 23.0f, w); return; }
-        const int per = n <= 6 ? 3 : 4; for (int i = 0; i < n; ++i) { const int row = i / per, in = row == 0 ? per : n - per; const float w = (float) third / (float) per; placeKnob (*used[(size_t) i], X + w * ((float) (i % per) + 0.5f) + (row == 0 || in == per ? 0.0f : w * 0.5f * (float) (per - in)), Y + h * (row == 0 ? 0.24f : 0.76f), 18.0f, w); } return;
+        const int per = n <= 6 ? 3 : 4; for (int i = 0; i < n; ++i) { const int row = i / per, in = row == 0 ? per : n - per; const float w = (float) third / (float) per; placeKnob (*used[(size_t) i], X + w * ((float) (i % per) + 0.5f) + (row == 0 || in == per ? 0.0f : w * 0.5f * (float) (per - in)), Y + H * (row == 0 ? 0.26f : 0.77f), 19.0f, w); } return;
     }
     if (e->type == "Hyper / Dimension" && n == 6)   // the Hyper's four on top, the Dimension's two under them
     {
@@ -1077,7 +1167,7 @@ void EffectCard::resizedPopped()
     r.removeFromTop (4); if (e->isEq()) { eqView.setBounds (r.withTrimmedBottom (26)); bandWords.nightFont = 12.5f; bandWords.setBounds (r.getX(), r.getBottom() - 24, (int) std::ceil (bandWords.idealNightWidth()) + 4, 24); return; }
     const bool wide = e->type != "Utility"; auto pic = wide ? r.removeFromRight (r.getWidth() / 2) : juce::Rectangle<int>(); if (wide) r.removeFromRight (16); if (space.isVisible()) space.setBounds (pic.removeFromBottom (30).withSizeKeepingCentre (260, 26)); anim.setBounds (pic); shaper.setBounds (pic.withSizeKeepingCentre (juce::jmin (pic.getWidth(), pic.getHeight() * 3 / 2), pic.getHeight())); colourView.setBounds (pic);
     if (e->type == "Waveshaper") { auto line = r.removeFromBottom (26); pageWords.setBounds (line.getX() + 4, line.getY() + 2, (int) std::ceil (pageWords.idealNightWidth()) + 4, 24); if (knobPage == 1) colourWord.setBounds (line.getRight() - 44, line.getY() + 2, 40, 24); if (knobPage == 2) { const int cw = (int) std::ceil (clipWords.idealNightWidth()) + 4; clipWords.setBounds (juce::Rectangle<int> (cw, 26).withCentre ({ r.getX() + r.getWidth() / 4, r.getCentreY() })); r.removeFromLeft (r.getWidth() / 2); } }
-    if (e->type == "Delay") { auto line = r.removeFromBottom (22); line.setHeight (24); r.removeFromTop (-6); pageWords.setBounds (line.getX() + 4, line.getY() + 2, (int) std::ceil (pageWords.idealNightWidth()) + 4, 24); placeHeads (line.translated (0, 2)); int x = line.getRight() - 4; for (auto* w : { &placeWords, &dirtWords }) { const int ww = (int) std::ceil (w->idealNightWidth()) + 4; w->setBounds (x - ww, line.getY() + 2, ww, 24); x -= ww + 26; } }
+    if (e->type == "Delay") { dirtWords.aboveH = placeWords.aboveH = 0.0f; dirtWords.before = placeWords.before = nullptr; placeWords.shown = placeWords.options; pageWords.beforeW = 0.0f; dirtWords.nightFont = placeWords.nightFont = 14.0f; dirtWords.tight = placeWords.tight = 20.0f; auto line = r.removeFromBottom (22); line.setHeight (24); r.removeFromTop (-6); pageWords.setBounds (line.getX() + 4, line.getY() + 2, (int) std::ceil (pageWords.idealNightWidth()) + 4, 24); placeHeads (line.translated (0, 2)); int x = line.getRight() - 4; for (auto* w : { &placeWords, &dirtWords }) { const int ww = (int) std::ceil (w->idealNightWidth()) + 4; w->setBounds (x - ww, line.getY() + 2, ww, 24); x -= ww + 26; } }
     std::vector<ArcKnob*> used; for (auto* k : usedKnobs()) if (! k->beside) used.push_back (k); else { k->ring = 13.0f; }
     if (e->type == "Multiband") { bands.setBounds (pic.withTrimmedRight (104).withTrimmedBottom (-6)); for (size_t i = 0; i < knobs.size(); ++i) if (knobParam[i] >= 6) { const auto b = bands.band (knobParam[i] - 6); knobs[i]->setBounds (bands.getRight() + 6, bands.getY() + (int) b.getY() - 2, 98, (int) (b.getHeight() + bands.foot())); } }
     const int n = (int) used.size(), rows = n > 4 ? 2 : 1, per = juce::jmax (1, (n + rows - 1) / rows); const float w = (float) r.getWidth() / (float) (per + (flips.empty() ? 0 : 1));
@@ -1190,9 +1280,9 @@ SoundPanel::SoundPanel (Context& c, int r, bool bl)
       fadS ("SUSTAIN", [] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + " %"; }), fadR ("RELEASE", [] (double v) { return msText (v); }),
       width ("WIDTH", [] (double v) { return v < 0.005 ? juce::String ("mono") : juce::String (juce::roundToInt (v * 100.0)) + " %"; })
 {
-    volF.setRange (-24.0, 12.0, 0.1); volF.defaultValue = 0.0; volF.showText = false; volF.capScale = 0.8f;
+    volF.setRange (-24.0, 12.0, 0.1); volF.defaultValue = 0.0; volF.showText = false; volF.capScale = 0.88f; volF.under = true; volF.valueSize = 16.0f;   // (V20: its number under it, larger)
     volF.setTooltip ("Volume. Double-click: 0 dB");
-    volF.onValueChange = [this] { const float v = (float) volF.getValue(); const int idx = soundIndex(); ctx.edit ([v, idx] (Settings& s) { (idx == 0 ? s.volDbA : s.volDbB) = v; }); repaint (header); };
+    volF.onValueChange = [this] { const float v = (float) volF.getValue(); const int idx = soundIndex(); ctx.edit ([v, idx] (Settings& s) { (idx == 0 ? s.volDbA : s.volDbB) = v; }); wave.setGain (juce::Decibels::decibelsToGain (v)); repaint (header); };
     addChildComponent (volF);
     auto fader = [this] (Fader& f, double lo, double hi, double mid, double def, std::function<void (Adsr&, float)> set)
     {
@@ -1209,7 +1299,7 @@ SoundPanel::SoundPanel (Context& c, int r, bool bl)
     fadR.setTooltip ("How long the sound takes to fade out. Drag the R point on the waveform to end the sound earlier");
     width.setRange (0.0, 2.0, 0.01); width.defaultValue = 1.0; width.compact = true;
     width.setTooltip ("Stereo width of this sound: all the way down is mono, 100 % is as loaded, 200 % is twice as wide");
-    width.onValueChange = [this] { const float v = (float) width.getValue(); const int idx = soundIndex(); ctx.edit ([v, idx] (Settings& s) { (idx == 0 ? s.widthA : s.widthB) = v; }); };
+    width.onValueChange = [this] { const float v = (float) width.getValue(); const int idx = soundIndex(); ctx.edit ([v, idx] (Settings& s) { if (s.widthLinked) s.widthA = s.widthB = v; else (idx == 0 ? s.widthA : s.widthB) = v; }); };
     addChildComponent (width);
     wave.onMarkerReset = [this] (int m)
     {
@@ -1278,6 +1368,7 @@ SoundPanel::SoundPanel (Context& c, int r, bool bl)
     };
     // Edison-style editing on this sound
     wave.onApplyEdit = [this] (const ss::Edit& e) { ctx.proc.applyWaveEdit (soundIndex(), e); };
+    wave.onDelete = [this] { ctx.proc.clearSound (soundIndex()); if (ctx.refresh) ctx.refresh(); };   // V20 (31 Dec, 02:10)
     wave.onCopy = [this] (double a, double b) { ctx.proc.copyToClipboard (soundIndex(), a, b); };
     wave.canPaste = [this] { return ctx.proc.hasClipboard(); };
     wave.makePaste = [this] (double a, double b) { return ctx.proc.makePaste (a, b); };
@@ -1489,7 +1580,7 @@ void SoundPanel::refresh()
     for (auto* f : { &volF, &fadA, &fadD, &fadS, &fadR }) f->colour = col;
     fitRanges();
     auto setFader = [] (Fader& f, double v) { f.place (v); f.repaint(); };
-    setFader (volF, idx == 0 ? s.volDbA : s.volDbB);
+    setFader (volF, idx == 0 ? s.volDbA : s.volDbB); wave.setGain (juce::Decibels::decibelsToGain (idx == 0 ? s.volDbA : s.volDbB), ! isShowing());   // V20
     setKnob (width, idx == 0 ? s.widthA : s.widthB);
     if (instrument) { const auto& e = envFor (s); setFader (fadA, e.a); setFader (fadD, e.d); setFader (fadS, e.s); setFader (fadR, e.r); }
     if (blend)
@@ -1821,6 +1912,7 @@ void SoundPanel::paint (juce::Graphics& g)
     }
 }
 // night: the name in its colour; its key, small and raised; its volume and shift under that; the fader; the icons. No titles, no boxes
+static constexpr float rowUp = 18.0f, rowLow = 39.0f;   // V20 (30 Dec, 16:49): the two lines of the row under a waveform
 void SoundPanel::paintNight (juce::Graphics& g)
 {
     const int idx = soundIndex();
@@ -1836,16 +1928,15 @@ void SoundPanel::paintNight (juce::Graphics& g)
         return;
     }
     const float x = (float) keyRect.getX(), cy = (float) header.getCentreY(), w = (float) keyRect.getWidth() + 4.0f;
-    g.setColour (W.withAlpha (overKey ? 1.0f : 0.6f)); g.setFont (body (10.0f, true));
-    g.drawText (keyNote(), juce::Rectangle<float> (x, cy - 15.0f, w, 12.0f), juce::Justification::centredLeft, false);
-    g.setColour (W.withAlpha (overKey ? 0.8f : 0.45f)); g.setFont (body (10.5f));
-    g.drawText (volF.format (volF.getValue()) + "   " + semisText (currentSemis()), juce::Rectangle<float> (x, cy + 1.0f, w, 13.0f), juce::Justification::centredLeft, false);
+    // V20 (30 Dec, 14:00): its note and how far it is moved, large enough to read and to take hold of; the volume's number is under its slider
+    g.setColour (W.withAlpha (overKey ? 1.0f : 0.78f)); const float up = (float) header.getY() + rowUp, low = (float) header.getY() + rowLow; const auto f = body (more (15.5f)); g.setFont (f); g.drawText (keyNote(), onLine ({ x, 0, w, 10 }, f, up), juce::Justification::centredLeft, false);
+    g.setColour (W.withAlpha (overKey ? 0.92f : 0.62f)); g.drawText (semisText (currentSemis()), onLine ({ x, 0, w, 10 }, f, low), juce::Justification::centredLeft, false); juce::ignoreUnused (cy);
 }
 void SoundPanel::resizedNight()
 {
     auto r = role == 0 ? getLocalBounds().withTrimmedLeft (14).withTrimmedRight (6) : getLocalBounds().withTrimmedLeft (6).withTrimmedRight (14);   // the edge facing the other card is slim
     // V17 (1586 to 1590): the waveform right under the top bar, its name, volume and signs under it (on the Instrument page the envelope below them), then the combined sound
-    r.removeFromTop (5); const auto faders = instrument ? r.removeFromBottom (42) : juce::Rectangle<int>(); header = r.removeFromBottom (51);
+    r.removeFromTop (5); header = r.removeFromBottom (51);
     const auto& snd = ctx.proc.getSound (soundIndex());
     const bool loaded = snd.loaded();
     const int L = header.getX() + 1, R = header.getRight() - 1, cy = header.getCentreY();
@@ -1854,26 +1945,17 @@ void SoundPanel::resizedNight()
     nameLabel.setVisible (loaded); light.colour = soundColours()[soundIndex()]; light.word = soundIndex() == 0 ? "Drop Sound A" : "Drop Sound B"; light.setBounds (getLocalBounds()); light.want (! loaded);
     // the icons, at their own size with room between them: polarity, zoom out, zoom in, the folder
     int ix = R - 130;
-    for (auto* c : std::initializer_list<juce::Component*> { &polarity, &zoomOut, &zoomIn, &loadButton }) { c->setBounds (juce::Rectangle<int> (36, c == &loadButton ? 44 : 32).withCentre ({ ix, c == &loadButton ? cy - 4 : cy })); ix += 40; }
-    nameLabel.font = body (16.0f, true);
+    for (auto* c : std::initializer_list<juce::Component*> { &polarity, &zoomOut, &zoomIn, &loadButton }) { c->setBounds (juce::Rectangle<int> (36, c == &loadButton ? 44 : 32).withCentre ({ ix, header.getY() + (int) rowLow - 8 - (c == &loadButton ? 4 : 0) })); ix += 40; }
+    nameLabel.font = body (23.0f, true);
     nameLabel.colour = soundColours()[soundIndex()];
     nameLabel.fitJustification = juce::Justification::centredLeft;
-    const float nameW = juce::jmin (250.0f, juce::GlyphArrangement::getStringWidth (nameLabel.font, nameLabel.getText()) + 1.0f);
-    nameLabel.setBounds (L, cy - 12, (int) std::ceil (nameW), 24);
-    const float kw = juce::jmax (juce::GlyphArrangement::getStringWidth (body (10.0f, true), keyNote()), juce::GlyphArrangement::getStringWidth (body (10.5f), juce::String ("-24.0 dB   -24.0 st")));
-    keyRect = loaded ? juce::Rectangle<int> (nameLabel.getRight() + 6, cy - 17, (int) std::ceil (kw), 34) : juce::Rectangle<int>();
-    nightKey = keyRect;
-    const int fx = keyRect.getRight() + 14, fr = R - 140 - 24;
-    volF.setBounds (fx, cy - 15, juce::jmax (60, fr - fx), 30);
+    const float kw = juce::jmax (juce::GlyphArrangement::getStringWidth (body (more (15.5f)), keyNote()), juce::GlyphArrangement::getStringWidth (body (more (15.5f)), juce::String ("-24.0 st")));
+    // V20 (30 Dec, 16:05): the note and the semitones stand right beside the volume; the name has everything left of them
+    const int fr = R - 130 - 18 - 4, fx = fr - 176, top = header.getY() - 2; volF.valueSize = more (18.0f); volF.lines = { 0.0f, 14.0f, rowLow + 2.0f }; volF.setBounds (fx, top, fr - fx, 52);
+    keyRect = loaded ? juce::Rectangle<int> (fx - 10 - (int) std::ceil (kw), header.getY() + 1, (int) std::ceil (kw), 46) : juce::Rectangle<int>(); nightKey = keyRect;
+    nameLabel.setBounds (L, juce::roundToInt (middleOn (nameLabel.font, (float) header.getY() + rowLow)) - 16, juce::jmax (60, (loaded ? keyRect.getX() - 14 : fx) - L), 32);
     if (! loaded) { dropZone = getLocalBounds(); waveBox = {}; return; }
     knobRow = {}; groups.clear();
-    if (instrument)
-    {
-        auto row = faders.withTrimmedTop (4).withTrimmedBottom (2).withTrimmedLeft (3);
-        Fader* fs[] { &fadA, &fadD, &fadS, &fadR };
-        const int step = row.getWidth() / 4;
-        for (auto* f : fs) { f->setVisible (true); f->setBounds (row.removeFromLeft (step).withTrimmedRight (18)); }
-    }
     if (role != 0 || blend) k1.setName ("START");       // (Advanced: the strip under the combined sound shows them, by these names)
     k3.setName ("PITCH"); if (! blend) { attack.setName ("HIT RISE"); release.setName ("HIT ENDS"); sensitivity.setName ("SENSE"); }
     waveBox = r;
@@ -3187,18 +3269,19 @@ void EffectsPage::refresh()
     playButton.litColour = soundColours().c;
     repaint();
 }
+static constexpr float headH = 44.0f, headS = 78.0f, headL = 31.0f;   // V20: the three titles: how high, and where the word starts
 void EffectsPage::paint (juce::Graphics& g)
 {
     if (night())
     {
         const auto& s = ctx.proc.getSettings(); const auto W = paper(); const bool blend = s.mode == 1; auto tx = stripBox.reduced (16, 0).withTrimmedTop (4).withWidth (160);
-        g.setColour (W.withAlpha (0.55f)); g.setFont (body (12.0f)); g.drawText (blend ? "Blended Sound" : "Combined Sound", tx.removeFromTop (20), juce::Justification::centredLeft);
-        g.setColour (W.withAlpha (0.4f)); g.setFont (body (11.0f)); if (shown != nullptr && shown->audio.getNumSamples() > 0) g.drawText (juce::String (shown->info.lengthS, 2) + " s   " + juce::String::fromUTF8 ("\xc2\xb7") + "   peak " + juce::String (shown->info.peakDb, 1) + " dB", tx.removeFromTop (18), juce::Justification::centredLeft);
+        g.setColour (W.withAlpha (0.62f)); g.setFont (body (most (14.0f))); g.drawText (blend ? "Blended Sound" : "Combined Sound", tx.removeFromTop (juce::roundToInt (most (19.0f))), juce::Justification::centredLeft);
+        g.setColour (W.withAlpha (0.45f)); g.setFont (body (most (12.0f))); if (stripBox.getHeight() > 150 && shown != nullptr && shown->audio.getNumSamples() > 0) g.drawText (juce::String (shown->info.lengthS, 2) + " s   " + juce::String::fromUTF8 ("\xc2\xb7") + "   " + juce::String (shown->info.peakDb, 1) + " dB", tx.removeFromTop (juce::roundToInt (most (17.0f))), juce::Justification::centredLeft);
         const char* roles[] { blend ? (s.blendSwapped ? "The modulator" : "The carrier") : (s.swapped ? "The body" : "The hit"), blend ? (s.blendSwapped ? "The carrier" : "The modulator") : (s.swapped ? "The hit" : "The body"), blend ? "After the blend" : "After the stitch" }; const size_t counts[] { s.chainA.effects.size(), s.chainB.effects.size(), s.chainC.effects.size() };
         for (int i = 0; i < 3; ++i)
         {
-            const auto c = columns[(size_t) i].toFloat().withHeight (34.0f); const float nw = names[(size_t) i].idealWidth(), after = 60.0f + nw + 14.0f, roleW = juce::GlyphArrangement::getStringWidth (body (12.0f), roles[i]), roleTo = counts[i] > 0 ? (float) resets[(size_t) i].getX() : c.getRight();
-            g.setColour (W.withAlpha (0.45f)); g.setFont (body (12.0f)); if (c.getX() + after + roleW + 10.0f < roleTo) g.drawText (roles[i], c.withTrimmedLeft (after).translated (0, 3.5f), juce::Justification::centredLeft); if (counts[i] > 0) g.drawText (juce::String ((int) counts[i]) + (counts[i] == 1 ? " effect" : " effects"), c.translated (0, 1.5f), juce::Justification::centredRight);
+            const auto c = columns[(size_t) i].toFloat().withHeight (headH); const float nw = names[(size_t) i].idealWidth(), after = headS + nw + 12.0f, roleW = juce::GlyphArrangement::getStringWidth (body (most (14.0f)), roles[i]), roleTo = counts[i] > 0 ? (float) resets[(size_t) i].getX() : c.getRight();
+            g.setColour (W.withAlpha (0.55f)); g.setFont (body (most (14.0f))); if (c.getX() + after + roleW + 4.0f < roleTo) g.drawText (roles[i], onLine (c.withTrimmedLeft (after), body (most (14.0f)), c.getY() + headL), juce::Justification::centredLeft); if (counts[i] > 0) g.drawText (juce::String ((int) counts[i]) + (counts[i] == 1 ? " effect" : " effects"), onLine (c, body (most (14.0f)), c.getY() + headL), juce::Justification::centredRight);
         }
         return;
     }
@@ -3266,9 +3349,9 @@ void EffectsPage::placeHeads()
     const auto& s = ctx.proc.getSettings(); const size_t counts[] { s.chainA.effects.size(), s.chainB.effects.size(), s.chainC.effects.size() };
     for (int i = 0; i < 3; ++i)
     {
-        auto& n = names[(size_t) i]; auto& q = resets[(size_t) i]; const auto c = columns[(size_t) i].withHeight (34); n.setButtonText (i == 0 ? "Sound A" : i == 1 ? "Sound B" : s.mode == 1 ? "Blended Sound" : "Combined Sound"); n.rest = soundColours()[i]; n.click = q.click = menuLit (soundColours()[i]); q.rest = paper().withAlpha (0.62f);
-        n.setVisible (night()); signs[(size_t) i]->setWhich (i < 2 && ctx.proc.getSettings().turned() ? 1 - i : i); signs[(size_t) i]->colour = menuLit (soundColours()[i]); signs[(size_t) i]->setVisible (night()); signs[(size_t) i]->setBounds (c.getX(), c.getY(), 46, 34); n.setBounds (c.withTrimmedLeft (60).withWidth ((int) std::ceil (n.idealWidth()) + 4)); const juce::String many = juce::String ((int) counts[i]) + (counts[i] == 1 ? " effect" : " effects"); const int w = (int) std::ceil (q.idealWidth()) + 6, right = c.getRight() - (int) std::ceil (juce::GlyphArrangement::getStringWidth (body (12.0f), many)) - 18;
-        q.setVisible (night() && counts[i] > 0); q.setBounds (right - w, c.getY() + 4, w, 28); n.repaint(); q.repaint();
+        auto& n = names[(size_t) i]; auto& q = resets[(size_t) i]; const auto c = columns[(size_t) i].withHeight ((int) headH); n.font = heading (most (30.0f)); q.font = body (most (14.0f)); n.setButtonText (i == 0 ? "Sound A" : i == 1 ? "Sound B" : s.mode == 1 ? "Blended Sound" : "Combined Sound"); n.rest = soundColours()[i]; n.click = q.click = menuLit (soundColours()[i]); q.rest = paper().withAlpha (0.62f);
+        n.setVisible (night()); signs[(size_t) i]->setWhich (i < 2 && ctx.proc.getSettings().turned() ? 1 - i : i); signs[(size_t) i]->colour = menuLit (soundColours()[i]); signs[(size_t) i]->setVisible (night()); signs[(size_t) i]->setBounds (c.getX(), c.getY(), 66, 44); n.setBounds (c.withY (juce::roundToInt (middleOn (n.font, (float) c.getY() + headL)) - 20).withHeight (40).withTrimmedLeft ((int) headS).withWidth ((int) std::ceil (n.idealWidth()) + 4)); const juce::String many = juce::String ((int) counts[i]) + (counts[i] == 1 ? " effect" : " effects"); const int w = (int) std::ceil (q.idealWidth()) + 6, right = c.getRight() - (int) std::ceil (juce::GlyphArrangement::getStringWidth (body (most (14.0f)), many)) - 14;
+        q.setVisible (night() && counts[i] > 0); q.setBounds (right - w, juce::roundToInt (middleOn (q.font, (float) c.getY() + headL)) - 14, w, 28); n.repaint(); q.repaint();
     }
 }
 void EffectsPage::resized()
@@ -3277,10 +3360,10 @@ void EffectsPage::resized()
     {
         // V12: three areas of the same height: the sound, the chains, the effect. The splitter, the EQ and the waveshaper need more: the sound folds up for them
         // V13: with no effect's page open, every effect is there instead: the chains are as tall as they need, and the effects move down for them
-        auto r = getLocalBounds(); const bool room = open && card.wantsRoom(); const int H = r.getHeight(), top = room ? 118 : (H - 12) / 3; int most = 0; for (auto& c : chains) if (auto* q = c->chain()) most = juce::jmax (most, (int) q->effects.size());
-        const int rest = H - top - (room ? 6 : 8), mid = room ? 338 : open ? top : juce::jlimit (190, juce::jmax (190, rest - 222), 40 + (most + 1) * 39 + 36);
-        stripBox = r.removeFromTop (top); auto sb = stripBox.reduced (16, 0); auto left = sb.removeFromLeft (162); playButton.setBounds (left.removeFromBottom (room ? 40 : 58).removeFromTop (34).withWidth (110).translated (-6, 0)); strip.setBounds (sb.withTrimmedTop (2).withTrimmedBottom (2)); r.removeFromTop (room ? 6 : 8);
-        auto cols = r.removeFromTop (mid); const int w = (cols.getWidth() - 32 - 36) / 3; for (int i = 0; i < 3; ++i) { columns[(size_t) i] = { cols.getX() + 16 + seat (i) * (w + 18), cols.getY(), w, cols.getHeight() }; chains[(size_t) i]->setBounds (columns[(size_t) i].withTrimmedTop (38).withTrimmedBottom (2)); } placeHeads();
+        auto r = getLocalBounds(); const bool room = open && card.wantsRoom(); const int H = r.getHeight(), top = room ? 118 : (H - 12) / 3; int many = 0; for (auto& c : chains) if (auto* q = c->chain()) many = juce::jmax (many, (int) q->effects.size());
+        const int rest = H - top - (room ? 6 : 8), mid = room ? 338 : open ? top : juce::jlimit (top, juce::jmax (top, rest - 250), 50 + (many + 1) * 39 + 20);   // V20 (31 Dec, 00:23): thirds: the sound, what is in the three lists, every effect; the lowest third moves down only for a long list
+        stripBox = r.removeFromTop (top); auto sb = stripBox.reduced (16, 0); auto left = sb.removeFromLeft (162); playButton.textSize = most (14.0f); playButton.setBounds (left.removeFromBottom (room ? 40 : 58).removeFromTop (34).withWidth (130).translated (-4, 0)); if (onLaid) onLaid(); strip.setBounds (sb.withTrimmedTop (2).withTrimmedBottom (2)); r.removeFromTop (room ? 6 : 8);
+        auto cols = r.removeFromTop (mid); const int w = (cols.getWidth() - 32 - 36) / 3; for (int i = 0; i < 3; ++i) { columns[(size_t) i] = { cols.getX() + 16 + seat (i) * (w + 18), cols.getY(), w, cols.getHeight() }; chains[(size_t) i]->setBounds (columns[(size_t) i].withTrimmedTop (48).withTrimmedBottom (2)); } placeHeads();
         shelf.setBounds (getLocalBounds()); if (! open) { shelf.place ((float) r.getY(), (float) r.getHeight()); if (cardView.isVisible() && ! cardBox.isEmpty()) return; }   // (a page on its way out stays where it was)
         r.removeFromTop (4); cardBox = r; cardView.setBounds (cardBox.reduced (16, 0).withTrimmedBottom (8)); cardView.setScrollBarsShown (false, false); card.setBounds (0, 0, cardView.getWidth(), cardView.getHeight()); cardHolder.setSize (cardView.getWidth(), cardView.getHeight());
         return;
@@ -3326,7 +3409,7 @@ struct InstrumentStrip::VoicePick final : public juce::Component, public juce::S
 {
     VoicePick() { setMouseCursor (juce::MouseCursor::PointingHandCursor); setTooltip ("POLY: every note sounds.  MONO: one note at a time, a new one restarts the sound.  LEGATO: one at a time, an overlapping note doesn't restart it, the pitch moves"); }
     std::function<void (int)> onPick; juce::Colour colour; int chosen = 0, over = -1; WordLights light { *this, 3 };
-    static juce::Rectangle<float> cell (int k) { static const char* const n[] { "Poly", "Mono", "Legato" }; float x = 0.0f; for (int i = 0;; ++i) { const float w = juce::jmax (40.0f, juce::GlyphArrangement::getStringWidth (body (18.0f, true), n[i]) + 2.0f); if (i == k) return { x, 0.0f, w, 62.0f }; x += w + 28.0f; } }
+    static juce::Rectangle<float> cell (int k) { static const char* const n[] { "Poly", "Mono", "Legato" }; float x = 0.0f; for (int i = 0;; ++i) { const float w = juce::jmax (40.0f, juce::GlyphArrangement::getStringWidth (body (barWord, true), n[i]) + 2.0f); if (i == k) return { x, 0.0f, w, signHigh }; x += w + 26.0f; } }
     int which (juce::Point<float> p) const { for (int k = 2; k >= 0; --k) if (p.x >= cell (k).getX() - 14.0f) return k; return 0; }
     void mouseMove (const juce::MouseEvent& e) override { const int o = which (e.position); if (o != over) { over = o; light.over (o); repaint(); } }
     void mouseExit (const juce::MouseEvent&) override { over = -1; light.over (-1); repaint(); }
@@ -3334,7 +3417,7 @@ struct InstrumentStrip::VoicePick final : public juce::Component, public juce::S
     void paint (juce::Graphics& g) override
     {
         static const char* const names[] { "Poly", "Mono", "Legato" };
-        for (int k = 0; k < 3; ++k) { const auto c = cell (k); drawSignWord (g, (ChoiceSign) k, c, names[k], 18.0f, k == chosen ? colour.brighter (0.4f) : paper().withAlpha (0.48f), menuLit (colour), wordSide (*this, c.getCentreX()), light[k]); }
+        for (int k = 0; k < 3; ++k) { const auto c = cell (k); drawSignWord (g, (ChoiceSign) k, c, names[k], barWord, k == chosen ? colour.brighter (0.4f) : paper().withAlpha (0.48f), menuLit (colour), wordSide (*this, c.getCentreX()), light[k]); }
     }
 };
 // The played note's envelope as one small drawing: drag its points (Attack, Decay and Sustain, Sustain, Release)
@@ -3372,15 +3455,60 @@ struct EnvShape : public juce::Component, public juce::SettableTooltipClient
     void letGo() { for (auto* f : { &fA, &fD, &fS, &fR }) f->heldForTests = false; held = -1; repaint(); }
     void mouseDoubleClick (const juce::MouseEvent& e) override { const int k = nearest (e.position); letGo(); if (auto* f = across (k)) f->go (f->defaultValue); if (k == 2 || k == 3) fS.go (fS.defaultValue); repaint(); }
 };
+// V20 (30 Dec, 23:33: "a similar format ... where it has like Sound A, Sound B, Stitch"): the three names on the left, as in Advanced; the chosen one's envelope beside them
+struct InstrumentStrip::Names final : public juce::Component
+{
+    Names() { grow.jump (1.0f); lights.area = [this] { return getLocalBounds(); }; }
+    static constexpr float small = 22.0f, large = 34.0f; int chosen = 0, before = -1, over = -1; float from[3] { large, small, small }; juce::Rectangle<float> boxFrom; Ease grow { [this] { repaint(); }, 0.36f }; WordLights lights { *this, 3 }; std::function<void (int)> onPick; std::function<juce::String (int)> nameOf; std::function<juce::Colour (int)> own;
+    float swing() const { return 1.0f - std::pow (1.0f - juce::jlimit (0.0f, 1.0f, grow.value), 3.0f); } float size (int i) const { return from[i] + ((i == chosen ? large : small) - from[i]) * swing(); } static float line (int i) { return 29.0f + 30.0f * (float) i; }
+    juce::Rectangle<float> word (int i) const { return { 34.0f, line (i) - 22.0f, (float) getWidth() - 40.0f, 30.0f }; }
+    juce::Rectangle<float> box (int i) const { const float s = size (i), w = juce::GlyphArrangement::getStringWidth (light (s), nameOf (i)); return juce::Rectangle<float> (w + 26.0f, s + 5.0f).withCentre ({ 34.0f + w * 0.5f, line (i) - s * 0.29f }); }
+    juce::Rectangle<float> corner() const { const auto to = box (chosen); if (boxFrom.isEmpty() || grow.value >= 1.0f) return to; const float q = swing(); auto m = [q] (float a, float b) { return a + (b - a) * q; }; return { m (boxFrom.getX(), to.getX()), m (boxFrom.getY(), to.getY()), m (boxFrom.getWidth(), to.getWidth()), m (boxFrom.getHeight(), to.getHeight()) }; }
+    void choose (int i) { if (i == chosen) return; boxFrom = corner(); before = chosen; const float now[] { size (0), size (1), size (2) }; for (int j = 0; j < 3; ++j) from[j] = now[j]; chosen = i; grow.jump (0.0f); grow.to (1.0f); }
+    void paint (juce::Graphics& g) override
+    {
+        const float q = grow.value >= 1.0f ? 1.0f : swing(); for (int i = 0; i < 3; ++i) { const float on = i == chosen ? q : i == before ? 1.0f - q : 0.0f; const auto f = light (size (i)); const auto c = menuLit (own (i)); drawLitWord (g, onLine (word (i), f, line (i)), nameOf (i), f, juce::Justification::centredLeft, paper().withAlpha (0.5f).interpolatedWith (c, on), c, wordSide (*this, word (i).getCentreX()), lights[i]); }
+        if (framesOn()) drawCorners (g, corner(), menuLit (own (juce::jmax (0, before))).interpolatedWith (menuLit (own (chosen)), before < 0 ? 1.0f : q)); g.setColour (gridInk().withAlpha (0.08f)); g.fillRect (getWidth() - 1, 14, 1, 106);
+    }
+    int at (juce::Point<float> p) const { for (int i = 0; i < 3; ++i) if (word (i).contains (p)) return i; return -1; }
+    void mouseMove (const juce::MouseEvent& e) override { const int o = at (e.position); setMouseCursor (o >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor); if (o != over) { over = o; lights.over (o); } }
+    void mouseExit (const juce::MouseEvent&) override { over = -1; lights.over (-1); } void mouseDown (const juce::MouseEvent& e) override { if (const int o = at (e.position); o >= 0) { lights.press (o); if (onPick) onPick (o); } }
+};
+// Auto tuning, As loaded and the key
+struct InstrumentStrip::KeySign final : public juce::Component, public juce::SettableTooltipClient
+{
+    explicit KeySign (InstrumentStrip& o) : owner (o) { setMouseCursor (juce::MouseCursor::PointingHandCursor); setTooltip ("The key both sounds are tuned to"); } InstrumentStrip& owner; WordLights light { *this }; void mouseEnter (const juce::MouseEvent&) override { light.over (0); } void mouseExit (const juce::MouseEvent&) override { light.over (-1); } void mouseDown (const juce::MouseEvent&) override { if (owner.keyBox.isEnabled()) owner.keyBox.showPopup(); }
+    void paint (juce::Graphics& g) override
+    {
+        const auto r = getLocalBounds().toFloat(); const bool on = owner.keyBox.isEnabled(); const auto c = soundColours().c, ink = on ? c.brighter (0.4f) : paper().withAlpha (0.30f); const auto f = body (30.0f, true); const juce::String n (noteNames12[juce::jlimit (0, 11, owner.keyBox.getSelectedItemIndex())]); const float w = juce::GlyphArrangement::getStringWidth (f, n), x = r.getCentreX() - 0.5f * (w + 15.0f);
+        g.setFont (f); g.setColour (ink); g.drawText (n, onLine ({ x, 0, w + 4.0f, 10 }, f, signAt + 10.0f), juce::Justification::centredLeft, false); juce::Path p; p.startNewSubPath (x + w + 6.0f, signAt - 2.0f); p.lineTo (x + w + 11.0f, signAt + 3.0f); p.lineTo (x + w + 16.0f, signAt - 2.0f); g.strokePath (p, juce::PathStrokeType (1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        const auto wf = body (barWord, true); drawLitWord (g, onLine (r, wf, r.getBottom() - signFoot), "Key", wf, juce::Justification::centred, ink, menuLit (c), wordSide (*this, r.getCentreX()), light[0]);
+    }
+};
+// a small arrow that opens something
+struct InstrumentStrip::Caret final : public juce::Button
+{
+    explicit Caret (const juce::String& tip) : juce::Button ("") { setTooltip (tip); setMouseCursor (juce::MouseCursor::PointingHandCursor); } Ease open { [this] { repaint(); }, 0.22f };
+    void paintButton (juce::Graphics& g, bool over, bool) override { const auto c = getLocalBounds().toFloat().getCentre(); const float q = open.shaped(); juce::Path p; p.startNewSubPath (-6.0f, -3.0f); p.lineTo (0.0f, 3.0f); p.lineTo (6.0f, -3.0f); g.setColour (paper().withAlpha (over ? 1.0f : 0.70f).interpolatedWith (soundColours().c.brighter (0.4f), q)); g.strokePath (p, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded), juce::AffineTransform::rotation (juce::MathConstants<float>::pi * q).translated (c)); }
+};
+struct InstrumentStrip::Drop final : public juce::Component
+{
+    std::vector<float> lines, rules; void paint (juce::Graphics& g) override { const auto r = getLocalBounds().toFloat().reduced (0.5f); g.setColour (juce::Colour (0xff0d0c11)); g.fillRoundedRectangle (r, 14.0f); g.setColour (paper().withAlpha (0.13f)); g.drawRoundedRectangle (r, 14.0f, 1.0f); g.setColour (gridInk().withAlpha (0.10f)); for (float x : rules) g.fillRect (x, 22.0f, 1.0f, (float) getHeight() - 44.0f); }
+};
+// a sound's own envelope: the same four values and the same drawing as the played note's
+struct InstrumentStrip::Own
+{
+    Fader a { "Attack", [] (double v) { return msText (v); } }, d { "Decay", [] (double v) { return msText (v); } }, s { "Sustain", [] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + " %"; } }, r { "Release", [] (double v) { return msText (v); } }; EnvShape shape { a, d, s, r }; std::array<Fader*, 4> all { &a, &d, &s, &r };
+};
 struct InstrumentStrip::EnvDraw final : public EnvShape { explicit EnvDraw (InstrumentStrip& o) : EnvShape (o.fA, o.fD, o.fS, o.fR) { setTooltip ("The played note's envelope: drag the points. Double-click a point to set it back"); } };
 // V15: a sign with its word that can be clicked: Glide, MPE, Pitch bend (no box behind it)
 struct InstrumentStrip::SignButton final : public juce::Button
 {
-    SignButton (const juce::String& word, ChoiceSign s, const juce::String& tip) : juce::Button (word), sign (s) { setMouseCursor (juce::MouseCursor::PointingHandCursor); setTooltip (tip); }
+    bool plain = false; SignButton (const juce::String& word, ChoiceSign s, const juce::String& tip) : juce::Button (word), sign (s) { setMouseCursor (juce::MouseCursor::PointingHandCursor); setTooltip (tip); }
     ChoiceSign sign; bool on = false; juce::Colour colour; WordLights light { *this };
     void buttonStateChanged() override { light.over (isOver() || isDown() ? 0 : -1); } void clicked() override { light.press (0); }
-    int ideal() const { return (int) std::ceil (juce::jmax (40.0f, juce::GlyphArrangement::getStringWidth (body (18.0f, true), getButtonText()) + 2.0f)); }
-    void paintButton (juce::Graphics& g, bool, bool) override { const auto r = getLocalBounds().toFloat(); drawSignWord (g, sign, r, getButtonText(), 18.0f, on ? colour.brighter (0.4f) : paper().withAlpha (0.48f), menuLit (colour), wordSide (*this, r.getCentreX()), light[0]); }
+    int ideal() const { return (int) std::ceil (juce::jmax (40.0f, juce::GlyphArrangement::getStringWidth (body (barWord, true), getButtonText()) + 2.0f)); }
+    void paintButton (juce::Graphics& g, bool, bool) override { const auto r = getLocalBounds().toFloat(); if (plain) { drawLitWord (g, r, getButtonText(), body (more (16.0f), true), juce::Justification::centredLeft, on ? colour.brighter (0.4f) : paper().withAlpha (0.48f), menuLit (colour), wordSide (*this, r.getCentreX()), light[0]); return; } drawSignWord (g, sign, r, getButtonText(), barWord, on ? colour.brighter (0.4f) : paper().withAlpha (0.48f), menuLit (colour), wordSide (*this, r.getCentreX()), light[0]); }
 };
 // ---- V12, Advanced: one strip under the combined sound. Three words on the left (Sound A, Sound B, Stitch or Blended) and what belongs to
 // the chosen one on the right. The sliders move the cards' and the panel's own controls, so everything works exactly as it did ----
@@ -3388,21 +3516,54 @@ struct AdvancedStrip::Dot final : public juce::Button
 {
     Dot (const juce::String& word, std::function<bool()> is, std::function<void()> flip) : juce::Button (word), on (std::move (is)) { onClick = [this, flip] { flip(); repaint(); }; setMouseCursor (juce::MouseCursor::PointingHandCursor); }
     std::function<bool()> on; juce::Colour colour; WordLights light { *this }; void buttonStateChanged() override { light.over (isOver() || isDown() ? 0 : -1); } void clicked() override { light.press (0); }
-    int ideal() const { return (int) std::ceil (juce::GlyphArrangement::getStringWidth (body (15.0f, true), getButtonText())) + 32; }
+    // V20 (30 Dec, 16:05: "a little bit larger, better icons to show that they're a button"): every one has its own small picture of what it does, and the picture shows whether it does it
+    static constexpr float signW = 42.0f, signH = 25.0f; float words() const { return more (17.0f); } Ease state { [this] { repaint(); }, 0.34f }; float wordW() const { return juce::GlyphArrangement::getStringWidth (body (words(), true), getButtonText()); } int ideal() const { return (int) std::ceil (signW + 11.0f + wordW() + 6.0f); }
+    // t: 0 off, 1 on; between the two it is on its way
+    void sign (juce::Graphics& g, juce::Rectangle<float> r, float t, juce::Colour ink) const
+    {
+        const auto n = getButtonText(); const float cy = r.getCentreY(), w = r.getWidth(), h = r.getHeight(), a = h * .42f; const auto quiet = ink.withMultipliedAlpha (0.45f); const juce::PathStrokeType st (2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded), thin (1.2f); auto mix = [t] (float p, float q) { return p + (q - p) * t; };
+        auto wave = [&] (float x0, float x1, float turns, float from, float high) { juce::Path p; for (int k = 0; k <= 40; ++k) { const float u = (float) k / 40.0f, x = x0 + (x1 - x0) * u, y = cy - high * std::sin (juce::MathConstants<float>::twoPi * (turns * u + from)); if (k == 0) p.startNewSubPath (x, y); else p.lineTo (x, y); } return p; };
+        g.setColour (ink);
+        if (n == "Match levels")        // the smaller one comes up to the other
+        {
+const float bw = 6.0f, high = 19.0f, foot = cy + 10.5f, c0 = r.getX() + w * .5f, h1 = high * mix (.42f, 1.0f); g.fillRoundedRectangle (c0 - 7.0f - bw * .5f, foot - h1, bw, h1, 1.8f); g.fillRoundedRectangle (c0 + 7.0f - bw * .5f, foot - high, bw, high, 1.8f); g.setColour (ink.withMultipliedAlpha (0.35f + 0.45f * t)); for (float x = -14.0f; x < 13.0f; x += 7.0f) g.fillRoundedRectangle (c0 + x + 1.2f, foot - high - 4.6f, 4.4f, 1.8f, 0.9f);   // (31 Dec, 01:44: the same sign as Match in the bar)
+        }
+        else if (n == "Align phase")    // the second wave slides until it lies on the first
+        {
+            if (t < 1.0f) { g.setColour (ink.withMultipliedAlpha (0.60f)); g.strokePath (wave (r.getX(), r.getRight(), 1.5f, 0.30f * (1.0f - t), a), st); } g.setColour (ink); g.strokePath (wave (r.getX(), r.getRight(), 1.5f, 0.0f, a), juce::PathStrokeType (mix (2.0f, 3.0f), juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        }
+        else if (n == "Snap to zero")   // the cut jumps to where the wave crosses zero
+        {
+            g.setColour (quiet); g.fillRect (r.getX(), cy - .6f, w, 1.2f); g.setColour (ink); g.strokePath (wave (r.getX(), r.getRight(), 1.0f, 0.0f, a), st); const float x = r.getX() + w * mix (.30f, .5f), d = 9.0f * juce::jlimit (0.0f, 1.0f, (t - .55f) / .45f); g.fillRect (x - .9f, r.getY() - 1.0f, 1.8f, h + 2.0f); if (d > 0.5f) g.fillEllipse (juce::Rectangle<float> (d, d).withCentre ({ x, cy }));
+        }
+        else if (n == "Loop")           // the line runs round once and closes
+        {
+            const auto b = r.reduced (4.0f, 3.0f); const float q = b.getHeight() * .5f; juce::Path p; p.startNewSubPath (b.getCentreX() + 5.0f, b.getY()); p.lineTo (b.getRight() - q, b.getY()); p.addCentredArc (b.getRight() - q, cy, q, q, 0, 0, juce::MathConstants<float>::pi); p.lineTo (b.getX() + q, b.getBottom()); p.addCentredArc (b.getX() + q, cy, q, q, 0, juce::MathConstants<float>::pi, juce::MathConstants<float>::twoPi); p.lineTo (b.getCentreX() - 6.0f, b.getY());
+            g.strokePath (p, st); juce::Path k; k.startNewSubPath (b.getCentreX() - 10.0f, b.getY() - 4.5f); k.lineTo (b.getCentreX() - 4.5f, b.getY()); k.lineTo (b.getCentreX() - 10.0f, b.getY() + 4.5f); g.strokePath (k, st); if (t > 0.0f && t < 1.0f) { const auto at = p.getPointAlongPath (p.getLength() * t); g.setColour (juce::Colours::white); g.fillEllipse (juce::Rectangle<float> (7, 7).withCentre (at)); }
+        }
+        else                            // its points come out
+        {
+            juce::Path p; p.startNewSubPath (r.getX() + 1.0f, r.getBottom()); p.lineTo (r.getX() + w * .20f, r.getY() + 1.0f); p.quadraticTo (r.getX() + w * .28f, cy - 1.0f, r.getX() + w * .42f, cy); p.lineTo (r.getX() + w * .68f, cy); p.quadraticTo (r.getX() + w * .78f, r.getBottom() - 1.0f, r.getRight(), r.getBottom()); g.strokePath (p, st);
+            if (t > 0.05f) for (const auto q : { juce::Point<float> (r.getX() + w * .20f, r.getY() + 1.0f), juce::Point<float> (r.getX() + w * .68f, cy) }) g.fillEllipse (juce::Rectangle<float> (7.0f * t, 7.0f * t).withCentre (q));
+        }
+    }
     void paintButton (juce::Graphics& g, bool over, bool) override
     {
-        const bool is = on(); const float y = (float) getHeight() * 0.5f; const auto lit = colour.brighter (0.25f);
-        if (is) { g.setColour (lit); g.fillEllipse (juce::Rectangle<float> (9, 9).withCentre ({ 9, y })); } else { g.setColour (paper().withAlpha (over ? 0.7f : 0.35f)); g.drawEllipse (juce::Rectangle<float> (8.4f, 8.4f).withCentre ({ 9, y }), 1.3f); }
-        const auto at = getLocalBounds().withTrimmedLeft (24).toFloat(); drawLitWord (g, at, getButtonText(), body (15.0f, true), juce::Justification::centredLeft, paper().withAlpha (is ? 0.92f : 0.5f), menuLit (colour), wordSide (*this, at.getCentreX()), light[0]);
+        const float goal = on() ? 1.0f : 0.0f; if (first) { first = false; state.jump (goal); } else state.to (goal); const float t = state.shaped();
+        const auto ink = paper().withAlpha (over ? 0.75f : 0.48f).interpolatedWith (colour.brighter (0.4f), t); const auto r = getLocalBounds().toFloat(); const auto f = body (words(), true); const float line = r.getCentreY() + words() * 0.3f;
+        sign (g, juce::Rectangle<float> (signW, signH).withCentre ({ r.getX() + signW * .5f + 1.0f, r.getCentreY() }), t, ink);
+        const auto at = onLine (r.withTrimmedLeft (signW + 11.0f).withWidth (wordW() + 4.0f), f, line); drawLitWord (g, at, getButtonText(), f, juce::Justification::centredLeft, ink, menuLit (colour), wordSide (*this, at.getCentreX()), light[0]);
     }
+    bool first = true;
 };
 AdvancedStrip::~AdvancedStrip() = default;
 AdvancedStrip::AdvancedStrip (Context& c, SoundPanel& a, SoundPanel& b, CombinedPanel* stitch, BlendPanel* blended) : ctx (c), cards { &a, &b }, together (stitch), blend (blended)
 {
-    const bool bl = blend != nullptr; in.jump (1.0f); lights.area = [this] { return word (0).getUnion (word (2)); };
+    addChildComponent (link); setHint (link, "Both sounds together"); link.onClick = [this] { const int i = cards[juce::jlimit (0, 1, chosen)]->soundIndex(); ctx.edit ([i] (Settings& s) { s.widthLinked = ! s.widthLinked; if (s.widthLinked) (i == 0 ? s.widthB : s.widthA) = i == 0 ? s.widthA : s.widthB; }); if (ctx.refresh) ctx.refresh(); refresh(); };
+    const bool bl = blend != nullptr; in.jump (1.0f); grow.jump (1.0f); lights.area = [this] { return word (0).getUnion (word (2)); };
     auto mirror = [this] (int page, ArcKnob& k, const char* name)
     {
-        auto f = std::make_unique<Fader> (name, k.format); f->setNormalisableRange (k.getNormalisableRange()); f->textSize = 12.5f; f->defaultValue = k.defaultValue; f->setTooltip (k.getTooltip()); auto* kp = &k; auto* fp = f.get();
+        auto f = std::make_unique<Fader> (name, k.format); f->setNormalisableRange (k.getNormalisableRange()); f->textSize = 18.0f; f->valueSize = 16.0f; f->defaultValue = k.defaultValue; f->setTooltip (k.getTooltip()); auto* kp = &k; auto* fp = f.get();
         f->onValueChange = [kp, fp] { kp->setValue (fp->getValue(), juce::sendNotificationSync); }; f->onDragStart = [kp] { kp->heldForTests = true; if (kp->onDragStart) kp->onDragStart(); }; f->onDragEnd = [kp] { kp->heldForTests = false; if (kp->onDragEnd) kp->onDragEnd(); };
         f->onReset = [this, kp, fp] { if (kp->onReset) kp->onReset(); else kp->setValue (kp->defaultValue, juce::sendNotificationSync); fp->place (kp->getValue()); refresh(); };
         addChildComponent (*f); sliders.push_back ({ std::move (f), &k, page });
@@ -3425,7 +3586,7 @@ AdvancedStrip::AdvancedStrip (Context& c, SoundPanel& a, SoundPanel& b, Combined
         mirror (2, together->xfade, "Crossfade");
         auto share = [this] (Fader& f, const char* tip, int Settings::* from, float Settings::* part)
         {
-            f.setRange (0.0, 1.0, 0.01); f.defaultValue = 0.0; f.textSize = 12.5f; f.middleMark = true; f.leftEnd = "A"; f.rightEnd = "B"; f.setTooltip (tip); addChildComponent (f);
+            f.setRange (0.0, 1.0, 0.01); f.defaultValue = 0.0; f.textSize = 18.0f; f.valueSize = 16.0f; f.middleMark = true; f.leftEnd = "A"; f.rightEnd = "B"; f.setTooltip (tip); addChildComponent (f);
             f.onValueChange = [this, &f, from, part] { const float v = (float) f.getValue(); ctx.edit ([v, from, part] (Settings& s) { s.*from = v <= 0.0f ? 0 : v >= 1.0f ? 1 : 2; if (v > 0.0f && v < 1.0f) s.*part = v; }); };
         };
         share (low, "Everything below 120 Hz during the hit: from A, from B, or both", &Settings::subFrom, &Settings::subMix); share (mids, "120 Hz to 1.5 kHz during the hit: from A, from B, or both", &Settings::midFrom, &Settings::midMix);
@@ -3438,9 +3599,12 @@ AdvancedStrip::AdvancedStrip (Context& c, SoundPanel& a, SoundPanel& b, Combined
 // V15 (395 and 396 together): thin letters, the chosen one grows, the others make room. V17 (1527): the corner box round it slides along
 float AdvancedStrip::size (int i) const { return wordFrom[i] + ((i == chosen ? wordLarge : wordSmall) - wordFrom[i]) * swing(); }
 float AdvancedStrip::swing() const { const float t = grow.value; return 1.0f - std::pow (1.0f - juce::jlimit (0.0f, 1.0f, t), 3.0f); }
-juce::Rectangle<int> AdvancedStrip::word (int i) const { auto slot = [this] (int j) { return 38.0f + 16.0f * (size (j) - wordSmall) / (wordLarge - wordSmall); }; float y = 0.5f * ((float) height - slot (0) - slot (1) - slot (2)); for (int j = 0; j < i; ++j) y += slot (j); return juce::Rectangle<float> (26.0f, y, (float) wordsEnd - 32.0f, slot (i)).toNearestInt(); }
+// V20 (16:49): the three words stand on the lines of the sliders beside them: the first on the upper row's names, the last on the lower row's (in Stitch: on the names, the numbers and the switches)
+static constexpr float stripUp = 29.0f, stripRow = 61.0f, stripTrack = 17.0f; static constexpr float stitchLines[] { stripUp, 74.0f, 113.0f };
+float AdvancedStrip::lineOf (int i) const { auto at = [this, i] (int page) { return page == 2 && blend == nullptr ? stitchLines[i] : stripUp + stripRow * 0.5f * (float) i; }; const float to = at (chosen); return before < 0 ? to : at (before) + (to - at (before)) * swing(); }
+juce::Rectangle<int> AdvancedStrip::word (int i) const { return juce::Rectangle<float> (26.0f, lineOf (i) - 22.0f, (float) wordsEnd - 32.0f, 30.0f).toNearestInt(); }
 juce::String AdvancedStrip::nameOf (int i) const { return i == 2 ? (blend != nullptr ? "Blended" : "Stitch") : cards[i]->soundIndex() == 0 ? "Sound A" : "Sound B"; }
-juce::Rectangle<float> AdvancedStrip::boxOf (int i) const { const float s = size (i), w = juce::GlyphArrangement::getStringWidth (light (s), nameOf (i)); return juce::Rectangle<float> (w + 26.0f, s * 1.36f + 4.0f).withCentre ({ 34.0f + w * 0.5f, word (i).toFloat().getCentreY() }); }
+juce::Rectangle<float> AdvancedStrip::boxOf (int i) const { const float s = size (i), w = juce::GlyphArrangement::getStringWidth (light (s), nameOf (i)); return juce::Rectangle<float> (w + 26.0f, s * 1.0f + 4.0f).withCentre ({ 34.0f + w * 0.5f, lineOf (i) - s * 0.29f }); }
 juce::Rectangle<float> AdvancedStrip::cornerBox() const { const auto to = boxOf (chosen); if (boxFrom.isEmpty() || grow.value >= 1.0f) return to; const float q = swing(); auto m = [q] (float a, float b) { return a + (b - a) * q; }; return { m (boxFrom.getX(), to.getX()), m (boxFrom.getY(), to.getY()), m (boxFrom.getWidth(), to.getWidth()), m (boxFrom.getHeight(), to.getHeight()) }; }
 void AdvancedStrip::choose (int i)
 {
@@ -3452,26 +3616,37 @@ void AdvancedStrip::refresh()
     for (auto& m : sliders)
     {
         auto& f = *m.fader; f.colour = m.page < 2 ? C[cards[m.page]->soundIndex()] : C.c; f.setEnabled (m.page == 2 || ctx.proc.getSound (cards[m.page]->soundIndex()).loaded());
-        if (! f.isMouseButtonDown() && ! f.heldForTests) { const double was = f.drawnAt(); if (f.getNormalisableRange().end != m.knob->getNormalisableRange().end) { f.setNormalisableRange (m.knob->getNormalisableRange()); f.defaultValue = m.knob->defaultValue; } f.place (m.knob->getValue(), was); } f.repaint();
+        if (! f.isMouseButtonDown() && ! f.heldForTests) { const double was = f.drawnAt(); if (f.getNormalisableRange().end != m.knob->getNormalisableRange().end) { f.setNormalisableRange (m.knob->getNormalisableRange()); f.defaultValue = m.knob->defaultValue; } f.place (m.knob->getValue(), was); } if (m.page < 2 && m.knob == &cards[m.page]->width) { const bool two = s.widthLinked; f.from = two ? C.a : juce::Colour(); f.to = two ? C.b : juce::Colour(); f.setName (two ? "Width A + B" : "Width"); if (m.page == chosen) { const float ww = juce::GlyphArrangement::getStringWidth (body (f.textSize), f.getName()); link.on = s.widthLinked; link.colour = C.c; const float nx = (float) f.getBounds().getCentreX() - 0.5f * (ww + 14.0f + juce::GlyphArrangement::getStringWidth (body (f.valueSize, true), f.format (f.getValue()))) - 21.0f; link.setBounds (juce::Rectangle<int> (30, 26).withCentre ({ (int) nx, f.getY() + (int) (f.lines.name - f.textSize * 0.29f) })); link.toFront (false); link.repaint(); } } f.repaint();
     }
     auto share = [&] (Fader& f, int from, float part) { f.from = f.leftColour = C.a; f.to = f.rightColour = C.b; f.colour = C.c; f.place (from == 0 ? 0.0 : from == 1 ? 1.0 : (double) part); f.repaint(); }; if (blend == nullptr) { share (low, s.subFrom, s.subMix); share (mids, s.midFrom, s.midMix); }
     for (auto& d : dots) { d->colour = C.c; d->repaint(); } if (shape != nullptr) shape->repaint(); repaint();
 }
 void AdvancedStrip::resized()
 {
-    const int y = 34, h = 44, top = y + 14 - 30; std::vector<Fader*> fs; for (auto& m : sliders) { m.fader->setVisible (m.page == chosen); if (m.page == chosen) fs.push_back (m.fader.get()); }
-    auto place = [&] (juce::Component& c, float x, int yy, float w) { c.setVisible (true); c.setBounds (juce::roundToInt (x), yy, juce::roundToInt (w), h); }; const bool last = chosen == 2, bl = blend != nullptr; const float x0 = (float) wordsEnd + 32.0f, w0 = (float) getWidth() - 34.0f - x0; const int first = wordsEnd + 24;
-    for (juce::Component* c : { (juce::Component*) &low, (juce::Component*) &mids }) c->setVisible (last && ! bl); for (auto& d : dots) d->setVisible (last); if (shape != nullptr) shape->setVisible (last);
-    if (! last) { const int per = bl ? 3 : 4; const float gap = bl ? 50.0f : 40.0f, w = (w0 - gap * (float) (per - 1)) / (float) per; for (size_t i = 0; i < fs.size(); ++i) place (*fs[i], x0 + (w + gap) * (float) (i % (size_t) per), top + 56 * (int) (i / (size_t) per), w); }
-    else if (bl) { shape->setBounds (first, 16, 326, 110); for (size_t i = 0; i < fs.size(); ++i) place (*fs[i], 590.0f + 236.0f * (float) (i % 3), top + 56 * (int) (i / 3), 200.0f); for (size_t i = 0; i < dots.size(); ++i) dots[i]->setBounds (1286, y - 4 + 36 * (int) i, dots[i]->ideal(), 28); }
-    else { const float w = (w0 - 130.0f) / 3.0f; place (*fs[0], x0, top, w); place (low, x0 + w + 65.0f, top, w); place (mids, x0 + (w + 65.0f) * 2.0f, top, w); for (size_t i = 0; i < dots.size(); ++i) dots[i]->setBounds (first + 10 + 200 * (int) i, y + 52, dots[i]->ideal(), 28); }
+    const int h = 62, top = 0, line = (int) stripRow;   // (V20: names as large as Soft clip and more, their numbers with them)
+    for (auto& m : sliders) { auto& f = *m.fader; f.textSize = more (18.0f); f.valueSize = more (16.0f); f.lines = { stripUp, stripUp + stripTrack, 0.0f }; f.together = true; } for (auto* f : { &low, &mids }) { f->textSize = more (18.0f); f->valueSize = more (16.0f); f->under = false; f->centred = f->together = true; f->lines = { stripUp, stripUp + stripTrack, 0.0f }; }   // (1827: the name and its number together, in the middle over the line)
+    std::vector<Fader*> fs; for (auto& m : sliders) { m.fader->setVisible (m.page == chosen); if (m.page == chosen) fs.push_back (m.fader.get()); }
+    auto place = [&] (juce::Component& c, float x, int yy, float w, int high = 62) { c.setVisible (true); c.setBounds (juce::roundToInt (x), yy, juce::roundToInt (w), high); }; const bool last = chosen == 2, bl = blend != nullptr; const float x0 = (float) wordsEnd + 32.0f, w0 = (float) getWidth() - 34.0f - x0; const int first = wordsEnd + 24; juce::ignoreUnused (h);
+    link.setVisible (! last); for (juce::Component* c : { (juce::Component*) &low, (juce::Component*) &mids }) c->setVisible (last && ! bl); for (auto& d : dots) d->setVisible (last); if (shape != nullptr) shape->setVisible (last);
+    auto onDot = [] (float l) { return juce::roundToInt (l - more (17.0f) * 0.3f) - 21; };   // (a switch 42 high whose word stands on this line)
+    if (! last) { const int per = bl ? 3 : 4; const float gap = bl ? 50.0f : 40.0f, w = (w0 - gap * (float) (per - 1)) / (float) per; for (size_t i = 0; i < fs.size(); ++i) place (*fs[i], x0 + (w + gap) * (float) (i % (size_t) per), top + line * (int) (i / (size_t) per), w); }
+    else if (bl)
+    {
+        int dw = 0; for (auto& d : dots) dw = juce::jmax (dw, d->ideal()); const float dx = (float) getWidth() - 26.0f - (float) dw, sx = (float) first, sw = 270.0f, fx = sx + sw + 34.0f, gap = 30.0f, w = (dx - 34.0f - fx - 2.0f * gap) / 3.0f;
+        shape->setBounds ((int) sx, 12, (int) sw, 106); for (size_t i = 0; i < fs.size(); ++i) place (*fs[i], fx + (w + gap) * (float) (i % 3), top + line * (int) (i / 3), w); for (size_t i = 0; i < dots.size(); ++i) dots[i]->setBounds ((int) dx, onDot (stripUp + stripRow * (float) i), dots[i]->ideal(), 42);
+    }
+    else
+    {
+        const float w = (w0 - 130.0f) / 3.0f; place (*fs[0], x0, top, w, 84); place (low, x0 + w + 65.0f, top, w, 84); place (mids, x0 + (w + 65.0f) * 2.0f, top, w, 84);
+        float all = 0.0f; for (auto& d : dots) all += (float) d->ideal(); const float room = juce::jmin (70.0f, (w0 - all) / (float) (dots.size() - 1)); float x = x0 - 2.0f; for (auto& d : dots) { d->setBounds (juce::roundToInt (x), onDot (stitchLines[2]), d->ideal(), 42); x += (float) d->ideal() + room; }
+    }
     fade();
 }
 void AdvancedStrip::fade() { const float a = in.shaped(); for (auto* c : getChildren()) c->setAlpha (a); }
 void AdvancedStrip::paint (juce::Graphics& g)
 {
     const auto C = soundColours(); auto own = [&] (int i) { return menuLit (i < 2 ? C[cards[i]->soundIndex()] : C.c); }; const float q = grow.value >= 1.0f ? 1.0f : swing(), rest = 0.5f;
-    for (int i = 0; i < 3; ++i) { const float on = i == chosen ? q : i == before ? 1.0f - q : 0.0f; if (i == chosen) { g.setColour (paper().withAlpha (rest).interpolatedWith (own (i), on)); g.setFont (light (size (i))); g.drawText (nameOf (i), word (i).withTrimmedLeft (8).toFloat(), juce::Justification::centredLeft, false); continue; } drawLitWord (g, word (i).withTrimmedLeft (8).toFloat(), nameOf (i), light (size (i)), juce::Justification::centredLeft, paper().withAlpha (rest).interpolatedWith (own (i), on), own (i), wordSide (*this, (float) word (i).getCentreX()), lights[i]); }
+    for (int i = 0; i < 3; ++i) { const float on = i == chosen ? q : i == before ? 1.0f - q : 0.0f; if (i == chosen) { g.setColour (paper().withAlpha (rest).interpolatedWith (own (i), on)); g.setFont (light (size (i))); g.drawText (nameOf (i), onLine (word (i).withTrimmedLeft (8).toFloat(), light (size (i)), lineOf (i)), juce::Justification::centredLeft, false); continue; } drawLitWord (g, onLine (word (i).withTrimmedLeft (8).toFloat(), light (size (i)), lineOf (i)), nameOf (i), light (size (i)), juce::Justification::centredLeft, paper().withAlpha (rest).interpolatedWith (own (i), on), own (i), wordSide (*this, (float) word (i).getCentreX()), lights[i]); }
     if (framesOn()) drawCorners (g, cornerBox(), own (juce::jmax (0, before)).interpolatedWith (own (chosen), before < 0 ? 1.0f : q));
     g.setColour (gridInk().withAlpha (0.08f)); g.fillRect (wordsEnd, 20, 1, 98);
 }
@@ -3481,7 +3656,7 @@ void AdvancedStrip::mouseDown (const juce::MouseEvent& e) { for (int i = 0; i < 
 juce::Component* AdvancedStrip::controlForTests (const juce::String& name) { for (auto& m : sliders) if (m.page == chosen && m.fader->getName() == name) return m.fader.get(); if (name == "Low end") return &low; if (name == "Mids") return &mids; for (auto& d : dots) if (d->getButtonText() == name) return d.get(); return name == "Shape" ? shape.get() : nullptr; }
 InstrumentStrip::~InstrumentStrip() = default;
 juce::Button& InstrumentStrip::glideForTests() { return *glideButton; } juce::Component& InstrumentStrip::voicePickForTests() { return *voicePick; } juce::Component& InstrumentStrip::envelopeForTests() { return *envDraw; } juce::Button& InstrumentStrip::mpeForTests() { return *mpeButton; } juce::Point<float> InstrumentStrip::envelopePointForTests (int k) const { return envDraw->point (k); }
-InstrumentStrip::InstrumentStrip (Context& c) : ctx (c),
+InstrumentStrip::InstrumentStrip (Context& c, SoundPanel& a, SoundPanel& b) : ctx (c), cards { &a, &b },
     ampA ("ATTACK", [] (double v) { return msText (v); }), ampD ("DECAY", [] (double v) { return msText (v); }),
     ampS ("SUSTAIN", [] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + " %"; }), ampR ("RELEASE", [] (double v) { return msText (v); }),
     glide ("TIME", [] (double v) { return v < 0.5 ? juce::String ("off") : msText (v); }),
@@ -3510,6 +3685,13 @@ InstrumentStrip::InstrumentStrip (Context& c) : ctx (c),
     setHint (keyBox, "The key");
     voicePick = std::make_unique<VoicePick>(); envDraw = std::make_unique<EnvDraw> (*this); mpeButton = std::make_unique<SignButton> ("MPE", ChoiceSign::mpe, "MPE: each note bends on its own. In Ableton Live: right-click the plugin's title, Enable MPE Mode, then turn this on"); bendButton = std::make_unique<SignButton> ("Pitch bend", ChoiceSign::bend, "One bend for all notes: the pitch wheel, or your DAW's pitch"); glideButton = std::make_unique<SignButton> ("Glide", ChoiceSign::glide, "Glide: the pitch slides from note to note. Click: off and on");
     for (auto* q : std::initializer_list<juce::Component*> { voicePick.get(), envDraw.get(), mpeButton.get(), bendButton.get(), glideButton.get(), &after, &pitch, &keyBox }) addChildComponent (*q);
+    names = std::make_unique<Names>(); addChildComponent (*names); names->nameOf = [this] (int i) { return i == 0 ? juce::String ("Sound A") : i == 1 ? juce::String ("Sound B") : ctx.proc.getSettings().mode == 1 ? juce::String ("Blended") : juce::String ("Stitch"); }; names->own = [] (int i) { return soundColours()[i]; }; names->onPick = [this] (int i) { names->choose (i); resized(); if (dropped == 3) openDrop (3); };
+    for (int k = 0; k < 2; ++k)
+    {
+        own[(size_t) k] = std::make_unique<Own>(); auto& o = *own[(size_t) k]; auto one = [this, k, &o] (Fader& f, double lo, double hi, double mid, double def, float ss::Adsr::* part, const char* tip) { f.setRange (lo, hi, 0.01); if (mid > 0) f.setSkewFactorFromMidPoint (mid); f.defaultValue = def; f.words = true; f.setTooltip (tip); f.onValueChange = [this, k, &f, &o, part] { const float v = (float) f.getValue(); ctx.edit ([this, k, v, part] (Settings& s) { auto& e = cards[k]->envFor (s); e.*part = v; if (part == &ss::Adsr::r && v <= 0.01f) e.len = 0.0f; }); o.shape.repaint(); if (ctx.refresh) ctx.refresh(); }; addChildComponent (f); };
+        one (o.a, 0.0, 2000.0, 60.0, 0.0, &ss::Adsr::a, "How fast this sound comes in"); one (o.d, 0.0, 4000.0, 400.0, 0.0, &ss::Adsr::d, "How fast it falls to the sustain level"); one (o.s, 0.0, 1.0, 0.0, 1.0, &ss::Adsr::s, "The level it stays at"); one (o.r, 0.0, 6000.0, 400.0, 0.0, &ss::Adsr::r, "How long the sound takes to fade out"); o.shape.setTooltip ("This sound's envelope: drag the points. Double-click a point to set it back"); addChildComponent (o.shape);
+    }
+    valueCaret = std::make_unique<Caret> ("The four values"); glideCaret = std::make_unique<Caret> ("How long it slides, and when"); for (auto* q : std::initializer_list<juce::Component*> { valueCaret.get(), glideCaret.get() }) addChildComponent (*q); addChildComponent (glideMode); valueCaret->onClick = [this] { openDrop (dropped == 3 ? 0 : 3); }; glideCaret->onClick = [this] { openDrop (dropped == 1 ? 0 : 1); };
     voicePick->onPick = [this] (int m) { const float ms = glideWas; ctx.edit ([m, ms] (Settings& s) { s.voiceMode = m; if (m == 2 && s.glideMs <= 0.0f) s.glideMs = ms; }); refresh(); };   // (V18: Legato switches Glide on; Glide leaves Poly, Mono or Legato as it is)
     mpeButton->onClick = [this] { ctx.edit ([] (Settings& s) { s.mpe = ! s.mpe; }); refresh(); }; bendButton->onClick = [this] { ctx.edit ([] (Settings& s) { s.mpe = false; }); refresh(); };
     glideButton->onClick = [this] { const float now = ctx.proc.getSettings().glideMs, back = now > 0.0f ? 0.0f : glideWas; if (now > 0.0f) glideWas = now; ctx.edit ([back] (Settings& s) { s.glideMs = back; }); refresh(); };
@@ -3562,16 +3744,14 @@ void InstrumentStrip::refresh()
         auto put = [col] (Fader& f, double v) { f.colour = col; f.place (v); f.repaint(); };
         put (fA, s.amp.a); put (fD, s.amp.d); put (fS, s.amp.s); put (fR, s.amp.r); put (fGlide, s.glideMs); put (fBend, s.bendRange); put (fMpe, s.mpeRange);
         voicePick->colour = mpeButton->colour = bendButton->colour = glideButton->colour = after.colour = pitch.colour = col; voicePick->chosen = s.voiceMode; mpeButton->on = s.mpe; bendButton->on = ! s.mpe; glideButton->on = s.glideMs > 0.0f; after.setSelected (s.playOut ? 1 : 0); pitch.setSelected (s.keyAuto && ! s.percussive ? 0 : 1); for (auto* q : std::initializer_list<juce::Component*> { voicePick.get(), envDraw.get(), mpeButton.get(), bendButton.get(), glideButton.get() }) q->repaint();
-        keyBox.setSelectedItemIndex (s.keyNote, juce::dontSendNotification); keyBox.setEnabled (s.keyAuto && ! s.percussive); if (night()) resized();
+        for (int k = 0; k < 2; ++k) { auto& o = *own[(size_t) k]; const auto& e = cards[k]->envFor (s); const float v[] { e.a, e.d, e.s, e.r }; int i = 0; for (auto* f : o.all) { f->colour = soundColours()[k]; f->setEnabled (ctx.proc.getSound (k).loaded()); if (! f->isMouseButtonDown() && ! f->heldForTests) f->place (v[i]); ++i; f->repaint(); } o.shape.repaint(); } names->repaint();
+        keyBox.setSelectedItemIndex (s.keyNote, juce::dontSendNotification); keyBox.setEnabled (s.keyAuto && ! s.percussive); if (keySign != nullptr) keySign->repaint(); if (night()) resized();
     }
     repaint();
 }
 void InstrumentStrip::paint (juce::Graphics& g)
 {
-    if (night())
-    {
-        return;
-    }
+    if (night()) { g.setColour (gridInk().withAlpha (0.08f)); for (float x : rules) g.fillRect (x, 14.0f, 1.0f, 106.0f); return; }
     backlight (g, *this);
     g.setFont (body (11.0f));
     for (size_t i = 0; i < groups.size(); ++i)
@@ -3592,18 +3772,18 @@ void InstrumentStrip::resized()
     groups.clear();
     const bool nt = night();
     for (auto* c : std::initializer_list<juce::Component*> { &ampA, &ampD, &ampS, &ampR, &glide, &bend, &mpeRange, &mpeSel, &slide }) c->setVisible (! nt);
-    for (auto* c : std::initializer_list<juce::Component*> { &fA, &fD, &fS, &fR, &fGlide, &fBend, &fMpe, voicePick.get(), envDraw.get(), mpeButton.get(), bendButton.get(), glideButton.get(), &after, &pitch, &keyBox }) c->setVisible (nt);
-    voices.setVisible (! nt); glideMode.shown = nt ? juce::StringArray { "Always", "Legato" } : juce::StringArray(); glideMode.nightFont = 14.5f; glideMode.tight = nt ? 16.0f : 0.0f; after.nightFont = 18.0f; after.tight = 20.0f; pitch.nightFont = 18.0f; pitch.tight = 22.0f;
+    for (auto* c : std::initializer_list<juce::Component*> { &fA, &fD, &fS, &fR, &fGlide, &fBend, &fMpe, voicePick.get(), envDraw.get(), mpeButton.get(), bendButton.get(), glideButton.get(), &after, names.get() }) c->setVisible (nt);
+    voices.setVisible (! nt); glideMode.shown = nt ? juce::StringArray { "Always", "Legato" } : juce::StringArray(); glideMode.nightFont = more (16.0f); glideMode.tight = nt ? 14.0f : 0.0f; after.nightFont = barWord; after.tight = 22.0f; pitch.nightFont = barWord; pitch.tight = 22.0f;
     if (nt)
     {
-        const int L = -getX(), y = 8, low = y + 39;            // (V15: every choice as large as Poly, Mono and Legato: a sign 36 wide, a word 18 high)
-        auto wide = [] (const Segmented& q) { return (int) std::ceil (q.idealNightWidth()) + 2; };
-        voicePick->setBounds (L + 32, y, (int) std::ceil (VoicePick::cell (2).getRight()) + 6, 62);
-        int x = L + 262; glideButton->setBounds (x, y, glideButton->ideal(), 62); x += glideButton->ideal() + 16; fGlide.textSize = 12.5f; fGlide.setBounds (x, y, 118, 36); glideMode.setBounds (x, low, wide (glideMode), 22);
-        envDraw->setBounds (L + 468, y, 158, 68); int k = 0; for (auto* f : { &fA, &fD, &fS, &fR }) { f->setBounds (L + 640 + (k % 2) * 80, y + 2 + (k / 2) * 34, 74, 30); ++k; }
-        after.setBounds (L + 822, y, wide (after), 62); const bool mpe = ctx.proc.getSettings().mpe; x = L + 988; mpeButton->setBounds (x, y, mpeButton->ideal(), 62); bendButton->setBounds (x + mpeButton->ideal() + 22, y, bendButton->ideal(), 62);
-        fBend.setVisible (! mpe); fMpe.setVisible (mpe); for (auto* f : { &fBend, &fMpe }) { f->textSize = 12.5f; f->setBounds (x, y + 64, bendButton->getRight() - x, 36); }   // (the one slider belongs to both)
-        pitch.setBounds (L + 1374 - wide (pitch), y, wide (pitch), 62); keyBox.setJustificationType (juce::Justification::centred); const auto fork = pitch.nightSegment (0); keyBox.setBounds (pitch.getX() + (int) fork.getCentreX() - 58, y + 66, 116, 26);
+        // V20 (31 Dec, 00:23): one row: every word stands on the line of the third name. What is not needed all the time is under a caret. (1816, 1828. Pitch bend always works; its range and MPE are in Settings)
+        static constexpr float word = 89.0f; const int sy = (int) (word + signFoot - signHigh), sh = (int) signHigh; const float ts = more (16.0f), vs = more (15.0f), W = (float) getWidth(); names->setBounds (0, 0, 205, getHeight());
+        const int ex = 230, ew = 330; juce::ignoreUnused (ts, vs); auto four = [&] (std::array<Fader*, 4> f, juce::Component& drawing, bool here) { drawing.setVisible (here); drawing.setBounds (ex, 10, ew, 112); if (dropped != 3) for (auto* q : f) q->setVisible (false); }; for (int k = 0; k < 2; ++k) four (own[(size_t) k]->all, own[(size_t) k]->shape, names->chosen == k); four ({ &fA, &fD, &fS, &fR }, *envDraw, names->chosen == 2);
+        valueCaret->setVisible (true); valueCaret->setBounds (ex + ew - 32, 14, 28, 28); valueCaret->toFront (false);
+        const int vw = (int) std::ceil (VoicePick::cell (2).getRight()) + 4, gw = glideButton->ideal(), cw = (int) std::ceil (after.idealNightWidth()) + 2, tw = tuneWidth(); for (auto* c : std::initializer_list<juce::Component*> { mpeButton.get(), bendButton.get(), &fBend, &fMpe }) c->setVisible (false); fGlide.setVisible (dropped == 1); glideMode.setVisible (dropped == 1);
+        glideCaret->setVisible (true); after.setVisible (true); const float from = (float) (ex + ew), till = W - 32.0f; const int one = vw + 26 + gw + 30; rules.clear();
+        auto voicesAt = [&] (float x) { const int q = juce::roundToInt (x); voicePick->setBounds (q, sy, vw, sh); glideButton->setBounds (q + vw + 26, sy, gw, sh); glideCaret->setBounds (q + vw + 26 + gw + 2, sy + (int) signAt - 13, 28, 28); };
+            const float gap = (till - from - (float) (one + cw + tw)) / 3.0f; float x = from + gap; voicesAt (x); rules.push_back (x - gap * 0.5f); x += (float) one + gap; rules.push_back (x - gap * 0.5f - 7.0f); if (after.getParentComponent() != this) addAndMakeVisible (after); after.setBounds (juce::roundToInt (x), sy, cw, sh); x += (float) cw + gap; rules.push_back (x - gap * 0.5f); placeTuning (*this, { (int) till - tw, sy, tw, sh });
         return;
     }
     const int cy = getHeight() / 2 + 8;
@@ -3618,6 +3798,24 @@ void InstrumentStrip::resized()
     group ("MPE", [&] { placeSeg (mpeSel); placeKnob (mpeRange, juce::jmax (96, getWidth() - x - 4)); });
 }
 
+void InstrumentStrip::chooseEnvelope (int i) { names->onPick (i); } juce::Component* InstrumentStrip::sheetForTests() const { return drop.get(); }
+int InstrumentStrip::tuneWidth() { pitch.signs = { ChoiceSign::fork, ChoiceSign::asLoaded }; pitch.nightFont = barWord; pitch.tight = 22.0f; return (int) std::ceil (pitch.idealNightWidth()) + 2 + 12 + 54; }
+void InstrumentStrip::placeTuning (juce::Component& where, juce::Rectangle<int> r)
+{
+    if (keySign == nullptr) keySign = std::make_unique<KeySign> (*this); for (auto* c : std::initializer_list<juce::Component*> { &pitch, &keyBox, keySign.get() }) { if (c->getParentComponent() != &where) where.addAndMakeVisible (c); c->setVisible (true); }
+    pitch.setBounds (r.withTrimmedRight (54 + 12)); keySign->setBounds (r.removeFromRight (54)); keyBox.setAlpha (0.0f); keyBox.setInterceptsMouseClicks (false, false); keyBox.setBounds (keySign->getBounds().withTrimmedTop (8).withHeight (34)); keySign->toFront (false);
+}
+// what is under a caret: a small sheet over the waveform. 1: how Glide slides; 3: the four values of the envelope
+void InstrumentStrip::openDrop (int which)
+{
+    if (dropped == 3 || which == 3) { for (int k = 0; k < 3; ++k) { const std::array<Fader*, 4> all = k < 2 ? own[(size_t) k]->all : std::array<Fader*, 4> { &fA, &fD, &fS, &fR }; for (auto* f : all) { f->words = ! (which == 3 && names->chosen == k); f->setVisible (false); if (f->words && f->getParentComponent() != this) addChildComponent (f); } } } valueCaret->open.to (which == 3 ? 1.0f : 0.0f); dropped = which; glideCaret->open.to (which == 1 ? 1.0f : 0.0f); auto* top = getParentComponent(); if (which == 0 || top == nullptr) { if (drop != nullptr) drop->setVisible (false); if (night()) resized(); return; }
+    if (drop == nullptr) drop = std::make_unique<Drop>(); if (drop->getParentComponent() != top) top->addAndMakeVisible (*drop); drop->setVisible (true); drop->lines.clear(); drop->rules.clear(); const float ts = more (16.0f), vs = more (15.0f); auto wide = [] (const Segmented& q) { return (int) std::ceil (q.idealNightWidth()) + 2; };
+    auto slider = [&] (Fader& f, int x, int y, int w) { if (f.getParentComponent() != drop.get()) drop->addAndMakeVisible (f); f.setVisible (true); f.textSize = ts; f.valueSize = vs; f.lines = { 20.0f, 37.0f, 0.0f }; f.setBounds (x, y - 20, w, 52); }; auto words = [&] (Segmented& q, int x, int y) { if (q.getParentComponent() != drop.get()) drop->addAndMakeVisible (q); q.setVisible (true); q.setBounds (x, juce::roundToInt (middleOn (body (q.nightFont, true), (float) y)) - 15, wide (q), 30); };
+    const auto at = getPosition(); for (auto* c : drop->getChildren()) c->setVisible (false);
+    if (which == 3) { const int w = 236, h = 4 * 48 + 34; drop->setBounds (at.x + valueCaret->getRight() - w + 10, at.y - h + 8, w, h); const auto all = names->chosen < 2 ? own[(size_t) names->chosen]->all : std::array<Fader*, 4> { &fA, &fD, &fS, &fR }; int k = 0; for (auto* f : all) slider (*f, 20, 34 + 48 * k++, w - 40); }
+    else if (which == 1) { const int w = 212, h = 124; drop->setBounds (at.x + juce::jmin (getWidth() - w - 24, glideCaret->getRight() - w + 22), at.y - h + 20, w, h); slider (fGlide, 20, 36, w - 40); words (glideMode, 20, 98); }
+    drop->toFront (false); drop->repaint();
+}
 struct ExportBar::DragTile final : public juce::Component, public juce::SettableTooltipClient, private juce::Timer
 {
     explicit DragTile (ExportBar& o) : owner (o) { setMouseCursor (juce::MouseCursor::DraggingHandCursor); setTooltip ("Drag the sound onto a track in your DAW"); }
@@ -3629,7 +3827,7 @@ struct ExportBar::DragTile final : public juce::Component, public juce::Settable
     {
         if (night())   // the cursor drops a clip into the lanes (hovered, it moves), and the words
         {
-            auto r = getLocalBounds().toFloat(); { const double tt = hoverAt < 0.0 ? 0.0 : juce::jmax (0.0001, juce::Time::getMillisecondCounterHiRes() * 0.001 - hoverAt); const float o = light[0].on * light[0].on * (3.0f - 2.0f * light[0].on); nightui::drawIcon (g, juce::Rectangle<float> (47.0f, 47.0f).withCentre ({ r.getCentreX() + 1.0f, r.getY() + 14.0f }), nightui::dragDaw, paper().withAlpha (0.80f + 0.20f * o), tt); drawLitWord (g, r.withTop (r.getBottom() - size * 1.55f), "Drag to DAW", body (size, true), juce::Justification::centred, paper().withAlpha (0.62f + 0.30f * o), menuLit (soundColours().c), wordSide (*this, r.getCentreX()), light[0]); return; }   // (V15: the word under it, as large as the others)
+            auto r = getLocalBounds().toFloat(); { const double tt = hoverAt < 0.0 ? 0.0 : juce::jmax (0.0001, juce::Time::getMillisecondCounterHiRes() * 0.001 - hoverAt); const float o = light[0].on * light[0].on * (3.0f - 2.0f * light[0].on); nightui::drawIcon (g, juce::Rectangle<float> (49.0f, 49.0f).withCentre ({ r.getCentreX() + 1.0f, r.getY() + signAt - 2.0f }), nightui::dragDaw, paper().withAlpha (0.82f + 0.18f * o), tt); drawLitWord (g, onLine (r, body (size, true), r.getBottom() - signFoot), "Drag to DAW", body (size, true), juce::Justification::centred, paper().withAlpha (0.82f), menuLit (soundColours().c), wordSide (*this, r.getCentreX()), light[0]); return; }   // (V15: the word under it, as large as the others)
             const double t = hoverAt < 0.0 ? 0.0 : juce::jmax (0.0001, juce::Time::getMillisecondCounterHiRes() * 0.001 - hoverAt);
             nightui::drawIcon (g, juce::Rectangle<float> (30.0f, 30.0f).withCentre ({ r.getX() + 14.0f, r.getCentreY() }), nightui::dragDaw, paper().withAlpha (0.85f), t);
             const auto at = r.withTrimmedLeft (34.0f); drawLitWord (g, at, "Drag to DAW", body (14.0f, true), juce::Justification::centredLeft, paper().withAlpha (0.9f), menuLit (soundColours().c), wordSide (*this, at.getCentreX()), light[0]);
@@ -3732,22 +3930,20 @@ ExportBar::ExportBar (Context& c) : ctx (c),
         if (! on && ctx.proc.exportName.trim().isEmpty()) { ctx.proc.exportName = unnamed(); name.setText (ctx.proc.exportName, false); }
         nameLabel.setVisible (night() && ! on); name.applyColourToAllText (night() && ! on ? juce::Colours::transparentBlack : text()); showName(); repaint();
     };
-    addChildComponent (exportN);
+    addChildComponent (exportN); addChildComponent (match); match.onClick = [this] { ctx.proc.matchLoudness(); }; setHint (match, "The quieter sound comes up to the louder one");
     exportN.lit = true; exportN.fontSize = 14.0f; exportN.iconW = 60.0f; exportN.iconH = 34.0f; exportN.gap = 6.0f;
     exportN.setTooltip ("Export the sound as a WAV (the quality is set in the settings)");
     for (auto* k : { &knobL, &knobR }) { k->compact = true; addChildComponent (*k); }
     knobR.setRange (-24.0, 6.0, 0.1); knobR.defaultValue = -0.8;
     knobR.onValueChange = [this] { const float v = (float) knobR.getValue(); ctx.edit ([v] (Settings& s) { s.outputDb = v; }); };
     // Auto: "<Sound A's file> x <Sound B's file>", without the extensions
-    autoName.setTooltip ("Name it after the two sounds: Sound A x Sound B");
-    autoName.onClick = [this]
+    // V20 (31 Dec, 00:23): on or off. On: what is exported or dragged out is named after the two sounds, always
+    autoName.setTooltip ("On: an export is named after the two sounds: Sound A x Sound B");
+    autoName.onClick = [this] { autoLight.press (0); const bool on = ! prefs().getBoolValue ("autoNameAlways", false); prefs().setValue ("autoNameAlways", on); if (! on) ctx.proc.exportName = {}; refresh(); };
+    autoName.drawOwn = [this] (juce::Graphics& g, juce::Rectangle<float> r, bool isOver)
     {
-        const auto n = autoNameText();
-        if (n.isEmpty()) return;
-        ctx.proc.exportName = n;
-        name.setText (ctx.proc.exportName, juce::dontSendNotification);
-        showName();   // (V11 fix: the night label shows the new name at once, not on the next click)
-        nameLabel.repaint(); repaint();
+        autoLight.over (isOver ? 0 : -1); const auto f = body (barWord, true); const auto C = menuLit (soundColours().c), ink = autoName.tinted ? soundColours().c.brighter (0.4f) : paper().withAlpha (0.5f); const float line = r.getBottom() - signFoot; const int side = wordSide (autoName, r.getCentreX());
+        for (int k = 0; k < 2; ++k) drawLitWord (g, onLine (r, f, line - 25.0f * (float) (1 - k)), k == 0 ? "Auto" : "name", f, juce::Justification::centred, ink, C, side, autoLight[0]);
     };
     addAndMakeVisible (autoName);
     format.addItem ("WAV  24-bit  project rate", 1);
@@ -3846,6 +4042,7 @@ juce::String ExportBar::autoNameText (bool otherWay) const
 }
 void ExportBar::refresh()
 {
+    if (night() && match.isVisible() != (ctx.proc.getSound (0).loaded() && ctx.proc.getSound (1).loaded())) resized();   // V20: Match only stands there with two sounds
     // Auto name always (a setting): the name follows the two sounds, every time one is loaded or swapped
     if (prefs().getBoolValue ("autoNameAlways", false) && ! name.hasKeyboardFocus (true))
         if (const auto n = autoNameText(); n.isNotEmpty() && n != ctx.proc.exportName) ctx.proc.exportName = n;
@@ -4004,45 +4201,28 @@ void ExportBar::resizedNight()
     exportN.setVisible (true); fadR.setVisible (true);
     fadL.setVisible (! inst); how.setVisible (! inst && bl); pitch.setVisible (false); keyBox.setVisible (false);   // (the tuning is on the Instrument page now)
     nameLabel.setVisible (! name.hasKeyboardFocus (true));
-    const float word = ! inst && bl ? 16.5f : 18.0f; level.column = false; level.tight = ! inst && bl ? 18.0f : 22.0f; level.nightFont = word; how.column = false; how.tight = 18.0f; how.nightFont = word;   // (V15: as large as Poly, Mono and Legato; in Blend there is more to show)
+    const float word = barWord; level.column = false; level.tight = 16.0f; level.nightFont = word; how.column = false; how.tight = 16.0f; how.signSize = level.signSize = 1.08f; how.nightFont = word;   // (V15: as large as Poly, Mono and Legato; in Blend there is more to show)
     const int cy = getHeight() / 2;
-    // the groups, spread over the bar with the same room between them
-    struct Group { int w; std::function<void (int)> place; };
-    std::vector<Group> gs;
-    const int nameW = ! inst && bl ? 164 : 182;
-    gs.push_back ({ nameW + 58, [&, nameW] (int x)
-    {
-        name.setBounds (x, cy - 17, nameW, 34);
-        autoName.leftAlign = true; autoName.textSize = 13.0f; autoName.setBounds (x + nameW + 14, cy - 12, 44, 24);
-    } });
-    auto fader = [&] (Fader& f, int w) { gs.push_back ({ w, [&f, w, cy] (int x) { f.setBounds (x, cy - 23, w, 44); } }); };
-    if (inst) fader (fadR, 300);
-    else if (bl) { fader (fadL, 170); fader (fadR, 140); }
-    else { fader (fadL, 270); fader (fadR, 190); }
-    auto col = [&] (Segmented& sg) { const int w = (int) std::ceil (sg.idealNightWidth()) + 2; gs.push_back ({ w, [&sg, w, cy] (int x) { sg.setBounds (x, cy - 31, w, 62); } }); };
-    if (! inst && bl) col (how);
-    col (level);
-    exportN.under = true; exportN.fontSize = dragTile->size = word; 
-    const int dragW = juce::GlyphArrangement::getStringWidthInt (body (word, true), "Drag to DAW") + 4, expW = juce::jmax (64, juce::GlyphArrangement::getStringWidthInt (body (word, true), exportN.getButtonText()) + 4);
-    gs.push_back ({ dragW + 28 + expW, [&, dragW, expW] (int x) { dragTile->setBounds (x, cy - 31, dragW, 62); exportN.setBounds (x + dragW + 28, cy - 31, expW, 62); } });
-    int sum = 0; for (auto& q : gs) sum += q.w;
-    const int x0 = 26, x1 = getWidth() - 26;
-    if (inst)   // (few things here: Output beside the name, its stage next to it, the rest at the right edge)
-    {
-        int x = x0; gs[0].place (x); x = 330; gs[1].place (x); gs[2].place (700); gs[3].place (x1 - gs[3].w);
-    }
-    else
-    {
-        const float gap = (float) (x1 - x0 - sum) / (float) (gs.size() - 1);
-        float x = (float) x0;
-        for (auto& q : gs) { q.place (juce::roundToInt (x)); x += (float) q.w + gap; }
-    }
+    // V20 (30 Dec, 16:49): the name, Auto, Export and Drag to DAW | Balance or Mix, and Output, as much in the middle as there is room | Match, Swap, what it does with the level. Every word and every number stands on one line
+    const float line = 76.0f; const auto wf = body (word, true); const int foot = (int) (line + signFoot), signY = foot - (int) signHigh, high = (int) signHigh, mid = juce::roundToInt (middleOn (wf, line)); juce::ignoreUnused (cy);
+    struct Item { int w; std::function<void (int)> place; }; auto wideOf = [&] (const juce::String& q) { return juce::GlyphArrangement::getStringWidthInt (wf, q); };
+    const bool pair = ctx.proc.getSound (0).loaded() && ctx.proc.getSound (1).loaded(); const bool tight = inst || bl; const int nameW = tight ? wideOf ("Name this sound") + 2 : 164, autoW = wideOf ("name") + 4, dragW = wideOf ("Drag to DAW") + 4, expW = juce::jmax (70, wideOf (exportN.getButtonText()) + 4), swW = juce::jmax (60, wideOf ("Swap") + 6), maW = juce::jmax (60, wideOf ("Match") + 4);
+    exportN.under = true; exportN.fontSize = dragTile->size = word; exportN.iconDown = signAt; exportN.solid = true; exportN.iconW = 70.0f; exportN.iconH = 40.0f; match.size = word; match.mine = soundColours().a; match.theirs = soundColours().b; match.setVisible (pair);
+    name.setVisible (false); nameLabel.setVisible (false); juce::ignoreUnused (nameW, mid);
+    // V20 (31 Dec, 00:23): only what is needed, in groups with the same room between them. Auto name, Drag to DAW and Export always in this order (1814)
+    using Group = std::vector<Item>; Group out { { autoW, [&, autoW, signY, high] (int x) { autoName.setBounds (x, signY, autoW, high); } }, { dragW, [&, dragW, signY, high] (int x) { dragTile->setBounds (x, signY, dragW, high); } }, { expW, [&, expW, signY, high] (int x) { exportN.setBounds (x, signY, expW, high); } } };
+    for (auto* f : { &fadL, &fadR }) { f->under = f->centred = true; f->textSize = 24.0f * barLarge; f->valueSize = more (18.0f); f->lines = { 26.0f, 46.0f, line }; }
+    auto fader = [&] (Fader& f, int w) { return Item { w, [&f, w] (int x) { f.setBounds (x, 0, w, 90); } }; };
+    Group two; if (pair) two.push_back ({ maW, [&, maW, signY, high] (int x) { match.setBounds (x, signY, maW, high); } }); two.push_back ({ swW, [&, swW, signY, high] (int x) { swapSlot = { x, signY, swW, high }; } });
+    auto col = [&] (Segmented& sg) { const int w = (int) std::ceil (sg.idealNightWidth()) + 2; return Item { w, [&sg, w, signY, high] (int x) { sg.setBounds (x, signY, w, high); } }; };
+    std::vector<Group> all; all.push_back (two); if (! inst) all.push_back ({ fader (fadL, bl ? 190 : 250) }); all.push_back ({ fader (fadR, inst ? 300 : bl ? 140 : 190) }); if (! inst && bl) all.push_back ({ col (how) }); all.push_back ({ col (level) }); all.push_back (out);
+    const float x0 = 28.0f, x1 = (float) getWidth() - 28.0f, inner = 22.0f; float sum = 0.0f; for (auto& q : all) { for (auto& m : q) sum += (float) m.w; sum += inner * (float) (q.size() - 1); } const float gap = (x1 - x0 - sum) / (float) juce::jmax (1, (int) all.size() - 1); float x = x0; for (auto& q : all) { for (auto& m : q) { m.place (juce::roundToInt (x)); x += (float) m.w + inner; } x += gap - inner; }
     name.setJustification (juce::Justification::centredLeft); name.setBorder ({}); name.setIndents (0, 0);
     for (auto id : { juce::TextEditor::backgroundColourId, juce::TextEditor::outlineColourId, juce::TextEditor::focusedOutlineColourId }) name.setColour (id, juce::Colours::transparentBlack);
-    nameLabel.font = body (! inst && bl ? 17.0f : 18.0f, true); name.applyFontToAllText (nameLabel.font); name.setColour (juce::CaretComponent::caretColourId, menuLit (soundColours().c)); showName();
+    nameLabel.font = body (word, true); name.applyFontToAllText (nameLabel.font); name.setColour (juce::CaretComponent::caretColourId, menuLit (soundColours().c)); showName();
     nameLabel.fitJustification = juce::Justification::centredLeft;
     nameLabel.lead = 16.0f; nameLabel.setBounds (name.getBounds().withLeft (name.getX() - 16));
-    nameLabel.toFront (false);
+    if (onLaid) onLaid();
 }
 void ExportBar::resized()
 {
