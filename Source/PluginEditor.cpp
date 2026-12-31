@@ -228,7 +228,7 @@ TriadEditor::TriadEditor (TriadProcessor& p)
     };
     viewport.setViewedComponent (&stripHolder, false);
     viewport.setScrollBarsShown (false, true);
-    viewport.setScrollBarThickness (8);
+    viewport.setScrollBarThickness (10);   // easy to take hold of; drawn as a fine line in the middle
     viewport.getHorizontalScrollBar().setLookAndFeel (&bandScroll);
     bandScroll.columns = [this]
     {
@@ -321,7 +321,7 @@ void TriadEditor::layoutContent()
     redoButton.setBounds (presetBar->getX() - 46, 14, 34, 26);
     undoButton.setBounds (redoButton.getX() - 38, 14, 34, 26);
     const auto page = juce::Rectangle<int> (margin, headerHeight + 8, logicalWidth - 2 * margin, logicalHeight - headerHeight - 8 - 30);
-    bandsPage.setBounds (page.withBottom (logicalHeight - 1));   // (0.31.0: down to the edge; what happened is told in the row over the bands)
+    bandsPage.setBounds (page.withBottom (logicalHeight - 2));   // (0.31.0: down to the edge; what happened is told in the row over the bands)
     lfoPage.setBounds (page);
     matrixPage.setBounds (page);
     // 0.25.0 (Thomas): the picture further down, the bands' effects lower and their volume and mix a little smaller.

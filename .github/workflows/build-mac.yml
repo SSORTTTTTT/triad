@@ -20,7 +20,7 @@ permissions:
 jobs:
   drawing:
     name: Drawing tests only (Apple Silicon)
-    if: ${{ inputs.quick == 'yes' || inputs.quick == 'updater' || inputs.quick == '28' }}
+    if: ${{ inputs.quick == 'yes' || inputs.quick == 'updater' || inputs.quick == '28' || inputs.quick == '31' }}
     runs-on: ${{ inputs.runner || 'macos-15' }}
     timeout-minutes: 40
     steps:
@@ -33,6 +33,7 @@ jobs:
             -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 -DTRIAD_BUILD_TESTS=ON -DJUCE_SOURCE_DIR="$RUNNER_TEMP/JUCE"
           cmake --build build-tests --config Release --target TriadTests --parallel "$(sysctl -n hw.ncpu)" > build.log 2>&1 || { tail -40 build.log; grep -A3 "error:" build.log | head -60; exit 1; }
           exe="$(find build-tests/TriadTests_artefacts -type f -perm -u+x -name 'Triad*Tests' | head -n 1)"
+          if [ "${{ inputs.quick }}" = 31 ]; then mkdir -p ci-ui; ONLY31=matrix TRIAD_TESTS_ONLY=31 "$exe" none none none none "$PWD/ci-ui/preview.png" || true; TRIAD_TESTS_ONLY=31 "$exe" none none none none "$PWD/ci-ui/preview.png"; exit; fi
           if [ "${{ inputs.quick }}" = 28 ]; then mkdir -p ci-ui; TRIAD_TESTS_ONLY=29 "$exe" none none none none "$PWD/ci-ui/preview.png"; TRIAD_TESTS_ONLY=28 "$exe" none none none none "$PWD/ci-ui/preview.png"; exit 0; fi   # only the newest tests
           if [ "${{ inputs.quick }}" = updater ]; then mkdir -p ci-ui; TRIAD_TESTS_NET="https://github.com/SSORTTTTTT/triad-downloads/releases/latest/download/latest.json" TRIAD_TESTS_ONLY=updater "$exe" none none none none "$PWD/ci-ui/preview.png"; exit; fi
           TRIAD_TESTS_ONLY=looks "$exe" none none none none "$PWD/ci-ui/preview.png"
@@ -62,7 +63,7 @@ jobs:
 
   build:
     name: Build, package and validate (${{ contains(inputs.runner, 'intel') && 'Intel' || 'Apple Silicon' }})
-    if: ${{ inputs.quick != 'yes' && inputs.quick != 'stress' && inputs.quick != 'updater' && inputs.quick != '28' }}
+    if: ${{ inputs.quick != 'yes' && inputs.quick != 'stress' && inputs.quick != 'updater' && inputs.quick != '28' && inputs.quick != '31' }}
     runs-on: ${{ inputs.runner || 'macos-15' }}   # Apple Silicon (macos-14 is being retired by GitHub: 2026-11-02)
     timeout-minutes: 200
     env:   # on an Intel Mac: the installer for both chips, tested there and then (the job "apple") on Apple Silicon; its results on a branch of its own
@@ -70,7 +71,9 @@ jobs:
       RESULTS: ${{ contains(inputs.runner, 'intel') && 'ci-results-intel' || 'ci-results' }}
     steps:
       - name: Keep the screen awake
-        run: sudo pmset -a displaysleep 0 sleep 0 disablesleep 1 || true
+        run: |
+          sudo pmset -a displaysleep 0 sleep 0 disablesleep 1 || true
+          defaults write com.apple.dock autohide -bool true && killall Dock || true   # the Dock covers the lowest part of a window on this small screen (0.31.0)
       - uses: actions/checkout@v4
 
       - name: Build AU + VST3 and create the .pkg (Build-Mac.command)

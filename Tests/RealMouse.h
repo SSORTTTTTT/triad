@@ -18,6 +18,12 @@ inline void inSight (juce::Component& c, juce::Point<float> at)
     const auto area = screen->userArea.reduced (12); const auto p = c.localPointToGlobal (at).roundToInt(); if (area.isEmpty() || area.contains (p)) return;
     const auto to = area.getConstrainedPoint (p); top->setTopLeftPosition (top->getPosition() + (to - p)); waiting::pump (60);
 }
+// What is there for the mouse (for the message when a test on another computer finds something else).
+inline juce::String whatIsAt (juce::Component& c, juce::Point<float> at)
+{
+    inSight (c, at); const auto global = c.localPointToGlobal (at); auto* there = juce::Desktop::getInstance().findComponentAt (global.roundToInt()); auto* top = c.getTopLevelComponent(); auto* peer = top->getPeer(); const auto* screen = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
+    return "at " + global.toString() + ", window " + top->getScreenBounds().toString() + ", screen " + (screen != nullptr ? screen->totalArea.toString() + " usable " + screen->userArea.toString() : juce::String ("none")) + ", the window takes it: " + (peer != nullptr && peer->contains (peer->globalToLocal (global).roundToInt(), false) ? "yes" : "no") + ", there: " + (there == nullptr ? juce::String ("nothing") : there == &c ? juce::String ("itself") : "\"" + there->getName() + "\" " + there->getBounds().toString());
+}
 inline void move (juce::Component& c, juce::Point<float> at) { inSight (c, at); event (c, at, {}); waiting::pump (25); }
 inline void click (juce::Component& c, juce::Point<float> at, bool right = false)
 {

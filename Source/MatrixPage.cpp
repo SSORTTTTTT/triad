@@ -321,7 +321,7 @@ MatrixPage::MatrixPage (TriadProcessor& p) : processor (p), card (*this, p)
     setTitle ("Matrix");
     view.setViewedComponent (&holder, false);
     view.setScrollBarsShown (false, true);
-    view.setScrollBarThickness (8);
+    view.setScrollBarThickness (10);
     view.getHorizontalScrollBar().setLookAndFeel (&bandScroll);   // (the bands' own)
     bandScroll.columns = [this] { std::vector<BandScroll::Column> all; const float whole = (float) juce::jmax (1, holder.getWidth()), half = 0.5f * (float) panelGap; for (auto& p : panels) all.push_back ({ juce::jmax (0.0f, ((float) p->getX() - half) / whole), juce::jmin (1.0f, ((float) p->getRight() + half) / whole), TriadProcessor::isExtraChain (p->getBand()) ? quiet (0.75f) : bandColour (p->getBand()) }); return all; };
     addAndMakeVisible (view);
@@ -368,7 +368,7 @@ void MatrixPage::refresh()
 void MatrixPage::resized()
 {
     // The same columns as the bands have, Pre and Post left and right of them.
-    view.setBounds (getLocalBounds().withHeight (listHeight)); const int bands = juce::jmax (1, builtCount), width = BandStrip::columnWidth (getWidth(), bands), step_ = width + panelGap, sight = BandStrip::inSight (bands), height = listHeight - 10;
+    view.setBounds (getLocalBounds().withHeight (listHeight)); const int bands = juce::jmax (1, builtCount), width = BandStrip::columnWidth (getWidth(), bands), step_ = width + panelGap, sight = BandStrip::inSight (bands), height = listHeight - 12;
     const double column = startedAtBands && holder.getWidth() > getWidth() && ! panels.empty() && panels.front()->getWidth() > 0 ? (double) view.getViewPositionX() / (double) (panels.front()->getWidth() + panelGap) : 1.0;
     for (int i = 0; i < (int) panels.size(); ++i) panels[(size_t) i]->setBounds (i * step_, 0, width, height);
     holder.setSize (bands == 1 ? getWidth() : (int) panels.size() * step_ - panelGap + juce::jmax (0, getWidth() - (sight * step_ - panelGap)), height);
