@@ -569,15 +569,15 @@ void ArcKnob::paintLook (juce::Graphics& g)
             return;
         }
         nightui::drawKnob (g, m, rr, (float) valueToProportionOfLength (getValue()), colour, juce::jmax (hv, leading ? 0.6f : 0.0f), a0_, a1_);
-        g.setColour (W.withAlpha (leading ? 0.95f : 0.6f + 0.35f * hv)); g.setFont (body (leading ? 13.5f : 12.5f, leading));
-        g.drawText (name, juce::Rectangle<float> (r.getWidth() + 20.0f, 18.0f).withCentre ({ m.x, m.y - ring - (ring < 15.0f ? 17.0f : 23.0f) }), juce::Justification::centred);
-        valueArea = juce::Rectangle<float> (r.getWidth(), 18.0f).withCentre ({ m.x, m.y + ring + (ring < 15.0f ? 17.0f : 23.0f) });
+        g.setColour (W.withAlpha (leading ? 0.95f : 0.6f + 0.35f * hv)); g.setFont (body (more (leading ? 13.5f : 12.5f), leading));   // (V20: these 20 % larger too)
+        g.drawText (name, juce::Rectangle<float> (r.getWidth() + 20.0f, 21.0f).withCentre ({ m.x, m.y - ring - (ring < 15.0f ? 18.0f : 24.0f) }), juce::Justification::centred);
+        valueArea = juce::Rectangle<float> (r.getWidth(), 21.0f).withCentre ({ m.x, m.y + ring + (ring < 15.0f ? 18.0f : 24.0f) });
         if (typing != nullptr) return;
-        g.setColour (W.withAlpha (0.92f).interpolatedWith (lit, leading ? 1.0f : hv)); g.setFont (body (13.0f + 0.8f * hv, true));
+        g.setColour (W.withAlpha (0.92f).interpolatedWith (lit, leading ? 1.0f : hv)); g.setFont (body (more (13.0f) + 0.8f * hv, true));
         g.drawText (value, valueArea, juce::Justification::centred);
         if (onCaret)
         {
-            const float x = m.x + juce::GlyphArrangement::getStringWidth (body (13.0f + 0.8f * hv, true), value) * 0.5f + 10.0f, y = valueArea.getCentreY() + 0.5f; juce::Path q; q.startNewSubPath (x - 4.0f, y - 2.0f); q.lineTo (x, y + 2.4f); q.lineTo (x + 4.0f, y - 2.0f);
+            const float x = m.x + juce::GlyphArrangement::getStringWidth (body (more (13.0f) + 0.8f * hv, true), value) * 0.5f + 10.0f, y = valueArea.getCentreY() + 0.5f; juce::Path q; q.startNewSubPath (x - 4.0f, y - 2.0f); q.lineTo (x, y + 2.4f); q.lineTo (x + 4.0f, y - 2.0f);
             g.setColour (W.withAlpha (0.55f + 0.45f * hv)); g.strokePath (q, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         }
         return;
@@ -1077,11 +1077,12 @@ float PolarityButton::swing() const
 {
     if (since < 0.0) return 1.0f; const double q = std::fmod ((juce::Time::getMillisecondCounterHiRes() - since) * 0.001, 1.6); auto s = [] (double x) { x = juce::jlimit (0.0, 1.0, x); return x * x * (3.0 - 2.0 * x); }; return (float) std::cos (juce::MathConstants<double>::pi * (s (q / 0.45) - s ((q - 0.85) / 0.45)));
 }
-void MatchButton::paintButton (juce::Graphics& g, bool, bool)
+void MatchButton::paintButton (juce::Graphics& g, bool, bool)   // 1795: the two bars, the quieter one grows as tall as the other, and the word under them
 {
-    const float q = near.shaped(), f = juce::jmax (q, flash.value), w = 5.0f, low = 7.0f, high = 17.0f, h1 = low + (high - low) * f; const auto W = paper(); const auto c = getLocalBounds().toFloat().getCentre(); const juce::Colour a = W.withAlpha (0.88f).interpolatedWith (mine.brighter (0.35f), f), b = W.withAlpha (0.88f).interpolatedWith (theirs.brighter (0.35f), f); const float foot = c.y + 9.0f;
-    auto bar = [&] (float x, float h, juce::Colour col) { g.setColour (col); g.fillRoundedRectangle (x - w * 0.5f, foot - h, w, h, 1.6f); }; bar (c.x - 5.6f, leftMine ? h1 : high, leftMine ? a : b); bar (c.x + 5.6f, leftMine ? high : h1, leftMine ? b : a);
-    g.setColour (W.withAlpha (0.30f + 0.60f * q)); for (float x = -11.0f; x < 11.0f; x += 5.6f) g.fillRoundedRectangle (c.x + x, foot - high - 3.4f, 3.2f, 1.4f, 0.7f);   // (as high as the other one)
+    auto r = getLocalBounds().toFloat(); const float q = near.shaped(), f = juce::jmax (q, flash.value), k = 1.62f, w = 5.0f * k, low = 7.0f * k, high = 17.0f * k, h1 = low + (high - low) * f; const auto W = paper(); g.setFont (body (size, true)); g.setColour (W.withAlpha (0.82f + 0.18f * q)); g.drawText ("Match", onLine (r, body (size, true), r.getBottom() - signFoot), juce::Justification::centred, false);
+    const juce::Point<float> c (r.getCentreX(), signAt); const juce::Colour a = W.withAlpha (0.82f).interpolatedWith (mine.brighter (0.35f), f), b = W.withAlpha (0.82f).interpolatedWith (theirs.brighter (0.35f), f); const float foot = c.y + 10.5f * k;
+    auto bar = [&] (float x, float h, juce::Colour col) { g.setColour (col); g.fillRoundedRectangle (x - w * 0.5f, foot - h, w, h, 1.6f * k); }; bar (c.x - 5.6f * k, leftMine ? h1 : high, a); bar (c.x + 5.6f * k, leftMine ? high : h1, b);
+    g.setColour (W.withAlpha (0.30f + 0.60f * q)); for (float x = -11.0f * k; x < 11.0f * k; x += 5.6f * k) g.fillRoundedRectangle (c.x + x, foot - high - 3.4f * k, 3.2f * k, 1.4f * k, 0.7f * k);
 }
 void LinkButton::paintButton (juce::Graphics& g, bool, bool)
 {
@@ -1157,7 +1158,17 @@ void Segmented::paint (juce::Graphics& g)
             }
             return;
         }
-        if (! signs.empty()) { for (int i = 0; i < juce::jmin (options.size(), (int) signs.size()); ++i) { const auto s = nightSegment (i); drawSignWord (g, signs[(size_t) i], s, i < shown.size() ? shown[i] : lookText (options[i]), nightFont, i == selected ? lookColour (colour).brighter (0.4f) : paper().withAlpha (0.48f), menuLit (colour), wordSide (*this, s.getCentreX()), light[i]); } return; }
+        if (! signs.empty()) { for (int i = 0; i < juce::jmin (options.size(), (int) signs.size()); ++i) { const auto s = nightSegment (i); drawSignWord (g, signs[(size_t) i], s, i < shown.size() ? shown[i] : lookText (options[i]), nightFont, i == selected ? lookColour (colour).brighter (0.4f) : paper().withAlpha (0.48f), menuLit (colour), wordSide (*this, s.getCentreX()), light[i], signSize); } return; }
+        if (aboveH > 0.0f)   // V20: a small picture over every word
+        {
+            for (int i = 0; i < options.size(); ++i) { const auto all = nightSegment (i); const auto ink = i == selected ? lookColour (colour).brighter (0.35f) : paper().withAlpha (0.56f + 0.34f * light[i].on); if (before) { const double t = sinceOver (light[i]); before (g, all.withHeight (aboveH), i, ink, light[i].on > 0.02f && t < 90.0 ? t : -1.0); } drawLitWord (g, all.withTrimmedTop (aboveH), i < shown.size() ? shown[i] : lookText (options[i]), body (nightFont, true), juce::Justification::centred, ink, menuLit (colour), wordSide (*this, all.getCentreX()), light[i]); }
+            return;
+        }
+        if (beforeW > 0.0f)
+        {
+            for (int i = 0; i < options.size(); ++i) { const auto all = nightSegment (i), s = all.withTrimmedLeft (beforeW); const auto ink = i == selected ? lookColour (colour).brighter (0.35f) : paper().withAlpha (0.70f + 0.28f * light[i].on); if (before) { const double t = sinceOver (light[i]); before (g, all.withWidth (beforeW), i, ink, light[i].on > 0.02f && t < 90.0 ? t : -1.0); } drawLitWord (g, s, i < shown.size() ? shown[i] : lookText (options[i]), body (nightFont, true), juce::Justification::centredLeft, ink, menuLit (colour), wordSide (*this, s.getCentreX()), light[i]); }
+            return;
+        }
         for (int i = 0; i < options.size(); ++i)
             { const auto s = nightSegment (i); drawLitWord (g, s, i < shown.size() ? shown[i] : lookText (options[i]), body (nightFont, true), juce::Justification::centred, i == selected ? lookColour (colour).brighter (0.35f) : paper().withAlpha (0.5f), menuLit (colour), wordSide (*this, s.getCentreX()), light[i]); }
         return;
@@ -1373,7 +1384,7 @@ struct WaveView::EditBar final : public juce::Component, public juce::SettableTo
         juce::Graphics::ScopedSaveState keep (g); g.reduceClipRegion (see.expanded (14.0f, 0).withTop (see.getY() - 4.0f).getSmallestIntegerContainer()); const float up = lifted() - (ch * 5.0f + foldH) * (1.0f - drop); const auto part = menuLit (tint()); const double off = juce::Time::getMillisecondCounterHiRes() * 0.001 - shownOff;
         if (t > 0.0f) for (int i = 0; i < count; ++i) paintTool (g, *this, cell[i].translated (0, up), tool (i).name, tool (i).sign, sign, size, names, part, can (i), lights[i], a, (float) juce::jlimit (0.0, 1.0, (off - 0.03 * i) / 0.45));
         const auto f = cell[fold].translated (0, up); const auto& l = lights[fold]; const float o = l.on * l.on * (3.0f - 2.0f * l.on), k = 1.2f * editBarSize * (1.0f + 0.12f * o), way = 2.0f * t - 1.0f, y = f.getY() + 14.0f * editBarSize; juce::Path p; p.startNewSubPath (f.getCentreX() - 6.0f * k, y + 3.2f * k * way); p.lineTo (f.getCentreX(), y - 3.2f * k * way); p.lineTo (f.getCentreX() + 6.0f * k, y + 3.2f * k * way);
-        g.setColour (part.withMultipliedAlpha (a)); g.strokePath (p, juce::PathStrokeType (1.9f * k, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); drawLitWord (g, juce::Rectangle<float> (f.getWidth(), size * 1.6f).withCentre ({ f.getCentreX(), y + 17.0f * editBarSize }), roll > 0.5f ? "Hide" : "Show", font(), juce::Justification::centred, paper().withAlpha (0.82f * a), part.withAlpha (a), wordSide (*this, f.getCentreX()), l);
+        g.setColour (paper().withAlpha (0.92f * a)); g.strokePath (p, juce::PathStrokeType (1.9f * k, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); drawLitWord (g, juce::Rectangle<float> (f.getWidth(), size * 1.6f).withCentre ({ f.getCentreX(), y + 17.0f * editBarSize }), roll > 0.5f ? "Hide" : "Show", font(), juce::Justification::centred, paper().withAlpha (0.82f * a), part.withAlpha (a), wordSide (*this, f.getCentreX()), l);
     }
     int itemAt (juce::Point<float> p) const { p.y -= lifted(); if (cell[fold].contains (p)) return fold; if (roll > 0.9f) for (int i = 0; i < count; ++i) if (cell[i].contains (p)) return i; return -1; }
     bool hitTest (int x, int y) override { return shown && itemAt ({ (float) x, (float) y }) >= 0; }
@@ -1398,6 +1409,7 @@ struct WaveView::QuickBar final : public juce::Component, public juce::SettableT
         box = { juce::jmax (r.getX() + 14.0f, x), juce::jmax (r.getY() + 6.0f, y), w, h }; closing = false; over = pressed = -1; setBounds (owner.getLocalBounds()); setVisible (true); toFront (false); lights.over (-1); last = juce::Time::getMillisecondCounterHiRes(); startTimerHz (60); repaint();
     }
     void close() { if (! isVisible() || closing) return; closing = true; last = juce::Time::getMillisecondCounterHiRes(); startTimerHz (60); }
+    juce::StringArray names() const { juce::StringArray n; for (auto& i : items) n.add (i.name); return n; }
     bool isOpen() const { return isVisible() && ! closing; }
     juce::Rectangle<float> cell (int i) const { return { box.getX(), box.getY() + ch * (float) i, cw, ch }; }
     int itemAt (juce::Point<float> p) const { for (int i = 0; i < (int) items.size(); ++i) if (cell (i).contains (p)) return i; return -1; }
@@ -1420,13 +1432,22 @@ struct WaveView::QuickBar final : public juce::Component, public juce::SettableT
     WaveView& owner; WordLights lights { *this, 5 }; std::vector<Item> items; juce::Rectangle<float> box; float cw = 66.0f, ch = 46.0f, in = 0.0f; bool closing = false; int over = -1, pressed = -1; double last = 0.0;
 };
 // (903) four small columns: From, To, Length (in the sound's colour) and Samples, on the foot of the waveform, which steps back for them. V17: always in the middle of the view, wherever the selection and its tools are
+juce::Rectangle<float> WaveView::foldBox() const
+{
+    const auto r = plotArea(); if (! hasSelection() || r.getHeight() < 90.0f) return {}; 
+    const juce::String what[] { msLabel (selStart / rate * 1000.0), msLabel (selEnd / rate * 1000.0), msLabel ((selEnd - selStart) / rate * 1000.0), juce::String (juce::roundToInt (selEnd - selStart)) }; float all = 0.0f; for (int i = 0; i < 4; ++i) all += juce::jmax (i < 3 ? 64.0f : 50.0f, juce::GlyphArrangement::getStringWidth (body (14.5f, true), what[i])); const float wide = all + 3.0f * juce::jlimit (8.0f, 22.0f, (r.getWidth() - 24.0f - all) / 3.0f);
+    return { juce::jmax (12.0f, 0.5f * (r.getWidth() - wide)) - 44.0f, r.getBottom() - (folded ? 30.0f : 50.0f), 34.0f, folded ? 30.0f : 50.0f };
+}
 void WaveView::drawSelected (juce::Graphics& g, float a) const
 {
-    if (! hasSelection() || a <= 0.0f) return; const auto r = plotArea(); if (r.getHeight() < 90.0f) return; const auto dark = display(); const float top = r.getBottom() - 54.0f; { juce::ColourGradient z (dark.withAlpha (0.0f), 0, top - 24.0f, dark.withAlpha (0.95f * a), 0, top + 8.0f, false); g.setGradientFill (z); g.fillRect (r.withTop (top - 24.0f)); }
+    if (! hasSelection() || a <= 0.0f) return; const auto r = plotArea(); if (r.getHeight() < 90.0f) return; const auto dark = display(); const float top = r.getBottom() - 54.0f;
     const float x0 = sampleToX (selStart), x1 = sampleToX (selEnd);
     const char* const head[] { "From", "To", "Length", "Samples" }; const juce::String what[] { msLabel (selStart / rate * 1000.0), msLabel (selEnd / rate * 1000.0), msLabel ((selEnd - selStart) / rate * 1000.0), juce::String (juce::roundToInt (selEnd - selStart)) }; const auto small = body (13.0f), big = body (14.5f, true); float w[4], all = 0.0f;
     for (int i = 0; i < 4; ++i) { w[i] = juce::jmax (i < 3 ? 64.0f : 50.0f, juce::jmax (juce::GlyphArrangement::getStringWidth (small, head[i]), juce::GlyphArrangement::getStringWidth (big, what[i]))); all += w[i]; } const float gap = juce::jlimit (8.0f, 22.0f, (r.getWidth() - 24.0f - all) / 3.0f), wide = all + 3.0f * gap;
+    const auto fold = foldBox(); auto arrow = [&] (bool up) { const auto c = fold.getCentre(); const float d = up ? -1.0f : 1.0f; juce::Path p; p.startNewSubPath (c.x - 6.0f, c.y - 3.0f * d); p.lineTo (c.x, c.y + 3.0f * d); p.lineTo (c.x + 6.0f, c.y - 3.0f * d); g.setColour (paper().withAlpha (0.80f * a)); g.strokePath (p, juce::PathStrokeType (1.7f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); };
+    if (folded) { g.setColour (dark.withAlpha (0.94f * a)); g.fillRoundedRectangle (fold, 8.0f); arrow (true); return; }
     float x = juce::jmax (12.0f, 0.5f * (r.getWidth() - wide)); const auto own = menuLit (signColour.isTransparent() ? colour : signColour);
+    { const auto box = juce::Rectangle<float> (x - 48.0f, r.getBottom() - 50.0f, wide + 60.0f, 50.0f); g.setColour (dark.withAlpha (0.94f * a)); g.fillRoundedRectangle (box, 9.0f); arrow (false); }   // (V20: only as wide as the words, the waveform goes on beside it)
     for (const float e : { x0, x1 }) { g.setColour (paper().withAlpha (0.95f * a)); g.fillRect (juce::Rectangle<float> (e - 1.0f, top - 24.0f, 2.0f, 28.0f).getIntersection (r)); }   // (its two edges end over the words)
     for (int i = 0; i < 4; ++i) { g.setFont (small); g.setColour (paper().withAlpha (0.50f * a)); g.drawText (head[i], juce::Rectangle<float> (x, r.getBottom() - 45.0f, w[i] + 6.0f, 18.0f), juce::Justification::centredLeft, false); g.setFont (big); g.setColour ((i == 2 ? own : paper().withAlpha (0.95f)).withMultipliedAlpha (a)); g.drawText (what[i], juce::Rectangle<float> (x, r.getBottom() - 27.0f, w[i] + 8.0f, 21.0f), juce::Justification::centredLeft, false); x += w[i] + gap; }
 }
@@ -1435,7 +1456,7 @@ float WaveView::editBarSize = 0.80f;   // (1585: 20 % smaller than in the first 
 juce::Rectangle<float> WaveView::editSignForTests (int i) const { return editBar->cell[juce::jlimit (0, 10, i)].translated (0, editBar->lifted()); }
 juce::Component& WaveView::quickBarForTests() { quickBar->settle(); return *quickBar; }
 bool WaveView::isQuickBarOpen() const { return quickBar != nullptr && quickBar->isOpen(); }
-juce::Rectangle<float> WaveView::quickItemForTests (int i) const { return quickBar->cell (i); }
+juce::Rectangle<float> WaveView::quickItemForTests (int i) const { return quickBar->cell (i); } juce::StringArray WaveView::quickNamesForTests() const { return quickBar->names(); }
 bool WaveView::toolsOpen() const { return editBar->isOpen(); }
 void WaveView::setToolsHidden (bool h) { EditBar::setRolled (h); }
 
@@ -1485,6 +1506,7 @@ void WaveView::frame (double t)
         for (size_t i = 0; i < fades.size(); ++i) { gFadeFrom[i] += (fades[i].from - gFadeFrom[i]) * k; gFadeTo[i] += (fades[i].to - gFadeTo[i]) * k; }
         repaint();
     }
+    if (gGain != gain) { gGain += (gain - gGain) * (float) (1.0 - std::exp (-dt * 14.0)); if (std::abs (gGain - gain) < 0.002f * juce::jmax (0.05f, gain)) gGain = gain; repaint(); }
     if (prevAlpha > 0.0f)
     {
         prevAlpha = juce::jmax (0.0f, prevAlpha - (float) (dt / 0.1));   // the old waveform fades out over 100 ms
@@ -1714,7 +1736,7 @@ void WaveView::drawLayer (juce::Graphics& g, float scale)
 {
     const auto r = plotArea();
     const float px = 1.0f / scale;                 // one physical pixel
-    const float mid = r.getCentreY(), half = r.getHeight() * 0.47f * vZoom;
+    const float mid = r.getCentreY(), half = r.getHeight() * 0.47f * vZoom * gGain;
     auto yOf = [&] (float v) { return mid - v * half; };
 
     if (lookId() != 0)
@@ -2117,7 +2139,7 @@ void WaveView::paint (juce::Graphics& g)
 {
     const auto r = plotArea();
     const float scale = juce::jmax (1.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
-    const float mid = r.getCentreY(), half = r.getHeight() * 0.47f * vZoom;
+    const float mid = r.getCentreY(), half = r.getHeight() * 0.47f * vZoom * gGain;
     syncGlide();
     for (size_t si = 0; si < shades.size(); ++si)
     {
@@ -2142,10 +2164,10 @@ void WaveView::paint (juce::Graphics& g)
     }
     // the waveform layer, drawn again only when something it shows has changed
     const juce::String key = juce::String (viewStart, 3) + "|" + juce::String (viewEnd, 3) + "|" + juce::String (getWidth()) + "x" + juce::String (getHeight())
-        + "|" + juce::String (scale, 3) + "|" + juce::String (vZoom, 4) + "|" + juce::String ((juce::int64) dataVersion) + "|" + juce::String ((juce::int64) (juce::pointer_sized_int) audio)
+        + "|" + juce::String (scale, 3) + "|" + juce::String (vZoom * gGain, 4) + "|" + juce::String ((juce::int64) dataVersion) + "|" + juce::String ((juce::int64) (juce::pointer_sized_int) audio)
         + "|" + juce::String::toHexString ((int) colour.getARGB()) + juce::String::toHexString ((int) colourAfter.getARGB()) + juce::String::toHexString ((int) colourDim.getARGB())
         + "|" + juce::String (split, 1) + "|" + juce::String (dimFrom, 1) + "|" + (showRuler ? "r" : "") + juce::String::toHexString ((int) field().getARGB()) + juce::String::toHexString ((int) line().getARGB());
-    const juce::String viewKey = juce::String (viewStart, 3) + "|" + juce::String (viewEnd, 3) + "|" + juce::String (getWidth()) + "x" + juce::String (getHeight()) + "|" + juce::String (scale, 3) + "|" + juce::String (vZoom, 4);
+    const juce::String viewKey = juce::String (viewStart, 3) + "|" + juce::String (viewEnd, 3) + "|" + juce::String (getWidth()) + "x" + juce::String (getHeight()) + "|" + juce::String (scale, 3) + "|" + juce::String (vZoom * gGain, 4);
     if (key != layerKey || layer.isNull())
     {
         // the same view with new data (the sound changed): the old picture fades out over the new one
@@ -2329,7 +2351,8 @@ void WaveView::paint (juce::Graphics& g)
             if (night())   // V15: larger, bright on every ground, an own dark field so a line behind it doesn't cut it
             {
                 juce::String s = m.label.replace (" | ", "   ").replace ("|", "  "); const auto first = s.initialSectionContainingOnly ("ABCDEFGHIJKLMNOPQRSTUVWXYZ "); if (first.trim().length() > 1) s = first.substring (0, 1) + first.substring (1).toLowerCase() + s.substring (first.length()); else s = s.substring (0, 1).toUpperCase() + s.substring (1);
-                const auto f = body (12.5f, true); const float w = juce::GlyphArrangement::getStringWidth (f, s) + 14.0f; const bool left = x + 8.0f + w > r.getWidth(); const auto box = juce::Rectangle<float> (left ? x - w - 8.0f : x + 8.0f, r.getY() + 4.0f + (float) m.row * 22.0f, w, 20.0f);
+                const auto f = body (more (15.0f), true); const float w = juce::GlyphArrangement::getStringWidth (f, s) + 16.0f; const bool left = x + 8.0f + w > r.getWidth(); const auto box = juce::Rectangle<float> (left ? x - w - 8.0f : x + 8.0f, r.getY() + 4.0f + (float) m.row * more (25.0f), w, more (23.0f));   // (V20: larger)
+               
                 const float here = editBar != nullptr ? 1.0f - editBar->in : 1.0f; if (here < 0.02f) continue;   // (they make room for the signs over a selection)
                 g.setColour (display().withAlpha (0.90f * here)); g.fillRoundedRectangle (box, 6.0f); drawLitWordAt (g, box, s, f, juce::Justification::centred, m.colour.interpolatedWith (paper(), 0.42f).withAlpha ((m.ghost ? 0.7f : 1.0f) * here), m.colour, 1, 0.0f, 0.0, 99.0); continue;
             }
@@ -2436,7 +2459,7 @@ void WaveView::showMenu()
     if (quickBar->isVisible()) quickBar->close(); const bool ed = editable && onApplyEdit != nullptr; if (ed && hasSelection()) { editBar->rightClicked(); return; }
     std::vector<QuickBar::Item> v; auto run = [this] (int c) { return [this, c] { editCommand (c); }; };
     if (ed) v.push_back ({ "Paste", 2, canPaste != nullptr && canPaste(), run (paste), "Paste at the cursor  (Cmd+V)" }); if (hasSelection()) { if (onCopy) v.push_back ({ "Copy", 1, true, run (copy), "Copy  (Cmd+C)" }); v.push_back ({ "Zoom in", 10, true, run (zoomToSelection), "Zoom in on the selection" }); }
-    v.push_back ({ "Select all", 9, true, run (selectAll), "Select all  (Cmd+A)" }); v.push_back ({ "Show all", 11, true, [this] { showAll(); }, "See the whole sound" }); if (onZoomToSeam) v.push_back ({ "The seam", 12, true, [this] { if (onZoomToSeam) onZoomToSeam(); }, "Zoom right in on where the two sounds meet" });
+    v.push_back ({ "Select all", 9, true, run (selectAll), "Select all  (Cmd+A)" }); v.push_back ({ "Show all", 11, true, [this] { showAll(); }, "See the whole sound" }); if (onZoomToSeam) v.push_back ({ "The seam", 12, true, [this] { if (onZoomToSeam) onZoomToSeam(); }, "Zoom right in on where the two sounds meet" }); if (onDelete) v.push_back ({ "Delete sound", 13, true, [this] { if (onDelete) onDelete(); }, "Take this sound out. The other one plays on its own  (undo brings it back)" });
     quickBar->open (menuAt, std::move (v));
 }
 bool WaveView::keyPressed (const juce::KeyPress& k)
@@ -2466,6 +2489,7 @@ void WaveView::mouseDown (const juce::MouseEvent& e)
     grabKeyboardFocus();
     moved = false;
     if (audio == nullptr) return;
+    foldPress = night() && ! e.mods.isPopupMenu() && foldBox().contains (e.position); if (foldPress) { folded = ! folded; repaint(); return; }   // V20
     menuAt = e.position; if (e.mods.isPopupMenu()) { showMenu(); return; }
     if (quickBar->isVisible()) quickBar->close();
     const float x = (float) e.x;
@@ -2482,7 +2506,7 @@ void WaveView::mouseDown (const juce::MouseEvent& e)
 }
 void WaveView::mouseDrag (const juce::MouseEvent& e)
 {
-    if (audio == nullptr) return;
+    if (audio == nullptr || foldPress) return;
     if (e.getDistanceFromDragStart() > 2) moved = true;
     const double here = xToSample ((float) e.x);
     switch (dragMode)
@@ -2519,6 +2543,7 @@ void WaveView::mouseDrag (const juce::MouseEvent& e)
 }
 void WaveView::mouseUp (const juce::MouseEvent& e)
 {
+    if (foldPress) { foldPress = false; return; }
     if (dragMode == 2 && ! moved)
     {
         // a click: the cursor goes here (paste lands here), the selection is cleared
@@ -2533,7 +2558,7 @@ void WaveView::mouseUp (const juce::MouseEvent& e)
 }
 void WaveView::mouseMove (const juce::MouseEvent& e)
 {
-    const float x = (float) e.x;
+    const float x = (float) e.x; if (night() && foldBox().contains (e.position)) { setMouseCursor (juce::MouseCursor::PointingHandCursor); return; }
     if (envPointAt (e.position) >= 0) { setMouseCursor (juce::MouseCursor::DraggingHandCursor); return; }
     if (markerAt (x) >= 0 || (hasSelection() && (std::abs (sampleToX (selStart) - x) < 5.0f || std::abs (sampleToX (selEnd) - x) < 5.0f)))
         setMouseCursor (juce::MouseCursor::LeftRightResizeCursor);
@@ -3029,7 +3054,7 @@ void StitchLook::drawComboBox (juce::Graphics& g, int width, int height, bool do
     g.setColour (dim());
     g.strokePath (chev, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
-juce::Font StitchLook::getComboBoxFont (juce::ComboBox& b) { return night() ? body (15.0f, true) : (lookId() ? body (14.0f, true) : TriadLook::getComboBoxFont (b)); }
+juce::Font StitchLook::getComboBoxFont (juce::ComboBox& b) { return night() ? body (b.getProperties().contains ("size") ? (float) b.getProperties()["size"] : 15.0f, true) : (lookId() ? body (14.0f, true) : TriadLook::getComboBoxFont (b)); }
 void StitchLook::drawTooltip (juce::Graphics& g, const juce::String& t, int width, int height)
 {
     if (lookId() == 0) { TriadLook::drawTooltip (g, t, width, height); return; }
@@ -3109,7 +3134,7 @@ float Segmented::idealNightWidth() const
         return w + 4.0f;
     }
     float w = 0.0f;
-    const float least = signs.empty() ? 0.0f : 38.0f * nightFont / 18.0f; if (tight > 0.0f) { for (int i = 0; i < options.size(); ++i) w += juce::jmax (least, juce::GlyphArrangement::getStringWidth (body (nightFont, true), i < shown.size() ? shown[i] : lookText (options[i]))) + (i > 0 ? tight : 0.0f); return w + 2.0f; }
+    const float least = signs.empty() ? (aboveH > 0.0f ? 40.0f : 0.0f) : 44.0f * signSize * nightFont / 18.0f; if (tight > 0.0f) { for (int i = 0; i < options.size(); ++i) w += juce::jmax (least, juce::GlyphArrangement::getStringWidth (body (nightFont, true), i < shown.size() ? shown[i] : lookText (options[i]))) + beforeW + (i > 0 ? tight : 0.0f); return w + 2.0f; }
     for (int i = 0; i < options.size(); ++i) w += nightui::choiceWidth (i < shown.size() ? shown[i] : lookText (options[i]), nightFont) + (i > 0 ? 6.0f : 0.0f);
     return w;
 }
@@ -3122,7 +3147,7 @@ juce::Rectangle<float> Segmented::nightSegment (int index) const
     }
     if (tight > 0.0f)
     {
-        const float least = signs.empty() ? 0.0f : 38.0f * nightFont / 18.0f; float x = 0.0f; for (int i = 0; i < options.size(); ++i) { const float w = juce::jmax (least, juce::GlyphArrangement::getStringWidth (body (nightFont, true), i < shown.size() ? shown[i] : lookText (options[i]))) + 2.0f; if (i == index) return { x, 0.0f, w, (float) getHeight() }; x += w - 2.0f + tight; } return {};
+        const float least = signs.empty() ? (aboveH > 0.0f ? 40.0f : 0.0f) : 44.0f * signSize * nightFont / 18.0f; float x = 0.0f; for (int i = 0; i < options.size(); ++i) { const float w = juce::jmax (least, juce::GlyphArrangement::getStringWidth (body (nightFont, true), i < shown.size() ? shown[i] : lookText (options[i]))) + beforeW + 2.0f; if (i == index) return { x, 0.0f, w, (float) getHeight() }; x += w - 2.0f + tight; } return {};
     }
     const float ideal = idealNightWidth(), k = ideal > (float) getWidth() ? (float) getWidth() / ideal : 1.0f;
     float x = 0.0f;
@@ -3173,13 +3198,14 @@ void NightButton::paintButton (juce::Graphics& g, bool over, bool down)
     const float warm = light[0].on * light[0].on * (3.0f - 2.0f * light[0].on);   // (V15: Export is white, its colour comes with the mouse)
     const auto word = ! enabled ? W.withAlpha (0.33f) : lit ? W.withAlpha (0.92f).interpolatedWith (C.brighter (0.35f), warm) : selected ? C.brighter (0.35f) : W.withAlpha (0.62f);
     const auto pic = ! enabled ? W.withAlpha (0.33f) : lit ? W.withAlpha (0.92f).interpolatedWith (C.brighter (0.3f), warm) : (selected || over ? W : W.withAlpha (showWord ? 0.55f : 0.8f));
+    const auto white = W.withAlpha (0.82f + 0.18f * light[0].on).interpolatedWith (C.brighter (0.35f), warm);   /* (31 Dec: as bright as the signs beside the preset) */ const auto word2 = solid && enabled ? white : word, pic2 = solid && enabled ? white : pic;
     double t = enabled ? hoverTime() : 0.0;
     if (selected && t <= 0.0) t = nowSeconds() - chosenAt + 0.001;
     if (icon == nightui::advanced && t > 0.0) t = std::fmod (t, 9.0) + 0.3;
     if (under && icon >= 0)
     {
-        const float o = light[0].on * light[0].on * (3.0f - 2.0f * light[0].on); nightui::drawIcon (g, juce::Rectangle<float> (iconW, iconH).withCentre ({ r.getCentreX(), r.getY() + 14.0f }), icon, pic.withMultipliedAlpha ((down ? 0.8f : 1.0f) * (0.85f + 0.15f * o)), t);
-        drawLitWord (g, r.withTop (r.getBottom() - fontSize * 1.55f), getButtonText(), body (fontSize, true), juce::Justification::centred, word, menuLit (C), wordSide (*this, r.getCentreX()), light[0]); return;
+        const float o = light[0].on * light[0].on * (3.0f - 2.0f * light[0].on); nightui::drawIcon (g, juce::Rectangle<float> (iconW, iconH).withCentre ({ r.getCentreX(), r.getY() + iconDown }), icon, pic2.withMultipliedAlpha ((down ? 0.8f : 1.0f) * (solid ? 1.0f : 0.85f + 0.15f * o)), t);
+        drawLitWord (g, onLine (r, body (fontSize, true), r.getBottom() - signFoot), getButtonText(), body (fontSize, true), juce::Justification::centred, word2, menuLit (C), wordSide (*this, r.getCentreX()), light[0]); return;
     }
     juce::Rectangle<float> ir;
     if (showWord) ir = juce::Rectangle<float> (iconW, iconH).withCentre ({ r.getX() + 4.0f + iconW * 0.5f, r.getCentreY() });
@@ -3204,12 +3230,13 @@ juce::Rectangle<float> Fader::track() const
 {
     const float cap = (faderLook().cap + 1.0f) * capScale, l = juce::jmax (cap, leftEnd.isNotEmpty() ? juce::GlyphArrangement::getStringWidth (body (10.5f, true), leftEnd) + 7.0f : 0.0f),
                 rr = juce::jmax (cap, rightEnd.isNotEmpty() ? juce::GlyphArrangement::getStringWidth (body (10.5f, true), rightEnd) + 7.0f : 0.0f);
-    const float cy = showText ? (float) getHeight() - 13.0f * capScale - 1.0f : (float) getHeight() * 0.5f;
+    const float cy = lines.track > 0.0f ? lines.track : under ? (showText ? textSize * (centred ? 1.1f : 1.25f) + (centred ? 0.0f : 3.0f) : 0.0f) + 13.0f * capScale + 1.0f : showText ? (float) getHeight() - 13.0f * capScale - 1.0f : (float) getHeight() * 0.5f;
     return { l, cy - 2.0f, (float) getWidth() - l - rr, 4.0f };
 }
 // ---- its motor ----
 double Fader::drawnAt() const { return isDriving() ? motor.at() : const_cast<Fader*> (this)->valueToProportionOfLength (getValue()); }
 double Fader::drawnValue() const { return isDriving() ? getNormalisableRange().snapToLegalValue (const_cast<Fader*> (this)->proportionOfLengthToValue (motor.at())) : getValue(); }
+juce::Rectangle<float> Fader::valueArea() const { const auto t = track(); const float z = valueSize > 0.0f ? valueSize : textSize; if (lines.value > 0.0f) return onLine (juce::Rectangle<float> (juce::jmax (t.getWidth(), 90.0f), 10.0f).withCentre (t.getCentre()), body (z, true), lines.value); return juce::Rectangle<float> (juce::jmax (t.getWidth(), 90.0f), z * 1.15f).withCentre ({ t.getCentreX(), t.getCentreY() + 13.0f * capScale + z * 0.575f }); }
 void Fader::firstLook() { seen = false; motor.stop(); }
 void Fader::valueChanged() { if (! going) motor.stop(); }      // (the hand, or something the hand is on: it follows)
 void Fader::sendFrom (double was)
@@ -3235,10 +3262,15 @@ void Fader::drive()
 void Fader::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) { motor.stop(); juce::Slider::mouseWheelMove (e, w); }
 void Fader::paint (juce::Graphics& g)
 {
-    seen = true; if (words)
+    seen = true; if (words && lines.name > 0.0f)   // V20 (16:49): the name left, its number right, on one line
     {
-        const float hv = hover.shaped(); const auto W = paper(), c = isEnabled() ? colour : dim(); g.setFont (body (11.5f)); g.setColour (W.withAlpha (0.55f + 0.3f * hv)); g.drawText (getName(), 0, 0, getWidth(), 14, juce::Justification::centredLeft, false);
-        if (typing == nullptr) { g.setFont (body (12.5f, true)); g.setColour (W.withAlpha (0.92f).interpolatedWith (c.brighter (0.4f), hv)); g.drawText (format ? format (drawnValue()) : juce::String (drawnValue(), 2), 0, 13, getWidth(), 16, juce::Justification::centredLeft, false); } return;
+        const float hv = hover.shaped(); const auto W = paper(), c = isEnabled() ? colour : dim(); const auto r = getLocalBounds().toFloat(); const auto f = body (textSize), fv = body (valueSize, true); g.setFont (f); g.setColour (W.withAlpha (0.66f + 0.3f * hv)); g.drawText (getName(), onLine (r, f, lines.name), juce::Justification::centredLeft, false);
+        if (typing == nullptr) { g.setFont (fv); g.setColour (W.withAlpha (0.92f).interpolatedWith (c.brighter (0.4f), hv)); g.drawText (format ? format (drawnValue()) : juce::String (drawnValue(), 2), onLine (r, fv, lines.name), juce::Justification::centredRight, false); } return;
+    }
+    if (words)
+    {
+        const float hv = hover.shaped(); const auto W = paper(), c = isEnabled() ? colour : dim(); g.setFont (body (textSize)); g.setColour (W.withAlpha (0.66f + 0.3f * hv)); g.drawText (getName(), 0, 0, getWidth(), juce::roundToInt (textSize * 1.2f), juce::Justification::centredLeft, false);
+        if (typing == nullptr) { g.setFont (body (valueSize, true)); g.setColour (W.withAlpha (0.92f).interpolatedWith (c.brighter (0.4f), hv)); g.drawText (format ? format (drawnValue()) : juce::String (drawnValue(), 2), 0, juce::roundToInt (textSize * 1.2f), getWidth(), juce::roundToInt (valueSize * 1.2f), juce::Justification::centredLeft, false); } return;
     }
     const auto t = track();
     const float v = (float) drawnAt(), cy = t.getCentreY(), hv = hover.shaped();
@@ -3249,14 +3281,21 @@ void Fader::paint (juce::Graphics& g)
     g.setFont (body (10.5f, true));
     if (leftEnd.isNotEmpty()) { g.setColour (leftColour); g.drawText (leftEnd, juce::Rectangle<float> (0.0f, cy - 7.0f, t.getX() - 7.0f + 3.0f, 14.0f), juce::Justification::centredLeft, false); }
     if (rightEnd.isNotEmpty()) { g.setColour (rightColour); g.drawText (rightEnd, juce::Rectangle<float> (t.getRight() + 7.0f, cy - 7.0f, (float) getWidth() - t.getRight() - 6.0f, 14.0f), juce::Justification::centredLeft, false); }
+    const float vz = valueSize > 0.0f ? valueSize : textSize; const auto number = format ? format (drawnValue()) : juce::String (drawnValue(), 2); const auto ink = W.withAlpha (0.85f).interpolatedWith (middleMark ? W : col.brighter (0.4f), hv);
+    if (under && typing == nullptr) { g.setFont (body (vz, true)); g.setColour (ink); g.drawText (number, valueArea(), juce::Justification::centred, false); }
     if (! showText) return;
+    if (together)
+    {
+        const auto f = body (textSize), fv = body (vz, true); const float w1 = juce::GlyphArrangement::getStringWidth (f, lookText (getName())), w2 = juce::GlyphArrangement::getStringWidth (fv, number), x = t.getCentreX() - 0.5f * (w1 + 14.0f + w2); g.setFont (f); g.setColour (W.withAlpha (0.66f + 0.32f * hv)); g.drawText (lookText (getName()), onLine ({ x, 0, w1 + 4.0f, 10 }, f, lines.name), juce::Justification::centredLeft, false);
+        if (typing == nullptr) { g.setFont (fv); g.setColour (W.withAlpha (0.92f).interpolatedWith (col.brighter (0.4f), hv)); g.drawText (number, onLine ({ x + w1 + 14.0f, 0, w2 + 4.0f, 10 }, fv, lines.name), juce::Justification::centredLeft, false); } return;
+    }
     const float l = leftEnd.isNotEmpty() ? t.getX() : 0.0f, rr = rightEnd.isNotEmpty() ? t.getRight() : (float) getWidth();
-    const auto line = juce::Rectangle<float> (l, juce::jmax (0.0f, cy - 13.0f * capScale - textSize - 3.0f), rr - l, textSize + 3.0f);
-    g.setFont (body (textSize)); g.setColour (W.withAlpha (0.5f + 0.45f * hv));
-    g.drawText (lookText (getName()), line, juce::Justification::centredLeft, false);
-    if (typing != nullptr) return;
+    const float th = textSize * (centred ? 1.1f : 1.25f); auto line = juce::Rectangle<float> (l, juce::jmax (0.0f, cy - 13.0f * capScale - th), rr - l, th); if (lines.name > 0.0f) line = onLine (line, body (textSize), lines.name); if (centred) line = line.withSizeKeepingCentre ((float) getWidth(), th).withCentre ({ t.getCentreX(), line.getCentreY() }); if (centred) line = line.withSizeKeepingCentre (line.getWidth(), textSize * 1.5f);
+    g.setFont (body (textSize)); g.setColour (W.withAlpha (0.66f + 0.32f * hv));
+    g.drawText (lookText (getName()), line, centred ? juce::Justification::centred : juce::Justification::centredLeft, false);
+    if (typing != nullptr || under) return; g.setFont (body (vz, valueSize > 0.0f));
     g.setColour (W.withAlpha (0.8f).interpolatedWith (middleMark ? W : col.brighter (0.4f), hv));
-    g.drawText (format ? format (drawnValue()) : juce::String (drawnValue(), 2), line, juce::Justification::centredRight, false);
+    g.drawText (number, lines.name > 0.0f ? onLine (line, body (vz, valueSize > 0.0f), lines.name) : line, juce::Justification::centredRight, false);
 }
 void Fader::mouseEnter (const juce::MouseEvent& e) { juce::Slider::mouseEnter (e); hover.to (isEnabled() ? 1.0f : 0.0f); }
 void Fader::mouseExit (const juce::MouseEvent& e) { juce::Slider::mouseExit (e); if (! isMouseButtonDown()) hover.to (0.0f); }
@@ -3297,7 +3336,7 @@ void Fader::startTyping()
     typing->onFocusLost = [this] { finishTyping (true); };
     addAndMakeVisible (*typing);
     const auto t = track();
-    typing->setBounds (juce::Rectangle<int> (64, 20).withCentre ({ juce::roundToInt (showText ? juce::jmin (t.getRight(), (float) getWidth()) - 32.0f : t.getCentreX()), showText ? 10 : getHeight() / 2 }));
+    if (under) typing->setBounds (valueArea().withSizeKeepingCentre (72.0f, 22.0f).toNearestInt()); else typing->setBounds (juce::Rectangle<int> (64, 20).withCentre ({ juce::roundToInt (showText ? juce::jmin (t.getRight(), (float) getWidth()) - 32.0f : t.getCentreX()), showText ? 10 : getHeight() / 2 }));
     if (words) { typing->setJustification (juce::Justification::centredLeft); typing->setBounds (0, night() ? 9 : 11, juce::jmin (getWidth(), night() ? 74 : 66), night() ? 22 : 19); }
     typing->selectAll();
     typing->grabKeyboardFocus();
@@ -3416,22 +3455,22 @@ void NightPresetBar::timerCallback()
     toward (hovL, hoverSide == -1 ? 1.0f : 0.0f);
     toward (hovR, hoverSide == 1 ? 1.0f : 0.0f);
     dot += ((float) index - dot) * 0.18f; const bool rest = std::abs (dot - (float) index) < 0.01f; if (rest) dot = (float) index; repaint();
-    const double now = nowSeconds(); if (isShowing() && tooLong (name, body (17.0f, true), namePlace().getWidth())) return; if (rest && now - changed > 0.6 && hoverSide == 0 && hovL <= 0.0f && hovR <= 0.0f && now - clickL > 1.8 && now - clickR > 1.8) stopTimer();
+    const double now = nowSeconds(); if (isShowing() && tooLong (name, body (20.0f, true), namePlace().getWidth())) return; if (rest && now - changed > 0.6 && hoverSide == 0 && hovL <= 0.0f && hovR <= 0.0f && now - clickL > 1.8 && now - clickR > 1.8) stopTimer();
 }
 void NightPresetBar::paint (juce::Graphics& g)
 {
     auto bar = getLocalBounds().toFloat();
     const double now = nowSeconds(), t = juce::jmax (0.0, now - hoverStart); const auto c = bar.getCentre().translated (0.0f, -2.0f);
-    const auto wf = body (13.5f, true); const float off = bar.getWidth() * 0.5f - 31.0f;
-    nightui::drawStepWord (g, c.translated (-off, -2.6f), "Prev", wf, -1, hovL, t, clickL < 0.0 ? -1.0 : now - clickL); nightui::drawStepWord (g, c.translated (off, -2.6f), "Next", wf, 1, hovR, t, clickR < 0.0 ? -1.0 : now - clickR);
-    g.setFont (body (17.0f, true)); const auto nb = namePlace(); const float u = (float) (now - changed); auto ramp = [] (float x) { x = juce::jlimit (0.0f, 1.0f, x); return x * x * (3.0f - 2.0f * x); };
+    const auto wf = body (18.0f, true); const float off = bar.getWidth() * 0.5f - 31.0f, line = bar.getCentreY() + 5.4f - 18.0f * 0.36f - c.y;   // V20 (16:49): larger, on the line of the tabs' words
+    nightui::drawStepWord (g, c.translated (-off, line), "Prev", wf, -1, hovL, t, clickL < 0.0 ? -1.0 : now - clickL); nightui::drawStepWord (g, c.translated (off, line), "Next", wf, 1, hovR, t, clickR < 0.0 ? -1.0 : now - clickR);
+    g.setFont (body (20.0f, true)); const auto nb = namePlace(); const float u = (float) (now - changed); auto ramp = [] (float x) { x = juce::jlimit (0.0f, 1.0f, x); return x * x * (3.0f - 2.0f * x); };
     if (u < 0.45f)
     {
         juce::Graphics::ScopedSaveState keep (g); g.reduceClipRegion (nb.toNearestInt()); const float r = 1.0f - juce::jlimit (0.0f, 1.0f, u / 0.42f), e = 1.0f - r * r * r;
-        drawSlidingName (g, oldName, nb.translated ((float) -way * 34.0f * e, 0.0f), body (17.0f, true), text().withMultipliedAlpha (1.0f - ramp (u / 0.15f)), page(), -1, juce::Justification::centred);
-        drawSlidingName (g, name, nb.translated ((float) way * 34.0f * (1.0f - e), 0.0f), body (17.0f, true), text().withMultipliedAlpha (ramp ((u - 0.13f) / 0.2f)), page(), -1, juce::Justification::centred);
+        drawSlidingName (g, oldName, nb.translated ((float) -way * 34.0f * e, 0.0f), body (20.0f, true), text().withMultipliedAlpha (1.0f - ramp (u / 0.15f)), page(), -1, juce::Justification::centred);
+        drawSlidingName (g, name, nb.translated ((float) way * 34.0f * (1.0f - e), 0.0f), body (20.0f, true), text().withMultipliedAlpha (ramp ((u - 0.13f) / 0.2f)), page(), -1, juce::Justification::centred);
     }
-    else { drawSlidingName (g, name, nb, body (17.0f, true), text(), page(), now - nameSince, juce::Justification::centred); if (! isTimerRunning() && tooLong (name, body (17.0f, true), nb.getWidth())) startTimerHz (60); }
+    else { drawSlidingName (g, name, nb, body (20.0f, true), text(), page(), now - nameSince, juce::Justification::centred); if (! isTimerRunning() && tooLong (name, body (20.0f, true), nb.getWidth())) startTimerHz (60); }
     nightui::drawPresetDots (g, bar, count, dot);
 }
 }

@@ -84,7 +84,7 @@ struct TabBar final : public juce::Component
 
 // night (V11): the pages' heights. Stitch and Blend: 996 (the taller combined window); Instrument: 1052 (its faders and strip);
 // Advanced adds a row of knobs under each sound and a row under the combined sound
-static int nightPageHeight (int tab, bool simple) { return tab == 3 ? 1052 : (simple || tab == 2 ? 996 : 996 + ss::ui::AdvancedStrip::height); }
+static int nightPageHeight (int tab, bool simple) { return tab == 3 ? 1128 : (simple || tab == 2 ? 996 : 996 + ss::ui::AdvancedStrip::height); }
 static int advancedExtra (int tab) { return tab == 0 ? 52 + 64 : (tab == 1 ? 94 + 74 : (tab == 3 ? 52 + 96 : 0)); }   // tab 3: INSTRUMENT (cards' ADSR rows + its strip)
 
 // V15 (1023): the mark, the name and the version. The light in the two beams keeps running; under the mouse Thomas's figure pops up in their place and the name moves over a little
@@ -102,16 +102,16 @@ struct HeaderMark final : public juce::Component, public juce::SettableTooltipCl
     {
         const float h = (float) getHeight(), cy = h * 0.5f, p = pop(), x = middle(); nightui::drawMark (g, { inset + 40.0f * unit, cy }, unit, clock(), 1.0f - juce::jlimit (0.0f, 1.0f, p), cy - 1.0f);
         if (p > 0.02f) { juce::Graphics::ScopedSaveState k (g); const juce::Point<float> c (x, cy); g.addTransform (juce::AffineTransform::scale (p, p, c.x, c.y + 16.0f)); nightui::drawFigure (g, juce::Rectangle<float> (48.0f, 46.0f).withCentre (c), 1.55f); }
-        const auto f = ss::ui::body (20.0f, true); const float at = inset + nightui::markWidth (unit) + 11.0f, w = juce::GlyphArrangement::getStringWidth (f, "Sound Stitch"), o = 0.35f * word.on; drawLitWordAt (g, { at, 0.0f, w + 6.0f, h }, "Sound Stitch", f, juce::Justification::centredLeft, text(), menuLit (soundColours().c), 1, o, sinceOver (word), 99.0);
+        const auto f = ss::ui::body (20.0f, true); const float at = inset + nightui::markWidth (unit) + 11.0f, w = juce::GlyphArrangement::getStringWidth (f, "Sound Stitch"), o = 0.35f * word.on; drawLitWordAt (g, onLine ({ at, 0.0f, w + 6.0f, h }, f, h * 0.5f + 5.4f), "Sound Stitch", f, juce::Justification::centredLeft, text(), menuLit (soundColours().c), 1, o, sinceOver (word), 99.0);
        #ifdef SS_GEN
-        g.setColour (dim()); g.setFont (ss::ui::body (11.0f)); g.drawText ("V" + juce::String (SS_GEN), juce::Rectangle<float> (at + w + 12.0f, 3.0f, 40.0f, h), juce::Justification::centredLeft, false);
+        g.setColour (dim()); g.setFont (ss::ui::body (11.0f)); g.drawText ("V" + juce::String (SS_GEN), onLine ({ at + w + 12.0f, 0.0f, 40.0f, h }, ss::ui::body (11.0f), h * 0.5f + 5.4f), juce::Justification::centredLeft, false);
        #endif
     }
 };
 struct SoundStitchEditor::Content final : public juce::Component
 {
     explicit Content (Context& c) : ctx (c), hit (c, 0), combined (c), body (c, 1), blendA (c, 0, true), blendB (c, 1, true), blendPanel (c), exportBar (c), effects (c),
-                                    instA (c, 0, true), instB (c, 1, true), instStrip (c), advStitch (c, hit, body, &combined, nullptr), advBlend (c, blendA, blendB, nullptr, &blendPanel)
+                                    instA (c, 0, true), instB (c, 1, true), instStrip (c, instA, instB), advStitch (c, hit, body, &combined, nullptr), advBlend (c, blendA, blendB, nullptr, &blendPanel)
     {
         instA.instrument = instB.instrument = true;
         for (auto* p : std::initializer_list<juce::Component*> { &instA, &instB, &instStrip, &advStitch, &advBlend }) addChildComponent (*p);
@@ -139,7 +139,7 @@ struct SoundStitchEditor::Content final : public juce::Component
         tabInst.later = true; tabInst.setEnabled (false); tabInst.setTooltip ("The instrument: coming soon");
         advancedN.fontSize = 17.0f; advancedN.iconW = advancedN.iconH = 28.0f;
         advancedN.setTooltip ("Advanced: every control (the window grows). Click again for the Simple view");
-        swapN.fontSize = 14.0f; swapN.iconW = 26.0f; swapN.iconH = 22.0f; swapN.gap = 6.0f;
+        swapN.under = true; swapN.fontSize = 18.0f; swapN.iconW = 54.0f; swapN.iconH = 40.0f;   // V20: larger, in the bottom bar
         swapN.setTooltip ("Swap A and B");
         for (auto* b : { &undoN, &redoN }) { b->showWord = false; b->iconW = b->iconH = 32.0f; }
         undoN.setTooltip (undoButton.getTooltip()); redoN.setTooltip (redoButton.getTooltip());
@@ -286,14 +286,29 @@ struct SoundStitchEditor::Content final : public juce::Component
         if (overlay != nullptr) overlay->setBounds (getLocalBounds()); hints.setBounds (getLocalBounds()); presetNamer.setBounds (getLocalBounds());
         if (themePanel != nullptr) themePanel->setBounds (getLocalBounds());
     }
+    void placeLargeSwap()   // V20 (16:05): on the FX page a large one, left of the waveform, in the middle of its height; where a tall effect leaves it no room, a small one in a line
+    {
+        const auto s = effects.stripFrame(); const bool low = s.getHeight() < 150; const int top = s.getY() + (int) most (low ? 24.0f : 44.0f), bottom = effects.previewBox().getY(), room = bottom - top; swapN.under = room > 110; const int X = 20 - effects.getX();
+        if (swapN.under) { swapN.iconW = 135.0f; swapN.iconH = 94.0f;   /* (31 Dec: 10 % smaller) */ swapN.iconDown = 40.0f; const int h = 112; swapN.setBounds (X, juce::jlimit (top, juce::jmax (top, bottom - h), s.getCentreY() - h / 2), 150, h); }
+        else { swapN.iconW = 40.0f; swapN.iconH = 29.0f; swapN.setBounds (X + 8, bottom - 30, (int) std::ceil (swapN.idealWidth()), 30); }
+    }
+    void placeSwap()   // V20: in the bottom bar, between Leave as is and Drag to DAW; on the FX page, which has none, over Preview
+    {
+        const int t = tabs.selected; swapN.under = t != 2; swapN.fontSize = t == 2 ? most (18.0f) : barWord; swapN.iconW = 70.0f; swapN.iconH = 62.0f; swapN.iconDown = signAt; swapN.solid = true;
+        if (t != 3) instStrip.openDrop (0);
+        if (t == 2) { if (swapN.getParentComponent() != &effects) effects.addAndMakeVisible (swapN, effects.previewIndex()); placeLargeSwap(); return; }
+        if (swapN.getParentComponent() != this || getIndexOfChildComponent (&swapN) != getIndexOfChildComponent (&exportBar) + 1) { if (auto* p = swapN.getParentComponent()) p->removeChildComponent (&swapN); addAndMakeVisible (swapN, getIndexOfChildComponent (&exportBar) + 1); }   // (right over the bar, under every menu)
+        swapN.setBounds (exportBar.swapPlace() + exportBar.getPosition());
+    }
     void layoutNightPages()
     {
         const int W = getWidth(), t = tabs.selected;
         const bool inst = t == 3, adv = ! ctx.simple && (t == 0 || t == 1);
         auto r = juce::Rectangle<int> (18, 52, W - 36, getHeight() - 52);
         effects.setBounds (r.withTrimmedBottom (4));
-        exportBar.setBounds (r.removeFromBottom (inst ? 72 : 90).withX (0).withWidth (W));
-        const int cards = 452 + (inst ? 42 : 0);
+        exportBar.setBounds (r.removeFromBottom (90).withX (0).withWidth (W));
+        placeSwap();
+        const int cards = 452;
         auto row = r.removeFromTop (cards);
         const int side = (row.getWidth() - 4) / 2;
         hit.setBounds (row.removeFromLeft (side)); body.setBounds (row.removeFromRight (side));
@@ -301,7 +316,7 @@ struct SoundStitchEditor::Content final : public juce::Component
         instA.setBounds (hit.getBounds()); instB.setBounds (body.getBounds());
         swap.setBounds ({}); times.setBounds ({});
         r.removeFromTop (8);
-        if (inst) { instStrip.setBounds (r.removeFromBottom (112).withX (18)); r.removeFromBottom (4); }
+        if (inst) { instStrip.setBounds (r.withX (0).withWidth (W).withTop (r.getBottom() - AdvancedStrip::height)); r.removeFromBottom (AdvancedStrip::height); }   // V20 (23:33): as large as Advanced, so that nothing moves from page to page
         if (adv) for (auto* s : { &advStitch, &advBlend }) s->setBounds (r.withX (0).withWidth (W).withTop (r.getBottom() - AdvancedStrip::height));
         if (adv) r.removeFromBottom (AdvancedStrip::height);
         advStitch.setVisible (adv && t == 0); advBlend.setVisible (adv && t == 1);
@@ -315,7 +330,7 @@ struct SoundStitchEditor::Content final : public juce::Component
         int x = 262;
         for (auto* b : { &tabStitch, &tabBlend, &tabFx, &tabInst, &advancedN })
         {
-            b->fontSize = 15.5f; b->iconW = b == &tabStitch ? 52.0f : 36.0f; b->iconH = b == &tabStitch ? 34.0f : 28.0f; b->gap = b == &tabStitch ? 11.0f : 7.0f;   // (the Stitch sign needs room to come apart)
+            b->fontSize = 18.0f; b->iconW = b == &tabStitch ? 52.0f : 36.0f; b->iconH = b == &tabStitch ? 34.0f : 28.0f; b->gap = b == &tabStitch ? 11.0f : 7.0f;   // (the Stitch sign needs room to come apart)
             const int w = (int) b->idealWidth();
             b->setBounds (x, 9, w, barH - 18);
             x += w + 14;
@@ -325,11 +340,9 @@ struct SoundStitchEditor::Content final : public juce::Component
         settings.setBounds (rx - 23, (barH - 23) / 2, 23, 23); newDot.follow (settings); rx -= 23 + 16;
         savePreset.setBounds (rx - 26, (barH - 26) / 2, 26, 26); rx -= 26 + 14;
         helix.setBounds (rx + 14 - 7 - ss::mutate::Icon::wide, barH / 2 - ss::mutate::Icon::high / 2, ss::mutate::Icon::wide, ss::mutate::Icon::high); mutateMenu.setBounds (W - 22 - 17 - ss::mutate::Menu::wide - ss::mutate::Menu::side, 58 + 8 - ss::mutate::Menu::above, ss::mutate::Menu::wide + 2 * ss::mutate::Menu::side, ss::mutate::Menu::high + 2 * ss::mutate::Menu::above); lights.setBounds (getLocalBounds()); placeNote(); rx -= 46;   // V19: the helix left of Save, its arrow left of it
-        presetBar.setBounds (rx - 288, barH / 2 - 25, 288, 50); rx -= 288 + 10;
+        const int left = x + 8 + 34 + 4 + 34 + 10, wide = juce::jmin (420, rx - left); presetBar.setBounds (rx - wide, barH / 2 - 25, wide, 50); rx -= wide + 10;   // V20: as wide as there is room, since Swap has moved to the bottom bar
         redoN.setBounds (rx - 34, (barH - 34) / 2, 34, 34); rx -= 34 + 4;
         undoN.setBounds (rx - 34, (barH - 34) / 2, 34, 34); rx -= 34 + 6;
-        const int sw = (int) swapN.idealWidth();
-        swapN.setBounds (rx - sw, (barH - 30) / 2, sw, 30);
     }
     void placeNote() { const int w = mutated.wide() + 2 * ss::mutate::Note::pad; mutated.setBounds (getWidth() - 14 + ss::mutate::Note::pad - w, 54 - ss::mutate::Note::pad, w, ss::mutate::Note::high + 2 * ss::mutate::Note::pad); }
     void showTab (int t)
@@ -338,6 +351,7 @@ struct SoundStitchEditor::Content final : public juce::Component
         tabs.repaint();
         tabStitch.selected = t == 0; tabBlend.selected = t == 1; tabFx.selected = t == 2;
         for (auto* b : { &tabStitch, &tabBlend, &tabFx }) b->repaint();
+        if (nightMode()) placeSwap();   // (from FX to Stitch the window keeps its size: nothing else would lay it out again)
         swapN.setTooltip (t == 1 ? "Swap the carrier and the modulator (A x B <-> B x A)" : "Swap A and B: the hit comes from the other sound");
         const int mode = ctx.proc.getSettings().mode;
         ctx.instrument = t == 3;
@@ -435,6 +449,9 @@ SoundStitchEditor::SoundStitchEditor (SoundStitchProcessor& p)
     content->presetBox.onHeart = [] (const juce::String& key, bool on) { auto k = juce::StringArray::fromLines (prefs().getValue ("presetHearts")); k.removeEmptyStrings(); k.removeString (key); if (on) k.add (key); prefs().setValue ("presetHearts", k.joinIntoString ("\n")); prefs().saveIfNeeded(); };
     content->presetBox.onFold = [this] (const juce::File& dir, bool folded) { const bool usual = dir != SoundStitchProcessor::presetFolder(); auto k = juce::StringArray::fromLines (prefs().getValue ("presetFolds")); k.removeEmptyStrings(); k.removeString (presetKey (dir)); if (folded != usual) k.add (presetKey (dir)); prefs().setValue ("presetFolds", k.joinIntoString ("\n")); prefs().saveIfNeeded(); };
     content->presetBox.onNewFolder = [this] (const juce::File& in) { askNewFolder (in); }; content->presetBox.onName = [this] (const juce::File& f) { askName (f); }; content->presetBox.onDrop = [this] (const juce::File& what, const juce::File& into) { dropPreset (what, into); };
+    content->exportBar.onLaid = [this] { if (nightMode() && content->tabs.selected != 2) content->placeSwap(); };
+    content->effects.onLaid = [this] { if (nightMode() && content->tabs.selected == 2) content->placeSwap(); };
+    content->ctx.chainsChanged = [this] { refreshAll(); content->effects.rebuild(); };   // V20
     // V19: MUTATE
     mutateChoice = ss::mutation::Choice::fromText (prefs().getValue ("mutate")); content->onChoice = [this] (const ss::mutation::Choice& c) { mutateChoice = c; if (const auto t = c.toText(); t != prefs().getValue ("mutate")) { prefs().setValue ("mutate", t); prefs().saveIfNeeded(); } }; content->onMutate = content->helix.onMutate = [this] { content->helix.hit(); juce::Component::SafePointer<SoundStitchEditor> me (this); proc.mutateLater (mutateChoice, [me] (const SoundStitchProcessor::Mutated& r) { if (me != nullptr) me->mutatedNow (r); }); }; content->onMutateBack = content->mutated.onBack = [this] { mutateBack(); }; content->helix.onMenu = [this] { openMutateMenu(); }; content->mutateMenu.onClose = [this] { content->helix.setOpen (false); };
     ctx.simple = prefs().getBoolValue ("simpleDefault", true);

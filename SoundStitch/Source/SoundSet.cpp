@@ -7,7 +7,7 @@ namespace
 {
 constexpr double rate = 48000.0; constexpr int over = 4; constexpr double pi = juce::MathConstants<double>::pi;
 enum Bite { clean, warm, hard, fold, square, tube };
-// What one is made of. Times in ms unless they say otherwise; f: the note it settles on. All of them on G1: tuned to a key they then all come to the same octave, and one can take the place of another in a song
+// What one is made of. Times in ms unless they say otherwise; f: the note it settles on: G1. The 808s start from C1 since V20, see make()
 struct Make
 {
     const char* name; Kind kind; double f;
@@ -105,15 +105,15 @@ std::vector<float> play (const Make& m, int seed)
 }
 const std::vector<Info>& all() { static const auto v = [] { std::vector<Info> a; for (const auto& m : makes()) a.push_back ({ m.name, m.kind }); return a; }(); return v; }
 int find (const juce::String& name) { const auto& a = all(); for (int i = 0; i < (int) a.size(); ++i) if (a[(size_t) i].name == name) return i; return -1; }
-Sound make (int index)
+Sound make (int index, bool inC)
 {
-    static std::mutex lock; static std::map<int, Sound> made; const std::lock_guard<std::mutex> l (lock); const int i = juce::jlimit (0, (int) all().size() - 1, index); if (const auto it = made.find (i); it != made.end()) return it->second;
-    const auto x = play (makes()[(size_t) i], i); Sound s; s.sampleRate = rate; s.name = s.set = all()[(size_t) i].name; s.audio.setSize (2, (int) x.size()); for (int c = 0; c < 2; ++c) s.audio.copyFrom (c, 0, x.data(), (int) x.size()); if (const double l = loudness (s.audio, rate); l > -7.0) s.audio.applyGain ((float) std::pow (10.0, (-7.0 - l) / 20.0));   // (all about as loud as each other, so a new one never jumps out)
-    s.analysis = analyse (s.audio, s.sampleRate); if (made.size() > 12) made.clear(); made[i] = s; return s;
+    static std::mutex lock; static std::map<int, Sound> made; const std::lock_guard<std::mutex> l (lock); const int i = juce::jlimit (0, (int) all().size() - 1, index); auto m = makes()[(size_t) i]; inC = inC && m.kind == low; const int key = i + (inC ? 1000 : 0); if (const auto it = made.find (key); it != made.end()) return it->second;
+    if (inC) m.f = 32.703; const auto x = play (m, i); Sound s; s.sampleRate = rate; s.name = s.set = all()[(size_t) i].name; s.audio.setSize (2, (int) x.size()); for (int c = 0; c < 2; ++c) s.audio.copyFrom (c, 0, x.data(), (int) x.size()); if (const double l = loudness (s.audio, rate); l > -7.0) s.audio.applyGain ((float) std::pow (10.0, (-7.0 - l) / 20.0));   // (all about as loud as each other, so a new one never jumps out)
+    s.analysis = analyse (s.audio, s.sampleRate); if (made.size() > 12) made.clear(); s.inC = inC; made[key] = s; return s;
 }
 bool untouched (const Sound& s)
 {
-    const int i = s.set.isEmpty() ? -1 : find (s.set); if (i < 0) return false; const auto o = make (i); if (o.audio.getNumSamples() != s.audio.getNumSamples() || std::abs (o.sampleRate - s.sampleRate) > 0.5) return false;
+    const int i = s.set.isEmpty() ? -1 : find (s.set); if (i < 0) return false; const auto o = make (i, s.inC); if (o.audio.getNumSamples() != s.audio.getNumSamples() || std::abs (o.sampleRate - s.sampleRate) > 0.5) return false;
     for (int k = 0; k < s.audio.getNumSamples(); k += 7) if (std::abs (s.audio.getSample (0, k) - o.audio.getSample (0, k)) > 1.0e-5f) return false; return true;
 }
 Kind kindOfName (const juce::String& name, bool& says)

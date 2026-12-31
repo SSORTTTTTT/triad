@@ -87,6 +87,12 @@ double noteToMidi (const juce::String& name)
 }
 
 // ITU-R BS.1770's weighting (a shelf that lifts what the ear hears best, a cut under 38 Hz), and the loudest 100 ms: short enough that a kick counts for what it is
+double keyTarget (double note, const Settings& s, bool inC) { if (s.octave != 0) return 12.0 * (s.octave + 1) + s.keyNote; const double at = s.keyNote + 12.0 * std::round ((note - s.keyNote) / 12.0); return inC && at < 23.5 ? at + 12.0 : at; }
+double loudest (const juce::AudioBuffer<float>& b, double sampleRate)
+{
+    const int n = b.getNumSamples(), size = juce::jmax (1, juce::jmin (n, (int) (0.04 * sampleRate))), hop = juce::jmax (1, size / 4); double top = 0; if (n < 1 || b.getNumChannels() < 1) return -100.0;
+    for (int at = 0; at + size <= n; at += hop) { double sum = 0; for (int c = 0; c < b.getNumChannels(); ++c) { const double r = b.getRMSLevel (c, at, size); sum += r * r; } top = juce::jmax (top, sum / b.getNumChannels()); } return top > 1.0e-10 ? 10.0 * std::log10 (top) : -100.0;
+}
 double loudness (const juce::AudioBuffer<float>& b, double sr)
 {
     const int n = b.getNumSamples(), chans = juce::jmin (2, b.getNumChannels()), win = juce::jmax (1, (int) (0.1 * sr)); if (n < 8 || chans < 1) return -100.0;
@@ -325,7 +331,7 @@ juce::ValueTree Sound::toTree (bool byName) const
     juce::ValueTree t ("SOUND");
     t.setProperty ("name", name, nullptr);
     t.setProperty ("path", path, nullptr);
-    if (! loaded()) return t; if (set.isNotEmpty()) { t.setProperty ("set", set, nullptr); if (byName && soundset::untouched (*this)) return t; }
+    if (! loaded()) return t; if (set.isNotEmpty()) { t.setProperty ("set", set, nullptr); if (inC) t.setProperty ("in", "C", nullptr); if (byName && soundset::untouched (*this)) return t; }
     {
         juce::FlacAudioFormat flac;
         juce::MemoryBlock block;
@@ -344,7 +350,7 @@ juce::ValueTree Sound::toTree (bool byName) const
 void Sound::fromTree (const juce::ValueTree& t)
 {
     name = t.getProperty ("name").toString();
-    path = t.getProperty ("path").toString(); set = t.getProperty ("set").toString(); if (set.isNotEmpty() && ! t.hasProperty ("flac")) { const int i = soundset::find (set); if (i >= 0) { *this = soundset::make (i); return; } }
+    path = t.getProperty ("path").toString(); set = t.getProperty ("set").toString(); inC = t.getProperty ("in").toString() == "C"; if (set.isNotEmpty() && ! t.hasProperty ("flac")) { const int i = soundset::find (set); if (i >= 0) { *this = soundset::make (i, t.getProperty ("in").toString() == "C"); return; } }
     audio.setSize (2, 0);
     juce::MemoryBlock block;
     if (! block.fromBase64Encoding (t.getProperty ("flac").toString()) || block.getSize() == 0) return;
@@ -550,7 +556,7 @@ juce::AudioBuffer<float> renderBlend (const Sound& a, const Sound& b, const Sett
         const double ref = s.blendSwapped ? (b.analysis.pitchHz > 0 ? mb : ma) : (a.analysis.pitchHz > 0 ? ma : mb);
         if (ref > 0)
         {
-            const double target = s.octave == 0 ? s.keyNote + 12.0 * std::round ((ref - s.keyNote) / 12.0) : 12.0 * (s.octave + 1) + s.keyNote;
+            const double target = keyTarget (ref, s, (s.blendSwapped ? b.analysis.pitchHz > 0 : a.analysis.pitchHz <= 0) ? b.inC : a.inC);
             if (a.analysis.pitchHz > 0) shA = (float) (target - ma);
             if (b.analysis.pitchHz > 0)
             {
@@ -742,7 +748,7 @@ juce::AudioBuffer<float> render (const Sound& a, const Sound& b, const Settings&
         w.sampleRate = src.sampleRate; w.name = src.name; w.path = src.path;
         w.audio.makeCopyOf (src.audio);
         if (i == 0 ? s.invA : s.invB) w.audio.applyGain (-1.0f);
-        w.analysis = detectHit (w.audio, w.sampleRate, i == 0 ? s.detA : s.detB, src.analysis);
+        w.inC = src.inC; w.analysis = detectHit (w.audio, w.sampleRate, i == 0 ? s.detA : s.detB, src.analysis);
     }
     if (s.mode == 0)   // the hit's start, set by hand (dragged or typed)
     {
@@ -770,7 +776,7 @@ juce::AudioBuffer<float> render (const Sound& a, const Sound& b, const Settings&
         if (ref > 0)
         {
             // the C (or the chosen key) nearest the body, or in the chosen octave: the same note for both sounds
-            const double target = s.octave == 0 ? s.keyNote + 12.0 * std::round ((ref - s.keyNote) / 12.0) : 12.0 * (s.octave + 1) + s.keyNote;
+            const double target = keyTarget (ref, s, body.analysis.pitchHz > 0 ? body.inC : hit.inC);
             if (body.analysis.pitchHz > 0) bodyShift = (float) (target - mb);
             if (hit.analysis.pitchHz > 0)
             {

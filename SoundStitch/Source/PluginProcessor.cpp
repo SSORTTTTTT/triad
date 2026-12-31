@@ -71,15 +71,16 @@ void SoundStitchProcessor::clearSound (int index)
     }
     settingsChanged();
 }
-bool SoundStitchProcessor::matchLoudness (int which)
+bool SoundStitchProcessor::matchLoudness()   // V20 (30 Dec, 14:00): the quieter one comes up to the louder one, never the other way round. As one sees it on the waveforms: by its level, not by what the ear makes of its lows
 {
     std::array<double, 2> loud { -100.0, -100.0 }; for (int i = 0; i < 2; ++i)   // as it goes into the stitch or the blend: with its own effects, from where it starts, the first three seconds
     {
         const auto& snd = sounds[(size_t) i]; if (! snd.loaded()) return false; const int from = juce::jlimit (0, juce::jmax (0, snd.audio.getNumSamples() - 1), snd.analysis.onset), n = juce::jmin (snd.audio.getNumSamples() - from, (int) (3.0 * snd.sampleRate)); juce::AudioBuffer<float> b (juce::jmax (1, snd.audio.getNumChannels()), n); for (int c = 0; c < b.getNumChannels(); ++c) b.copyFrom (c, 0, snd.audio, c, from, n);
-        (i == 0 ? settings.chainA : settings.chainB).process (b, snd.sampleRate); loud[(size_t) i] = ss::loudness (b, snd.sampleRate);
+        (i == 0 ? settings.chainA : settings.chainB).process (b, snd.sampleRate); loud[(size_t) i] = ss::loudest (b, snd.sampleRate) + (i == 0 ? settings.volDbA : settings.volDbB);
     }
-    if (loud[0] < -90.0 || loud[1] < -90.0) return false; if (which < 0) which = loud[0] + settings.volDbA > loud[1] + settings.volDbB ? 0 : 1; const int other = 1 - which; const float to = juce::jlimit (-24.0f, 12.0f, std::round (10.0f * (float) ((other == 0 ? settings.volDbA : settings.volDbB) + loud[(size_t) other] - loud[(size_t) which])) / 10.0f);
-    checkpoint (true); edit ([which, to] (ss::Settings& s) { (which == 0 ? s.volDbA : s.volDbB) = to; }); return true;
+    if (loud[0] < -90.0 || loud[1] < -90.0) return false; const int which = loud[0] < loud[1] ? 0 : 1; const auto tenth = [] (double v) { return std::round (10.0f * (float) v) / 10.0f; }; float up = tenth (loud[(size_t) (1 - which)] - loud[(size_t) which]); if (up < 0.05f) return false;
+    const float room = 12.0f - (which == 0 ? settings.volDbA : settings.volDbB), rest = juce::jmax (0.0f, up - room); up -= rest;   // (at the top of its slider the louder one meets it halfway: only when they are more than that apart)
+    checkpoint (true); edit ([which, up, rest] (ss::Settings& s) { (which == 0 ? s.volDbA : s.volDbB) += up; auto& o = which == 0 ? s.volDbB : s.volDbA; o = juce::jmax (-24.0f, o - rest); }); return true;
 }
 void SoundStitchProcessor::swapSounds()
 {
@@ -935,11 +936,11 @@ void SoundStitchProcessor::makeMutation (Mutation& j)
     {
         if (! c.brings (i)) continue; const auto& was = j.sounds[(size_t) i]; const bool full = was != nullptr && was->loaded(); j.next[(size_t) i] = was; if (full && was->set.isEmpty() && ! c.own) { out.own[(size_t) i] = true; continue; }   // (one's own files are never replaced unless the switch is on)
         const auto kind = full ? ss::soundset::kindOf (*was) : (i == 0) != s.swapped ? ss::soundset::kick : ss::soundset::low; auto next = anotherSound (kind, c.own, r, j.now[(size_t) i] != nullptr ? j.now[(size_t) i]->name : juce::String(), j.heard); if (! next.loaded()) continue;   // (a one-shot: there are none in the set yet)
-        if (full && ! s.keyAuto && ! s.percussive && was->analysis.pitchHz > 0 && next.analysis.pitchHz > 0) { double st = 12.0 * std::log2 (was->analysis.pitchHz / next.analysis.pitchHz); st -= 12.0 * std::round (st / 12.0); if (std::abs (st) > 0.02) { next.audio = ss::resampleBuffer (next.audio, next.sampleRate * std::pow (2.0, st / 12.0), next.sampleRate); next.analysis = ss::analyse (next.audio, next.sampleRate); } }   // ("As loaded": nothing is tuned there, so it comes at the note of the one before)
+        if (full && ! s.keyAuto && ! s.percussive && was->analysis.pitchHz > 0 && next.analysis.pitchHz > 0) { double st = 12.0 * std::log2 (was->analysis.pitchHz / next.analysis.pitchHz); st -= 12.0 * std::round (st / 12.0); if (std::abs (st) > 0.02) { next.audio = ss::resampleBuffer (next.audio, next.sampleRate * std::pow (2.0, st / 12.0), next.sampleRate); next.analysis = ss::analyse (next.audio, next.sampleRate); next.inC = false; } }   // ("As loaded": nothing is tuned there, so it comes at the note of the one before)
         if (full && s.keyAuto && ! s.percussive && s.octave == 0 && was->analysis.pitchHz > 0 && next.analysis.pitchHz > 0)   // tuned to the octave nearest to its own note: the new one comes to the same as the one before (the 808 of a song does not jump up or down)
         {
-            const auto lands = [&] (double hz) { const double m = 69.0 + 12.0 * std::log2 (hz / 440.0); return s.keyNote + 12.0 * std::round ((m - s.keyNote) / 12.0); }; if (const double by = lands (was->analysis.pitchHz) - (69.0 + 12.0 * std::log2 (next.analysis.pitchHz / 440.0)); std::abs (lands (was->analysis.pitchHz) - lands (next.analysis.pitchHz)) > 6.0 && std::abs (by) < 25.0) {   // (right onto its note, not only an octave: half way between two it would fall to the other side again)
-                next.audio = ss::resampleBuffer (next.audio, next.sampleRate * std::pow (2.0, by / 12.0), next.sampleRate); next.analysis = ss::analyse (next.audio, next.sampleRate); }
+            const auto lands = [&] (const ss::Sound& x) { return ss::keyTarget (69.0 + 12.0 * std::log2 (x.analysis.pitchHz / 440.0), s, x.inC); }; if (const double by = lands (*was) - (69.0 + 12.0 * std::log2 (next.analysis.pitchHz / 440.0)); std::abs (lands (*was) - lands (next)) > 6.0 && std::abs (by) < 25.0) {   // (right onto its note, not only an octave: half way between two it would fall to the other side again)
+                next.audio = ss::resampleBuffer (next.audio, next.sampleRate * std::pow (2.0, by / 12.0), next.sampleRate); next.analysis = ss::analyse (next.audio, next.sampleRate); next.inC = false; }
         }
         j.heard.add (next.name); while (j.heard.size() > 24) j.heard.remove (0); j.next[(size_t) i] = std::make_shared<const ss::Sound> (std::move (next)); out.brought[(size_t) i] = true;
     }

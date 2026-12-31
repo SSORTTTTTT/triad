@@ -231,3 +231,26 @@ Trap: never stretch a small finished picture. `fine()` (`FxKit.h`) works the val
 
 Trap: `juce::Random` with seeds that lie close together starts with the same numbers: mix the seed first (`beginMutation`).
 Trap: `MutateArt.h`, `MutateStage.h` and `MutateLights` came from Triad (its Source, 0.30.0). A change to the lights belongs there first.
+
+
+## V20 (30 December 2026)
+| What | His pick | Where it is |
+|---|---|---|
+| Larger words | his five marked pictures (30 Dec, 14:00): the names of every slider as large as "Soft clip" (18), their numbers 16; the words at the lines in the waveforms 15; the tabs 18; a sound's name 23, its note and semitones 16.5 and 15.5, its volume shorter with the dB under it; the names and numbers of Advanced stand together in the middle over their line (1827); Balance, Mix and Output 40 % larger; the words on the knobs of the effect pages 20 % larger | `Fader::valueSize`, `Fader::under`, `SoundPanel`, `AdvancedStrip`, `ExportBar` |
+| What stays | "keep everything that doesn't have a modification on it the same size, especially the waveform windows" (14:24): the window is 1440 x 1128 (Advanced) and 1440 x 996 (Simple), as in V19 | `AdvancedStrip::height` |
+| Match | 1795: one button in the bottom bar, two bars and its word. The quieter sound comes up to the louder one, never the other way round; by what one sees on the waveforms (the loudest 40 ms). Not there with one sound only | `MatchButton`, `matchLoudness`, `ss::loudest` |
+| The waveform and its volume | a sound's waveform is as high as the sound is loud: it grows and shrinks with its volume | `WaveView::setGain` |
+| The bottom bar | 1814: Match, Swap; Balance or Mix; Output; Ring A×B, AM, A×\|B\| (in Blend); Soft clip, Normalize, Leave as is; Auto name, Drag to DAW, Export. No name field. Export, Drag, Match and Swap as bright as the preset signs (.82) | `ExportBar`, `NightButton::solid` |
+| Auto name | 1825: a switch in two lines, purple when on, a light goes through its letters. Off: "Sound Stitch 01"; Export asks for a name anyway | `autoNameAlways`, `autoLight` |
+| Swap on the FX page | over Preview, 10 % smaller than it was | `PluginEditor::placeSwap` |
+| Instrument | 1816 and 1828: the names of the sounds, the envelope, Poly to Glide, Cut off and Fade out, the tuning. The four values and how Glide slides are under carets, each a sheet of its own over the waveform. Pitch bend and MPE are in the settings, last row | `InstrumentStrip::openDrop`, `Settings.cpp` |
+| The FX page | 1818: in thirds; the shelf 7 x 3, closer together and lower | `EffectsPage`, `FxShelf.cpp` |
+| The Delay | Echo 1872 and Sound 1867 (squares, they move by themselves, no frame), the heads of the tape 1868, Drive modes 1862, Drive position 1844. Added by hand it opens at 1/4 | `drawPageSign`, `drawTapeHead`, `drawDirtSign`, `drawPlaceSign`, `freshEffect` |
+| Pitch in the Delay | whole semitones, -24 to +24, only the echoes. 1876: its switch is seven squares under the number. Off: the knob dim, the squares straight across, they blink away. On: purple, and the more semitones the steeper they climb, or fall under 0. Turning the knob switches it on | `drawPitchSign`, `pitchedCopy`, `knobQuiet` |
+| The Chorus | choosing a type moves no knob. 60: the speed the number shows is the real one. Old songs keep theirs | `ChorusEffect::speedAt` |
+| Delete sound | last in the right-click menu of a waveform; Undo brings it back | `WaveView::onDelete`, `clearSound` |
+| Copy to | the other sounds, and every band of every splitter there is; from inside a band too. No splitter into a splitter | `ChainView::menuFor`, `RowMenu` |
+| From, To, Length, Samples | black only behind the words | `WaveView::drawSelected` |
+| The set | the 808s start from C1, the kicks stay as they were (G1). Everything new is made in C. A mutation of V19 keeps its 808 on G1: only the new ones are kept with `in="C"`. In every key an 808 of the set stands between C1 and B1 | `soundset::make`, `keyTarget` |
+
+Trap: from FX to Stitch the window keeps its size, so nothing lays it out again: what moves between pages is placed in `showTab`.

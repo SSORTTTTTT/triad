@@ -61,7 +61,7 @@ void FxAnim::advance (double dt)
 {
     if (isLive)
     {
-        live.T += dt * speed; const double k = 1.0 - std::exp (-dt * 11.0);
+        if (onStep) onStep(); live.T += dt * speed; const double k = 1.0 - std::exp (-dt * 11.0);
         for (size_t i = 0; i < live.v.size() && i < liveTo.size(); ++i) live.v[i] += (liveTo[i] - live.v[i]) * (fxart::liveGlides (type, i) ? k : 1.0);
         for (size_t i = 0; i < live.resp.size() && i < state.response.size(); ++i) live.resp[i] += (state.response[i] - live.resp[i]) * (float) (1.0 - std::exp (-dt * 16.0));   // the filter's line glides to where it goes, also from one type to another
         for (auto& a : live.age) a += dt;

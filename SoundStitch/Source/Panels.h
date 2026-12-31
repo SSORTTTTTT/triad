@@ -26,6 +26,7 @@ struct Context
     bool simple = false;                                            // the Simple view: only the main controls (Advanced shows all)
     bool instrument = false;                                        // the INSTRUMENT tab is showing (the cards and the combined sound show envelopes)
     bool simpleView() const noexcept { return simple || instrument; }   // the panels' layout: Simple (the Instrument tab always lays out like Simple)
+    std::function<void()> chainsChanged;                            // V20: an effect went into a list that is not on the page (a splitter's band): all of them are read again
     std::function<void (bool)> setSimple;                           // switch between them (the window grows or shrinks)
     void edit (const std::function<void (Settings&)>& fn) { proc.edit (fn); }
 };
@@ -76,6 +77,7 @@ public:
     bool copyForTests = false; juce::Component* ghostForTests() const; ChainView* targetForTests() const { return target; }
     bool stepRows();                                // one frame of the movement; false: everything is at rest
     juce::PopupMenu menuFor (int row);
+    static int bandId (int side, int effect, int band) { return 500 + side * 400 + effect * 4 + band; }   // V20: Copy to a band of a splitter (side: 0 Sound A, 1 B, 2 after both)
     juce::PopupMenu effectsMenu (int firstId) const;
     void menuPicked (int row, int result);          // result: 1 to 6, 50 + the list to copy to, or 100 + the effect to replace it with
     void mouseUp (const juce::MouseEvent&) override;  // right-click under the rows: Paste
@@ -132,6 +134,8 @@ private:
 };
 
 // ---- The selected effect's controls: its mode, its knobs; the EQ's graph and bands; the splitter's crossovers.
+void drawPageSign (juce::Graphics&, juce::Rectangle<float>, int which, juce::Colour, double seconds);   // V20: 0 Echo, 1 Sound
+void drawPitchSign (juce::Graphics&, juce::Rectangle<float>, float on, float far, juce::Colour rest, juce::Colour lit, double seconds);   // the switch of the Delay's Pitch
 class EffectCard final : public juce::Component
 {
 public:
@@ -149,6 +153,7 @@ public:
     double soundRate = 44100.0;
     void refreshPictures();                         // night: the animation and the waveform follow the effect as it is now
     FxAnim& animForTests() { return anim; }
+    static double& signClockForTests() { static double v = -1.0; return v; }
     FxWave& waveForTests() { return wave; }
     juce::Component* flipForTests (int k); juce::Component* ringForTests (int k);
     Segmented& shapeForTests() { return shapeAB; }
@@ -177,7 +182,9 @@ private:
     // V18, the Waveshaper: the kinds of shapes over the grid, the three pages of its knobs (Curve, Color, Output), Clip
     Segmented kindWords { {}, juce::Colours::white }, pageWords { { "Curve", "Color", "Output" }, juce::Colours::white }, clipWords { { "Off", "Soft", "Hard" }, juce::Colours::white }; FlatButton colourWord { "On" }; int knobPage = 0, kindSeen = -2;
     // V18, the Delay: two pages of knobs (Echo, Sound); the Tape's three heads, each on or off; what kind of DRIVE, and whether it stands before the echo or after it
-    Segmented dirtWords { { "Warm", "Grit", "Hard" }, juce::Colours::white }, placeWords { { "Before", "After" }, juce::Colours::white }; FlatButton head1 { "1" }, head2 { "2" }, head3 { "3" }; std::array<FlatButton*, 3> headWords { &head1, &head2, &head3 }; bool isDelay() const, paged() const; void showDelayWords(), placeHeads (juce::Rectangle<int>), delayLabels (juce::Graphics&, juce::Colour) const;
+    static double signTime() { return signClockForTests() >= 0.0 ? signClockForTests() : juce::Time::getMillisecondCounterHiRes() * 0.001; } int signStep = -1;   // V20: Echo and Sound move by themselves
+    FlatButton pitchSwitch { "Pitch" }; Ease pitchFlip { [this] { pitchSwitch.repaint(); }, 0.50f };   // V20 (31 Dec, 02:24)
+    Segmented dirtWords { { "Warm", "Grit", "Hard" }, juce::Colours::white }, placeWords { { "Before", "After" }, juce::Colours::white }; FlatButton head1 { "1" }, head2 { "2" }, head3 { "3" }; std::array<FlatButton*, 3> headWords { &head1, &head2, &head3 }; bool isDelay() const, paged() const; void showDelayWords(), placeHeads (juce::Rectangle<int>), delayLabels (juce::Graphics&, juce::Colour) const, delayLabelsSmall (juce::Graphics&, juce::Colour) const;
     bool knobShown (int param) const; void pickShape (int which); void turnTo (int page);
     Segmented modeWords { {}, juce::Colours::white }, bandWords { {}, juce::Colours::white };
     FlatButton snapWord { "Snap" }, alikeWord { "Both sides alike" }, flipWord { "Flip" }, resetWord { "Reset" };
@@ -196,7 +203,7 @@ public:
     void openPopForTests (int band, int i) { openPop (band, i); }
     BandsView& bandsForTests() { return bands; }
     SplitView& splitForTests() { return splitView; }
-    ShaperView& shaperForTests() { return shaper; } ShapePicker& shapesForTests() { return shapes; } ColourView& colourForTests() { return colourView; } Segmented& kindsForTests() { return kindWords; } Segmented& pagesForTests() { return pageWords; } Segmented& clipForTests() { return clipWords; } FlatButton& colourOnForTests() { return colourWord; } Segmented& dirtForTests() { return dirtWords; } Segmented& placeForTests() { return placeWords; } FlatButton& headForTests (int k) { return *headWords[(size_t) k]; }
+    ShaperView& shaperForTests() { return shaper; } ShapePicker& shapesForTests() { return shapes; } ColourView& colourForTests() { return colourView; } Segmented& kindsForTests() { return kindWords; } Segmented& pagesForTests() { return pageWords; } FlatButton& pitchSwitchForTests() { return pitchSwitch; } Segmented& clipForTests() { return clipWords; } FlatButton& colourOnForTests() { return colourWord; } Segmented& dirtForTests() { return dirtWords; } Segmented& placeForTests() { return placeWords; } FlatButton& headForTests (int k) { return *headWords[(size_t) k]; }
     EqView& eqForTests() { return eqView; }
     Segmented& modeWordsForTests() { return modeWords; }
     ModeLine& modeLineForTests() { return modeLine; } ModeLine& presetLineForTests() { return presetLine; } ModeSheet* modeSheetForTests() { return modeSheet.get(); } void showModesForTests() { showModes(); }
@@ -266,7 +273,7 @@ public:
     Fader& volumeFaderForTests() { return volF; }
     ArcKnob& widthKnobForTests() { return width; }
     Fader& releaseFaderForTests() { return fadR; }
-    PolarityButton& polarityForTests() { return polarity; } MatchButton& matchForTests() { return match; }
+    PolarityButton& polarityForTests() { return polarity; }
     bool instrument = false;   // the INSTRUMENT tab's card: this sound's envelope on its waveform, its ADSR under it
     ss::Adsr& envFor (Settings&) const;               // the envelope these knobs and points move (Stitch's or Blend's, by the mode)
     const ss::Adsr& envFor (const Settings&) const;
@@ -296,7 +303,7 @@ private:
     WaveView wave;
     OpeningLight light;
     FlatButton loadButton { "Replace..." }, zoomOut { "-" }, zoomIn { "+" }, autoTag { "AUTO-CUT" };
-    PolarityButton polarity; MatchButton match;   // V19
+    PolarityButton polarity;
     MarqueeLabel nameLabel;          // night: the file name, right by the icons (a long one slides when hovered)
     juce::Rectangle<int> nightKey;   // night: where the key sits (fixed: just past where "Set by hand" ends)
     ArcKnob k1, k2, k3, startKnob, volume, attack, release, sensitivity;
@@ -419,7 +426,7 @@ class AdvancedStrip final : public juce::Component
 public:
     AdvancedStrip (Context&, SoundPanel& a, SoundPanel& b, CombinedPanel* stitch, BlendPanel* blended);     // one of the last two
     ~AdvancedStrip() override;
-    static constexpr int height = 132;
+    static constexpr int height = 132;                  // (as in V19: the waveforms and the window keep their size)
     void refresh();
     void choose (int);                                  // 0 Sound A, 1 Sound B, 2 Stitch or Blended
     int chosenForTests() const { return chosen; }
@@ -440,7 +447,7 @@ private:
     Context& ctx; SoundPanel* cards[2]; CombinedPanel* together; BlendPanel* blend;
     std::vector<Mirror> sliders; std::vector<std::unique_ptr<Dot>> dots; std::unique_ptr<EnvShape> shape;
     LinkButton link; Fader low { "Low end", [] (double v) { const int b = juce::roundToInt (v * 100.0); return juce::String (100 - b) + " / " + juce::String (b); } }, mids { "Mids", [] (double v) { const int b = juce::roundToInt (v * 100.0); return juce::String (100 - b) + " / " + juce::String (b); } };
-    float wordFrom[3] { wordLarge, wordSmall, wordSmall }; float swing() const; Ease grow { [this] { repaint(); }, 0.36f }; juce::Rectangle<float> boxFrom; int before = -1; juce::String nameOf (int) const; juce::Rectangle<float> boxOf (int) const;   // V17 (1527): the corner box slides to the chosen one
+    float wordFrom[3] { wordLarge, wordSmall, wordSmall }; float swing() const; Ease grow { [this] { repaint(); }, 0.36f }; juce::Rectangle<float> boxFrom; int before = -1; float lineOf (int) const; juce::String nameOf (int) const; juce::Rectangle<float> boxOf (int) const;   // V17 (1527): the corner box slides to the chosen one
 public: juce::Rectangle<float> cornerBox() const; private:
     int chosen = 0, over = -1; Ease in { [this] { fade(); }, 0.2f }; WordLights lights { *this, 3 };
 };
@@ -450,7 +457,8 @@ public: juce::Rectangle<float> cornerBox() const; private:
 class InstrumentStrip final : public juce::Component
 {
 public:
-    explicit InstrumentStrip (Context&);
+    InstrumentStrip (Context&, SoundPanel& a, SoundPanel& b); int tuneWidth(); void placeTuning (juce::Component& where, juce::Rectangle<int>);   // V20: Auto tuning, As loaded and the key
+    juce::Component* sheetForTests() const; void chooseEnvelope (int); void openDrop (int which);   // V20: what is under a caret: 1 Glide, 3 the envelope's four values, 0: closed
     void refresh();
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -464,7 +472,7 @@ private:
     // V11, night: faders, and one Off / Slide / MPE choice
     Fader fA, fD, fS, fR, fGlide, fBend, fMpe;
     // V12 (his pick 3): Poly / Mono / Legato with their drawings, Glide, the envelope as one small drawing, its four values, MPE, the bend, Cut / Play out, the tuning
-    struct VoicePick; struct EnvDraw; struct SignButton;
+    struct VoicePick; struct EnvDraw; struct SignButton; struct Names; struct Own; struct KeySign; struct Caret; struct Drop; int dropped = 0; std::unique_ptr<Caret> valueCaret, glideCaret; std::unique_ptr<Drop> drop; std::vector<float> rules; SoundPanel* cards[2]; std::unique_ptr<Names> names; std::array<std::unique_ptr<Own>, 2> own; std::unique_ptr<KeySign> keySign;
     std::unique_ptr<VoicePick> voicePick; std::unique_ptr<EnvDraw> envDraw; std::unique_ptr<SignButton> mpeButton, bendButton, glideButton; float glideWas = 80.0f;
     Segmented after { { "CUT", "PLAY OUT" }, juce::Colour (0xffe8b15c) }, pitch { { "AUTO TUNING", "AS LOADED" }, juce::Colour (0xffe8b15c) }; juce::ComboBox keyBox;
 public:
@@ -508,6 +516,7 @@ private:
 class EffectsPage final : public juce::Component
 {
 public:
+    std::function<void()> onLaid; juce::Rectangle<int> previewBox() const { return playButton.getBounds(); } juce::Rectangle<int> stripFrame() const { return strip.getBounds(); } int previewIndex() const { return getIndexOfChildComponent (&playButton); }   // V20: Swap stands over Preview, wherever that goes, and under the page's menus
     explicit EffectsPage (Context&);
     void refresh();
     void rebuild();
@@ -548,6 +557,7 @@ class ExportBar final : public juce::Component, private juce::Timer
 {
 public:
     explicit ExportBar (Context&);
+    std::function<void()> onLaid;                       // V20: the window puts Swap where the bar left room for it
     ~ExportBar() override;
     void refresh();
     void paint (juce::Graphics&) override;
@@ -569,7 +579,8 @@ private:
     MarqueeLabel nameLabel;   // night: the name shown in the box when it is not being typed in (a long one slides when hovered)
     ArcKnob knobL, knobR;     // night: Balance (Stitch) or Mix (Blend), and Output, on the left of the bar
     bool knobLReady = false;
-    NightButton exportN { "Export", nightui::exportLong };
+    NightButton exportN { "Export", nightui::exportLong }; MatchButton match; juce::Rectangle<int> swapSlot;   // V20: Match (1795) stands here, and there is room for Swap (the window's own button, it is on the FX page too)
+public: juce::Rectangle<int> swapPlace() const { return swapSlot; } MatchButton& matchForTests() { return match; } private:
     // V11, night: Balance or Mix and Output as faders; how the two are blended; the pitch: Auto / Percussive / As loaded, and the key
     Fader fadL, fadR;
     int fadLMode = -1;
@@ -578,7 +589,7 @@ private:
     void resizedNight();
     juce::ComboBox format;
     Segmented level { { "SOFT CLIP", "NORMALIZE", "EXPORT AS IS" }, juce::Colour (0xffe8b15c) };
-    FlatButton savePreset { "Save preset" }, saveSound { "Save sound..." }, autoName { "Auto" };
+    FlatButton savePreset { "Save preset" }, saveSound { "Save sound..." }, autoName { "Auto" }; WordLights autoLight { autoName };
     std::unique_ptr<DragTile> dragTile;
 public:
     juce::String autoNameForTests() { autoName.onClick(); return name.getText(); } juce::File renderToFileForTests() { return renderToFile(); }

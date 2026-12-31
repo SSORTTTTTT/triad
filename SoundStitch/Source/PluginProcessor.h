@@ -91,7 +91,7 @@ public:
     static juce::File presetFolder(); static juce::File& presetFolderForTests();   // (somewhere else than the real one)
     static juce::File exportFolder();
     bool savePreset (const juce::String& name, const juce::File& in = {}, bool withFiles = false);   // V18 withFiles: the two sounds are kept in it, and everything as it stands on the pages (his "Save preset with files included"); otherwise the effects only. in: one of the folders in presetFolder() (none: that one itself)
-    bool matchLoudness (int which);           // V19: this sound becomes as loud as the other one, to the ear: its volume moves, nothing else. One step in Undo
+    bool matchLoudness();                     // V20: the quieter sound comes up to the louder one (its volume slider; one step in Undo)
     static bool wholeSemitones();             // the user's own "Tuning"
     bool loadPreset (const juce::File&);
     void initPreset();                        // V13: no effects

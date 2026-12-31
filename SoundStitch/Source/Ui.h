@@ -275,11 +275,20 @@ private:
 };
 
 // V19 (30 Dec, 07:19; 1793): makes a sound as loud as the other one. Two bars, one lower than the other; under the mouse they come to the same height
+// (V20 mock-ups of 30 Dec, 16:05, until he has picked: how much larger the words are, 1 to 1.3; where the bottom bar's levels stand; how the switches of the Stitch sliders look)
+inline float more (float size) { return size * 1.2f; }   // (his picks, 30 Dec, 16:49: 20 % larger; Balance, Mix, Output and the FX page 30 %)
+inline float most (float size) { return size * 1.3f; }
+constexpr float barLarge = 1.4f;   // V20 (31 Dec, 00:23): Balance, Mix and Output 40 % larger (1809)
+constexpr float barWord = 22.0f;                          // every word of the bottom bar, on every page
+// "all the text on the same line": a word is put by the line it stands on, not by the middle of its box
+inline float middleOn (const juce::Font& f, float line) { return line - f.getAscent() + f.getHeight() * 0.5f; }
+inline juce::Rectangle<float> onLine (juce::Rectangle<float> r, const juce::Font& f, float line) { const float h = f.getHeight() * 1.5f; return { r.getX(), middleOn (f, line) - h * 0.5f, r.getWidth(), h }; }
+constexpr float signHigh = 72.0f, signAt = 25.0f, signFoot = 14.0f;   // a sign with its word under it: how high, where the middle of the sign is, how far over its foot the word's line is
 class MatchButton final : public juce::Button
 {
 public:
     MatchButton() : juce::Button ("Match loudness") { setMouseCursor (juce::MouseCursor::PointingHandCursor); }
-    juce::Colour mine, theirs; bool leftMine = true;
+    juce::Colour mine, theirs; bool leftMine = true; float size = 18.0f;   // V20 (1795): in the bottom bar, its word as large as Soft clip
     Ease near { [this] { repaint(); }, 0.32f }, flash { [this] { repaint(); }, 0.55f };
     void clicked() override { flash.jump (1.0f); flash.to (0.0f); } void buttonStateChanged() override { near.to (isOver() || isDown() ? 1.0f : 0.0f); } void paintButton (juce::Graphics&, bool, bool) override;
 };
@@ -311,7 +320,8 @@ public:
     std::vector<ChoiceSign> signs;   // V15: a sign over each word, as large as Poly, Mono and Legato (they stand 'tight' apart)
     float tight = 0.0f;              // V12: over 0: side by side with this much room between the words, starting at the very left
     float idealNightWidth() const;    // night: each choice as wide as its word, side by side
-    juce::Rectangle<float> nightSegment (int index) const;
+    juce::Rectangle<float> nightSegment (int index) const; float signSize = 1.0f;   // V20: its signs larger than their words ask for
+    float beforeW = 0.0f, aboveH = 0.0f; std::function<void (juce::Graphics&, juce::Rectangle<float>, int, juce::Colour, double)> before;   // V20: a small picture before every word (the last: how long the mouse has been on it, -1: it is not)
 private:
     int selected = 0;
     int hovered = -1;
@@ -328,7 +338,7 @@ public:
     NightButton (const juce::String& word, int icon);
     void paintButton (juce::Graphics&, bool over, bool down) override;
     int icon;
-    float fontSize = 16.0f, iconW = 30.0f, iconH = 24.0f, gap = 10.0f;
+    float fontSize = 16.0f, iconW = 30.0f, iconH = 24.0f, gap = 10.0f; float iconDown = 14.0f; bool solid = false;   // solid: white, as Export is
     bool selected = false, later = false, lit = false;   // later: not made yet (dimmed); lit: the main action (Export)
     bool showWord = true, under = false;   // under (V15): the word under the icon, as large as every other choice's
     float idealWidth() const;
@@ -369,7 +379,12 @@ public:
     juce::Colour leftColour, rightColour;
     bool showText = true, middleMark = false;
     bool words = false;                             // V12: no track: the name, the value under it (drag it up and down or sideways, right-click to type)
-    float capScale = 1.0f, textSize = 11.5f;
+    float capScale = 1.0f, textSize = 11.5f, valueSize = 0.0f;   // valueSize: 0 = as the name
+    bool under = false;                             // V20 (30 Dec, 14:00): its number stands under the middle of the track
+    struct Lines { float name = 0.0f, track = 0.0f, value = 0.0f; } lines;   // V20 (16:49): track > 0: where its name, its track and its number are, so that they stand on one line with what is beside it
+    bool together = false;                          // V20: the name and its number beside each other, in the middle over the track
+    bool centred = false;                           // V20 (16:05): and its name over the middle: Balance, Mix, Output
+    juce::Rectangle<float> valueArea() const;       // where that number is
     bool heldForTests = false;
     void paint (juce::Graphics&) override;
     void mouseEnter (const juce::MouseEvent&) override;
@@ -470,7 +485,7 @@ private:
     void timerCallback() override;
     int side (juce::Point<int>) const;    // -1 left chevrons, 1 right, 0 the name
     int hoverSide = 0;
-    juce::String oldName; double changed = -9.0; int way = 1; float dot = 0.0f; double nameSince = 0.0; juce::Rectangle<float> namePlace() const { return getLocalBounds().toFloat().reduced (60.0f, 0.0f).translated (0.0f, -5.0f); }   // V17.0.1: a long name slides
+    juce::String oldName; double changed = -9.0; int way = 1; float dot = 0.0f; double nameSince = 0.0; juce::Rectangle<float> namePlace() const { const auto r = getLocalBounds().toFloat().reduced (68.0f, 0.0f); const auto f = body (20.0f, true); return onLine (r, f, r.getCentreY() + 5.4f); }   // V17.0.1: a long name slides
     double hoverStart = 0.0, clickL = -1.0, clickR = -1.0;
     float hovL = 0.0f, hovR = 0.0f;
 };
@@ -541,6 +556,8 @@ public:
     double playhead = -1;          // samples
     bool snapToZero = true, showRuler = true, editable = true;
     float vZoom = 1.0f;            // vertical zoom (Option + scroll)
+    float gain = 1.0f, gGain = 1.0f;   // V20: how loud this sound is played (its volume slider, Match): the waveform is drawn as high as that, and grows or shrinks to it
+    void setGain (float g, bool atOnce = false) { if (atOnce) gGain = g; if (g != gain || atOnce) { gain = g; repaint(); } }
     std::function<void (int markerIndex, double samples)> onMarkerMoved;
     // an envelope drawn over the waveform (BLEND's ADSR): points you drag, level 0..1
     struct EnvPoint { double pos = 0; float level = 0; bool draggable = true; juce::String label, note; };   // note: words by the point ("Release 612 ms")
@@ -624,12 +641,14 @@ private:
     juce::String layerViewKey;
     void stepMarker (int direction);
 public:
+    std::function<void()> onDelete;                  // V20: Sound A and B: "Delete sound" in the right-click menu
     std::function<void()> onZoomToSeam;              // the combined sound: in the right-click menu
     void showMenuForTests() { showMenu(); }
+    juce::Rectangle<float> foldBox() const; bool folded = false, foldPress = false;   // V20: the small arrow left of From: it hides the line, and brings it back
     void drawSelected (juce::Graphics&, float alpha) const;   // V15 (903): From, To, Length and Samples at the foot of what is selected
     static float editBarSize;   // the signs over a selection: 1 as in the first V15 build
     juce::Component& editBarForTests(); juce::Rectangle<float> editSignForTests (int) const;   // 0 to 9: Cut Copy Paste Duplicate Delete, Silence Reverse Fade in Fade out Zoom in; 10: Hide or Show
-    juce::Component& quickBarForTests(); juce::Rectangle<float> quickItemForTests (int) const; bool isQuickBarOpen() const; bool toolsOpen() const; static void setToolsHidden (bool);
+    juce::Component& quickBarForTests(); juce::StringArray quickNamesForTests() const; juce::Rectangle<float> quickItemForTests (int) const; bool isQuickBarOpen() const; bool toolsOpen() const; static void setToolsHidden (bool);
 private:
     void showMenu();
     void placeEditBar();
