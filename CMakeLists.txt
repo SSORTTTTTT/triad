@@ -1,11 +1,11 @@
 cmake_minimum_required(VERSION 3.22)
 # Windows: the C++ runtime is built into each plug-in, so it loads on PCs without the Visual C++ Redistributable.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-project(Triad VERSION 0.31.0 LANGUAGES C CXX)
-# Installed as "Triad v31.vst3" / "Triad v31.component"; the plug-in IDs are unchanged from Triad 0.1,
-# so projects made with the earlier "Triad", "Triad v2" ... "Triad v30" open with Triad v31.
+project(Triad VERSION 0.32.0 LANGUAGES C CXX)
+# Installed as "Triad v32.vst3" / "Triad v32.component"; the plug-in IDs are unchanged from Triad 0.1,
+# so projects made with the earlier "Triad", "Triad v2" ... "Triad v31" open with Triad v32.
 # Each new release gets the next name (v9, v10, ...) and replaces the earlier ones when installed.
-set(TRIAD_PRODUCT_NAME "Triad v31")
+set(TRIAD_PRODUCT_NAME "Triad v32")
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 option(TRIAD_BUILD_TESTS "Build integration tests and a test effect" ON)

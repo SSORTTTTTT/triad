@@ -2,6 +2,7 @@
 #include "../MovingIcons.h"
 #include "StitchFx.h"
 #include "StitchWidgets.h"
+#include "DelaySigns.h"
 #include "TurningNames.h"
 #include "TypePanel.h"
 #include "MultiLanes.h"
@@ -316,10 +317,17 @@ class PageWord final : public juce::Button
 public:
     explicit PageWord (const juce::String& w) : juce::Button (w) { setButtonText (w); setMouseCursor (juce::MouseCursor::PointingHandCursor); setWantsKeyboardFocus (false); setClickingTogglesState (false); }
     juce::Colour colour; bool small = false;   // small: three of them
-    juce::Font font() const { return look::light (small ? 16.5f : 20.0f); }
-    int width() const { return (int) std::ceil (juce::GlyphArrangement::getStringWidth (font(), getButtonText())) + (small ? 42 : 60); }
+    // 0.32.0 (Sound Stitch V20, 1872 and 1867): the Delay's two, Echo and Sound, out of squares that move by themselves, without a frame; the chosen one in the effect's color.
+    bool squares() const { return getButtonText() == "Echo" || getButtonText() == "Sound"; } double seconds = 0;
+    juce::Font font() const { return look::light (small ? 16.5f : squares() ? 23.0f : 20.0f); }
+    int width() const { return (int) std::ceil (juce::GlyphArrangement::getStringWidth (font(), getButtonText())) + (small ? 42 : squares() ? 46 : 60); }
     void paintButton (juce::Graphics& g, bool over, bool) override
     {
+        if (squares())
+        {
+            const auto r = getLocalBounds().toFloat().withTrimmedLeft (juce::jmax (0.0f, 0.5f * (float) (getWidth() - width()))); const auto ink = getToggleState() ? colour.brighter (0.25f) : look::quiet (over ? 0.95f : 0.62f);
+            triad::stitch::squares::drawPageSign (g, r.withWidth (34.0f), getButtonText() == "Echo" ? 0 : 1, ink, seconds); g.setFont (font()); g.setColour (ink); g.drawText (getButtonText(), r.withTrimmedLeft (40.0f), juce::Justification::centredLeft, false); return;
+        }
         const auto r = getLocalBounds().toFloat().reduced (1.5f); const float in = juce::jmax (0.0f, 0.5f * (float) (getWidth() - width())); const bool on = getToggleState(), framed = stitch::framesOn().load (std::memory_order_relaxed); const auto lit = colour.brighter (0.15f), word = on ? look::paper() : look::quiet (over ? 0.85f : 0.55f);
         if (on) { g.setColour (colour.withAlpha (framed ? 0.10f : 0.22f)); g.fillRoundedRectangle (r, 7.0f); if (framed) triad::ink::drawFrame (g, r, lit, 10.0f, 2.0f); }
         { juce::Graphics::ScopedSaveState keep (g); const float k = small ? 0.72f : 1.0f; g.addTransform (juce::AffineTransform::scale (k).translated (r.getX() + in + (small ? 17.0f : 24.0f), r.getCentreY())); sign (g, {}, on ? look::paper() : look::quiet (over ? 0.85f : 0.55f), on ? lit : over ? lit.withAlpha (0.85f) : look::quiet (0.42f)); } g.setFont (font()); g.setColour (word); g.drawText (getButtonText(), r.withTrimmedLeft (in + (small ? 31.0f : 44.0f)), juce::Justification::centredLeft, false);
@@ -377,13 +385,14 @@ public:
                 // 0.29.0 (Sound Stitch 1609): with a note value it goes from one to the next; a number of voices one by one.
                 stitch::setKnobStops (s, [this, k] { return fx.note (k) > 0 ? Face::noteSteps : fx.face().steps (k); });
                 stitch::setKnobReset (s, [this, k] { fx.resetKnob (k); fx.follow(); refresh(); });
-                stitch::setKnobTyped (s, [this, k] (const juce::String& t) { int n = 0; float at = 0; if (! fx.face().typed (k, t, n, at)) return false; auto& p = fx.knob (k); p.beginChangeGesture(); if (n > 0) fx.setNote (k, n); else fx.moveKnob (k, at); p.endChangeGesture(); fx.follow(); refresh(); return true; });
+                stitch::setKnobTyped (s, [this, k] (const juce::String& t) { int n = 0; float at = 0; if (! fx.face().typed (k, t, n, at)) return false; auto& p = fx.knob (k); p.beginChangeGesture(); if (n > 0) fx.setNote (k, n); else fx.moveKnob (k, at); p.endChangeGesture(); switchOn (k); fx.follow(); refresh(); return true; });
+                if (const int sw = face.switchOf (i); sw >= 0) { item.flip = std::make_unique<PitchSwitch>(); auto& f = *item.flip; f.lit = colour; f.onClick = [this, sw] { fx.setWord (sw, wordOn (sw) ? 0.0f : 1.0f); refresh(); }; stitch::setHint (f, "On or off"); addChildComponent (f); }
                 s.onDragStart = [this, k] { fx.knob (k).beginChangeGesture(); held = k; };
                 s.onDragEnd = [this, k] { fx.knob (k).endChangeGesture(); held = -1; };
                 s.onValueChange = [this, k, slider = item.knob.get()] 
                 {
                     const float at = fx.face().normalise (k, (float) slider->getValue()); if (const int n = fx.note (k); n > 0) { if (const int to = fx.face().noteAt (k, at, n); to != n) { fx.setNote (k, to); fx.follow(); } } else fx.moveKnob (k, at);
-                    fx.face().refreshPicture();
+                    switchOn (k); fx.face().refreshPicture();
                 };
                 addChildComponent (s);
             }
@@ -410,7 +419,7 @@ public:
         for (auto* w : words) stitch::setHint (*w, fx.type() == "EQ" ? "What this band does" : "All of this kind");
         if (picture != nullptr && (fx.type() == "EQ" || fx.type() == "Waveshaper")) { stitch::setHint (*picture, fx.type() == "EQ" ? "Drag its points" : "Draw the curve"); stitch::setSurface (*picture, stitch::display()); }
         hints = stitch::makeHints (*this);
-        if (paged()) { columns = 3; setSize (820, 484); refresh(); startTimerHz (30); return; }
+        if (paged()) { columns = 3; setSize (820, shaping() ? 484 : 540); refresh(); startTimerHz (30); return; }
         // Room for the type with the most knobs.
         int knobCount = 0, toggles = 0; const auto each = Face::make (fx.type());
         for (int m = 0; m < juce::jmax (1, each->modes().size()); ++m)
@@ -444,7 +453,7 @@ public:
         g.setColour (look::paper()); g.setFont (look::light (23.0f));
         g.drawText (fx.type(), margin + 46, 14, nameWidth(), 38, juce::Justification::centredLeft, false);
         if (kinds.isVisible()) { g.setColour (look::quiet (0.42f)); g.setFont (look::body (11.0f, true)); for (const auto* l : { &kinds, &type }) if (l->isVisible()) g.drawText (l == &kinds ? "Mode" : "Preset", juce::Rectangle<int> (l->getX() - 78, l->getY(), 60, l->getHeight()), juce::Justification::centredRight, false); }
-        if (paged()) { g.setFont (look::body (13.0f, true)); g.setColour (look::quiet (0.45f)); for (const auto& [text, at, right] : notes) g.drawText (text, at, right ? juce::Justification::centredRight : juce::Justification::centredLeft, false); }
+        if (paged()) { g.setFont (look::body (shaping() ? 13.0f : 15.0f, true)); g.setColour (look::quiet (shaping() ? 0.45f : 0.62f)); for (const auto& [text, at, right] : notes) g.drawText (text, at, right ? juce::Justification::centredRight : juce::Justification::centredLeft, false); }
         if (! between.isEmpty()) { g.setColour (look::paper().withAlpha (0.18f)); g.fillRect (between); }
         if (! laneLines.isEmpty()) { g.setColour (look::quiet (0.4f)); g.setFont (look::body (11.0f, true)); g.drawText ("All three", 720, 24, 74, 18, juce::Justification::centredRight, false); }
         if (const auto t = fx.face().extraTitle(); t.isNotEmpty())
@@ -488,6 +497,7 @@ private:
     // 0.30.0, the Delay and the Waveshaper: the knobs of one page, up to three in a row (two and two where there are four), the words of that page under them, and at the foot which page it is.
     void layoutPage()
     {
+        if (! shaping()) { layoutDelay(); return; }
         const int foot = getHeight() - margin - 34, wide = columns * cell, left = margin - 10; std::vector<juce::Slider*> on; for (auto& i : items) if (i.knob != nullptr && i.knob->isVisible()) on.push_back (i.knob.get()); const int n = (int) on.size(), across = n == 4 ? 2 : n < 3 ? juce::jmax (1, n) : 3, rows = (n + across - 1) / across, each = wide / across;
         int lines = 0; for (const auto& c : clicks) lines = juce::jmax (lines, c->line + 1); const bool beside = lines == 1 && across == 3 && n % 3 == 1; if (beside) lines = 0;   // (the Tape: its heads stand beside its last knob)
         const int room = foot - 6 - top - lines * 32, pitch = juce::jmin (across == 2 ? 138 : 116, room / juce::jmax (1, rows)), from = top - 4 + (rows < 3 ? juce::jmin (18, (room - rows * pitch) / 2) : 0); for (int i = 0; i < n; ++i) on[(size_t) i]->setBounds (left + (i % across) * each + (each - cell) / 2, from + (i / across) * pitch, cell, tall);
@@ -501,6 +511,29 @@ private:
         const int many = pageWords.size(), gap = many > 2 ? 4 : 10, share = (wide - 8 - gap * (many - 1)) / juce::jmax (1, many); bool same = true; int all_ = gap * (many - 1); for (auto* w : pageWords) { same = same && w->width() <= share; all_ += w->width(); } int x = same ? left + 4 : left + (wide - all_) / 2; for (auto* w : pageWords) { const int q = same ? share : w->width(); w->setBounds (x, foot - 2, q, 38); x += q + gap; }
         const int px = margin + wide + 6; if (picture != nullptr) picture->setBounds (px, top, getWidth() - px - margin, foot - 8 - top - (words.isEmpty() ? -34 : 0)); auto a = juce::Rectangle<int> (px, foot + 6, getWidth() - px - margin, 26); int all = -10; for (auto* w : words) all += wordWidth (w->getButtonText()) + 10; a.removeFromLeft (juce::jmax (0, (a.getWidth() - all) / 2)); for (auto* w : words) { w->setBounds (a.removeFromLeft (wordWidth (w->getButtonText()))); a.removeFromLeft (10); }
     }
+    // The Delay (0.32.0, as Sound Stitch V20 has it): its knobs, three and what is left in the middle under them; on Sound the kinds of drive and its place, with their titles; Echo and Sound at the foot; the Tape's heads at the left of the picture, each where its own line begins.
+    void layoutDelay()
+    {
+        const int foot = getHeight() - margin - 34, wide = columns * cell, left = margin - 10; std::vector<Item*> on; for (auto& i : items) if (i.knob != nullptr && i.knob->isVisible()) on.push_back (&i); const int n = (int) on.size(); int drive = 0; for (const auto& c : clicks) if (c->sign != nullptr && c->sign->look_ != Face::Words::heads) drive = juce::jmax (drive, c->line + 1);
+        const int across = n == 4 ? 2 : 3, rows = (n + across - 1) / across, room = foot - 8 - top - (drive > 0 ? 126 : 0), pitch = juce::jmin (across == 2 ? 146 : 126, room / juce::jmax (1, rows)), from = top - 4 + juce::jlimit (0, 24, (room - rows * pitch) / 2);
+        for (int i = 0; i < n; ++i) { const int r = i / across, many = juce::jmin (across, n - r * across), each = wide / (across == 2 ? 2 : 3), x = left + (wide - many * each) / 2 + (i % across) * each + (each - cell) / 2; on[(size_t) i]->knob->setBounds (x, from + r * pitch, cell, tall); if (on[(size_t) i]->flip != nullptr) on[(size_t) i]->flip->setBounds (x - 8, from + r * pitch + tall - 9, cell + 16, 32); }
+        notes.clear(); int y = foot - 130, seen = -1; for (auto& c : clicks) if (c->sign != nullptr && c->sign->look_ != Face::Words::heads && c->line != seen)
+        {
+            seen = c->line; int w = -8; for (auto& q : clicks) if (q->line == seen) w += q->sign->width() + 8; int x = left + (wide - w) / 2; notes.push_back ({ c->title, { left + 8, y, wide - 16, 20 }, false }); for (auto& q : clicks) if (q->line == seen) { q->button->setBounds (x, y + 21, q->sign->width(), 30); x += q->sign->width() + 8; } y += 61;
+        }
+        { const int share = (wide - 18) / 2; int x = left + 4; for (auto* w : pageWords) { w->setBounds (x, foot - 2, share, 38); x += share + 10; } }
+        const int px = margin + wide + 6; auto box = juce::Rectangle<int> (px, top, getWidth() - px - margin, getHeight() - margin + 4 - top); const bool taped = std::any_of (clicks.begin(), clicks.end(), [] (auto& c) { return c->sign != nullptr && c->sign->look_ == Face::Words::heads; });
+        if (taped) { const auto side = box.removeFromLeft (88); const float each = (float) box.getHeight() / 138.0f * 10.6f; for (auto& c : clicks) if (c->sign->look_ == Face::Words::heads) c->button->setBounds (juce::Rectangle<float> ((float) side.getX(), (float) side.getCentreY() + each * 4.0f * (float) (c->sign->which - 1) - 29.0f, 88.0f, 58.0f).toNearestInt()); }
+        if (picture != nullptr) picture->setBounds (box);
+    }
+    // What moves by itself on its page: twelve pictures a second, as on an old screen.
+    void stepSigns (double dt)
+    {
+        if (! paged() || shaping()) return; const int was = (int) (signs * 12.0); signs += dt; const bool next = (int) (signs * 12.0) != was; auto& face = fx.face(); if (next) for (auto* w : pageWords) { w->seconds = signs; w->repaint(); }
+        for (auto& i : items) if (i.flip != nullptr && i.flip->isVisible()) i.flip->step (wordOn (face.switchOf (i.index)), face.plain (i.index, fx.shownPlace (i.index), 0, 120.0) / 24.0f, signs, dt);
+        if (next) for (auto& c : clicks) if (c->sign != nullptr && c->sign->look_ == Face::Words::heads) { c->sign->hit = face.headHit (c->sign->which); c->sign->seconds = face.pictureTime(); c->sign->repaint(); }
+    }
+    double signs = 0;
     // The words of the page that is shown, made anew when there are others.
     void showClicks()
     {
@@ -508,7 +541,7 @@ private:
         {
             clicksAre = now; clicks.clear(); for (int l = 0; l < (int) lines.size(); ++l) for (int k = 0; k < lines[(size_t) l].names.size(); ++k)
             {
-                const auto& w = lines[(size_t) l]; auto c = std::make_unique<Click>(); c->line = l; c->title = w.title; c->tail = w.tail; c->several = w.knobs.size() == 1 && w.names.size() > 1; c->alone = w.names.size() == 1; c->knob = w.knobs[(size_t) (c->several ? 0 : k)]; c->value = k; c->button = std::make_unique<juce::TextButton> (w.names[k]); auto& b = *c->button; b.setLookAndFeel (&look::words()); b.setColour (juce::TextButton::buttonOnColourId, colour);
+                const auto& w = lines[(size_t) l]; auto c = std::make_unique<Click>(); c->line = l; c->title = w.title; c->tail = w.tail; c->several = w.knobs.size() == 1 && w.names.size() > 1; c->alone = w.names.size() == 1; c->knob = w.knobs[(size_t) (c->several ? 0 : k)]; c->value = k; if (w.look == Face::Words::plain) c->button = std::make_unique<juce::TextButton> (w.names[k]); else { auto s = std::make_unique<SignWord> (w.names[k], w.look, k); s->lit = colour; c->sign = s.get(); c->button = std::move (s); } auto& b = *c->button; b.setLookAndFeel (&look::words()); b.setColour (juce::TextButton::buttonOnColourId, colour);
                 b.onClick = [this, i = c->knob, v = c->value, one = c->several] { fx.setWord (i, one ? (float) v : fx.face().plain (i, fx.knob (i).getValue(), 0, 120.0) > 0.5f ? 0.0f : 1.0f); refresh(); }; stitch::setHint (b, w.hints[k]); addAndMakeVisible (b); clicks.push_back (std::move (c));
             }
         }
@@ -523,8 +556,20 @@ private:
         if (laneLines.isEmpty()) return; auto& face = fx.face(); const auto modes = face.modes(); const int a = face.laneMode (0); const bool same = a == face.laneMode (1) && a == face.laneMode (2); for (int k = 0; k < laneLines.size(); ++k) laneLines[k]->set (modes, face.laneMode (k)); if (same) type.set (modes, a); else type.rest (modes, multilanes::mixed, face.mode());
         for (auto& i : items) if (i.knob != nullptr) { const bool quiet = face.knobQuiet (i.index); if (const float want = quiet ? 0.32f : 1.0f; ! juce::approximatelyEqual (i.knob->getAlpha(), want)) { i.knob->setAlpha (want); stitch::setHint (*i.knob, quiet ? "Only in Gentle and OTT" : "Drag, right-click to type"); } }
     }
-    struct Item { int index = 0; std::unique_ptr<juce::Slider> knob; std::unique_ptr<juce::TextButton> word; };
-    static constexpr int margin = 26, top = 72, cell = 92, row = 124, tall = 108;
+    // The switch of the Delay's Pitch (1876): the squares under its number.
+    struct PitchSwitch final : juce::Button
+    {
+        PitchSwitch() : juce::Button ("Pitch on or off") { setMouseCursor (juce::MouseCursor::PointingHandCursor); setWantsKeyboardFocus (false); }
+        void paintButton (juce::Graphics& g, bool over, bool) override { triad::stitch::squares::drawPitchSign (g, getLocalBounds().toFloat(), in * in * (3.0f - 2.0f * in), far, look::paper().withAlpha (over ? 1.0f : 0.72f), lit.brighter (over ? 0.65f : 0.4f), seconds); }
+        void step (bool isOn, float where, double now, double dt) { const float to = juce::jlimit (0.0f, 1.0f, in + (isOn ? 1.0f : -1.0f) * (float) dt * 2.4f); far = where; if (! juce::exactlyEqual (to, in) || (int) (now * 12.0) != (int) (seconds * 12.0)) { in = to; seconds = now; repaint(); } }
+        juce::Colour lit; float in = 0.0f, far = 0.0f; double seconds = 0;
+    };
+    bool wordOn (int knob) const { return fx.face().plain (knob, fx.knob (knob).getValue(), 0, 120.0) > 0.5f; }
+    void switchOn (int knob) { if (const int sw = fx.face().switchOf (knob); sw >= 0 && ! wordOn (sw)) { fx.setWord (sw, 1.0f); showQuiet(); } }
+    // A knob that does nothing right now stands there dimly (Pitch while it is off).
+    void showQuiet() { if (! paged()) return; for (auto& i : items) if (i.knob != nullptr) if (const float want = fx.face().knobQuiet (i.index) ? 0.40f : 1.0f; ! juce::approximatelyEqual (i.knob->getAlpha(), want)) i.knob->setAlpha (want); }
+    struct Item { int index = 0; std::unique_ptr<juce::Slider> knob; std::unique_ptr<juce::TextButton> word; std::unique_ptr<PitchSwitch> flip; };
+    static constexpr int margin = 26, top = 72, cell = 92, row = 124, tall = 112;   // (tall: the words on the knobs are 20 % larger since 0.32.0)
     int nameWidth() const { return (int) std::ceil (juce::GlyphArrangement::getStringWidth (look::light (23.0f), fx.type())) + 4; }
     static int wordWidth (const juce::String& w) { return (int) std::ceil (juce::GlyphArrangement::getStringWidth (look::body (13.0f), w)) + 12; }
     int titleWidth() const { const auto t = fx.face().extraTitle(); return t.isEmpty() ? 0 : wordWidth (t) + 8; }
@@ -543,7 +588,7 @@ private:
         for (auto& i : items)
         {
             const bool used = face.knobUsed (i.index) && face.onPage (i.index, page);
-            if (i.knob != nullptr) { i.knob->setVisible (used); i.knob->setName (face.knobName (i.index)); }
+            if (i.knob != nullptr) { i.knob->setVisible (used); i.knob->setName (face.knobName (i.index)); if (i.flip != nullptr) i.flip->setVisible (used); }
             else { i.word->setVisible (used); i.word->setToggleState (fx.knob (i.index).getValue() > 0.5f, juce::dontSendNotification); }
         }
         const int lit = face.extraLit(); const auto litColour = face.extraColour (colour);
@@ -557,11 +602,11 @@ private:
         for (auto& i : items)
             if (i.knob != nullptr) { if (i.index != held) i.knob->setValue (face.plain (i.index, fx.shownPlace (i.index), 0, 120.0), juce::dontSendNotification); i.knob->repaint(); }
             else i.word->setToggleState (fx.knob (i.index).getValue() > 0.5f, juce::dontSendNotification);
-        showLanes(); if (paged()) showClicks();
+        showLanes(); if (paged()) { showClicks(); showQuiet(); }
     }
     // The knobs that LFOs turn move with every frame of the screen (0.25.0); the picture is told 30 times a second, it moves
     // at its own pace. The timer: where no frames come.
-    void timerCallback() override { step (true); }
+    void timerCallback() override { stepSigns (1.0 / 30.0); step (true); }
     void step (bool picture_)
     {
         auto& face = fx.face();
@@ -635,7 +680,20 @@ private:
     std::unique_ptr<stitch::Hints> hints;   // only the word (his pick 304)
     int columns = 3, held = -1, shownMode = -1, shownShape = -1;
     // 0.30.0: the pages of knobs (the Delay, the Waveshaper) and the words that belong to one.
-    struct Click { int line = 0, knob = 0, value = 0; bool several = false, alone = false; juce::String title, tail; std::unique_ptr<juce::TextButton> button; ~Click() { if (button != nullptr) button->setLookAndFeel (nullptr); } };
+    // A word with its picture out of squares or grains (1862, 1844), and a head of the Tape (1868).
+    struct SignWord final : juce::TextButton
+    {
+        SignWord (const juce::String& w, Face::Words::Look l, int k) : juce::TextButton (w), look_ (l), which (k) {}
+        static juce::Font font() { return look::body (15.0f, true); }
+        int width() const { return look_ == Face::Words::heads ? 88 : (int) std::ceil (juce::GlyphArrangement::getStringWidth (font(), getButtonText())) + signWide() + 7; } int signWide() const { return look_ == Face::Words::place ? 47 : 39; }
+        void paintButton (juce::Graphics& g, bool over, bool) override
+        {
+            auto r = getLocalBounds().toFloat(); const bool on = getToggleState(); if (look_ == Face::Words::heads) { triad::stitch::squares::drawTapeHead (g, r, which, on, over, lit, on ? hit : 0.0f, seconds); return; }
+            const auto ink = on ? lit.brighter (0.25f) : look::quiet (over ? 0.95f : 0.62f); const auto s = r.removeFromLeft ((float) signWide()); (look_ == Face::Words::dirt ? triad::stitch::squares::drawDirtSign : triad::stitch::squares::drawPlaceSign) (g, s, which, ink, 0.0); g.setFont (font()); g.setColour (ink); g.drawText (getButtonText(), r.withTrimmedLeft (5.0f), juce::Justification::centredLeft, false);
+        }
+        Face::Words::Look look_; int which; juce::Colour lit; float hit = 0.0f; double seconds = 0;
+    };
+    struct Click { int line = 0, knob = 0, value = 0; bool several = false, alone = false; SignWord* sign = nullptr; juce::String title, tail; std::unique_ptr<juce::TextButton> button; ~Click() { if (button != nullptr) button->setLookAndFeel (nullptr); } };
     juce::OwnedArray<PageWord> pageWords; std::vector<std::unique_ptr<Click>> clicks; juce::String clicksAre; std::vector<std::tuple<juce::String, juce::Rectangle<int>, bool>> notes; int page = 0;
     bool paged() const { return ! pageWords.isEmpty(); } bool shaping() const { return fx.type() == "Waveshaper"; }
 };

@@ -82,8 +82,13 @@ public:
     // 0.30.0 (Sound Stitch V18): the Delay and the Waveshaper have more knobs than fit beside a picture: they stand on pages ("Echo", "Sound"), and some of what can be chosen is a word, not a knob.
     virtual juce::StringArray pages() const { return {}; }
     virtual bool onPage (int /*knob*/, int /*page*/) const { return true; }
-    struct Words { juce::String title, tail; juce::StringArray names, hints; std::vector<int> knobs; };   // one knob, several names: they are its values 0, 1, 2; otherwise each word turns a knob of its own on and off (a single one: "On", "Off")
+    struct Words { juce::String title, tail; juce::StringArray names, hints; std::vector<int> knobs; enum Look { plain, dirt, place, heads } look = plain; };   // one knob, several names: they are its values 0, 1, 2; otherwise each word turns a knob of its own on and off (a single one: "On", "Off")
     virtual std::vector<Words> wordsOn (int /*page*/) const { return {}; }                                // as they are for the type chosen
+    // 0.32.0 (Sound Stitch V20): a knob with a switch of its own under its number (the Delay's Pitch): which one, -1: none. Turning the knob switches it on.
+    virtual int switchOf (int /*knob*/) const { return -1; }
+    // The Tape's heads stand beside the picture and move with it: how brightly one is lit right now, and the picture's own time.
+    virtual float headHit (int) const { return 0.0f; }
+    virtual double pictureTime() const { return 0.0; }
     virtual juce::Component* pagePicture (int /*page*/, juce::Colour c) { return picture (c); }
     // The Waveshaper: its curves, sixteen of a kind; they stand where the others have their types. shape(): -1: one's own, or a kind from before.
     virtual std::vector<std::pair<juce::String, juce::StringArray>> shapes() const { return {}; }

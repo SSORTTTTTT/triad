@@ -4,7 +4,7 @@
 # For Macs with an Intel chip too (Thomas, 27 December 2026: "Can we also make a version for Mac Intel chips?"):
 #   TRIAD_ARCHS="arm64;x86_64" bash Build-Mac.command   makes one that runs on both, from macOS 10.15 (as Sound Stitch's)
 #
-# Output: Installer/Triad-v31-<version>-macOS-AppleSilicon.pkg (or -macOS-Intel-and-AppleSilicon.pkg): one installer for Triad, Triad Time and Triad Split
+# Output: Installer/Triad-v32-<version>-macOS-AppleSilicon.pkg (or -macOS-Intel-and-AppleSilicon.pkg): one installer for Triad, Triad Time and Triad Split
 # (Thomas, 27 December 2026: "just triad, one installer, and it installs triad time as well, and it installs triad split")
 # A full log is written to build-mac.log next to this script.
 set -euo pipefail
@@ -12,7 +12,7 @@ cd "$(dirname "$0")"
 ROOT="$PWD"
 
 VERSION="$(sed -n 's/^project(Triad VERSION \([0-9.]*\).*/\1/p' "$ROOT/CMakeLists.txt")"   # (the one place it stands)
-PRODUCT="Triad v31"                 # bundle and display name (plug-in IDs unchanged from Triad 0.1)
+PRODUCT="Triad v32"                 # bundle and display name (plug-in IDs unchanged from Triad 0.1)
 JUCE_COMMIT="29396c22c93392d6738e021b83196283d6e4d850"   # JUCE 8.0.12
 CMAKE_FALLBACK_VERSION="3.31.9"
 CMAKE_FALLBACK_SHA256="eb9d0b2b6a5b900e2f5811326a86ea393a146e4cb2384d15512c226e9c98f8bf"
@@ -27,7 +27,7 @@ case "$ARCHS" in
                     BUILT_FOR="For Macs with an Intel or an Apple chip, macOS 10.15 (Catalina) or later." ;;
     *) echo "TRIAD_ARCHS is \"arm64\" or \"arm64;x86_64\""; exit 1 ;;
 esac
-PKG_NAME="Triad-v31-$VERSION-macOS-$CHIPS.pkg"
+PKG_NAME="Triad-v32-$VERSION-macOS-$CHIPS.pkg"
 TIME_PRODUCT="Triad Time"            # Triad's time / volume gate as a plug-in of its own
 SPLIT_PRODUCT="Triad Split"          # split mode: one band per track or mixer insert
 PKG_PATH="$OUT_DIR/$PKG_NAME"
@@ -202,7 +202,7 @@ component_plist()   # root plist
 component_plist "$VST3_ROOT" "$PKG_WORK/vst3-components.plist"
 component_plist "$AU_ROOT"   "$PKG_WORK/au-components.plist"
 
-# Triad v31 replaces the earlier "Triad", "Triad v2" ... "Triad v30" bundles (same plug-in IDs): remove them first
+# Triad v32 replaces the earlier "Triad", "Triad v2" ... "Triad v31" bundles (same plug-in IDs): remove them first
 # so a host never finds two copies of the same plug-in. Only bundles with Triad's identifier are touched.
 mkdir -p "$PKG_WORK/scripts-vst3"
 write_preinstall()   # script-dir old-bundle-paths-relative-to-volume...
@@ -223,8 +223,8 @@ EOF
     } > "$dir/preinstall"
     chmod 755 "$dir/preinstall"
 }
-write_preinstall "$PKG_WORK/scripts-vst3" "Library/Audio/Plug-Ins/VST3/Triad.vst3" "Library/Audio/Plug-Ins/VST3/Triad v2.vst3" "Library/Audio/Plug-Ins/VST3/Triad v3.vst3" "Library/Audio/Plug-Ins/VST3/Triad v4.vst3" "Library/Audio/Plug-Ins/VST3/Triad v5.vst3" "Library/Audio/Plug-Ins/VST3/Triad v6.vst3" "Library/Audio/Plug-Ins/VST3/Triad v7.vst3" "Library/Audio/Plug-Ins/VST3/Triad v8.vst3" "Library/Audio/Plug-Ins/VST3/Triad v9.vst3" "Library/Audio/Plug-Ins/VST3/Triad v10.vst3" "Library/Audio/Plug-Ins/VST3/Triad v11.vst3" "Library/Audio/Plug-Ins/VST3/Triad v12.vst3" "Library/Audio/Plug-Ins/VST3/Triad v13.vst3" "Library/Audio/Plug-Ins/VST3/Triad v14.vst3" "Library/Audio/Plug-Ins/VST3/Triad v15.vst3" "Library/Audio/Plug-Ins/VST3/Triad v16.vst3" "Library/Audio/Plug-Ins/VST3/Triad v17.vst3" "Library/Audio/Plug-Ins/VST3/Triad v18.vst3" "Library/Audio/Plug-Ins/VST3/Triad v19.vst3" "Library/Audio/Plug-Ins/VST3/Triad v20.vst3" "Library/Audio/Plug-Ins/VST3/Triad v21.vst3" "Library/Audio/Plug-Ins/VST3/Triad v22.vst3" "Library/Audio/Plug-Ins/VST3/Triad v23.vst3" "Library/Audio/Plug-Ins/VST3/Triad v24.vst3" "Library/Audio/Plug-Ins/VST3/Triad v25.vst3" "Library/Audio/Plug-Ins/VST3/Triad v26.vst3" "Library/Audio/Plug-Ins/VST3/Triad v27.vst3" "Library/Audio/Plug-Ins/VST3/Triad v28.vst3" "Library/Audio/Plug-Ins/VST3/Triad v29.vst3" "Library/Audio/Plug-Ins/VST3/Triad v30.vst3"
-write_preinstall "$PKG_WORK/scripts-au" "Library/Audio/Plug-Ins/Components/Triad.component" "Library/Audio/Plug-Ins/Components/Triad v2.component" "Library/Audio/Plug-Ins/Components/Triad v3.component" "Library/Audio/Plug-Ins/Components/Triad v4.component" "Library/Audio/Plug-Ins/Components/Triad v5.component" "Library/Audio/Plug-Ins/Components/Triad v6.component" "Library/Audio/Plug-Ins/Components/Triad v7.component" "Library/Audio/Plug-Ins/Components/Triad v8.component" "Library/Audio/Plug-Ins/Components/Triad v9.component" "Library/Audio/Plug-Ins/Components/Triad v10.component" "Library/Audio/Plug-Ins/Components/Triad v11.component" "Library/Audio/Plug-Ins/Components/Triad v12.component" "Library/Audio/Plug-Ins/Components/Triad v13.component" "Library/Audio/Plug-Ins/Components/Triad v14.component" "Library/Audio/Plug-Ins/Components/Triad v15.component" "Library/Audio/Plug-Ins/Components/Triad v16.component" "Library/Audio/Plug-Ins/Components/Triad v17.component" "Library/Audio/Plug-Ins/Components/Triad v18.component" "Library/Audio/Plug-Ins/Components/Triad v19.component" "Library/Audio/Plug-Ins/Components/Triad v20.component" "Library/Audio/Plug-Ins/Components/Triad v21.component" "Library/Audio/Plug-Ins/Components/Triad v22.component" "Library/Audio/Plug-Ins/Components/Triad v23.component" "Library/Audio/Plug-Ins/Components/Triad v24.component" "Library/Audio/Plug-Ins/Components/Triad v25.component" "Library/Audio/Plug-Ins/Components/Triad v26.component" "Library/Audio/Plug-Ins/Components/Triad v27.component" "Library/Audio/Plug-Ins/Components/Triad v28.component" "Library/Audio/Plug-Ins/Components/Triad v29.component" "Library/Audio/Plug-Ins/Components/Triad v30.component"
+write_preinstall "$PKG_WORK/scripts-vst3" "Library/Audio/Plug-Ins/VST3/Triad.vst3" "Library/Audio/Plug-Ins/VST3/Triad v2.vst3" "Library/Audio/Plug-Ins/VST3/Triad v3.vst3" "Library/Audio/Plug-Ins/VST3/Triad v4.vst3" "Library/Audio/Plug-Ins/VST3/Triad v5.vst3" "Library/Audio/Plug-Ins/VST3/Triad v6.vst3" "Library/Audio/Plug-Ins/VST3/Triad v7.vst3" "Library/Audio/Plug-Ins/VST3/Triad v8.vst3" "Library/Audio/Plug-Ins/VST3/Triad v9.vst3" "Library/Audio/Plug-Ins/VST3/Triad v10.vst3" "Library/Audio/Plug-Ins/VST3/Triad v11.vst3" "Library/Audio/Plug-Ins/VST3/Triad v12.vst3" "Library/Audio/Plug-Ins/VST3/Triad v13.vst3" "Library/Audio/Plug-Ins/VST3/Triad v14.vst3" "Library/Audio/Plug-Ins/VST3/Triad v15.vst3" "Library/Audio/Plug-Ins/VST3/Triad v16.vst3" "Library/Audio/Plug-Ins/VST3/Triad v17.vst3" "Library/Audio/Plug-Ins/VST3/Triad v18.vst3" "Library/Audio/Plug-Ins/VST3/Triad v19.vst3" "Library/Audio/Plug-Ins/VST3/Triad v20.vst3" "Library/Audio/Plug-Ins/VST3/Triad v21.vst3" "Library/Audio/Plug-Ins/VST3/Triad v22.vst3" "Library/Audio/Plug-Ins/VST3/Triad v23.vst3" "Library/Audio/Plug-Ins/VST3/Triad v24.vst3" "Library/Audio/Plug-Ins/VST3/Triad v25.vst3" "Library/Audio/Plug-Ins/VST3/Triad v26.vst3" "Library/Audio/Plug-Ins/VST3/Triad v27.vst3" "Library/Audio/Plug-Ins/VST3/Triad v28.vst3" "Library/Audio/Plug-Ins/VST3/Triad v29.vst3" "Library/Audio/Plug-Ins/VST3/Triad v30.vst3" "Library/Audio/Plug-Ins/VST3/Triad v31.vst3"
+write_preinstall "$PKG_WORK/scripts-au" "Library/Audio/Plug-Ins/Components/Triad.component" "Library/Audio/Plug-Ins/Components/Triad v2.component" "Library/Audio/Plug-Ins/Components/Triad v3.component" "Library/Audio/Plug-Ins/Components/Triad v4.component" "Library/Audio/Plug-Ins/Components/Triad v5.component" "Library/Audio/Plug-Ins/Components/Triad v6.component" "Library/Audio/Plug-Ins/Components/Triad v7.component" "Library/Audio/Plug-Ins/Components/Triad v8.component" "Library/Audio/Plug-Ins/Components/Triad v9.component" "Library/Audio/Plug-Ins/Components/Triad v10.component" "Library/Audio/Plug-Ins/Components/Triad v11.component" "Library/Audio/Plug-Ins/Components/Triad v12.component" "Library/Audio/Plug-Ins/Components/Triad v13.component" "Library/Audio/Plug-Ins/Components/Triad v14.component" "Library/Audio/Plug-Ins/Components/Triad v15.component" "Library/Audio/Plug-Ins/Components/Triad v16.component" "Library/Audio/Plug-Ins/Components/Triad v17.component" "Library/Audio/Plug-Ins/Components/Triad v18.component" "Library/Audio/Plug-Ins/Components/Triad v19.component" "Library/Audio/Plug-Ins/Components/Triad v20.component" "Library/Audio/Plug-Ins/Components/Triad v21.component" "Library/Audio/Plug-Ins/Components/Triad v22.component" "Library/Audio/Plug-Ins/Components/Triad v23.component" "Library/Audio/Plug-Ins/Components/Triad v24.component" "Library/Audio/Plug-Ins/Components/Triad v25.component" "Library/Audio/Plug-Ins/Components/Triad v26.component" "Library/Audio/Plug-Ins/Components/Triad v27.component" "Library/Audio/Plug-Ins/Components/Triad v28.component" "Library/Audio/Plug-Ins/Components/Triad v29.component" "Library/Audio/Plug-Ins/Components/Triad v30.component" "Library/Audio/Plug-Ins/Components/Triad v31.component"
 cat > "$PKG_WORK/scripts-au/postinstall" <<'EOF'
 #!/bin/sh
 # Ask macOS to refresh its Audio Unit registry so hosts see Triad on their next scan.

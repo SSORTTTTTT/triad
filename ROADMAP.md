@@ -37,7 +37,16 @@ Triad's branch has the originals, Sound Stitch takes exact copies. They are chan
 - **Color schemes** (30 December, 16:52 and 17:05): signature ones for people, a part of their own ("Signature") in the panel; he sends the themes.
 - Activation with a code: after 0.31.0 (it was planned for it).
 
-## In the making: 0.31.0 (branch v31)
+## In the making: 0.32.0 (branch v32)
+
+- **Sound Stitch V20 in Triad** (his list of 31 December, 03:06; SoundStitch/ at b909ff9; tests Tests/New32Tests.h and LiveFxTests "pitch"):
+  - **The Delay's Pitch**, -24 to +24 in whole semitones, in every type; only the echoes. Its own live form (Source/Stitch/LivePitch.h): what goes into the echoes is laid in pieces of up to 70 ms where its wave goes on and read faster or slower, each piece with the pitch of its own moment; a new pitch and a hit begin a new piece right there. 80 ms are needed for it: the line is written that much further back, so every echo is on time. An echo keeps the pitch it started with. Off, not one sample is different.
+  - **Its switch**, the squares under the number; turning the knob switches it on. An LFO and the Matrix can move the knob. Mutate never touches it.
+  - **Echo and Sound** out of squares that move, without a frame; **the Tape's heads** as reels at the left of their lines; **Drive modes** and **Drive position** with their pictures (Source/Stitch/DelaySigns.h: Sound Stitch's drawings, whose own file is a whole page of it).
+  - **The words on the knobs** 20 % larger on all pages (Sound Stitch's own knob).
+  - The Chorus and the Delay at 1/4 were in 0.31.0 already; Sound Stitch's mark "made" 20 and Triad's "triad" 31 mean the same.
+
+## 0.31.0 ("Triad v31", 31 December 2026)
 
 - **Color schemes as small pictures of the window** (his pick 958; Source/SchemeChooser.h, tests Tests/New31Tests.h): in the settings the scheme's three colors and its name open a panel, three beside each other, "Triad" and "My schemes", scrolled by the wheel or the rail; a click changes all of Triad at once, the panel stays; one's own have a pencil with Rename (30 December, 20:37; typed where the name stands) and Delete (to the Trash); what is mixed by hand and not saved stands there as "Custom". Each picture is the window itself, drawn once in those colors (triad::ui::TryLook).
 - **Lights when mutating** (959): larger, five beside each other, scrolled the same way.

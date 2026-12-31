@@ -2,7 +2,7 @@
 
 Version 0.15.0 ("Triad v14") for Thomas Ross. Split your sound into up to 10 bands and run a chain of as many VST3 or Audio Unit effects as you like on each band, FL Studio mixer style, with a mix knob on every slot, a mix and volume on every band, and LFOs you draw on a grid to move them in time with your song.
 
-**This package is source code.** `Build-Mac.command` compiles the Apple Silicon AU and VST3 of **Triad**, **Triad Time** (its time / volume gate as a plug-in of its own) and **Triad Split** (split mode: one band per mixer insert or track) and wraps them in one standard macOS installer package (`Installer/Triad-v31-0.31.0-macOS-AppleSilicon.pkg`). DAW validation on your Mac is still required.
+**This package is source code.** `Build-Mac.command` compiles the Apple Silicon AU and VST3 of **Triad**, **Triad Time** (its time / volume gate as a plug-in of its own) and **Triad Split** (split mode: one band per mixer insert or track) and wraps them in one standard macOS installer package (`Installer/Triad-v32-0.32.0-macOS-AppleSilicon.pkg`). DAW validation on your Mac is still required.
 
 ## What it does
 
@@ -225,7 +225,7 @@ Split on the computer (new windows open in it too); **CANCEL** goes back to the 
    - **CMake 3.22+**: uses one from Homebrew or `/Applications/CMake.app` if present; otherwise it downloads the official CMake 3.31.9 into `deps/` (checksum-verified) for this build only.
    - **JUCE 8.0.12**: downloaded into `deps/JUCE` at the pinned commit on the first run.
    - An internet connection is needed for the first run. A full log is written to `build-mac.log`.
-4. When it finishes, Finder shows `Installer/Triad-v31-0.31.0-macOS-AppleSilicon.pkg`: one installer for Triad, Triad Time and Triad Split (since 0.26.0). Quit your DAWs, double-click the package and follow the installer. It installs, for all users:
+4. When it finishes, Finder shows `Installer/Triad-v32-0.32.0-macOS-AppleSilicon.pkg`: one installer for Triad, Triad Time and Triad Split (since 0.26.0). Quit your DAWs, double-click the package and follow the installer. It installs, for all users:
    - `/Library/Audio/Plug-Ins/Components/Triad v14.component` (AU)
    - `/Library/Audio/Plug-Ins/VST3/Triad v14.vst3` (VST3)
 
@@ -246,7 +246,7 @@ The package and plugins are signed ad hoc on the Mac that built them (no Apple D
 
 To uninstall, quit your DAWs and delete the two Triad v14 bundles listed above, then run `sudo pkgutil --forget audio.thomasross.triad.au` and `sudo pkgutil --forget audio.thomasross.triad.vst3` in Terminal.
 
-For Macs with an Intel chip: `TRIAD_ARCHS="arm64;x86_64" bash Build-Mac.command` in Terminal makes `Installer/Triad-v31-0.31.0-macOS-Intel-and-AppleSilicon.pkg`, which runs on both (macOS 10.15 or later).
+For Macs with an Intel chip: `TRIAD_ARCHS="arm64;x86_64" bash Build-Mac.command` in Terminal makes `Installer/Triad-v32-0.32.0-macOS-Intel-and-AppleSilicon.pkg`, which runs on both (macOS 10.15 or later).
 
 Your hosted effects must be for the same chip as Triad (on Apple Silicon: native Apple Silicon VST3 versions). Triad does not bridge the other chip's. Their existing licenses/authorizations still apply.
 

@@ -115,7 +115,7 @@ public:
     juce::String fixedName (int i) const override { return eq != nullptr ? at (i).name : nice (at (i).name); }
     juce::String knobText (int i, float n) const override { auto q = at (i); q.setNormalised (n); if (i == 0 && fx->type == "Chorus" && fx->mode >= 2 && fx->mode <= 4) { const float hz = q.value * times(); return juce::String (hz, hz < 9.995f ? 2 : 1) + " Hz"; } return eq != nullptr ? q.text() : fx->knobText (i, q); }
     bool knobUsed (int i) const override { return eq != nullptr || (fx->knobUsed (i) && ! (shaper != nullptr && i == ss::WaveshaperEffect::clip)); }
-    bool knobHidden (int i) const override { return eq != nullptr || at (i).hidden || (delay != nullptr && i >= ss::DelayEffect::place) || (shaper != nullptr && i == ss::WaveshaperEffect::colour); }
+    bool knobHidden (int i) const override { return eq != nullptr || at (i).hidden || (delay != nullptr && i >= ss::DelayEffect::place && i != ss::DelayEffect::pitch) || (shaper != nullptr && i == ss::WaveshaperEffect::colour); }
     bool knobToggle (int i) const override { return at (i).toggle; }
     bool knobTimed (int i) const override { return at (i).timed; }
     float notePlace (int i, int note) const override { auto q = at (i); q.note = note; return q.normalised(); }
@@ -167,7 +167,12 @@ public:
     }
     // The Chorus's three 60s and the Waveshaper sounded a little different up to 0.29.0. What was made there keeps that ("asIn29") until a type or a shape is chosen.
     juce::ValueTree save() const override { auto t = fx->toTree(); if (marked()) { if (asIn29) t.setProperty ("asIn29", true, nullptr); else t.setProperty ("triad", asIn30 ? 30 : 31, nullptr); } return t; }
-    void load (const juce::ValueTree& t) override { fx->fromTree (t); const int made = (int) t.getProperty ("triad", 0); asIn29 = marked() && made < 30; asIn30 = fx->type == "Chorus" && made < 31 && fx->mode >= 2 && fx->mode <= 4; refreshPicture(); }
+    // (0.32.0: Sound Stitch V20 has a mark of its own, "made" 20, and works out the speed of what has none. Here the older songs keep it on the knob, so it is told that nothing is to be done.)
+    void load (const juce::ValueTree& tree) override
+    {
+        auto t = tree.createCopy(); const bool theirs = (int) t.getProperty ("made", 0) >= 20 && ! t.hasProperty ("triad") && ! t.hasProperty ("asIn29"); if (fx->type == "Chorus") t.setProperty ("made", 20, nullptr); fx->fromTree (t); const int made = theirs ? 31 : (int) t.getProperty ("triad", 0);
+        asIn29 = marked() && made < 30; asIn30 = fx->type == "Chorus" && made < 31 && fx->mode >= 2 && fx->mode <= 4; refreshPicture();
+    }
     bool marked() const { return shaper != nullptr || fx->type == "Chorus"; }
 
     void comesOut (const juce::AudioBuffer<float>& b, int n, double sr) noexcept override { tones.process (b, n, sr); }
@@ -192,7 +197,8 @@ public:
         if (colourView != nullptr) { colourView->show (shaper, sound, rate); colourView->repaint(); }
         if (anim != nullptr)
         {
-            if (const float k = times(); ! juce::exactlyEqual (k, 1.0f)) { if (faster == nullptr) faster = ss::createEffect (fx->type); faster->mode = fx->mode; faster->params = fx->params; faster->params[0].value *= k; anim->show (faster.get(), colour); }
+            // (Sound Stitch's picture takes RATE as the knob has it since V20; an older song has the speed itself there)
+            if (const float k = asIn30 && fx->type == "Chorus" && fx->mode >= 2 && fx->mode <= 4 ? 0.8f / (fx->mode == 2 ? 0.513f : fx->mode == 3 ? 0.863f : 9.75f) : 1.0f; ! juce::exactlyEqual (k, 1.0f)) { if (faster == nullptr) faster = ss::createEffect (fx->type); faster->mode = fx->mode; faster->params = fx->params; faster->params[0].value *= k; anim->show (faster.get(), colour); }
             else anim->show (fx.get(), colour);
         }
         if (lanesView != nullptr) lanesView->repaint();
@@ -231,8 +237,8 @@ public:
     std::vector<Words> wordsOn (int page) const override
     {
         using D = ss::DelayEffect; using W = ss::WaveshaperEffect; std::vector<Words> v;
-        if (delay != nullptr && page == 0 && delay->mode == D::tape) v.push_back ({ "Heads", {}, { "1", "2", "3" }, { "The first head: one time away", "The second head: twice as late", "The third head: three times as late" }, { D::head1, D::head2, D::head3 } });
-        if (delay != nullptr && page == 1) { v.push_back ({ "Drive", {}, { "Warm", "Grit", "Hard" }, { "Rounds it off", "Bites and folds a little", "Cuts it off" }, { D::dirt } }); v.push_back ({ {}, "the echo", { "Before", "After" }, { "Driven once, going in", "Driven again with every echo" }, { D::place } }); }
+        if (delay != nullptr && delay->mode == D::tape) v.push_back ({ "Heads", {}, { "1", "2", "3" }, { "The first head: one time away", "The second head: twice as late", "The third head: three times as late" }, { D::head1, D::head2, D::head3 }, Words::heads });
+        if (delay != nullptr && page == 1) { v.push_back ({ "Drive modes", {}, { "Warm", "Grit", "Hard" }, { "Rounds it off", "Bites and folds a little", "Cuts it off" }, { D::dirt }, Words::dirt }); v.push_back ({ "Drive position", {}, { "Before echo", "After echo" }, { "Driven once, going in", "Driven again with every echo" }, { D::place }, Words::place }); }
         if (shaper != nullptr && page == 1) v.push_back ({ "Color", {}, { "On" }, { "Color on or off" }, { W::colour } });
         if (shaper != nullptr && page == 2) v.push_back ({ "Clip", {}, { "Off", "Soft", "Hard" }, { "Nothing holds it", "Rounds off what is louder than Output", "Cuts off what is louder than Output" }, { W::clip } });
         return v;
@@ -252,7 +258,13 @@ public:
     int lanes() const override { return multi != nullptr ? 3 : 0; }
     int laneMode (int k) const override { return multi != nullptr ? multi->lane (k) : 0; }
     void chooseLane (int k, int m) override { if (multi != nullptr) multi->laneChosen (k, m); refreshPicture(); }
-    bool knobQuiet (int i) const override { return multi != nullptr && i == LaneMultiband::upward && ! multi->lifts(); }
+    int switchOf (int i) const override { return delay != nullptr && i == ss::DelayEffect::pitch ? (int) ss::DelayEffect::pitchOn : -1; }
+    double pictureTime() const override { return anim != nullptr ? anim->liveNow().T : 0.0; }
+    float headHit (int k) const override   // every note comes past it again and again, each time softer (Sound Stitch's headHit, Panels.cpp)
+    {
+        if (anim == nullptr || delay == nullptr) return 0.0f; const auto& l = anim->liveNow(); if (l.v.size() < 10) return 0.0f; const double T = juce::jmax (0.05, l.v[0]) * (k + 1), keep = juce::jlimit (0.0, 0.97, l.v[9]); double best = 0; for (double a : l.age) if (a > T && a < 60.0) { const int n = (int) std::floor (a / T); best = juce::jmax (best, std::pow (keep, n - 1) * std::exp (-(a - n * T) / 0.16)); } return (float) best;
+    }
+    bool knobQuiet (int i) const override { return (delay != nullptr && fx->knobQuiet (i)) || (multi != nullptr && i == LaneMultiband::upward && ! multi->lifts()); }
     juce::Rectangle<int> laneArea (int k) const override { return lanesView != nullptr ? lanesView->lane (k) : juce::Rectangle<int>(); }
 private:
     const Param& at (int i) const { return ranges[(size_t) i]; }
