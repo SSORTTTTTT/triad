@@ -9,10 +9,10 @@ using triad::stitch::quiet;
 namespace
 {
 constexpr int panelGap = BandStrip::gap, rowHeight = RouteItem::high, listHeight = 268, titleHeight = 59;
-juce::String sentence (const juce::String& s)   // "Band mix", "1 \xc2\xb7 Compressor mix"
+juce::String sentence (const juce::String& s)   // "Band Mix" as "Band mix"; a plug-in's own name stays as its maker writes it: "2 \xc2\xb7 KHS Distortion mix"
 {
-    if (s.isEmpty()) return s; auto t = s.substring (0, 1) + s.substring (1).toLowerCase(); const auto dot = u8 (" \xc2\xb7 ");
-    if (const int i = t.indexOf (dot); i >= 0 && i + 3 < t.length()) t = t.substring (0, i + 3) + t.substring (i + 3, i + 4).toUpperCase() + t.substring (i + 4); return t;
+    if (s.contains (u8 (" \xc2\xb7 "))) return s.endsWith (" Mix") ? s.dropLastCharacters (3) + "mix" : s;
+    return s.isEmpty() ? s : s.substring (0, 1) + s.substring (1).toLowerCase();
 }
 }
 
