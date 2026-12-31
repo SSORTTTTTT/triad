@@ -3488,6 +3488,7 @@ juce::String TriadProcessor::moveEffectToBand (int band, int slot, int to)
     JUCE_ASSERT_MESSAGE_THREAD
     if (! isValidBand (to) || ! isValidBand (band)) return "That band does not exist.";
     if (to == band) return {};
+    if (historyDirty || history.empty()) commitHistory();   // what is there now stays a step of its own: undo takes back only the move
     endParameterLearn(); juce::String name; std::unique_ptr<Slot> emptied; std::vector<std::unique_ptr<Lfo>> gone;
     {
         const juce::ScopedLock lock (gate); auto* s = slotAt (band, slot); if (s == nullptr || ! s->hasContent() || s->pendingRequest != 0) return "This effect is not ready yet.";
